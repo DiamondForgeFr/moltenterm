@@ -3,15 +3,46 @@
 
 import { globalStore } from "@/app/store/jotaiStore";
 import { describe, expect, it } from "vitest";
-import { annotatablePage, annotateLayers, AnnotateSession, closedTabs } from "./annotate-session";
+import { annotatablePage, annotateLayers, annotateState, AnnotateSession, closedTabs } from "./annotate-session";
+import { LocalPageAllow } from "./local-page";
 
 describe("the annotate session of a panel (#2327)", () => {
-    it("annotates only pages of the web", () => {
+    it("annotates only pages of the web and files of this computer", () => {
         expect(annotatablePage("http://localhost:5173/")).toBe(true);
         expect(annotatablePage("https://example.test/a?b=1")).toBe(true);
-        for (const url of ["about:blank", "file:///etc/hosts", "javascript:alert(1)", "", "not a url"]) {
+        expect(annotatablePage("file:///home/dev/page.html")).toBe(true);
+        expect(annotatablePage("file://localhost/home/dev/my%20page.html?x=1")).toBe(true);
+        for (const url of ["about:blank", "javascript:alert(1)", "", "not a url", "data:text/html,x", "/etc/hosts"]) {
             expect(annotatablePage(url)).toBe(false);
         }
+    });
+
+    it("never annotates a file of another computer, or a path that is not the one shown (FR-BRW-027)", () => {
+        for (const url of [
+            "file://server/share/page.html",
+            "file:////server/share/page.html",
+            "file:///home/dev/../../etc/passwd",
+            "file:///home/dev/%2e%2e/etc/passwd",
+            "file:///home/dev%2f..%2fetc/passwd",
+            "file:///home/dev\\page.html",
+            "file://user:pw@localhost/home/dev/page.html",
+        ]) {
+            expect(annotatablePage(url)).toBe(false);
+        }
+    });
+
+    it("asks before a file that was not opened by the developer, and not for a web page (FR-BRW-027, FR-BRW-014)", () => {
+        const file = "file:///home/dev/page.html";
+        expect(annotateState({ url: "http://localhost:5173/" }, {})).toBe("ready");
+        expect(annotateState({ url: file }, {})).toBe("ask");
+        expect(annotateState({ url: file, allowed: false }, {})).toBe("ask");
+        expect(annotateState({ url: file, allowed: true }, {})).toBe("ready");
+        expect(annotateState({ url: file }, { "/home/dev/page.html": LocalPageAllow })).toBe("ready");
+        expect(annotateState({ url: file }, { "/home/dev/other.html": LocalPageAllow })).toBe("ask");
+        expect(annotateState({ url: "about:blank" }, {})).toBe("off");
+        expect(annotateState({ url: file, engine: "firefox" }, {})).toBe("off");
+        expect(annotateState({ url: "file://server/x.html", allowed: true }, {})).toBe("off");
+        expect(annotateState(null, {})).toBe("off");
     });
 
     it("starts on a page of the web, once per tab, and each start is a new session", () => {
@@ -28,9 +59,15 @@ describe("the annotate session of a panel (#2327)", () => {
         expect(session.opens()[0].nonce).toBe(2);
     });
 
-    it("does not start on a page that is no page of the web", () => {
+    it("starts on a file of this computer", () => {
         const session = new AnnotateSession();
-        for (const url of ["", "about:blank", "file:///etc/hosts", "data:text/html,x"]) {
+        expect(session.start("tab-1", "file:///home/dev/page.html")).toBe(true);
+        expect(session.isOpen("tab-1")).toBe(true);
+    });
+
+    it("does not start on a page that is no page of the web or file of this computer", () => {
+        const session = new AnnotateSession();
+        for (const url of ["", "about:blank", "file://server/share/x.html", "data:text/html,x"]) {
             expect(session.start("tab-1", url)).toBe(false);
         }
         expect(session.opens()).toEqual([]);

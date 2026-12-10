@@ -10,6 +10,7 @@ import { globalStore } from "@/app/store/jotaiStore";
 import { atom, PrimitiveAtom } from "jotai";
 import type { CaptureView } from "./annotate-capture";
 import type { LinkedWebview } from "./annotate-guest-link";
+import { localFileOf, needsLocalAsk, type LocalPages, type LocalTab } from "./local-page";
 
 // The panel's header, its menu and its keys load this file with the window; the layer and its model load on demand
 // (build/on-demand-imports.test.ts), so nothing heavy is imported here, only types.
@@ -17,14 +18,30 @@ import type { LinkedWebview } from "./annotate-guest-link";
 // What the layer needs of a tab's page.
 export type AnnotatedWebview = LinkedWebview & CaptureView & { getURL(): string };
 
-// annotatablePage: the pages the mode starts on: a page of the web, not an error or a blank start page.
+// annotatablePage: the pages the mode starts on: a page of the web or a file of this computer (FR-BRW-027), not an error,
+// an inline page, a file of another computer or a blank start page.
 export function annotatablePage(url: string): boolean {
+    if (localFileOf(url) != null) {
+        return true;
+    }
     try {
         const parsed = new URL(url);
         return parsed.protocol === "http:" || parsed.protocol === "https:";
     } catch {
         return false;
     }
+}
+
+// What the Comment button and the shortcut can do for a tab: "ready" to start, "ask" while the tab holds back a local file
+// until the developer answers FR-BRW-014's question (nothing is commented before the file is shown), "off" for a page that
+// cannot be commented on. One rule for the button, the shortcut and the menus.
+export type AnnotateState = "ready" | "ask" | "off";
+
+export function annotateState(tab: LocalTab, remembered: LocalPages): AnnotateState {
+    if (tab == null || tab.engine || !annotatablePage(tab.url)) {
+        return "off";
+    }
+    return needsLocalAsk(tab, remembered) ? "ask" : "ready";
 }
 
 // nonce: each start is a new session, so the layer starts again from a fresh capture.

@@ -54,7 +54,7 @@ import { ClearDataDialog } from "./clear-data-dialog";
 import { EngineChoiceBar } from "./engine-choice-bar";
 import { InsecurePasswordBar } from "./insecure-password-bar";
 import { InspectorPane } from "./inspector-pane";
-import { LocalPagesKey } from "./local-page";
+import { LocalPagesKey, needsLocalAsk } from "./local-page";
 import { GatedPage } from "./local-page-ask";
 import { isSignInSheetPane } from "./private-page";
 import { SignInRefusalBar } from "./signin-bar";
@@ -119,10 +119,11 @@ export function BrowserView({ model }: ViewComponentProps<BrowserViewModel>) {
     const panelOpen = useAtomValue(model.bookmarkPanelAtom);
     const viewShown = isShowing(activity);
     const activeTab = state.tabs.find((tab) => tab.id === state.activeId);
+    const asking = needsLocalAsk(activeTab, localPages);
     const bookmarksHost = useMemo(
         () => ({
             tabId: model.tabId,
-            openPage: (url: string) => model.navigate(url),
+            openPage: (url: string) => model.openBookmarked(url),
             captureFavicon: () => model.captureTabFavicon(model.findTab(model.state().activeId)),
             close: () => globalStore.set(model.bookmarkPanelAtom, false),
         }),
@@ -183,7 +184,7 @@ export function BrowserView({ model }: ViewComponentProps<BrowserViewModel>) {
             {isSignInSheetPane(blockMeta) ? (
                 <SignInSheetBar url={activeTab?.url ?? ""} />
             ) : (
-                <BrowserNavBar model={model} state={state} />
+                <BrowserNavBar model={model} state={state} remembered={localPages} />
             )}
             <BrowserNotice model={model} />
             <PrivateRestartNote model={model} />
@@ -276,7 +277,7 @@ export function BrowserView({ model }: ViewComponentProps<BrowserViewModel>) {
                         <BookmarksDrawer
                             host={bookmarksHost}
                             page={{
-                                url: activeTab?.url ?? "",
+                                url: asking ? "" : (activeTab?.url ?? ""),
                                 title: activeTab != null ? browserTabTitle(activeTab) : "",
                             }}
                         />

@@ -178,6 +178,46 @@ describe("Settings › Browser › Bookmarks (#2531)", () => {
         expect(html).not.toContain("shown now");
     });
 
+    it("lists a file of this computer by its path, with a file icon and no icon requested for any site (FR-BRW-027)", () => {
+        world({
+            projects: false,
+            records: [
+                {
+                    id: "f1",
+                    url: "file:///home/dev/My%20Docs/spec.html?x=1#top",
+                    title: "The spec",
+                    description: "",
+                    places: [{ level: "app", id: "", folder: "" }],
+                },
+                {
+                    id: "f2",
+                    url: "file:///home/dev/report.pdf",
+                    title: "",
+                    description: "",
+                    places: [{ level: "app", id: "", folder: "" }],
+                },
+                {
+                    id: "w1",
+                    url: "https://vite.dev/config/",
+                    title: "Vite config",
+                    description: "",
+                    places: [{ level: "app", id: "", folder: "" }],
+                },
+            ],
+        });
+        const html = render(<BookmarksCard />);
+        expect(html).toContain('data-testid="bookmark-row-address">/home/dev/My Docs/spec.html<');
+        expect(html).toContain('data-testid="bookmark-row-address">/home/dev/report.pdf<');
+        expect(html).toContain("report.pdf</span>");
+        expect(html).not.toContain("file:///");
+        expect(html).not.toContain("%20");
+        expect(html).toMatch(/data-testid="bookmark-local-icon"[^>]*data-kind="page"|data-kind="page"[^>]*data-testid="bookmark-local-icon"/);
+        expect(html).toMatch(/data-testid="bookmark-local-icon"[^>]*data-kind="file"|data-kind="file"[^>]*data-testid="bookmark-local-icon"/);
+        expect(html.match(/data-testid="bookmark-local-icon"/g)).toHaveLength(2);
+        expect(html).toContain('aria-label="Local file"');
+        expect(html).toContain("https://vite.dev/config/");
+    });
+
     it("keeps working in a workspace with no project, listing the app, the context and the workspace", () => {
         world({
             projects: false,

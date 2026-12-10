@@ -40,6 +40,7 @@ import type { BrowserViewModel } from "./browser-view-model";
 import { CommentButton } from "./comment-button";
 import { ConnectionButton } from "./connection-button";
 import { shownAddressHost, shownHost } from "./lookalike";
+import { needsLocalAsk, type LocalPages } from "./local-page";
 import { PageAddressFrame } from "./page-address-frame";
 import { PrivateModeTag } from "./private-page-mark";
 import { isPrivateStartPage } from "./private-page";
@@ -228,9 +229,19 @@ function ConnectionControl({ model, tab }: { model: BrowserViewModel; tab: Brows
     );
 }
 
-export function BrowserNavBar({ model, state }: { model: BrowserViewModel; state: BrowserState }) {
+export function BrowserNavBar({
+    model,
+    state,
+    remembered,
+}: {
+    model: BrowserViewModel;
+    state: BrowserState;
+    // The files the developer chose to always open: the ask of FR-BRW-014 no longer holds them back.
+    remembered?: LocalPages;
+}) {
     const t = useT();
     const active = state.tabs.find((t) => t.id === state.activeId);
+    const asking = needsLocalAsk(active, remembered ?? null);
     const [draft, setDraft] = useState(addressOfPage(active?.url));
     const [editing, setEditing] = useState(false);
     const loads = useAtomValue(model.loads.loadsAtom);
@@ -282,7 +293,12 @@ export function BrowserNavBar({ model, state }: { model: BrowserViewModel; state
                 "molten-fold-3"
             )}
             {/* The Comment button (#2422) is in no focus-only or folding group: it is always shown. */}
-            <CommentButton session={model.annotate} tab={active} onStart={() => model.startAnnotate(active.id)} />
+            <CommentButton
+                session={model.annotate}
+                tab={active}
+                remembered={remembered}
+                onStart={() => model.startAnnotate(active.id)}
+            />
             {/* Reload (Stop while the page loads) is always shown since #2489; it folds last, with Bookmarks. */}
             {loading
                 ? navButton(
@@ -309,6 +325,7 @@ export function BrowserNavBar({ model, state }: { model: BrowserViewModel; state
                 <BookmarkAddButton
                     tabId={model.tabId}
                     pageUrl={active.url}
+                    asking={asking}
                     className="molten-fold-4"
                     onClick={(e) => model.startBookmark(e.currentTarget, active)}
                 />

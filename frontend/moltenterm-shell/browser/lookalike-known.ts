@@ -17,12 +17,15 @@ import { MoltentermBrowserView } from "./browser-model";
 
 const PushDelayMs = 500;
 
-// Every bookmark address of the app, each once however many places it is at.
+const WebAddressRe = /^https?:\/\//i;
+
+// Every web bookmark address of the app, each once however many places it is at. A file of this computer (FR-BRW-027) is
+// not a site: its path is never sent to Electron main, which compares sites.
 export function bookmarkAddresses(clientMeta: Record<string, any>): string[] {
     const records = clientMeta?.[BookmarksMetaKey]?.records;
     const out: string[] = [];
     for (const record of Array.isArray(records) ? records : []) {
-        if (typeof record?.url === "string") {
+        if (typeof record?.url === "string" && WebAddressRe.test(record.url.trim())) {
             out.push(record.url);
         }
     }

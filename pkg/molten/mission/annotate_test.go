@@ -432,15 +432,25 @@ func TestAnnotateRefusals(t *testing.T) {
 	}
 	many := make([]string, annotateMaxZones+1)
 	cases := map[string]func(*AnnotateRequest){
-		"unknown action":               func(r *AnnotateRequest) { r.Action = "delete" },
-		"no zone":                      func(r *AnnotateRequest) { r.Zones = nil },
-		"too many zones":               func(r *AnnotateRequest) { r.Zones = f.request(AnnotatePreview, many...).Zones },
-		"a javascript address":         func(r *AnnotateRequest) { r.Address = "javascript:alert(1)" },
-		"a file address":               func(r *AnnotateRequest) { r.Address = "file:///etc/passwd" },
-		"no address":                   func(r *AnnotateRequest) { r.Address = "" },
-		"a folder that is no checkout": func(r *AnnotateRequest) { r.Root = t.TempDir() },
-		"a relative checkout":          func(r *AnnotateRequest) { r.Root = "project-wt" },
-		"a relative project folder":    func(r *AnnotateRequest) { r.Root, r.Dir = "", "project" },
+		"unknown action":             func(r *AnnotateRequest) { r.Action = "delete" },
+		"no zone":                    func(r *AnnotateRequest) { r.Zones = nil },
+		"too many zones":             func(r *AnnotateRequest) { r.Zones = f.request(AnnotatePreview, many...).Zones },
+		"a javascript address":       func(r *AnnotateRequest) { r.Address = "javascript:alert(1)" },
+		"a file of another computer": func(r *AnnotateRequest) { r.Address = "file://server/share/page.html" },
+		"a network share":            func(r *AnnotateRequest) { r.Address = "file:////server/share/page.html" },
+		"a file path that climbs":    func(r *AnnotateRequest) { r.Address = "file:///home/dev/../../etc/passwd" },
+		"a file path that climbs, encoded": func(r *AnnotateRequest) {
+			r.Address = "file:///home/dev/%2e%2e/%2e%2e/etc/passwd"
+		},
+		"a file path with an encoded slash": func(r *AnnotateRequest) { r.Address = "file:///home/dev%2f..%2fetc/passwd" },
+		"a file path with a backslash":      func(r *AnnotateRequest) { r.Address = "file:///home/dev\\..\\etc" },
+		"a file address with credentials":   func(r *AnnotateRequest) { r.Address = "file://user:pw@localhost/home/dev/a.html" },
+		"a file path with a direction mark": func(r *AnnotateRequest) { r.Address = "file:///home/dev/" + string(rune(0x202e)) + "ml.egap" },
+		"a bare path":                       func(r *AnnotateRequest) { r.Address = "/etc/passwd" },
+		"no address":                        func(r *AnnotateRequest) { r.Address = "" },
+		"a folder that is no checkout":      func(r *AnnotateRequest) { r.Root = t.TempDir() },
+		"a relative checkout":               func(r *AnnotateRequest) { r.Root = "project-wt" },
+		"a relative project folder":         func(r *AnnotateRequest) { r.Root, r.Dir = "", "project" },
 		"an overview that is a JPEG named PNG": func(r *AnnotateRequest) {
 			r.Overview = "data:image/png;base64," + base64.StdEncoding.EncodeToString(jpg.Bytes())
 		},
@@ -459,9 +469,10 @@ func TestAnnotateRefusals(t *testing.T) {
 		"a comment's image over its limit": func(r *AnnotateRequest) {
 			r.Zones[0].Capture = "data:image/png;base64," + strings.Repeat("A", annotateMaxCaptureBytes*2)
 		},
-		"an unknown kind of mark":            func(r *AnnotateRequest) { r.Zones[0].Kind = "star" },
-		"a comment on a javascript page":     func(r *AnnotateRequest) { r.Zones[0].Address = "javascript:alert(1)" },
-		"a comment on a page that is a file": func(r *AnnotateRequest) { r.Zones[0].Address = "file:///etc/passwd" },
+		"an unknown kind of mark":                 func(r *AnnotateRequest) { r.Zones[0].Kind = "star" },
+		"a comment on a javascript page":          func(r *AnnotateRequest) { r.Zones[0].Address = "javascript:alert(1)" },
+		"a comment on a file of another computer": func(r *AnnotateRequest) { r.Zones[0].Address = "file://server/share/page.html" },
+		"a comment on a file path that climbs":    func(r *AnnotateRequest) { r.Zones[0].Address = "file:///home/dev/../../etc/passwd" },
 	}
 	for name, change := range cases {
 		req := f.request(AnnotateCopy, "A comment.")
@@ -677,6 +688,52 @@ func TestAnnotateCommentOfAnotherPageHasItsAddressAndNoImage(t *testing.T) {
 	}
 	if strings.Contains(got.Text, "not-in-hex-QZX") || strings.Contains(got.Text, "token=") || strings.Contains(got.Text, "#section") {
 		t.Errorf("a secret or a fragment is in the report:\n%s", got.Text)
+	}
+}
+
+// FR-BRW-027: a comment on a file of this computer names the file by its path, says it is a file, leaves out its query and
+// fragment, and claims no version.
+func TestAnnotateCommentOnAFileOfThisComputerNamesItsPath(t *testing.T) {
+	t.Parallel()
+	f := makeAnnotateFixture(t)
+	req := f.request(AnnotatePreview, "The heading is cut.", "On another file.")
+	req.Address = "file:///home/dev/project/docs/my%20spec.html?token=SECRET-QZX#access_token=SECRET-QZY"
+	req.Zones[0].Address = req.Address
+	req.Zones[1].Address = "file:///home/dev/project/docs/other.svg"
+	got, err := runAnnotate(context.Background(), f.env, req)
+	if err != nil || got.Status != AnnotateStatusPreview {
+		t.Fatalf("got %+v, %v", got, err)
+	}
+	for _, want := range []string{
+		"**File:** `/home/dev/project/docs/my spec.html` — a file on this computer", "(its parameters are left out)",
+		"**Page:** `/home/dev/project/docs/other.svg` (a file on this computer)",
+	} {
+		if !strings.Contains(got.Text, want) {
+			t.Errorf("the report does not say %q:\n%s", want, got.Text)
+		}
+	}
+	for _, never := range []string{"SECRET", "file://", "**Address:**", "**Version:**", "live page"} {
+		if strings.Contains(got.Text, never) {
+			t.Errorf("the report says %q of a file:\n%s", never, got.Text)
+		}
+	}
+}
+
+func TestAnnotateGoalOfAFileDoesNotClaimAVersion(t *testing.T) {
+	t.Parallel()
+	f := makeAnnotateFixture(t)
+	req := f.request(AnnotateSend, "The heading is cut.")
+	req.Address = "file:///home/dev/project/docs/spec.html"
+	req.Zones[0].Address = req.Address
+	if _, err := runAnnotate(context.Background(), f.env, req); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.sent) != 1 {
+		t.Fatalf("sent %d", len(f.sent))
+	}
+	goal := f.sent[0].Goal
+	if !strings.Contains(goal, "a file of their computer") || strings.Contains(goal, "live page") || strings.Contains(goal, "version they test") {
+		t.Errorf("the goal: %s", goal)
 	}
 }
 

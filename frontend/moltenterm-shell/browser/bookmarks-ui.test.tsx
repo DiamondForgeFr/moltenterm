@@ -111,6 +111,9 @@ function render(node: React.ReactElement) {
     return renderToStaticMarkup(<Provider store={createStore()}>{node}</Provider>);
 }
 
+// The button's own attribute: the class list holds "disabled:pointer-events-none" whatever the state.
+const isDisabled = (markup: string) => /<button[^>]*\sdisabled(=""|\s|>)/.test(markup);
+
 const host = { tabId: "tab1", openPage: () => {}, captureFavicon: () => {}, close: () => {} };
 const page = { url: "https://recette.example/", title: "Recette" };
 
@@ -144,6 +147,43 @@ describe("the add button (mockup 1)", () => {
         const out = html("about:blank#moltenterm-start");
         expect(out).toContain("disabled");
         expect(out).toContain("This page cannot be bookmarked");
+    });
+
+    it("offers a file of this computer, filled when it is a bookmark here (FR-BRW-027)", () => {
+        setWorld(build(addAt(Ws, "file:///home/dev/docs/spec.html", "The spec")));
+        const saved = html("file:///home/dev/docs/spec.html");
+        expect(saved).toContain('data-saved="true"');
+        expect(saved).toContain('aria-label="Edit this bookmark"');
+        expect(isDisabled(saved)).toBe(false);
+        const other = html("file:///home/dev/docs/other.html");
+        expect(other).toContain('data-state="none"');
+        expect(other).toContain('aria-label="Bookmark this page"');
+        expect(isDisabled(other)).toBe(false);
+    });
+
+    it("is unavailable for a file of another computer or a path that climbs (FR-BRW-027)", () => {
+        setWorld(build(addAt(Ws)));
+        for (const url of ["file://server/share/page.html", "file:///home/dev/../../etc/passwd", "/etc/passwd"]) {
+            const out = html(url);
+            expect(isDisabled(out), url).toBe(true);
+            expect(out, url).toContain("This page cannot be bookmarked");
+        }
+    });
+
+    it("is off while the panel asks about the file, and says to open it first (FR-BRW-014)", () => {
+        setWorld(build(addAt(Ws, "file:///home/dev/docs/spec.html", "The spec")));
+        const out = render(
+            <BookmarkAddButton
+                tabId="tab1"
+                pageUrl="file:///home/dev/docs/spec.html"
+                asking
+                onClick={() => {}}
+                className="molten-fold-4"
+            />
+        );
+        expect(isDisabled(out)).toBe(true);
+        expect(out).toContain('data-state="none"');
+        expect(out).toContain("Open the file first: you can bookmark it once it shows");
     });
 
     it("draws the book button pressed with only the header's active fill while the panel is open", () => {
