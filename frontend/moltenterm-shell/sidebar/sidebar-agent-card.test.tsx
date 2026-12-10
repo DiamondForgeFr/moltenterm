@@ -449,3 +449,17 @@ describe("the words of the card, in both languages (AC-10)", () => {
         expect(literals).toEqual([]);
     });
 });
+
+// #2933: the name line is only as wide as what it holds, so a share of it cannot cap the name: a 70 % cap cut every
+// locked first name although the card had room. The chip gives way first and the name only when it alone outgrows.
+describe("the first name on its line (#2933)", () => {
+    it("is capped by no share of its own line, and the project chip shrinks before it", () => {
+        const name = rule(".mt-sb-agent-nm-line .mt-sb-agent-nm");
+        expect(name).not.toMatch(/max-width:\s*\d+%/);
+        expect(name).toMatch(/flex:\s*0 1 auto/);
+        const chip = rule(".mt-sb-agent-proj");
+        const shrink = (body: string) => Number(/flex:\s*0 (\d+) auto/.exec(body)?.[1] ?? "1");
+        expect(shrink(chip)).toBeGreaterThan(shrink(name) * 100);
+        expect(chip).toMatch(/min-width:\s*\d+(\.\d+)?em/);
+    });
+});
