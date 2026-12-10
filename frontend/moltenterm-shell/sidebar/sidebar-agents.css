@@ -247,7 +247,9 @@
 }
 
 /* The name line with the project chip (FR-SHELL-084, #1746): the first name keeps its width, the chip takes the
-   ellipsis. */
+   ellipsis. The line is only as wide as what it holds, so no share of it caps the name (a 70 % cap cut every locked name,
+   #2933): the chip shrinks far faster than the name and keeps a few letters, then the name gives way when it alone
+   outgrows the row. */
 .mt-sb-agent-nm-line {
     display: flex;
     min-width: 0;
@@ -256,8 +258,8 @@
 }
 
 .mt-sb-agent-nm-line .mt-sb-agent-nm {
-    flex: 0 0 auto;
-    max-width: 70%;
+    flex: 0 1 auto;
+    min-width: 0;
 }
 
 /* The project chip reads as the suite's label chip: secondary text on a fill one step above the card, a veil over
@@ -265,8 +267,8 @@
    window through as the card does (#2920). The outside chip has no fill and a dashed outline, in the discreet text. */
 .mt-sb-agent-proj {
     overflow: hidden;
-    min-width: 0;
-    flex: 0 1 auto;
+    min-width: 3em;
+    flex: 0 1000 auto;
     padding: 0 5px;
     border: 1px solid transparent;
     border-radius: var(--mt-radius-control);
