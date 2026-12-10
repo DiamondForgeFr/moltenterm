@@ -3,8 +3,10 @@
 
 // What the developer already has in front of them (FR-BOSS-009, AC63 and AC64, #2166; FR-BOSS-014, AC120): an event's
 // source is in view when it is shown in this tab view while the view is the active one of the focused window
-// (AgentSeenView, from makeSeenViewAtom in agent-seen.ts). Brokk does not come for it and no toast tells it, and a card
-// that asks for no answer is seen (brokk-seen.ts, notification-settle.ts). Pure, so the rule is tested without a window.
+// (AgentSeenView, from makeSeenViewAtom in agent-seen.ts). Brokk does not come for it and no toast tells it. A pull
+// request's card, an Info notification of a pane and the card of an agent that finished are seen; an agent that waits or
+// stopped, a question and a hand-off request stay listed (brokk-seen.ts, notification-settle.ts). Pure, so the rule is
+// tested without a window.
 //
 // It is part of the bubble's up-front JavaScript: it imports nothing of the portrait.
 

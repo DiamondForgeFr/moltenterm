@@ -889,17 +889,30 @@ describe("a card whose source is in view is seen (FR-BOSS-014, FR-BOSS-009 AC120
         detach();
     });
 
-    it("sees an agent that waits with no question while its pane is in view, and again when it waits anew", async () => {
+    it("keeps an agent that waits in To handle and on the badge while its pane is in view, question or not", async () => {
         globalStore.set(agents.dataAtom, waitingSince(7));
         const detach = await attachedAndRead();
         expect(keys()).toEqual(["agent:a"]);
         model.setInView(InPane);
-        expect(keys()).toEqual([]);
-        model.setInView(NothingInView);
-        expect(keys()).toEqual([]);
-        expect(globalStore.get(model.badgeAtom).count).toBe(0);
-        globalStore.set(agents.dataAtom, waitingSince(20));
         expect(keys()).toEqual(["agent:a"]);
+        expect(globalStore.get(model.badgeAtom).count).toBe(1);
+        expect(globalStore.get(model.cueAtom)).toBe(0);
+        model.setInView(NothingInView);
+        expect(keys()).toEqual(["agent:a"]);
+        expect(globalStore.get(model.badgeAtom).count).toBe(1);
+        expect(sharedMeta.get(HandledMetaKey)).toBeUndefined();
+        detach();
+    });
+
+    it("keeps an agent that stopped on an error in To handle and on the badge while its pane is in view", async () => {
+        globalStore.set(agents.dataAtom, {
+            states: { a: { ...agentInfo("a", "error"), since: 7 } },
+            versions: {},
+        });
+        const detach = await attachedAndRead();
+        model.setInView(InPane);
+        expect(keys()).toEqual(["agent:a"]);
+        expect(globalStore.get(model.badgeAtom)).toMatchObject({ count: 1, tone: "error" });
         detach();
     });
 

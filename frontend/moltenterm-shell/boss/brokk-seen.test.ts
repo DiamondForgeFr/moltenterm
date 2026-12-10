@@ -28,32 +28,36 @@ function listOf(items: ToHandleItem[], infos: InfoItem[] = []): ToHandleList {
 }
 
 describe("rowSeenInView", () => {
-    it("is true for the row of an agent whose pane is in view, of a CI or a pull request whose project is in view", () => {
-        expect(rowSeenInView(row("agent:blockA"), InPane)).toBe(true);
+    it("is true for a failing CI or a pull request ready whose project's Integration panel is in view", () => {
         expect(rowSeenInView(row("ci:/work/app:7", { tone: "error" }), InIntegration)).toBe(true);
         expect(rowSeenInView(row("ready:/work/app:7", { tone: "success" }), InIntegration)).toBe(true);
     });
 
     it("is false for a source that is not in view", () => {
-        expect(rowSeenInView(row("agent:blockB"), InPane)).toBe(false);
         expect(rowSeenInView(row("ci:/work/other:7"), InIntegration)).toBe(false);
         expect(rowSeenInView(row("ci:/work/app:7"), InPane)).toBe(false);
-        expect(rowSeenInView(row("agent:blockA"), { ...InPane, active: false })).toBe(false);
-        expect(rowSeenInView(row("agent:blockA"), NothingInView)).toBe(false);
+        expect(rowSeenInView(row("ci:/work/app:7"), { ...InIntegration, active: false })).toBe(false);
+        expect(rowSeenInView(row("ci:/work/app:7"), NothingInView)).toBe(false);
     });
 
-    it("leaves what asks for an answer: an agent's question or permission, a hand-off request, a notification", () => {
-        expect(rowSeenInView(row("agent:blockA", { notice: { id: "n1" } } as Partial<ToHandleItem>), InPane)).toBe(
+    it("never settles an agent that waits or stopped, with a question or without, whatever is in view", () => {
+        const everything = { ...InPane, prDirs: [Dir] };
+        expect(rowSeenInView(row("agent:blockA"), everything)).toBe(false);
+        expect(rowSeenInView(row("agent:blockA", { tone: "error" }), everything)).toBe(false);
+        expect(rowSeenInView(row("agent:blockA", { notice: { id: "n1" } } as Partial<ToHandleItem>), everything)).toBe(
             false
         );
+    });
+
+    it("leaves what asks for an answer: a hand-off request, a notification", () => {
         expect(rowSeenInView(row("handoff:r1"), { ...InPane, prDirs: [Dir] })).toBe(false);
         expect(rowSeenInView(row("notif:n1"), { ...InPane, prDirs: [Dir] })).toBe(false);
     });
 
     it("never settles a row whose moment is unknown, or that is seen already", () => {
-        expect(rowSeenInView(row("agent:blockA", { since: 0 }), InPane)).toBe(false);
-        expect(rowSeenInView(row("agent:blockA", { since: -1 }), InPane)).toBe(false);
-        expect(rowSeenInView(row("agent:blockA", { seen: true }), InPane)).toBe(false);
+        expect(rowSeenInView(row("ci:/work/app:7", { since: 0 }), InIntegration)).toBe(false);
+        expect(rowSeenInView(row("ci:/work/app:7", { since: -1 }), InIntegration)).toBe(false);
+        expect(rowSeenInView(row("ci:/work/app:7", { seen: true }), InIntegration)).toBe(false);
     });
 });
 
@@ -72,24 +76,37 @@ describe("hideSeen", () => {
         const list = listOf([row("agent:blockA"), row("ci:/work/app:7")], [info("done:blockA")]);
         expect(hideSeen(list, NothingInView)).toBe(list);
         expect(hideSeen(list, { active: false, blockIds: ["blockA"], focusedBlockId: "blockA" })).toBe(list);
-        const elsewhere = listOf([row("agent:blockB")], [info("done:blockB", { blockid: "blockB" })]);
-        expect(hideSeen(elsewhere, InPane)).toBe(elsewhere);
+        const elsewhere = listOf(
+            [row("agent:blockB"), row("ci:/work/other:7")],
+            [info("done:blockB", { blockid: "blockB" })]
+        );
+        expect(hideSeen(elsewhere, { ...InPane, prDirs: [Dir] })).toBe(elsewhere);
+        const waiting = listOf([row("agent:blockA")]);
+        expect(hideSeen(waiting, InPane)).toBe(waiting);
     });
 
-    it("takes out the rows and the finished agents that are in view, and keeps the others in order", () => {
+    it("takes out the pull request rows and the finished agents that are in view, and keeps the others in order", () => {
         const list = listOf(
             [
                 row("agent:blockB"),
                 row("agent:blockA"),
                 row("agent:blockA", { notice: { id: "n1" } } as Partial<ToHandleItem>),
                 row("ci:/work/app:7"),
+                row("ready:/work/app:8"),
+                row("ci:/work/other:9"),
                 row("handoff:r1"),
             ],
             [info("done:blockA"), info("done:blockB", { blockid: "blockB" })]
         );
         const shown = hideSeen(list, { ...InPane, prDirs: [Dir] });
-        expect(shown.items.map((item) => item.key)).toEqual(["agent:blockB", "agent:blockA", "handoff:r1"]);
-        expect(shown.items[1].notice).toEqual({ id: "n1" });
+        expect(shown.items.map((item) => item.key)).toEqual([
+            "agent:blockB",
+            "agent:blockA",
+            "agent:blockA",
+            "ci:/work/other:9",
+            "handoff:r1",
+        ]);
+        expect(shown.items[2].notice).toEqual({ id: "n1" });
         expect(shown.info.map((item) => item.key)).toEqual(["done:blockB"]);
     });
 });
@@ -100,21 +117,22 @@ describe("seenMarks", () => {
             [
                 row("agent:blockA", { since: 7, tone: "waiting" }),
                 row("ci:/work/app:7", { since: 11, tone: "error" }),
-                row("agent:blockB"),
+                row("ready:/work/app:8", { since: 12, tone: "success" }),
+                row("ci:/work/other:9"),
                 row("agent:blockA", { notice: { id: "n1" } } as Partial<ToHandleItem>),
             ],
             [info("done:blockA", { since: 9 })]
         );
         const marks = seenMarks(list, { ...InPane, prDirs: [Dir] });
         expect(marks).toEqual([
-            { key: "agent:blockA", since: 7, tone: "waiting" },
             { key: "ci:/work/app:7", since: 11, tone: "error" },
+            { key: "ready:/work/app:8", since: 12, tone: "success" },
             { key: "done:blockA", since: 9, tone: "done" },
         ]);
     });
 
     it("writes nothing for a window that is not in front", () => {
-        const list = listOf([row("agent:blockA")], [info("done:blockA")]);
+        const list = listOf([row("ci:/work/app:7")], [info("done:blockA")]);
         expect(seenMarks(list, { ...InPane, active: false })).toEqual([]);
         expect(seenMarks(list, NothingInView)).toEqual([]);
     });
@@ -135,36 +153,43 @@ describe("startSeenRows", () => {
     }
 
     it("marks nothing while nothing is in view", () => {
-        const { written } = setup(listOf([row("agent:blockA")]));
+        const { written } = setup(listOf([row("ci:/work/app:7")]));
         expect(written).toEqual([]);
     });
 
     it("marks what is in view when the view changes, and again for a row that arrives in view", () => {
-        const { store, listAtom, viewAtom, written } = setup(listOf([row("agent:blockA")]));
-        store.set(viewAtom, InPane);
-        expect(written).toEqual([[{ key: "agent:blockA", since: 7, tone: "waiting" }]]);
-        store.set(listAtom, listOf([row("agent:blockA", { since: 20 })]));
-        expect(written[1]).toEqual([{ key: "agent:blockA", since: 20, tone: "waiting" }]);
+        const { store, listAtom, viewAtom, written } = setup(listOf([row("ci:/work/app:7", { tone: "error" })]));
+        store.set(viewAtom, InIntegration);
+        expect(written).toEqual([[{ key: "ci:/work/app:7", since: 7, tone: "error" }]]);
+        store.set(listAtom, listOf([row("ci:/work/app:7", { since: 20, tone: "error" })]));
+        expect(written[1]).toEqual([{ key: "ci:/work/app:7", since: 20, tone: "error" }]);
     });
 
     it("marks what is in view at the start", () => {
-        const { written } = setup(listOf([row("agent:blockA")], [info("done:blockA")]), InPane);
+        const { written } = setup(listOf([row("ready:/work/app:8", { tone: "success" })], [info("done:blockA")]), {
+            ...InPane,
+            prDirs: [Dir],
+        });
         expect(written).toEqual([
             [
-                { key: "agent:blockA", since: 7, tone: "waiting" },
+                { key: "ready:/work/app:8", since: 7, tone: "success" },
                 { key: "done:blockA", since: 9, tone: "done" },
             ],
         ]);
     });
 
-    it("writes nothing for what asks for an answer, and nothing more once stopped", () => {
+    it("writes nothing for an agent that waits or stopped, and nothing more once stopped", () => {
         const { store, listAtom, viewAtom, written } = setup(
-            listOf([row("agent:blockA", { notice: { id: "n1" } } as Partial<ToHandleItem>)])
+            listOf([
+                row("agent:blockA"),
+                row("agent:blockB", { tone: "error", notice: { id: "n1" } } as Partial<ToHandleItem>),
+            ])
         );
-        store.set(viewAtom, InPane);
+        store.set(viewAtom, { ...InPane, blockIds: ["blockA", "blockB"] });
         expect(written).toEqual([]);
         stop();
-        store.set(listAtom, listOf([row("agent:blockA")]));
+        store.set(listAtom, listOf([row("ci:/work/app:7")]));
+        store.set(viewAtom, InIntegration);
         expect(written).toEqual([]);
     });
 });

@@ -164,9 +164,8 @@ describe("what is in view (source-in-view.ts)", () => {
     });
 });
 
-describe("AC-1: what asks for an answer waits while its pane is in view", () => {
-    // The hub is fed the rows the developer has not seen: a card that asks for no answer never reaches it while its
-    // source is in view (AC120, below), so what is left to hold back here is a question, a permission, a request.
+describe("AC-1: an agent that waits or stopped stays listed while its pane is in view, and he does not come", () => {
+    // An agent's row is never seen by being in view (AC120, below, AC16.2): the hub is fed it, and holds the visit back.
     it("he does not come and the sidebar does not move, but the badge counts it", () => {
         const { hub } = fixture();
         hub.inView(showsA);
@@ -420,15 +419,6 @@ describe("AC120: a card whose source is in view is seen", () => {
             expect(world.hub.getView().badge).toBe(0);
         });
 
-        it("an agent that waits with no question, while its pane is in view", () => {
-            world = makeWorld({ states: statesOf(agentState("waiting", T - 6 * Min)) });
-            expect(world.listed()).toEqual(["agent:blockA"]);
-            world.look(InPane);
-            expect(world.listed()).toEqual([]);
-            expect(world.hub.getView().badge).toBe(0);
-            expect(world.hub.getView().visit).toBeNull();
-        });
-
         it("an agent that finished, while its pane is in view", () => {
             world = makeWorld({ states: statesOf(agentState("done", T - Min)) });
             expect(world.finishes()).toEqual(["done:blockA"]);
@@ -477,20 +467,6 @@ describe("AC120: a card whose source is in view is seen", () => {
             expect(world.listed()).toEqual([`ready:${Dir}:9`]);
         });
 
-        it("the agent waits again: he comes for it, once", () => {
-            world = makeWorld({ states: statesOf(agentState("waiting", T - 6 * Min)) });
-            world.look(InPane);
-            world.look(NothingInView);
-            world.advance(10 * Min);
-            expect(world.hub.getView().visit).toBeNull();
-            expect(world.listed()).toEqual([]);
-
-            world.change({ states: statesOf(agentState("working", world.clock.now - 7 * Min)) });
-            world.change({ states: statesOf(agentState("waiting", world.clock.now - 6 * Min)) });
-            expect(world.listed()).toEqual(["agent:blockA"]);
-            expect(world.hub.getView().visit?.keys).toEqual(["agent:blockA"]);
-        });
-
         it("the agent finishes again", () => {
             world = makeWorld({ states: statesOf(agentState("done", T - 2 * Min)) });
             world.look(InPane);
@@ -501,20 +477,62 @@ describe("AC120: a card whose source is in view is seen", () => {
         });
 
         it("the card is never brought back by leaving the view, however long after", () => {
-            world = makeWorld({ states: statesOf(agentState("waiting", T - 6 * Min)) });
-            world.look(InPane);
+            world = makeWorld({
+                answers: answerOf(failing(7, "2026-11-06T09:00:00Z")),
+                states: statesOf(agentState("done", T - Min)),
+            });
+            world.look({ ...InIntegration, blockIds: ["blockA"] });
             world.advance(LeftViewDelayMs);
             world.look(showsOther);
             world.advance(LeftViewDelayMs + 1000);
             world.look(unfocused);
             world.advance(30 * Min);
             expect(world.listed()).toEqual([]);
+            expect(world.finishes()).toEqual([]);
             expect(world.hub.getView().visit).toBeNull();
             expect(world.hub.getView().badge).toBe(0);
         });
     });
 
-    describe("AC-4: what asks for an answer is not settled by looking at it", () => {
+    describe("AC-4: an agent that waits or stopped, and what asks for an answer, are not settled by looking at it", () => {
+        it("an agent that waits stays in To handle and on the badge while its pane is in view, and he does not come", () => {
+            world = makeWorld({ states: statesOf(agentState("waiting", T - 6 * Min)) });
+            expect(world.listed()).toEqual(["agent:blockA"]);
+            world.look(InPane);
+            expect(world.listed()).toEqual(["agent:blockA"]);
+            expect(world.hub.getView().badge).toBe(1);
+            expect(world.hub.getView().badgeKeys).toEqual(["agent:blockA"]);
+            expect(world.hub.getView().heldKeys).toEqual(["agent:blockA"]);
+            expect(world.hub.getView().visit).toBeNull();
+        });
+
+        it("an agent that stopped on an error stays listed and counted while its pane is in view", () => {
+            world = makeWorld({ states: statesOf(agentState("error", T - 6 * Min)) });
+            world.look(InPane);
+            expect(world.listed()).toEqual(["agent:blockA"]);
+            expect(world.hub.getView().badge).toBe(1);
+            expect(world.hub.getView().visit).toBeNull();
+        });
+
+        it("the agent that waited is still listed once the developer leaves the view, and he comes as AC63 says", () => {
+            world = makeWorld({ states: statesOf(agentState("waiting", T - 6 * Min)) });
+            world.look(InPane);
+            world.look(showsOther);
+            expect(world.listed()).toEqual(["agent:blockA"]);
+            world.advance(LeftViewDelayMs);
+            expect(world.listed()).toEqual(["agent:blockA"]);
+            expect(world.hub.getView().badge).toBe(1);
+            expect(world.hub.getView().visit?.keys).toEqual(["agent:blockA"]);
+        });
+
+        it("an agent that waits is not marked as handled by being in view", () => {
+            world = makeWorld({ states: statesOf(agentState("waiting", T - 6 * Min)) });
+            world.look(InPane);
+            world.look(NothingInView);
+            world.change({ states: statesOf(agentState("waiting", T - 6 * Min)) });
+            expect(world.listed()).toEqual(["agent:blockA"]);
+        });
+
         it("an agent's question stays listed and counted, and he does not come while its pane is in view", () => {
             world = makeWorld({
                 states: statesOf(agentState("waiting", T - 6 * Min)),
