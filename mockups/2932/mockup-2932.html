@@ -1,0 +1,538 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>#2932 · commentaires et favoris sur les fichiers locaux</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* Valeurs reprises de frontend/moltenterm-shell/tokens.css (sombre par défaut, :root.mt-light pour le clair),
+   moltenterm-shell.css (--mt-action, --mt-place, liseré) et suite/*.css (bloc, puce, tuile laiton, boutons).
+   Noms, chemins et sites : inventés. */
+:root{
+  color-scheme:dark;
+  --mt-surface-0:#141210; --mt-surface-1:#1a1815; --mt-surface-2:#23201c; --mt-surface-3:#2b2723; --mt-surface-term:#100e0c;
+  --mt-text-1:#f2ede6; --mt-text-2:#c3bbb1; --mt-text-3:#a0968b;
+  --mt-line-1:color-mix(in srgb,#f2ede6 8%,transparent); --mt-line-2:color-mix(in srgb,#f2ede6 14%,transparent); --mt-line-control:#857b70;
+  --mt-action:#ff7c0d; --mt-action-hover:#ff9a45; --mt-action-fg:#1c0f04; --mt-action-text:#ff7c0d; --mt-focus:#ffa45c;
+  --mt-place:#ff7c0d; --mt-state-running:#ffb547; --mt-state-ready:#4cc38a; --mt-state-info:#7faee6; --mt-state-blocked-text:#ff8a9a;
+  --mt-veil:#ffffff; --mt-sink:#000000; --mt-shade:#000000;
+  --mt-shadow-command:inset 0 1px 0 color-mix(in srgb,#fff 4%,transparent),0 16px 40px color-mix(in srgb,#000 50%,transparent);
+  --mt-shadow-e2:inset 0 1px 0 color-mix(in srgb,#fff 4%,transparent),0 6px 20px -4px color-mix(in srgb,#000 50%,transparent);
+  --mt-scrim:color-mix(in srgb,#000 55%,transparent);
+  --df-tile-edge:color-mix(in srgb,var(--mt-state-running) 45%,transparent);
+  --df-tile-from:color-mix(in srgb,var(--mt-state-running) 26%,var(--mt-surface-3));
+  --df-tile-to:color-mix(in srgb,var(--mt-state-running) 12%,var(--mt-surface-2));
+  --df-tile-fg:color-mix(in srgb,var(--mt-state-running) 80%,var(--mt-text-1));
+  --chip:color-mix(in srgb,var(--mt-text-1) 16%,var(--mt-surface-2));
+  --ws-a:#ff7c0d; --ws-b:#5fb3a1; --ws-c:#8fa3e8;
+  --page-bg:#f4f1ec; --page-fg:#2a2622; --page-mute:#7a736a;
+  --sans:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+}
+:root.mt-light{
+  color-scheme:light;
+  --mt-surface-0:#efeae3; --mt-surface-1:#f8f5f0; --mt-surface-2:#ffffff; --mt-surface-3:#ffffff;
+  --mt-text-1:#1f1a15; --mt-text-2:#4d453d; --mt-text-3:#6b6158;
+  --mt-line-1:color-mix(in srgb,#1f1a15 9%,transparent); --mt-line-2:color-mix(in srgb,#1f1a15 16%,transparent); --mt-line-control:#8c8278;
+  --mt-action-text:#a84a00; --mt-focus:#c25600; --mt-state-running:#b86e00; --mt-state-ready:#1e7f52; --mt-state-info:#2f66b0;
+  --mt-veil:#1f1a15; --mt-sink:#b5aca2; --mt-shade:color-mix(in srgb,#1f1a15 40%,transparent);
+  --mt-shadow-command:inset 0 1px 0 color-mix(in srgb,#fff 60%,transparent),0 16px 40px color-mix(in srgb,#1f1a15 18%,transparent);
+  --mt-shadow-e2:inset 0 1px 0 color-mix(in srgb,#fff 60%,transparent),0 6px 20px -4px color-mix(in srgb,#1f1a15 18%,transparent);
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--mt-surface-0);color:var(--mt-text-1);font-family:var(--sans);font-size:13px;line-height:1.4;
+  padding:24px max(16px,env(safe-area-inset-right,0px)) 48px max(16px,env(safe-area-inset-left,0px))}
+h1{font-size:20px;font-weight:600;margin:0 0 6px}
+h2{font-size:15px;font-weight:600;margin:0 0 4px}
+p.lead{color:var(--mt-text-2);margin:0 0 18px;max-width:84ch}
+.case{margin:0 0 40px;max-width:1040px}
+.case > p{color:var(--mt-text-3);margin:0 0 12px;max-width:84ch;font-size:12px}
+.theme{position:fixed;top:12px;right:16px;z-index:9;display:flex;gap:4px;background:var(--mt-surface-1);border:1px solid var(--mt-line-2);border-radius:6px;padding:3px}
+.theme button{all:unset;cursor:pointer;padding:3px 10px;border-radius:4px;font-size:12px;color:var(--mt-text-2)}
+.theme button[aria-pressed="true"]{background:var(--mt-surface-3);color:var(--mt-text-1);box-shadow:inset 0 -2px 0 var(--mt-action)}
+.lbl{font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--mt-text-3);margin:16px 0 6px}
+.lbl b{color:var(--mt-action-text);font-weight:600}
+svg.i{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.mono{font-family:var(--mono)}
+code{font-family:var(--mono);font-size:11px;color:var(--mt-text-2)}
+
+/* ── Panneau Page web : la rangée (browser-nav-bar.tsx) ─────────────────────────────────────── */
+.panel{border:1px solid var(--mt-line-2);border-radius:6px;background:var(--mt-surface-1);overflow:visible;position:relative}
+.row{position:relative;display:flex;align-items:center;gap:4px;height:32px;padding:0 4px;border-bottom:1px solid var(--mt-line-1)}
+.ib{position:relative;display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;flex:none;border-radius:6px;color:var(--mt-text-2)}
+.ib:hover{color:var(--mt-text-1);background:color-mix(in srgb,var(--mt-text-1) 10%,transparent)}
+.ib.off{opacity:.5}
+.ib.dim{opacity:.4}
+.ib.hot{color:var(--mt-text-1);background:color-mix(in srgb,var(--mt-text-1) 10%,transparent);outline:2px solid var(--mt-focus);outline-offset:2px}
+.ib svg.i{width:14px;height:14px}
+.ib svg.fa{width:12px;height:12px}
+.addr{display:flex;align-items:center;gap:6px;flex:1;min-width:0;height:24px;padding:0 6px;border-radius:6px;color:var(--mt-text-2)}
+.addr span{font-family:var(--mono);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--mt-text-1)}
+.drag{flex:0 0 24px}
+.page{height:120px;background:var(--page-bg);color:var(--page-fg);padding:16px 22px;border-radius:0 0 6px 6px;overflow:hidden}
+.page h3{margin:0 0 6px;font-size:17px;font-weight:600}.page p{margin:0;color:var(--page-mute);font-size:12px}
+.page .ln{height:8px;background:#dcd8d1;border-radius:4px;margin:10px 0;max-width:460px}
+.tip{position:absolute;z-index:5;white-space:nowrap;background:var(--mt-surface-3);color:var(--mt-text-1);border:1px solid var(--mt-line-2);
+  border-radius:4px;padding:5px 8px;font-size:12px;box-shadow:var(--mt-shadow-command)}
+.ask{height:150px;padding-top:28px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;background:var(--mt-surface-1);border-radius:0 0 6px 6px;color:var(--mt-text-2);font-size:12px}
+.ask b{color:var(--mt-text-1);font-size:13px;font-weight:600}
+.ask .path{font-family:var(--mono);font-size:11px;color:var(--mt-text-2)}
+.ask .btns{display:flex;gap:6px;margin-top:4px}
+.btn2{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border:1px solid var(--mt-line-2);border-radius:6px;font-size:12px;color:var(--mt-text-1)}
+.btn1{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 12px;border-radius:6px;font-size:12px;font-weight:600;background:var(--mt-action);color:var(--mt-action-fg)}
+.btnghost{display:inline-flex;align-items:center;height:28px;padding:0 8px;border-radius:6px;font-size:12px;color:var(--mt-text-2)}
+.btnsm{height:28px;font-size:12px}
+
+/* ── Marques d'un favori (bookmark-parts.tsx, bookmarks.css) ───────────────────────────────── */
+.mark{position:relative;display:inline-flex;width:14px;height:14px;flex:none;align-items:center;justify-content:center}
+.fav{width:14px;height:14px;border-radius:3px;display:inline-flex;align-items:center;justify-content:center;font-size:9px;font-weight:600;color:#fff;font-family:var(--sans)}
+.fav.v{background:linear-gradient(135deg,#41d1ff,#bd34fe)}
+.fav.r{background:#3d7a5c}
+.fav.g{background:#e8590c}
+.mark svg.i{width:14px;height:14px;color:var(--mt-text-2)}
+.mark.local svg.i{color:var(--mt-text-2)}
+.alias{position:absolute;right:-4px;bottom:-4px;width:9px;height:9px;padding:1px;border-radius:4px;background:var(--mt-text-1);color:var(--mt-surface-0)}
+.alias svg{width:7px;height:7px;stroke-width:3.4}
+.new{outline:1.5px dashed color-mix(in srgb,var(--mt-action) 70%,transparent);outline-offset:3px;border-radius:3px}
+
+/* ── Tiroir des favoris (bookmarks-panel.tsx, bookmarks-drawer.tsx) ─────────────────────────── */
+.stage{position:relative;height:330px;border-radius:0 0 6px 6px;overflow:hidden}
+.stage .page{height:100%}
+.scrim{position:absolute;inset:0;background:color-mix(in srgb,var(--mt-sink) 30%,transparent)}
+.drawer{position:absolute;top:0;right:0;bottom:0;width:min(620px,calc(100% - 120px));display:flex;flex-direction:column;
+  border-left:1px solid var(--mt-line-1);background:var(--mt-surface-0);font-size:12px;box-shadow:-16px 0 40px -8px var(--mt-scrim)}
+.bm-top{display:flex;align-items:center;gap:4px;padding:8px 8px 8px 12px;border-bottom:1px solid var(--mt-line-1)}
+.tool{display:inline-flex;width:24px;height:24px;align-items:center;justify-content:center;border-radius:4px;color:var(--mt-text-2)}
+.tool svg.i{width:13px;height:13px}
+.tool.b{width:26px;height:26px;border:1px solid var(--mt-line-2)}
+.crumbs{display:flex;align-items:center;gap:4px;flex:1;min-width:0;font-size:11px;color:var(--mt-text-2);white-space:nowrap;overflow:hidden}
+.crumbs .cur{color:var(--mt-text-1);font-weight:600}
+.crumbs svg.i{width:10px;height:10px;color:var(--mt-text-3)}
+.cols{display:flex;flex:1;min-height:0}
+.col{display:flex;flex-direction:column;gap:1px;flex:1 1 0;min-width:0;padding:6px 4px;border-right:1px solid var(--mt-line-1);overflow:hidden}
+.col:last-child{border-right:0}
+.col.wide{flex:1.6 1 0}
+.ghead{font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--mt-text-3);padding:6px 6px 4px}
+.it{display:flex;align-items:center;gap:7px;min-width:0;padding:5px 6px;border-radius:4px;color:var(--mt-text-1)}
+.it:hover{background:var(--mt-surface-2)}
+.it.sel{background:var(--mt-surface-3);box-shadow:inset 0 -2px 0 var(--mt-place)}
+.it .nm{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:500}
+.it .tx{display:flex;flex-direction:column;flex:1;min-width:0}
+.it .tx .nm{flex:none}
+.it .pth{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--mt-text-3);font-size:11px}
+.it .pth.mono{font-family:var(--mono)}
+.it .cnt{color:var(--mt-text-3);font-size:11px}
+.btile{display:inline-flex;width:18px;height:18px;flex:none;align-items:center;justify-content:center;border-radius:4px;
+  background:color-mix(in srgb,var(--mt-action) 22%,var(--mt-surface-2));border:1px solid color-mix(in srgb,var(--mt-action) 45%,transparent);color:var(--mt-text-1)}
+.btile svg.i{width:11px;height:11px}
+.dot{width:7px;height:7px;border-radius:50%;display:inline-block}
+.chev{width:10px;height:10px;color:var(--mt-text-3)}
+.bm-bottom{display:flex;justify-content:flex-end;gap:8px;padding:10px 12px;border-top:1px solid var(--mt-line-1)}
+.sfield{display:flex;align-items:center;gap:6px;flex:1;height:26px;padding:0 8px;border:1px solid var(--mt-line-control);border-radius:4px;color:var(--mt-text-1);font-size:12px;background:color-mix(in srgb,var(--mt-sink) 25%,transparent)}
+
+/* ── Popover et bloc de la suite (suite.css) ─────────────────────────────────────────────────── */
+.pop{width:380px;background:var(--mt-surface-1);border:1px solid var(--mt-line-2);border-radius:4px;box-shadow:var(--mt-shadow-command);
+  padding:26px 28px 14px}
+.blk{position:relative;border:1px solid var(--mt-line-2);border-radius:4px;background:var(--mt-surface-2);padding-top:14px;margin-top:8px}
+.blk + .blk{margin-top:30px}
+.tile{position:absolute;top:-13px;left:-13px;width:30px;height:30px;border-radius:6px;display:flex;align-items:center;justify-content:center;
+  border:1px solid var(--df-tile-edge);background:linear-gradient(to bottom right,var(--df-tile-from),var(--df-tile-to));color:var(--df-tile-fg)}
+.tile svg.i{width:15px;height:15px}
+.bline{position:absolute;top:-13px;left:29px;right:-1px;display:flex;align-items:center;gap:8px;height:26px}
+.chip{display:inline-flex;align-items:center;height:24px;padding:0 11px;border-radius:4px;border:1px solid color-mix(in srgb,var(--chip) 60%,transparent);
+  background:linear-gradient(to bottom,var(--chip),color-mix(in srgb,var(--chip) 85%,var(--mt-surface-2)));color:var(--mt-text-1);
+  font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;white-space:nowrap;box-shadow:0 0 0 4px var(--mt-surface-1)}
+.pill{display:inline-flex;align-items:center;height:24px;padding:0 9px;border:1px solid var(--mt-line-2);border-radius:999px;background:var(--mt-surface-1);
+  color:var(--mt-text-3);font-size:11px;white-space:nowrap;box-shadow:0 0 0 4px var(--mt-surface-1)}
+.sp{flex:1}
+.rows{display:flex;flex-direction:column}
+.rw{display:flex;align-items:center;gap:10px;padding:10px 16px;border-top:1px solid color-mix(in srgb,var(--mt-line-2) 60%,transparent);min-width:0}
+.rw:first-child{border-top:0}
+.rw .lab{display:flex;align-items:center;gap:8px;flex:1;min-width:0}
+.rw .lab b{font-weight:600;font-size:12px}
+.rw .lab small{display:block;color:var(--mt-text-3);font-size:11px}
+.field{display:inline-flex;align-items:center;height:28px;padding:0 10px;border:1px solid var(--mt-line-control);border-radius:4px;font-size:12px;min-width:170px;
+  background:color-mix(in srgb,var(--mt-sink) 25%,transparent)}
+.chk{width:14px;height:14px;border:1.5px solid var(--mt-line-control);border-radius:3px;flex:none}
+.chk.on{background:var(--mt-action);border-color:var(--mt-action)}
+.rw.sel{background:color-mix(in srgb,var(--mt-action) 14%,transparent)}
+.pfoot{display:flex;justify-content:space-between;align-items:center;margin-top:16px}
+.danger{color:var(--mt-state-blocked-text);border:1px solid var(--mt-line-2);border-radius:6px;height:28px;display:inline-flex;align-items:center;padding:0 10px;font-size:12px}
+
+/* ── Réglages › Navigateur › Favoris (settings-bookmarks.tsx, PageCard) ───────────────────── */
+.settings{background:var(--mt-surface-1);border:1px solid var(--mt-line-2);border-radius:6px;padding:34px 28px 24px}
+.card{position:relative;border:1px solid var(--mt-line-2);border-radius:4px;background:var(--mt-surface-2);padding-top:22px}
+.card .hint{color:var(--mt-text-3);font-size:11px;padding:0 20px 12px;max-width:90ch}
+.place{border-top:1px solid var(--mt-line-1)}
+.place header{display:flex;align-items:center;gap:12px;padding:12px 20px 8px}
+.place header h3{margin:0;font-size:13px;font-weight:600}
+.place header .act{margin-left:auto;display:flex;gap:6px}
+.srow{display:flex;flex-wrap:wrap;align-items:flex-start;gap:8px 12px;padding:8px 20px 8px 20px}
+.srow.nest{padding-left:36px}
+.srow .main{flex:1 1 224px;min-width:0}
+.srow .t{display:flex;align-items:center;gap:8px;font-size:13px;min-width:0}
+.srow .t .w{width:16px;display:flex;justify-content:center;flex:none}
+.srow .u{margin-top:3px;font-family:var(--mono);font-size:11px;color:var(--mt-text-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.srow .d{color:var(--mt-text-2);font-size:12px;margin-top:2px}
+.srow .tools{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.sel2{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 8px;border:1px solid var(--mt-line-control);border-radius:4px;font-size:12px;color:var(--mt-text-2);min-width:130px;justify-content:space-between}
+.fhead{display:flex;align-items:center;gap:8px;padding:8px 20px 2px;color:var(--mt-text-2);font-size:12px;font-weight:600}
+
+/* ── Sortie des agents ───────────────────────────────────────────────────────────────────────── */
+pre.term{margin:0;background:var(--mt-surface-term);color:#e8e2d9;border:1px solid var(--mt-line-2);border-radius:6px;padding:12px 14px;font-family:var(--mono);font-size:11.5px;line-height:1.55;overflow:auto}
+pre.term .k{color:#ffb547}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+@media (max-width:900px){.grid2{grid-template-columns:1fr}}
+.note{color:var(--mt-text-3);font-size:12px;margin-top:8px;max-width:84ch}
+.note b{color:var(--mt-text-2)}
+.legend{display:flex;gap:18px;flex-wrap:wrap;color:var(--mt-text-2);font-size:12px;margin:6px 0 0}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <!-- Lucide (lucide-react), tracé 24 -->
+  <symbol id="msq" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M12 7v6"/><path d="M9 10h6"/></symbol>
+  <symbol id="bm" viewBox="0 0 24 24"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/></symbol>
+  <symbol id="bmk" viewBox="0 0 24 24"><path d="M10 2v8l3-3 3 3V2"/><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"/></symbol>
+  <symbol id="fcode" viewBox="0 0 24 24"><path d="M10 12.5 8 15l2 2.5"/><path d="m14 12.5 2 2.5-2 2.5"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7z"/></symbol>
+  <symbol id="file" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/></symbol>
+  <symbol id="chev" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+  <symbol id="appw" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M10 4v4"/><path d="M2 8h20"/><path d="M6 4v4"/></symbol>
+  <symbol id="fgit" viewBox="0 0 24 24"><path d="M9 20H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H20a2 2 0 0 1 2 2v5"/><circle cx="13" cy="12" r="2"/><path d="M18 19c-2.8 0-5-2.2-5-5v8"/><circle cx="20" cy="19" r="2"/></symbol>
+  <symbol id="arr" viewBox="0 0 24 24"><path d="M7 7h10v10"/><path d="M7 17 17 7"/></symbol>
+  <symbol id="search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
+  <symbol id="x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+  <symbol id="up" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+  <symbol id="folder" viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></symbol>
+  <symbol id="globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></symbol>
+  <symbol id="map" viewBox="0 0 24 24"><path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/></symbol>
+  <symbol id="plus" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></symbol>
+  <symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="shield" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></symbol>
+  <!-- Font Awesome dans l'app (flèches, recharger, ⋯) : tracés équivalents ici -->
+  <symbol id="fa-left" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></symbol>
+  <symbol id="fa-right" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></symbol>
+  <symbol id="fa-reload" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></symbol>
+  <symbol id="fa-more" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1.4" fill="currentColor"/><circle cx="19" cy="12" r="1.4" fill="currentColor"/><circle cx="5" cy="12" r="1.4" fill="currentColor"/></symbol>
+  <symbol id="fa-share" viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.59 13.51 6.83 3.98"/><path d="m15.41 6.51-6.82 3.98"/></symbol>
+</svg>
+
+<div class="theme" role="group" aria-label="Thème">
+  <button type="button" aria-pressed="true" id="th-dark">Sombre</button>
+  <button type="button" aria-pressed="false" id="th-light">Clair</button>
+</div>
+
+<h1>#2932 · Commentaires et favoris sur les fichiers locaux</h1>
+<p class="lead">FR-BRW-027. Un fichier de cet ordinateur ouvert dans le panneau Page web (une adresse <code>file:</code>, par exemple une maquette HTML) se commente et se met en favori comme une page web. Les boutons gardent leur place et leur dessin ; seul leur état change. Un favori de fichier local porte une icône de fichier (Lucide <code>file-code</code> pour une page HTML ou SVG, <code>file</code> pour le reste) au lieu de l’icône du site, partout où un favori se montre. Rien n’est demandé à un serveur pour cette icône. Le pointillé orange autour d’une icône marque ce qui change ; il n’existe pas dans l’app. Noms, chemins et sites inventés.</p>
+
+<!-- ═════════════════════════════════════════ 1. La rangée ═════════════════════════════════════════ -->
+<section class="case">
+  <h2>1 · La rangée du panneau Page web sur un fichier local</h2>
+  <p>Ordre inchangé (browser-nav-bar.tsx) : Précédent, Suivant, Commenter, Recharger, Ajouter aux favoris, puis l’adresse. La bulle est désactivée aujourd’hui (« On ne peut commenter que des pages web »), le favori aussi (« Cette page ne peut pas être ajoutée aux favoris »).</p>
+
+  <div class="lbl">Aujourd’hui · <code>file:///home/dev/projets/boutique/maquettes/panier.html</code></div>
+  <div class="panel" style="max-width:760px">
+    <div class="row">
+      <span class="ib"><svg class="i fa"><use href="#fa-left"/></svg></span>
+      <span class="ib"><svg class="i fa"><use href="#fa-right"/></svg></span>
+      <span class="ib dim" style="position:relative"><svg class="i"><use href="#msq"/></svg>
+        <span class="tip" style="top:30px;left:-6px">On ne peut commenter que des pages web</span></span>
+      <span class="ib"><svg class="i fa"><use href="#fa-reload"/></svg></span>
+      <span class="ib off"><svg class="i"><use href="#bm"/></svg></span>
+      <span class="addr"><svg class="i" style="width:12px;height:12px"><use href="#globe"/></svg><span>Maquette · panier</span></span>
+      <span class="drag"></span>
+      <span class="ib"><svg class="i fa"><use href="#fa-more"/></svg></span>
+    </div>
+    <div class="page"><h3>Panier</h3><p>Maquette locale : trois articles, total et bouton Commander.</p><div class="ln"></div><div class="ln" style="max-width:380px"></div></div>
+  </div>
+
+  <div class="lbl"><b>Proposé</b> · le fichier est affiché : Commenter et Ajouter aux favoris actifs</div>
+  <div class="panel" style="max-width:760px">
+    <div class="row">
+      <span class="ib"><svg class="i fa"><use href="#fa-left"/></svg></span>
+      <span class="ib"><svg class="i fa"><use href="#fa-right"/></svg></span>
+      <span class="ib hot" style="position:relative"><svg class="i"><use href="#msq"/></svg>
+        <span class="tip" style="top:30px;left:-6px">Commenter cette page (⌘⇧A)</span></span>
+      <span class="ib"><svg class="i fa"><use href="#fa-reload"/></svg></span>
+      <span class="ib"><svg class="i"><use href="#bm"/></svg></span>
+      <span class="addr"><svg class="i" style="width:12px;height:12px"><use href="#globe"/></svg><span>Maquette · panier</span></span>
+      <span class="drag"></span>
+      <span class="ib"><svg class="i fa"><use href="#fa-more"/></svg></span>
+    </div>
+    <div class="page"><h3>Panier</h3><p>Maquette locale : trois articles, total et bouton Commander.</p><div class="ln"></div><div class="ln" style="max-width:380px"></div></div>
+  </div>
+
+  <div class="lbl"><b>Proposé</b> · le fichier attend la réponse « Ouvrir » (FR-BRW-014) : rien ne se commente ni ne se met en favori avant</div>
+  <div class="panel" style="max-width:760px">
+    <div class="row">
+      <span class="ib"><svg class="i fa"><use href="#fa-left"/></svg></span>
+      <span class="ib"><svg class="i fa"><use href="#fa-right"/></svg></span>
+      <span class="ib dim" style="position:relative"><svg class="i"><use href="#msq"/></svg>
+        <span class="tip" style="top:30px;left:-6px">Ouvrez d’abord le fichier : on le commente une fois affiché</span></span>
+      <span class="ib"><svg class="i fa"><use href="#fa-reload"/></svg></span>
+      <span class="ib off"><svg class="i"><use href="#bm"/></svg></span>
+      <span class="addr"><svg class="i" style="width:12px;height:12px"><use href="#globe"/></svg><span>panier.html</span></span>
+      <span class="drag"></span>
+      <span class="ib"><svg class="i fa"><use href="#fa-more"/></svg></span>
+    </div>
+    <div class="ask">
+      <svg class="i" style="width:20px;height:20px;color:var(--mt-text-3)"><use href="#shield"/></svg>
+      <b>Ouvrir ce fichier de cet ordinateur ?</b>
+      <span class="path">/home/dev/projets/boutique/maquettes/panier.html</span>
+      <span class="btns"><span class="btn1">Ouvrir</span><span class="btn2">Toujours ouvrir ce fichier</span><span class="btnghost">Ne pas ouvrir</span></span>
+    </div>
+  </div>
+
+  <div class="lbl"><b>Proposé</b> · une page <code>data:</code>, <code>about:</code> ou la page de démarrage : toujours désactivés, avec le texte mis à jour</div>
+  <div class="panel" style="max-width:760px">
+    <div class="row">
+      <span class="ib"><svg class="i fa"><use href="#fa-left"/></svg></span>
+      <span class="ib"><svg class="i fa"><use href="#fa-right"/></svg></span>
+      <span class="ib dim" style="position:relative"><svg class="i"><use href="#msq"/></svg>
+        <span class="tip" style="top:30px;left:-6px">On ne peut commenter que des pages web et des fichiers locaux</span></span>
+      <span class="ib"><svg class="i fa"><use href="#fa-reload"/></svg></span>
+      <span class="ib off"><svg class="i"><use href="#bm"/></svg></span>
+      <span class="addr"><svg class="i" style="width:12px;height:12px"><use href="#globe"/></svg><span>Nouvelle page</span></span>
+      <span class="drag"></span>
+      <span class="ib"><svg class="i fa"><use href="#fa-more"/></svg></span>
+    </div>
+    <div class="page" style="height:56px"></div>
+  </div>
+</section>
+
+<!-- ═════════════════════════════════════════ 2. Popover ═════════════════════════════════════════ -->
+<section class="case">
+  <h2>2 · « Favori ajouté » sur le fichier</h2>
+  <p>Le popover du bouton (bookmark-popover.tsx) reste celui de #2611. Seule l’icône de la ligne Nom change : l’icône de fichier au lieu de l’icône du site. Le nom proposé est le titre de la page, ou à défaut le nom du fichier.</p>
+  <div class="grid2">
+    <div>
+      <div class="lbl">Page web (inchangé)</div>
+      <div class="pop">
+        <div class="blk">
+          <span class="tile"><svg class="i"><use href="#bm"/></svg></span>
+          <div class="bline"><span class="chip">Favori ajouté</span></div>
+          <div class="rows">
+            <div class="rw"><span class="lab"><span class="mark"><span class="fav r">R</span></span><b>Nom</b></span><span class="field">Recette · boutique</span></div>
+            <div class="rw"><span class="lab"><span><b>Note pour les agents</b><small>Facultatif : à quoi sert cette page</small></span></span><span class="btn2 btnsm">Ajouter</span></div>
+          </div>
+        </div>
+        <div class="blk">
+          <span class="tile"><svg class="i"><use href="#appw"/></svg></span>
+          <div class="bline"><span class="chip">Où le placer</span><span class="sp"></span><span class="pill" style="margin-right:8px">1 endroit</span></div>
+          <div class="rows">
+            <div class="rw"><span class="chk"></span><span class="lab"><span><b>Toute l’app</b><small>Partout dans MoltenTerm</small></span></span></div>
+            <div class="rw sel"><span class="chk on"></span><span class="lab"><span><b>Projet · Boutique</b><small>Seulement avec ce projet</small></span></span><span class="btn2 btnsm">Sans dossier</span></div>
+          </div>
+        </div>
+        <div class="pfoot"><span class="danger">Retirer partout</span><span class="btn1">Terminé</span></div>
+      </div>
+    </div>
+    <div>
+      <div class="lbl"><b>Proposé</b> · fichier local</div>
+      <div class="pop">
+        <div class="blk">
+          <span class="tile"><svg class="i"><use href="#bm"/></svg></span>
+          <div class="bline"><span class="chip">Favori ajouté</span></div>
+          <div class="rows">
+            <div class="rw"><span class="lab"><span class="mark local new" aria-label="Fichier local"><svg class="i"><use href="#fcode"/></svg></span><b>Nom</b></span><span class="field">Maquette · panier</span></div>
+            <div class="rw"><span class="lab"><span><b>Note pour les agents</b><small>Facultatif : à quoi sert cette page</small></span></span><span class="btn2 btnsm">Ajouter</span></div>
+          </div>
+        </div>
+        <div class="blk">
+          <span class="tile"><svg class="i"><use href="#appw"/></svg></span>
+          <div class="bline"><span class="chip">Où le placer</span><span class="sp"></span><span class="pill" style="margin-right:8px">1 endroit</span></div>
+          <div class="rows">
+            <div class="rw"><span class="chk"></span><span class="lab"><span><b>Toute l’app</b><small>Partout dans MoltenTerm</small></span></span></div>
+            <div class="rw sel"><span class="chk on"></span><span class="lab"><span><b>Projet · Boutique</b><small>Seulement avec ce projet</small></span></span><span class="btn2 btnsm">Maquettes</span></div>
+          </div>
+        </div>
+        <div class="pfoot"><span class="danger">Retirer partout</span><span class="btn1">Terminé</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ═════════════════════════════════════════ 3. Tiroir ═════════════════════════════════════════ -->
+<section class="case">
+  <h2>3 · Le tiroir des favoris</h2>
+  <p>Le gestionnaire de #2612, par-dessus la page. Dans une colonne, un favori de fichier local est une ligne comme les autres : son icône de fichier à la place de l’icône du site, la marque de raccourci s’il est à plusieurs endroits, son compte. Le survol montre la note, sinon le chemin du fichier (jamais l’adresse <code>file:///…</code> encodée). Un clic ouvre le fichier dans le panneau, qui pose la question de FR-BRW-014 sauf si le fichier est déjà « toujours ouvert ».</p>
+  <div class="legend"><span><span class="mark"><span class="fav v">V</span></span>icône du site, gardée par le navigateur</span><span><span class="mark local"><svg class="i"><use href="#fcode"/></svg></span>fichier local HTML ou SVG</span><span><span class="mark local"><svg class="i"><use href="#file"/></svg></span>autre fichier local</span></div>
+
+  <div class="lbl"><b>Proposé</b> · colonnes</div>
+  <div class="panel" style="max-width:1000px">
+    <div class="row">
+      <span class="ib"><svg class="i fa"><use href="#fa-left"/></svg></span>
+      <span class="ib"><svg class="i fa"><use href="#fa-right"/></svg></span>
+      <span class="ib"><svg class="i"><use href="#msq"/></svg></span>
+      <span class="ib"><svg class="i fa"><use href="#fa-reload"/></svg></span>
+      <span class="ib" style="color:var(--mt-text-1)"><svg class="i" style="fill:currentColor"><use href="#bm"/></svg></span>
+      <span class="addr"><svg class="i" style="width:12px;height:12px"><use href="#globe"/></svg><span>Maquette · panier</span></span>
+      <span class="drag"></span>
+      <span class="ib" style="color:var(--mt-text-1);background:color-mix(in srgb,var(--mt-text-1) 10%,transparent)"><svg class="i"><use href="#bmk"/></svg></span>
+      <span class="ib"><svg class="i fa"><use href="#fa-more"/></svg></span>
+    </div>
+    <div class="stage">
+      <div class="page"><h3>Panier</h3><p>Maquette locale : trois articles, total et bouton Commander.</p><div class="ln"></div><div class="ln" style="max-width:380px"></div><div class="ln" style="max-width:420px"></div></div>
+      <div class="scrim"></div>
+      <div class="drawer" style="width:min(700px,calc(100% - 120px))">
+        <div class="bm-top">
+          <span class="tool"><svg class="i"><use href="#up"/></svg></span>
+          <span class="crumbs"><span>Toute l’app</span><svg class="i"><use href="#chev"/></svg><span>Contexte · Exemple</span><svg class="i"><use href="#chev"/></svg><span>Atelier A</span><svg class="i"><use href="#chev"/></svg><span class="cur">Boutique</span></span>
+          <span class="tool b"><svg class="i"><use href="#search"/></svg></span>
+          <span class="tool"><svg class="i"><use href="#x"/></svg></span>
+        </div>
+        <div class="cols">
+          <div class="col">
+            <div class="ghead">Espaces de travail</div>
+            <div class="it sel"><span class="btile"><span class="dot" style="background:var(--ws-a)"></span></span><span class="nm">Atelier A</span><span class="dot" style="width:6px;height:6px;background:var(--mt-action)"></span><svg class="i chev"><use href="#chev"/></svg></div>
+            <div class="it"><span class="btile"><span class="dot" style="background:var(--ws-b)"></span></span><span class="nm">Atelier B</span><svg class="i chev"><use href="#chev"/></svg></div>
+            <div class="it"><span class="btile"><span class="dot" style="background:var(--ws-c)"></span></span><span class="nm">Atelier C</span><svg class="i chev"><use href="#chev"/></svg></div>
+          </div>
+          <div class="col">
+            <div class="ghead">Projets</div>
+            <div class="it sel"><span class="btile"><svg class="i"><use href="#fgit"/></svg></span><span class="nm">Boutique</span><svg class="i chev"><use href="#chev"/></svg></div>
+            <div class="it"><span class="btile"><svg class="i"><use href="#fgit"/></svg></span><span class="nm">Site vitrine</span><svg class="i chev"><use href="#chev"/></svg></div>
+          </div>
+          <div class="col wide">
+            <div class="it"><span class="mark"><svg class="i" style="color:var(--mt-text-3)"><use href="#folder"/></svg></span><span class="nm">Maquettes</span><span class="cnt">3</span><svg class="i chev"><use href="#chev"/></svg></div>
+            <div class="it"><span class="mark"><span class="fav v">V</span></span><span class="nm">Documentation de l’outil de build</span></div>
+            <div class="it"><span class="mark"><span class="fav r">R</span><span class="alias"><svg class="i"><use href="#arr"/></svg></span></span><span class="nm">Recette · boutique</span><span class="cnt">2</span></div>
+            <div class="it" style="background:var(--mt-surface-2);position:relative"><span class="mark local new"><svg class="i"><use href="#fcode"/></svg></span><span class="nm">Maquette · panier</span>
+              <span class="tip" style="top:28px;right:4px">/home/dev/projets/boutique/maquettes/panier.html</span></div>
+            <div class="it"><span class="mark local new"><svg class="i"><use href="#fcode"/></svg><span class="alias"><svg class="i"><use href="#arr"/></svg></span></span><span class="nm">Rapport de couverture</span><span class="cnt">2</span></div>
+            <div class="it"><span class="mark local new"><svg class="i"><use href="#file"/></svg></span><span class="nm">Cahier des charges.pdf</span></div>
+            <div class="it"><span class="mark"><span class="fav g">G</span></span><span class="nm">Tableau des erreurs</span></div>
+          </div>
+        </div>
+        <div class="bm-bottom"><span class="btn2">Nouveau dossier</span><span class="btn1">Ajouter la page</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="lbl"><b>Proposé</b> · la recherche du tiroir (liste de résultats)</div>
+  <div class="panel" style="max-width:1000px">
+    <div class="stage" style="height:240px;border-radius:6px">
+      <div class="page"><h3>Panier</h3><div class="ln"></div><div class="ln" style="max-width:380px"></div></div>
+      <div class="scrim"></div>
+      <div class="drawer" style="width:min(700px,calc(100% - 120px))">
+        <div class="bm-top">
+          <span class="sfield"><svg class="i" style="width:12px;height:12px;color:var(--mt-text-3)"><use href="#search"/></svg>maq</span>
+          <span class="tool b" style="background:var(--mt-surface-3);color:var(--mt-text-1)"><svg class="i"><use href="#search"/></svg></span>
+          <span class="tool"><svg class="i"><use href="#x"/></svg></span>
+        </div>
+        <div class="col" style="border:0;padding:6px 8px">
+          <div class="it"><span class="mark local"><svg class="i"><use href="#fcode"/></svg></span><span class="tx"><span class="nm"><u style="color:var(--mt-action-text);text-underline-offset:2px">Maq</u>uette · panier</span><span class="pth">Projet · Atelier A › Boutique › Maquettes</span></span></div>
+          <div class="it"><span class="mark local"><svg class="i"><use href="#fcode"/></svg></span><span class="tx"><span class="nm"><u style="color:var(--mt-action-text);text-underline-offset:2px">Maq</u>uette · paiement</span><span class="pth">Projet · Atelier A › Boutique › Maquettes</span></span></div>
+          <div class="it"><span class="mark"><span class="fav r">R</span></span><span class="tx"><span class="nm">Recette · boutique</span><span class="pth">Note : « les <u style="color:var(--mt-action-text);text-underline-offset:2px">maq</u>uettes validées sont en recette »</span></span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="note">La recherche trouve un fichier local par son nom, sa note ou son chemin lisible (le chemin, pas l’adresse encodée).</p>
+</section>
+
+<!-- ═════════════════════════════════════════ 4. Réglages ═════════════════════════════════════════ -->
+<section class="case">
+  <h2>4 · Réglages › Navigateur › Favoris</h2>
+  <p>La carte de settings-bookmarks.tsx, inchangée sauf : l’icône de fichier, et sous le titre le chemin du fichier en police à chasse fixe là où une page web montre son adresse. Le texte d’aide dit « pages web et fichiers locaux ».</p>
+  <div class="settings" style="max-width:1000px">
+    <div class="card">
+      <span class="tile"><svg class="i"><use href="#globe"/></svg></span>
+      <div class="bline"><span class="chip">Favoris</span><span class="pill">Espace de travail</span></div>
+      <div class="hint">Les pages web et les fichiers locaux gardés aux endroits de cet espace de travail : l’app, son contexte, l’espace de travail et chaque projet. Un favori peut être à plusieurs endroits et reste un seul favori. Les agents d’un projet lisent les favoris visibles depuis lui.</div>
+      <div class="place">
+        <header>
+          <span style="width:16px;display:flex;justify-content:center"><svg class="i" style="color:var(--mt-text-3)"><use href="#fgit"/></svg></span>
+          <h3>Projet · Boutique</h3>
+          <span class="act"><span class="btn2"><svg class="i" style="width:11px;height:11px"><use href="#folder"/></svg>Nouveau dossier</span><span class="btn1"><svg class="i" style="width:11px;height:11px"><use href="#plus"/></svg>Ajouter un favori</span></span>
+        </header>
+        <div class="srow">
+          <div class="main">
+            <div class="t"><span class="w"><span class="mark"><span class="fav r">R</span><span class="alias"><svg class="i"><use href="#arr"/></svg></span></span></span><span>Recette · boutique</span><span style="font-size:11px;color:var(--mt-text-3)">Placé à 2 endroits</span></div>
+            <div class="u">https://recette.boutique.example/</div>
+          </div>
+          <div class="tools"><span class="btn2">Modifier</span><span class="sel2">Déplacer vers…<svg class="i" style="width:11px;height:11px"><use href="#down"/></svg></span><span class="sel2">Placer aussi à…<svg class="i" style="width:11px;height:11px"><use href="#down"/></svg></span><span class="btnghost">Retirer d’ici</span></div>
+        </div>
+        <div class="fhead"><svg class="i" style="width:12px;height:12px;color:var(--mt-text-3)"><use href="#folder"/></svg>Maquettes</div>
+        <div class="srow nest">
+          <div class="main">
+            <div class="t"><span class="w"><span class="mark local new" aria-label="Fichier local"><svg class="i"><use href="#fcode"/></svg></span></span><span>Maquette · panier</span></div>
+            <div class="u">/home/dev/projets/boutique/maquettes/panier.html</div>
+            <div class="d">La maquette validée du panier : la comparer avec l’écran construit.</div>
+          </div>
+          <div class="tools"><span class="btn2">Modifier</span><span class="sel2">Déplacer vers…<svg class="i" style="width:11px;height:11px"><use href="#down"/></svg></span><span class="sel2">Placer aussi à…<svg class="i" style="width:11px;height:11px"><use href="#down"/></svg></span><span class="btnghost">Supprimer</span></div>
+        </div>
+        <div class="srow nest">
+          <div class="main">
+            <div class="t"><span class="w"><span class="mark local new"><svg class="i"><use href="#file"/></svg></span></span><span>Cahier des charges.pdf</span></div>
+            <div class="u">/home/dev/projets/boutique/docs/cahier-des-charges.pdf</div>
+          </div>
+          <div class="tools"><span class="btn2">Modifier</span><span class="sel2">Déplacer vers…<svg class="i" style="width:11px;height:11px"><use href="#down"/></svg></span><span class="sel2">Placer aussi à…<svg class="i" style="width:11px;height:11px"><use href="#down"/></svg></span><span class="btnghost">Supprimer</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="note"><b>« Ajouter un favori »</b> (bookmark-dialog.tsx) accepte une adresse <code>file:///…</code> tapée : l’icône à gauche du champ devient l’icône de fichier dès que l’adresse est celle d’un fichier de cet ordinateur. Une adresse de fichier sur un autre ordinateur du réseau (<code>file://serveur/partage/…</code>) est refusée avec le texte « Seules les adresses web (http ou https) et les fichiers de cet ordinateur peuvent être ajoutés aux favoris. »</p>
+</section>
+
+<!-- ═════════════════════════════════════════ 5. Agents ═════════════════════════════════════════ -->
+<section class="case">
+  <h2>5 · Ce que lisent les agents</h2>
+  <p>Pas une surface de l’app : pour mémoire, la sortie de <code>molten bookmarks list</code> (anglais, pour les agents) et l’en-tête du brief des commentaires.</p>
+  <div class="grid2">
+<pre class="term">$ molten bookmarks list
+Bookmarks visible from project Boutique, workspace Atelier A, context Exemple (3):
+
+- Maquette · panier: file:///home/dev/projets/boutique/maquettes/panier.html
+  <span class="k">local file on this computer: /home/dev/projets/boutique/maquettes/panier.html</span>
+  places: project Boutique (folder Maquettes)
+  La maquette validée du panier : la comparer avec l'écran construit.
+- Recette · boutique: https://recette.boutique.example/
+  places: project Boutique, app
+- Documentation de l'outil de build: https://build-tool.example/config/
+  places: app
+
+$ molten bookmarks list --json
+[{"title":"Maquette · panier",
+  "url":"file:///home/dev/projets/boutique/maquettes/panier.html",
+  <span class="k">"local":true,</span>
+  <span class="k">"path":"/home/dev/projets/boutique/maquettes/panier.html",</span>
+  "places":[{"level":"project","name":"Boutique","folder":"Maquettes"}],
+  "description":"…"}, …]</pre>
+<pre class="term">## The page
+
+- **File:** `/home/dev/projets/boutique/maquettes/panier.html`
+  <span class="k">— a file on this computer, shown in the web page panel</span>
+  (its parameters are left out)
+- **Overview image:** `…/materials/…/page-overview.png` — …
+
+## The comments (2)
+
+### Comment 1 (a rectangle)
+
+- **Element:** `main > .cart > .total`
+- **Image:** `…/materials/…/comment-1.png` — …
+
+```text
+Le total doit être aligné à droite.
+```</pre>
+  </div>
+</section>
+
+<script>
+const dark = document.getElementById("th-dark");
+const light = document.getElementById("th-light");
+function setTheme(isLight){
+  document.documentElement.classList.toggle("mt-light", isLight);
+  dark.setAttribute("aria-pressed", String(!isLight));
+  light.setAttribute("aria-pressed", String(isLight));
+}
+dark.addEventListener("click", () => setTheme(false));
+light.addEventListener("click", () => setTheme(true));
+if (new URLSearchParams(location.search).get("theme") === "light") setTheme(true);
+</script>
+</body>
+</html>
