@@ -1,16 +1,17 @@
 // Copyright 2026, DiamondForge
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// A card whose source is in view is seen (FR-BOSS-014, FR-BOSS-009 AC120, amends AC63): the rows To handle of an agent, a
-// failing CI and a pull request ready, and the card of an agent that finished, leave the badge and the active list as
-// soon as the developer has their source in front of them (the agent's pane, the Integration panel of the pull request's
-// project: source-in-view.ts), and stay away until the fact is new. The mark is the one of every row the developer
-// settles (boss-handled.ts): it holds for the episode the row shows (its `since` and its tone), so an agent that waits
-// again, a CI that fails again or a pull request updated is a new card, and leaving the view brings nothing back.
+// A card whose source is in view is seen (FR-BOSS-014, FR-BOSS-009 AC120, amends AC63): the rows To handle of a failing
+// CI and of a pull request ready, and the card of an agent that finished, leave the badge and the active list as soon as
+// the developer has their source in front of them (the Integration panel of the pull request's project, the agent's pane:
+// source-in-view.ts), and stay away until the fact is new. The mark is the one of every row the developer settles
+// (boss-handled.ts): it holds for the episode the row shows (its `since` and its tone), so a CI that fails again or a
+// pull request updated is a new card, and leaving the view brings nothing back.
 //
-// What asks for an answer is not settled by looking at it (AC16.2): the agent's question or permission, a hand-off
-// request. A pull request's notification is settled by the notification watcher (notification-settle.ts), which
-// follows the same rule. Pure, so the rules are tested without a window.
+// An agent that waits or stopped is not settled by looking at it (AC16.2), with a question or without one: its row stays
+// listed and counted while its pane is in view, and Brokk does not come for it (AC63, brokk-hub.ts). Nor is a hand-off
+// request. A pull request's notification, the blocked one included, is settled by the notification watcher
+// (notification-settle.ts), which follows the same rule. Pure, so the rules are tested without a window.
 //
 // It is part of the bubble's up-front JavaScript: it imports nothing of the portrait.
 
@@ -21,11 +22,9 @@ import type { HandledRow } from "./boss-handled";
 import { infoHandledRow, InfoItem, ToHandleItem, ToHandleList } from "./boss-to-handle-model";
 
 // A row whose moment is unknown cannot tell a new episode from the one that was seen, so it is never settled by looking.
+// Every `agent:` row is an agent that waits or stopped on an error, whether or not a notification carries its question.
 export function rowSeenInView(item: ToHandleItem, view: AgentSeenView): boolean {
-    if (item.since <= 0 || item.seen) {
-        return false;
-    }
-    if (item.key.startsWith("agent:") && item.notice != null) {
+    if (item.since <= 0 || item.seen || item.key.startsWith("agent:")) {
         return false;
     }
     return eventSourceInView(item.key, view);

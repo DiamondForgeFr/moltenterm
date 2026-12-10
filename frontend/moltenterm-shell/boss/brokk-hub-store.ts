@@ -259,7 +259,7 @@ export class BrokkHubModel {
         const marks = BrokkMarks.getInstance();
         const stopMarks = marks.start();
         adoptLegacyUsageSeen(marks);
-        // What this view shows: the hub holds back what is in it, and the cards that ask for no answer are seen (FR-BOSS-014).
+        // What this view shows: the hub holds back what is in it, and the pull request cards and the finished agents in it are seen (FR-BOSS-014).
         const inViewAtom = makeSeenViewAtom();
         const tellInView = () => boss.setInView(globalStore.get(inViewAtom));
         tellInView();
