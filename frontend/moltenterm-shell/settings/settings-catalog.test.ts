@@ -8,6 +8,7 @@ vi.mock("../workspace-project", () => ({ ProjectMetaKey: "molten:project", Works
 import builtinDefaults from "../../../pkg/wconfig/defaultconfig/settings.json";
 import settingsSchema from "../../../schema/settings.json";
 import { integrationRunRows, integrationRunText } from "../agent-integration-runs";
+import { BossTipsSettingKey } from "../boss/boss-name";
 import { BrokkTableGroup, BrokkTableKey } from "../boss/brokk-coming-card";
 import { hasKey, translate } from "../i18n/i18n-core";
 import { SuiteIcons } from "../suite/suite-icons";
@@ -462,14 +463,14 @@ describe("the foreman's section (FR-BOSS-001, AC4, AC8, AC9)", () => {
     const tr = (key: string, vars?: Record<string, string | number>) => translate("en", key, vars);
     const trFr = (key: string, vars?: Record<string, string | number>) => translate("fr", key, vars);
 
-    it("holds the name, Show the avatar and his proximity, then the table of when he comes, and no longer the bubble's collapse (FR-BOSS-009, AC4, AC13, AC75)", () => {
+    it("holds the name, Show the avatar, his proximity and his tips, then the table of when he comes, and no longer the bubble's collapse (FR-BOSS-009, AC4, AC13, AC75, FR-BOSS-015)", () => {
         const keys = sectionEntries(catalog(), "boss").map((e) => e.key);
-        expect(keys.slice(0, 3)).toEqual(["boss:name", "boss:show", "boss:proximity"]);
+        expect(keys.slice(0, 4)).toEqual(["boss:name", "boss:show", "boss:proximity", "boss:tips"]);
         // The folders of his brainstorms (#2246, #2250), on every channel since #2320.
-        expect(keys.slice(3, 5)).toEqual(["boss:brainstormsdir", "boss:projectsdir"]);
+        expect(keys.slice(4, 6)).toEqual(["boss:brainstormsdir", "boss:projectsdir"]);
         // His agent's permission requests (#2257), before the table.
-        expect(keys[5]).toBe("boss:autoapprove");
-        expect(keys.slice(6)).toEqual([
+        expect(keys[6]).toBe("boss:autoapprove");
+        expect(keys.slice(7)).toEqual([
             "boss:visitsecurity",
             "boss:visitblocked",
             "boss:visiterror",
@@ -520,6 +521,7 @@ describe("the foreman's section (FR-BOSS-001, AC4, AC8, AC9)", () => {
                 e.key !== "boss:name" &&
                 e.key !== "boss:show" &&
                 e.key !== "boss:proximity" &&
+                e.key !== "boss:tips" &&
                 e.key !== "boss:brainstormsdir" &&
                 e.key !== "boss:projectsdir" &&
                 e.key !== "boss:autoapprove"
@@ -553,6 +555,23 @@ describe("the foreman's section (FR-BOSS-001, AC4, AC8, AC9)", () => {
         expect(english.find((c) => c.value === "discreet").hint).toContain("nothing goes to his model");
     });
 
+    // FR-BOSS-015 (#2941): his tips are a switch of their own, on unless turned off, next to the proximity that does not touch it.
+    it("holds his tips as a switch, on by default, in the Avatar group, after his proximity", () => {
+        expect(entry("boss:tips")).toMatchObject({ control: "toggle", defaultValue: true, group: "Avatar" });
+        const keys = sectionEntries(catalog(), "boss").map((e) => e.key);
+        expect(keys.indexOf("boss:tips")).toBe(keys.indexOf("boss:proximity") + 1);
+        for (const [code, translateTo, label] of [
+            ["en", tr, "His tips"],
+            ["fr", trFr, "Ses astuces"],
+        ] as const) {
+            const localized = localizeSettingEntry(entry("boss:tips"), translateTo);
+            expect(localized.label, code).toBe(label);
+            expect(localized.description, code).toMatch(/\S/);
+            expect(localized.description, code).not.toMatch(/\n/);
+        }
+        expect(BossTipsSettingKey).toBe("boss:tips");
+    });
+
     it("shows the avatar by default, as a toggle", () => {
         expect(entry("boss:show")).toMatchObject({ control: "toggle", defaultValue: true, label: "Show the avatar" });
     });
@@ -582,18 +601,23 @@ describe("the foreman's section (FR-BOSS-001, AC4, AC8, AC9)", () => {
 
     it("speaks French for its settings and the table's rows", () => {
         const localized = localizeCatalog(sectionEntries(catalog(), "boss"), trFr);
-        expect(localized.slice(0, 3).map((e) => e.label)).toEqual(["Nom", "Afficher l'avatar", "Proximité"]);
-        expect(localized.slice(0, 3).every((e) => e.group === "Avatar")).toBe(true);
-        expect(localized.slice(3, 5).map((e) => e.key)).toEqual(["boss:brainstormsdir", "boss:projectsdir"]);
+        expect(localized.slice(0, 4).map((e) => e.label)).toEqual([
+            "Nom",
+            "Afficher l'avatar",
+            "Proximité",
+            "Ses astuces",
+        ]);
+        expect(localized.slice(0, 4).every((e) => e.group === "Avatar")).toBe(true);
+        expect(localized.slice(4, 6).map((e) => e.key)).toEqual(["boss:brainstormsdir", "boss:projectsdir"]);
         expect(
-            localized.slice(3, 5).every((e) => e.group === "Brainstorms" && e.label !== "" && e.description !== "")
+            localized.slice(4, 6).every((e) => e.group === "Brainstorms" && e.label !== "" && e.description !== "")
         ).toBe(true);
-        expect(localized[5]).toMatchObject({
+        expect(localized[6]).toMatchObject({
             key: "boss:autoapprove",
             label: "Approuver les demandes de son agent sans me demander",
             group: "Son agent",
         });
-        const table = localized.slice(6);
+        const table = localized.slice(7);
         expect(table.every((e) => e.group === "Quand il vient me chercher")).toBe(true);
         expect(table.find((e) => e.key === "boss:visitblocked").label).toBe("Un agent attend ma réponse");
         expect(table.find((e) => e.key === "boss:visitci").options.map((o) => o.label)).toEqual([

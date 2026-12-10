@@ -866,6 +866,10 @@
                     "colleague": "Il vous dit bonjour, vous suggère des pauses et vous prévient le soir. Son modèle, si vous en avez un, ne reçoit que l'heure, votre durée de travail et le nombre d'agents en cours."
                 }
             },
+            "boss:tips": {
+                "label": "Ses astuces",
+                "description": "De temps en temps, une astuce sur MoltenTerm dans sa bulle, au plus une par jour."
+            },
             "boss:visitsecurity": {
                 "label": "Une alerte de sécurité sur une dépendance",
                 "description": "Une alerte haute ou critique sur une dépendance de vos projets.",
@@ -4967,6 +4971,20 @@
                 "briefLines": "lignes {lines}",
                 "replyYes": "{to} doit répondre à {from}.",
                 "replyNo": "Aucune réponse n'est attendue."
+            }
+        },
+        "tips": {
+            "lead": "Le saviez-vous :",
+            "label": "Astuce de {name}",
+            "close": "Fermer",
+            "turnOff": "Ne plus afficher les astuces",
+            "turnedOff": "Astuces désactivées. Vous pouvez les rallumer dans Réglages › {name}.",
+            "items": {
+                "topfield": "appuyez sur {mark} pour chercher, aller dans une vue ou ouvrir une adresse, d'où que vous soyez",
+                "newview": "appuyez sur {mark} pour une nouvelle vue, et choisissez ce qu'elle contiendra",
+                "menu": "faites un clic droit sur {name} pour ouvrir son menu : quand il vient vous chercher, ses préférences, ou l'éteindre",
+                "quiet": "réglez les heures calmes dans Réglages › {name} : tant qu'elles durent, il ne vient pas, et seul le badge change",
+                "pwp": "tapez {mark} suivi d'une recherche ou d'une adresse pour ouvrir une page privée"
             }
         },
         "peek": {

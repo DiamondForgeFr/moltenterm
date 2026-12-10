@@ -1,0 +1,81 @@
+/* Copyright 2026, DiamondForge */
+/* SPDX-License-Identifier: AGPL-3.0-only */
+
+/* What a tip puts in Brokk's bubble (FR-BOSS-015, #2941): the light bulb before the line, a close button in the corner and
+   one action under the line. The bulb is lit once as the tip appears, then rests in the ink of the brass tiles; under
+   reduced motion it does not move. */
+.mt-brokk-tip-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+}
+
+.mt-brokk-tip-bulb {
+    flex: none;
+    width: 16px;
+    height: 16px;
+    margin-top: 2px;
+    color: var(--df-tile-fg);
+    animation: mt-brokk-tip-glow var(--mt-duration-glow) var(--mt-ease) 1;
+}
+
+@keyframes mt-brokk-tip-glow {
+    0% {
+        color: var(--mt-text-3);
+        filter: none;
+    }
+
+    45% {
+        color: var(--mt-state-running);
+        filter: drop-shadow(0 0 4px color-mix(in srgb, var(--mt-state-running) 70%, transparent));
+    }
+
+    100% {
+        color: var(--df-tile-fg);
+        filter: none;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .mt-brokk-tip-bulb {
+        animation: none;
+    }
+}
+
+.prefers-reduced-motion .mt-brokk-tip-bulb {
+    animation: none;
+}
+
+.mt-brokk-tip-text {
+    margin: 0;
+    flex: 1;
+    min-width: 0;
+}
+
+.mt-brokk-tip-lead {
+    font-weight: var(--mt-weight-semibold);
+}
+
+.mt-brokk-tip-text code {
+    font-family: var(--font-mono, ui-monospace, Menlo, monospace);
+    font-size: var(--mt-text-12);
+    padding: 0 4px;
+    border-radius: var(--mt-radius-control);
+    background: color-mix(in srgb, var(--mt-sink) 30%, transparent);
+    color: var(--mt-text-1);
+}
+
+.mt-brokk-tip-close {
+    flex: none;
+    margin: -2px -7px 0 0;
+}
+
+.mt-brokk-tip-close svg {
+    width: 14px;
+    height: 14px;
+}
+
+.mt-brokk-tip-action {
+    margin-top: 6px;
+    padding-left: 24px;
+}

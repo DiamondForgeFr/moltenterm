@@ -202,6 +202,30 @@ func TestBrokkVisitKeysAreShown(t *testing.T) {
 	}
 }
 
+// FR-BOSS-015 (#2941): Brokk's tips are a switch of their own, on by default, in the Avatar group right after Proximity.
+func TestBrokkTipsIsASwitchOnByDefault(t *testing.T) {
+	s, ok := Lookup("boss:tips")
+	if !ok || s.Hidden {
+		t.Fatalf("boss:tips must be a shown setting")
+	}
+	if s.Section != SectionBoss || s.Group != "Avatar" {
+		t.Errorf("boss:tips is in %s/%q, want the Brokk section's Avatar group", s.Section, s.Group)
+	}
+	if s.Control != ControlToggle {
+		t.Errorf("boss:tips is a %s, want a toggle", s.Control)
+	}
+	if s.Default != true {
+		t.Errorf("boss:tips defaults to %v, want true", s.Default)
+	}
+	proximity, ok := Lookup("boss:proximity")
+	if !ok {
+		t.Fatalf("boss:proximity has no entry")
+	}
+	if s.Order != proximity.Order+1 {
+		t.Errorf("boss:tips comes at %d, want right after Proximity (%d)", s.Order, proximity.Order)
+	}
+}
+
 // FR-BOSS-009, AC75 (#2203): Brokk's proximity is a choice on a scale that 1.1.0 extends, never a switch.
 func TestBrokkProximityIsAChoiceThatCanGrow(t *testing.T) {
 	s, ok := Lookup("boss:proximity")

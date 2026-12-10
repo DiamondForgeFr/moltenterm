@@ -85,6 +85,10 @@
        pills are round. */
     --mt-radius-control: 4px;
     --mt-radius-panel: 6px;
+    /* The one exception (FR-BOSS-015, #2941): the body of a speech bubble is round like the suite's persona bubble, with
+       the corner that faces the avatar at the panel radius. Only boss/brokk-bubble.css reads it
+       (boss/brokk-bubble-model.test.ts). */
+    --mt-radius-bubble: 14px;
 
     /* Cast iron (theme "Coulée" step 2, FR-SHELL-115): fixed warm greys, the same in every workspace. None of them
        mixes the workspace colour, which marks the place only (--mt-place, #1319), so a contrast holds once for every

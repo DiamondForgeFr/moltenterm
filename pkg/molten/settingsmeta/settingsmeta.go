@@ -243,6 +243,8 @@ var settings = []Setting{
 	{Key: "boss:show", Section: SectionBoss, Group: "Avatar", Label: "Show the avatar", Description: "An avatar in the title bar counts what waits and comes to fetch you. Off, it never shows.", Control: ControlToggle, Default: true},
 	// How near he stands (FR-BOSS-009, AC75, #2203): a scale that grows (1.1.0 adds Close and Partner), so a select and not a switch.
 	{Key: "boss:proximity", Section: SectionBoss, Group: "Avatar", Label: "Proximity", Description: "How near he stands to you.", Control: ControlSelect, Options: proximityOptions, Default: "colleague"},
+	// His tips (FR-BOSS-015, #2941): its own switch, on by default, that Discreet does not touch.
+	{Key: "boss:tips", Section: SectionBoss, Group: "Avatar", Label: "His tips", Description: "Now and then a tip about MoltenTerm in his bubble, at most one a day.", Control: ControlToggle, Default: true},
 	// The avatar stays in the title row, never over a terminal: there is nothing left to fold (#2002).
 	hidden("boss:collapseontype"),
 	// Brokk's thought in 3D (FR-BOSS-010, DS-BOSS-010, #2246): a folder the developer owns, on every channel since #2320.

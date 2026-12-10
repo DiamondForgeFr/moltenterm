@@ -31,9 +31,11 @@ import { BrokkEdgeModel } from "./brokk-edge-store";
 import { HelloBubbleView } from "./brokk-hello-bubble";
 import { BrokkHubModel } from "./brokk-hub-store";
 import { brokkMenuItems } from "./brokk-menu";
+import { BrokkTipBubble } from "./brokk-tip-bubble";
 import { useBrokkHello } from "./use-brokk-hello";
 import { useAvatarBadge, useAvatarLive, useHubSelect } from "./use-brokk-hub";
 import { useFaceVisible, useMotionAllowed } from "./use-brokk-live";
+import { useBrokkTip } from "./use-brokk-tip";
 
 // The ring is the bell's (notification-center.tsx): a faint track and an arc that takes a quarter turn on each beat of
 // the working beat, and stands still when the beat does (reduced motion, a window nobody looks at).
@@ -90,6 +92,14 @@ export function BrokkAvatar({ variant, style }: { variant: AvatarVariant; style?
     const faceVisible = useFaceVisible();
     // The collapsed strip is out of sight at rest: the hello waits there for the group or another avatar (AC74).
     const hello = useBrokkHello(faceVisible && variant !== "edge", sceneUp);
+    // A tip waits for the hello and for everything else that is up (FR-BOSS-015, #2941). The collapsed strip is out of
+    // sight at rest, but a tip brings it out; with no sidebar at all, the hanging avatar shows none.
+    const tip = useBrokkTip({
+        visible: faceVisible && variant !== "hanging",
+        sceneUp,
+        cue: cue === true,
+        helloUp: hello != null,
+    });
     const buttonRef = useRef<HTMLButtonElement>(null);
     const hover = hubModel.faceHover;
 
@@ -136,63 +146,72 @@ export function BrokkAvatar({ variant, style }: { variant: AvatarVariant; style?
         );
     };
 
+    // The tip's bubble is a sibling of the button, never a child: React sends the events of a portal up through its parents,
+    // and a click on its Close button would otherwise open his group.
     return (
-        <button
-            ref={buttonRef}
-            type="button"
-            className={cn("mt-brokk-avatar", variant === "hanging" && "is-hanging", variant === "edge" && "is-edge")}
-            style={style}
-            data-testid="brokk-avatar"
-            data-boss-anchor=""
-            data-brokk-avatar={variant}
-            data-working={ownWorking ? "true" : undefined}
-            data-cue={cue ? "true" : undefined}
-            data-scene={sceneUp ? "up" : undefined}
-            data-panel={cardOpen ? "open" : undefined}
-            data-lent={lent && !cardOpen ? "true" : undefined}
-            data-news={variant === "edge" && unseen && !motion ? "true" : undefined}
-            data-pinned={cardOpen && pinned ? "true" : undefined}
-            aria-label={label}
-            aria-haspopup="dialog"
-            aria-expanded={cardOpen}
-            onClick={onActivate}
-            onContextMenu={onContextMenu}
-            onPointerEnter={(e) => (e.pointerType === "touch" ? undefined : hover.enterFace(e.buttons !== 0))}
-            onPointerLeave={() => hover.leaveFace()}
-            // A press on the avatar must not move the focus out of the terminal he types in.
-            onMouseDown={(e) => e.preventDefault()}
-        >
-            <span className="mt-brokk-face" aria-hidden>
-                {cardOpen || lent ? (
-                    <span className="mt-brokk-mark" data-testid="brokk-mark">
-                        {brokkInitial(name)}
-                    </span>
-                ) : (
-                    <BossPortrait live={live} />
+        <>
+            <button
+                ref={buttonRef}
+                type="button"
+                className={cn(
+                    "mt-brokk-avatar",
+                    variant === "hanging" && "is-hanging",
+                    variant === "edge" && "is-edge"
                 )}
-            </span>
-            {cardOpen && talking ? (
-                <i
-                    className={cn(makeIconClass("comment-dots", true), "mt-brokk-talk")}
-                    data-testid="brokk-talking"
-                    aria-hidden
-                />
-            ) : null}
-            {keepAwake && !cardOpen ? (
-                <span className="mt-brokk-cup" data-testid="brokk-cup" aria-hidden>
-                    <i className={makeIconClass("mug-hot", true)} />
+                style={style}
+                data-testid="brokk-avatar"
+                data-boss-anchor=""
+                data-brokk-avatar={variant}
+                data-working={ownWorking ? "true" : undefined}
+                data-cue={cue ? "true" : undefined}
+                data-scene={sceneUp ? "up" : undefined}
+                data-panel={cardOpen ? "open" : undefined}
+                data-lent={lent && !cardOpen ? "true" : undefined}
+                data-news={variant === "edge" && unseen && !motion ? "true" : undefined}
+                data-pinned={cardOpen && pinned ? "true" : undefined}
+                aria-label={label}
+                aria-haspopup="dialog"
+                aria-expanded={cardOpen}
+                onClick={onActivate}
+                onContextMenu={onContextMenu}
+                onPointerEnter={(e) => (e.pointerType === "touch" ? undefined : hover.enterFace(e.buttons !== 0))}
+                onPointerLeave={() => hover.leaveFace()}
+                // A press on the avatar must not move the focus out of the terminal he types in.
+                onMouseDown={(e) => e.preventDefault()}
+            >
+                <span className="mt-brokk-face" aria-hidden>
+                    {cardOpen || lent ? (
+                        <span className="mt-brokk-mark" data-testid="brokk-mark">
+                            {brokkInitial(name)}
+                        </span>
+                    ) : (
+                        <BossPortrait live={live} />
+                    )}
                 </span>
-            ) : null}
-            {ownWorking ? <AvatarRing /> : null}
-            {downloadRing != null ? <AvatarDownloadRing ring={downloadRing} variant={variant} /> : null}
-            {cue ? <AvatarHalo /> : null}
-            {badge.count > 0 ? (
-                <span className="mt-brokk-badge" data-tone={badge.tone} data-testid="boss-badge" aria-hidden>
-                    {badge.text}
-                </span>
-            ) : null}
-            {hello != null ? <HelloBubbleView text={hello.text} anchor={buttonRef} variant={variant} /> : null}
-        </button>
+                {cardOpen && talking ? (
+                    <i
+                        className={cn(makeIconClass("comment-dots", true), "mt-brokk-talk")}
+                        data-testid="brokk-talking"
+                        aria-hidden
+                    />
+                ) : null}
+                {keepAwake && !cardOpen ? (
+                    <span className="mt-brokk-cup" data-testid="brokk-cup" aria-hidden>
+                        <i className={makeIconClass("mug-hot", true)} />
+                    </span>
+                ) : null}
+                {ownWorking ? <AvatarRing /> : null}
+                {downloadRing != null ? <AvatarDownloadRing ring={downloadRing} variant={variant} /> : null}
+                {cue ? <AvatarHalo /> : null}
+                {badge.count > 0 ? (
+                    <span className="mt-brokk-badge" data-tone={badge.tone} data-testid="boss-badge" aria-hidden>
+                        {badge.text}
+                    </span>
+                ) : null}
+                {hello != null ? <HelloBubbleView text={hello.text} anchor={buttonRef} variant={variant} /> : null}
+            </button>
+            <BrokkTipBubble tip={tip} anchor={buttonRef} name={name} />
+        </>
     );
 }
 

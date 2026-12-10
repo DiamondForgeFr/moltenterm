@@ -1533,6 +1533,7 @@ declare global {
         "boss:quietto"?: string;
         "boss:nevercome"?: boolean;
         "boss:proximity"?: string;
+        "boss:tips"?: boolean;
         "boss:usageshow"?: string[];
         "boss:usagehide"?: string[];
         "boss:brainstormsdir"?: string;

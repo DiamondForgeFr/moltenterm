@@ -26,6 +26,13 @@ const Mocks = vi.hoisted(() => ({
     reduced: false,
     rhythm: "normal",
     models: null as any,
+    tipSurface: null as any,
+}));
+vi.mock("./use-brokk-tip", () => ({
+    useBrokkTip: (surface: unknown) => {
+        Mocks.tipSurface = surface;
+        return { bubble: null, dismiss: () => {}, turnOff: () => {} };
+    },
 }));
 vi.mock("./use-brokk-live", () => ({
     useFaceVisible: () => Mocks.visible,
@@ -66,7 +73,7 @@ vi.mock("./brokk-hub-store", async () => {
             return Mocks.hub;
         },
     };
-    return { BrokkHubModel: { getInstance: () => model } };
+    return { BrokkHubModel: { getInstance: () => model }, brokkOverlayOpen: () => false };
 });
 
 import { globalStore } from "@/app/store/jotaiStore";
@@ -255,7 +262,9 @@ describe("the avatar at rest (FR-BOSS-009, AC1)", () => {
         expect(attr(lent, "brokk-avatar", "data-lent")).toBe("true");
         expect(attr(lent, "brokk-avatar", "aria-expanded")).toBe("false");
         const sheet = css("brokk-avatar.css");
-        expect(rule(sheet, '.mt-brokk-avatar[data-lent="true"]')).toBe(rule(sheet, '.mt-brokk-avatar[data-panel="open"]'));
+        expect(rule(sheet, '.mt-brokk-avatar[data-lent="true"]')).toBe(
+            rule(sheet, '.mt-brokk-avatar[data-panel="open"]')
+        );
         expect(rule(sheet, '.mt-brokk-avatar[data-lent="true"]')).toMatch(/box-shadow: 0 0 0 2px/);
         globalStore.set(boss.cardOpenAtom, true);
         expect(attr(render(), "brokk-avatar", "data-lent")).toBeUndefined();
@@ -799,5 +808,44 @@ describe("what went away with the bubble (FR-BOSS-009, AC13)", () => {
         const store = readFileSync(join(__dirname, "boss-store.ts"), "utf8");
         expect(store).toContain("showAtom");
         expect(store).toContain("nameAtom");
+    });
+});
+
+describe("his tips beside the avatar (FR-BOSS-015, #2941)", () => {
+    it("asks for a tip where the avatar can be seen: the title row and the collapsed strip, not the one that hangs", () => {
+        render("row");
+        expect(Mocks.tipSurface).toEqual({ visible: true, sceneUp: false, cue: false, helloUp: false });
+        render("edge");
+        expect(Mocks.tipSurface.visible).toBe(true);
+        render("hanging");
+        expect(Mocks.tipSurface.visible).toBe(false);
+    });
+
+    it("has none to ask for while nobody can see his face", () => {
+        Mocks.visible = false;
+        render("row");
+        expect(Mocks.tipSurface.visible).toBe(false);
+        render("edge");
+        expect(Mocks.tipSurface.visible).toBe(false);
+    });
+
+    it("tells the tip that he has something to tell, or that a visit stands in his place", () => {
+        Mocks.hub.gate({ type: "enter" });
+        Mocks.hub.syncRows([BlockedRow()]);
+        render("row");
+        expect(Mocks.tipSurface.cue).toBe(true);
+        Mocks.hub = makeHub();
+        Mocks.hub.syncRows([BlockedRow()]);
+        render("row");
+        expect(Mocks.tipSurface).toMatchObject({ sceneUp: true, cue: false });
+    });
+
+    it("draws the bubble beside the button, never inside it, and no bubble where there is no page to draw on", () => {
+        const html = render("row");
+        expect(html.startsWith("<button")).toBe(true);
+        expect(html.endsWith("</button>")).toBe(true);
+        expect(html).not.toContain("brokk-tip");
+        const source = readFileSync(join(__dirname, "brokk-avatar.tsx"), "utf8");
+        expect(source.indexOf("<BrokkTipBubble")).toBeGreaterThan(source.indexOf("</button>"));
     });
 });

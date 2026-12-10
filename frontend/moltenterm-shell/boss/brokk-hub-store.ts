@@ -77,6 +77,18 @@ function storage(): Storage {
     }
 }
 
+// Something is open over the window that his visits, and his tips, wait for: the brainstorm mode (FR-BOSS-010 AC3), a
+// context menu, a dialog, or his own group. They come once it is gone.
+export function brokkOverlayOpen(): boolean {
+    return (
+        brainstormHolds() ||
+        ContextMenuModel.getInstance().session != null ||
+        modalIsOpen() ||
+        modalsModel.hasOpenModals() ||
+        globalStore.get(BossBubbleModel.getInstance().cardOpenAtom)
+    );
+}
+
 export class BrokkHubModel {
     private static instance: BrokkHubModel = null;
 
@@ -177,13 +189,7 @@ export class BrokkHubModel {
             now: () => Date.now(),
             setTimer: (run, ms) => setTimeout(run, ms),
             clearTimer: (timer) => clearTimeout(timer as ReturnType<typeof setTimeout>),
-            // The brainstorm mode holds his visits too (FR-BOSS-010 AC3): they come once it ends.
-            overlayOpen: () =>
-                brainstormHolds() ||
-                ContextMenuModel.getInstance().session != null ||
-                modalIsOpen() ||
-                modalsModel.hasOpenModals() ||
-                globalStore.get(BossBubbleModel.getInstance().cardOpenAtom),
+            overlayOpen: brokkOverlayOpen,
             openPanel: (panel) => {
                 const boss = BossBubbleModel.getInstance();
                 if (panel == null) {
