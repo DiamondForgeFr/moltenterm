@@ -21,6 +21,7 @@ import {
     agentOfBlockAtom,
     agentsOfWorkspaceAtom,
     agentsReadAtom,
+    allAgentsAtom,
     handlingAgentsAtom,
     readAgentsOfBlocks,
     sameAgentList,
@@ -309,6 +310,18 @@ describe("summaries", () => {
         scene.send(change(scene.store.get(scene.dataAtom).states.c, { message: "a finished one moves" }));
         expect(waiting.renders).toBe(0);
         expect(handling.renders).toBe(1);
+    });
+
+    // Brokk's visits, badge and counts read every agent, whichever its workspace or context (FR-BOSS-013, #2927).
+    it("keeps every agent of every workspace, and renders for an agent's event, not for the map's alone", () => {
+        const scene = makeScene([agent("a", "w1", "working"), agent("b", "w2", "waiting")]);
+        const all = scene.mount(allAgentsAtom(scene.dataAtom));
+        expect(Object.keys(all.value.states).sort()).toEqual(["a", "b"]);
+        expect(allAgentsAtom(scene.dataAtom)).toBe(allAgentsAtom(scene.dataAtom));
+        scene.store.set(scene.dataAtom, { ...scene.store.get(scene.dataAtom), versions: { a: 99 } });
+        expect(all.renders).toBe(0);
+        scene.send(change(scene.store.get(scene.dataAtom).states.b, { message: "an agent of another workspace" }));
+        expect(all.renders).toBe(1);
     });
 });
 

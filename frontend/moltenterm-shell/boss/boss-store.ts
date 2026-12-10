@@ -11,10 +11,10 @@ import { getSettingsKeyAtom, globalStore, WOS } from "@/app/store/global";
 import { atom, Atom, PrimitiveAtom } from "jotai";
 import { selectAtom } from "jotai/utils";
 import type { AgentSeenView } from "../agent-state-model";
-import { handlingAgentsAtom } from "../agent-state-slices";
+import { allAgentsAtom, handlingAgentsAtom } from "../agent-state-slices";
 import { AgentStates } from "../agent-state-store";
 import { ContextScope } from "../contexts/context-scope";
-import { scopeToHandle } from "../contexts/context-scope-model";
+import { orderToHandle } from "../contexts/context-scope-model";
 import { I18nModel } from "../i18n/i18n";
 import { keepAwakeActive } from "../keepawake-model";
 import { KeepAwakeModel } from "../keepawake-store";
@@ -112,10 +112,10 @@ export class BossBubbleModel {
     nameAtom: Atom<string>;
     showAtom: Atom<boolean>;
     // The rows the To handle tab shows, and the badge that counts them: the one cue follows the badge, whatever the row.
-    // They are the window's context's; allToHandleAtom is every context's, which Brokk's hub is fed (FR-BOSS-009, #2476).
+    // They are every context's in every window (FR-BOSS-013, #2927); the window's own context comes first at the same
+    // priority.
     toHandleAtom: Atom<ToHandleList>;
-    allToHandleAtom: Atom<ToHandleList>;
-    // Every context's rows before what the developer sees is left out of allToHandleAtom: the ones brokk-seen.ts marks.
+    // Every context's rows before what the developer sees is left out of toHandleAtom: the ones brokk-seen.ts marks.
     rawToHandleAtom: Atom<ToHandleList>;
     badgeAtom: Atom<Badge>;
     // The agents at work: Brokk's face thinks while some do and nothing waits (FR-BOSS-007).
@@ -151,7 +151,7 @@ export class BossBubbleModel {
             answers = keptReviewAnswers(answers, get(SharedReviewsAnswersAtom));
             return answers;
         });
-        // In a window he talks about that window's context only (FR-BOSS-009, #2476): its rows, its agents, its counts.
+        // In every window he talks about every context (FR-BOSS-013, #2927): the window's context only orders his rows.
         const scope = ContextScope.getInstance();
         this.rawToHandleAtom = atom((get) =>
             buildToHandle({
@@ -166,20 +166,18 @@ export class BossBubbleModel {
             })
         );
         // A card whose source is in view is seen at once, before its mark is written: it never counts, never cues.
-        this.allToHandleAtom = atom((get) => hideSeen(get(this.rawToHandleAtom), get(this.inViewAtom)));
-        this.toHandleAtom = atom((get) =>
-            scopeToHandle(get(this.allToHandleAtom), get(scope.factsAtom), get(scope.windowContextAtom))
-        );
+        const unseenRows = atom((get) => hideSeen(get(this.rawToHandleAtom), get(this.inViewAtom)));
+        this.toHandleAtom = atom((get) => orderToHandle(get(unseenRows), get(scope.otherContextAtom)));
         this.badgeAtom = selectAtom(
             atom((get) => toHandleBadge(get(this.toHandleAtom))),
             (badge) => badge,
             (a, b) => a.count === b.count && a.tone === b.tone
         );
-        this.workingCountAtom = atom((get) => workingCount(get(scope.scopedAgentsAtom)));
+        this.workingCountAtom = atom((get) => workingCount(get(allAgentsAtom(AgentStates.getInstance().dataAtom))));
         this.keepAwakeAtom = atom((get) => keepAwakeActive(get(KeepAwakeModel.getInstance().stateAtom)));
         this.peekAtom = atom((get) => {
             get(I18nModel.getInstance().localeAtom);
-            const states = get(scope.scopedAgentsAtom);
+            const states = get(allAgentsAtom(AgentStates.getInstance().dataAtom));
             return makePeek({
                 states,
                 toHandle: unseenItems(get(this.toHandleAtom)).map(peekRowOf),
