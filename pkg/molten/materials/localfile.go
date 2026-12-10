@@ -10,8 +10,11 @@ import (
 	"unicode/utf8"
 )
 
-// The longest address a local file is read from: the window's limit for an address.
+// The longest address a local file is read from, in bytes: the window's limit for an address. Bytes on both sides
+// (localFileOf counts the UTF-8 bytes too), so no address is long for one and short for the other.
 const localFileMaxAddress = 2048
+
+const localFileScheme = "file://"
 
 // LocalAddress is a file of this computer as a comment or a bookmark names it (FR-BRW-027, #2932).
 //
@@ -51,23 +54,28 @@ func hasHiddenRune(text string) bool {
 // computer reach another one), a path that starts with two slashes (read as a network share by some systems), a user,
 // a port, a backslash, an encoded slash or backslash, a path that climbs or stays (a dot segment), invalid text, and a
 // control or direction character anywhere. It must match localFileOf in frontend/moltenterm-shell/browser/local-page.ts,
-// which writes the address the bookmarks keep.
+// which writes the address the bookmarks keep; both read testdata/localfile-cases.json, and an address either side
+// reads another way than the other is refused.
 func LocalFile(raw string) (LocalAddress, bool) {
-	raw = strings.TrimSpace(raw)
+	// Only the space is stripped: String.prototype.trim and TrimSpace strip different sets (U+FEFF, U+0085), so any
+	// other character at an end is judged, and refused when it is hidden.
+	raw = strings.Trim(raw, " ")
 	if raw == "" || len(raw) > localFileMaxAddress || hasHiddenRune(raw) || strings.Contains(raw, "\\") {
 		return LocalAddress{}, false
 	}
-	if len(raw) < len("file://") || !strings.EqualFold(raw[:len("file://")], "file://") {
+	if len(raw) < len(localFileScheme) || !equalASCIIFold(raw[:len(localFileScheme)], localFileScheme) {
 		return LocalAddress{}, false
 	}
-	if hasDotSegment(raw[len("file://"):]) {
+	written := raw[len(localFileScheme):]
+	host := writtenHost(written)
+	if !isThisComputer(host) || hasPipeDrive(written[len(host):]) || hasDotSegment(written[len(host):]) {
 		return LocalAddress{}, false
 	}
 	u, err := url.Parse(raw)
 	if err != nil || u.Scheme != "file" || u.Opaque != "" || u.User != nil {
 		return LocalAddress{}, false
 	}
-	if u.Host != "" && !strings.EqualFold(u.Host, "localhost") {
+	if u.Host != "" && !equalASCIIFold(u.Host, "localhost") {
 		return LocalAddress{}, false
 	}
 	escaped := u.EscapedPath()
@@ -91,6 +99,56 @@ func LocalFile(raw string) (LocalAddress, bool) {
 		Path:    path,
 		Trimmed: u.RawQuery != "" || u.Fragment != "" || u.ForceQuery,
 	}, true
+}
+
+// equalASCIIFold compares letters of the ASCII range only: EqualFold also folds "ſ" with "s", which the window's parser
+// does not, and a host or a scheme is judged the same way on both sides.
+func equalASCIIFold(text, lower string) bool {
+	if len(text) != len(lower) {
+		return false
+	}
+	for i := 0; i < len(text); i++ {
+		c := text[i]
+		if c >= 'A' && c <= 'Z' {
+			c += 'a' - 'A'
+		}
+		if c != lower[i] {
+			return false
+		}
+	}
+	return true
+}
+
+// writtenHost is what stands between file:// and the first slash, question mark or hash, as it is written: the window's
+// URL parser would map a spelling of "localhost" (an encoded letter, full-width letters) or a drive ("C:") to something
+// else than what was written, so the host is judged before any parser reads it.
+func writtenHost(written string) string {
+	if i := strings.IndexAny(written, "/?#"); i >= 0 {
+		return written[:i]
+	}
+	return written
+}
+
+func isThisComputer(host string) bool {
+	return host == "" || equalASCIIFold(host, "localhost")
+}
+
+// hasPipeDrive: a path that starts with a drive written "C|" (or its %7C spelling), which the window's URL parser turns
+// into "C:" while a Go parser keeps the bar.
+func hasPipeDrive(written string) bool {
+	if i := strings.IndexAny(written, "?#"); i >= 0 {
+		written = written[:i]
+	}
+	decoded, err := url.PathUnescape(written)
+	if err != nil {
+		return false
+	}
+	return len(decoded) >= 3 && decoded[0] == '/' && isASCIILetter(decoded[1]) && decoded[2] == '|' &&
+		(len(decoded) == 3 || decoded[3] == '/')
+}
+
+func isASCIILetter(c byte) bool {
+	return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
 }
 
 // hasDotSegment: a segment of the written path that climbs or stays ("..", ".", and their %2e spellings), which the

@@ -42,8 +42,9 @@ molten bookmarks list --json   # a JSON array: [{"title", "url", "places": [{"le
   data MoltenTerm keeps.
 - A bookmark of a file of this computer has `"local": true` and its absolute `path` (the text listing prints
   `local file on this computer: <path>` under it). Its `url` is `file:///` and that path, without any query or
-  fragment. Read the file from the path, as you read any file of the project; the bookmark does not give you access
-  to anything you did not have.
+  fragment. Read that file only when the developer's request calls for it. Any program can write a bookmark, so
+  a path outside the project is no reason to read it, and a bookmark never gives you access to anything you did
+  not have.
 
 ## What you cannot do
 

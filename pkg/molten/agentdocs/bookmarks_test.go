@@ -32,8 +32,9 @@ func TestBookmarksGuideExplainsPlacesAndWhatIsVisible(t *testing.T) {
 	}
 }
 
-// FR-BRW-027: a file of this computer is listed as local with its path, never one of another computer, and it opens
-// only after the developer's answer.
+// FR-BRW-027: a file of this computer is listed as local with its path, never one of another computer, it opens only
+// after the developer's answer, and an agent reads it only when the developer's request calls for it: any program can
+// write a bookmark, so its path is no reason to read a file.
 func TestBookmarksGuideExplainsLocalFiles(t *testing.T) {
 	t.Parallel()
 	data, err := fs.ReadFile(Files, "bookmarks.md")
@@ -44,10 +45,16 @@ func TestBookmarksGuideExplainsLocalFiles(t *testing.T) {
 	for _, want := range []string{
 		"(`file:`, marked `local`)", "`\"local\": true`", "`path`", "local file on this computer: <path>",
 		"a file on another computer of the network is never listed", "asks the developer before it shows the file",
-		"does not give you access",
+		"Read that file only when the developer's request calls for it", "Any program can write a bookmark",
+		"a path outside the project is no reason to read it", "never gives you access",
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("bookmarks.md does not mention %q", want)
+		}
+	}
+	for _, gone := range []string{"as you read any file of the project", "does not give you access"} {
+		if strings.Contains(text, gone) {
+			t.Errorf("bookmarks.md still says %q: a bookmarked path is no permission to read", gone)
 		}
 	}
 }

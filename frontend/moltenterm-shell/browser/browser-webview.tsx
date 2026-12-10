@@ -141,9 +141,7 @@ export function TabWebview({
             if (e.isMainFrame === false || /^chrome-error:/i.test(e.url ?? "")) {
                 return;
             }
-            model.setState(
-                updateTab(model.state(), tab.id, { url: e.url, ...allowedWhenNavigated(model.findTab(tab.id), e.url) })
-            );
+            model.setState(updateTab(model.state(), tab.id, { url: e.url, ...allowedWhenNavigated(e.url) }));
             model.signIn.noteNavigation(tab.id, e.url);
             // In-page navigations (anchors, history.pushState on load) do not count as moving on.
             if (e.type === "did-navigate") {
@@ -269,7 +267,7 @@ export function TabWebview({
                     updateTab(model.state(), tab.id, {
                         url,
                         title: undefined,
-                        ...allowedWhenNavigated(model.findTab(tab.id), url),
+                        ...allowedWhenNavigated(url),
                     })
                 );
             }
