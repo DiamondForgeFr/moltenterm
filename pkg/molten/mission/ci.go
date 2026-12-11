@@ -157,6 +157,32 @@ type CiRunResult struct {
 	Untrusted *UntrustedInfo `json:"untrusted,omitempty"`
 	// Busy: every place is taken and the window asks the developer what to do, nothing started.
 	Busy *SlotBusy `json:"busy,omitempty"`
+	// Carried: nothing to run, the code is green already; its verdicts were published on the commit asked for (#2949).
+	Carried *CiCarried `json:"carried,omitempty"`
+}
+
+// CiCarried: the green verdicts kept for a code tree, published as the local-<job> statuses of a commit with that same
+// code (#2949). A rebase that keeps the code gives a new head SHA, and statuses are per SHA: without this the required
+// local-* statuses stay missing on the new head although the code passed.
+type CiCarried struct {
+	Sha string `json:"sha"`
+	// From: the commit the verdicts were made on; Jobs: the statuses published; Unposted: those GitHub refused, with
+	// the last Error.
+	From     string   `json:"from,omitempty"`
+	Jobs     []string `json:"jobs"`
+	Unposted []string `json:"unposted,omitempty"`
+	Error    string   `json:"error,omitempty"`
+}
+
+func (carried *CiCarried) add(lock *sync.Mutex, job string, err error) {
+	lock.Lock()
+	defer lock.Unlock()
+	if err != nil {
+		carried.Unposted = append(carried.Unposted, job)
+		carried.Error = err.Error()
+		return
+	}
+	carried.Jobs = append(carried.Jobs, job)
 }
 
 type ciActive struct {
@@ -621,11 +647,17 @@ func (c *Ci) startAt(req CiRunRequest, project string) (CiRunResult, error) {
 	if err != nil {
 		return CiRunResult{}, err
 	}
-	jobs := selectCiJobs(pipeline.Ci.Jobs, c.readVerdictsOf(dir, target.tree, pipeline.Ci.Jobs), req.Force, req.Only)
+	verdicts := c.readVerdictsOf(dir, target.tree, pipeline.Ci.Jobs)
+	jobs := selectCiJobs(pipeline.Ci.Jobs, verdicts, req.Force, req.Only)
 	if len(jobs) == 0 {
 		if len(req.Only) > 0 && !declaresAnyJob(pipeline.Ci.Jobs, req.Only) {
 			only := strings.Join(req.Only, ", ")
 			return CiRunResult{}, uimsg.Errorf(uimsg.Make("mission.ci.noneOfJobs", "jobs", only), "the pipeline declares none of the jobs %s", only)
+		}
+		// #2949: the code is green, so there is nothing to run; what a pipeline that posts statuses lacks is the
+		// statuses on this commit, which a rebase that kept the code did not carry.
+		if pipeline.Ci.Statuses == molten.PipelineCiStatusesGithub {
+			return CiRunResult{Carried: c.carryOver(dir, project, target, pipeline.Ci.Jobs, verdicts)}, nil
 		}
 		return CiRunResult{}, uimsg.Errorf(uimsg.Make("mission.ci.alreadyGreen"), "the local CI is already green on this code: choose Run all again to run it anyway")
 	}
@@ -1062,6 +1094,10 @@ func (c *Ci) publishStatus(dir string, sha string, job string, state string, des
 	defer func() {
 		panichandler.PanicHandler("molten:mission:ci:status", recover())
 	}()
+	c.postStatus(dir, sha, job, state, description)
+}
+
+func (c *Ci) postStatus(dir string, sha string, job string, state string, description string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), ciStatusesTimeout)
 	defer cancel()
 	_, err := c.run(ctx, dir, "gh", "api", "-X", "POST", "repos/{owner}/{repo}/statuses/"+sha,
@@ -1069,6 +1105,51 @@ func (c *Ci) publishStatus(dir string, sha string, job string, state string, des
 	if err != nil {
 		log.Printf("molten: local CI status local-%s for %s not published: %v\n", job, shortSha(sha), err)
 	}
+	return err
+}
+
+// verdictsSha: the commit the verdicts kept for a code tree were last made on.
+func (c *Ci) verdictsSha(dir string, tree string) string {
+	var tv ciTreeVerdicts
+	data, err := os.ReadFile(c.treeFile(dir, tree))
+	if err != nil || json.Unmarshal(data, &tv) != nil {
+		return ""
+	}
+	return tv.Sha
+}
+
+// carriedNote is the description of a status carried over to sha from the commit the code passed on.
+func carriedNote(from string, sha string) string {
+	if from == "" || from == sha {
+		return "passed on the same code " + ciPublishScopeNote
+	}
+	return fmt.Sprintf("carried over from %s, same code, %s", shortSha(from), ciPublishScopeNote)
+}
+
+// carryOver publishes every job green on the target's code as its local-<job> status on the target's commit, and waits
+// for GitHub's answers: whoever asked (`molten ci run`, the merge queue) reads the statuses as there once it returns.
+func (c *Ci) carryOver(dir string, project string, target ciTarget, jobs []molten.PipelineJob, verdicts map[string]CiVerdict) *CiCarried {
+	carried := &CiCarried{Sha: target.sha, From: c.verdictsSha(dir, target.tree), Jobs: []string{}}
+	description := carriedNote(carried.From, target.sha)
+	var lock sync.Mutex
+	var wg sync.WaitGroup
+	for _, job := range jobs {
+		if verdicts[job.Name].Status != CiStateSuccess {
+			continue
+		}
+		wg.Add(1)
+		go func(name string) {
+			defer func() {
+				panichandler.PanicHandler("molten:mission:ci:carry", recover())
+			}()
+			defer wg.Done()
+			carried.add(&lock, name, c.postStatus(project, target.sha, name, "success", description))
+		}(job.Name)
+	}
+	wg.Wait()
+	slices.Sort(carried.Jobs)
+	slices.Sort(carried.Unposted)
+	return carried
 }
 
 // ReadLog returns a job's log (or the preparation's, job "prepare") from a byte offset.

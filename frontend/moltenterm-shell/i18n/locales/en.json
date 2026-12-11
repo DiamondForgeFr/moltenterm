@@ -9431,6 +9431,8 @@
                 "waiting": "{name} waits for your answer in its terminal",
                 "waitingChecks": "Waiting for its checks",
                 "waitingRebased": "Waiting for its checks on the rebased head",
+                "waitingLocal": "Local CI missing on {sha}: {missing}",
+                "waitingMissing": "Waiting for {missing} on {sha}",
                 "merging": "Merging",
                 "merged": "Merged",
                 "failed": "CI failed on {names}: merged once its checks pass again on the same commit"
@@ -10137,6 +10139,8 @@
                     "waitingChecks": "Waits for its checks before its merge",
                     "waitingRebased": "Rebased by {name}, waits for its checks",
                     "waitingRebasedAnon": "Rebased by your agent, waits for its checks",
+                    "waitingLocal": "Local CI missing on {sha} ({missing}), waits for it before its merge",
+                    "waitingMissing": "Waits for {missing} on {sha} before its merge",
                     "merging": "Merging"
                 }
             },

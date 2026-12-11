@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -365,6 +366,36 @@ func missingChecks(expected []mission.ReviewCheck, checks []mission.ReviewCheck,
 	return rtn
 }
 
+// withMissingLocal adds to missing the local CI checks of the head before a rebase that the rebased head does not show.
+func withMissingLocal(missing []string, expected []mission.ReviewCheck, checks []mission.ReviewCheck) []string {
+	present := map[string]bool{}
+	for _, c := range checks {
+		present[c.Name] = true
+	}
+	for _, c := range expected {
+		if IsLocalCiCheck(c.Name) && !present[c.Name] && !slices.Contains(missing, c.Name) {
+			missing = append(missing, c.Name)
+		}
+	}
+	return missing
+}
+
+// followLocalCi completes the queue's own rebase (#2949): nobody else will post the local CI's statuses on the head it
+// pushed. False while another local CI run holds the project: it is asked again at the next look.
+func (b *BatchRunner) followLocalCi(dir string, head string) bool {
+	if b.env.LocalCi == nil {
+		return true
+	}
+	outcome := b.env.LocalCi(dir, head)
+	if outcome == mission.CiFollowBusy {
+		return false
+	}
+	if outcome != mission.CiFollowNone {
+		log.Printf("%s queue: local CI %s on the rebased head %s\n", logPrefix, outcome, shortHead(head))
+	}
+	return true
+}
+
 // process takes PR i to its merge, a stop or a skip. A PR that merges cleanly with green checks is merged at once; one
 // that conflicts goes to the agent, then waits for its checks on the rebased head; one whose checks fail is set aside.
 // The checks the developer chose to wait for have no time limit.
@@ -374,6 +405,8 @@ func (b *BatchRunner) process(ctx context.Context, ctl *batchCtl, i int) int {
 	k := PrKey{Repo: run.Repo, Number: item.Number}
 	var computingSince, rebasedAt time.Time
 	var expected []mission.ReviewCheck
+	// followed: the rebased head the local CI was asked about (#2949).
+	followed := ""
 	readErrors, blockedPolls, tries := 0, 0, 0
 	for {
 		if b.stopAsked(ctl, i) {
@@ -445,12 +478,23 @@ func (b *BatchRunner) process(ctx context.Context, ctl *batchCtl, i int) int {
 			continue
 		}
 		computingSince = time.Time{}
+		if !rebasedAt.IsZero() && followed != pr.HeadRefOid && b.followLocalCi(run.Dir, pr.HeadRefOid) {
+			followed = pr.HeadRefOid
+		}
 		if failing := namesIn(ci.Checks, mission.ReviewCheckFailure); len(failing) > 0 {
 			return b.stopItem(ctl, i, batchStop{reason: BatchReasonFailing, names: failing})
 		}
 		settled := b.env.Now().Sub(rebasedAt) >= b.env.ChecksSettle
-		if ci.Pending > 0 || len(missingChecks(expected, ci.Checks, settled)) > 0 {
-			b.setItem(ctl, i, func(it *BatchItem) { it.State = BatchItemWaitingChecks })
+		missing := missingChecks(expected, ci.Checks, settled)
+		if settled && b.env.LocalBusy != nil && b.env.LocalBusy(run.Dir) {
+			// #2949: the local CI posts its statuses as its jobs end; while it runs they are still to come.
+			missing = withMissingLocal(missing, expected, ci.Checks)
+		}
+		if ci.Pending > 0 || len(missing) > 0 {
+			b.setItem(ctl, i, func(it *BatchItem) {
+				it.State = BatchItemWaitingChecks
+				it.Missing = missing
+			})
 			if !b.sleep(ctx, b.env.Every) {
 				return batchCancelled
 			}

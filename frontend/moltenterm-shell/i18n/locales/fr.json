@@ -9431,6 +9431,8 @@
                 "waiting": "{name} attend votre réponse dans son terminal",
                 "waitingChecks": "Attend ses checks",
                 "waitingRebased": "Attend ses checks sur la tête rebasée",
+                "waitingLocal": "CI locale manquante sur {sha} : {missing}",
+                "waitingMissing": "Attend {missing} sur {sha}",
                 "merging": "Fusion en cours",
                 "merged": "Fusionnée",
                 "failed": "La CI a échoué sur {names} : fusionnée dès que ses checks repassent sur le même commit"
@@ -10137,6 +10139,8 @@
                     "waitingChecks": "Attend ses checks avant sa fusion",
                     "waitingRebased": "Rebasée par {name}, attend ses checks",
                     "waitingRebasedAnon": "Rebasée par votre agent, attend ses checks",
+                    "waitingLocal": "CI locale manquante sur {sha} ({missing}), l’attend avant sa fusion",
+                    "waitingMissing": "Attend {missing} sur {sha} avant sa fusion",
                     "merging": "Fusion en cours"
                 }
             },
