@@ -36,6 +36,7 @@ var textFieldNames = map[string]bool{
 // English; a field that already holds a code is a code, not a sentence.
 var englishFields = map[string]string{
 	"mission.BranchCiBranch.Error":          "gh's raw error reading a branch's runs, data shown as gh said it (#836)",
+	"mission.CiCarried.Error":               "gh's raw error posting a carried-over status, data shown as gh said it, `molten ci run` output is English (#2949)",
 	"fileconfine.CheckResult.Error":         "the OS's error resolving a path, logged and never shown: an unresolvable path counts as outside (#1624)",
 	"contexts.FolderCheckResult.Error":      "the OS's error resolving a folder, logged and never shown: an unresolvable folder counts as outside and asks (#2518)",
 	"pipelinesetup.SurveyReleases.Error":    "gh's raw error, the detail under mc.setup.detect.releasesUnread (#1100)",
