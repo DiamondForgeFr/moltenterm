@@ -62,12 +62,17 @@ vi.mock("./lookalike-known", () => ({ startLookalikeKnownSync: () => {} }));
 import { initGlobalAtoms } from "@/app/store/global-atoms";
 import { besideBlockDef, BrowserTabsMetaKey, MoltentermBrowserView, readBrowserState } from "./browser-model";
 import { BrowserViewModel } from "./browser-view-model";
-import { afterDownload, isDownloadNavigation } from "./download-navigation";
+import { afterDownload, DownloadNavigation, isDownloadNavigation } from "./download-navigation";
 import { panelAddress } from "./local-page";
 
 const Page = "https://intranet.example.org/docs/";
 const Export = "https://intranet.example.org/docs/export?id=42&format=docx";
 const Signed = "https://files.example.org/signed/report.docx?sig=abc";
+const AdminList = "https://intranet.example.org/admin/orders/";
+
+function nav(urls: string[], page: string, held = false): DownloadNavigation {
+    return { urls, page, held };
+}
 
 function blockOf(id: string, meta: Record<string, any>) {
     const block = { otype: "block", oid: id, version: 1, meta: { view: MoltentermBrowserView, ...meta } };
@@ -119,39 +124,55 @@ afterEach(() => {
 
 describe("what a tab keeps once its page started a download (#2945)", () => {
     it("keeps everything when its own address is not the download's", () => {
-        expect(afterDownload({ id: "t1", url: Page }, Page, [Export, Signed])).toEqual({ kind: "keep" });
+        expect(afterDownload({ id: "t1", url: Page }, nav([Export, Signed], Page))).toEqual({ kind: "keep" });
     });
 
     it("goes back to the page it shows when the address it went to was the download", () => {
-        expect(afterDownload({ id: "t1", url: Export }, Page, [Export, Signed])).toEqual({ kind: "page", url: Page });
+        expect(afterDownload({ id: "t1", url: Export }, nav([Export, Signed], Page))).toEqual({
+            kind: "page",
+            url: Page,
+        });
     });
 
     it("matches the download's first address and every redirect after it", () => {
-        expect(afterDownload({ id: "t1", url: Signed }, Page, [Export, Signed])).toEqual({ kind: "page", url: Page });
-        expect(afterDownload({ id: "t1", url: "https://files.example.org" }, Page, ["https://files.example.org/"])).toEqual(
-            { kind: "page", url: Page }
-        );
+        expect(afterDownload({ id: "t1", url: Signed }, nav([Export, Signed], Page))).toEqual({
+            kind: "page",
+            url: Page,
+        });
+        expect(
+            afterDownload({ id: "t1", url: "https://files.example.org" }, nav(["https://files.example.org/"], Page))
+        ).toEqual({ kind: "page", url: Page });
     });
 
-    it("closes a tab that showed nothing before the download", () => {
-        expect(afterDownload({ id: "t1", url: Export }, "", [Export])).toEqual({ kind: "close" });
+    it("keeps a page that answered a post to its own address with a file (an admin's Export selected)", () => {
+        expect(afterDownload({ id: "t1", url: AdminList }, nav([AdminList], AdminList))).toEqual({ kind: "keep" });
+        expect(
+            afterDownload({ id: "t1", url: AdminList }, nav(["https://INTRANET.example.org/admin/orders/"], AdminList))
+        ).toEqual({ kind: "keep" });
     });
 
-    it("closes a tab a page's new window opened, which only shows an empty page", () => {
-        const tab = { id: "t1", url: Export, downloadOpener: { blockId: "b0", browserTabId: "t0" } };
-        expect(afterDownload(tab, "about:blank", [Export])).toEqual({ kind: "close" });
+    it("closes a tab whose webview never showed a page", () => {
+        expect(afterDownload({ id: "t1", url: Export }, nav([Export], ""))).toEqual({ kind: "close" });
     });
 
-    it("keeps the empty start page the user typed the download's address on", () => {
-        expect(afterDownload({ id: "t1", url: Export }, "about:blank", [Export])).toEqual({
+    it("never closes a tab whose download waits for the user there: it only forgets the address", () => {
+        expect(afterDownload({ id: "t1", url: Export }, nav([Export], "", true))).toEqual({
             kind: "page",
             url: "about:blank",
         });
     });
 
-    it("reads only a list of addresses from the event", () => {
-        expect(isDownloadNavigation({ urls: [Export] })).toBe(true);
-        expect(isDownloadNavigation({ urls: [1] })).toBe(false);
+    it("keeps the start page the user typed the download's address on", () => {
+        expect(afterDownload({ id: "t1", url: Export }, nav([Export], "about:blank#moltenterm-start"))).toEqual({
+            kind: "page",
+            url: "about:blank#moltenterm-start",
+        });
+    });
+
+    it("reads only well-formed events", () => {
+        expect(isDownloadNavigation(nav([Export], ""))).toBe(true);
+        expect(isDownloadNavigation({ urls: [Export] })).toBe(false);
+        expect(isDownloadNavigation({ urls: [1], page: "", held: false })).toBe(false);
         expect(isDownloadNavigation({})).toBe(false);
         expect(isDownloadNavigation(null)).toBe(false);
     });
@@ -162,7 +183,7 @@ describe("a panel whose last navigation was a download, mounted again (#2945)", 
         blockOf("b1", { url: Page, [BrowserTabsMetaKey]: [{ id: "t1", url: Page }] });
         const model = modelFor("b1");
         model.navigate(Export);
-        model.noteDownloadNavigation("t1", Page, [Export, Signed]);
+        model.noteDownloadNavigation("t1", nav([Export, Signed], Page));
         model.persistNow();
         expect(srcAfterRemount("b1")).toBe(Page);
         // The workspace comes back: the panel's model is made again from the block.
@@ -180,16 +201,42 @@ describe("a panel whose last navigation was a download, mounted again (#2945)", 
         const model = modelFor("b2");
         const id = model.state().activeId;
         expect(srcAfterRemount("b2")).toBe(Export);
-        model.noteDownloadNavigation(id, "", [Export]);
+        model.noteDownloadNavigation(id, nav([Export], ""));
         expect(m.closed).toEqual(["b2"]);
     });
 
     it("leaves a page alone whose link with a download attribute started the download", () => {
         blockOf("b3", { url: Page, [BrowserTabsMetaKey]: [{ id: "t1", url: Page }] });
         const model = modelFor("b3");
-        model.noteDownloadNavigation("t1", Page, [Export]);
+        model.noteDownloadNavigation("t1", nav([Export], Page));
         model.persistNow();
         expect(srcAfterRemount("b3")).toBe(Page);
+        expect(m.closed).toEqual([]);
+    });
+
+    it("never closes a page that answered a post to its own address with a file", () => {
+        blockOf("b5", { url: AdminList, [BrowserTabsMetaKey]: [{ id: "t1", url: AdminList }] });
+        const model = modelFor("b5");
+        model.noteDownloadNavigation("t1", nav([AdminList], AdminList));
+        model.persistNow();
+        expect(m.closed).toEqual([]);
+        expect(srcAfterRemount("b5")).toBe(AdminList);
+    });
+
+    it("keeps the panel whose download waits for the user's Allow, without the download's address", () => {
+        const def = besideBlockDef(
+            { url: Export, downloadOpener: { blockId: "b0", browserTabId: "t0" } },
+            undefined
+        );
+        blockOf("b6", def.meta as Record<string, any>);
+        const model = modelFor("b6");
+        const id = model.state().activeId;
+        model.noteDownloadNavigation(id, nav([Export], "", true));
+        model.persistNow();
+        expect(m.closed).toEqual([]);
+        expect(srcAfterRemount("b6")).toBe("about:blank");
+        // Allow restarts the download in the same page: the tab no longer holds its address, and stays.
+        model.noteDownloadNavigation(id, nav([Export], "", false));
         expect(m.closed).toEqual([]);
     });
 
@@ -197,7 +244,7 @@ describe("a panel whose last navigation was a download, mounted again (#2945)", 
         blockOf("b4", { url: Export, [BrowserTabsMetaKey]: [{ id: "agent-1", url: Export }] });
         const model = modelFor("b4");
         vi.spyOn(model, "isAgentDriven").mockReturnValue(true);
-        model.noteDownloadNavigation("agent-1", "", [Export]);
+        model.noteDownloadNavigation("agent-1", nav([Export], ""));
         model.persistNow();
         expect(m.closed).toEqual([]);
         expect(srcAfterRemount("b4")).toBe("about:blank");

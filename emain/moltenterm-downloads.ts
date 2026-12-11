@@ -24,7 +24,7 @@ import { focusedWaveWindow, getWaveWindowById } from "./emain-window";
 import { webviewOwner } from "./moltenterm-browseragent";
 import { isHeld, takeAgentDownload } from "./moltenterm-download-hold";
 import { DownloadManager, DownloadSource, ItemLike } from "./moltenterm-download-manager";
-import { tellPageOfDownload } from "./moltenterm-download-navigation";
+import { tellPageOfDownload, waitsForUser } from "./moltenterm-download-navigation";
 import { markDownloadedFile, realMarkDeps } from "./moltenterm-download-mark";
 import { DownloadStore } from "./moltenterm-download-store";
 import { isPanelPopup, popupGuestOf } from "./moltenterm-popups";
@@ -166,7 +166,9 @@ function hookSession(session: electron.Session): void {
         const remoteUri = wc != null && !wc.isDestroyed() ? takeExpectedFile(url) : null;
         const source = remoteUri != null ? describeFileSource(wc, remoteUri) : describeSource(wc, url);
         manager.willDownload(event, item as unknown as ItemLike, source);
-        tellPageOfDownload(wc, item.getURLChain());
+        // Whether the download waits for the user in its page is known once every listener ran (#2945).
+        const chain = item.getURLChain();
+        queueMicrotask(() => tellPageOfDownload(wc, chain, waitsForUser(event, item, isHeld)));
     });
 }
 
