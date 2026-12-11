@@ -66,6 +66,15 @@ type moltenCiVerdict struct {
 	StoppedAt int64  `json:"stoppedat,omitempty"`
 }
 
+// The code is green already: its verdicts were published on the commit asked for (#2949).
+type moltenCiCarried struct {
+	Sha      string   `json:"sha"`
+	From     string   `json:"from,omitempty"`
+	Jobs     []string `json:"jobs"`
+	Unposted []string `json:"unposted,omitempty"`
+	Error    string   `json:"error,omitempty"`
+}
+
 var moltenCiForce bool
 var moltenCiOnly string
 
@@ -255,6 +264,32 @@ func moltenCiJobLine(job moltenCiJob, told string) string {
 	return fmt.Sprintf("  %-12s %s", job.Name, job.Status)
 }
 
+func formatMoltenCiCarried(carried moltenCiCarried) string {
+	from := ""
+	if carried.From != "" && carried.From != carried.Sha {
+		from = fmt.Sprintf(" from %s", moltenCiShort(carried.From))
+	}
+	if len(carried.Unposted) > 0 {
+		return fmt.Sprintf("local CI already green on this code, but GitHub refused the statuses of %s on %s (%s): push the commit, then run this command again",
+			strings.Join(carried.Unposted, ", "), moltenCiShort(carried.Sha), carried.Error)
+	}
+	return fmt.Sprintf("local CI already green on this code: %d status(es) carried over to %s%s, no job ran (%s)",
+		len(carried.Jobs), moltenCiShort(carried.Sha), from, strings.Join(carried.Jobs, ", "))
+}
+
+// moltenCiReportCarried: a carry-over is a success, as a green run would be (#2949); it fails only when a status could not
+// be published, since the commit then still lacks it.
+func moltenCiReportCarried(carried moltenCiCarried) error {
+	if len(carried.Unposted) > 0 {
+		WshExitCode = 1
+	}
+	if moltenJson {
+		return moltenWriteJson(carried)
+	}
+	WriteStdout("%s\n", formatMoltenCiCarried(carried))
+	return nil
+}
+
 func moltenCiStatusRun(cmd *cobra.Command, args []string) error {
 	dir, from, err := moltenCiCwdCheckout()
 	if err != nil {
@@ -285,11 +320,15 @@ func moltenCiRunRun(cmd *cobra.Command, args []string) error {
 	}
 	req := moltenCiRunRequest(dir, from, args)
 	var started struct {
-		Run       *moltenCiRun `json:"run"`
-		Untrusted any          `json:"untrusted"`
+		Run       *moltenCiRun     `json:"run"`
+		Untrusted any              `json:"untrusted"`
+		Carried   *moltenCiCarried `json:"carried"`
 	}
 	if err := moltenCiRequest(moltenCiRunCommand, req, &started); err != nil {
 		return err
+	}
+	if started.Carried != nil && started.Untrusted == nil {
+		return moltenCiReportCarried(*started.Carried)
 	}
 	if started.Untrusted != nil || started.Run == nil {
 		return fmt.Errorf(moltenCiUntrustedMessage, dir)

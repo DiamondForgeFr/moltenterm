@@ -40,7 +40,14 @@ export async function runLocalCiAgain(dir: string, branch: string, deps: LocalCi
             }
             result = await deps.run(dir, branch);
         }
-        return result?.run != null ? null : phrase("reviews.card.ciRun.notStarted");
+        // #2949: green code on this head needs no run; its statuses were carried over to it.
+        if (result?.run != null || (result?.carried != null && !(result.carried.unposted?.length > 0))) {
+            return null;
+        }
+        if (result?.carried?.error) {
+            return { error: result.carried.error };
+        }
+        return phrase("reviews.card.ciRun.notStarted");
     } catch (e) {
         return errorPhrase(e);
     }

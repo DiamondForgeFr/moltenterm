@@ -9,7 +9,7 @@
 import type { AgentStatesData } from "../agent-state-model";
 import { shownNumber } from "../agent-work-model";
 import { phrase, Phrase } from "../i18n/phrase";
-import { batchActive, BatchItem, BatchItemState, BatchRun } from "./reviews-batch-model";
+import { batchActive, BatchItem, BatchItemState, batchMissingChecks, BatchRun } from "./reviews-batch-model";
 import type { ReviewPr } from "./reviews-model";
 import { AgentBarFacts, panelFacts } from "./reviews-upcoming-model";
 
@@ -93,13 +93,22 @@ export function batchStatePhrase(run: BatchRun, item: BatchItem, name: string): 
             return phrase("reviews.card.state.batch.checking", vars);
         case "rebasing":
             return phrase(`reviews.card.state.batch.rebasing${anon}`, vars);
-        case "waitingchecks":
+        case "waitingchecks": {
+            // #2949: the wait names what the head lacks, the local CI's first.
+            const wait = batchMissingChecks(item);
+            if (wait.key === "waitingLocal") {
+                return phrase("reviews.card.state.batch.waitingLocal", { ...vars, ...wait.vars });
+            }
+            if (wait.key === "waitingMissing") {
+                return phrase("reviews.card.state.batch.waitingMissing", { ...vars, ...wait.vars });
+            }
             return phrase(
                 (item.rebases ?? 0) > 0
                     ? `reviews.card.state.batch.waitingRebased${anon}`
                     : "reviews.card.state.batch.waitingChecks",
                 vars
             );
+        }
     }
     return phrase("reviews.card.state.batch.merging", vars);
 }

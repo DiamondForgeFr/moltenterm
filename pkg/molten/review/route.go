@@ -228,6 +228,8 @@ func Start() {
 				wps.Broker.Publish(wps.WaveEvent{Event: BatchEvent, Scopes: []string{run.Dir}, Data: run})
 			},
 			TreeInUse: func(path string) bool { return len(mission.ProcessesInTree(path)) > 0 },
+			LocalCi:   mission.LocalCiFollow,
+			LocalBusy: mission.LocalCiBusy,
 		})
 		service.merger.localGreen = mission.LocalCiGreenOn
 		service.merger.localBusy = mission.LocalCiBusy
