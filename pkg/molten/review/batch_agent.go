@@ -295,8 +295,13 @@ func (b *BatchRunner) rebase(ctl *batchCtl, i int, pr ghMergePr) (batchStop, int
 	if pr.IsCrossRepository {
 		return batchStop{reason: BatchReasonFork}, batchStopped
 	}
-	if before := b.read(ctl); !safeBranchName(before.Items[i].HeadRef) || !safeBranchName(before.Base) {
+	before := b.read(ctl)
+	if !safeBranchName(before.Items[i].HeadRef) || !safeBranchName(before.Base) {
 		return batchStop{reason: BatchReasonUnsafeBranch}, batchStopped
+	}
+	// The agent force-pushes the branch the queue was sent: one GitHub no longer names for this PR is not its own.
+	if before.Items[i].HeadRef != pr.HeadRefName {
+		return batchStop{reason: BatchReasonBranchMismatch, names: []string{pr.HeadRefName}}, batchStopped
 	}
 	b.setItem(ctl, i, func(it *BatchItem) {
 		it.State, it.Waiting, it.Head = BatchItemRebasing, false, pr.HeadRefOid
@@ -341,7 +346,8 @@ func (b *BatchRunner) waitAgent(ctl *batchCtl, agent *batchAgent, i int, result 
 			}
 			if item := b.read(ctl).Items[i]; item.Linear {
 				if what := b.linearChanged(b.read(ctl), item.Head, pushed); what != "" {
-					return batchStop{reason: BatchReasonLinearChanged, names: []string{what}}, batchStopped
+					// Detail: the commit the agent pushed, for the row's command that puts the branch back on Head.
+					return batchStop{reason: BatchReasonLinearChanged, names: []string{what}, detail: pushed}, batchStopped
 				}
 			}
 			// The queue's own push: the validation follows it.

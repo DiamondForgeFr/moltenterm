@@ -17,7 +17,7 @@ import { MergeMethodPicker } from "../review/merge-method-picker";
 import { ReviewMergeMethod, ReviewMergeMethods, reviewMergeMethods } from "../review/review-client";
 import { showPanel } from "../review/review-panels";
 import { MoltenButton } from "../suite/button";
-import { Tag, type TagTone } from "../suite/labels";
+import { Callout, Tag, type TagTone } from "../suite/labels";
 import { DominoLoader } from "../suite/suite";
 import { BatchRuns } from "./reviews-batch-client";
 import {
@@ -353,9 +353,9 @@ export function BatchConfirmDialog({
                     {batchPlanCostText(plan)}
                 </p>
                 {outside !== "" ? (
-                    <p className="text-danger" role="alert" data-testid="reviews-batch-confirm-outside">
+                    <Callout tone="warning" role="alert" data-testid="reviews-batch-confirm-outside">
                         {outside}
-                    </p>
+                    </Callout>
                 ) : null}
                 {methods != null && method != null ? (
                     <MergeMethodPicker

@@ -99,6 +99,9 @@ const (
 	BatchReasonFork = "fork"
 	// unsafebranch: a branch name outside [A-Za-z0-9._/-], never pasted into the agent's commands (#2946).
 	BatchReasonUnsafeBranch = "unsafebranch"
+	// branchmismatch: the branch the queue was sent is not the one GitHub names for the PR now (#2946); nothing is
+	// force-pushed. Names holds GitHub's.
+	BatchReasonBranchMismatch = "branchmismatch"
 	BatchReasonRead        = "read"
 	// BatchReasonUnavailable: GitHub did not answer (a 5xx, a timeout, the network), even after the tries again
 	// (#1871); Status is its HTTP status, 0 for a timeout or the network. Nothing GitHub decided: try again later.

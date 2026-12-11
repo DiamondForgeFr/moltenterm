@@ -122,6 +122,8 @@ func batchReasonText(it BatchItem, base string) (string, *uimsg.Text) {
 		return "the agent's straight line does not hold exactly what the branch held", uimsg.Make("notif.review.batch.why.lineartree")
 	case BatchReasonFork:
 		return "its branch lives in a fork, where the agent cannot push", uimsg.Make("notif.review.batch.why.fork")
+	case BatchReasonBranchMismatch:
+		return "its branch on GitHub is no longer the one validated", uimsg.Make("notif.review.batch.why.branchmismatch")
 	case BatchReasonUnsafeBranch:
 		return "its branch name has characters the agent's commands do not take", uimsg.Make("notif.review.batch.why.unsafebranch")
 	case BatchReasonRead:

@@ -120,6 +120,27 @@ describe("a PR GitHub cannot merge by rebase (#2946)", () => {
         expect(batchStopHelp(item({ reason: "unsafebranch" }), "develop").sentence).toContain("the agent was not asked");
     });
 
+    it("puts the original head and the command that restores the branch behind Details (re-review 1)", () => {
+        const old = "a".repeat(40);
+        const pushed = "c".repeat(40);
+        const help = batchStopHelp(item({ reason: "linearchanged", names: ["tree"], head: old, detail: pushed }), "develop");
+        expect(help.detail).toBe(
+            `The branch's head before the agent's push: ${old}. To put it back: git push --force-with-lease=refs/heads/fix/2940-x:${pushed} origin ${old}:refs/heads/fix/2940-x`
+        );
+        I18nModel.getInstance().setLanguageSetting("fr");
+        expect(
+            batchStopHelp(item({ reason: "linearchanged", names: ["tree"], head: old, detail: pushed }), "develop").detail
+        ).toContain("Pour le remettre : git push --force-with-lease=");
+        I18nModel.getInstance().setLanguageSetting("en");
+        expect(batchStopHelp(item({ reason: "linearchanged", names: ["tree"] }), "develop").detail).toBe("");
+    });
+
+    it("asks for a new validation when GitHub names another branch (re-review 3)", () => {
+        const help = batchStopHelp(item({ reason: "branchmismatch", names: ["fix/2940-renamed"] }), "develop");
+        expect(help.action).toBe("revalidate");
+        expect(help.sentence).toContain("(fix/2940-renamed)");
+    });
+
     it("says a stacked PR waits for the PR it is built on", () => {
         const help = batchStopHelp(item({ reason: "stacked", names: ["2939"] }), "develop");
         expect(help.sentence).toBe("It is built on #2939, which was not merged: it cannot be merged before it.");
