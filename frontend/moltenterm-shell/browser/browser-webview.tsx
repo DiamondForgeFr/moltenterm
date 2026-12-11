@@ -21,6 +21,7 @@ import { reportWebviewShown, scrollScript } from "./browser-lifecycle";
 import { BrowserDownloadOpener, BrowserTab, updateTab } from "./browser-model";
 import type { BrowserViewModel } from "./browser-view-model";
 import { isCertificateAsk } from "./client-certificate-store";
+import { DownloadNavigationEvent, isDownloadNavigation } from "./download-navigation";
 import { InsecurePasswordChannel, isConnectionState } from "./connection-security";
 import { isHttpAuthAsk } from "./http-auth";
 import { allowedWhenNavigated, panelAddress } from "./local-page";
@@ -239,6 +240,15 @@ export function TabWebview({
                 setFirstLoadEnded(true);
             }
         };
+        // A page of this tab started a download (emain/moltenterm-downloads.ts, #2945).
+        const onDownloadNavigation = (e: any) => {
+            if (!isDownloadNavigation(e.detail)) return;
+            let committed = "";
+            try {
+                committed = webview.getURL();
+            } catch {}
+            model.noteDownloadNavigation(tab.id, committed, e.detail.urls);
+        };
         const onStartNavigation = (e: any) => {
             if (e.isMainFrame === true && model.lookalike.holdOf(tab.id)?.url !== e.url) {
                 model.lookalike.clear(tab.id);
@@ -400,6 +410,7 @@ export function TabWebview({
         webview.addEventListener("moltenterm-connection", onConnection);
         webview.addEventListener("moltenterm-lookalike-held", onLookalikeHeld);
         webview.addEventListener("did-start-navigation", onStartNavigation);
+        webview.addEventListener(DownloadNavigationEvent, onDownloadNavigation);
         webview.addEventListener("ipc-message", onIpcMessage);
         webview.addEventListener("focus", onFocus);
         webview.addEventListener("blur", onBlur);
@@ -443,6 +454,7 @@ export function TabWebview({
             webview.removeEventListener("moltenterm-connection", onConnection);
             webview.removeEventListener("moltenterm-lookalike-held", onLookalikeHeld);
             webview.removeEventListener("did-start-navigation", onStartNavigation);
+            webview.removeEventListener(DownloadNavigationEvent, onDownloadNavigation);
             webview.removeEventListener("ipc-message", onIpcMessage);
             webview.removeEventListener("focus", onFocus);
             webview.removeEventListener("blur", onBlur);
