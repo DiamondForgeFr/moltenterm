@@ -8,7 +8,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { I18nModel } from "../i18n/i18n";
 import { wordPhrase } from "../i18n/phrase";
 import { batchStatePhrase } from "./reviews-batch-agent";
-import { BatchItem, batchMissingChecks, BatchRun, batchStepText } from "./reviews-batch-model";
+import { BatchItem, batchMissingChecks, batchReasonText, BatchRun, batchStepText } from "./reviews-batch-model";
 
 const Head = "3f9a2c1".padEnd(40, "0");
 
@@ -64,6 +64,11 @@ describe("the queue's wait names what it waits for", () => {
         expect(batchMissingChecks(it2).key).toBeUndefined();
         expect(batchStepText(run(it2), it2)).toBe("Waiting for its checks on the rebased head");
         expect(wordPhrase(batchStatePhrase(run(it2), it2, "Bruno"))).toBe("Rebased by Bruno, waits for its checks");
+    });
+
+    it("says which local statuses never came when it stops on them", () => {
+        const it2 = item({ state: "stopped", reason: "localci", names: ["local-check"] });
+        expect(batchReasonText(it2, "develop")).toBe("The local CI did not post local-check on the rebased head");
     });
 
     it("words it in French", () => {

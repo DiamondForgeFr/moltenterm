@@ -285,12 +285,13 @@ func formatMoltenCiCarried(carried moltenCiCarried) string {
 	if carried.From != "" && carried.From != carried.Sha {
 		from = fmt.Sprintf(" from %s", moltenCiShort(carried.From))
 	}
+	// #2949: only the jobs carried are named green: with --only, the others say nothing here.
 	if len(carried.Unposted) > 0 {
-		return fmt.Sprintf("local CI already green on this code, but GitHub refused the statuses of %s on %s (%s): push the commit, then run this command again",
+		return fmt.Sprintf("local CI already green on this code for %s, but GitHub refused their statuses on %s (%s): push the commit, then run this command again",
 			strings.Join(carried.Unposted, ", "), moltenCiShort(carried.Sha), carried.Error)
 	}
-	return fmt.Sprintf("local CI already green on this code: %d status(es) carried over to %s%s, no job ran (%s)%s",
-		len(carried.Jobs), moltenCiShort(carried.Sha), from, strings.Join(carried.Jobs, ", "),
+	return fmt.Sprintf("local CI already green on this code for %s: %d status(es) carried over to %s%s, no job ran%s",
+		strings.Join(carried.Jobs, ", "), len(carried.Jobs), moltenCiShort(carried.Sha), from,
 		moltenCiBehindNote("", carried.Remote, carried.LocalSha))
 }
 

@@ -82,8 +82,10 @@ const (
 	BatchReasonBlocked      = "blocked"
 	BatchReasonWarnings     = "warnings"
 	// method: GitHub no longer allows the method shown when the PR joined (#957); Names holds it.
-	BatchReasonMethod      = "method"
-	BatchReasonCiTimeout   = "citimeout"
+	BatchReasonMethod    = "method"
+	BatchReasonCiTimeout = "citimeout"
+	// BatchReasonLocalCi (#2949): the local CI's statuses never came on the head the queue pushed after its rebase.
+	BatchReasonLocalCi     = "localci"
 	BatchReasonUnknown     = "unknown"
 	BatchReasonMergeFailed = "mergefailed"
 	BatchReasonRead        = "read"

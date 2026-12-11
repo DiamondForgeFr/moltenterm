@@ -1188,7 +1188,7 @@ func TestBatchReasonsAreWorded(t *testing.T) {
 	t.Parallel()
 	for _, reason := range []string{BatchReasonFailing, BatchReasonAmbiguous, BatchReasonConflict, BatchReasonAgentExited,
 		BatchReasonAgentTimeout, BatchReasonNoAgent, BatchReasonAgentStart, BatchReasonBlocked, BatchReasonWarnings,
-		BatchReasonCiTimeout, BatchReasonUnknown, BatchReasonMergeFailed, BatchReasonRead, BatchReasonHeadMoved,
+		BatchReasonCiTimeout, BatchReasonLocalCi, BatchReasonUnknown, BatchReasonMergeFailed, BatchReasonRead, BatchReasonHeadMoved,
 		BatchReasonDraft, BatchReasonMergedAway, BatchReasonClosed, BatchReasonCancelled, BatchReasonInterrupted,
 		BatchReasonPushed, BatchReasonWithdrawn, BatchReasonMethod} {
 		_, text := batchReasonText(BatchItem{Reason: reason, Names: []string{"ci"}}, "develop")

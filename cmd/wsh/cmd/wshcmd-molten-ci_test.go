@@ -37,7 +37,7 @@ func TestMoltenCiCarriedIsASuccess(t *testing.T) {
 	t.Cleanup(func() { WshExitCode = 0 })
 	carried := moltenCiCarried{Sha: "bbbbbbbbbb", From: "aaaaaaaaaa", Jobs: []string{"check", "unit"}}
 	line := formatMoltenCiCarried(carried)
-	if !strings.Contains(line, "2 status(es) carried over to bbbbbbb from aaaaaaa, no job ran (check, unit)") {
+	if !strings.Contains(line, "green on this code for check, unit: 2 status(es) carried over to bbbbbbb from aaaaaaa, no job ran") {
 		t.Errorf("carried: %s", line)
 	}
 	WshExitCode = 0
@@ -45,7 +45,7 @@ func TestMoltenCiCarriedIsASuccess(t *testing.T) {
 		t.Errorf("a carry-over exits 0: %v %d", err, WshExitCode)
 	}
 	refused := moltenCiCarried{Sha: "bbbbbbbbbb", Jobs: []string{"check"}, Unposted: []string{"unit"}, Error: "HTTP 422"}
-	if line := formatMoltenCiCarried(refused); !strings.Contains(line, "refused the statuses of unit on bbbbbbb (HTTP 422)") {
+	if line := formatMoltenCiCarried(refused); !strings.Contains(line, "for unit, but GitHub refused their statuses on bbbbbbb (HTTP 422)") {
 		t.Errorf("refused: %s", line)
 	}
 	if err := moltenCiReportCarried(refused); err != nil || WshExitCode != 1 {

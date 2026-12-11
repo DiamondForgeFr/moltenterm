@@ -7,6 +7,7 @@ verdict of a revision with `molten ci status [rev]` (exit 0 green, 1 red, 2 not 
 Do this for every test run before you push or ask for a human test. With no branch, both test the commit checked out
 in the worktree of your current folder (the output names its branch and commit); a branch checked out in another
 worktree works: name it. A named branch whose local ref is behind its remote one (pushed from another worktree) tests
-the remote head, and says so; one diverged from it is refused, naming both commits. Fall back to the declared commands only when `molten` is not available.
+the remote head, and says so; one diverged from it is refused, naming both commits. That run executes the test code
+fetched from the remote, not the code in your worktree. Fall back to the declared commands only when `molten` is not available.
 
 {{HEAVY_WORK_RULE}}

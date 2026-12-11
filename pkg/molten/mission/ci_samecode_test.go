@@ -36,6 +36,12 @@ func (g *ghPosts) run(ctx context.Context, dir string, name string, args ...stri
 	return nil, errors.New("gh: not in tests")
 }
 
+func (g *ghPosts) setAccept(accept bool) {
+	g.lock.Lock()
+	defer g.lock.Unlock()
+	g.accept = accept
+}
+
 func (g *ghPosts) on(sha string) []string {
 	g.lock.Lock()
 	defer g.lock.Unlock()
@@ -186,6 +192,29 @@ func TestCiFollowHeadCarriesOverOrRuns(t *testing.T) {
 	}
 }
 
+// #2949 (review M2): the queue's carry-over waits for GitHub's answers; a refused status is failed, not carried, and
+// the next ask posts again instead of being taken as done.
+func TestCiFollowHeadTellsARefusedCarryOverAndPostsAgain(t *testing.T) {
+	t.Parallel()
+	c, dir := makeCiFixture(t, `{"statuses":"github","jobs":[{"name":"check","run":"true"}]}`)
+	gh := &ghPosts{accept: true}
+	c.run = gh.run
+	startCi(t, c, dir, CiRunRequest{})
+	gitIn(t, dir, "commit", "-q", "--allow-empty", "-m", "rebased")
+	head := gitIn(t, dir, "rev-parse", "HEAD")
+	gh.setAccept(false)
+	if got := c.FollowHead(dir, head); got != CiFollowFailed {
+		t.Fatalf("a refused status is no carry-over: %s", got)
+	}
+	gh.setAccept(true)
+	if got := c.FollowHead(dir, head); got != CiFollowCarried {
+		t.Fatalf("asked again, it posts again: %s", got)
+	}
+	if posts := gh.on(head); len(posts) != 2 {
+		t.Fatalf("one refused post, one taken: %v", posts)
+	}
+}
+
 func TestCiFollowHeadWithoutAGateDoesNothing(t *testing.T) {
 	t.Parallel()
 	c, dir := makeCiFixture(t, `{"jobs":[{"name":"check","run":"true"}]}`)
@@ -253,6 +282,53 @@ func TestCiRunOnABranchAheadOrDivergedFromItsRemote(t *testing.T) {
 	_, err := c.Start(CiRunRequest{Dir: dir, Branch: "develop"})
 	if err == nil || !strings.Contains(err.Error(), "diverged") || !strings.Contains(err.Error(), ahead[:7]) || !strings.Contains(err.Error(), pushed[:7]) {
 		t.Fatalf("a diverged branch is refused, naming both commits: %v", err)
+	}
+}
+
+// #2949 (review H1): an agent's branch made with `git worktree add -b <branch> origin/develop` has origin/develop as its
+// upstream until its first push. develop moving on says nothing about the branch: with no commit yet, and with its own
+// commits not pushed, the run tests the local branch, never develop's head, and never refuses it as diverged.
+func TestCiRunOnABranchTrackingDevelopTestsTheLocalBranch(t *testing.T) {
+	t.Parallel()
+	c, dir := makeCiFixture(t, `{"jobs":[{"name":"check","run":"true"}]}`)
+	push := makeCiWithOrigin(t, dir)
+	tree := filepath.Join(t.TempDir(), "agent")
+	gitIn(t, dir, "worktree", "add", "-q", "--track", "-b", "fix/1-x", tree, "origin/develop")
+	if upstream := gitIn(t, dir, "rev-parse", "--abbrev-ref", "fix/1-x@{upstream}"); upstream != "origin/develop" {
+		t.Fatalf("the fixture's branch tracks origin/develop: %s", upstream)
+	}
+	start := gitIn(t, tree, "rev-parse", "HEAD")
+	push("moved.txt")
+	gitIn(t, dir, "fetch", "-q", "origin")
+	rec := startCi(t, c, dir, CiRunRequest{Branch: "fix/1-x"})
+	if rec.Sha != start || rec.Remote != "" {
+		t.Fatalf("a branch with no commit yet tests its own commit, not develop's head: %+v", rec)
+	}
+	writeFile(t, filepath.Join(tree, "mine.txt"), "mine\n")
+	gitIn(t, tree, "add", "-A")
+	gitIn(t, tree, "commit", "-q", "-m", "mine")
+	mine := gitIn(t, tree, "rev-parse", "HEAD")
+	rec = startCi(t, c, dir, CiRunRequest{Branch: "fix/1-x"})
+	if rec.Sha != mine || rec.Remote != "" {
+		t.Fatalf("an unpushed branch whose upstream moved is no divergence: %+v", rec)
+	}
+	// Once pushed under its own name, its own copy is the one compared.
+	gitIn(t, tree, "push", "-q", "-u", "origin", "fix/1-x")
+	if upstream := gitIn(t, dir, "rev-parse", "--abbrev-ref", "fix/1-x@{upstream}"); upstream != "origin/fix/1-x" {
+		t.Fatalf("pushed with -u: %s", upstream)
+	}
+}
+
+// #2949 (review L1): with --only, only the jobs asked for are carried over and named.
+func TestCiCarryOverWithOnlyCarriesTheJobsAskedFor(t *testing.T) {
+	t.Parallel()
+	c, dir := makeCiFixture(t, `{"statuses":"github","jobs":[{"name":"check","run":"true"},{"name":"unit","run":"true"}]}`)
+	gh := &ghPosts{accept: true}
+	c.run = gh.run
+	startCi(t, c, dir, CiRunRequest{Only: []string{"check"}})
+	res, err := c.Start(CiRunRequest{Dir: dir, Only: []string{"check"}})
+	if err != nil || res.Carried == nil || !slices.Equal(res.Carried.Jobs, []string{"check"}) {
+		t.Fatalf("only check, the job asked for: %+v %v", res.Carried, err)
 	}
 }
 
