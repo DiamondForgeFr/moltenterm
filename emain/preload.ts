@@ -487,11 +487,21 @@ ipcRenderer.on("moltenterm-connection-state", (e, webContentsId, state) => {
 });
 
 // MOLTENTERM-PATCH (#2945): a page started a download (emain/moltenterm-downloads.ts); the panel tab's webview never keeps
-// the download's address as its page.
+// the download's address as its page. A page whose first navigation is the download never reaches dom-ready, which tags
+// the webview with its id: a webview created with one of the download's addresses as its src hears it then, and its tab
+// compares the address with its own.
 ipcRenderer.on("moltenterm-download-navigation-event", (e, webContentsId, navigation) => {
-    webviewByContentsId(webContentsId)?.dispatchEvent(
-        new CustomEvent("moltenterm-download-navigation", { detail: navigation })
-    );
+    const urls: unknown[] = Array.isArray(navigation?.urls) ? navigation.urls : [];
+    const found = webviewByContentsId(webContentsId);
+    const targets =
+        found != null
+            ? [found]
+            : (Array.from(document.querySelectorAll("webview")) as HTMLElement[]).filter((el) =>
+                  urls.includes(el.getAttribute("src"))
+              );
+    for (const el of targets) {
+        el.dispatchEvent(new CustomEvent("moltenterm-download-navigation", { detail: navigation }));
+    }
 });
 
 ipcRenderer.on("webcontentsid-from-blockid",(e, blockId, responseCh) => {
