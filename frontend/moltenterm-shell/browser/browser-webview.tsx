@@ -243,11 +243,7 @@ export function TabWebview({
         // A page of this tab started a download (emain/moltenterm-downloads.ts, #2945).
         const onDownloadNavigation = (e: any) => {
             if (!isDownloadNavigation(e.detail)) return;
-            let committed = "";
-            try {
-                committed = webview.getURL();
-            } catch {}
-            model.noteDownloadNavigation(tab.id, committed, e.detail.urls);
+            model.noteDownloadNavigation(tab.id, e.detail);
         };
         const onStartNavigation = (e: any) => {
             if (e.isMainFrame === true && model.lookalike.holdOf(tab.id)?.url !== e.url) {

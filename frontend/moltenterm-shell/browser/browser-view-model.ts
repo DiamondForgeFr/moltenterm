@@ -171,7 +171,7 @@ import { ClientCertificateModel } from "./client-certificate-store";
 import { HttpAuthModel } from "./http-auth-store";
 import { ConnectionModel, connectionView, ConnectionView, LookalikeModel } from "./connection-store";
 import { BrowserChoiceModel } from "./engine-choice-bar";
-import { afterDownload } from "./download-navigation";
+import { afterDownload, type DownloadNavigation } from "./download-navigation";
 import { blockIdOfORef, focusWhenPlaced } from "./focus-placed";
 import { inspectorMenuItems } from "./inspector-menu";
 import { choiceEngineId, EngineChoice } from "./link-choice";
@@ -1576,9 +1576,9 @@ export class BrowserViewModel implements ViewModel {
 
     // A page of this tab started a download (#2945): the tab never keeps the download's address, or every webview
     // created for it again (a workspace coming back, a discarded page shown again) would download the file once more.
-    noteDownloadNavigation(id: string, committedUrl: string, urls: string[]): void {
+    noteDownloadNavigation(id: string, nav: DownloadNavigation): void {
         const tab = this.findTab(id);
-        const next = afterDownload(tab, committedUrl, urls);
+        const next = afterDownload(tab, nav);
         if (next.kind === "keep") {
             return;
         }
