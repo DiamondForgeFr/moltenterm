@@ -87,10 +87,18 @@ const (
 	BatchReasonUnknown     = "unknown"
 	BatchReasonMergeFailed = "mergefailed"
 	// cannotrebase: GitHub cannot merge the branch by rebase, a merge commit in it (#2946); the row offers the agent's
-	// linear rebase or another method. Detail keeps GitHub's words when it was a refusal.
+	// linear rebase or another method. Detail keeps GitHub's words when it was a refusal; Names the methods allowed
+	// besides rebase, or rebase alone when there is none.
 	BatchReasonCannotRebase = "cannotrebase"
 	// stacked: the branch is built on another PR of the queue that left it without being merged (#2946); Names holds it.
 	BatchReasonStacked = "stacked"
+	// linearchanged: the straight line the agent pushed does not hold what the branch held, or still holds a merge
+	// commit (#2946): nothing merges on a tree nobody validated. Names holds "merges" or "tree".
+	BatchReasonLinearChanged = "linearchanged"
+	// fork: the PR's branch lives in a fork, where the queue's agent cannot push (#2946).
+	BatchReasonFork = "fork"
+	// unsafebranch: a branch name outside [A-Za-z0-9._/-], never pasted into the agent's commands (#2946).
+	BatchReasonUnsafeBranch = "unsafebranch"
 	BatchReasonRead        = "read"
 	// BatchReasonUnavailable: GitHub did not answer (a 5xx, a timeout, the network), even after the tries again
 	// (#1871); Status is its HTTP status, 0 for a timeout or the network. Nothing GitHub decided: try again later.
@@ -184,6 +192,8 @@ type BatchItem struct {
 	Head    string `json:"head,omitempty"`
 	Rebases int    `json:"rebases,omitempty"`
 	CiRuns  int    `json:"ciruns,omitempty"`
+	// Fork: its branch lives in a fork, where the agent cannot push (#2946).
+	Fork bool `json:"fork,omitempty"`
 	// Waiting: the agent waits for the developer's answer on this PR.
 	Waiting   bool  `json:"waiting,omitempty"`
 	StartedAt int64 `json:"startedat,omitempty"`

@@ -9,6 +9,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -29,7 +30,19 @@ const (
 	batchResultPushed  = "pushed"
 	batchResultStopped = "stopped"
 	batchNoteMax       = 300
+
+	// What a straight line the agent pushed got wrong (BatchReasonLinearChanged's Names).
+	batchLinearMerges = "merges"
+	batchLinearTree   = "tree"
 )
+
+// A branch name pasted into the agent's commands: a fork's author chooses it, so a backtick or a $( never reaches a
+// shell; git allows far more than this, which the queue then leaves to the developer.
+var safeBranchRe = regexp.MustCompile(`^[A-Za-z0-9._/-]+$`)
+
+func safeBranchName(name string) bool {
+	return safeBranchRe.MatchString(name) && !strings.HasPrefix(name, "-") && !strings.Contains(name, "..")
+}
 
 type batchAgent struct {
 	tabName string
@@ -127,6 +140,38 @@ func (b *BatchRunner) writeBatchBrief(run BatchRun, item BatchItem, tree string)
 		return "", "", err
 	}
 	return brief, result, nil
+}
+
+// linearChanged checks the straight line the agent pushed for a branch GitHub could not rebase (#2946), "" when it
+// holds exactly what the branch held. Dropping a merge commit drops the changes made in it (a conflict resolution, an
+// edit inside the merge) without any conflict to say so: the pushed tree must be the old head merged on the base the
+// line sits on, and no merge commit may be left. A fix the agent added on top differs too: the developer reviews it.
+// Any git error reads as a change: nothing merges on a tree that was not checked.
+func (b *BatchRunner) linearChanged(run BatchRun, old string, pushed string) string {
+	r := b.env.Agents
+	ctx, cancel := context.WithTimeout(context.Background(), restartTimeout)
+	defer cancel()
+	remote := "refs/remotes/origin/" + run.Base
+	r.git(ctx, run.Dir, "fetch", "--quiet", "origin", "+refs/heads/"+run.Base+":"+remote)
+	if _, err := r.git(ctx, run.Dir, "cat-file", "-e", pushed+"^{commit}"); err != nil {
+		return batchLinearTree
+	}
+	if merges, err := r.git(ctx, run.Dir, "rev-list", "--merges", remote+".."+pushed); err != nil || merges != "" {
+		return batchLinearMerges
+	}
+	onto, err := r.git(ctx, run.Dir, "merge-base", pushed, remote)
+	if err != nil {
+		return batchLinearTree
+	}
+	want, err := r.git(ctx, run.Dir, "merge-tree", "--write-tree", onto, old)
+	if err != nil {
+		return batchLinearTree
+	}
+	got, err := r.git(ctx, run.Dir, "rev-parse", pushed+"^{tree}")
+	if err != nil || got != strings.SplitN(want, "\n", 2)[0] {
+		return batchLinearTree
+	}
+	return ""
 }
 
 // readBatchResult: the agent's line, ok false while it wrote none.
@@ -247,6 +292,12 @@ func (b *BatchRunner) rebase(ctl *batchCtl, i int, pr ghMergePr) (batchStop, int
 	if b.env.Agents == nil {
 		return batchStop{reason: BatchReasonNoAgent}, batchStopped
 	}
+	if pr.IsCrossRepository {
+		return batchStop{reason: BatchReasonFork}, batchStopped
+	}
+	if before := b.read(ctl); !safeBranchName(before.Items[i].HeadRef) || !safeBranchName(before.Base) {
+		return batchStop{reason: BatchReasonUnsafeBranch}, batchStopped
+	}
 	b.setItem(ctl, i, func(it *BatchItem) {
 		it.State, it.Waiting, it.Head = BatchItemRebasing, false, pr.HeadRefOid
 	})
@@ -287,6 +338,11 @@ func (b *BatchRunner) waitAgent(ctl *batchCtl, agent *batchAgent, i int, result 
 			b.setItem(ctl, i, func(it *BatchItem) { it.Waiting = false })
 			if stopped {
 				return batchStop{reason: BatchReasonAmbiguous, note: note}, batchStopped
+			}
+			if item := b.read(ctl).Items[i]; item.Linear {
+				if what := b.linearChanged(b.read(ctl), item.Head, pushed); what != "" {
+					return batchStop{reason: BatchReasonLinearChanged, names: []string{what}}, batchStopped
+				}
 			}
 			// The queue's own push: the validation follows it.
 			b.setItem(ctl, i, func(it *BatchItem) { it.Head, it.Valid = pushed, pushed })

@@ -9385,6 +9385,7 @@
                 "methodError": "The merge methods of the repository could not be read: {detail}",
                 "release": "Release pull requests ({numbers}) merge with a merge commit, whatever the method above, so the release branch's history reaches the trunk.",
                 "releaseNoMerge": "Release pull requests ({numbers}) need a merge commit, which this repository does not allow: the group merge stops at them. Merge them with molten release sync-back.",
+                "stackedOutside": "PR #{number} is built on {bases}, which is not in this group merge: merged first, it would carry their commits along. Add {bases} to the batch, or leave PR #{number} out.",
                 "costUpToDate": "This base requires branches to be up to date: each merge reruns the CI of the pull requests left.",
                 "what": "For each pull request in turn: one that still merges cleanly with green checks is merged at once, with no rebase and no new CI run. One that conflicts goes to your agent, out of sight in its own copy of the repository: it rebases it on the updated {base}, resolves the conflicts and pushes, and MoltenTerm merges it once its checks pass.",
                 "stops": "A pull request whose checks fail is never merged: it is set aside with a notification and the others go on. A push on a pull request after this takes it out of the queue. Cancel validation, on the banner, takes one out until its merge starts.",
@@ -9453,6 +9454,12 @@
                 "mergefailed": "The merge failed: {detail}",
                 "cannotrebase": "This branch contains a merge commit, so GitHub cannot merge it by rebase: nothing was merged. Have the agent rebase it into a straight line, or merge it with another method.",
                 "stacked": "It is built on #{names}, which was not merged: it cannot be merged before it.",
+                "cannotrebaseFork": "This branch contains a merge commit, so GitHub cannot merge it by rebase, and it lives in a fork, where the agent cannot push: nothing was merged. Merge it with another method, or ask its author to rebase it into a straight line.",
+                "cannotrebaseOnly": "This branch contains a merge commit, so GitHub cannot merge it by rebase, the only method this repository allows: nothing was merged. Have the agent rebase it into a straight line.",
+                "linearchanged": "The agent's straight line does not hold exactly what the branch held (a change made in the merge commit, or a fix the agent added): nothing was merged. Review the pushed branch, then validate it again.",
+                "linearmerges": "The agent's push still holds a merge commit: nothing was merged. Review the pushed branch, then validate it again.",
+                "fork": "Its branch lives in a fork, where the agent cannot push: nothing was merged. Ask its author to rebase it, or merge it on GitHub.",
+                "unsafebranch": "Its branch name holds characters the agent's commands do not take: nothing was merged, and the agent was not asked. Rebase it yourself, or merge it on GitHub.",
                 "read": "GitHub could not be read: {detail}",
                 "unavailable": "GitHub did not answer (error {status}): nothing was merged. Try again once GitHub is back.",
                 "unavailableNoStatus": "GitHub did not answer in time: nothing was merged. Try again once GitHub is back.",
@@ -11204,7 +11211,7 @@
                     "other": "{count} comments written here are not published: they stay here, unpublished."
                 },
                 "inflight": "Restart work was sent on this head and nothing was pushed since: an agent may still be working on it.",
-                "mergecommit": "This branch contains a merge commit, so GitHub cannot merge it by rebase. Pick a merge commit or a squash below, or have the agent rebase it into a straight line on {base} (Rebase in the Integration panel)."
+                "mergecommit": "This branch contains a merge commit, so GitHub cannot merge it by rebase. Pick a merge commit or a squash below, or have the agent rebase it into a straight line on {base} (Rebase with the agent, in the Integration panel)."
             },
             "checks": {
                 "allPass": {
@@ -12492,6 +12499,10 @@
                         "mergefailed": "the merge failed: {detail}",
                         "cannotrebase": "its branch contains a merge commit, so GitHub cannot merge it by rebase",
                         "stacked": "it is built on #{names}, which was not merged",
+                        "linearmerges": "the agent's straight line still holds a merge commit",
+                        "lineartree": "the agent's straight line does not hold exactly what the branch held",
+                        "fork": "its branch lives in a fork, where the agent cannot push",
+                        "unsafebranch": "its branch name has characters the agent's commands do not take",
                         "read": "GitHub could not be read: {detail}",
                         "unavailable": "GitHub did not answer (error {status}), try again later",
                         "unavailableNoStatus": "GitHub did not answer in time, try again later",

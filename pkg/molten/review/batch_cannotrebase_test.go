@@ -40,15 +40,31 @@ func (f *batchFixture) setHead(number int, head string) {
 // withMergeCommit gives PR number's branch a merge commit, as when another line of work was merged into it to resolve
 // a conflict: a side commit develop lacks, merged into the branch.
 func (f *batchFixture) withMergeCommit(number int) string {
+	return f.mergeInto(number, false)
+}
+
+// withEvilMerge: the same, but the merge commit also adds a file of its own (an edit made while merging, a conflict
+// resolution): a straight line of the branch's other commits loses it.
+func (f *batchFixture) withEvilMerge(number int) string {
+	return f.mergeInto(number, true)
+}
+
+func (f *batchFixture) addFile(tree string, name string, content string) string {
+	blob := f.originGit(content, "hash-object", "-w", "--stdin")
+	return f.originGit(f.originGit("", "ls-tree", tree)+"\n100644 blob "+blob+"\t"+name+"\n", "mktree")
+}
+
+func (f *batchFixture) mergeInto(number int, evil bool) string {
 	f.t.Helper()
 	f.hub.lock.Lock()
 	defer f.hub.lock.Unlock()
 	head := f.originGit("", "rev-parse", "refs/heads/"+f.hub.prs[number].branch)
 	base := f.originGit("", "rev-parse", "refs/heads/develop")
-	blob := f.originGit("side\n", "hash-object", "-w", "--stdin")
-	sideTree := f.originGit(f.originGit("", "ls-tree", base)+"\n100644 blob "+blob+"\tside.txt\n", "mktree")
-	side := f.originGit("", "commit-tree", sideTree, "-p", base, "-m", "side work")
+	side := f.originGit("", "commit-tree", f.addFile(base, "side.txt", "side\n"), "-p", base, "-m", "side work")
 	tree := strings.SplitN(f.originGit("", "merge-tree", "--write-tree", head, side), "\n", 2)[0]
+	if evil {
+		tree = f.addFile(tree, "evil.txt", "made in the merge\n")
+	}
 	merge := f.originGit("", "commit-tree", tree, "-p", head, "-p", side, "-m", "Merge side work into the branch")
 	f.setHead(number, merge)
 	return merge
@@ -69,11 +85,16 @@ func (f *batchFixture) stackOn(top int, bottom int) string {
 
 func (f *batchFixture) startRebase(prs ...BatchPr) {
 	f.t.Helper()
+	f.startWith(MergeMethodRebase, prs...)
+}
+
+func (f *batchFixture) startWith(method string, prs ...BatchPr) {
+	f.t.Helper()
 	var order []int
 	for _, pr := range prs {
 		order = append(order, pr.Number)
 	}
-	if _, err := f.runner.Add(QueueAddRequest{Dir: f.dir, Repo: testRepo, Base: "develop", Method: MergeMethodRebase, Prs: prs,
+	if _, err := f.runner.Add(QueueAddRequest{Dir: f.dir, Repo: testRepo, Base: "develop", Method: method, Prs: prs,
 		Source: BatchSourceBatch, Order: order, WorkspaceId: "ws"}); err != nil {
 		f.t.Fatal(err)
 	}
@@ -140,6 +161,116 @@ func TestBatchRebaseWithTheAgentMakesTheBranchLinearThenMergesIt(t *testing.T) {
 	}
 	if f.hub.checksAtMerge[1] != hubCheckSuccess {
 		t.Errorf("merged while its checks were %s", f.hub.checksAtMerge[1])
+	}
+}
+
+// Review M1: dropping the merge commit drops what was made in it, with no conflict to say so. The queue compares the
+// straight line with the old head merged on the same base and stops instead of merging a tree nobody validated.
+func TestBatchStopsAStraightLineThatLostWhatTheMergeCommitMade(t *testing.T) {
+	t.Parallel()
+	f := newBatchFixture(t, nil)
+	f.hub.repo = allMethodsRepo
+	f.withEvilMerge(1)
+	pr := f.prs[1]
+	pr.Linear = true
+	f.startRebase(pr)
+	run := f.waitEnd()
+	one := itemOf(run, 1)
+	if one.State != BatchItemStopped || one.Reason != BatchReasonLinearChanged || !slices.Equal(one.Names, []string{batchLinearTree}) {
+		t.Fatalf("#1 ended %s (%s %v), want stopped: the line lost evil.txt", one.State, one.Reason, one.Names)
+	}
+	if len(f.hub.merged()) != 0 {
+		t.Fatalf("merged a tree nobody validated: %v", f.hub.merged())
+	}
+	if one.Valid != f.prs[1].HeadOid {
+		t.Errorf("the validation moved to the unchecked push: %s", one.Valid)
+	}
+}
+
+func TestLinearChangedRefusesAPushThatStillHoldsAMergeCommit(t *testing.T) {
+	t.Parallel()
+	f := newBatchFixture(t, nil)
+	merge := f.withMergeCommit(1)
+	fgit(t, f.dir, "fetch", "-q", "origin")
+	run := BatchRun{Dir: f.dir, Repo: testRepo, Base: "develop"}
+	if got := f.runner.linearChanged(run, merge, merge); got != batchLinearMerges {
+		t.Fatalf("a push holding a merge commit reads %q, want merges", got)
+	}
+	if got := f.runner.linearChanged(run, merge, strings.Repeat("e", 40)); got != batchLinearTree {
+		t.Fatalf("a push git cannot find reads %q, want a stop", got)
+	}
+}
+
+// Security: a fork's author chooses the branch name, which the agent's brief pastes into shell commands.
+func TestBatchNeverHandsTheAgentABranchNameAShellWouldRun(t *testing.T) {
+	t.Parallel()
+	f := newBatchFixture(t, nil)
+	// A name git and the queue's own ref check both take: no space, but a backtick and a $( a shell would run.
+	evil := "feature/3-`id`$(id)"
+	f.hub.lock.Lock()
+	head := f.hub.mustGit("rev-parse", "refs/heads/"+f.hub.prs[3].branch)
+	f.hub.mustGit("update-ref", "refs/heads/"+evil, head)
+	f.hub.prs[3].branch = evil
+	f.hub.lock.Unlock()
+	three := f.prs[3]
+	three.HeadRef = evil
+	f.prs[3] = three
+	f.start(2, 3)
+	run := f.waitEnd()
+	if got := itemOf(run, 3); got.State != BatchItemStopped || got.Reason != BatchReasonUnsafeBranch {
+		t.Fatalf("#3 ended %s (%s), want stopped on its branch name", got.State, got.Reason)
+	}
+	if f.agent.started != 0 {
+		t.Fatalf("the agent was handed the branch name")
+	}
+	for _, name := range []string{"feature/1-x", "fix/2946-merge-queue", "release/v1.0.0"} {
+		if !safeBranchName(name) {
+			t.Errorf("%q is refused", name)
+		}
+	}
+	for _, name := range []string{"a`b`", "a$(b)", "a;b", "a b", "-x", "a..b", "a'b", "a\"b", "a|b", ""} {
+		if safeBranchName(name) {
+			t.Errorf("%q is taken", name)
+		}
+	}
+}
+
+// Review L2: the agent cannot push to a fork; the queue says so instead of starting it.
+func TestBatchDoesNotStartTheAgentForAFork(t *testing.T) {
+	t.Parallel()
+	f := newBatchFixture(t, func(prs map[int]*hubPr) { prs[3].fork = true })
+	f.start(2, 3)
+	run := f.waitEnd()
+	got := itemOf(run, 3)
+	if got.State != BatchItemStopped || got.Reason != BatchReasonFork || !got.Fork {
+		t.Fatalf("#3 ended %s (%s, fork %v), want stopped as a fork", got.State, got.Reason, got.Fork)
+	}
+	if f.agent.started != 0 {
+		t.Fatalf("the agent was started for a fork")
+	}
+}
+
+// Review M4: a base that left the queue, or was never in it, is read again on GitHub before the stacked PR stops.
+func TestBatchStackedPrGoesOnOnceItsBaseIsMergedOnGitHub(t *testing.T) {
+	t.Parallel()
+	f := newBatchFixture(t, nil)
+	f.stackOn(4, 1)
+	four := f.prs[4]
+	four.On = []int{1}
+	f.startWith("merge", four)
+	if got := itemOf(f.waitEnd(), 4); got.Reason != BatchReasonStacked || !slices.Equal(got.Names, []string{"1"}) {
+		t.Fatalf("#4 ended %s (%s %v), want stopped while #1 is open", got.State, got.Reason, got.Names)
+	}
+	f.hub.lock.Lock()
+	head := f.hub.mustGit("rev-parse", "refs/heads/"+f.hub.prs[1].branch)
+	if err := f.hub.merge(1, []string{"--merge", "--match-head-commit", head}); err != nil {
+		t.Fatal(err)
+	}
+	f.hub.lock.Unlock()
+	f.startWith("merge", four)
+	run := f.waitEnd()
+	if got := itemOf(run, 4); got.State != BatchItemMerged {
+		t.Fatalf("#4 ended %s (%s), want merged now #1 is", got.State, got.Reason)
 	}
 }
 

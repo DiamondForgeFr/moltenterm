@@ -114,16 +114,25 @@ func waitsForBase(items []BatchItem, it BatchItem) bool {
 	return false
 }
 
-// unmergedBase: the first PR it is built on that left the queue without being merged (#2946), 0 when none.
-func unmergedBase(items []BatchItem, it BatchItem) int {
+// unmergedBase: the first PR it is built on that is not known merged (#2946), 0 when none. A base the queue let go
+// unmerged, or one outside the queue (a PR tried again alone), is read again on GitHub: merged meanwhile, it no longer
+// holds the PR back, and a base of the queue is marked merged away.
+func (b *BatchRunner) unmergedBase(ctl *batchCtl, it BatchItem) int {
 	for _, on := range it.On {
-		idx := slices.IndexFunc(items, func(o BatchItem) bool { return o.Number == on })
-		if idx < 0 {
-			continue
+		run := b.read(ctl)
+		idx := slices.IndexFunc(run.Items, func(o BatchItem) bool { return o.Number == on })
+		if idx >= 0 {
+			o := run.Items[idx]
+			if !batchItemEnded(o.State) || o.State == BatchItemMerged || o.Reason == BatchReasonMergedAway {
+				continue
+			}
 		}
-		o := items[idx]
-		if batchItemEnded(o.State) && o.State != BatchItemMerged && o.Reason != BatchReasonMergedAway {
+		pr, err := b.viewPr(run.Dir, PrKey{Repo: run.Repo, Number: on})
+		if err != nil || !strings.EqualFold(pr.State, "MERGED") {
 			return on
+		}
+		if idx >= 0 {
+			b.skipItem(ctl, idx, BatchReasonMergedAway)
 		}
 	}
 	return 0
@@ -405,7 +414,7 @@ func (b *BatchRunner) process(ctx context.Context, ctl *batchCtl, i int) int {
 	var computingSince, rebasedAt time.Time
 	var expected []mission.ReviewCheck
 	readErrors, blockedPolls, tries := 0, 0, 0
-	if base := unmergedBase(run.Items, item); base != 0 {
+	if base := b.unmergedBase(ctl, item); base != 0 {
 		return b.stopItem(ctl, i, batchStop{reason: BatchReasonStacked, names: []string{strconv.Itoa(base)}})
 	}
 	for {
@@ -426,6 +435,7 @@ func (b *BatchRunner) process(ctx context.Context, ctl *batchCtl, i int) int {
 		readErrors = 0
 		b.setItem(ctl, i, func(it *BatchItem) {
 			it.Head = pr.HeadRefOid
+			it.Fork = pr.IsCrossRepository
 			if it.State != BatchItemWaitingChecks {
 				it.State = BatchItemChecking
 			}
@@ -640,7 +650,7 @@ func (b *BatchRunner) merge(ctx context.Context, ctl *batchCtl, i int, k PrKey, 
 	}
 	if method == MergeMethodRebase && plan.CannotRebase {
 		// Checked before the merge (#2946): GitHub would refuse it, and Try again would be refused the same way.
-		return batchStopped, batchStop{reason: BatchReasonCannotRebase}
+		return batchStopped, batchStop{reason: BatchReasonCannotRebase, names: otherMethods(plan)}
 	}
 	// A release pull request merged without a merge commit is confirmed like a warning (#2562).
 	plan.Method = method
@@ -693,9 +703,24 @@ func (b *BatchRunner) merge(ctx context.Context, ctl *batchCtl, i int, k PrKey, 
 	case MergeCodeCiTimeout:
 		return batchStopped, batchStop{reason: BatchReasonCiTimeout}
 	case MergeCodeCannotRebase:
-		return batchStopped, batchStop{reason: BatchReasonCannotRebase, detail: final.Error}
+		return batchStopped, batchStop{reason: BatchReasonCannotRebase, detail: final.Error, names: otherMethods(plan)}
 	}
 	return batchStopped, batchStop{reason: BatchReasonMergeFailed, code: final.Code, detail: final.Error, status: final.Status}
+}
+
+// otherMethods: the methods the repository allows besides rebase, which a cannotrebase stop names (#2946); rebase alone
+// when it allows nothing else, and the row then offers no "Merge with another method".
+func otherMethods(plan MergePlan) []string {
+	var rtn []string
+	for _, m := range plan.Methods {
+		if m != MergeMethodRebase {
+			rtn = append(rtn, m)
+		}
+	}
+	if len(rtn) == 0 {
+		return []string{MergeMethodRebase}
+	}
+	return rtn
 }
 
 // waitMerge waits for Validate's merge to end. A cancel stops it only while GitHub updates the branch or CI runs on

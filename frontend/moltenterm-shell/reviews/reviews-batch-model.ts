@@ -67,7 +67,10 @@ export type BatchReason =
     | "withdrawn"
     | "method"
     | "cannotrebase"
-    | "stacked";
+    | "stacked"
+    | "linearchanged"
+    | "fork"
+    | "unsafebranch";
 
 // The reasons worded under reviews.batch.why; any other reads "not reached".
 const WordedReasons = new Set<BatchReason>([
@@ -98,6 +101,9 @@ const WordedReasons = new Set<BatchReason>([
     "method",
     "cannotrebase",
     "stacked",
+    "linearchanged",
+    "fork",
+    "unsafebranch",
 ]);
 export type BatchKept = "changes" | "unpushed" | "rebasing" | "working" | "unread";
 // An earlier queue's worktree that stays (#1122), and why.
@@ -141,6 +147,8 @@ export type BatchItem = BatchPr & {
     head?: string;
     rebases?: number;
     ciruns?: number;
+    // fork: its branch lives in a fork, where the queue's agent cannot push (#2946).
+    fork?: boolean;
     waiting?: boolean;
     startedat?: number;
     endedat?: number;
@@ -260,7 +268,20 @@ export type BatchPlan = {
     cost: number;
     uptodate: string;
     method: string;
+    // outside: a selected PR built on an open PR left out of the selection (#2946), which would merge that PR's
+    // commits along with its own; the group merge does not start until the base joins it.
+    outside?: { number: number; bases: number[] }[];
 };
+
+// batchOutsideText: the sentence that holds the group merge while a selected PR is built on one left out; "" when none.
+export function batchOutsideText(plan: BatchPlan): string {
+    const first = plan?.outside?.[0];
+    if (first == null) {
+        return "";
+    }
+    const bases = first.bases.map((n) => `#${n}`).join(", ");
+    return t("reviews.batch.confirm.stackedOutside", { number: first.number, bases });
+}
 
 export function batchPlan(
     forecast: Forecast,
@@ -293,12 +314,20 @@ export function batchPlan(
                 ...(on.length > 0 ? { on } : {}),
             };
         });
+    const open = new Set((listed ?? []).map((p) => p.number));
+    const outside = steps
+        .map((s) => ({
+            number: s.pr.number,
+            bases: stackedOn(forecast, s.pr, listed).filter((n) => open.has(n) && !selectedNumbers.has(n)),
+        }))
+        .filter((o) => o.bases.length > 0);
     return {
         steps,
         usable: order.usable,
         cost: order.cost + order.outside.length,
         uptodate: order.uptodate,
         method: forecast?.method ?? "",
+        ...(outside.length > 0 ? { outside } : {}),
     };
 }
 
@@ -573,6 +602,15 @@ export function batchReasonText(item: BatchItem, base: string): string {
     if (item.reason === "warnings" && (item.names ?? []).includes("releasemethod")) {
         return t("reviews.batch.why.releaseMethod", { base });
     }
+    if (item.reason === "linearchanged" && (item.names ?? []).includes("merges")) {
+        return t("reviews.batch.why.linearmerges", vars);
+    }
+    if (item.reason === "cannotrebase" && item.fork) {
+        return t("reviews.batch.why.cannotrebaseFork", vars);
+    }
+    if (item.reason === "cannotrebase" && (item.names ?? []).length > 0 && item.names.every((m) => m === "rebase")) {
+        return t("reviews.batch.why.cannotrebaseOnly", vars);
+    }
     if (item.reason === "unavailable") {
         return item.status
             ? t("reviews.batch.why.unavailable", { status: item.status })
@@ -666,6 +704,11 @@ const StopActions: Partial<Record<BatchReason, BatchStopAction>> = {
     cannotrebase: "linear",
     // Built on a PR that left the queue unmerged: once that one is merged, Try again merges it.
     stacked: "retry",
+    // The agent's straight line differs from what was validated: the developer reviews it and validates it again.
+    linearchanged: "revalidate",
+    // The agent cannot push to a fork, nor take a branch name a shell would run: its author or GitHub answers.
+    fork: "github",
+    unsafebranch: "github",
 };
 
 // The second way out of a stop, beside its action (#2946).
@@ -757,10 +800,18 @@ export function batchStopHelp(item: BatchItem, base: string, pr?: ReviewPr): Bat
             : item.state === "failed"
               ? t("reviews.batch.step.failed", { names: (item.names ?? []).join(", ") })
               : batchReasonText(item, base);
-    const also = AlsoStopActions[item.reason];
+    let action = StopActions[item.reason] ?? FallbackStopAction;
+    let also = AlsoStopActions[item.reason];
+    if (item.reason === "cannotrebase") {
+        // Review L2, L3: no agent's rebase for a fork, no other method when the repository allows only rebase.
+        const onlyRebase = (item.names ?? []).length > 0 && item.names.every((m) => m === "rebase");
+        const ways = [...(item.fork ? [] : ["linear" as const]), ...(onlyRebase ? [] : ["method" as const])];
+        action = ways[0] ?? "github";
+        also = ways[1];
+    }
     return {
         sentence,
-        action: StopActions[item.reason] ?? FallbackStopAction,
+        action,
         ...(also != null ? { also } : {}),
         outage: item.reason === "unavailable",
         detail: item.reason === "unavailable" ? (item.detail ?? "") : detail,
