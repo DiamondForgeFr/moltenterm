@@ -5,8 +5,10 @@ package mission
 
 import (
 	"context"
+	"log"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"sync"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
@@ -47,10 +49,51 @@ func (c *Ci) GreenOn(dir string, sha string) bool {
 	if err != nil || pipeline.Ci.Statuses != molten.PipelineCiStatusesGithub || !firstTry(dir, "post@"+sha) {
 		return true
 	}
+	description := carriedNote(c.verdictsSha(filepath.Clean(dir), verdict.Tree), sha)
 	for _, job := range pipeline.Ci.Jobs {
-		go c.publishStatus(filepath.Clean(dir), sha, job.Name, "success", "passed on the same code "+ciPublishScopeNote)
+		go c.publishStatus(filepath.Clean(dir), sha, job.Name, "success", description)
 	}
 	return true
+}
+
+// What FollowHead did for a head the merge queue rebased (#2949).
+const (
+	CiFollowNone    = "none"
+	CiFollowCarried = "carried"
+	CiFollowStarted = "started"
+	CiFollowBusy    = "busy"
+)
+
+// FollowHead completes a rebase the merge queue made (#2949): when the project's local CI posts statuses, the head
+// gets them, carried over from the same code when it passed, else from a run on it. Busy: another run holds the
+// project, ask again later. None: no local CI gate, or nothing can run (commands not trusted, commit unknown).
+func (c *Ci) FollowHead(dir string, sha string) string {
+	if !oidRe.MatchString(sha) {
+		return CiFollowNone
+	}
+	pipeline, err := readCiPipeline(filepath.Clean(dir))
+	if err != nil || pipeline.Ci.Statuses != molten.PipelineCiStatusesGithub {
+		return CiFollowNone
+	}
+	if c.GreenOn(dir, sha) {
+		return CiFollowCarried
+	}
+	if c.Busy(dir) {
+		return CiFollowBusy
+	}
+	res, err := c.Start(CiRunRequest{Dir: dir, Branch: sha})
+	switch {
+	case err != nil && strings.Contains(err.Error(), "in progress"):
+		return CiFollowBusy
+	case err != nil:
+		log.Printf("molten: the local CI could not run on the rebased head %s: %v\n", shortSha(sha), err)
+		return CiFollowNone
+	case res.Run != nil:
+		return CiFollowStarted
+	case res.Carried != nil:
+		return CiFollowCarried
+	}
+	return CiFollowNone
 }
 
 // firstTry: true the first time what is done once per commit (a fetch, the statuses' post) is asked for.
@@ -77,6 +120,15 @@ func LocalCiGreenOn(dir string, sha string) bool {
 		return false
 	}
 	return r.ci.GreenOn(dir, sha)
+}
+
+// LocalCiFollow is FollowHead on wavesrv's local CI; none when Mission Control is not started.
+func LocalCiFollow(dir string, sha string) string {
+	r := liveReviews()
+	if r == nil || r.ci == nil {
+		return CiFollowNone
+	}
+	return r.ci.FollowHead(dir, sha)
 }
 
 // LocalCiBusy is Busy on wavesrv's local CI; false when Mission Control is not started.

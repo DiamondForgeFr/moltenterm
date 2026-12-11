@@ -57,6 +57,18 @@ describe("runLocalCiAgain", () => {
     });
 });
 
+describe("runLocalCiAgain on green code (#2949)", () => {
+    it("is done when the statuses were carried over to the head", async () => {
+        const { d } = deps([{ carried: { sha: "b", from: "a", jobs: ["check"] } }], null);
+        expect(await runLocalCiAgain("/p", "b", d)).toBeNull();
+    });
+
+    it("says why when GitHub refused a status", async () => {
+        const { d } = deps([{ carried: { sha: "b", jobs: [], unposted: ["check"], error: "HTTP 422" } }], null);
+        expect(await runLocalCiAgain("/p", "b", d)).toEqual({ error: "HTTP 422" });
+    });
+});
+
 describe("approveCommands", () => {
     it("opens the approve-only sheet and says only what failed", async () => {
         const { d, calls } = deps([], { ok: true, resolve: true });

@@ -351,7 +351,10 @@ export function useMissionRuns(dir: string): RunRecord[] {
     return runs ?? [];
 }
 
-export type CiRunResult = { run?: CiRunRecord; untrusted?: UntrustedInfo; busy?: SlotBusy };
+// CiCarried (#2949): the code was green already, nothing ran; its verdicts were published on the commit asked for.
+export type CiCarried = { sha: string; from?: string; jobs: string[]; unposted?: string[]; error?: string };
+
+export type CiRunResult = { run?: CiRunRecord; untrusted?: UntrustedInfo; busy?: SlotBusy; carried?: CiCarried };
 
 export function ciRun(dir: string, branch: string, force: boolean, asking?: SlotAsking): Promise<CiRunResult> {
     return missionCall(MissionCiRunCommand, { dir, branch, force, ask: asking?.ask, place: asking?.place });
