@@ -6,7 +6,7 @@
 
 import { beforeEach, describe, expect, it } from "vitest";
 import { I18nModel } from "../i18n/i18n";
-import { batchPlan, batchStartRequest } from "./reviews-batch-model";
+import { batchOutsideText, batchPlan, batchStartRequest } from "./reviews-batch-model";
 import { Forecast, ForecastRowState } from "./reviews-forecast-model";
 import { ReviewPr } from "./reviews-model";
 import { baseFirst, mergeOrderReason, suggestedMergeOrder } from "./reviews-order-model";
@@ -101,6 +101,22 @@ describe("stacked pull requests (#2946)", () => {
                 ]
             )
         ).toEqual([1, 2]);
+    });
+
+    it("holds a group merge while a selected PR is built on an open PR left out (review M2)", () => {
+        const listed = [pr(1), pr(2), pr(3)];
+        const selected = [pr(1), pr(3)];
+        const plan = batchPlan(forecastOf(listed, [], { 1: [2] }), selected, listed, "develop");
+        expect(plan.outside).toEqual([{ number: 1, bases: [2] }]);
+        expect(batchOutsideText(plan)).toBe(
+            "PR #1 is built on #2, which is not in this group merge: merged first, it would carry their commits along. Add #2 to the batch, or leave PR #1 out."
+        );
+        const whole = batchPlan(forecastOf(listed, [], { 1: [2] }), listed, listed, "develop");
+        expect(whole.outside).toBeUndefined();
+        expect(batchOutsideText(whole)).toBe("");
+        // A base no longer listed (merged since) holds nothing.
+        const merged = batchPlan(forecastOf(listed, [], { 1: [9] }), selected, listed, "develop");
+        expect(merged.outside).toBeUndefined();
     });
 
     it("tells the queue which PR each one is built on", () => {

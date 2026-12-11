@@ -91,6 +91,35 @@ describe("a PR GitHub cannot merge by rebase (#2946)", () => {
         expect(batchRetryRequest(run([stopped]), stopped, "ws").prs[0].linear).toBeUndefined();
     });
 
+    it("never offers the agent's rebase for a fork, where it cannot push (review L2)", () => {
+        const help = batchStopHelp(item({ reason: "cannotrebase", fork: true, names: ["merge", "squash"] }), "develop");
+        expect([help.action, help.also]).toEqual(["method", undefined]);
+        expect(help.sentence).toContain("lives in a fork, where the agent cannot push");
+    });
+
+    it("offers no other method when the repository allows only rebase (review L3)", () => {
+        const help = batchStopHelp(item({ reason: "cannotrebase", names: ["rebase"] }), "develop");
+        expect([help.action, help.also]).toEqual(["linear", undefined]);
+        expect(help.sentence).toContain("the only method this repository allows");
+        const mark = batchRowMark(run([item({ reason: "cannotrebase", names: ["rebase"] })]), 2940);
+        const html = renderToStaticMarkup(
+            <BatchStopLine mark={mark} number={2940} base="develop" busy={false} onAction={() => {}} onOpenLink={() => {}} />
+        );
+        expect(html).not.toContain(">Merge with another method<");
+        const both = batchStopHelp(item({ reason: "cannotrebase", fork: true, names: ["rebase"] }), "develop");
+        expect([both.action, both.also]).toEqual(["github", undefined]);
+    });
+
+    it("asks for a review when the agent's straight line differs from the branch (review M1)", () => {
+        const tree = batchStopHelp(item({ reason: "linearchanged", names: ["tree"] }), "develop");
+        expect(tree.sentence).toContain("does not hold exactly what the branch held");
+        expect(tree.action).toBe("revalidate");
+        const merges = batchStopHelp(item({ reason: "linearchanged", names: ["merges"] }), "develop");
+        expect(merges.sentence).toContain("still holds a merge commit");
+        expect(batchStopHelp(item({ reason: "fork" }), "develop").action).toBe("github");
+        expect(batchStopHelp(item({ reason: "unsafebranch" }), "develop").sentence).toContain("the agent was not asked");
+    });
+
     it("says a stacked PR waits for the PR it is built on", () => {
         const help = batchStopHelp(item({ reason: "stacked", names: ["2939"] }), "develop");
         expect(help.sentence).toBe("It is built on #2939, which was not merged: it cannot be merged before it.");

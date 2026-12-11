@@ -30,6 +30,7 @@ import {
     batchMethodShown,
     BatchPlan,
     batchPlanCostText,
+    batchOutsideText,
     batchReleaseNote,
     BatchRowMark,
     batchRowMark,
@@ -245,8 +246,9 @@ export function BatchConfirmDialog({
     }, [dir, repo, base, prsKey]);
     const method = batchMethodShown(methods, picked);
     const count = plan.steps.length;
+    const outside = batchOutsideText(plan);
     const start = () => {
-        if (starting || count === 0 || method == null) {
+        if (starting || count === 0 || method == null || outside !== "") {
             return;
         }
         setStarting(true);
@@ -309,7 +311,7 @@ export function BatchConfirmDialog({
                         type="button"
                         className="rounded-4 py-1"
                         aria-busy={starting || undefined}
-                        aria-disabled={method == null || undefined}
+                        aria-disabled={method == null || outside !== "" || undefined}
                         onClick={start}
                         data-testid="reviews-batch-confirm-start"
                     >
@@ -350,6 +352,11 @@ export function BatchConfirmDialog({
                 <p className="text-secondary" data-testid="reviews-batch-confirm-cost">
                     {batchPlanCostText(plan)}
                 </p>
+                {outside !== "" ? (
+                    <p className="text-danger" role="alert" data-testid="reviews-batch-confirm-outside">
+                        {outside}
+                    </p>
+                ) : null}
                 {methods != null && method != null ? (
                     <MergeMethodPicker
                         methods={methods.methods}

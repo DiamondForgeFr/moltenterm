@@ -55,6 +55,8 @@ type hubPr struct {
 	// tellsRebaseable: gh api answers the PR's rebaseable (#2946), false while its branch holds a merge commit; else that
 	// read fails, as an unknown.
 	tellsRebaseable bool
+	// fork: its branch lives in a fork (isCrossRepository).
+	fork bool
 }
 
 type fakeHub struct {
@@ -172,7 +174,7 @@ func (h *fakeHub) view(number int) ([]byte, error) {
 	}
 	base := h.mustGit("rev-parse", "refs/heads/develop")
 	data := map[string]any{"number": number, "title": "PR " + strconv.Itoa(number), "url": "https://github.com/owner/name/pull/" + strconv.Itoa(number),
-		"isDraft": false, "headRefName": pr.branch, "baseRefName": "develop", "closingIssuesReferences": []any{}}
+		"isDraft": false, "headRefName": pr.branch, "baseRefName": "develop", "closingIssuesReferences": []any{}, "isCrossRepository": pr.fork}
 	if pr.state != "OPEN" {
 		data["state"], data["headRefOid"], data["mergeable"], data["mergeStateStatus"] = pr.state, strings.Repeat("0", 40), "UNKNOWN", "UNKNOWN"
 		data["statusCheckRollup"] = []any{}

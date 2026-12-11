@@ -144,7 +144,7 @@ const (
 	maxBlockedPolls = 8
 )
 
-var prViewFields = "number,title,url,state,isDraft,headRefName,baseRefName,headRefOid,mergeable,mergeStateStatus,statusCheckRollup,closingIssuesReferences,mergeCommit,body,author"
+var prViewFields = "number,title,url,state,isDraft,headRefName,baseRefName,headRefOid,mergeable,mergeStateStatus,statusCheckRollup,closingIssuesReferences,mergeCommit,body,author,isCrossRepository"
 
 // GhRunner runs gh in a folder; tests fake it.
 type GhRunner func(ctx context.Context, dir string, args ...string) ([]byte, error)
@@ -307,6 +307,7 @@ type ghMergePr struct {
 	Author struct {
 		Login string `json:"login"`
 	} `json:"author"`
+	IsCrossRepository bool `json:"isCrossRepository"`
 }
 
 type runningMerge struct {

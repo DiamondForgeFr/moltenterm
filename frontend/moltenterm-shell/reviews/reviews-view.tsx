@@ -565,6 +565,9 @@ function ReviewsList({
         if (groupRunning) {
             return phrase("reviews.batch.groupRunning", { base: answer.target });
         }
+        if (plannedBatch.outside != null) {
+            return null;
+        }
         const workspaceId = globalStore.get(atoms.workspace)?.oid;
         try {
             const order = queueOrder(
