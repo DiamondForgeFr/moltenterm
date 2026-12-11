@@ -172,6 +172,36 @@ func TestQueueRebaseAsksAgainWhenACarryOverFailed(t *testing.T) {
 	}
 }
 
+// #2949 (re-review): a second rebase long after the first gets its own settle time: one refused post on the new head
+// is asked again, not taken as the end of the wait the first head started.
+func TestLocalFollowGivesEachHeadItsOwnSettleTime(t *testing.T) {
+	t.Parallel()
+	settle := 3 * time.Minute
+	start := time.Date(2026, 12, 11, 10, 0, 0, 0, time.UTC)
+	answer := func(outcome string, done bool) func() (string, bool) {
+		return func() (string, bool) { return outcome, done }
+	}
+	l := &localFollow{}
+	l.asked(start, "head1", answer(mission.CiFollowCarried, true))
+	if !l.followed("head1") || l.givenUp(start.Add(time.Minute), "head1", settle) || !l.givenUp(start.Add(settle), "head1", settle) {
+		t.Fatalf("the first head waits for its settle time: %+v", l)
+	}
+	later := start.Add(time.Hour)
+	l.asked(later, "head2", answer(mission.CiFollowFailed, false))
+	if l.followed("head2") || l.givenUp(later, "head2", settle) {
+		t.Fatalf("a refused post on a new head is asked again, its wait just started: %+v", l)
+	}
+	l.asked(later.Add(time.Minute), "head2", answer(mission.CiFollowFailed, false))
+	if l.givenUp(later.Add(time.Minute), "head2", settle) || !l.givenUp(later.Add(settle), "head2", settle) {
+		t.Fatalf("its wait counts from its first ask: %+v", l)
+	}
+	l.asked(later.Add(settle), "head3", answer(mission.CiFollowBusy, false))
+	l.fed(later.Add(2 * settle))
+	if l.givenUp(later.Add(2*settle+time.Minute), "head3", settle) {
+		t.Fatalf("a run in progress feeds the wait: %+v", l)
+	}
+}
+
 // #2949: the wait names the checks the head does not show yet, so the line says what it waits for.
 func TestWithMissingLocal(t *testing.T) {
 	t.Parallel()
