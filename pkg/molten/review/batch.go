@@ -82,8 +82,10 @@ const (
 	BatchReasonBlocked      = "blocked"
 	BatchReasonWarnings     = "warnings"
 	// method: GitHub no longer allows the method shown when the PR joined (#957); Names holds it.
-	BatchReasonMethod      = "method"
-	BatchReasonCiTimeout   = "citimeout"
+	BatchReasonMethod    = "method"
+	BatchReasonCiTimeout = "citimeout"
+	// BatchReasonLocalCi (#2949): the local CI's statuses never came on the head the queue pushed after its rebase.
+	BatchReasonLocalCi     = "localci"
 	BatchReasonUnknown     = "unknown"
 	BatchReasonMergeFailed = "mergefailed"
 	BatchReasonRead        = "read"
@@ -174,6 +176,8 @@ type BatchItem struct {
 	Head    string `json:"head,omitempty"`
 	Rebases int    `json:"rebases,omitempty"`
 	CiRuns  int    `json:"ciruns,omitempty"`
+	// Missing: while it waits for its checks, those its head does not show yet (#2949), so the wait says what it waits for.
+	Missing []string `json:"missing,omitempty"`
 	// Waiting: the agent waits for the developer's answer on this PR.
 	Waiting   bool  `json:"waiting,omitempty"`
 	StartedAt int64 `json:"startedat,omitempty"`
@@ -292,6 +296,10 @@ type BatchEnv struct {
 	ChecksSettle time.Duration
 	// TreeInUse: a live process works in the folder (mission.ProcessesInTree); an earlier queue's worktree then stays.
 	TreeInUse func(path string) bool
+	// LocalCi completes the queue's own rebase (#2949, mission.LocalCiFollow): the local CI's statuses carried over to
+	// the new head, or a run on it; LocalBusy: a local CI run is in progress for the project. Nil: no local CI.
+	LocalCi   func(dir string, sha string) string
+	LocalBusy func(dir string) bool
 }
 
 type batchCtl struct {

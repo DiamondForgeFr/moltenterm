@@ -45,6 +45,7 @@ export type BatchReason =
     | "blocked"
     | "warnings"
     | "citimeout"
+    | "localci"
     | "unknown"
     | "mergefailed"
     | "read"
@@ -73,6 +74,7 @@ const WordedReasons = new Set<BatchReason>([
     "blocked",
     "warnings",
     "citimeout",
+    "localci",
     "unknown",
     "mergefailed",
     "read",
@@ -126,6 +128,8 @@ export type BatchItem = BatchPr & {
     head?: string;
     rebases?: number;
     ciruns?: number;
+    // missing: while it waits for its checks, those its head does not show yet (#2949).
+    missing?: string[];
     waiting?: boolean;
     startedat?: number;
     endedat?: number;
@@ -503,6 +507,30 @@ export function batchTitle(run: BatchRun, ids?: ShownIds): string {
     return tCount("reviews.batch.banner.interrupted", count, vars);
 }
 
+function isLocalCiCheck(name: string): boolean {
+    const lower = name.toLowerCase();
+    return lower.startsWith("local-") || lower.includes("local ci") || lower.includes("local-ci");
+}
+
+// batchMissingChecks (#2949): what a PR waiting for its checks waits for that its head does not show yet, so the wait
+// names it instead of "its checks". The local CI's come first: nothing on GitHub runs them, so they are the ones to
+// read. key: waitingLocal or waitingMissing, none when nothing is missing (the checks only run).
+export function batchMissingChecks(item: BatchItem): {
+    key?: "waitingLocal" | "waitingMissing";
+    vars: { sha: string; missing: string };
+} {
+    const missing = item?.missing ?? [];
+    const local = missing.filter(isLocalCiCheck);
+    const sha = (item?.head ?? "").slice(0, 7);
+    if (local.length > 0) {
+        return { key: "waitingLocal", vars: { sha, missing: local.join(", ") } };
+    }
+    if (missing.length > 0) {
+        return { key: "waitingMissing", vars: { sha, missing: missing.join(", ") } };
+    }
+    return { vars: { sha, missing: "" } };
+}
+
 // batchStepText: what happens to the PR, in one line. firstName: the agent's, when its terminal is known (#1123).
 export function batchStepText(run: BatchRun, item: BatchItem, firstName?: string): string {
     if (item == null) {
@@ -524,10 +552,18 @@ export function batchStepText(run: BatchRun, item: BatchItem, firstName?: string
             return t("reviews.batch.step.checking", vars);
         case "rebasing":
             return t("reviews.batch.step.rebasing", vars);
-        case "waitingchecks":
+        case "waitingchecks": {
+            const wait = batchMissingChecks(item);
+            if (wait.key === "waitingLocal") {
+                return t("reviews.batch.step.waitingLocal", { ...vars, ...wait.vars });
+            }
+            if (wait.key === "waitingMissing") {
+                return t("reviews.batch.step.waitingMissing", { ...vars, ...wait.vars });
+            }
             return (item.rebases ?? 0) > 0
                 ? t("reviews.batch.step.waitingRebased", vars)
                 : t("reviews.batch.step.waitingChecks", vars);
+        }
         case "merging":
             return t("reviews.batch.step.merging", vars);
         case "merged":
@@ -639,6 +675,7 @@ const StopActions: Partial<Record<BatchReason, BatchStopAction>> = {
     pushed: "revalidate",
     failing: "ci",
     citimeout: "ci",
+    localci: "ci",
     blocked: "github",
 };
 

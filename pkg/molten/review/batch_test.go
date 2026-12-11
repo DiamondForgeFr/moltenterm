@@ -52,6 +52,8 @@ type hubPr struct {
 	syncReview bool
 	lateGate   bool
 	slowStart  bool
+	// localGate: its project's local CI posts local-check (#2949), on its first head and on the heads in localPosted.
+	localGate bool
 }
 
 type fakeHub struct {
@@ -74,6 +76,9 @@ type fakeHub struct {
 	methods map[int]string
 	// down: the PRs whose gh pr merge GitHub does not answer (#1871).
 	down map[int]error
+	// localPosted: the heads the local CI posted local-check on; localAtMerge: whether the merged head had it (#2949).
+	localPosted  map[string]bool
+	localAtMerge map[int]bool
 }
 
 func (h *fakeHub) repoAnswer() string {
@@ -154,6 +159,9 @@ func (h *fakeHub) rollup(pr *hubPr, head string) []any {
 	if pr.syncReview && h.initial[head] {
 		rtn = append(rtn, hubCheck("sync-review", "PR review sync", hubCheckSuccess))
 	}
+	if pr.localGate && (h.initial[head] || h.localPosted[head]) {
+		rtn = append(rtn, map[string]string{"context": "local-check", "state": hubCheckSuccess})
+	}
 	return rtn
 }
 
@@ -221,6 +229,12 @@ func (h *fakeHub) merge(number int, args []string) error {
 	h.mustGit("update-ref", "-d", "refs/heads/"+pr.branch)
 	h.checksAtMerge[number] = h.checkState(pr, head)
 	h.gateAtMerge[number] = h.gateState(pr, head)
+	if pr.localGate {
+		if h.localAtMerge == nil {
+			h.localAtMerge = map[int]bool{}
+		}
+		h.localAtMerge[number] = h.initial[head] || h.localPosted[head]
+	}
 	pr.state, pr.merged = "MERGED", merged
 	h.merges = append(h.merges, number)
 	if h.methods == nil {
@@ -1174,7 +1188,7 @@ func TestBatchReasonsAreWorded(t *testing.T) {
 	t.Parallel()
 	for _, reason := range []string{BatchReasonFailing, BatchReasonAmbiguous, BatchReasonConflict, BatchReasonAgentExited,
 		BatchReasonAgentTimeout, BatchReasonNoAgent, BatchReasonAgentStart, BatchReasonBlocked, BatchReasonWarnings,
-		BatchReasonCiTimeout, BatchReasonUnknown, BatchReasonMergeFailed, BatchReasonRead, BatchReasonHeadMoved,
+		BatchReasonCiTimeout, BatchReasonLocalCi, BatchReasonUnknown, BatchReasonMergeFailed, BatchReasonRead, BatchReasonHeadMoved,
 		BatchReasonDraft, BatchReasonMergedAway, BatchReasonClosed, BatchReasonCancelled, BatchReasonInterrupted,
 		BatchReasonPushed, BatchReasonWithdrawn, BatchReasonMethod} {
 		_, text := batchReasonText(BatchItem{Reason: reason, Names: []string{"ci"}}, "develop")

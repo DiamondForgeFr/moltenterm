@@ -32,6 +32,35 @@ func TestFormatMoltenCiVerdictSaysWhyNothingRan(t *testing.T) {
 	}
 }
 
+// #2949: green code on a new commit is a success that names what was carried over; only a status GitHub refused fails.
+func TestMoltenCiCarriedIsASuccess(t *testing.T) {
+	t.Cleanup(func() { WshExitCode = 0 })
+	carried := moltenCiCarried{Sha: "bbbbbbbbbb", From: "aaaaaaaaaa", Jobs: []string{"check", "unit"}}
+	line := formatMoltenCiCarried(carried)
+	if !strings.Contains(line, "green on this code for check, unit: 2 status(es) carried over to bbbbbbb from aaaaaaa, no job ran") {
+		t.Errorf("carried: %s", line)
+	}
+	WshExitCode = 0
+	if err := moltenCiReportCarried(carried); err != nil || WshExitCode != 0 {
+		t.Errorf("a carry-over exits 0: %v %d", err, WshExitCode)
+	}
+	refused := moltenCiCarried{Sha: "bbbbbbbbbb", Jobs: []string{"check"}, Unposted: []string{"unit"}, Error: "HTTP 422"}
+	if line := formatMoltenCiCarried(refused); !strings.Contains(line, "for unit, but GitHub refused their statuses on bbbbbbb (HTTP 422)") {
+		t.Errorf("refused: %s", line)
+	}
+	if err := moltenCiReportCarried(refused); err != nil || WshExitCode != 1 {
+		t.Errorf("a status GitHub refused fails the command: %v %d", err, WshExitCode)
+	}
+}
+
+// #2949: a run on a branch behind its remote one says it tests the remote head, and where the local branch is.
+func TestFormatMoltenCiTargetBehindItsRemote(t *testing.T) {
+	got := formatMoltenCiTarget(moltenCiRun{Branch: "fix/1-x", Remote: "origin/fix/1-x", LocalSha: "aaaaaaaaaa"})
+	if got != "fix/1-x (origin/fix/1-x's head: the local branch fix/1-x is behind it, at aaaaaaa)" {
+		t.Errorf("behind: %s", got)
+	}
+}
+
 // An agent that discovers the CLI through `molten help` must find how to start the local CI (#383).
 func TestMoltenHelpListsTheLocalCi(t *testing.T) {
 	out := formatMoltenHelp(nil)

@@ -9431,6 +9431,8 @@
                 "waiting": "{name} attend votre réponse dans son terminal",
                 "waitingChecks": "Attend ses checks",
                 "waitingRebased": "Attend ses checks sur la tête rebasée",
+                "waitingLocal": "CI locale manquante sur {sha} : {missing}",
+                "waitingMissing": "Attend {missing} sur {sha}",
                 "merging": "Fusion en cours",
                 "merged": "Fusionnée",
                 "failed": "La CI a échoué sur {names} : fusionnée dès que ses checks repassent sur le même commit"
@@ -9449,6 +9451,7 @@
                 "method": "GitHub n'autorise plus la méthode affichée ({method}) : rien n'a été fusionné. Ajoutez-la de nouveau avec une méthode autorisée.",
                 "releaseMethod": "Une pull request de release sans commit de fusion : son historique n'atteindrait pas {base}. Validez-la pour confirmer, ou fusionnez-la avec molten release sync-back.",
                 "citimeout": "Ses checks n'ont pas fini à temps",
+                "localci": "La CI locale n'a pas publié {names} sur la tête rebasée",
                 "unknown": "GitHub n'a pas dit si elle fusionne proprement",
                 "mergefailed": "La fusion a échoué : {detail}",
                 "read": "GitHub n'a pas pu être lu : {detail}",
@@ -10137,6 +10140,8 @@
                     "waitingChecks": "Attend ses checks avant sa fusion",
                     "waitingRebased": "Rebasée par {name}, attend ses checks",
                     "waitingRebasedAnon": "Rebasée par votre agent, attend ses checks",
+                    "waitingLocal": "CI locale manquante sur {sha} ({missing}), l’attend avant sa fusion",
+                    "waitingMissing": "Attend {missing} sur {sha} avant sa fusion",
                     "merging": "Fusion en cours"
                 }
             },
@@ -12147,6 +12152,7 @@
             "ci": {
                 "noJobs": "Le pipeline ne déclare aucun job de CI (ci.jobs).",
                 "notACommit": "{rev} n'est pas un commit de ce projet.",
+                "branchDiverged": "La branche locale {branch} ({local}) et {remote} ({head}) ont divergé : lancez la CI sur {remote} pour la tête poussée, ou mettez la branche locale à jour.",
                 "foreignCheckout": "{folder} n'est pas une copie de ce projet : lancez la commande depuis le projet ou l'un de ses worktrees.",
                 "noHead": "{folder} n'a encore aucun commit extrait.",
                 "noneOfJobs": "Le pipeline ne déclare aucun des jobs {jobs}.",
@@ -12466,6 +12472,7 @@
                         "warnings": "des commentaires non publiés ou un travail en cours dessus",
                         "method": "GitHub n'autorise plus la méthode de fusion affichée ({names})",
                         "citimeout": "ses checks n'ont pas fini à temps",
+                        "localci": "la CI locale n'a pas publié {names} sur la tête rebasée",
                         "unknown": "GitHub n'a pas dit si elle fusionne proprement",
                         "mergefailed": "la fusion a échoué : {detail}",
                         "read": "GitHub n'a pas pu être lu : {detail}",

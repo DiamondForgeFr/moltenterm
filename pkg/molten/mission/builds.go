@@ -432,6 +432,9 @@ func (r *Runs) verifyLocally(ctx context.Context, b *buildLog, place *buildPlace
 		case err != nil:
 			b.say("the local CI could not start: %v", err)
 			return false
+		case res.Carried != nil:
+			b.say("local CI already green on %s", shortSha(b.rec.Commit))
+			return true
 		case res.Run == nil:
 			b.say("the project's commands are not trusted")
 			return false

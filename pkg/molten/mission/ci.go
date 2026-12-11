@@ -73,8 +73,11 @@ type CiRunRecord struct {
 	Tree    string `json:"tree"`
 	Branch  string `json:"branch,omitempty"`
 	// A run on a detached HEAD (#1072): Branch is empty and Heads lists the local branches whose tip is Sha.
-	Detached   bool          `json:"detached,omitempty"`
-	Heads      []string      `json:"heads,omitempty"`
+	Detached bool     `json:"detached,omitempty"`
+	Heads    []string `json:"heads,omitempty"`
+	// Remote: the remote branch whose head is tested, the local Branch being behind it at LocalSha (#2949).
+	Remote     string        `json:"remote,omitempty"`
+	LocalSha   string        `json:"localsha,omitempty"`
 	StartedAt  int64         `json:"startedat"`
 	FinishedAt int64         `json:"finishedat,omitempty"`
 	Status     string        `json:"status"`
@@ -157,6 +160,35 @@ type CiRunResult struct {
 	Untrusted *UntrustedInfo `json:"untrusted,omitempty"`
 	// Busy: every place is taken and the window asks the developer what to do, nothing started.
 	Busy *SlotBusy `json:"busy,omitempty"`
+	// Carried: nothing to run, the code is green already; its verdicts were published on the commit asked for (#2949).
+	Carried *CiCarried `json:"carried,omitempty"`
+}
+
+// CiCarried: the green verdicts kept for a code tree, published as the local-<job> statuses of a commit with that same
+// code (#2949). A rebase that keeps the code gives a new head SHA, and statuses are per SHA: without this the required
+// local-* statuses stay missing on the new head although the code passed.
+type CiCarried struct {
+	Sha string `json:"sha"`
+	// From: the commit the verdicts were made on; Jobs: the statuses published; Unposted: those GitHub refused, with
+	// the last Error.
+	From     string   `json:"from,omitempty"`
+	Jobs     []string `json:"jobs"`
+	Unposted []string `json:"unposted,omitempty"`
+	Error    string   `json:"error,omitempty"`
+	// Remote, LocalSha: as in CiRunRecord, when the local branch was behind its remote one.
+	Remote   string `json:"remote,omitempty"`
+	LocalSha string `json:"localsha,omitempty"`
+}
+
+func (carried *CiCarried) add(lock *sync.Mutex, job string, err error) {
+	lock.Lock()
+	defer lock.Unlock()
+	if err != nil {
+		carried.Unposted = append(carried.Unposted, job)
+		carried.Error = err.Error()
+		return
+	}
+	carried.Jobs = append(carried.Jobs, job)
 }
 
 type ciActive struct {
@@ -225,6 +257,20 @@ func selectCiJobs(jobs []molten.PipelineJob, verdicts map[string]CiVerdict, forc
 			continue
 		}
 		rtn = append(rtn, job)
+	}
+	return rtn
+}
+
+// onlyJobs: the jobs asked for, all of them when none is named.
+func onlyJobs(jobs []molten.PipelineJob, only []string) []molten.PipelineJob {
+	if len(only) == 0 {
+		return jobs
+	}
+	var rtn []molten.PipelineJob
+	for _, job := range jobs {
+		if slices.Contains(only, job.Name) {
+			rtn = append(rtn, job)
+		}
 	}
 	return rtn
 }
@@ -436,6 +482,66 @@ type ciTarget struct {
 	branch   string
 	detached bool
 	heads    []string
+	// remote: the remote-tracking ref whose head is tested, the local branch being behind it (#2949); local: that
+	// stale local commit.
+	remote string
+	local  string
+}
+
+// remoteOf is the remote holding the branch's own copy: the upstream's remote when the upstream is that same branch,
+// else origin. Only the branch's own copy is compared: a worktree made with `git worktree add -b <branch>
+// origin/develop` has develop as its upstream until its first `push -u`, and develop moving on is no news about it.
+func (c *Ci) remoteOf(ctx context.Context, project string, branch string) string {
+	upstream, err := c.git(ctx, project, "rev-parse", "--verify", "--quiet", "--symbolic-full-name", branch+"@{upstream}")
+	if err != nil || !strings.HasPrefix(upstream, "refs/remotes/") {
+		return "origin"
+	}
+	remote, name, ok := strings.Cut(strings.TrimPrefix(upstream, "refs/remotes/"), "/")
+	if !ok || name != branch {
+		return "origin"
+	}
+	return remote
+}
+
+// resolveBranch is the commit a run on a named branch tests (#2949). A local branch can lag behind its remote one: the
+// merge queue rebases and pushes from a worktree of its own, and the branch may be checked out at its old head in an
+// agent's worktree. Its local ref then names a commit no pull request points to, so a local branch behind its remote
+// tests the remote head, one ahead (not pushed yet) its own, and one diverged from it is refused, naming both.
+func (c *Ci) resolveBranch(ctx context.Context, project string, branch string) (ciTarget, error) {
+	sha, tree, err := c.resolveRev(ctx, project, branch)
+	if err != nil {
+		return ciTarget{}, err
+	}
+	target := ciTarget{sha: sha, tree: tree, branch: branch}
+	if strings.HasPrefix(branch, "-") {
+		return target, nil
+	}
+	if _, err := c.git(ctx, project, "rev-parse", "--verify", "--quiet", "refs/heads/"+branch); err != nil {
+		return target, nil
+	}
+	remoteName := c.remoteOf(ctx, project, branch)
+	remoteRef := "refs/remotes/" + remoteName + "/" + branch
+	// Best effort: a remote out of reach leaves the last known remote head, a branch not pushed yet has none.
+	fetchCtx, cancel := context.WithTimeout(ctx, ciStatusesTimeout)
+	c.git(fetchCtx, project, "fetch", "--quiet", "--no-tags", remoteName, "+refs/heads/"+branch+":"+remoteRef)
+	cancel()
+	remote, err := c.git(ctx, project, "rev-parse", "--verify", "--quiet", remoteRef+"^{commit}")
+	if err != nil || remote == "" || remote == sha {
+		return target, nil
+	}
+	if _, err := c.git(ctx, project, "merge-base", "--is-ancestor", remote, sha); err == nil {
+		return target, nil
+	}
+	shortRemote := strings.TrimPrefix(remoteRef, "refs/remotes/")
+	if _, err := c.git(ctx, project, "merge-base", "--is-ancestor", sha, remote); err != nil {
+		return ciTarget{}, uimsg.Errorf(uimsg.Make("mission.ci.branchDiverged", "branch", branch, "local", shortSha(sha), "remote", shortRemote, "head", shortSha(remote)),
+			"the local branch %s (%s) and %s (%s) have diverged: run the CI on %s for the pushed head, or update the local branch", branch, shortSha(sha), shortRemote, shortSha(remote), shortRemote)
+	}
+	remoteSha, remoteTree, err := c.resolveRev(ctx, project, remote)
+	if err != nil {
+		return ciTarget{}, err
+	}
+	return ciTarget{sha: remoteSha, tree: remoteTree, branch: branch, remote: shortRemote, local: sha}, nil
 }
 
 func (c *Ci) gitCommonDir(ctx context.Context, dir string) string {
@@ -473,8 +579,7 @@ func (c *Ci) checkoutHead(ctx context.Context, project string, from string) (str
 // branch, or as detached with the local branches at that commit.
 func (c *Ci) resolveTarget(ctx context.Context, project string, branch string, from string) (ciTarget, error) {
 	if branch != "" {
-		sha, tree, err := c.resolveRev(ctx, project, branch)
-		return ciTarget{sha: sha, tree: tree, branch: branch}, err
+		return c.resolveBranch(ctx, project, branch)
 	}
 	sha, head, err := c.checkoutHead(ctx, project, from)
 	if err != nil {
@@ -621,11 +726,17 @@ func (c *Ci) startAt(req CiRunRequest, project string) (CiRunResult, error) {
 	if err != nil {
 		return CiRunResult{}, err
 	}
-	jobs := selectCiJobs(pipeline.Ci.Jobs, c.readVerdictsOf(dir, target.tree, pipeline.Ci.Jobs), req.Force, req.Only)
+	verdicts := c.readVerdictsOf(dir, target.tree, pipeline.Ci.Jobs)
+	jobs := selectCiJobs(pipeline.Ci.Jobs, verdicts, req.Force, req.Only)
 	if len(jobs) == 0 {
 		if len(req.Only) > 0 && !declaresAnyJob(pipeline.Ci.Jobs, req.Only) {
 			only := strings.Join(req.Only, ", ")
 			return CiRunResult{}, uimsg.Errorf(uimsg.Make("mission.ci.noneOfJobs", "jobs", only), "the pipeline declares none of the jobs %s", only)
+		}
+		// #2949: the code is green, so there is nothing to run; what a pipeline that posts statuses lacks is the
+		// statuses on this commit, which a rebase that kept the code did not carry.
+		if pipeline.Ci.Statuses == molten.PipelineCiStatusesGithub {
+			return CiRunResult{Carried: c.carryOver(dir, project, target, onlyJobs(pipeline.Ci.Jobs, req.Only), verdicts)}, nil
 		}
 		return CiRunResult{}, uimsg.Errorf(uimsg.Make("mission.ci.alreadyGreen"), "the local CI is already green on this code: choose Run all again to run it anyway")
 	}
@@ -643,6 +754,8 @@ func (c *Ci) startAt(req CiRunRequest, project string) (CiRunResult, error) {
 		Branch:    target.branch,
 		Detached:  target.detached,
 		Heads:     target.heads,
+		Remote:    target.remote,
+		LocalSha:  target.local,
 		StartedAt: now.UnixMilli(),
 		Status:    CiStateRunning,
 		Force:     req.Force,
@@ -1062,6 +1175,10 @@ func (c *Ci) publishStatus(dir string, sha string, job string, state string, des
 	defer func() {
 		panichandler.PanicHandler("molten:mission:ci:status", recover())
 	}()
+	c.postStatus(dir, sha, job, state, description)
+}
+
+func (c *Ci) postStatus(dir string, sha string, job string, state string, description string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), ciStatusesTimeout)
 	defer cancel()
 	_, err := c.run(ctx, dir, "gh", "api", "-X", "POST", "repos/{owner}/{repo}/statuses/"+sha,
@@ -1069,6 +1186,51 @@ func (c *Ci) publishStatus(dir string, sha string, job string, state string, des
 	if err != nil {
 		log.Printf("molten: local CI status local-%s for %s not published: %v\n", job, shortSha(sha), err)
 	}
+	return err
+}
+
+// verdictsSha: the commit the verdicts kept for a code tree were last made on.
+func (c *Ci) verdictsSha(dir string, tree string) string {
+	var tv ciTreeVerdicts
+	data, err := os.ReadFile(c.treeFile(dir, tree))
+	if err != nil || json.Unmarshal(data, &tv) != nil {
+		return ""
+	}
+	return tv.Sha
+}
+
+// carriedNote is the description of a status carried over to sha from the commit the code passed on.
+func carriedNote(from string, sha string) string {
+	if from == "" || from == sha {
+		return "passed on the same code " + ciPublishScopeNote
+	}
+	return fmt.Sprintf("carried over from %s, same code, %s", shortSha(from), ciPublishScopeNote)
+}
+
+// carryOver publishes every job green on the target's code as its local-<job> status on the target's commit, and waits
+// for GitHub's answers: whoever asked (`molten ci run`, the merge queue) reads the statuses as there once it returns.
+func (c *Ci) carryOver(dir string, project string, target ciTarget, jobs []molten.PipelineJob, verdicts map[string]CiVerdict) *CiCarried {
+	carried := &CiCarried{Sha: target.sha, From: c.verdictsSha(dir, target.tree), Jobs: []string{}, Remote: target.remote, LocalSha: target.local}
+	description := carriedNote(carried.From, target.sha)
+	var lock sync.Mutex
+	var wg sync.WaitGroup
+	for _, job := range jobs {
+		if verdicts[job.Name].Status != CiStateSuccess {
+			continue
+		}
+		wg.Add(1)
+		go func(name string) {
+			defer func() {
+				panichandler.PanicHandler("molten:mission:ci:carry", recover())
+			}()
+			defer wg.Done()
+			carried.add(&lock, name, c.postStatus(project, target.sha, name, "success", description))
+		}(job.Name)
+	}
+	wg.Wait()
+	slices.Sort(carried.Jobs)
+	slices.Sort(carried.Unposted)
+	return carried
 }
 
 // ReadLog returns a job's log (or the preparation's, job "prepare") from a byte offset.

@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -365,6 +366,90 @@ func missingChecks(expected []mission.ReviewCheck, checks []mission.ReviewCheck,
 	return rtn
 }
 
+// missingLocalStatuses: the local CI statuses of the head before a rebase (commit statuses, not a workflow's jobs) that the
+// rebased head does not show.
+func missingLocalStatuses(expected []mission.ReviewCheck, checks []mission.ReviewCheck) []string {
+	present := map[string]bool{}
+	for _, c := range checks {
+		present[c.Name] = true
+	}
+	var rtn []string
+	for _, c := range expected {
+		if c.Workflow == "" && IsLocalCiCheck(c.Name) && !present[c.Name] && !slices.Contains(rtn, c.Name) {
+			rtn = append(rtn, c.Name)
+		}
+	}
+	return rtn
+}
+
+// withMissingLocal adds to missing the local CI statuses the rebased head does not show yet.
+func withMissingLocal(missing []string, expected []mission.ReviewCheck, checks []mission.ReviewCheck) []string {
+	for _, name := range missingLocalStatuses(expected, checks) {
+		if !slices.Contains(missing, name) {
+			missing = append(missing, name)
+		}
+	}
+	return missing
+}
+
+// followLocalCi completes the queue's own rebase (#2949): nobody else will post the local CI's statuses on the head it
+// pushed. It answers the outcome, and whether it is done: not while another local CI run holds the project, nor when
+// GitHub refused a status; it is asked again at the next look.
+func (b *BatchRunner) followLocalCi(dir string, head string) (string, bool) {
+	outcome := b.env.LocalCi(dir, head)
+	switch outcome {
+	case mission.CiFollowBusy:
+		return outcome, false
+	case mission.CiFollowFailed:
+		log.Printf("%s queue: the local CI statuses could not be posted on the rebased head %s, asked again at the next look\n", logPrefix, shortHead(head))
+		return outcome, false
+	case mission.CiFollowNone:
+		return outcome, true
+	}
+	log.Printf("%s queue: local CI %s on the rebased head %s\n", logPrefix, outcome, shortHead(head))
+	return outcome, true
+}
+
+// localFollow is where the local CI's statuses of a PR's rebased head stand (#2949). done: the head the local CI was
+// asked about to the end; asking: the head being asked about; failed: its last ask was refused by GitHub; since: when
+// nothing fed its statuses any more (the first ask about that head, a run in progress, another run holding the project).
+type localFollow struct {
+	done   string
+	asking string
+	failed bool
+	since  time.Time
+}
+
+func (l *localFollow) followed(head string) bool {
+	return l.done == head
+}
+
+// asked asks the local CI about head through follow. Each new head gets its own settle time: a later rebase starts
+// the wait over.
+func (l *localFollow) asked(now time.Time, head string, follow func() (string, bool)) {
+	if l.asking != head {
+		l.asking = head
+		l.since = now
+	}
+	outcome, done := follow()
+	l.failed = outcome == mission.CiFollowFailed
+	if done {
+		l.done = head
+	} else if outcome == mission.CiFollowBusy {
+		l.since = now
+	}
+}
+
+func (l *localFollow) fed(now time.Time) {
+	l.since = now
+}
+
+// givenUp: the statuses of head still missing will not come: nothing fed them for the settle time, once the local CI
+// was asked to the end or GitHub refused them.
+func (l *localFollow) givenUp(now time.Time, head string, settle time.Duration) bool {
+	return now.Sub(l.since) >= settle && (l.done == head || l.failed)
+}
+
 // process takes PR i to its merge, a stop or a skip. A PR that merges cleanly with green checks is merged at once; one
 // that conflicts goes to the agent, then waits for its checks on the rebased head; one whose checks fail is set aside.
 // The checks the developer chose to wait for have no time limit.
@@ -374,6 +459,7 @@ func (b *BatchRunner) process(ctx context.Context, ctl *batchCtl, i int) int {
 	k := PrKey{Repo: run.Repo, Number: item.Number}
 	var computingSince, rebasedAt time.Time
 	var expected []mission.ReviewCheck
+	local := &localFollow{}
 	readErrors, blockedPolls, tries := 0, 0, 0
 	for {
 		if b.stopAsked(ctl, i) {
@@ -445,12 +531,36 @@ func (b *BatchRunner) process(ctx context.Context, ctl *batchCtl, i int) int {
 			continue
 		}
 		computingSince = time.Time{}
+		following := !rebasedAt.IsZero() && b.env.LocalCi != nil
+		// The checks were read before the ask: a pass that asked cannot see what the ask posted, so it never gives up.
+		justAsked := following && !local.followed(pr.HeadRefOid)
+		if justAsked {
+			head := pr.HeadRefOid
+			local.asked(b.env.Now(), head, func() (string, bool) { return b.followLocalCi(run.Dir, head) })
+		}
 		if failing := namesIn(ci.Checks, mission.ReviewCheckFailure); len(failing) > 0 {
 			return b.stopItem(ctl, i, batchStop{reason: BatchReasonFailing, names: failing})
 		}
 		settled := b.env.Now().Sub(rebasedAt) >= b.env.ChecksSettle
-		if ci.Pending > 0 || len(missingChecks(expected, ci.Checks, settled)) > 0 {
-			b.setItem(ctl, i, func(it *BatchItem) { it.State = BatchItemWaitingChecks })
+		missing := missingChecks(expected, ci.Checks, settled)
+		if following {
+			// #2949: the local CI's statuses on the pushed head are waited for until they come, whatever branch rules
+			// GitHub has: while a run posts them, then for the settle time; past it, the PR stops and says which.
+			if b.env.LocalBusy != nil && b.env.LocalBusy(run.Dir) {
+				local.fed(b.env.Now())
+			}
+			if names := missingLocalStatuses(expected, ci.Checks); len(names) > 0 {
+				if !justAsked && local.givenUp(b.env.Now(), pr.HeadRefOid, b.env.ChecksSettle) {
+					return b.stopItem(ctl, i, batchStop{reason: BatchReasonLocalCi, names: names})
+				}
+				missing = withMissingLocal(missing, expected, ci.Checks)
+			}
+		}
+		if ci.Pending > 0 || len(missing) > 0 {
+			b.setItem(ctl, i, func(it *BatchItem) {
+				it.State = BatchItemWaitingChecks
+				it.Missing = missing
+			})
 			if !b.sleep(ctx, b.env.Every) {
 				return batchCancelled
 			}
