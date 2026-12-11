@@ -185,6 +185,31 @@ func TestBatchStopsAStraightLineThatLostWhatTheMergeCommitMade(t *testing.T) {
 	if one.Valid != f.prs[1].HeadOid {
 		t.Errorf("the validation moved to the unchecked push: %s", one.Valid)
 	}
+	// The row's restore command needs the head before the push and the commit pushed.
+	f.hub.lock.Lock()
+	pushed := f.hub.mustGit("rev-parse", "refs/heads/"+f.hub.prs[1].branch)
+	f.hub.lock.Unlock()
+	if one.Head != f.prs[1].HeadOid || one.Detail != pushed || pushed == one.Head {
+		t.Errorf("head %s and detail %s, want the original head and the pushed %s", one.Head, one.Detail, pushed)
+	}
+}
+
+// Re-review (3): the agent force-pushes the branch the queue was sent only while GitHub still names it for the PR.
+func TestBatchDoesNotForcePushABranchGitHubNoLongerNames(t *testing.T) {
+	t.Parallel()
+	f := newBatchFixture(t, nil)
+	three := f.prs[3]
+	three.HeadRef = "feature/3-sent"
+	f.prs[3] = three
+	f.start(2, 3)
+	run := f.waitEnd()
+	got := itemOf(run, 3)
+	if got.State != BatchItemStopped || got.Reason != BatchReasonBranchMismatch || !slices.Equal(got.Names, []string{"feature/3-three"}) {
+		t.Fatalf("#3 ended %s (%s %v), want stopped on the branch GitHub names", got.State, got.Reason, got.Names)
+	}
+	if f.agent.started != 0 {
+		t.Fatalf("the agent was handed a branch GitHub no longer names")
+	}
 }
 
 func TestLinearChangedRefusesAPushThatStillHoldsAMergeCommit(t *testing.T) {

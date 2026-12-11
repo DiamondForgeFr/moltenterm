@@ -70,7 +70,8 @@ export type BatchReason =
     | "stacked"
     | "linearchanged"
     | "fork"
-    | "unsafebranch";
+    | "unsafebranch"
+    | "branchmismatch";
 
 // The reasons worded under reviews.batch.why; any other reads "not reached".
 const WordedReasons = new Set<BatchReason>([
@@ -104,6 +105,7 @@ const WordedReasons = new Set<BatchReason>([
     "linearchanged",
     "fork",
     "unsafebranch",
+    "branchmismatch",
 ]);
 export type BatchKept = "changes" | "unpushed" | "rebasing" | "working" | "unread";
 // An earlier queue's worktree that stays (#1122), and why.
@@ -709,6 +711,8 @@ const StopActions: Partial<Record<BatchReason, BatchStopAction>> = {
     // The agent cannot push to a fork, nor take a branch name a shell would run: its author or GitHub answers.
     fork: "github",
     unsafebranch: "github",
+    // GitHub names another branch for the PR than the one validated: Validate again reads it afresh.
+    branchmismatch: "revalidate",
 };
 
 // The second way out of a stop, beside its action (#2946).
@@ -800,6 +804,14 @@ export function batchStopHelp(item: BatchItem, base: string, pr?: ReviewPr): Bat
             : item.state === "failed"
               ? t("reviews.batch.step.failed", { names: (item.names ?? []).join(", ") })
               : batchReasonText(item, base);
+    if (item.reason === "linearchanged") {
+        return {
+            sentence,
+            action: StopActions.linearchanged,
+            outage: false,
+            detail: linearRestoreText(item),
+        };
+    }
     let action = StopActions[item.reason] ?? FallbackStopAction;
     let also = AlsoStopActions[item.reason];
     if (item.reason === "cannotrebase") {
@@ -816,6 +828,22 @@ export function batchStopHelp(item: BatchItem, base: string, pr?: ReviewPr): Bat
         outage: item.reason === "unavailable",
         detail: item.reason === "unavailable" ? (item.detail ?? "") : detail,
     };
+}
+
+const OidRe = /^[0-9a-f]{40}$/;
+
+// linearRestoreText: Details of a straight line the queue refused (#2946): the head the branch had before the agent's
+// push, and the one command that puts it back (the lease on the commit pushed, so nothing newer is overwritten); ""
+// when the run does not hold both commits.
+export function linearRestoreText(item: BatchItem): string {
+    const old = item.head ?? "";
+    const pushed = item.detail ?? "";
+    if (!OidRe.test(old) || !OidRe.test(pushed) || !item.headref) {
+        return "";
+    }
+    const branch = item.headref;
+    const command = `git push --force-with-lease=refs/heads/${branch}:${pushed} origin ${old}:refs/heads/${branch}`;
+    return t("reviews.batch.stop.linearRestore", { head: old, command });
 }
 
 // batchRetryRequest: Try again on a PR the queue stopped puts it back alone (#1871), bound to the commit the developer
