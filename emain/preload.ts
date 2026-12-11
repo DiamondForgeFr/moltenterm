@@ -486,7 +486,15 @@ ipcRenderer.on("moltenterm-connection-state", (e, webContentsId, state) => {
     webviewByContentsId(webContentsId)?.dispatchEvent(new CustomEvent("moltenterm-connection", { detail: state }));
 });
 
-ipcRenderer.on("webcontentsid-from-blockid", (e, blockId, responseCh) => {
+// MOLTENTERM-PATCH (#2945): a page started a download (emain/moltenterm-downloads.ts); the panel tab's webview never keeps
+// the download's address as its page.
+ipcRenderer.on("moltenterm-download-navigation-event", (e, webContentsId, navigation) => {
+    webviewByContentsId(webContentsId)?.dispatchEvent(
+        new CustomEvent("moltenterm-download-navigation", { detail: navigation })
+    );
+});
+
+ipcRenderer.on("webcontentsid-from-blockid",(e, blockId, responseCh) => {
     // MOLTENTERM-PATCH (#1961): a Wave web block's page only, never a browser panel tab (no site approval here)
     const webviewElem: WebviewTag = document.querySelector(webBlockWebviewSelector(blockId));
     const wcId = webviewElem?.dataset?.webcontentsid;
