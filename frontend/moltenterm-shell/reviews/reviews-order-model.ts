@@ -28,6 +28,8 @@ export type OrderNode = {
     tier: OrderTier;
     // The PRs (by number) merging this one would put in conflict, among those ordered.
     impacts: number[];
+    // The PRs (by number) its branch is built on, among those ordered (stacked, #2946): it always merges after them.
+    after?: number[];
 };
 
 export type MergeOrderStep = {
@@ -45,6 +47,8 @@ export type MergeOrderStep = {
     impactsEarlier: number[];
     // The pull requests its merge unblocks (a security fix's, FR-REV-036 AC16): it goes first, whatever it costs in rebases.
     unblocks?: number[];
+    // The earlier PRs of the order its branch is built on (stacked, #2946).
+    on?: number[];
 };
 
 // The pull requests that go first in the order, with the pull requests their merge unblocks: by number.
@@ -118,9 +122,42 @@ export function orderNodes(forecast: Forecast, ready: ReviewPr[], listed: Review
                       .map((i) => i.number)
                       .filter((n) => n !== pr.number && numbers.has(n))
                 : [];
-        return { number: pr.number, index, group, tier: orderTier(pr), impacts: [...new Set(impacts)] };
+        const after = (row?.stacked ?? []).filter((n) => n !== pr.number && numbers.has(n));
+        return { number: pr.number, index, group, tier: orderTier(pr), impacts: [...new Set(impacts)], after };
     });
     return known === 0 ? null : nodes;
+}
+
+// afterOf: the PRs a node is built on, without a pair that names each other (two PRs on the same commits), which
+// would leave no order.
+function afterOf(node: OrderNode, byNumber: Map<number, OrderNode>): number[] {
+    return (node.after ?? []).filter((n) => !(byNumber.get(n)?.after ?? []).includes(node.number));
+}
+
+// baseFirst (#2946): the numbers in their order, except that a PR built on another of them comes after it.
+export function baseFirst(numbers: readonly number[], nodes: OrderNode[]): number[] {
+    const byNumber = new Map(nodes.map((n) => [n.number, n]));
+    const present = new Set(numbers);
+    const left = [...numbers];
+    const placed = new Set<number>();
+    const rtn: number[] = [];
+    while (left.length > 0) {
+        const ready = (n: number) => {
+            const node = byNumber.get(n);
+            return node == null || afterOf(node, byNumber).every((a) => !present.has(a) || placed.has(a));
+        };
+        const i = Math.max(0, left.findIndex(ready));
+        const [n] = left.splice(i, 1);
+        placed.add(n);
+        rtn.push(n);
+    }
+    return rtn;
+}
+
+// stackedOn (#2946): the PRs of the list a PR's branch is built on, as the forecast read them; none when it cannot say.
+export function stackedOn(forecast: Forecast, pr: ReviewPr, listed: ReviewPr[], among?: ReadonlySet<number>): number[] {
+    const row = rowOf(forecast, pr, forecastBaseOid(listed));
+    return (row?.stacked ?? []).filter((n) => n !== pr.number && (among == null || among.has(n)));
 }
 
 // orderCost: the CI runs to redo merging the PRs in this sequence, the PRs not in the nodes counting for nothing.
@@ -148,6 +185,7 @@ function orderSteps(numbers: number[], nodes: OrderNode[]): MergeOrderStep[] {
             rebaseAfter,
             impactsLater: node.impacts.filter((n) => position.has(n) && !before(n)),
             impactsEarlier: node.impacts.filter(before),
+            ...((node.after ?? []).some(before) ? { on: node.after.filter(before) } : {}),
         });
     }
     return steps;
@@ -179,7 +217,8 @@ function components(nodes: OrderNode[]): number[][] {
         return i;
     };
     for (const [i, node] of nodes.entries()) {
-        for (const n of node.impacts) {
+        // A stacked PR is ordered with the PRs it is built on (#2946).
+        for (const n of [...node.impacts, ...(node.after ?? [])]) {
             const j = index.get(n);
             if (j != null) {
                 parent[find(i)] = find(j);
@@ -206,6 +245,9 @@ function orderComponent(nodes: OrderNode[], members: number[]): { order: number[
     const inMask = new Array<number>(k).fill(0);
     const outMask = new Array<number>(k).fill(0);
     const always = members.map((m) => (nodes[m].group === "conflictsbase" ? 1 : 0));
+    // needMask: the members a member is built on (#2946), which it can only follow.
+    const needMask = new Array<number>(k).fill(0);
+    const byNumber = new Map(members.map((m) => [nodes[m].number, nodes[m]]));
     for (const [i, m] of members.entries()) {
         for (const n of nodes[m].impacts) {
             const j = local.get(n);
@@ -214,7 +256,14 @@ function orderComponent(nodes: OrderNode[], members: number[]): { order: number[
                 outMask[i] |= 1 << j;
             }
         }
+        for (const n of afterOf(nodes[m], byNumber)) {
+            const j = local.get(n);
+            if (j != null) {
+                needMask[i] |= 1 << j;
+            }
+        }
     }
+    const eligible = (v: number, placed: number) => (needMask[v] & ~placed) === 0;
     const stepCost = (v: number, placed: number) => (always[v] || (inMask[v] & placed) !== 0 ? 1 : 0);
     const key = (v: number, placed: number) => {
         const node = nodes[members[v]];
@@ -226,10 +275,11 @@ function orderComponent(nodes: OrderNode[], members: number[]): { order: number[
     if (exact) {
         f = new Uint8Array(full + 1);
         for (let placed = full - 1; placed >= 0; placed--) {
+            // 255: no order of the rest keeps every stacked PR after its base.
             let best = 255;
             for (let v = 0; v < k; v++) {
                 const bit = 1 << v;
-                if (placed & bit) {
+                if (placed & bit || !eligible(v, placed) || f[placed | bit] === 255) {
                     continue;
                 }
                 const cost = stepCost(v, placed) + f[placed | bit];
@@ -246,7 +296,7 @@ function orderComponent(nodes: OrderNode[], members: number[]): { order: number[
         let pick = -1;
         let pickKey: number[] = null;
         for (let v = 0; v < k; v++) {
-            if (placed & (1 << v)) {
+            if (placed & (1 << v) || !eligible(v, placed)) {
                 continue;
             }
             const cost = stepCost(v, placed);
@@ -258,6 +308,10 @@ function orderComponent(nodes: OrderNode[], members: number[]): { order: number[
                 pick = v;
                 pickKey = vKey;
             }
+        }
+        if (pick < 0) {
+            // Stacked PRs naming each other in a ring leave none eligible: the first left goes, never a stuck order.
+            pick = [...Array(k).keys()].find((v) => !(placed & (1 << v)));
         }
         order.push(pick);
         placed |= 1 << pick;
@@ -313,6 +367,23 @@ export function putFirst(numbers: readonly number[], first?: FirstInOrder): numb
     return [...front, ...numbers.filter((n) => first?.[n] == null)];
 }
 
+// outsideNumbers: the PRs left out of the order, the ones already conflicting with the base (#1059) and those built on
+// one of them (#2946), which cannot merge before it.
+function outsideNumbers(nodes: OrderNode[]): Set<number> {
+    const outside = new Set(nodes.filter((n) => n.group === "conflictsbase").map((n) => n.number));
+    let grew = true;
+    while (grew) {
+        grew = false;
+        for (const n of nodes) {
+            if (!outside.has(n.number) && (n.after ?? []).some((a) => outside.has(a))) {
+                outside.add(n.number);
+                grew = true;
+            }
+        }
+    }
+    return outside;
+}
+
 // suggestedMergeOrder orders the PRs waiting for review (ready) for the fewest CI runs, from the forecast about the
 // listed PRs (ready and drafts). Not usable while the forecast cannot say: the list's order is kept then. The PRs of
 // first (a security fix that unblocks others, FR-REV-036) go first: the cost then counts the rebases that order makes.
@@ -337,10 +408,14 @@ export function suggestedMergeOrder(
             exact: true,
         };
     }
-    const ordered = nodes.filter((n) => n.group !== "conflictsbase");
-    const left = nodes.filter((n) => n.group === "conflictsbase").map((n) => n.number);
+    const outsideSet = outsideNumbers(nodes);
+    const ordered = nodes.filter((n) => !outsideSet.has(n.number));
+    const left = baseFirst(
+        nodes.filter((n) => outsideSet.has(n.number)).map((n) => n.number),
+        nodes
+    );
     const solved = mergeOrderOfNodes(ordered);
-    const numbers = putFirst(solved.numbers, first);
+    const numbers = baseFirst(putFirst(solved.numbers, first), ordered);
     const exact = solved.exact;
     const steps = orderSteps(numbers, ordered).map((s) =>
         first?.[s.number] != null ? { ...s, unblocks: [...first[s.number]] } : s
@@ -391,6 +466,9 @@ export function mergeOrderReason(
     const parts: string[] = [];
     if ((step.unblocks?.length ?? 0) > 0) {
         parts.push(t("reviews.order.reason.unblocks", { prs: prsText([...step.unblocks]) }));
+    }
+    if ((step.on?.length ?? 0) > 0) {
+        parts.push(t("reviews.order.reason.stacked", { prs: prsText(step.on, ids) }));
     }
     if (step.group === "conflictsbase") {
         parts.push(t("reviews.order.reason.conflictsBase", { base: base || "base" }));

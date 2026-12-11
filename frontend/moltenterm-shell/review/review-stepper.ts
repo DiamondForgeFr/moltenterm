@@ -112,6 +112,8 @@ export function checkDetail(t: Translate, check: ReviewMergeCheck): string {
             return plural(t, "review.validate.checkCode.unpublished", check.count ?? 0);
         case "inflight":
             return t("review.validate.checkCode.inflight");
+        case "mergecommit":
+            return t("review.validate.checkCode.mergecommit", { base: check.base ?? "" });
     }
     return "";
 }
@@ -152,7 +154,9 @@ function checksStep(t: Translate, plan: ReviewMergePlan, record: ReviewMergeReco
     }
     step.rows = plan.checks.map((c) => {
         const detail = checkDetail(t, c);
-        return { id: c.id, label: checkLabel(t, c), state: checkRowState(c.state), lines: detail ? [detail] : [] };
+        // A branch GitHub cannot rebase (#2946) needs the developer's choice: the agent's linear rebase or another method.
+        const state: StepState = c.code === "mergecommit" ? "needs" : checkRowState(c.state);
+        return { id: c.id, label: checkLabel(t, c), state, lines: detail ? [detail] : [] };
     });
     // A row still running (CI, GitHub computing) waits; it does not need the developer (#925).
     const problems = step.rows.filter((r) => r.state === "failed" || r.state === "needs").length;
@@ -209,6 +213,8 @@ export function mergeOutcomeText(t: Translate, record: ReviewMergeRecord, basere
             return t("review.validate.outcome.methodrefused", {
                 method: t(`review.validate.method.${methodOf(record.method)}`),
             });
+        case "cannotrebase":
+            return t("review.validate.outcome.cannotrebase", vars);
         case "check":
             return t("review.validate.outcome.check", { reason: blockingText(t, record.blocking) });
         case "cifailed":

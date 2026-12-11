@@ -38,6 +38,8 @@ export type ForecastRow = {
     state: ForecastRowState;
     impacts: ForecastImpact[];
     basepaths?: string[];
+    // stacked: the PRs whose head is in this one's history and not in the base (#2946): it is built on them.
+    stacked?: number[];
 };
 
 // must match Forecast in pkg/molten/review/forecast.go

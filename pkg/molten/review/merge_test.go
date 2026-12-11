@@ -86,11 +86,19 @@ type fakeGh struct {
 	queue bool
 	// onCall changes the views when a write is made (GitHub rebasing the branch).
 	onCall func(g *fakeGh, args []string)
+	// rebaseable: what the REST pull request says of rebaseable (#2946); "" fails that read, as an unknown.
+	rebaseable string
 }
 
 func (g *fakeGh) run(ctx context.Context, dir string, args ...string) ([]byte, error) {
 	g.lock.Lock()
 	defer g.lock.Unlock()
+	if len(args) == 4 && args[0] == "api" && args[1] == "repos/"+testRepo+"/pulls/7" && args[2] == "--jq" && args[3] == ".rebaseable" {
+		if g.rebaseable == "" {
+			return nil, fmt.Errorf("HTTP 404")
+		}
+		return []byte(g.rebaseable + "\n"), nil
+	}
 	if len(args) == 2 && args[0] == "api" {
 		g.apiCalls = append(g.apiCalls, args[1])
 		if strings.Contains(args[1], "/rules/branches/") {

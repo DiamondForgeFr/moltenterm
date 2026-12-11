@@ -86,6 +86,9 @@ type Row struct {
 	Impacts []Impact `json:"impacts"`
 	// BasePaths: the paths in conflict with the base (RowConflictsBase).
 	BasePaths []string `json:"basepaths,omitempty"`
+	// Stacked: the other PRs whose head is in this PR's history and not in the base (#2946): its branch is built on
+	// them, so it merges after them.
+	Stacked []int `json:"stacked,omitempty"`
 }
 
 // Stats says what a computation ran: merges onto the base and pairs simulated, pairs answered from the cache, and
@@ -198,6 +201,10 @@ func (e *Engine) Compute(ctx context.Context, in Input) (Result, error) {
 		return Result{}, err
 	}
 	result.Rows = e.rowsOf(in, present)
+	stacked := e.stackedOf(ctx, in, present)
+	for i := range result.Rows {
+		result.Rows[i].Stacked = stacked[result.Rows[i].Number]
+	}
 	e.prune(in)
 	// Housekeeping of the private store only: the merge results' loose objects are packed and old ones dropped.
 	_, _ = e.storeGit(ctx, nil, nil, "gc", "--auto", "--quiet")
@@ -570,6 +577,40 @@ func (e *Engine) rowsOf(in Input, present map[string]bool) []Row {
 	}
 	sort.Slice(rows, func(i, j int) bool { return rows[i].Number < rows[j].Number })
 	return rows
+}
+
+// stackedOf finds, for each PR, the other PRs its branch is built on (#2946): their head is one of the commits its head
+// has and the base lacks. One rev-list per PR head, in the private store.
+func (e *Engine) stackedOf(ctx context.Context, in Input, present map[string]bool) map[int][]int {
+	byHead := map[string][]int{}
+	for _, pr := range in.Prs {
+		if present[pr.HeadOid] && pr.HeadOid != in.BaseOid {
+			byHead[pr.HeadOid] = append(byHead[pr.HeadOid], pr.Number)
+		}
+	}
+	rtn := map[int][]int{}
+	for _, b := range in.Prs {
+		if !present[b.HeadOid] || b.HeadOid == in.BaseOid {
+			continue
+		}
+		out, err := e.storeGit(ctx, nil, nil, "rev-list", b.HeadOid, "^"+in.BaseOid, "--")
+		if err != nil {
+			// The order then knows nothing of this PR's stack, as before; the conflicts it found still hold.
+			continue
+		}
+		for _, oid := range strings.Fields(string(out)) {
+			if oid == b.HeadOid {
+				continue
+			}
+			for _, n := range byHead[oid] {
+				if n != b.Number {
+					rtn[b.Number] = append(rtn[b.Number], n)
+				}
+			}
+		}
+		sort.Ints(rtn[b.Number])
+	}
+	return rtn
 }
 
 // prune keeps in the cache only the heads still listed.

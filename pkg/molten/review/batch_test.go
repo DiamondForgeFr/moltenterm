@@ -52,6 +52,9 @@ type hubPr struct {
 	syncReview bool
 	lateGate   bool
 	slowStart  bool
+	// tellsRebaseable: gh api answers the PR's rebaseable (#2946), false while its branch holds a merge commit; else that
+	// read fails, as an unknown.
+	tellsRebaseable bool
 }
 
 type fakeHub struct {
@@ -210,6 +213,9 @@ func (h *fakeHub) merge(number int, args []string) error {
 	if i < 0 || i+1 >= len(args) || args[i+1] != head {
 		return errors.New("Head branch was modified. Review and try the merge again.")
 	}
+	if method == MergeMethodRebase && h.holdsMergeCommit(pr) {
+		return errors.New("GraphQL: This branch can't be rebased (mergePullRequest)")
+	}
 	base := h.mustGit("rev-parse", "refs/heads/develop")
 	tree, err := h.git("merge-tree", "--write-tree", base, head)
 	if err != nil {
@@ -230,9 +236,22 @@ func (h *fakeHub) merge(number int, args []string) error {
 	return nil
 }
 
+// holdsMergeCommit: the PR's branch has a merge commit develop lacks, which GitHub cannot rebase (#2946).
+func (h *fakeHub) holdsMergeCommit(pr *hubPr) bool {
+	return h.mustGit("rev-list", "--merges", "refs/heads/develop..refs/heads/"+pr.branch) != ""
+}
+
 func (h *fakeHub) run(ctx context.Context, dir string, args ...string) ([]byte, error) {
 	h.lock.Lock()
 	defer h.lock.Unlock()
+	if len(args) == 4 && args[0] == "api" && strings.HasPrefix(args[1], "repos/"+testRepo+"/pulls/") && args[3] == ".rebaseable" {
+		number, _ := strconv.Atoi(strings.TrimPrefix(args[1], "repos/"+testRepo+"/pulls/"))
+		pr := h.prs[number]
+		if pr == nil || !pr.tellsRebaseable {
+			return nil, errors.New("HTTP 404")
+		}
+		return []byte(strconv.FormatBool(!h.holdsMergeCommit(pr)) + "\n"), nil
+	}
 	if len(args) == 2 && args[0] == "api" {
 		if strings.Contains(args[1], "/rules/branches/") {
 			return []byte("[]"), nil

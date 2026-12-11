@@ -236,6 +236,8 @@ export type ReviewMergePlan = {
     methodrefused?: ReviewMergeMethod;
     // A release pull request (#2562): a merge commit by default, any other method asks for confirmation.
     release?: ReviewReleasePr;
+    // GitHub cannot rebase the branch, a merge commit in it (#2946): a rebase merge would be refused.
+    cannotrebase?: boolean;
     checks: ReviewMergeCheck[];
     steps: ReviewMergeStep[];
     // The cleanup after the merge, every step planned.
