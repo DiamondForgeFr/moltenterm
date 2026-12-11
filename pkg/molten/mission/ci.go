@@ -261,6 +261,20 @@ func selectCiJobs(jobs []molten.PipelineJob, verdicts map[string]CiVerdict, forc
 	return rtn
 }
 
+// onlyJobs: the jobs asked for, all of them when none is named.
+func onlyJobs(jobs []molten.PipelineJob, only []string) []molten.PipelineJob {
+	if len(only) == 0 {
+		return jobs
+	}
+	var rtn []molten.PipelineJob
+	for _, job := range jobs {
+		if slices.Contains(only, job.Name) {
+			rtn = append(rtn, job)
+		}
+	}
+	return rtn
+}
+
 func declaresAnyJob(jobs []molten.PipelineJob, names []string) bool {
 	for _, job := range jobs {
 		if slices.Contains(names, job.Name) {
@@ -474,16 +488,19 @@ type ciTarget struct {
 	local  string
 }
 
-// The remote-tracking ref of a local branch: its upstream, else origin/<branch>; "" when it has none.
-func (c *Ci) remoteRefOf(ctx context.Context, project string, branch string) string {
-	if upstream, err := c.git(ctx, project, "rev-parse", "--verify", "--quiet", "--symbolic-full-name", branch+"@{upstream}"); err == nil && strings.HasPrefix(upstream, "refs/remotes/") {
-		return upstream
+// remoteOf is the remote holding the branch's own copy: the upstream's remote when the upstream is that same branch,
+// else origin. Only the branch's own copy is compared: a worktree made with `git worktree add -b <branch>
+// origin/develop` has develop as its upstream until its first `push -u`, and develop moving on is no news about it.
+func (c *Ci) remoteOf(ctx context.Context, project string, branch string) string {
+	upstream, err := c.git(ctx, project, "rev-parse", "--verify", "--quiet", "--symbolic-full-name", branch+"@{upstream}")
+	if err != nil || !strings.HasPrefix(upstream, "refs/remotes/") {
+		return "origin"
 	}
-	ref := "refs/remotes/origin/" + branch
-	if _, err := c.git(ctx, project, "rev-parse", "--verify", "--quiet", ref); err == nil {
-		return ref
+	remote, name, ok := strings.Cut(strings.TrimPrefix(upstream, "refs/remotes/"), "/")
+	if !ok || name != branch {
+		return "origin"
 	}
-	return ""
+	return remote
 }
 
 // resolveBranch is the commit a run on a named branch tests (#2949). A local branch can lag behind its remote one: the
@@ -502,19 +519,12 @@ func (c *Ci) resolveBranch(ctx context.Context, project string, branch string) (
 	if _, err := c.git(ctx, project, "rev-parse", "--verify", "--quiet", "refs/heads/"+branch); err != nil {
 		return target, nil
 	}
-	remoteRef := c.remoteRefOf(ctx, project, branch)
-	if remoteRef != "" {
-		// Best effort: a remote out of reach leaves the last known remote head.
-		parts := strings.SplitN(strings.TrimPrefix(remoteRef, "refs/remotes/"), "/", 2)
-		if len(parts) == 2 {
-			fetchCtx, cancel := context.WithTimeout(ctx, ciStatusesTimeout)
-			c.git(fetchCtx, project, "fetch", "--quiet", "--no-tags", parts[0], "+refs/heads/"+parts[1]+":"+remoteRef)
-			cancel()
-		}
-	}
-	if remoteRef == "" {
-		return target, nil
-	}
+	remoteName := c.remoteOf(ctx, project, branch)
+	remoteRef := "refs/remotes/" + remoteName + "/" + branch
+	// Best effort: a remote out of reach leaves the last known remote head, a branch not pushed yet has none.
+	fetchCtx, cancel := context.WithTimeout(ctx, ciStatusesTimeout)
+	c.git(fetchCtx, project, "fetch", "--quiet", "--no-tags", remoteName, "+refs/heads/"+branch+":"+remoteRef)
+	cancel()
 	remote, err := c.git(ctx, project, "rev-parse", "--verify", "--quiet", remoteRef+"^{commit}")
 	if err != nil || remote == "" || remote == sha {
 		return target, nil
@@ -726,7 +736,7 @@ func (c *Ci) startAt(req CiRunRequest, project string) (CiRunResult, error) {
 		// #2949: the code is green, so there is nothing to run; what a pipeline that posts statuses lacks is the
 		// statuses on this commit, which a rebase that kept the code did not carry.
 		if pipeline.Ci.Statuses == molten.PipelineCiStatusesGithub {
-			return CiRunResult{Carried: c.carryOver(dir, project, target, pipeline.Ci.Jobs, verdicts)}, nil
+			return CiRunResult{Carried: c.carryOver(dir, project, target, onlyJobs(pipeline.Ci.Jobs, req.Only), verdicts)}, nil
 		}
 		return CiRunResult{}, uimsg.Errorf(uimsg.Make("mission.ci.alreadyGreen"), "the local CI is already green on this code: choose Run all again to run it anyway")
 	}

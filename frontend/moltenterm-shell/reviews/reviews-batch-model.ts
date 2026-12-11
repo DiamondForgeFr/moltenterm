@@ -52,6 +52,7 @@ export type BatchReason =
     | "blocked"
     | "warnings"
     | "citimeout"
+    | "localci"
     | "unknown"
     | "mergefailed"
     | "read"
@@ -86,6 +87,7 @@ const WordedReasons = new Set<BatchReason>([
     "blocked",
     "warnings",
     "citimeout",
+    "localci",
     "unknown",
     "mergefailed",
     "read",
@@ -736,6 +738,7 @@ const StopActions: Partial<Record<BatchReason, BatchStopAction>> = {
     pushed: "revalidate",
     failing: "ci",
     citimeout: "ci",
+    localci: "ci",
     blocked: "github",
     cannotrebase: "linear",
     // Built on a PR that left the queue unmerged: once that one is merged, Try again merges it.
