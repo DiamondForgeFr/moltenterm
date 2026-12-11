@@ -584,7 +584,8 @@ function ReviewsList({
         return null;
     };
     // Try again on a PR the queue stopped (#1871): it alone goes back in the queue, the others stay as they are.
-    const retryBatchItem = async (number: number): Promise<Phrase> => {
+    // linear: Rebase with the agent (#2946), the queue's agent makes the branch a straight line first.
+    const retryBatchItem = async (number: number, linear?: boolean): Promise<Phrase> => {
         const item = batchRun?.items.find((it) => it.number === number);
         if (item == null) {
             return null;
@@ -592,7 +593,7 @@ function ReviewsList({
         const workspaceId = globalStore.get(atoms.workspace)?.oid;
         try {
             const order = queueOrder(forecast, listed, batchRun, [number], unblockFirst);
-            await BatchRuns.getInstance().add(batchRetryRequest(batchRun, item, workspaceId, order));
+            await BatchRuns.getInstance().add(batchRetryRequest(batchRun, item, workspaceId, order, linear));
         } catch (e) {
             return errorPhrase(e);
         }
@@ -721,6 +722,7 @@ function ReviewsList({
         queued: queuedAsks[rebaseAskKey(dir, pr.number)],
         batchMark: batchRowMark(batchRun, pr.number, pr),
         onBatchRetry: () => retryBatchItem(pr.number),
+        onBatchLinear: () => retryBatchItem(pr.number, true),
         owner: ownerFacts(ownerOf(pr), edges),
         ownerByHand: owned,
         afterFix: shown ? queueAfterFix(queue, pr.number) : null,

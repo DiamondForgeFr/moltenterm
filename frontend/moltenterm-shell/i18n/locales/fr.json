@@ -9451,6 +9451,8 @@
                 "citimeout": "Ses checks n'ont pas fini à temps",
                 "unknown": "GitHub n'a pas dit si elle fusionne proprement",
                 "mergefailed": "La fusion a échoué : {detail}",
+                "cannotrebase": "Cette branche contient un commit de fusion, GitHub ne peut donc pas la fusionner par rebase : rien n'a été fusionné. Faites-la rebaser en ligne droite par l'agent, ou fusionnez-la avec une autre méthode.",
+                "stacked": "Elle est construite sur #{names}, qui n'a pas été fusionnée : elle ne peut pas être fusionnée avant.",
                 "read": "GitHub n'a pas pu être lu : {detail}",
                 "unavailable": "GitHub n'a pas répondu (erreur {status}) : rien n'a été fusionné. Réessayez quand GitHub sera revenu.",
                 "unavailableNoStatus": "GitHub n'a pas répondu à temps : rien n'a été fusionné. Réessayez quand GitHub sera revenu.",
@@ -9524,6 +9526,16 @@
             },
             "stop": {
                 "mergefailed": "GitHub a refusé la fusion : rien n'a été fusionné.",
+                "refused": {
+                    "cannotrebase": "Cette branche contient un commit de fusion, GitHub ne peut donc pas la fusionner par rebase : rien n'a été fusionné.",
+                    "conflict": "GitHub indique que la branche ne fusionne plus proprement dans {base} : rien n'a été fusionné.",
+                    "checks": "GitHub exige des checks qui ne sont pas passés sur ce commit : rien n'a été fusionné.",
+                    "review": "GitHub exige l'approbation d'une autre personne : rien n'a été fusionné.",
+                    "basemoved": "{base} a bougé pendant l'envoi de la fusion : rien n'a été fusionné, réessayez.",
+                    "headmoved": "La branche a bougé après votre validation : rien n'a été fusionné.",
+                    "method": "GitHub n'autorise pas cette méthode de fusion sur le dépôt : rien n'a été fusionné.",
+                    "permission": "Votre compte GitHub ne peut pas fusionner dans {base} : rien n'a été fusionné."
+                },
                 "read": "GitHub n'a pas pu être lu : rien n'a été fusionné.",
                 "agentstart": "L'agent n'a pas pu être lancé pour le rebase.",
                 "checksPassed": "Ses checks sont maintenant passés sur le commit que vous avez validé, rien n'a encore été fusionné.",
@@ -9532,6 +9544,10 @@
                 "retryTitle": "Remettre #{number} dans la file de fusion, sur le commit que vous avez validé",
                 "rebase": "Rebaser",
                 "rebaseTitle": "Demander à l'agent de rebaser #{number} sur {base}",
+                "linear": "Rebaser avec l'agent",
+                "linearTitle": "L'agent de la file rebase #{number} en ligne droite sur {base}, sans le commit de fusion, le pousse avec bail, et #{number} reprend sa place dans la file une fois ses checks passés",
+                "method": "Fusionner avec une autre méthode",
+                "methodTitle": "Ouvrir la feuille de validation de #{number} pour la fusionner avec un commit de fusion ou un squash, selon ce que le dépôt autorise",
                 "revalidate": "Revalider",
                 "revalidateTitle": "Ouvrir la fiche Valider sur le commit actuel de #{number}",
                 "ci": "Voir la CI",
@@ -9679,6 +9695,7 @@
             "rankTitle": "Position {rank} dans l'ordre de fusion suggéré",
             "reason": {
                 "noImpact": "Aucun impact",
+                "stacked": "Après {prs}, sur laquelle sa branche est construite",
                 "puts": "Met {prs} en conflit",
                 "rebaseAfter": "Rebase après {prs}",
                 "after": "Après {prs}, qu'elle mettrait en conflit",
@@ -11165,6 +11182,7 @@
                 "blocked": "Pas bloquée par les règles du dépôt",
                 "behind": "À jour avec la base",
                 "comments": "Aucun commentaire non publié",
+                "rebase": "GitHub peut la fusionner par rebase",
                 "restart": "Aucune reprise du travail en cours"
             },
             "checkCode": {
@@ -11185,6 +11203,7 @@
                     "one": "1 commentaire écrit ici n'est pas publié : il reste ici, non publié.",
                     "other": "{count} commentaires écrits ici ne sont pas publiés : ils restent ici, non publiés."
                 },
+                "mergecommit": "Cette branche contient un commit de fusion, GitHub ne peut donc pas la fusionner par rebase. Choisissez un commit de fusion ou un squash ci-dessous, ou faites-la rebaser en ligne droite sur {base} par l'agent (Rebaser dans le panneau Intégration).",
                 "inflight": "Une reprise du travail a été envoyée sur ce head et rien n'a été poussé depuis : un agent y travaille peut-être encore."
             },
             "checks": {
@@ -11248,6 +11267,7 @@
                 "conflict": "La branche mise à jour est en conflit avec sa base : rien n'a été fusionné.",
                 "basemoved": "La base a encore bougé pendant la CI : rien n'a été fusionné. Validez à nouveau.",
                 "rebasedblocked": "GitHub bloque la fusion du head mis à jour : une vérification ou une revue obligatoire manque. Rien n'a été fusionné.",
+                "cannotrebase": "Cette branche contient un commit de fusion, GitHub ne peut donc pas la fusionner par rebase : rien n'a été fusionné. Validez de nouveau pour choisir un commit de fusion ou un squash, ou faites-la rebaser en ligne droite sur {base} par l'agent.",
                 "state": {
                     "refused": "La fusion a été refusée.",
                     "failed": "La fusion a échoué.",
@@ -11264,6 +11284,7 @@
                 "blocked": "Le plan ne permet pas la fusion : revérifiez.",
                 "confirm": "Confirmez les avertissements pour fusionner quand même.",
                 "nomerge": "Aucune fusion de cette pull request n'est en cours.",
+                "cannotrebase": "GitHub ne peut pas fusionner cette branche par rebase (elle contient un commit de fusion) : choisissez un commit de fusion ou un squash.",
                 "method": "Cette méthode de fusion n'est plus autorisée pour ce dépôt : validez à nouveau."
             },
             "loss": {
@@ -11501,6 +11522,7 @@
                 "repair": "Ce sync-back a été fusionné avec {method}, pas un commit de fusion : le commit de release ne fait pas partie de l'historique de {base}, et les branches ont divergé. Pour réparer, ouvrez une nouvelle pull request de sync-back (molten release sync-back) et fusionnez-la avec un commit de fusion."
             },
             "greenOnly": "Les checks tournent encore, et « Valider seulement une fois la CI verte » est activé (Réglages › Agents › Revue de code).",
+            "cannotRebase": "GitHub ne peut pas fusionner cette branche par rebase (elle contient un commit de fusion) : choisissez un commit de fusion ou un squash, ou faites-la rebaser en ligne droite sur {base} par l'agent.",
             "queued": "Validée, dans la file de fusion de {base} : {place}.",
             "whenGreenNote": "Les checks tournent encore. Valider place #{number} dans la file de fusion de {base}, qui la fusionne dès qu'ils passent ; un push d'ici là annule la validation.",
             "whenGreenTitle": "Valider le commit {oid} : la file de fusion le fusionne dès que ses checks passent"
@@ -12468,6 +12490,8 @@
                         "citimeout": "ses checks n'ont pas fini à temps",
                         "unknown": "GitHub n'a pas dit si elle fusionne proprement",
                         "mergefailed": "la fusion a échoué : {detail}",
+                        "cannotrebase": "sa branche contient un commit de fusion, GitHub ne peut donc pas la fusionner par rebase",
+                        "stacked": "elle est construite sur #{names}, qui n'a pas été fusionnée",
                         "read": "GitHub n'a pas pu être lu : {detail}",
                         "unavailable": "GitHub n'a pas répondu (erreur {status}), réessayez plus tard",
                         "unavailableNoStatus": "GitHub n'a pas répondu à temps, réessayez plus tard",

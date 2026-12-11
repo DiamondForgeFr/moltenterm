@@ -9451,6 +9451,8 @@
                 "citimeout": "Its checks did not finish in time",
                 "unknown": "GitHub did not say whether it merges cleanly",
                 "mergefailed": "The merge failed: {detail}",
+                "cannotrebase": "This branch contains a merge commit, so GitHub cannot merge it by rebase: nothing was merged. Have the agent rebase it into a straight line, or merge it with another method.",
+                "stacked": "It is built on #{names}, which was not merged: it cannot be merged before it.",
                 "read": "GitHub could not be read: {detail}",
                 "unavailable": "GitHub did not answer (error {status}): nothing was merged. Try again once GitHub is back.",
                 "unavailableNoStatus": "GitHub did not answer in time: nothing was merged. Try again once GitHub is back.",
@@ -9524,6 +9526,16 @@
             },
             "stop": {
                 "mergefailed": "GitHub refused the merge: nothing was merged.",
+                "refused": {
+                    "cannotrebase": "This branch contains a merge commit, so GitHub cannot merge it by rebase: nothing was merged.",
+                    "conflict": "GitHub says the branch no longer merges cleanly into {base}: nothing was merged.",
+                    "checks": "GitHub requires checks that have not passed on this commit: nothing was merged.",
+                    "review": "GitHub requires an approving review from someone else: nothing was merged.",
+                    "basemoved": "{base} moved while the merge was sent: nothing was merged, try again.",
+                    "headmoved": "The branch moved after your validation: nothing was merged.",
+                    "method": "GitHub does not allow this merge method on the repository: nothing was merged.",
+                    "permission": "Your GitHub account may not merge into {base}: nothing was merged."
+                },
                 "read": "GitHub could not be read: nothing was merged.",
                 "agentstart": "The agent could not be started for the rebase.",
                 "checksPassed": "Its checks have now passed on the commit you validated: nothing was merged yet.",
@@ -9532,6 +9544,10 @@
                 "retryTitle": "Put #{number} back in the merge queue, bound to the commit you validated",
                 "rebase": "Rebase",
                 "rebaseTitle": "Ask the agent to rebase #{number} on {base}",
+                "linear": "Rebase with the agent",
+                "linearTitle": "The queue's agent rebases #{number} into a straight line on {base}, without the merge commit, pushes it with lease, and #{number} goes back to its place in the queue once its checks pass",
+                "method": "Merge with another method",
+                "methodTitle": "Open the Validate sheet on #{number} to merge it with a merge commit or a squash, as the repository allows",
                 "revalidate": "Validate again",
                 "revalidateTitle": "Open the Validate sheet on the current commit of #{number}",
                 "ci": "See the CI",
@@ -9679,6 +9695,7 @@
             "rankTitle": "Position {rank} in the suggested merge order",
             "reason": {
                 "noImpact": "No impact",
+                "stacked": "After {prs}, which its branch is built on",
                 "puts": "Puts {prs} in conflict",
                 "rebaseAfter": "Rebase after {prs}",
                 "after": "After {prs}, which it would put in conflict",
@@ -11165,7 +11182,8 @@
                 "blocked": "Not blocked by the repository's rules",
                 "behind": "Up to date with the base",
                 "comments": "No unpublished comment",
-                "restart": "No restart of the work in flight"
+                "restart": "No restart of the work in flight",
+                "rebase": "GitHub can merge it by rebase"
             },
             "checkCode": {
                 "notopen": "The pull request is {state}.",
@@ -11185,7 +11203,8 @@
                     "one": "1 comment written here is not published: it stays here, unpublished.",
                     "other": "{count} comments written here are not published: they stay here, unpublished."
                 },
-                "inflight": "Restart work was sent on this head and nothing was pushed since: an agent may still be working on it."
+                "inflight": "Restart work was sent on this head and nothing was pushed since: an agent may still be working on it.",
+                "mergecommit": "This branch contains a merge commit, so GitHub cannot merge it by rebase. Pick a merge commit or a squash below, or have the agent rebase it into a straight line on {base} (Rebase in the Integration panel)."
             },
             "checks": {
                 "allPass": {
@@ -11248,6 +11267,7 @@
                 "conflict": "The updated branch conflicts with its base: nothing was merged.",
                 "basemoved": "The base moved again while CI ran: nothing was merged. Validate again.",
                 "rebasedblocked": "GitHub blocks the merge of the updated head: a required check or review is missing. Nothing was merged.",
+                "cannotrebase": "This branch contains a merge commit, so GitHub cannot merge it by rebase: nothing was merged. Validate again to pick a merge commit or a squash, or have the agent rebase it into a straight line on {base}.",
                 "state": {
                     "refused": "The merge was refused.",
                     "failed": "The merge failed.",
@@ -11264,7 +11284,8 @@
                 "blocked": "The plan does not allow the merge: re-check.",
                 "confirm": "Confirm the warnings to merge anyway.",
                 "nomerge": "No merge of this pull request is running.",
-                "method": "This merge method is not allowed for this repository any more: Validate again."
+                "method": "This merge method is not allowed for this repository any more: Validate again.",
+                "cannotrebase": "GitHub cannot merge this branch by rebase (it contains a merge commit): pick a merge commit or a squash."
             },
             "loss": {
                 "files": {
@@ -11501,6 +11522,7 @@
                 "repair": "This sync-back was merged with {method}, not a merge commit: the release commit is not part of {base}'s history, and the branches have diverged. To repair it, open a new sync-back pull request (molten release sync-back) and merge it with a merge commit."
             },
             "greenOnly": "Checks are still running, and \"Validate only once CI is green\" is on (Settings › Agents › Code review).",
+            "cannotRebase": "GitHub cannot merge this branch by rebase (it contains a merge commit): pick a merge commit or a squash, or have the agent rebase it into a straight line on {base}.",
             "queued": "Validated, in the merge queue of {base}: {place}.",
             "whenGreenNote": "Checks are still running. Validate puts #{number} in the merge queue of {base}, which merges it once they pass; a push before that cancels the validation.",
             "whenGreenTitle": "Validate commit {oid}: the merge queue merges it once its checks pass"
@@ -12468,6 +12490,8 @@
                         "citimeout": "its checks did not finish in time",
                         "unknown": "GitHub did not say whether it merges cleanly",
                         "mergefailed": "the merge failed: {detail}",
+                        "cannotrebase": "its branch contains a merge commit, so GitHub cannot merge it by rebase",
+                        "stacked": "it is built on #{names}, which was not merged",
                         "read": "GitHub could not be read: {detail}",
                         "unavailable": "GitHub did not answer (error {status}), try again later",
                         "unavailableNoStatus": "GitHub did not answer in time, try again later",

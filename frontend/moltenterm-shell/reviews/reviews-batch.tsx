@@ -134,6 +134,26 @@ export function BatchStopLine({
                         {t(`reviews.batch.stop.${help.action}`)}
                     </MoltenButton>
                 ) : null}
+                {help.also != null ? (
+                    <MoltenButton
+                        variant="secondary"
+                        size="sm"
+                        type="button"
+                        className="flex shrink-0 items-center gap-1.5 leading-5"
+                        onClick={(e) => {
+                            e.stopPropagation();
+                            if (!busy) {
+                                onAction(help.also);
+                            }
+                        }}
+                        onKeyDown={stop}
+                        data-tip={t(`reviews.batch.stop.${help.also}Title`, vars)}
+                        data-testid="reviews-batch-stop-also"
+                        data-action={help.also}
+                    >
+                        {t(`reviews.batch.stop.${help.also}`)}
+                    </MoltenButton>
+                ) : null}
                 {help.outage ? (
                     <MoltenButton
                         variant="ghost"

@@ -86,6 +86,11 @@ const (
 	BatchReasonCiTimeout   = "citimeout"
 	BatchReasonUnknown     = "unknown"
 	BatchReasonMergeFailed = "mergefailed"
+	// cannotrebase: GitHub cannot merge the branch by rebase, a merge commit in it (#2946); the row offers the agent's
+	// linear rebase or another method. Detail keeps GitHub's words when it was a refusal.
+	BatchReasonCannotRebase = "cannotrebase"
+	// stacked: the branch is built on another PR of the queue that left it without being merged (#2946); Names holds it.
+	BatchReasonStacked = "stacked"
 	BatchReasonRead        = "read"
 	// BatchReasonUnavailable: GitHub did not answer (a 5xx, a timeout, the network), even after the tries again
 	// (#1871); Status is its HTTP status, 0 for a timeout or the network. Nothing GitHub decided: try again later.
@@ -148,6 +153,11 @@ type BatchPr struct {
 	// Method: the one chosen in the sheet; Override: the plan's warnings were confirmed there.
 	Method   string `json:"method,omitempty"`
 	Override bool   `json:"override,omitempty"`
+	// Linear: Rebase with the agent (#2946), the queue's agent rebases the branch into a straight line on the base first
+	// (GitHub cannot rebase a branch with a merge commit), pushes with lease, and the PR merges once its checks passed.
+	Linear bool `json:"linear,omitempty"`
+	// On: the PRs its branch is built on (stacked, #2946): it never merges before them.
+	On []int `json:"on,omitempty"`
 }
 
 type BatchItem struct {
@@ -389,6 +399,11 @@ func (req QueueAddRequest) check() error {
 		if seen[pr.Number] {
 			return fmt.Errorf("PR #%d is listed twice", pr.Number)
 		}
+		for _, on := range pr.On {
+			if on <= 0 || on == pr.Number {
+				return fmt.Errorf("PR #%d must name the PRs it is built on", pr.Number)
+			}
+		}
 		seen[pr.Number] = true
 	}
 	return nil
@@ -446,6 +461,7 @@ func copyRun(run BatchRun) BatchRun {
 	for i := range run.Items {
 		run.Items[i].Names = append([]string(nil), run.Items[i].Names...)
 		run.Items[i].Overridden = append([]string(nil), run.Items[i].Overridden...)
+		run.Items[i].On = append([]int(nil), run.Items[i].On...)
 	}
 	return run
 }

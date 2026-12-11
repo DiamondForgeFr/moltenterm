@@ -47,6 +47,8 @@ const (
 	CheckIdBehind   = "behind"
 	CheckIdComments = "comments"
 	CheckIdRestart  = "restart"
+	// rebase: GitHub cannot merge the branch by rebase (#2946), a merge commit in it; the sheet offers the ways out.
+	CheckIdRebase = "rebase"
 
 	StepUpdate = "update"
 	StepWaitCi = "waitci"
@@ -85,6 +87,7 @@ const (
 	CheckCodeBehind          = "behind"
 	CheckCodeUnpublished     = "unpublished"
 	CheckCodeInFlight        = "inflight"
+	CheckCodeMergeCommit     = "mergecommit"
 
 	// What the sheet writes about a merge's outcome (MergeRecord.Code).
 	MergeCodeMerged         = "merged"
@@ -108,6 +111,8 @@ const (
 	MergeCodeQueueClosed    = "queueclosed"
 	MergeCodeQueueTimeout   = "queuetimeout"
 	MergeCodeQueueStopped   = "queuestopped"
+	// cannotrebase: GitHub cannot merge the branch by rebase (a merge commit in it, #2946); nothing was merged.
+	MergeCodeCannotRebase = "cannotrebase"
 
 	// The errors of the merge commands, as codes the sheet translates (mergeErrorPrefix + code).
 	MergeErrRunning  = "running"
@@ -117,6 +122,8 @@ const (
 	MergeErrConfirm  = "confirm"
 	MergeErrNotFound = "nomerge"
 	MergeErrMethod   = "method"
+	// cannotrebase: a rebase merge asked for a branch GitHub cannot rebase (#2946).
+	MergeErrCannotRebase = "cannotrebase"
 
 	mergeErrorPrefix = "molten-review-merge:"
 )
@@ -198,8 +205,12 @@ type MergePlan struct {
 	MethodRefused string `json:"methodrefused,omitempty"`
 	// Release: a release pull request (molten.ReleasePr…, #2562), which defaults to a merge commit; any other method asks
 	// for the developer's confirmation (WarningReleaseMethod) and its merge leaves the remembered method alone.
-	Release string              `json:"release,omitempty"`
-	Checks  []MergeCheck        `json:"checks"`
+	Release string `json:"release,omitempty"`
+	// CannotRebase: GitHub says it cannot rebase the branch (canBeRebased false, a merge commit in it, #2946) while the
+	// rebase method is allowed: a rebase merge would be refused, so the sheet flags it before the developer validates and
+	// offers the agent's linear rebase or another method.
+	CannotRebase bool         `json:"cannotrebase,omitempty"`
+	Checks       []MergeCheck `json:"checks"`
 	Steps   []MergeStep         `json:"steps"`
 	Cleanup []CleanupStepResult `json:"cleanup"`
 	// CanMerge: no check fails or waits; Blocking: the id of the first one that does (AC4).
@@ -412,6 +423,33 @@ func (m *Merger) viewPr(ctx context.Context, dir string, k PrKey) (ghMergePr, er
 		return pr, fmt.Errorf("gh pr view did not answer pull request #%d", k.Number)
 	}
 	return pr, nil
+}
+
+// cannotRebase: GitHub says it cannot rebase the PR's branch (#2946). gh pr view does not give canBeRebased, the REST
+// pull request does, as rebaseable; null while GitHub computes it, an error or an unreadable answer all read as not known,
+// and only a plain false flags the PR. The repository is in the path: gh api takes no --repo.
+func (m *Merger) cannotRebase(ctx context.Context, dir string, k PrKey) bool {
+	if m.gh == nil {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(ctx, ghCallTimeout)
+	defer cancel()
+	out, err := m.gh(ctx, dir, "api", "repos/"+k.Repo+"/pulls/"+strconv.Itoa(k.Number), "--jq", ".rebaseable")
+	if err != nil {
+		return false
+	}
+	return strings.TrimSpace(string(out)) == "false"
+}
+
+// cannotRebaseError: GitHub refused a rebase merge because it cannot rebase the branch (REST 405 "This branch can't be
+// rebased", #2946).
+func cannotRebaseError(err error) bool {
+	if err == nil {
+		return false
+	}
+	text := strings.ToLower(err.Error())
+	return strings.Contains(text, "can't be rebased") || strings.Contains(text, "cannot be rebased") ||
+		strings.Contains(text, "can not be rebased") || strings.Contains(text, "can’t be rebased")
 }
 
 func checkNames(checks []mission.ReviewCheck) []string {
@@ -681,6 +719,10 @@ func (m *Merger) Plan(ctx context.Context, req MergePlanRequest) (MergePlan, err
 	}
 	plan.Methods, plan.Method, plan.MethodRule, plan.Queue = methods.methods, methods.method, methods.rule, methods.queue
 	plan.MethodRefused = methods.refused
+	if hasMethod(plan.Methods, MergeMethodRebase) && !plan.Queue && m.cannotRebase(ctx, req.Dir, req.PrKey) {
+		plan.CannotRebase = true
+		plan.Checks = append(plan.Checks, MergeCheck{Id: CheckIdRebase, State: CheckInfo, Code: CheckCodeMergeCommit, Base: pr.BaseRefName})
+	}
 	plan.Steps = planSteps(plan)
 	plan.Cleanup = currentPostMerge().Plan(ctx, plan.mergedPr("", ""))
 	if plan.Cleanup == nil {
@@ -743,6 +785,9 @@ func (m *Merger) takePlan(req MergeRequest) (MergePlan, *runningMerge, chan stru
 	if req.Method != "" {
 		plan.Method = req.Method
 	}
+	if plan.CannotRebase && plan.Method == MergeMethodRebase {
+		return MergePlan{}, nil, nil, mergeError(MergeErrCannotRebase)
+	}
 	plan.Warnings = plan.confirmations()
 	if len(plan.Warnings) > 0 && !req.Override {
 		return MergePlan{}, nil, nil, mergeError(MergeErrConfirm)
@@ -782,6 +827,9 @@ func (m *Merger) takeQueuePlan(req MergeRequest) (MergePlan, error) {
 	}
 	if req.Method != "" {
 		plan.Method = req.Method
+	}
+	if plan.CannotRebase && plan.Method == MergeMethodRebase {
+		return MergePlan{}, mergeError(MergeErrCannotRebase)
 	}
 	plan.Warnings = plan.confirmations()
 	if len(plan.Warnings) > 0 && !req.Override {
@@ -956,6 +1004,10 @@ func (m *Merger) run(ctx context.Context, plan MergePlan, record MergeRecord) {
 		}
 		if _, ok := ghTransient(err.Error()); ok {
 			m.endGh(k, record, MergeCodeMergeError, err)
+			return
+		}
+		if record.Method == MergeMethodRebase && cannotRebaseError(err) {
+			m.end(k, record, MergeFailed, "", MergeCodeCannotRebase, err)
 			return
 		}
 		m.forgetMethods(plan.Repo)

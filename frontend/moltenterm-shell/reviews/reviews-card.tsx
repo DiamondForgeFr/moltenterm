@@ -154,6 +154,7 @@ export function ReviewRow({
     queued,
     batchMark,
     onBatchRetry,
+    onBatchLinear,
     card: cardProp,
     filled,
     owner,
@@ -201,6 +202,8 @@ export function ReviewRow({
     batchMark?: BatchRowMark;
     // onBatchRetry: Try again on the PR the queue stopped (#1871), alone; the problem, if any.
     onBatchRetry?: () => Promise<Phrase>;
+    // onBatchLinear: Rebase with the agent (#2946), the PR back in the queue, made a straight line first.
+    onBatchLinear?: () => Promise<Phrase>;
 }) {
     const t = useT();
     useLocale();
@@ -371,7 +374,13 @@ export function ReviewRow({
             case "rebase":
                 ask("rebase", "rebase", onAskRebase);
                 return;
+            case "linear":
+                if (onBatchLinear != null) {
+                    runPhrase("batch-retry", onBatchLinear);
+                }
+                return;
             case "revalidate":
+            case "method":
                 onValidate();
                 return;
             case "ci":
