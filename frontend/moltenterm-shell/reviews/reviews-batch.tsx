@@ -17,7 +17,7 @@ import { MergeMethodPicker } from "../review/merge-method-picker";
 import { ReviewMergeMethod, ReviewMergeMethods, reviewMergeMethods } from "../review/review-client";
 import { showPanel } from "../review/review-panels";
 import { MoltenButton } from "../suite/button";
-import { Tag, type TagTone } from "../suite/labels";
+import { Callout, Tag, type TagTone } from "../suite/labels";
 import { DominoLoader } from "../suite/suite";
 import { BatchRuns } from "./reviews-batch-client";
 import {
@@ -30,6 +30,7 @@ import {
     batchMethodShown,
     BatchPlan,
     batchPlanCostText,
+    batchOutsideText,
     batchReleaseNote,
     BatchRowMark,
     batchRowMark,
@@ -134,6 +135,26 @@ export function BatchStopLine({
                         {t(`reviews.batch.stop.${help.action}`)}
                     </MoltenButton>
                 ) : null}
+                {help.also != null ? (
+                    <MoltenButton
+                        variant="secondary"
+                        size="sm"
+                        type="button"
+                        className="flex shrink-0 items-center gap-1.5 leading-5"
+                        onClick={(e) => {
+                            e.stopPropagation();
+                            if (!busy) {
+                                onAction(help.also);
+                            }
+                        }}
+                        onKeyDown={stop}
+                        data-tip={t(`reviews.batch.stop.${help.also}Title`, vars)}
+                        data-testid="reviews-batch-stop-also"
+                        data-action={help.also}
+                    >
+                        {t(`reviews.batch.stop.${help.also}`)}
+                    </MoltenButton>
+                ) : null}
                 {help.outage ? (
                     <MoltenButton
                         variant="ghost"
@@ -225,8 +246,9 @@ export function BatchConfirmDialog({
     }, [dir, repo, base, prsKey]);
     const method = batchMethodShown(methods, picked);
     const count = plan.steps.length;
+    const outside = batchOutsideText(plan);
     const start = () => {
-        if (starting || count === 0 || method == null) {
+        if (starting || count === 0 || method == null || outside !== "") {
             return;
         }
         setStarting(true);
@@ -289,7 +311,7 @@ export function BatchConfirmDialog({
                         type="button"
                         className="rounded-4 py-1"
                         aria-busy={starting || undefined}
-                        aria-disabled={method == null || undefined}
+                        aria-disabled={method == null || outside !== "" || undefined}
                         onClick={start}
                         data-testid="reviews-batch-confirm-start"
                     >
@@ -330,6 +352,11 @@ export function BatchConfirmDialog({
                 <p className="text-secondary" data-testid="reviews-batch-confirm-cost">
                     {batchPlanCostText(plan)}
                 </p>
+                {outside !== "" ? (
+                    <Callout tone="warning" role="alert" data-testid="reviews-batch-confirm-outside">
+                        {outside}
+                    </Callout>
+                ) : null}
                 {methods != null && method != null ? (
                     <MergeMethodPicker
                         methods={methods.methods}

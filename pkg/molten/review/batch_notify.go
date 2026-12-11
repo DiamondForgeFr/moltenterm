@@ -111,6 +111,21 @@ func batchReasonText(it BatchItem, base string) (string, *uimsg.Text) {
 		return "GitHub did not say whether it merges cleanly", uimsg.Make("notif.review.batch.why.unknown")
 	case BatchReasonMergeFailed:
 		return "the merge failed: " + it.Detail + it.Code, uimsg.Make("notif.review.batch.why.mergefailed", "detail", it.Detail+it.Code)
+	case BatchReasonCannotRebase:
+		return "its branch contains a merge commit, so GitHub cannot merge it by rebase", uimsg.Make("notif.review.batch.why.cannotrebase")
+	case BatchReasonStacked:
+		return "it is built on #" + names + ", which was not merged", uimsg.Make("notif.review.batch.why.stacked", "names", names)
+	case BatchReasonLinearChanged:
+		if names == batchLinearMerges {
+			return "the agent's straight line still holds a merge commit", uimsg.Make("notif.review.batch.why.linearmerges")
+		}
+		return "the agent's straight line does not hold exactly what the branch held", uimsg.Make("notif.review.batch.why.lineartree")
+	case BatchReasonFork:
+		return "its branch lives in a fork, where the agent cannot push", uimsg.Make("notif.review.batch.why.fork")
+	case BatchReasonBranchMismatch:
+		return "its branch on GitHub is no longer the one validated", uimsg.Make("notif.review.batch.why.branchmismatch")
+	case BatchReasonUnsafeBranch:
+		return "its branch name has characters the agent's commands do not take", uimsg.Make("notif.review.batch.why.unsafebranch")
 	case BatchReasonRead:
 		return "GitHub could not be read: " + it.Detail, uimsg.Make("notif.review.batch.why.read", "detail", it.Detail)
 	case BatchReasonUnavailable:

@@ -86,6 +86,22 @@ const (
 	BatchReasonCiTimeout   = "citimeout"
 	BatchReasonUnknown     = "unknown"
 	BatchReasonMergeFailed = "mergefailed"
+	// cannotrebase: GitHub cannot merge the branch by rebase, a merge commit in it (#2946); the row offers the agent's
+	// linear rebase or another method. Detail keeps GitHub's words when it was a refusal; Names the methods allowed
+	// besides rebase, or rebase alone when there is none.
+	BatchReasonCannotRebase = "cannotrebase"
+	// stacked: the branch is built on another PR of the queue that left it without being merged (#2946); Names holds it.
+	BatchReasonStacked = "stacked"
+	// linearchanged: the straight line the agent pushed does not hold what the branch held, or still holds a merge
+	// commit (#2946): nothing merges on a tree nobody validated. Names holds "merges" or "tree".
+	BatchReasonLinearChanged = "linearchanged"
+	// fork: the PR's branch lives in a fork, where the queue's agent cannot push (#2946).
+	BatchReasonFork = "fork"
+	// unsafebranch: a branch name outside [A-Za-z0-9._/-], never pasted into the agent's commands (#2946).
+	BatchReasonUnsafeBranch = "unsafebranch"
+	// branchmismatch: the branch the queue was sent is not the one GitHub names for the PR now (#2946); nothing is
+	// force-pushed. Names holds GitHub's.
+	BatchReasonBranchMismatch = "branchmismatch"
 	BatchReasonRead        = "read"
 	// BatchReasonUnavailable: GitHub did not answer (a 5xx, a timeout, the network), even after the tries again
 	// (#1871); Status is its HTTP status, 0 for a timeout or the network. Nothing GitHub decided: try again later.
@@ -148,6 +164,11 @@ type BatchPr struct {
 	// Method: the one chosen in the sheet; Override: the plan's warnings were confirmed there.
 	Method   string `json:"method,omitempty"`
 	Override bool   `json:"override,omitempty"`
+	// Linear: Rebase with the agent (#2946), the queue's agent rebases the branch into a straight line on the base first
+	// (GitHub cannot rebase a branch with a merge commit), pushes with lease, and the PR merges once its checks passed.
+	Linear bool `json:"linear,omitempty"`
+	// On: the PRs its branch is built on (stacked, #2946): it never merges before them.
+	On []int `json:"on,omitempty"`
 }
 
 type BatchItem struct {
@@ -174,6 +195,8 @@ type BatchItem struct {
 	Head    string `json:"head,omitempty"`
 	Rebases int    `json:"rebases,omitempty"`
 	CiRuns  int    `json:"ciruns,omitempty"`
+	// Fork: its branch lives in a fork, where the agent cannot push (#2946).
+	Fork bool `json:"fork,omitempty"`
 	// Waiting: the agent waits for the developer's answer on this PR.
 	Waiting   bool  `json:"waiting,omitempty"`
 	StartedAt int64 `json:"startedat,omitempty"`
@@ -389,6 +412,11 @@ func (req QueueAddRequest) check() error {
 		if seen[pr.Number] {
 			return fmt.Errorf("PR #%d is listed twice", pr.Number)
 		}
+		for _, on := range pr.On {
+			if on <= 0 || on == pr.Number {
+				return fmt.Errorf("PR #%d must name the PRs it is built on", pr.Number)
+			}
+		}
 		seen[pr.Number] = true
 	}
 	return nil
@@ -446,6 +474,7 @@ func copyRun(run BatchRun) BatchRun {
 	for i := range run.Items {
 		run.Items[i].Names = append([]string(nil), run.Items[i].Names...)
 		run.Items[i].Overridden = append([]string(nil), run.Items[i].Overridden...)
+		run.Items[i].On = append([]int(nil), run.Items[i].On...)
 	}
 	return run
 }

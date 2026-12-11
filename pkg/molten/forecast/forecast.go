@@ -86,6 +86,9 @@ type Row struct {
 	Impacts []Impact `json:"impacts"`
 	// BasePaths: the paths in conflict with the base (RowConflictsBase).
 	BasePaths []string `json:"basepaths,omitempty"`
+	// Stacked: the other PRs whose head is in this PR's history and not in the base (#2946): its branch is built on
+	// them, so it merges after them.
+	Stacked []int `json:"stacked,omitempty"`
 }
 
 // Stats says what a computation ran: merges onto the base and pairs simulated, pairs answered from the cache, and
@@ -198,6 +201,10 @@ func (e *Engine) Compute(ctx context.Context, in Input) (Result, error) {
 		return Result{}, err
 	}
 	result.Rows = e.rowsOf(in, present)
+	stacked := e.stackedOf(ctx, in, present)
+	for i := range result.Rows {
+		result.Rows[i].Stacked = stacked[result.Rows[i].Number]
+	}
 	e.prune(in)
 	// Housekeeping of the private store only: the merge results' loose objects are packed and old ones dropped.
 	_, _ = e.storeGit(ctx, nil, nil, "gc", "--auto", "--quiet")
@@ -570,6 +577,82 @@ func (e *Engine) rowsOf(in Input, present map[string]bool) []Row {
 	}
 	sort.Slice(rows, func(i, j int) bool { return rows[i].Number < rows[j].Number })
 	return rows
+}
+
+// stackedOf finds, for each PR, the other PRs its branch is built on (#2946): their head is one of the commits its head
+// has and the base lacks. One rev-list per PR head, in the private store.
+func (e *Engine) stackedOf(ctx context.Context, in Input, present map[string]bool) map[int][]int {
+	// Two PRs are stacked when they share commits the base lacks, not only when one's current head is in the other: a
+	// base PR amended or rebased after the other branched from it keeps its older commits in the other's history only.
+	own := map[int]map[string]bool{}
+	var numbers []int
+	for _, pr := range in.Prs {
+		if !present[pr.HeadOid] || pr.HeadOid == in.BaseOid {
+			continue
+		}
+		out, err := e.storeGit(ctx, nil, nil, "rev-list", pr.HeadOid, "^"+in.BaseOid, "--")
+		if err != nil {
+			// The order then knows nothing of this PR's stack, as before; the conflicts it found still hold.
+			continue
+		}
+		set := map[string]bool{}
+		for _, oid := range strings.Fields(string(out)) {
+			set[oid] = true
+		}
+		if len(set) > 0 {
+			own[pr.Number] = set
+			numbers = append(numbers, pr.Number)
+		}
+	}
+	rtn := map[int][]int{}
+	for _, b := range numbers {
+		for _, a := range numbers {
+			if a == b {
+				continue
+			}
+			shared := sharedCommits(own[b], own[a])
+			extra := len(own[a]) - len(shared)
+			if len(shared) == 0 || extra > len(own[b])-len(shared) || extra > 0 && ownedByAnother(shared, own, a, b) {
+				continue
+			}
+			rtn[b] = append(rtn[b], a)
+		}
+		sort.Ints(rtn[b])
+	}
+	return rtn
+}
+
+// B is built on A when all of A is in B, or, A amended or rebased since, when they share commits and A adds no more to
+// them than B: the shared commits sit under both, and the PR that adds the least is the one the other grew from. Two
+// that add as much name each other, and the order leaves them free. Commits shared only because both grew from a third
+// PR say nothing of these two (siblings on one base).
+func sharedCommits(top map[string]bool, under map[string]bool) map[string]bool {
+	rtn := map[string]bool{}
+	for oid := range under {
+		if top[oid] {
+			rtn[oid] = true
+		}
+	}
+	return rtn
+}
+
+func ownedByAnother(shared map[string]bool, own map[int]map[string]bool, a int, b int) bool {
+	for n, set := range own {
+		if n == a || n == b {
+			continue
+		}
+		all := true
+		for oid := range shared {
+			if !set[oid] {
+				all = false
+				break
+			}
+		}
+		if all {
+			return true
+		}
+	}
+	return false
 }
 
 // prune keeps in the cache only the heads still listed.
