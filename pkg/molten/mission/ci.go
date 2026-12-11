@@ -73,8 +73,11 @@ type CiRunRecord struct {
 	Tree    string `json:"tree"`
 	Branch  string `json:"branch,omitempty"`
 	// A run on a detached HEAD (#1072): Branch is empty and Heads lists the local branches whose tip is Sha.
-	Detached   bool          `json:"detached,omitempty"`
-	Heads      []string      `json:"heads,omitempty"`
+	Detached bool     `json:"detached,omitempty"`
+	Heads    []string `json:"heads,omitempty"`
+	// Remote: the remote branch whose head is tested, the local Branch being behind it at LocalSha (#2949).
+	Remote     string        `json:"remote,omitempty"`
+	LocalSha   string        `json:"localsha,omitempty"`
 	StartedAt  int64         `json:"startedat"`
 	FinishedAt int64         `json:"finishedat,omitempty"`
 	Status     string        `json:"status"`
@@ -172,6 +175,9 @@ type CiCarried struct {
 	Jobs     []string `json:"jobs"`
 	Unposted []string `json:"unposted,omitempty"`
 	Error    string   `json:"error,omitempty"`
+	// Remote, LocalSha: as in CiRunRecord, when the local branch was behind its remote one.
+	Remote   string `json:"remote,omitempty"`
+	LocalSha string `json:"localsha,omitempty"`
 }
 
 func (carried *CiCarried) add(lock *sync.Mutex, job string, err error) {
@@ -462,6 +468,70 @@ type ciTarget struct {
 	branch   string
 	detached bool
 	heads    []string
+	// remote: the remote-tracking ref whose head is tested, the local branch being behind it (#2949); local: that
+	// stale local commit.
+	remote string
+	local  string
+}
+
+// The remote-tracking ref of a local branch: its upstream, else origin/<branch>; "" when it has none.
+func (c *Ci) remoteRefOf(ctx context.Context, project string, branch string) string {
+	if upstream, err := c.git(ctx, project, "rev-parse", "--verify", "--quiet", "--symbolic-full-name", branch+"@{upstream}"); err == nil && strings.HasPrefix(upstream, "refs/remotes/") {
+		return upstream
+	}
+	ref := "refs/remotes/origin/" + branch
+	if _, err := c.git(ctx, project, "rev-parse", "--verify", "--quiet", ref); err == nil {
+		return ref
+	}
+	return ""
+}
+
+// resolveBranch is the commit a run on a named branch tests (#2949). A local branch can lag behind its remote one: the
+// merge queue rebases and pushes from a worktree of its own, and the branch may be checked out at its old head in an
+// agent's worktree. Its local ref then names a commit no pull request points to, so a local branch behind its remote
+// tests the remote head, one ahead (not pushed yet) its own, and one diverged from it is refused, naming both.
+func (c *Ci) resolveBranch(ctx context.Context, project string, branch string) (ciTarget, error) {
+	sha, tree, err := c.resolveRev(ctx, project, branch)
+	if err != nil {
+		return ciTarget{}, err
+	}
+	target := ciTarget{sha: sha, tree: tree, branch: branch}
+	if strings.HasPrefix(branch, "-") {
+		return target, nil
+	}
+	if _, err := c.git(ctx, project, "rev-parse", "--verify", "--quiet", "refs/heads/"+branch); err != nil {
+		return target, nil
+	}
+	remoteRef := c.remoteRefOf(ctx, project, branch)
+	if remoteRef != "" {
+		// Best effort: a remote out of reach leaves the last known remote head.
+		parts := strings.SplitN(strings.TrimPrefix(remoteRef, "refs/remotes/"), "/", 2)
+		if len(parts) == 2 {
+			fetchCtx, cancel := context.WithTimeout(ctx, ciStatusesTimeout)
+			c.git(fetchCtx, project, "fetch", "--quiet", "--no-tags", parts[0], "+refs/heads/"+parts[1]+":"+remoteRef)
+			cancel()
+		}
+	}
+	if remoteRef == "" {
+		return target, nil
+	}
+	remote, err := c.git(ctx, project, "rev-parse", "--verify", "--quiet", remoteRef+"^{commit}")
+	if err != nil || remote == "" || remote == sha {
+		return target, nil
+	}
+	if _, err := c.git(ctx, project, "merge-base", "--is-ancestor", remote, sha); err == nil {
+		return target, nil
+	}
+	shortRemote := strings.TrimPrefix(remoteRef, "refs/remotes/")
+	if _, err := c.git(ctx, project, "merge-base", "--is-ancestor", sha, remote); err != nil {
+		return ciTarget{}, uimsg.Errorf(uimsg.Make("mission.ci.branchDiverged", "branch", branch, "local", shortSha(sha), "remote", shortRemote, "head", shortSha(remote)),
+			"the local branch %s (%s) and %s (%s) have diverged: run the CI on %s for the pushed head, or update the local branch", branch, shortSha(sha), shortRemote, shortSha(remote), shortRemote)
+	}
+	remoteSha, remoteTree, err := c.resolveRev(ctx, project, remote)
+	if err != nil {
+		return ciTarget{}, err
+	}
+	return ciTarget{sha: remoteSha, tree: remoteTree, branch: branch, remote: shortRemote, local: sha}, nil
 }
 
 func (c *Ci) gitCommonDir(ctx context.Context, dir string) string {
@@ -499,8 +569,7 @@ func (c *Ci) checkoutHead(ctx context.Context, project string, from string) (str
 // branch, or as detached with the local branches at that commit.
 func (c *Ci) resolveTarget(ctx context.Context, project string, branch string, from string) (ciTarget, error) {
 	if branch != "" {
-		sha, tree, err := c.resolveRev(ctx, project, branch)
-		return ciTarget{sha: sha, tree: tree, branch: branch}, err
+		return c.resolveBranch(ctx, project, branch)
 	}
 	sha, head, err := c.checkoutHead(ctx, project, from)
 	if err != nil {
@@ -675,6 +744,8 @@ func (c *Ci) startAt(req CiRunRequest, project string) (CiRunResult, error) {
 		Branch:    target.branch,
 		Detached:  target.detached,
 		Heads:     target.heads,
+		Remote:    target.remote,
+		LocalSha:  target.local,
 		StartedAt: now.UnixMilli(),
 		Status:    CiStateRunning,
 		Force:     req.Force,
@@ -1129,7 +1200,7 @@ func carriedNote(from string, sha string) string {
 // carryOver publishes every job green on the target's code as its local-<job> status on the target's commit, and waits
 // for GitHub's answers: whoever asked (`molten ci run`, the merge queue) reads the statuses as there once it returns.
 func (c *Ci) carryOver(dir string, project string, target ciTarget, jobs []molten.PipelineJob, verdicts map[string]CiVerdict) *CiCarried {
-	carried := &CiCarried{Sha: target.sha, From: c.verdictsSha(dir, target.tree), Jobs: []string{}}
+	carried := &CiCarried{Sha: target.sha, From: c.verdictsSha(dir, target.tree), Jobs: []string{}, Remote: target.remote, LocalSha: target.local}
 	description := carriedNote(carried.From, target.sha)
 	var lock sync.Mutex
 	var wg sync.WaitGroup

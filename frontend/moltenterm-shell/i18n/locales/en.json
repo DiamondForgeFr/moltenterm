@@ -12151,6 +12151,7 @@
             "ci": {
                 "noJobs": "The pipeline declares no CI job (ci.jobs).",
                 "notACommit": "{rev} is not a commit of this project.",
+                "branchDiverged": "The local branch {branch} ({local}) and {remote} ({head}) have diverged: run the CI on {remote} for the pushed head, or update the local branch.",
                 "foreignCheckout": "{folder} is not a checkout of this project: run the command from the project or one of its worktrees.",
                 "noHead": "{folder} has no commit checked out yet.",
                 "noneOfJobs": "The pipeline declares none of the jobs {jobs}.",

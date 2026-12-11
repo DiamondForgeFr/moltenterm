@@ -51,6 +51,8 @@ type moltenCiRun struct {
 	Branch   string        `json:"branch,omitempty"`
 	Detached bool          `json:"detached,omitempty"`
 	Heads    []string      `json:"heads,omitempty"`
+	Remote   string        `json:"remote,omitempty"`
+	LocalSha string        `json:"localsha,omitempty"`
 	Status   string        `json:"status"`
 	Error    string        `json:"error,omitempty"`
 	Jobs     []moltenCiJob `json:"jobs"`
@@ -73,6 +75,8 @@ type moltenCiCarried struct {
 	Jobs     []string `json:"jobs"`
 	Unposted []string `json:"unposted,omitempty"`
 	Error    string   `json:"error,omitempty"`
+	Remote   string   `json:"remote,omitempty"`
+	LocalSha string   `json:"localsha,omitempty"`
 }
 
 var moltenCiForce bool
@@ -234,9 +238,21 @@ func moltenCiStatusRequest(dir string, from string, args []string) map[string]an
 	return map[string]any{"dir": dir, "from": from}
 }
 
+// moltenCiBehindNote (#2949): the local branch lags behind its remote one, so the remote head is what runs.
+func moltenCiBehindNote(branch string, remote string, local string) string {
+	if remote == "" {
+		return ""
+	}
+	name := "the local branch"
+	if branch != "" {
+		name += " " + branch
+	}
+	return fmt.Sprintf(" (%s's head: %s is behind it, at %s)", remote, name, moltenCiShort(local))
+}
+
 func formatMoltenCiTarget(run moltenCiRun) string {
 	if run.Branch != "" {
-		return run.Branch
+		return run.Branch + moltenCiBehindNote(run.Branch, run.Remote, run.LocalSha)
 	}
 	if len(run.Heads) > 0 {
 		return fmt.Sprintf("detached HEAD (%s)", strings.Join(run.Heads, ", "))
@@ -273,8 +289,9 @@ func formatMoltenCiCarried(carried moltenCiCarried) string {
 		return fmt.Sprintf("local CI already green on this code, but GitHub refused the statuses of %s on %s (%s): push the commit, then run this command again",
 			strings.Join(carried.Unposted, ", "), moltenCiShort(carried.Sha), carried.Error)
 	}
-	return fmt.Sprintf("local CI already green on this code: %d status(es) carried over to %s%s, no job ran (%s)",
-		len(carried.Jobs), moltenCiShort(carried.Sha), from, strings.Join(carried.Jobs, ", "))
+	return fmt.Sprintf("local CI already green on this code: %d status(es) carried over to %s%s, no job ran (%s)%s",
+		len(carried.Jobs), moltenCiShort(carried.Sha), from, strings.Join(carried.Jobs, ", "),
+		moltenCiBehindNote("", carried.Remote, carried.LocalSha))
 }
 
 // moltenCiReportCarried: a carry-over is a success, as a green run would be (#2949); it fails only when a status could not

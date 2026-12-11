@@ -197,6 +197,65 @@ func TestCiFollowHeadWithoutAGateDoesNothing(t *testing.T) {
 	}
 }
 
+// A project whose develop is pushed to a bare origin, and a second clone of it that pushes as the merge queue does.
+func makeCiWithOrigin(t *testing.T, dir string) func(file string) string {
+	t.Helper()
+	origin := filepath.Join(t.TempDir(), "origin.git")
+	gitIn(t, dir, "init", "-q", "--bare", origin)
+	gitIn(t, dir, "remote", "add", "origin", origin)
+	gitIn(t, dir, "push", "-q", "-u", "origin", "develop")
+	queue := filepath.Join(t.TempDir(), "queue")
+	gitIn(t, dir, "clone", "-q", "-b", "develop", origin, queue)
+	return func(file string) string {
+		writeFile(t, filepath.Join(queue, file), file+"\n")
+		gitIn(t, queue, "add", "-A")
+		gitIn(t, queue, "commit", "-q", "-m", "pushed "+file)
+		gitIn(t, queue, "push", "-q", "origin", "develop")
+		return gitIn(t, queue, "rev-parse", "HEAD")
+	}
+}
+
+// #2949 main defect: the merge queue pushed a rebase from its own worktree, the local branch stayed at the old commit.
+// `molten ci run <branch>` tests the pushed head, never the stale local commit no pull request points to, and says so.
+func TestCiRunOnABranchBehindItsRemoteTestsTheRemoteHead(t *testing.T) {
+	t.Parallel()
+	c, dir := makeCiFixture(t, `{"jobs":[{"name":"check","run":"test -f pushed.txt"}]}`)
+	push := makeCiWithOrigin(t, dir)
+	stale := gitIn(t, dir, "rev-parse", "develop")
+	pushed := push("pushed.txt")
+	rec := startCi(t, c, dir, CiRunRequest{Branch: "develop"})
+	if rec.Sha != pushed || rec.Remote != "origin/develop" || rec.LocalSha != stale || rec.Branch != "develop" {
+		t.Fatalf("the run tests origin's head %s, not the local %s: %+v", pushed, stale, rec)
+	}
+	if rec.Status != CiStateSuccess {
+		t.Fatalf("the pushed code has pushed.txt: %+v", rec)
+	}
+	if got := gitIn(t, dir, "rev-parse", "develop"); got != stale {
+		t.Fatalf("the local branch is left as it is: %s", got)
+	}
+}
+
+// #2949: a local branch ahead of its remote one (not pushed yet) tests its own commit; one diverged from it is refused,
+// naming both commits.
+func TestCiRunOnABranchAheadOrDivergedFromItsRemote(t *testing.T) {
+	t.Parallel()
+	c, dir := makeCiFixture(t, `{"jobs":[{"name":"check","run":"true"}]}`)
+	push := makeCiWithOrigin(t, dir)
+	writeFile(t, filepath.Join(dir, "local.txt"), "local\n")
+	gitIn(t, dir, "add", "-A")
+	gitIn(t, dir, "commit", "-q", "-m", "local")
+	ahead := gitIn(t, dir, "rev-parse", "develop")
+	rec := startCi(t, c, dir, CiRunRequest{Branch: "develop"})
+	if rec.Sha != ahead || rec.Remote != "" {
+		t.Fatalf("a branch ahead tests its own commit: %+v", rec)
+	}
+	pushed := push("other.txt")
+	_, err := c.Start(CiRunRequest{Dir: dir, Branch: "develop"})
+	if err == nil || !strings.Contains(err.Error(), "diverged") || !strings.Contains(err.Error(), ahead[:7]) || !strings.Contains(err.Error(), pushed[:7]) {
+		t.Fatalf("a diverged branch is refused, naming both commits: %v", err)
+	}
+}
+
 func TestCiSameCodeFirstTry(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
