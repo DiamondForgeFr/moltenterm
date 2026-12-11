@@ -32,16 +32,7 @@ func (c *Ci) GreenOn(dir string, sha string) bool {
 	if !oidRe.MatchString(sha) {
 		return false
 	}
-	verdict, err := c.Status(dir, sha)
-	if err != nil && firstTry(dir, "fetch@"+sha) {
-		// A head GitHub rebased itself (update-branch) is not in the local clone yet.
-		ctx, cancel := context.WithTimeout(context.Background(), ciCommandTimeout)
-		_, ferr := c.git(ctx, filepath.Clean(dir), "fetch", "--quiet", "--no-tags", "origin", sha)
-		cancel()
-		if ferr == nil {
-			verdict, err = c.Status(dir, sha)
-		}
-	}
+	verdict, err := c.statusFetched(dir, sha)
 	if err != nil || verdict.Status != CiStateSuccess {
 		return false
 	}
@@ -56,12 +47,29 @@ func (c *Ci) GreenOn(dir string, sha string) bool {
 	return true
 }
 
-// What FollowHead did for a head the merge queue rebased (#2949).
+// statusFetched is Status on commit sha, fetched once when the clone lacks it.
+func (c *Ci) statusFetched(dir string, sha string) (CiCodeVerdict, error) {
+	verdict, err := c.Status(dir, sha)
+	if err != nil && firstTry(dir, "fetch@"+sha) {
+		// A head GitHub rebased itself (update-branch) is not in the local clone yet.
+		ctx, cancel := context.WithTimeout(context.Background(), ciCommandTimeout)
+		_, ferr := c.git(ctx, filepath.Clean(dir), "fetch", "--quiet", "--no-tags", "origin", sha)
+		cancel()
+		if ferr == nil {
+			verdict, err = c.Status(dir, sha)
+		}
+	}
+	return verdict, err
+}
+
+// What FollowHead did for a head the merge queue rebased (#2949). Failed: the code is green but GitHub refused a
+// status, ask again later.
 const (
 	CiFollowNone    = "none"
 	CiFollowCarried = "carried"
 	CiFollowStarted = "started"
 	CiFollowBusy    = "busy"
+	CiFollowFailed  = "failed"
 )
 
 // FollowHead completes a rebase the merge queue made (#2949): when the project's local CI posts statuses, the head
@@ -75,7 +83,14 @@ func (c *Ci) FollowHead(dir string, sha string) string {
 	if err != nil || pipeline.Ci.Statuses != molten.PipelineCiStatusesGithub {
 		return CiFollowNone
 	}
-	if c.GreenOn(dir, sha) {
+	// Posted here and waited for, not in the background: carried is said only once GitHub took every status.
+	if verdict, err := c.statusFetched(dir, sha); err == nil && verdict.Status == CiStateSuccess {
+		target := ciTarget{sha: sha, tree: verdict.Tree}
+		carried := c.carryOver(filepath.Clean(dir), canonicalRunDir(dir), target, pipeline.Ci.Jobs, verdict.Jobs)
+		if len(carried.Unposted) > 0 {
+			log.Printf("molten: the local CI statuses %s were not posted on the rebased head %s: %s\n", strings.Join(carried.Unposted, ", "), shortSha(sha), carried.Error)
+			return CiFollowFailed
+		}
 		return CiFollowCarried
 	}
 	if c.Busy(dir) {
@@ -90,6 +105,8 @@ func (c *Ci) FollowHead(dir string, sha string) string {
 		return CiFollowNone
 	case res.Run != nil:
 		return CiFollowStarted
+	case res.Carried != nil && len(res.Carried.Unposted) > 0:
+		return CiFollowFailed
 	case res.Carried != nil:
 		return CiFollowCarried
 	}

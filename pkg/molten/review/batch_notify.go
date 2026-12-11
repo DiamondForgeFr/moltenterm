@@ -107,6 +107,8 @@ func batchReasonText(it BatchItem, base string) (string, *uimsg.Text) {
 		return "GitHub no longer allows the merge method shown (" + names + ")", uimsg.Make("notif.review.batch.why.method", "names", names)
 	case BatchReasonCiTimeout:
 		return "its checks did not finish in time", uimsg.Make("notif.review.batch.why.citimeout")
+	case BatchReasonLocalCi:
+		return "the local CI did not post " + names + " on the rebased head", uimsg.Make("notif.review.batch.why.localci", "names", names)
 	case BatchReasonUnknown:
 		return "GitHub did not say whether it merges cleanly", uimsg.Make("notif.review.batch.why.unknown")
 	case BatchReasonMergeFailed:
