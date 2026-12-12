@@ -98,14 +98,17 @@ func TestWriteWsTextAfterPreviousDeadlineExpired(t *testing.T) {
 
 func readLoopLogAfterClose(t *testing.T, closeClient func(*websocket.Conn) error) string {
 	t.Helper()
+	output := captureLog(t)
+	runReadLoopUntilClosed(t, "tab:test", makeWsConnState(), closeClient)
+	return output.String()
+}
+
+func runReadLoopUntilClosed(t *testing.T, routeId string, st *wsConnState, closeClient func(*websocket.Conn) error) {
+	t.Helper()
 	server, client, _ := makeTestWsConnections(t)
-	var output bytes.Buffer
-	previousLogOutput := log.Writer()
-	log.SetOutput(&output)
-	t.Cleanup(func() { log.SetOutput(previousLogOutput) })
 	done := make(chan struct{})
 	go func() {
-		ReadLoop(server, make(chan any, 1), make(chan any), make(chan baseds.RpcInputChType, 1), "tab:test", makeWsConnState())
+		ReadLoop(server, make(chan any, 1), make(chan any), make(chan baseds.RpcInputChType, 1), routeId, st)
 		close(done)
 	}()
 	if err := closeClient(client); err != nil {
@@ -116,7 +119,6 @@ func readLoopLogAfterClose(t *testing.T, closeClient func(*websocket.Conn) error
 	case <-time.After(30 * time.Second):
 		t.Fatal("ReadLoop did not stop after the client closed")
 	}
-	return output.String()
 }
 
 func TestReadLoopLogsGoingAwayAsClose(t *testing.T) {
@@ -131,12 +133,161 @@ func TestReadLoopLogsGoingAwayAsClose(t *testing.T) {
 	}
 }
 
+// #2954: a timer of the test, fired when the test says the grace period is over.
+type fakeDropTimers struct {
+	lock  sync.Mutex
+	fires []func()
+	done  []bool
+}
+
+func (f *fakeDropTimers) start(d time.Duration, fire func()) func() bool {
+	f.lock.Lock()
+	defer f.lock.Unlock()
+	idx := len(f.fires)
+	f.fires = append(f.fires, fire)
+	f.done = append(f.done, false)
+	return func() bool { return f.markDone(idx) }
+}
+
+func (f *fakeDropTimers) markDone(idx int) bool {
+	f.lock.Lock()
+	defer f.lock.Unlock()
+	if f.done[idx] {
+		return false
+	}
+	f.done[idx] = true
+	return true
+}
+
+func (f *fakeDropTimers) takeDue() []func() {
+	f.lock.Lock()
+	defer f.lock.Unlock()
+	var due []func()
+	for i, fire := range f.fires {
+		if f.done[i] {
+			continue
+		}
+		f.done[i] = true
+		due = append(due, fire)
+	}
+	return due
+}
+
+func (f *fakeDropTimers) endGrace() {
+	for _, fire := range f.takeDue() {
+		fire()
+	}
+}
+
+func makeTestDropState(t *testing.T) (*wsConnState, *wsDropTracker, *fakeDropTimers) {
+	t.Helper()
+	timers := &fakeDropTimers{}
+	drops := makeWsDropTracker(time.Hour, timers.start)
+	st := makeWsConnState()
+	st.drops = drops
+	return st, drops, timers
+}
+
+func dropClientConnection(client *websocket.Conn) error {
+	return client.NetConn().Close()
+}
+
+// #2954: a 1006 nobody comes back for is still "ReadPump error", once the grace period is over.
 func TestReadLoopLogsAbnormalCloseAsError(t *testing.T) {
-	logs := readLoopLogAfterClose(t, func(client *websocket.Conn) error {
-		return client.NetConn().Close()
-	})
-	if !strings.Contains(logs, "ReadPump error (tab:test)") {
-		t.Fatalf("abnormal close lost its error log: %s", logs)
+	output := captureLog(t)
+	st, drops, timers := makeTestDropState(t)
+	runReadLoopUntilClosed(t, "tab:test", st, dropClientConnection)
+	if logs := output.String(); strings.Contains(logs, "ReadPump error") {
+		t.Fatalf("a 1006 was called an error before its grace period ended: %s", logs)
+	}
+	if drops.pendingCount("tab:test") != 1 {
+		t.Fatalf("the 1006 was not held for its grace period")
+	}
+	timers.endGrace()
+	logs := output.String()
+	if strings.Count(logs, "ReadPump error (tab:test): websocket: close 1006") != 1 {
+		t.Fatalf("a 1006 that never reconnected lost its error log: %s", logs)
+	}
+	if strings.Contains(logs, "ReadPump dropped") {
+		t.Fatalf("a 1006 that never reconnected was logged as recovered: %s", logs)
+	}
+	if drops.pendingCount("tab:test") != 0 {
+		t.Fatalf("an expired drop stayed pending")
+	}
+}
+
+// #2954: a tab socket ended by a network change reconnects with the same stableid within the grace period.
+func TestReadLoopAbnormalCloseThatReconnectsIsARecoveredDrop(t *testing.T) {
+	output := captureLog(t)
+	st, drops, timers := makeTestDropState(t)
+	runReadLoopUntilClosed(t, "tab:test", st, dropClientConnection)
+	drops.connected("tab:test")
+	timers.endGrace()
+	logs := output.String()
+	if strings.Contains(logs, "ReadPump error") {
+		t.Fatalf("a drop that reconnected was logged as an error: %s", logs)
+	}
+	if strings.Count(logs, "ReadPump dropped (tab:test), reconnected in ") != 1 {
+		t.Fatalf("missing the recovered-drop line: %s", logs)
+	}
+	if drops.pendingCount("tab:test") != 0 {
+		t.Fatalf("a recovered drop stayed pending")
+	}
+}
+
+// #2954: one tab with two live views (two windows): both drop, one comes back, the other's loss stays an error.
+func TestTwoDropsOfOneStableIdAndOneReconnectionLogOneError(t *testing.T) {
+	output := captureLog(t)
+	st, drops, timers := makeTestDropState(t)
+	runReadLoopUntilClosed(t, "tab:test", st, dropClientConnection)
+	runReadLoopUntilClosed(t, "tab:test", st, dropClientConnection)
+	drops.connected("tab:test")
+	timers.endGrace()
+	logs := output.String()
+	if n := strings.Count(logs, "ReadPump error (tab:test)"); n != 1 {
+		t.Fatalf("expected one ReadPump error, got %d: %s", n, logs)
+	}
+	if n := strings.Count(logs, "ReadPump dropped (tab:test)"); n != 1 {
+		t.Fatalf("expected one recovered drop, got %d: %s", n, logs)
+	}
+}
+
+// #2954: the drops of one tab never count for another, and a connection with no drop pending logs nothing.
+func TestDropsAreCountedPerStableId(t *testing.T) {
+	output := captureLog(t)
+	st, drops, timers := makeTestDropState(t)
+	runReadLoopUntilClosed(t, "tab:aaaa", st, dropClientConnection)
+	drops.connected("tab:bbbb")
+	drops.connected("tab:cccc")
+	timers.endGrace()
+	logs := output.String()
+	if strings.Count(logs, "ReadPump error (tab:aaaa)") != 1 || strings.Contains(logs, "ReadPump dropped") {
+		t.Fatalf("another tab's connection hid a lost socket: %s", logs)
+	}
+}
+
+// #2954: the real timer path logs the error once the grace period is over, and leaves nothing pending.
+func TestDropTrackerRealTimerLogsTheErrorAfterTheGrace(t *testing.T) {
+	output := captureLog(t)
+	drops := makeWsDropTracker(time.Millisecond, startRealDropTimer)
+	st := makeWsConnState()
+	st.drops = drops
+	runReadLoopUntilClosed(t, "tab:test", st, dropClientConnection)
+	deadline := time.Now().Add(30 * time.Second)
+	for drops.pendingCount("tab:test") != 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("the grace timer never fired")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if logs := output.String(); strings.Count(logs, "ReadPump error (tab:test)") != 1 {
+		t.Fatalf("the real grace timer did not log the error: %s", logs)
+	}
+}
+
+func TestDropGracePeriodCoversAReconnection(t *testing.T) {
+	if globalWsDrops.grace != wsDropGracePeriod || wsDropGracePeriod < 10*time.Second {
+		t.Fatalf("grace period %v is too short for a renderer to reconnect", globalWsDrops.grace)
 	}
 }
 
