@@ -137,10 +137,11 @@ func processWSCommand(jmsg map[string]any, outputCh chan any, rpcInputCh chan ba
 type wsConnState struct {
 	readWait    time.Duration
 	writeFailed atomic.Bool
+	drops       *wsDropTracker // MOLTENTERM-PATCH (#2954)
 }
 
 func makeWsConnState() *wsConnState {
-	return &wsConnState{readWait: wsReadWaitTimeout}
+	return &wsConnState{readWait: wsReadWaitTimeout, drops: globalWsDrops}
 }
 
 // MOLTENTERM-PATCH (#2557, #2609): a close the peer asked for (1000, 1001, or 1005 from a bare close(), which the
@@ -152,6 +153,11 @@ func logReadEnd(routeId string, err error, st *wsConnState) {
 	}
 	if st.writeFailed.Load() {
 		log.Printf("[websocket] ReadPump closed (%s) after the write side failed: %v\n", routeId, err)
+		return
+	}
+	// MOLTENTERM-PATCH (#2954): a 1006 waits for its tab to come back before it is called an error.
+	if websocket.IsCloseError(err, websocket.CloseAbnormalClosure) && st.drops != nil {
+		st.drops.dropped(routeId, err)
 		return
 	}
 	log.Printf("[websocket] ReadPump error (%s): %v\n", routeId, err)
@@ -314,6 +320,7 @@ func HandleWsInternal(w http.ResponseWriter, r *http.Request) error {
 	outputCh := make(chan any, WebSocketChannelSize)
 	closeCh := make(chan any)
 	log.Printf("[websocket] new connection: connid:%s stableid:%s\n", wsConnId, stableId)
+	globalWsDrops.connected(stableId) // MOLTENTERM-PATCH (#2954)
 	eventbus.RegisterWSChannel(wsConnId, stableId, outputCh)
 	defer eventbus.UnregisterWSChannel(wsConnId)
 	wproxy := wshutil.MakeRpcProxyWithSize(fmt.Sprintf("ws:%s", stableId), WebSocketChannelSize, WebSocketChannelSize)
