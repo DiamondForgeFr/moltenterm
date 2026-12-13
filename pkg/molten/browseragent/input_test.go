@@ -27,6 +27,8 @@ type inputPage struct {
 	boxes   map[int64][]float64
 	gone    map[int64]bool
 	setOut  setFieldResult
+	// insertOut is what emain answers to Molten.insertText; nil types the text.
+	insertOut *insertTextResult
 	// emulated answers screenshots the way emain does for an emulated viewport: the CSS area the panel shows.
 	emulated []float64
 	// viewport is the size Emulation.setDeviceMetricsOverride set, which the layout metrics then report.
@@ -73,7 +75,7 @@ func makeInputWorld(t *testing.T) (*pageWorld, *inputPage) {
 func (ip *inputPage) cdp(method string, params any) (json.RawMessage, bool, error) {
 	args, _ := params.(map[string]any)
 	switch method {
-	case "Input.dispatchMouseEvent", "Input.dispatchKeyEvent", "Input.insertText", "Emulation.setDeviceMetricsOverride":
+	case "Input.dispatchMouseEvent", "Input.dispatchKeyEvent", opInsertText, "Emulation.setDeviceMetricsOverride":
 		e := inputEvent{method: method, params: args}
 		ip.lock.Lock()
 		ip.events = append(ip.events, e)
@@ -81,11 +83,19 @@ func (ip *inputPage) cdp(method string, params any) (json.RawMessage, bool, erro
 			ip.viewport = []int{args["width"].(int), args["height"].(int)}
 		}
 		hook := ip.onEvent
+		inserted := ip.insertOut
 		ip.lock.Unlock()
 		if hook != nil {
 			if err := hook(e); err != nil {
 				return nil, true, err
 			}
+		}
+		if method == opInsertText {
+			if inserted == nil {
+				inserted = &insertTextResult{Ok: true}
+			}
+			out, _ := json.Marshal(inserted)
+			return out, true, nil
 		}
 		return json.RawMessage(`{}`), true, nil
 	case "DOM.scrollIntoViewIfNeeded":
@@ -309,7 +319,7 @@ func TestScrollScrollToKeyTypeAndDrag(t *testing.T) {
 	if r := w.call(mcpbrowser.ToolComputer, w.args(fmt.Sprintf(`"action":"type","text":%q`, text250))); r.IsError {
 		t.Fatalf("type: %s", text(r))
 	}
-	if n := ip.count("Input.insertText"); n != 3 {
+	if n := ip.count(opInsertText); n != 3 {
 		t.Fatalf("250 characters go in 3 chunks: %d", n)
 	}
 	if tab := w.agentTab(t); tab.Action != `Typing in textbox "Search products"` || tab.Cue == nil || tab.Cue.Width != 30 {
@@ -464,7 +474,7 @@ func TestTypingIntoAPasswordAsksEachTimeAndDenyTypesNothing(t *testing.T) {
 	}
 	w.answer(t, p, DecisionDeny)
 	expectError(t, waitResult(t, pending), mcpbrowser.ErrActionDenied)
-	if n := ip.count("Input.insertText"); n != 0 {
+	if n := ip.count(opInsertText); n != 0 {
 		t.Fatalf("a denied action types nothing: %d", n)
 	}
 
@@ -474,7 +484,7 @@ func TestTypingIntoAPasswordAsksEachTimeAndDenyTypesNothing(t *testing.T) {
 	if r := waitResult(t, pending); r.IsError {
 		t.Fatalf("allowed: %s", text(r))
 	}
-	if n := ip.count("Input.insertText"); n != 1 {
+	if n := ip.count(opInsertText); n != 1 {
 		t.Fatalf("allowed typing: %d", n)
 	}
 
@@ -541,16 +551,88 @@ func TestSubmittingASensitiveFormAndOpeningAFileChooserAsk(t *testing.T) {
 	}
 }
 
-func TestTypingIntoAFrameAsks(t *testing.T) {
+// #2956: text and keys cannot reach a frame of another site, so the action is refused at once, with nothing to ask.
+func TestTypingIntoAFrameIsRefusedWithoutAsking(t *testing.T) {
 	w, ip := makeInputWorld(t)
 	w.navigateAllowed(t, "https://shop.example/checkout")
 	ip.set(func(ip *inputPage) { ip.focused = targetInfo{Found: true, Kind: "frame", Frame: true} })
+	expectError(t, w.call(mcpbrowser.ToolComputer, w.args(`"action":"type","text":"4242 4242 4242 4242"`)), mcpbrowser.ErrFocusInFrame)
+	expectError(t, w.call(mcpbrowser.ToolComputer, w.args(`"action":"key","text":"Enter"`)), mcpbrowser.ErrFocusInFrame)
+	if n := len(ip.sent()); n != 0 {
+		t.Fatalf("nothing is typed or pressed: %s", ip.kinds())
+	}
+}
+
+// An element MoltenTerm could not inspect still asks before typing: it may be a frame.
+func TestTypingWhereNothingCouldBeInspectedAsks(t *testing.T) {
+	w, ip := makeInputWorld(t)
+	w.navigateAllowed(t, "https://shop.example/checkout")
+	ip.set(func(ip *inputPage) { ip.focused = unknownTarget })
 	pending := w.callAsync(mcpbrowser.ToolComputer, w.args(`"action":"type","text":"4242 4242 4242 4242"`))
 	if p := w.actionPrompt(t); p.Action != actionPromptText(reasonFrameField) || p.Site != "shop.example" {
 		t.Fatalf("prompt %+v", p)
 	}
 	w.answer(t, w.actionPrompt(t), DecisionDeny)
 	expectError(t, waitResult(t, pending), mcpbrowser.ErrActionDenied)
+	if n := ip.count(opInsertText); n != 0 {
+		t.Fatalf("a denied action types nothing: %d", n)
+	}
+}
+
+// #2956: the type action's text is committed by emain inside the page (Molten.insertText), never through DevTools'
+// Input.insertText, which Chromium hands to whatever has the window's focus, a terminal of MoltenTerm included. When
+// the page cannot take it, the agent is told why and nothing is typed anywhere else.
+func TestTypedTextGoesOnlyIntoThePage(t *testing.T) {
+	w, ip := makeInputWorld(t)
+	w.navigateAllowed(t, "https://example.com/dns")
+	zone := "_dmarc 3600 IN TXT \"v=DMARC1; p=none; rua=mailto:reports@example.com\"\nwww 3600 IN CNAME example.com."
+	ip.set(func(ip *inputPage) {
+		ip.focused = targetInfo{Found: true, Kind: "textbox", Label: "Zone", Editable: true}
+	})
+	if r := w.call(mcpbrowser.ToolComputer, w.args(fmt.Sprintf(`"action":"type","text":%q`, zone))); r.IsError {
+		t.Fatalf("type: %s", text(r))
+	}
+	var typed strings.Builder
+	for _, e := range ip.sent() {
+		if e.method != opInsertText {
+			t.Fatalf("typing sends only Molten.insertText: %s %v", e.method, e.params)
+		}
+		if e.params["moltenhost"] != "example.com" {
+			t.Fatalf("each chunk names the site it was planned on: %v", e.params)
+		}
+		typed.WriteString(e.params["text"].(string))
+	}
+	if typed.String() != zone {
+		t.Fatalf("the page gets the whole text, newline included: %q", typed.String())
+	}
+
+	cases := map[string]string{"nofield": mcpbrowser.ErrNoTextField, "frame": mcpbrowser.ErrFocusInFrame, "rejected": mcpbrowser.ErrTextRefused, "": mcpbrowser.ErrTextRefused}
+	for answer, want := range cases {
+		ip.set(func(ip *inputPage) {
+			ip.events = nil
+			ip.insertOut = &insertTextResult{Ok: false, Error: answer}
+		})
+		expectError(t, w.call(mcpbrowser.ToolComputer, w.args(`"action":"type","text":"abc"`)), want)
+		if n := ip.count(opInsertText); n != 1 {
+			t.Fatalf("%q: the first refused chunk stops the action: %d", answer, n)
+		}
+	}
+
+	ip.set(func(ip *inputPage) {
+		ip.insertOut = nil
+		ip.onEvent = func(e inputEvent) error { return errors.New("emain: " + siteChangedMarker) }
+	})
+	expectError(t, w.call(mcpbrowser.ToolComputer, w.args(`"action":"type","text":"abc"`)), mcpbrowser.ErrSiteChanged)
+}
+
+// #2956: emain refuses a key while the page's focus is in a frame of another site; the agent hears it in its words.
+func TestAKeyIntoAFrameOfAnotherSiteIsRefused(t *testing.T) {
+	w, ip := makeInputWorld(t)
+	w.navigateAllowed(t, "https://example.com/login")
+	ip.set(func(ip *inputPage) {
+		ip.onEvent = func(e inputEvent) error { return errors.New("emain: " + focusInFrameMarker) }
+	})
+	expectError(t, w.call(mcpbrowser.ToolComputer, w.args(`"action":"key","text":"Tab"`)), mcpbrowser.ErrFocusInFrame)
 }
 
 func TestClickingASensitiveFrameAsks(t *testing.T) {
@@ -703,7 +785,7 @@ func TestStopInterruptsTypingAndDragWithin200ms(t *testing.T) {
 		started := make(chan struct{}, 1)
 		ip.set(func(ip *inputPage) {
 			ip.onEvent = func(e inputEvent) error {
-				if e.method == "Input.insertText" || e.kind() == "mouseMoved" && e.params["buttons"] == buttonsLeft {
+				if e.method == opInsertText || e.kind() == "mouseMoved" && e.params["buttons"] == buttonsLeft {
 					w.env.lock.Lock()
 					w.env.cdpBlock = block
 					w.env.lock.Unlock()
@@ -731,7 +813,7 @@ func TestStopInterruptsTypingAndDragWithin200ms(t *testing.T) {
 		expectError(t, r, mcpbrowser.ErrStopped)
 		before := len(ip.sent())
 		time.Sleep(30 * time.Millisecond)
-		if after := len(ip.sent()); after != before || ip.count("Input.insertText") > 1 {
+		if after := len(ip.sent()); after != before || ip.count(opInsertText) > 1 {
 			t.Fatalf("nothing more is sent after Stop: %d → %d", before, after)
 		}
 	}
@@ -861,7 +943,7 @@ func TestBatchRunsInOrderAndStopsAtTheFirstError(t *testing.T) {
 			images++
 		}
 	}
-	if images != 1 || ip.count("Input.insertText") != 0 || strings.Contains(all, "Item 4") {
+	if images != 1 || ip.count(opInsertText) != 0 || strings.Contains(all, "Item 4") {
 		t.Fatalf("the screenshot is kept and the item after the error never runs: %d images, %s", images, all)
 	}
 	expectError(t, w.call(mcpbrowser.ToolBatch, `{"actions":[]}`), mcpbrowser.ErrBatchActions)

@@ -144,7 +144,11 @@ const (
 	ErrPageChanged       = "The page changed while the user was asked; look at it again"
 	ErrTooManyKeys       = "key presses at most 1000 keys per call, repeats included"
 	ErrClipboardKey      = "Copy, cut and paste shortcuts are not sent: they would reach the user's clipboard"
-	ErrBatchTooLarge     = "its result would make the batch's answer too large: take screenshots and zooms in separate calls"
+	// #2956: text and keys reach the page they were planned on or nothing, never another part of MoltenTerm.
+	ErrNoTextField   = "Nothing that takes text has the focus in the page: click the field first (left_click), then type, or set it with form_input"
+	ErrTextRefused   = "The focused field did not take the text: it may be read-only or disabled"
+	ErrFocusInFrame  = "The page's focus is in a frame of another site, which the browser tools cannot type into"
+	ErrBatchTooLarge = "its result would make the batch's answer too large: take screenshots and zooms in separate calls"
 )
 
 // ReuseWaitingStatus is what tabs_create answers when the page is open in a tab of the developer's and they have not

@@ -27,9 +27,19 @@ export const CdpAllowedMethods: ReadonlySet<string> = new Set([
     "DOM.getBoxModel",
     "DOM.scrollIntoViewIfNeeded",
     "Input.dispatchMouseEvent",
+    // Never forwarded to the debugger: emain sends the keys to the page's own widget (guestKeyEvents, #2956).
     "Input.dispatchKeyEvent",
-    "Input.insertText",
     "Emulation.setDeviceMetricsOverride",
+]);
+
+// The DevTools methods emain never sends to a page's debugger, whoever asks (#2956). Chromium commits them to the focused
+// widget of the window, not to the page whose debugger runs them: while the user's focus is in a terminal of the tab
+// view, an agent's text and keys, Enter included, would reach that terminal. Text goes through Molten.insertText and
+// keys through the page's own widget instead.
+export const NeverDebuggerMethods: ReadonlySet<string> = new Set([
+    "Input.insertText",
+    "Input.dispatchKeyEvent",
+    "Input.imeSetComposition",
 ]);
 
 export function cdpMethodAllowed(method: unknown): boolean {
@@ -43,6 +53,8 @@ export const OpPageText = "Molten.pageText";
 export const OpCapture = "Molten.capture";
 export const OpInspect = "Molten.inspect";
 export const OpSetField = "Molten.setField";
+// The type action's text, committed in the page itself into its focused field (#2956).
+export const OpInsertText = "Molten.insertText";
 // Whether the tab waits for the developer's HTTP sign-in, and for which host: two fields, never a credential (#2726).
 export const OpHttpAuthState = "Molten.httpAuthState";
 export const MoltenOperations: ReadonlySet<string> = new Set([
@@ -51,6 +63,7 @@ export const MoltenOperations: ReadonlySet<string> = new Set([
     OpCapture,
     OpInspect,
     OpSetField,
+    OpInsertText,
     OpHttpAuthState,
 ]);
 
@@ -333,12 +346,12 @@ export function inputHostMatches(pageUrl: string, expected: unknown): boolean {
 }
 
 export const SiteChangedError = "molten:site-changed";
+// emain's refusal of a key while the page's focus is in a frame of another site (#2956): must match focusInFrameMarker
+// in pkg/molten/browseragent/input.go.
+export const FocusInFrameError = "molten:focus-in-frame";
 
 // The Input.* events emain sends for wavesrv, rebuilt from known fields with bounded values; anything else is refused.
 export function sanitizeInputParams(method: string, params: any): any {
-    if (method === "Input.insertText") {
-        return shortString(params?.text, MaxInsertText) ? { text: params.text } : null;
-    }
     const modifiers = params?.modifiers ?? 0;
     if (!wholeIn(modifiers, 0, 15)) {
         return null;
@@ -535,6 +548,137 @@ export function nativeMouseSignature(mouse: any): InputSignature {
 
 export function nativeKeySignature(input: any): InputSignature {
     return { kind: "key", key: String(input?.key ?? ""), code: String(input?.code ?? "") };
+}
+
+// The keys an agent presses go to the page's own widget through webContents.sendInputEvent (#2956), which Chromium
+// delivers to that page whatever has the window's focus. Its key names are Electron's accelerator names.
+const ElectronKeyNames: Record<string, string> = {
+    Enter: "Enter",
+    Tab: "Tab",
+    Backspace: "Backspace",
+    Delete: "Delete",
+    Escape: "Escape",
+    " ": "Space",
+    ArrowUp: "Up",
+    ArrowDown: "Down",
+    ArrowLeft: "Left",
+    ArrowRight: "Right",
+    Home: "Home",
+    End: "End",
+    PageUp: "PageUp",
+    PageDown: "PageDown",
+    Insert: "Insert",
+    ...Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`F${i + 1}`, `F${i + 1}`])),
+};
+
+// What Electron's key derives for a shifted key of the US layout: the page and before-input-event see these keys, so the
+// agent's own key is told from the user's by them.
+const UsShiftedKeys: Record<string, string> = {
+    "0": ")",
+    "1": "!",
+    "2": "@",
+    "3": "#",
+    "4": "$",
+    "5": "%",
+    "6": "^",
+    "7": "&",
+    "8": "*",
+    "9": "(",
+    "-": "_",
+    "=": "+",
+    "[": "{",
+    "]": "}",
+    "\\": "|",
+    ";": ":",
+    "'": '"',
+    ",": "<",
+    ".": ">",
+    "/": "?",
+    "`": "~",
+};
+
+type GuestModifier = "alt" | "control" | "meta" | "shift";
+export type GuestKeyEvent = { type: "keyDown" | "char" | "keyUp"; keyCode: string; modifiers: GuestModifier[] };
+export type GuestKeys = { events: GuestKeyEvent[]; signature: InputSignature };
+
+function modifierNames(modifiers: number): GuestModifier[] {
+    const names: GuestModifier[] = [];
+    if (modifiers & 1) {
+        names.push("alt");
+    }
+    if (modifiers & ModCtrl) {
+        names.push("control");
+    }
+    if (modifiers & ModMeta) {
+        names.push("meta");
+    }
+    if (modifiers & ModShift) {
+        names.push("shift");
+    }
+    return names;
+}
+
+// guestKeyEvents turns one sanitised Input.dispatchKeyEvent into the events sendInputEvent takes, and the key the page
+// will then see (what Electron derives, which the takeover ledger matches). A key down that types sends its character as
+// a char event; a key that types nothing never sends one, since Electron would type the key's name. null for a key it
+// cannot name.
+export function guestKeyEvents(params: any): GuestKeys {
+    const key = params?.key;
+    if (typeof key !== "string" || key === "") {
+        return null;
+    }
+    const modifiers = modifierNames(params.modifiers ?? 0);
+    let keyCode = ElectronKeyNames[key];
+    let seenKey = key;
+    let seenCode = typeof params.code === "string" ? params.code : "";
+    if (keyCode == null) {
+        const chars = Array.from(key);
+        if (chars.length !== 1 || /[\p{Cc}\p{Cf}\s]/u.test(key)) {
+            return null;
+        }
+        keyCode = key;
+        const shifted = modifiers.includes("shift");
+        if (/^[a-zA-Z]$/.test(key)) {
+            // Electron types the letter as its keyCode is written, and its key follows the shift modifier.
+            if (key === key.toUpperCase() || shifted) {
+                keyCode = key.toUpperCase();
+                seenKey = keyCode;
+                if (!shifted) {
+                    modifiers.push("shift");
+                }
+            }
+        } else if (key.charCodeAt(0) < 128) {
+            seenKey = shifted && UsShiftedKeys[key] != null ? UsShiftedKeys[key] : key;
+        } else {
+            // A character of no US key: Electron types it, with no key or code of its own.
+            seenKey = "";
+            seenCode = "";
+        }
+    }
+    const text = typeof params.text === "string" && params.text !== "";
+    const one = (type: GuestKeyEvent["type"]): GuestKeyEvent => ({ type, keyCode, modifiers: [...modifiers] });
+    let events: GuestKeyEvent[];
+    switch (params.type) {
+        case "rawKeyDown":
+            events = [one("keyDown")];
+            break;
+        case "keyDown":
+            events = text ? [one("keyDown"), one("char")] : [one("keyDown")];
+            break;
+        case "char":
+            if (!text) {
+                return null;
+            }
+            events = [one("char")];
+            break;
+        case "keyUp":
+            events = [one("keyUp")];
+            break;
+        default:
+            return null;
+    }
+    const down = params.type === "keyDown" || params.type === "rawKeyDown";
+    return { events, signature: down ? { kind: "key", key: seenKey, code: seenCode } : null };
 }
 
 // The preload's report (emain/preload-webview.ts); null when it is not one, which counts as the user's input.
@@ -768,6 +912,158 @@ export function inspectFocusedScript(lean: boolean): string {
 }
 
 export const InspectFocusedScript = inspectFocusedScript(false);
+
+// The page's deep focused element, through open shadow roots and same-origin frames, and whether the focus is in a frame
+// MoltenTerm's world cannot enter (a frame of another site): what the agent types there would reach nothing it can check.
+const FocusedSource = `() => {
+    let el = document.activeElement;
+    for (let i = 0; i < 20 && el; i++) {
+        if (el.shadowRoot && el.shadowRoot.activeElement) {
+            el = el.shadowRoot.activeElement;
+            continue;
+        }
+        const tag = String(el.tagName || "").toLowerCase();
+        if (tag !== "iframe" && tag !== "frame") {
+            break;
+        }
+        let inner = null;
+        try {
+            inner = el.contentDocument ? el.contentDocument.activeElement : null;
+        } catch {
+            inner = null;
+        }
+        if (inner == null) {
+            return { el, frame: true };
+        }
+        el = inner;
+    }
+    return { el, frame: false };
+}`;
+
+export type InsertTextParams = { text: string; host: string };
+
+export function insertTextParams(params: any): InsertTextParams {
+    if (typeof params?.text !== "string" || params.text === "" || params.text.length > MaxInsertText) {
+        return null;
+    }
+    return { text: params.text, host: typeof params.moltenhost === "string" ? params.moltenhost : "" };
+}
+
+// Molten.insertText's fixed function (#2956): the text is committed in the page itself, into its focused field, so it
+// cannot land anywhere else, whatever has the window's focus. A beforeinput the page can cancel comes first, as a typed
+// text's does (rich editors insert it themselves), then the editing command, which fires input and keeps the undo stack.
+// It answers ok, or why nothing was typed: nofield (nothing that takes text has the focus), frame (the focus is in a frame
+// of another site) or rejected (the field refused it).
+export function insertTextScript(text: string): string {
+    return `((text) => {
+    const found = (${FocusedSource})();
+    if (found.frame) {
+        return { ok: false, error: "frame" };
+    }
+    const el = found.el;
+    const doc = el && el.ownerDocument;
+    if (el == null || doc == null || el === doc.body || el === doc.documentElement) {
+        return { ok: false, error: "nofield" };
+    }
+    const win = doc.defaultView || window;
+    const TextTypes = new Set(["", "text", "search", "email", "url", "tel", "number", "password", "date", "datetime-local", "month", "time", "week"]);
+    const tag = String(el.tagName || "").toLowerCase();
+    const field = tag === "textarea" || (tag === "input" && TextTypes.has(String(el.type || "").toLowerCase()));
+    if (!field && !el.isContentEditable) {
+        return { ok: false, error: "nofield" };
+    }
+    if (field && (el.disabled || el.readOnly)) {
+        return { ok: false, error: "rejected" };
+    }
+    if (!field) {
+        // An editing host takes the text at its caret: one outside it would put the text elsewhere in the page.
+        const root = el.getRootNode();
+        const sel = typeof root.getSelection === "function" ? root.getSelection() : doc.getSelection();
+        if (sel == null || sel.rangeCount === 0 || !el.contains(sel.anchorNode)) {
+            return { ok: false, error: "nofield" };
+        }
+    }
+    const before = new win.InputEvent("beforeinput", { inputType: "insertText", data: text, bubbles: true, cancelable: true, composed: true });
+    if (!el.dispatchEvent(before)) {
+        return { ok: true };
+    }
+    return doc.execCommand("insertText", false, text) ? { ok: true } : { ok: false, error: "rejected" };
+})(${JSON.stringify(text)})`;
+}
+
+// How long emain waits for the page to have handled an agent's key before the next step (#2956): sendInputEvent does not
+// answer, so the next look at the focused element could otherwise come before the key moved the focus. A page that never
+// lets the key reach MoltenTerm's listener costs this once per key, never a key that lands elsewhere.
+export const KeyFenceMs = 2000;
+
+// The key fence's arming, in MoltenTerm's isolated world (#2956): listeners on the windows of the page and its
+// same-origin frames count each key release, run the macOS editing commands of a key down (select all, undo, redo)
+// unless the page prevented it, as Chromium does for DevTools' commands, and wake the fence. It answers the count so far
+// and whether the focus is in a frame of another site, where the key would reach nothing.
+export function armKeysScript(commands: string[]): string {
+    const allowed = commands.filter((c) => AllowedEditingCommands.has(c));
+    return `((commands) => {
+    const state = globalThis.__moltentermKeys || (globalThis.__moltentermKeys = { released: 0, wake: [], hooked: new WeakSet(), commands: null, down: null });
+    const wakeAll = () => state.wake.splice(0).forEach((wake) => wake());
+    const hook = (w, depth) => {
+        if (w == null || depth > 5) {
+            return;
+        }
+        try {
+            if (!state.hooked.has(w)) {
+                state.hooked.add(w);
+                w.addEventListener("keydown", (e) => {
+                    if (state.commands != null) {
+                        state.down = { event: e, commands: state.commands };
+                        state.commands = null;
+                    }
+                }, true);
+                w.addEventListener("keyup", (e) => {
+                    const down = state.down;
+                    state.down = null;
+                    if (down != null && !down.event.defaultPrevented) {
+                        const doc = (down.event.target && down.event.target.ownerDocument) || w.document;
+                        for (const c of down.commands) {
+                            try {
+                                doc.execCommand(c);
+                            } catch {}
+                        }
+                    }
+                    state.released++;
+                    wakeAll();
+                }, true);
+            }
+            for (let i = 0; i < w.frames.length; i++) {
+                hook(w.frames[i], depth + 1);
+            }
+        } catch {}
+    };
+    hook(window, 0);
+    state.commands = commands.length > 0 ? commands : null;
+    return { released: state.released, frame: (${FocusedSource})().frame };
+})(${JSON.stringify(allowed)})`;
+}
+
+// Resolves once the page has handled a key release after the count armKeysScript answered, or after KeyFenceMs.
+export function awaitKeysScript(released: number): string {
+    return `new Promise((resolve) => {
+    const state = globalThis.__moltentermKeys;
+    if (state == null) {
+        resolve(false);
+        return;
+    }
+    const timer = setTimeout(() => resolve(false), ${KeyFenceMs});
+    const check = () => {
+        if (state.released > ${Number(released) | 0}) {
+            clearTimeout(timer);
+            resolve(true);
+            return;
+        }
+        state.wake.push(check);
+    };
+    check();
+})`;
+}
 
 // The fixed function form_input runs on its field in MoltenTerm's isolated world: it sets the value, the checked
 // state or the option, then fires input and change so the page's own code sees the change.
