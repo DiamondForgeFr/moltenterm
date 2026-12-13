@@ -834,6 +834,24 @@ describe("text and keys reach the page only (#2956)", () => {
             vi.advanceTimersByTime(KeyFenceMs + 1);
             userKey();
             expect(doc.execCommand).not.toHaveBeenCalled();
+
+            // The agent's cmd+z key down went out, the user took over before its release, and the release's own arming
+            // was refused and disarmed: the user's next key down forgets the agent's, so its release runs no undo.
+            const down = () =>
+                win.fire("keydown", { target: { ownerDocument: doc }, defaultPrevented: false, isTrusted: true });
+            run(armKeysScript(["undo"], 12));
+            down();
+            run(armKeysScript([], 13));
+            run(disarmKeysScript(13));
+            userKey();
+            expect(doc.execCommand).not.toHaveBeenCalled();
+
+            // Nor does a release that comes after the fence's time.
+            run(armKeysScript(["undo"], 14));
+            down();
+            vi.advanceTimersByTime(KeyFenceMs + 1);
+            win.fire("keyup", { isTrusted: true });
+            expect(doc.execCommand).not.toHaveBeenCalled();
         } finally {
             vi.useRealTimers();
         }
