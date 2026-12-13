@@ -987,6 +987,10 @@ export function insertTextScript(text: string): string {
     if (!el.dispatchEvent(before)) {
         return { ok: true };
     }
+    // A beforeinput listener that moved the focus would have the text land in a field the confirmation never showed.
+    if ((${FocusedSource})().el !== el) {
+        return { ok: false, error: "rejected" };
+    }
     return doc.execCommand("insertText", false, text) ? { ok: true } : { ok: false, error: "rejected" };
 })(${JSON.stringify(text)})`;
 }
@@ -995,6 +999,14 @@ export function insertTextScript(text: string): string {
 // answer, so the next look at the focused element could otherwise come before the key moved the focus. A page that never
 // lets the key reach MoltenTerm's listener costs this once per key, never a key that lands elsewhere.
 export const KeyFenceMs = 2000;
+
+// How long the type action waits for the page to commit its text: a page whose main thread is stuck answers rejected.
+export const InsertTextMs = 5000;
+
+// A key down whose target the page did not let MoltenTerm check in time is not sent (#2956): it could land in a frame of
+// another site. The agent may try again.
+export const PageNoAnswerError =
+    "The page did not answer in time, so the key was not sent: wait for the page to load, then try again";
 
 // The key fence's arming, in MoltenTerm's isolated world (#2956): listeners on the windows of the page and its
 // same-origin frames count each key release, run the macOS editing commands of a key down (select all, undo, redo)
@@ -1012,13 +1024,20 @@ export function armKeysScript(commands: string[]): string {
         try {
             if (!state.hooked.has(w)) {
                 state.hooked.add(w);
+                // Only the keys the browser delivers count: a page's own dispatchEvent must not release the fence.
                 w.addEventListener("keydown", (e) => {
+                    if (!e.isTrusted) {
+                        return;
+                    }
                     if (state.commands != null) {
                         state.down = { event: e, commands: state.commands };
                         state.commands = null;
                     }
                 }, true);
                 w.addEventListener("keyup", (e) => {
+                    if (!e.isTrusted) {
+                        return;
+                    }
                     const down = state.down;
                     state.down = null;
                     if (down != null && !down.event.defaultPrevented) {

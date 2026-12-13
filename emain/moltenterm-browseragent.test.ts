@@ -4,6 +4,7 @@
 import { createHmac } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { PageNoAnswerError, SiteChangedError } from "./moltenterm-browseragent-policy";
 import { GateHello, WebviewGateChannel, WebviewInputChannel } from "./moltenterm-webview-input-gate";
 
 const Mocks = vi.hoisted(() => ({
@@ -83,6 +84,7 @@ describe("browser agent takeover and input", () => {
             getZoomFactor: () => 1,
             getURL: () => "https://example.com/login",
             setBackgroundThrottling: vi.fn(),
+            setIgnoreMenuShortcuts: vi.fn(),
             downloadURL: vi.fn(),
             // The page's own widget (#2956): a key release reaches the page's fence.
             sendInputEvent: vi.fn((event: any) => {
@@ -147,6 +149,7 @@ describe("browser agent takeover and input", () => {
             isDestroyed: () => false,
             getType: () => "webview",
             setBackgroundThrottling: vi.fn(),
+            setIgnoreMenuShortcuts: vi.fn(),
             downloadURL: vi.fn(),
             send: vi.fn(),
             debugger: { isAttached: () => false },
@@ -652,6 +655,55 @@ describe("browser agent takeover and input", () => {
             await agent.runBrowserAgentCdp(key("keyUp", "x", "KeyX"));
             expect(wc.sendInputEvent.mock.calls.map(([e]: any[]) => e.type)).toEqual(["keyUp"]);
             expect(terminal).toEqual([]);
+        });
+
+        // A key the page does not handle goes back to the window (Electron's HandleKeyboardEvent), whose menu would run
+        // cmd+q, cmd+n or the edit roles on the focused terminal; the guest's own flag stops it there.
+        it("keeps the window's menu shortcuts from the page while it is under control, and only then", () => {
+            expect(wc.setIgnoreMenuShortcuts.mock.calls).toEqual([[true]]);
+            agent.setBrowserAgentControl({
+                blockid: "panel",
+                browsertabid: "agent-tab",
+                controlled: false,
+                token: Token,
+            });
+            expect(wc.setIgnoreMenuShortcuts.mock.calls).toEqual([[true], [false]]);
+            expect(host.setIgnoreMenuShortcuts).toBeUndefined();
+        });
+
+        it("sends no key once the page went to another site while it was asked (FR-BRW-008 AC7)", async () => {
+            wc.executeJavaScriptInIsolatedWorld.mockImplementation(async () => {
+                wc.getURL = () => "https://elsewhere.example.net/";
+                return { released: 0, frame: false };
+            });
+            for (const type of ["rawKeyDown", "keyUp"]) {
+                await expect(agent.runBrowserAgentCdp(key(type, "Enter", "Enter"))).rejects.toThrow(SiteChangedError);
+            }
+            expect(wc.sendInputEvent).not.toHaveBeenCalled();
+        });
+
+        it("sends no key down whose target the page did not let it check, and still sends a release", async () => {
+            wc.executeJavaScriptInIsolatedWorld.mockImplementation(async (_w: number, [{ code }]: any[]) =>
+                code.includes("__moltentermKeys ||") ? new Promise(() => {}) : true
+            );
+            const down = agent.runBrowserAgentCdp(key("keyDown", "x", "KeyX", { text: "x" }));
+            const refused = expect(down).rejects.toThrow(PageNoAnswerError);
+            await vi.advanceTimersByTimeAsync(3000);
+            await refused;
+            expect(wc.sendInputEvent).not.toHaveBeenCalled();
+            const up = agent.runBrowserAgentCdp(key("keyUp", "x", "KeyX"));
+            await vi.advanceTimersByTimeAsync(3000);
+            await expect(up).resolves.toEqual({});
+            expect(wc.sendInputEvent.mock.calls.map(([e]: any[]) => e.type)).toEqual(["keyUp"]);
+        });
+
+        it("answers rejected when the page never commits the text in time", async () => {
+            wc.executeJavaScriptInIsolatedWorld.mockImplementation(async () => new Promise(() => {}));
+            const pending = agent.runBrowserAgentCdp(
+                call("Molten.insertText", { text: "x", moltenhost: "example.com" })
+            );
+            await vi.advanceTimersByTimeAsync(6000);
+            await expect(pending).resolves.toEqual({ ok: false, error: "rejected" });
         });
 
         it("sends no key once the control ended while the page was asked", async () => {

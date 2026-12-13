@@ -561,12 +561,21 @@ describe("text and keys reach the page only (#2956)", () => {
         }
         expect(cdpMethodAllowed("Input.insertText")).toBe(false);
         expect(emainSources.length).toBeGreaterThan(10);
+        // No call names them anywhere but the policy, which only lists them: a wrapper (send("Input.insertText", …)) is
+        // caught as well as a direct debugger call.
         for (const [name, code] of emainSources) {
+            if (name === "moltenterm-browseragent-policy.ts") {
+                continue;
+            }
             for (const method of NeverDebuggerMethods) {
-                expect(code, `${name} sends ${method} through a debugger`).not.toMatch(
-                    new RegExp(`sendCommand\\(\\s*["'\`]${method.replace(".", "\\.")}`)
+                expect(code, `${name} calls something with ${method}`).not.toMatch(
+                    new RegExp(`\\(\\s*["'\`]${method.replace(".", "\\.")}["'\`]`)
                 );
             }
+        }
+        const policy = emainSources.find(([name]) => name === "moltenterm-browseragent-policy.ts")[1];
+        for (const method of NeverDebuggerMethods) {
+            expect(policy).not.toMatch(new RegExp(`sendCommand\\(\\s*["'\`]${method.replace(".", "\\.")}`));
         }
         // The agent's calls reach the debugger through one function only, the one that refuses text and keys.
         const agent = fs.readFileSync(path.join(__dirname, "moltenterm-browseragent.ts"), "utf8");
@@ -754,9 +763,9 @@ describe("text and keys reach the page only (#2956)", () => {
         const armed = run(armKeysScript(["selectAll"]));
         expect(armed).toEqual({ released: 0, frame: false });
         const waiting = run(awaitKeysScript(armed.released));
-        const down = { target: { ownerDocument: doc }, defaultPrevented: false };
+        const down = { target: { ownerDocument: doc }, defaultPrevented: false, isTrusted: true };
         win.fire("keydown", down);
-        win.fire("keyup", {});
+        win.fire("keyup", { isTrusted: true });
         await expect(waiting).resolves.toBe(true);
         expect(doc.execCommand).toHaveBeenCalledWith("selectAll");
 
@@ -764,9 +773,38 @@ describe("text and keys reach the page only (#2956)", () => {
         const again = run(armKeysScript(["undo"]));
         expect(again.released).toBe(1);
         expect(win.listeners.keyup).toHaveLength(1);
-        win.fire("keydown", { target: { ownerDocument: doc }, defaultPrevented: true });
-        win.fire("keyup", {});
+        win.fire("keydown", { target: { ownerDocument: doc }, defaultPrevented: true, isTrusted: true });
+        win.fire("keyup", { isTrusted: true });
         expect(doc.execCommand).not.toHaveBeenCalledWith("undo");
+    });
+
+    it("counts only the keys the browser delivers: the page's own events neither release the fence nor run commands", () => {
+        const { doc } = pageWith(() => ({ tagName: "TEXTAREA" }));
+        const win = fakeWindow(doc);
+        const world: Fake = {};
+        const run = (code: string) =>
+            new Function("document", "window", "globalThis", `return ${code};`)(doc, win, world);
+        run(armKeysScript(["selectAll"]));
+        win.fire("keydown", { target: { ownerDocument: doc }, defaultPrevented: false, isTrusted: false });
+        win.fire("keyup", { isTrusted: false });
+        expect(world.__moltentermKeys.released).toBe(0);
+        expect(doc.execCommand).not.toHaveBeenCalled();
+        // The browser's own key, after the page's, still finds its commands.
+        win.fire("keydown", { target: { ownerDocument: doc }, defaultPrevented: false, isTrusted: true });
+        win.fire("keyup", { isTrusted: true });
+        expect(world.__moltentermKeys.released).toBe(1);
+        expect(doc.execCommand).toHaveBeenCalledWith("selectAll");
+    });
+
+    it("types nothing when the page's beforeinput moved the focus to another field", () => {
+        const { doc, el } = pageWith(() => ({ tagName: "TEXTAREA" }));
+        const other = { tagName: "INPUT", type: "text", ownerDocument: doc };
+        el.dispatchEvent = vi.fn(() => {
+            doc.activeElement = other;
+            return true;
+        });
+        expect(insert(doc, "secret")).toEqual({ ok: false, error: "rejected" });
+        expect(doc.execCommand).not.toHaveBeenCalled();
     });
 
     it("gives up waiting after the fence's time, and says the focus is in a frame of another site", async () => {
