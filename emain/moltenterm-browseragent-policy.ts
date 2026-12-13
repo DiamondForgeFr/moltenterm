@@ -1012,9 +1012,12 @@ export const PageNoAnswerError =
 // same-origin frames count each key release, run the macOS editing commands of a key down (select all, undo, redo)
 // unless the page prevented it, as Chromium does for DevTools' commands, and wake the fence. It answers the count so far
 // and whether the focus is in a frame of another site, where the key would reach nothing.
-export function armKeysScript(commands: string[]): string {
+//
+// The commands wait for the agent's own key down only: one emain then refuses to send is disarmed (disarmKeysScript), and
+// commands never taken lapse after KeyFenceMs, so the user's next key never runs an agent's undo or select all.
+export function armKeysScript(commands: string[], armId = 0): string {
     const allowed = commands.filter((c) => AllowedEditingCommands.has(c));
-    return `((commands) => {
+    return `((commands, armId) => {
     const state = globalThis.__moltentermKeys || (globalThis.__moltentermKeys = { released: 0, wake: [], hooked: new WeakSet(), commands: null, down: null });
     const wakeAll = () => state.wake.splice(0).forEach((wake) => wake());
     const hook = (w, depth) => {
@@ -1029,9 +1032,10 @@ export function armKeysScript(commands: string[]): string {
                     if (!e.isTrusted) {
                         return;
                     }
-                    if (state.commands != null) {
-                        state.down = { event: e, commands: state.commands };
-                        state.commands = null;
+                    const armed = state.commands;
+                    state.commands = null;
+                    if (armed != null && Date.now() <= armed.until) {
+                        state.down = { event: e, commands: armed.list, id: armed.id };
                     }
                 }, true);
                 w.addEventListener("keyup", (e) => {
@@ -1058,9 +1062,27 @@ export function armKeysScript(commands: string[]): string {
         } catch {}
     };
     hook(window, 0);
-    state.commands = commands.length > 0 ? commands : null;
+    state.commands = commands.length > 0 ? { list: commands, id: armId, until: Date.now() + ${KeyFenceMs} } : null;
     return { released: state.released, frame: (${FocusedSource})().frame };
-})(${JSON.stringify(allowed)})`;
+})(${JSON.stringify(allowed)}, ${Number(armId) | 0})`;
+}
+
+// Takes back the commands of an arming whose key down emain refused to send, and those a key of the user's took
+// meanwhile: an arming after it keeps its own.
+export function disarmKeysScript(armId: number): string {
+    return `((armId) => {
+    const state = globalThis.__moltentermKeys;
+    if (state == null) {
+        return true;
+    }
+    if (state.commands != null && state.commands.id === armId) {
+        state.commands = null;
+    }
+    if (state.down != null && state.down.id === armId) {
+        state.down = null;
+    }
+    return true;
+})(${Number(armId) | 0})`;
 }
 
 // Resolves once the page has handled a key release after the count armKeysScript answered, or after KeyFenceMs.

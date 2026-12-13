@@ -18,6 +18,7 @@ import {
     captureTargetSize,
     cdpMethodAllowed,
     CdpProtocolVersion,
+    disarmKeysScript,
     downloadHost,
     expectedSignature,
     flattenBitmapOnWhite,
@@ -142,6 +143,8 @@ const privateShared = new Set<string>();
 const controlledRegistrations = new Map<string, Registration>();
 const watchers = new Map<number, () => void>();
 const synthetic = new SyntheticInputLedger();
+// Numbers each arming of the key fence, so a refused key takes back its own editing commands only (#2956).
+let keyArmings = 0;
 // The classification of one native input event, shared by every listener that sees the same event object.
 const nativeVerdicts = new WeakMap<object, boolean>();
 // webContents whose viewport the agent emulates (resize), with the size, cleared when control ends.
@@ -740,9 +743,11 @@ function sendToDebugger(wc: WebContents, method: string, params: any): Promise<a
     return wc.debugger.sendCommand(method, params);
 }
 
-function inPageWithin<T>(wc: WebContents, code: string, ms: number, fallback: T): Promise<T> {
+// A script that ran out of time is still queued in the page and may run later: timedOut, when given, tells that apart
+// from a page that refused it.
+function inPageWithin<T>(wc: WebContents, code: string, ms: number, fallback: T, timedOut: T = fallback): Promise<T> {
     return new Promise((resolve) => {
-        const timer = setTimeout(() => resolve(fallback), ms);
+        const timer = setTimeout(() => resolve(timedOut), ms);
         wc.executeJavaScriptInIsolatedWorld(ReaderWorldId, [{ code }]).then(
             (value) => {
                 clearTimeout(timer);
@@ -765,28 +770,36 @@ async function pressInPage(wc: WebContents, params: any, host: unknown, stillCon
     if (keys == null) {
         throw new Error("bad input parameters");
     }
+    const armId = ++keyArmings;
     const armed = await inPageWithin<{ released: number; frame: boolean }>(
         wc,
-        armKeysScript(Array.isArray(params.commands) ? params.commands : []),
+        armKeysScript(Array.isArray(params.commands) ? params.commands : [], armId),
         KeyFenceMs,
         null
     );
+    const refuse = (message: string): never => {
+        // The commands armed for this key would otherwise run on the user's next key in the page.
+        if (!wc.isDestroyed()) {
+            void inPageWithin(wc, disarmKeysScript(armId), KeyFenceMs, null);
+        }
+        throw new Error(message);
+    };
     // The user may have taken the tab over, or the page gone, while the page was asked.
     if (wc.isDestroyed() || !stillControlled()) {
-        throw new Error("This tab is not under agent control");
+        refuse("This tab is not under agent control");
     }
     // A navigation may have committed while the page was asked: the key must reach the site it was planned on only
     // (FR-BRW-008 AC7).
     if (!inputHostMatches(wc.getURL(), host)) {
-        throw new Error(SiteChangedError);
+        refuse(SiteChangedError);
     }
     const down = params.type !== "keyUp";
     // A key down whose target could not be checked is not sent; a release goes, so no key is left held down.
     if (down && armed == null) {
-        throw new Error(PageNoAnswerError);
+        refuse(PageNoAnswerError);
     }
     if (down && armed.frame === true) {
-        throw new Error(FocusInFrameError);
+        refuse(FocusInFrameError);
     }
     if (keys.signature != null) {
         synthetic.expect(wc.id, keys.signature, Date.now(), inputGateArmed(wc) ? [] : ["page"]);
@@ -809,14 +822,18 @@ async function insertTextOp(wc: WebContents, raw: any): Promise<any> {
     if (!inputHostMatches(wc.getURL(), params.host)) {
         throw new Error(SiteChangedError);
     }
-    const out = await inPageWithin<any>(wc, insertTextScript(params.text), InsertTextMs, {
-        ok: false,
-        error: "rejected",
-    });
+    const out = await inPageWithin<any>(
+        wc,
+        insertTextScript(params.text),
+        InsertTextMs,
+        { ok: false, error: "rejected" },
+        // The text may still be typed once the page's main thread is free: the agent must look before it types again.
+        { ok: false, error: "timeout" }
+    );
     if (out?.ok === true) {
         return { ok: true };
     }
-    const error = ["nofield", "frame", "rejected"].includes(out?.error) ? out.error : "rejected";
+    const error = ["nofield", "frame", "rejected", "timeout"].includes(out?.error) ? out.error : "rejected";
     return { ok: false, error };
 }
 
