@@ -25,6 +25,7 @@ import {
     guestKeyEvents,
     holdsPage,
     inputHostMatches,
+    InsertTextMs,
     insertTextParams,
     insertTextScript,
     InspectElementSource,
@@ -47,6 +48,7 @@ import {
     OpNavigate,
     OpPageText,
     OpSetField,
+    PageNoAnswerError,
     pageSignature,
     pageTextParams,
     pageTextScript,
@@ -297,11 +299,16 @@ function startWatching(reg: Registration, wc: WebContents): void {
     wc.on("before-mouse-event", onMouse);
     // A page under control keeps running while its Wave tab or panel tab is hidden.
     wc.setBackgroundThrottling(false);
+    // A key the agent sends that its page does not handle goes back to the window, whose menu accelerators and edit roles
+    // (quit, new window, undo in the focused terminal) would run it (#2956): DevTools marked its keys skip-if-unhandled,
+    // sendInputEvent cannot.
+    wc.setIgnoreMenuShortcuts(true);
     hookDownloads(wc);
     watchers.set(wc.id, () => {
         wc.off("before-input-event", onKey);
         wc.off("before-mouse-event", onMouse);
         wc.setBackgroundThrottling(true);
+        wc.setIgnoreMenuShortcuts(false);
     });
 }
 
@@ -687,7 +694,12 @@ export async function runBrowserAgentCdp(data: CdpCallData): Promise<any> {
             throw new Error("bad input parameters");
         }
         if (data.method === "Input.dispatchKeyEvent") {
-            return pressInPage(wc, params, () => controlled.has(key) && !privateRefused(key, wc));
+            return pressInPage(
+                wc,
+                params,
+                data.params.moltenhost,
+                () => controlled.has(key) && !privateRefused(key, wc)
+            );
         }
         const signature = expectedSignature(data.method, params);
         if (signature != null) {
@@ -748,7 +760,7 @@ function inPageWithin<T>(wc: WebContents, code: string, ms: number, fallback: T)
 // One of the agent's key events, sent to the page's own widget (#2956): webContents.sendInputEvent delivers it to this
 // page whatever has the window's focus, where DevTools' Input.dispatchKeyEvent goes to the window's focused widget. A key
 // release waits until the page has handled it, so the next look at the focused element sees where the key moved it.
-async function pressInPage(wc: WebContents, params: any, stillControlled: () => boolean): Promise<any> {
+async function pressInPage(wc: WebContents, params: any, host: unknown, stillControlled: () => boolean): Promise<any> {
     const keys = guestKeyEvents(params);
     if (keys == null) {
         throw new Error("bad input parameters");
@@ -763,8 +775,17 @@ async function pressInPage(wc: WebContents, params: any, stillControlled: () => 
     if (wc.isDestroyed() || !stillControlled()) {
         throw new Error("This tab is not under agent control");
     }
+    // A navigation may have committed while the page was asked: the key must reach the site it was planned on only
+    // (FR-BRW-008 AC7).
+    if (!inputHostMatches(wc.getURL(), host)) {
+        throw new Error(SiteChangedError);
+    }
     const down = params.type !== "keyUp";
-    if (down && armed?.frame === true) {
+    // A key down whose target could not be checked is not sent; a release goes, so no key is left held down.
+    if (down && armed == null) {
+        throw new Error(PageNoAnswerError);
+    }
+    if (down && armed.frame === true) {
         throw new Error(FocusInFrameError);
     }
     if (keys.signature != null) {
@@ -788,7 +809,10 @@ async function insertTextOp(wc: WebContents, raw: any): Promise<any> {
     if (!inputHostMatches(wc.getURL(), params.host)) {
         throw new Error(SiteChangedError);
     }
-    const out = await wc.executeJavaScriptInIsolatedWorld(ReaderWorldId, [{ code: insertTextScript(params.text) }]);
+    const out = await inPageWithin<any>(wc, insertTextScript(params.text), InsertTextMs, {
+        ok: false,
+        error: "rejected",
+    });
     if (out?.ok === true) {
         return { ok: true };
     }
