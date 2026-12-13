@@ -606,7 +606,7 @@ func TestTypedTextGoesOnlyIntoThePage(t *testing.T) {
 		t.Fatalf("the page gets the whole text, newline included: %q", typed.String())
 	}
 
-	cases := map[string]string{"nofield": mcpbrowser.ErrNoTextField, "frame": mcpbrowser.ErrFocusInFrame, "rejected": mcpbrowser.ErrTextRefused, "": mcpbrowser.ErrTextRefused}
+	cases := map[string]string{"nofield": mcpbrowser.ErrNoTextField, "frame": mcpbrowser.ErrFocusInFrame, "rejected": mcpbrowser.ErrTextRefused, "timeout": mcpbrowser.ErrTextMaybeTyped, "": mcpbrowser.ErrTextRefused}
 	for answer, want := range cases {
 		ip.set(func(ip *inputPage) {
 			ip.events = nil

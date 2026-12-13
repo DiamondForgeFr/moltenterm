@@ -275,6 +275,9 @@ func (m *Manager) insertText(ctx context.Context, p pageContext, chunk string) e
 		return refusal(mcpbrowser.ErrFocusInFrame)
 	case "nofield":
 		return refusal(mcpbrowser.ErrNoTextField)
+	case "timeout":
+		// The page's script is still queued and may commit the chunk later: retrying blind would type it twice.
+		return refusal(mcpbrowser.ErrTextMaybeTyped)
 	}
 	return refusal(mcpbrowser.ErrTextRefused)
 }

@@ -11,6 +11,7 @@ import {
     captureTargetSize,
     CdpAllowedMethods,
     cdpMethodAllowed,
+    disarmKeysScript,
     downloadHost,
     expectedSignature,
     flattenBitmapOnWhite,
@@ -794,6 +795,48 @@ describe("text and keys reach the page only (#2956)", () => {
         win.fire("keyup", { isTrusted: true });
         expect(world.__moltentermKeys.released).toBe(1);
         expect(doc.execCommand).toHaveBeenCalledWith("selectAll");
+    });
+
+    it("never runs an agent's editing commands on the user's key: a refused arming is taken back, and one never taken lapses", () => {
+        vi.useFakeTimers();
+        try {
+            const { doc } = pageWith(() => ({ tagName: "TEXTAREA" }));
+            const win = fakeWindow(doc);
+            const world: Fake = {};
+            const run = (code: string) =>
+                new Function("document", "window", "globalThis", `return ${code};`)(doc, win, world);
+            const userKey = () => {
+                win.fire("keydown", { target: { ownerDocument: doc }, defaultPrevented: false, isTrusted: true });
+                win.fire("keyup", { isTrusted: true });
+            };
+
+            run(armKeysScript(["undo"], 7));
+            run(disarmKeysScript(7));
+            userKey();
+            expect(doc.execCommand).not.toHaveBeenCalled();
+
+            // A disarm of an earlier arming leaves a later one alone.
+            run(armKeysScript(["selectAll"], 9));
+            run(disarmKeysScript(8));
+            userKey();
+            expect(doc.execCommand).toHaveBeenCalledWith("selectAll");
+            doc.execCommand.mockClear();
+
+            // The user's key down took the commands before the disarm came: its key up runs nothing.
+            run(armKeysScript(["undo"], 10));
+            win.fire("keydown", { target: { ownerDocument: doc }, defaultPrevented: false, isTrusted: true });
+            run(disarmKeysScript(10));
+            win.fire("keyup", { isTrusted: true });
+            expect(doc.execCommand).not.toHaveBeenCalled();
+
+            // Commands no key took lapse with the fence's time.
+            run(armKeysScript(["undo"], 11));
+            vi.advanceTimersByTime(KeyFenceMs + 1);
+            userKey();
+            expect(doc.execCommand).not.toHaveBeenCalled();
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it("types nothing when the page's beforeinput moved the focus to another field", () => {

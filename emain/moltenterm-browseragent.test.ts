@@ -697,13 +697,53 @@ describe("browser agent takeover and input", () => {
             expect(wc.sendInputEvent.mock.calls.map(([e]: any[]) => e.type)).toEqual(["keyUp"]);
         });
 
-        it("answers rejected when the page never commits the text in time", async () => {
+        it("says the text may have been typed when the page never answers in time, and rejected when it refuses", async () => {
             wc.executeJavaScriptInIsolatedWorld.mockImplementation(async () => new Promise(() => {}));
             const pending = agent.runBrowserAgentCdp(
                 call("Molten.insertText", { text: "x", moltenhost: "example.com" })
             );
             await vi.advanceTimersByTimeAsync(6000);
-            await expect(pending).resolves.toEqual({ ok: false, error: "rejected" });
+            await expect(pending).resolves.toEqual({ ok: false, error: "timeout" });
+            wc.executeJavaScriptInIsolatedWorld.mockImplementation(async () => {
+                throw new Error("the document went");
+            });
+            await expect(
+                agent.runBrowserAgentCdp(call("Molten.insertText", { text: "x", moltenhost: "example.com" }))
+            ).resolves.toEqual({ ok: false, error: "rejected" });
+        });
+
+        // A refused key down never reaches the page, so the editing commands armed for it would run on the user's
+        // next key there (an undo of the user's own text after a takeover).
+        it("takes back the editing commands it armed for a key down it refuses, and only those", async () => {
+            const scripts: string[] = [];
+            wc.executeJavaScriptInIsolatedWorld.mockImplementation(async (_w: number, [{ code }]: any[]) => {
+                scripts.push(code);
+                if (code.includes("__moltentermKeys ||")) {
+                    wc.getURL = () => "https://elsewhere.example.net/";
+                    return { released: 0, frame: false };
+                }
+                return true;
+            });
+            await expect(
+                agent.runBrowserAgentCdp(key("rawKeyDown", "z", "KeyZ", { modifiers: 4, commands: ["undo"] }))
+            ).rejects.toThrow(SiteChangedError);
+            expect(scripts).toHaveLength(2);
+            const armId = /, (\d+)\)$/.exec(scripts[0])[1];
+            expect(scripts[0]).toContain('["undo"]');
+            expect(scripts[1]).toContain("state.commands = null");
+            expect(scripts[1].endsWith(`(${armId})`)).toBe(true);
+            expect(wc.sendInputEvent).not.toHaveBeenCalled();
+
+            // A key it sends keeps its commands.
+            wc.getURL = () => "https://example.com/login";
+            scripts.length = 0;
+            wc.executeJavaScriptInIsolatedWorld.mockImplementation(async (_w: number, [{ code }]: any[]) => {
+                scripts.push(code);
+                return { released: 0, frame: false };
+            });
+            await agent.runBrowserAgentCdp(key("rawKeyDown", "z", "KeyZ", { modifiers: 4, commands: ["undo"] }));
+            expect(scripts).toHaveLength(1);
+            expect(/, (\d+)\)$/.exec(scripts[0])[1]).not.toBe(armId);
         });
 
         it("sends no key once the control ended while the page was asked", async () => {
