@@ -17,14 +17,17 @@ import (
 )
 
 // The input tools (FR-BRW-010, DS-BRW-016): the computer tool's clicks, hover, scroll, scroll_to, key, type and drag,
-// form_input, resize and browser_batch. Input goes to the tab's page through DevTools Input events only, never to
-// MoltenTerm's interface or the OS; every action passes the site gate (onPage), shows on the control bar, and asks
+// form_input, resize and browser_batch. Input goes to the tab's page only, never to MoltenTerm's interface or the OS
+// (mouse events through DevTools, keys to the page's own widget and text committed in the page itself, #2956); every action passes the site gate (onPage), shows on the control bar, and asks
 // the user first when it is sensitive (sensitive.go).
 
 const (
 	// emain's operations for the input tools: fixed functions in MoltenTerm's isolated world.
 	opInspect  = "Molten.inspect"
 	opSetField = "Molten.setField"
+	// The type action's text, committed in the page itself (#2956): DevTools' Input.insertText goes to whatever has the
+	// window's focus, a terminal of MoltenTerm included.
+	opInsertText = "Molten.insertText"
 
 	maxTypedRunes  = 10000
 	typeChunkRunes = 100
@@ -46,6 +49,8 @@ const (
 	maxBatchBytes = 10 << 20
 	// emain's refusal of an input event once the tab shows another site than the one the action was planned on.
 	siteChangedMarker = "molten:site-changed"
+	// emain's refusal of a key while the page's focus is in a frame of another site (FocusInFrameError, #2956).
+	focusInFrameMarker = "molten:focus-in-frame"
 	// A click on a link or a submit control may start a download a moment later: the call waits that long for it, so
 	// the user's Deny fails this call.
 	downloadSettle = 250 * time.Millisecond
@@ -232,11 +237,46 @@ func (m *Manager) step(ctx context.Context, key TabKey, method string, params an
 // the action never passed (FR-BRW-008 AC7), even in the middle of a key sequence or a long text.
 func (m *Manager) send(ctx context.Context, p pageContext, method string, params map[string]any) error {
 	params["moltenhost"] = hostOf(p.url)
-	err := m.step(ctx, p.key, method, params, nil)
-	if err != nil && strings.Contains(err.Error(), siteChangedMarker) {
+	return inputRefusal(m.step(ctx, p.key, method, params, nil))
+}
+
+// inputRefusal turns emain's refusals of an input into the agent's words.
+func inputRefusal(err error) error {
+	if err == nil {
+		return nil
+	}
+	if strings.Contains(err.Error(), siteChangedMarker) {
 		return refusal(mcpbrowser.ErrSiteChanged)
 	}
+	if strings.Contains(err.Error(), focusInFrameMarker) {
+		return refusal(mcpbrowser.ErrFocusInFrame)
+	}
 	return err
+}
+
+type insertTextResult struct {
+	Ok    bool   `json:"ok"`
+	Error string `json:"error"`
+}
+
+// insertText commits one chunk into the page's focused field, inside the page (#2956), so it reaches that page or
+// nothing. emain refuses it, as it refuses an input event, once the tab shows another site.
+func (m *Manager) insertText(ctx context.Context, p pageContext, chunk string) error {
+	var out insertTextResult
+	params := map[string]any{"text": chunk, "moltenhost": hostOf(p.url)}
+	if err := inputRefusal(m.step(ctx, p.key, opInsertText, params, &out)); err != nil {
+		return err
+	}
+	if out.Ok {
+		return nil
+	}
+	switch out.Error {
+	case "frame":
+		return refusal(mcpbrowser.ErrFocusInFrame)
+	case "nofield":
+		return refusal(mcpbrowser.ErrNoTextField)
+	}
+	return refusal(mcpbrowser.ErrTextRefused)
 }
 
 // viewportSize is the page's layout viewport in CSS pixels (the emulated one after resize).
@@ -526,9 +566,14 @@ func rectCue(r *rectValue) *ActionCue {
 	return &ActionCue{Kind: "box", X: r.X, Y: r.Y, Width: r.Width, Height: r.Height}
 }
 
-// typeText inserts the text into the focused element, in chunks so Stop and takeover land between them.
+// typeText inserts the text into the focused element, in chunks so Stop and takeover land between them. Each chunk is
+// committed in the page itself (#2956): the text reaches the page it was planned on, or the action fails.
 func (m *Manager) typeText(ctx context.Context, s sessionInfo, p pageContext, plan inputPlan) (mcpbrowser.CallResult, error) {
 	focused := m.inspect(ctx, p.key, map[string]any{"focused": true})
+	// Text cannot reach a frame of another site: asking the user about it would ask for nothing.
+	if focused.Found && focused.Frame {
+		return mcpbrowser.CallResult{}, refusal(mcpbrowser.ErrFocusInFrame)
+	}
 	if reason := typeReason(focused); reason != "" {
 		if err := m.confirm(ctx, s, p, reason, ""); err != nil {
 			return mcpbrowser.CallResult{}, err
@@ -544,7 +589,7 @@ func (m *Manager) typeText(ctx context.Context, s sessionInfo, p pageContext, pl
 			return mcpbrowser.CallResult{}, err
 		}
 		chunk := string(runes[i:min(i+typeChunkRunes, len(runes))])
-		if err := m.send(ctx, p, "Input.insertText", map[string]any{"text": chunk}); err != nil {
+		if err := m.insertText(ctx, p, chunk); err != nil {
 			return mcpbrowser.CallResult{}, err
 		}
 	}
@@ -578,6 +623,10 @@ func (m *Manager) pressKeys(ctx context.Context, s sessionInfo, p pageContext, p
 			}
 			if keyNeedsInspection(chord) {
 				focused := m.inspect(ctx, p.key, keyInspectParams(chord))
+				// emain refuses a key the page's focus would take into a frame of another site (#2956): nothing to ask.
+				if focused.Found && focused.Frame {
+					return mcpbrowser.CallResult{}, refusal(mcpbrowser.ErrFocusInFrame)
+				}
 				if reason := keyReason(focused, chord); reason != "" && !allowed[reason] {
 					if err := m.confirm(ctx, s, p, reason, ""); err != nil {
 						return mcpbrowser.CallResult{}, err

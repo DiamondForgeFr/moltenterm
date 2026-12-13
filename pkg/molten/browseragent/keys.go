@@ -11,7 +11,8 @@ import (
 
 // The key action's syntax is Claude in Chrome's: space-separated chords such as "Enter", "cmd+a" or
 // "ctrl+shift+ArrowLeft". Each chord becomes a key down and a key up through Input.dispatchKeyEvent, delivered to the
-// page only (DS-BRW-016).
+// page only (DS-BRW-016): emain sends them to the page's own widget, never through the debugger, which would hand them
+// to whatever has the window's focus (#2956).
 
 const (
 	modAlt   = 1

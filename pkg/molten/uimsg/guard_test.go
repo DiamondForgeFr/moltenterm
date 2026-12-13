@@ -146,6 +146,7 @@ var englishFields = map[string]string{
 	"molten.AgentStateRequest.Message":      "the agent's own words, sent by `molten agent state`: data, not a sentence of ours",
 	"molten.AgentStateInfo.Message":         "the agent's own words, relayed as they are: data, not a sentence of ours",
 	"browseragent.setFieldResult.Error":     "page script result read by the browser tools, the agent sees it",
+	"browseragent.insertTextResult.Error":   "page script result code read by the browser tools, never shown (#2956)",
 	"browseragent.navigateResult.Error":     "navigation result read by the browser tools, the agent sees it",
 	"companion.ExperimentalInfo.Reason":     "already a code (UsageReason), worded by companion-gauges-model.ts",
 	"companion.UsageInfo.Reason":            "already a code (UsageReason), worded by companion-gauges-model.ts",

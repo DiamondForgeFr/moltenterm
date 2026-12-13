@@ -3,8 +3,10 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
+    armKeysScript,
+    awaitKeysScript,
     captureParams,
     captureTargetSize,
     CdpAllowedMethods,
@@ -12,8 +14,11 @@ import {
     downloadHost,
     expectedSignature,
     flattenBitmapOnWhite,
+    guestKeyEvents,
     holdsPage,
     inputHostMatches,
+    insertTextParams,
+    insertTextScript,
     InspectElementSource,
     InspectFocusedScript,
     inspectFocusedScript,
@@ -24,9 +29,12 @@ import {
     isSyntheticInputMethod,
     isTakeoverKey,
     isTakeoverMouse,
+    KeyFenceMs,
     nativeKeySignature,
     nativeMouseSignature,
     navigateParams,
+    NeverDebuggerMethods,
+    OpInsertText,
     pageSignature,
     pageTextParams,
     pageTextScript,
@@ -75,6 +83,9 @@ describe("DevTools allow-list (DS-BRW-012)", () => {
             "Runtime.evaluate",
             "Runtime.callFunctionOn",
             "DOM.setFileInputFiles",
+            // #2956: Chromium commits them to the window's focused widget, a terminal of the tab view included.
+            "Input.insertText",
+            "Input.imeSetComposition",
             "Page.navigate ",
             "page.navigate",
             "",
@@ -323,8 +334,15 @@ describe("input sanitising (FR-BRW-010)", () => {
         expect(
             sanitizeInputParams("Input.dispatchKeyEvent", { type: "keyDown", key: "a", text: "far too long" })
         ).toBeNull();
-        expect(sanitizeInputParams("Input.insertText", { text: "hello" })).toEqual({ text: "hello" });
-        expect(sanitizeInputParams("Input.insertText", { text: "x".repeat(10001) })).toBeNull();
+        // #2956: text is no input event any more: it goes through Molten.insertText.
+        expect(sanitizeInputParams("Input.insertText", { text: "hello" })).toBeNull();
+        expect(insertTextParams({ text: "hello", moltenhost: "example.com" })).toEqual({
+            text: "hello",
+            host: "example.com",
+        });
+        expect(insertTextParams({ text: "x".repeat(10001), moltenhost: "example.com" })).toBeNull();
+        expect(insertTextParams({ text: "" })).toBeNull();
+        expect(insertTextParams({ text: 42 })).toBeNull();
         expect(sanitizeInputParams("Input.dispatchTouchEvent", { type: "touchStart" })).toBeNull();
     });
 
@@ -523,5 +541,259 @@ describe("input guards (FR-BRW-010 review)", () => {
         expect(inputHostMatches("about:blank", "example.com")).toBe(false);
         expect(inputHostMatches("https://example.com/", "")).toBe(false);
         expect(inputHostMatches("https://example.com/", undefined)).toBe(false);
+    });
+});
+
+// #2956: Chromium commits DevTools' Input.insertText and Input.dispatchKeyEvent to the window's focused widget, not to
+// the page whose debugger runs them. With the user's focus in a terminal of the tab view (#971 gives it back after each
+// agent click), an agent's text, Enter included, reached that terminal. Text is committed in the page itself and keys go
+// to the page's own widget instead.
+describe("text and keys reach the page only (#2956)", () => {
+    // Read while the file is collected, which has no timeout (AGENTS.md, "Whole-tree scans in vitest").
+    const emainSources = fs
+        .readdirSync(__dirname)
+        .filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts"))
+        .map((name) => [name, fs.readFileSync(path.join(__dirname, name), "utf8")] as const);
+
+    it("never sends text or keys through a page's debugger, from any of emain's files", () => {
+        for (const method of NeverDebuggerMethods) {
+            expect(method.startsWith("Input.")).toBe(true);
+        }
+        expect(cdpMethodAllowed("Input.insertText")).toBe(false);
+        expect(emainSources.length).toBeGreaterThan(10);
+        for (const [name, code] of emainSources) {
+            for (const method of NeverDebuggerMethods) {
+                expect(code, `${name} sends ${method} through a debugger`).not.toMatch(
+                    new RegExp(`sendCommand\\(\\s*["'\`]${method.replace(".", "\\.")}`)
+                );
+            }
+        }
+        // The agent's calls reach the debugger through one function only, the one that refuses text and keys.
+        const agent = fs.readFileSync(path.join(__dirname, "moltenterm-browseragent.ts"), "utf8");
+        expect(agent.match(/debugger\.sendCommand\(method, params\)/g)).toHaveLength(1);
+        expect(agent).toMatch(
+            /NeverDebuggerMethods\.has\(method\)[\s\S]{0,120}debugger\.sendCommand\(method, params\)/
+        );
+        expect(agent).not.toMatch(/debugger\.sendCommand\(data\.method/);
+    });
+
+    it("is a MoltenTerm operation, as Molten.inspect is", () => {
+        expect(isMoltenOperation(OpInsertText)).toBe(true);
+        const go = fs.readFileSync(path.join(__dirname, "..", "pkg", "molten", "browseragent", "input.go"), "utf8");
+        expect(go).toContain(`opInsertText = "${OpInsertText}"`);
+        expect(go).toContain('focusInFrameMarker = "molten:focus-in-frame"');
+    });
+
+    // What Electron 45's sendInputEvent made of each key in a webview whose embedder kept the focus (the probe of #2956):
+    // the page and before-input-event saw these keys, which the takeover ledger must match.
+    it("names each key as Electron does, and expects the key the page then sees", () => {
+        const press = (key: string, code: string, extra: any = {}) =>
+            guestKeyEvents({ type: "rawKeyDown", key, code, windowsVirtualKeyCode: 0, modifiers: 0, ...extra });
+        const cases: [string, string, any, string, string[], string][] = [
+            ["Enter", "Enter", {}, "Enter", [], "Enter"],
+            ["ArrowUp", "ArrowUp", {}, "Up", [], "ArrowUp"],
+            ["ArrowLeft", "ArrowLeft", { modifiers: 8 }, "Left", ["shift"], "ArrowLeft"],
+            [" ", "Space", {}, "Space", [], " "],
+            ["F5", "F5", {}, "F5", [], "F5"],
+            ["a", "KeyA", {}, "a", [], "a"],
+            ["a", "KeyA", { modifiers: 4 }, "a", ["meta"], "a"],
+            ["A", "KeyA", {}, "A", ["shift"], "A"],
+            ["A", "KeyA", { modifiers: 8 }, "A", ["shift"], "A"],
+            ["0", "Digit0", { modifiers: 8 }, "0", ["shift"], ")"],
+            ["-", "Minus", {}, "-", [], "-"],
+            ["!", "", {}, "!", [], "!"],
+            ["é", "", {}, "é", [], ""],
+            ["w", "KeyW", { modifiers: 2 | 1 }, "w", ["alt", "control"], "w"],
+        ];
+        for (const [key, code, extra, keyCode, modifiers, seen] of cases) {
+            const out = press(key, code, extra);
+            expect(out.events, key).toEqual([{ type: "keyDown", keyCode, modifiers }]);
+            expect(out.signature, key).toEqual({ kind: "key", key: seen, code: seen === "" ? "" : code });
+        }
+        expect(guestKeyEvents({ type: "rawKeyDown", key: "Unidentified", code: "" })).toBeNull();
+        expect(guestKeyEvents({ type: "rawKeyDown", key: "\n", code: "" })).toBeNull();
+        expect(guestKeyEvents({ type: "rawKeyDown", key: "", code: "" })).toBeNull();
+    });
+
+    it("types a character with a char event only when the key types one", () => {
+        expect(
+            guestKeyEvents({ type: "keyDown", key: "x", code: "KeyX", text: "x", modifiers: 0 }).events.map(
+                (e) => e.type
+            )
+        ).toEqual(["keyDown", "char"]);
+        expect(
+            guestKeyEvents({ type: "keyDown", key: "Enter", code: "Enter", text: "\r", modifiers: 0 }).events
+        ).toEqual([
+            { type: "keyDown", keyCode: "Enter", modifiers: [] },
+            { type: "char", keyCode: "Enter", modifiers: [] },
+        ]);
+        // A key that types nothing never sends a char: Electron would type the key's name ("PageUp").
+        expect(guestKeyEvents({ type: "rawKeyDown", key: "PageUp", code: "PageUp" }).events).toEqual([
+            { type: "keyDown", keyCode: "PageUp", modifiers: [] },
+        ]);
+        expect(guestKeyEvents({ type: "keyDown", key: "PageUp", code: "PageUp" }).events).toHaveLength(1);
+        expect(guestKeyEvents({ type: "char", key: "PageUp", code: "PageUp" })).toBeNull();
+        const up = guestKeyEvents({ type: "keyUp", key: "x", code: "KeyX" });
+        expect(up.events).toEqual([{ type: "keyUp", keyCode: "x", modifiers: [] }]);
+        expect(up.signature).toBeNull();
+        expect(guestKeyEvents({ type: "mouseDown", key: "x" })).toBeNull();
+    });
+
+    type Fake = Record<string, any>;
+    const InputEventClass = class {
+        type: string;
+        constructor(type: string, init: any) {
+            this.type = type;
+            Object.assign(this, init);
+        }
+    };
+
+    // A page with one focused element: execCommand records what it was asked, dispatchEvent whether the page cancelled.
+    const pageWith = (make: (doc: Fake) => Fake, cancel = false) => {
+        const doc: Fake = { body: { tagName: "BODY" }, documentElement: { tagName: "HTML" } };
+        doc.defaultView = { InputEvent: InputEventClass };
+        doc.execCommand = vi.fn(() => true);
+        const el = make(doc);
+        el.ownerDocument ??= doc;
+        el.dispatchEvent ??= vi.fn(() => !cancel);
+        doc.activeElement = el;
+        return { doc, el };
+    };
+    const insert = (doc: Fake, text: string) =>
+        new Function("document", "window", `return ${insertTextScript(text)};`)(doc, doc.defaultView);
+
+    it("commits the text into the page's focused field, after a beforeinput the page can cancel", () => {
+        const zone = 'www 3600 IN CNAME example.com.\n_dmarc 3600 IN TXT "v=DMARC1; p=none"';
+        const { doc, el } = pageWith(() => ({ tagName: "TEXTAREA" }));
+        expect(insert(doc, zone)).toEqual({ ok: true });
+        expect(el.dispatchEvent).toHaveBeenCalledWith(
+            expect.objectContaining({ type: "beforeinput", inputType: "insertText", data: zone, cancelable: true })
+        );
+        expect(doc.execCommand).toHaveBeenCalledWith("insertText", false, zone);
+
+        const cancelled = pageWith(() => ({ tagName: "DIV", isContentEditable: true }), true);
+        cancelled.doc.getSelection = () => ({ rangeCount: 1, anchorNode: "caret" });
+        cancelled.el.getRootNode = () => cancelled.doc;
+        cancelled.el.contains = (n: unknown) => n === "caret";
+        expect(insert(cancelled.doc, "x")).toEqual({ ok: true });
+        expect(cancelled.doc.execCommand).not.toHaveBeenCalled();
+    });
+
+    it("passes the text as a value: what it holds never runs", () => {
+        const { doc } = pageWith(() => ({ tagName: "INPUT", type: "text" }));
+        const planted = '"); globalThis.__planted = 1; (" `${1}`</script>';
+        expect(insert(doc, planted)).toEqual({ ok: true });
+        expect(doc.execCommand).toHaveBeenCalledWith("insertText", false, planted);
+        expect((globalThis as any).__planted).toBeUndefined();
+    });
+
+    it("types nothing where the page cannot take it, and says why", () => {
+        const body = pageWith((doc) => doc.body);
+        expect(insert(body.doc, "x")).toEqual({ ok: false, error: "nofield" });
+        const button = pageWith(() => ({ tagName: "BUTTON" }));
+        expect(insert(button.doc, "x")).toEqual({ ok: false, error: "nofield" });
+        const checkbox = pageWith(() => ({ tagName: "INPUT", type: "checkbox" }));
+        expect(insert(checkbox.doc, "x")).toEqual({ ok: false, error: "nofield" });
+        const readonly = pageWith(() => ({ tagName: "INPUT", type: "text", readOnly: true }));
+        expect(insert(readonly.doc, "x")).toEqual({ ok: false, error: "rejected" });
+        const frame = pageWith(() => ({
+            tagName: "IFRAME",
+            get contentDocument(): any {
+                throw new Error("cross-origin");
+            },
+        }));
+        expect(insert(frame.doc, "x")).toEqual({ ok: false, error: "frame" });
+        // An editing host whose caret is elsewhere would put the text elsewhere in the page.
+        const elsewhere = pageWith(() => ({ tagName: "DIV", isContentEditable: true }));
+        elsewhere.doc.getSelection = () => ({ rangeCount: 1, anchorNode: "another field" });
+        elsewhere.el.getRootNode = () => elsewhere.doc;
+        elsewhere.el.contains = () => false;
+        expect(insert(elsewhere.doc, "x")).toEqual({ ok: false, error: "nofield" });
+        for (const page of [body, button, checkbox, readonly, frame, elsewhere]) {
+            expect(page.doc.execCommand).not.toHaveBeenCalled();
+        }
+        const refused = pageWith(() => ({ tagName: "TEXTAREA" }));
+        refused.doc.execCommand = vi.fn(() => false);
+        expect(insert(refused.doc, "x")).toEqual({ ok: false, error: "rejected" });
+    });
+
+    it("follows the focus into a same-origin frame and an open shadow root", () => {
+        const inner = pageWith(() => ({ tagName: "TEXTAREA" }));
+        const shadowField = {
+            tagName: "INPUT",
+            type: "search",
+            ownerDocument: inner.doc,
+            dispatchEvent: vi.fn(() => true),
+        };
+        inner.doc.activeElement = { tagName: "X-SEARCH", shadowRoot: { activeElement: shadowField } };
+        const outer = pageWith(() => ({ tagName: "IFRAME", contentDocument: inner.doc }));
+        expect(insert(outer.doc, "query")).toEqual({ ok: true });
+        expect(inner.doc.execCommand).toHaveBeenCalledWith("insertText", false, "query");
+        expect(outer.doc.execCommand).not.toHaveBeenCalled();
+    });
+
+    // A window of the fake page: listeners by type, and the key events MoltenTerm's fence sees.
+    const fakeWindow = (doc: Fake) => {
+        const listeners: Record<string, ((e: any) => void)[]> = {};
+        return {
+            document: doc,
+            frames: [] as any[],
+            addEventListener: (type: string, fn: (e: any) => void) => (listeners[type] ??= []).push(fn),
+            fire: (type: string, e: any) => (listeners[type] ?? []).forEach((fn) => fn(e)),
+            listeners,
+        };
+    };
+
+    it("tells when the page has handled a key release, and runs a key down's editing commands unless prevented", async () => {
+        const { doc } = pageWith(() => ({ tagName: "TEXTAREA" }));
+        const win = fakeWindow(doc);
+        const world: Fake = {};
+        const run = (code: string) =>
+            new Function("document", "window", "globalThis", `return ${code};`)(doc, win, world);
+        expect(armKeysScript(["selectAll", "paste", "copy"])).not.toMatch(/paste|copy/);
+        const armed = run(armKeysScript(["selectAll"]));
+        expect(armed).toEqual({ released: 0, frame: false });
+        const waiting = run(awaitKeysScript(armed.released));
+        const down = { target: { ownerDocument: doc }, defaultPrevented: false };
+        win.fire("keydown", down);
+        win.fire("keyup", {});
+        await expect(waiting).resolves.toBe(true);
+        expect(doc.execCommand).toHaveBeenCalledWith("selectAll");
+
+        // Armed again: the same listeners count, once; a prevented key down runs no command.
+        const again = run(armKeysScript(["undo"]));
+        expect(again.released).toBe(1);
+        expect(win.listeners.keyup).toHaveLength(1);
+        win.fire("keydown", { target: { ownerDocument: doc }, defaultPrevented: true });
+        win.fire("keyup", {});
+        expect(doc.execCommand).not.toHaveBeenCalledWith("undo");
+    });
+
+    it("gives up waiting after the fence's time, and says the focus is in a frame of another site", async () => {
+        vi.useFakeTimers();
+        try {
+            const frame = pageWith(() => ({
+                tagName: "IFRAME",
+                get contentDocument(): any {
+                    throw new Error("cross-origin");
+                },
+            }));
+            const win = fakeWindow(frame.doc);
+            const world: Fake = {};
+            const run = (code: string) =>
+                new Function("document", "window", "globalThis", "setTimeout", "clearTimeout", `return ${code};`)(
+                    frame.doc,
+                    win,
+                    world,
+                    setTimeout,
+                    clearTimeout
+                );
+            expect(run(armKeysScript([]))).toEqual({ released: 0, frame: true });
+            const waiting = run(awaitKeysScript(0));
+            vi.advanceTimersByTime(KeyFenceMs);
+            await expect(waiting).resolves.toBe(false);
+        } finally {
+            vi.useRealTimers();
+        }
     });
 });

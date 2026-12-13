@@ -31,7 +31,11 @@ describe("browser agent takeover and input", () => {
     const held = () => host.send.mock.calls.filter(([channel]: any[]) => channel === agent.UserInputHeldChannel).length;
     let ask: ReturnType<
         typeof vi.fn<
-            (blockId: string, browserTabId: string, host: string) => Promise<boolean | { allow: boolean; agentname?: string }>
+            (
+                blockId: string,
+                browserTabId: string,
+                host: string
+            ) => Promise<boolean | { allow: boolean; agentname?: string }>
         >
     >;
     let input: (event: any, payload?: any) => any;
@@ -41,6 +45,9 @@ describe("browser agent takeover and input", () => {
     let register: (event: any, ...args: any[]) => void;
     // The page's preload answers a message that says an agent controls it, as emain/preload-webview.ts does (#2852).
     let preloadAcks: boolean;
+    // What the page's isolated world answers: key releases it handled, whether its focus is in a frame of another site,
+    // and the texts committed in it.
+    let pageFocus: { released: number; frame: boolean; inserted: string[] };
 
     beforeEach(async () => {
         preloadAcks = true;
@@ -56,7 +63,15 @@ describe("browser agent takeover and input", () => {
         contents = new Map();
         attached = false;
         session = new EventEmitter();
-        host = { id: 1, mainFrame: { url: "file:///fixture/index.html" }, isDestroyed: () => false, send: vi.fn() };
+        pageFocus = { released: 0, frame: false, inserted: [] };
+        host = {
+            id: 1,
+            mainFrame: { url: "file:///fixture/index.html" },
+            isDestroyed: () => false,
+            send: vi.fn(),
+            sendInputEvent: vi.fn(),
+            executeJavaScriptInIsolatedWorld: vi.fn(),
+        };
         wc = Object.assign(new EventEmitter(), {
             id: 42,
             hostWebContents: host,
@@ -69,6 +84,27 @@ describe("browser agent takeover and input", () => {
             getURL: () => "https://example.com/login",
             setBackgroundThrottling: vi.fn(),
             downloadURL: vi.fn(),
+            // The page's own widget (#2956): a key release reaches the page's fence.
+            sendInputEvent: vi.fn((event: any) => {
+                if (event.type === "keyUp") {
+                    pageFocus.released++;
+                }
+            }),
+            // MoltenTerm's isolated world in the page: the key fence and Molten.insertText's function.
+            executeJavaScriptInIsolatedWorld: vi.fn(async (_world: number, scripts: { code: string }[]) => {
+                const code = scripts[0].code;
+                if (code.includes("__moltentermKeys ||")) {
+                    return { released: pageFocus.released, frame: pageFocus.frame };
+                }
+                if (code.startsWith("new Promise")) {
+                    return true;
+                }
+                if (code.includes('execCommand("insertText"')) {
+                    pageFocus.inserted.push(code);
+                    return { ok: true };
+                }
+                return {};
+            }),
             send: vi.fn((channel: string, controlled: boolean, seq: number) => {
                 if (preloadAcks && channel === WebviewGateChannel && controlled === true) {
                     input({ sender: wc }, { type: "armed", seq });
@@ -419,11 +455,10 @@ describe("browser agent takeover and input", () => {
 
     it("keeps the agent's keys away from MoltenTerm's shortcuts, for every listener of the event", async () => {
         const event = { type: "keyDown", key: "w", code: "KeyW", meta: true };
-        wc.debugger.sendCommand.mockImplementation(async (method: string) => {
-            if (method.startsWith("Input.")) {
+        wc.sendInputEvent.mockImplementation((sent: any) => {
+            if (sent.type === "keyDown") {
                 wc.emit("before-input-event", ev(), event);
             }
-            return {};
         });
         await agent.runBrowserAgentCdp(
             call("Input.dispatchKeyEvent", {
@@ -453,11 +488,12 @@ describe("browser agent takeover and input", () => {
                 moltenhost: "example.com",
             })
         );
-        const sent = wc.debugger.sendCommand.mock.calls.at(-1);
-        expect(sent[1].commands).toEqual(["selectAll"]);
-        expect(sent[1].autoRepeat).toBeUndefined();
-        expect(sent[1].moltenhost).toBeUndefined();
-        const calls = wc.debugger.sendCommand.mock.calls.length;
+        expect(wc.sendInputEvent.mock.calls).toEqual([[{ type: "keyDown", keyCode: "a", modifiers: ["meta"] }]]);
+        // The editing commands run in the page, through MoltenTerm's key fence: selection and undo only.
+        const armed = wc.executeJavaScriptInIsolatedWorld.mock.calls.at(-1)[1][0].code;
+        expect(armed).toContain('["selectAll"]');
+        expect(armed).not.toContain("paste");
+        const calls = wc.debugger.sendCommand.mock.calls.length + wc.sendInputEvent.mock.calls.length;
         await expect(
             agent.runBrowserAgentCdp(
                 call("Input.dispatchKeyEvent", {
@@ -474,19 +510,165 @@ describe("browser agent takeover and input", () => {
                 call("Input.dispatchMouseEvent", { type: "mouseDragStart", x: 1, y: 1, moltenhost: "example.com" })
             )
         ).rejects.toThrow("bad input parameters");
-        expect(wc.debugger.sendCommand.mock.calls.length).toBe(calls);
+        expect(wc.debugger.sendCommand.mock.calls.length + wc.sendInputEvent.mock.calls.length).toBe(calls);
     });
 
     it("refuses input once the tab shows another site than the action was planned on", async () => {
         await expect(
-            agent.runBrowserAgentCdp(call("Input.insertText", { text: "secret", moltenhost: "other.example" }))
+            agent.runBrowserAgentCdp(call("Molten.insertText", { text: "secret", moltenhost: "other.example" }))
         ).rejects.toThrow("molten:site-changed");
-        await expect(agent.runBrowserAgentCdp(call("Input.insertText", { text: "secret" }))).rejects.toThrow(
+        await expect(agent.runBrowserAgentCdp(call("Molten.insertText", { text: "secret" }))).rejects.toThrow(
             "molten:site-changed"
         );
-        expect(wc.debugger.sendCommand.mock.calls.filter(([method]: any[]) => method.startsWith("Input."))).toEqual([]);
-        await agent.runBrowserAgentCdp(call("Input.insertText", { text: "ok", moltenhost: "example.com" }));
-        expect(wc.debugger.sendCommand).toHaveBeenLastCalledWith("Input.insertText", { text: "ok" });
+        await expect(
+            agent.runBrowserAgentCdp(
+                call("Input.dispatchKeyEvent", {
+                    type: "rawKeyDown",
+                    key: "a",
+                    code: "KeyA",
+                    moltenhost: "other.example",
+                })
+            )
+        ).rejects.toThrow("molten:site-changed");
+        expect(pageFocus.inserted).toEqual([]);
+        expect(wc.sendInputEvent).not.toHaveBeenCalled();
+        expect(
+            await agent.runBrowserAgentCdp(call("Molten.insertText", { text: "ok", moltenhost: "example.com" }))
+        ).toEqual({
+            ok: true,
+        });
+        expect(pageFocus.inserted).toHaveLength(1);
+        expect(pageFocus.inserted[0]).toContain('("ok")');
+    });
+
+    // #2956: Chromium commits DevTools' Input.insertText and Input.dispatchKeyEvent to the window's focused widget. With
+    // the user's focus in a terminal of the tab view, an agent's text and its Enter reached that terminal. This model of
+    // the window routes them as Chromium does; the agent's text and keys must reach the page and never the terminal.
+    describe("with the user's focus in a terminal of the tab view (#2956)", () => {
+        let terminal: string[];
+        let page: string[];
+
+        beforeEach(() => {
+            terminal = [];
+            page = [];
+            wc.debugger.sendCommand.mockImplementation(async (method: string, params: any) => {
+                if (method === "Input.insertText") {
+                    terminal.push(params.text);
+                }
+                if (method === "Input.dispatchKeyEvent" && params.type !== "keyUp") {
+                    terminal.push(params.text ?? params.key);
+                }
+                return {};
+            });
+            host.sendInputEvent.mockImplementation((event: any) => terminal.push(event.keyCode));
+            wc.sendInputEvent.mockImplementation((event: any) => {
+                if (event.type === "char") {
+                    page.push(event.keyCode === "Enter" ? "\n" : event.keyCode);
+                }
+                if (event.type === "keyUp") {
+                    pageFocus.released++;
+                }
+            });
+        });
+
+        const key = (type: string, k: string, code: string, extra: any = {}) =>
+            call("Input.dispatchKeyEvent", { type, key: k, code, modifiers: 0, moltenhost: "example.com", ...extra });
+
+        it("types the text into the page and nothing into the terminal", async () => {
+            const zone = '_dmarc 3600 IN TXT "v=DMARC1; p=none; rua=mailto:reports@example.com"\n';
+            expect(
+                await agent.runBrowserAgentCdp(call("Molten.insertText", { text: zone, moltenhost: "example.com" }))
+            ).toEqual({ ok: true });
+            expect(pageFocus.inserted).toHaveLength(1);
+            expect(pageFocus.inserted[0]).toContain(JSON.stringify(zone));
+            expect(terminal).toEqual([]);
+        });
+
+        it("presses a key chord, Enter included, in the page and nothing in the terminal", async () => {
+            await agent.runBrowserAgentCdp(key("keyDown", "x", "KeyX", { text: "x" }));
+            await agent.runBrowserAgentCdp(key("keyUp", "x", "KeyX"));
+            await agent.runBrowserAgentCdp(key("keyDown", "Enter", "Enter", { text: "\r" }));
+            await agent.runBrowserAgentCdp(key("keyUp", "Enter", "Enter"));
+            await agent.runBrowserAgentCdp(key("rawKeyDown", "a", "KeyA", { modifiers: 2 }));
+            await agent.runBrowserAgentCdp(key("keyUp", "a", "KeyA", { modifiers: 2 }));
+            expect(page).toEqual(["x", "\n"]);
+            expect(terminal).toEqual([]);
+            expect(wc.sendInputEvent.mock.calls.map(([e]: any[]) => e.type)).toEqual([
+                "keyDown",
+                "char",
+                "keyUp",
+                "keyDown",
+                "char",
+                "keyUp",
+                "keyDown",
+                "keyUp",
+            ]);
+        });
+
+        it("refuses text and keys sent as DevTools calls, whoever sends them", async () => {
+            for (const method of ["Input.insertText", "Input.imeSetComposition"]) {
+                await expect(
+                    agent.runBrowserAgentCdp(call(method, { text: "rm -rf ~\n", moltenhost: "example.com" }))
+                ).rejects.toThrow("DevTools method not allowed");
+            }
+            expect(terminal).toEqual([]);
+            expect(wc.debugger.sendCommand.mock.calls.filter(([m]: any[]) => m.startsWith("Input."))).toEqual([]);
+        });
+
+        it("waits for the page to have handled a key release before answering", async () => {
+            const order: string[] = [];
+            wc.executeJavaScriptInIsolatedWorld.mockImplementation(async (_w: number, [{ code }]: any[]) => {
+                if (code.includes("__moltentermKeys ||")) {
+                    order.push("arm");
+                    return { released: 0, frame: false };
+                }
+                order.push("await");
+                return true;
+            });
+            wc.sendInputEvent.mockImplementation((event: any) => order.push(event.type));
+            await agent.runBrowserAgentCdp(key("keyUp", "Tab", "Tab"));
+            expect(order).toEqual(["arm", "keyUp", "await"]);
+            order.length = 0;
+            await agent.runBrowserAgentCdp(key("rawKeyDown", "Tab", "Tab"));
+            expect(order).toEqual(["arm", "keyDown"]);
+        });
+
+        it("answers once the fence's time is up when the page never says it handled the key", async () => {
+            wc.executeJavaScriptInIsolatedWorld.mockImplementation(async (_w: number, [{ code }]: any[]) =>
+                code.includes("__moltentermKeys ||") ? { released: 0, frame: false } : new Promise(() => {})
+            );
+            const pending = agent.runBrowserAgentCdp(key("keyUp", "Tab", "Tab"));
+            await vi.advanceTimersByTimeAsync(3000);
+            await expect(pending).resolves.toEqual({});
+        });
+
+        it("refuses a key while the page's focus is in a frame of another site, and sends nothing", async () => {
+            pageFocus.frame = true;
+            await expect(agent.runBrowserAgentCdp(key("keyDown", "x", "KeyX", { text: "x" }))).rejects.toThrow(
+                "molten:focus-in-frame"
+            );
+            expect(wc.sendInputEvent).not.toHaveBeenCalled();
+            // A release still goes, so the page is never left with a key held down.
+            await agent.runBrowserAgentCdp(key("keyUp", "x", "KeyX"));
+            expect(wc.sendInputEvent.mock.calls.map(([e]: any[]) => e.type)).toEqual(["keyUp"]);
+            expect(terminal).toEqual([]);
+        });
+
+        it("sends no key once the control ended while the page was asked", async () => {
+            wc.executeJavaScriptInIsolatedWorld.mockImplementation(async () => {
+                agent.setBrowserAgentControl({
+                    blockid: "panel",
+                    browsertabid: "agent-tab",
+                    controlled: false,
+                    token: Token,
+                });
+                return { released: 0, frame: false };
+            });
+            await expect(agent.runBrowserAgentCdp(key("rawKeyDown", "Enter", "Enter"))).rejects.toThrow(
+                "not under agent control"
+            );
+            expect(wc.sendInputEvent).not.toHaveBeenCalled();
+        });
     });
 
     it("releases a button the agent holds when control ends", async () => {
@@ -648,7 +830,9 @@ describe("browser agent takeover and input", () => {
     it("asks on the controlling opener for direct and nested popups (#1985)", async () => {
         const popup = addPage(50);
         const nested = addPage(51);
-        Mocks.popupOpener.mockImplementation((id: number) => (id === popup.id ? wc.id : id === nested.id ? popup.id : null));
+        Mocks.popupOpener.mockImplementation((id: number) =>
+            id === popup.id ? wc.id : id === nested.id ? popup.id : null
+        );
         const direct = startDownload(popup, "https://files.example.com/popup.zip");
         expect(direct.event.preventDefault).toHaveBeenCalled();
         await vi.runAllTimersAsync();
