@@ -1034,9 +1034,12 @@ export function armKeysScript(commands: string[], armId = 0): string {
                     }
                     const armed = state.commands;
                     state.commands = null;
-                    if (armed != null && Date.now() <= armed.until) {
-                        state.down = { event: e, commands: armed.list, id: armed.id };
-                    }
+                    // Any key down the agent did not arm forgets an earlier one's commands: the user's own key, after a
+                    // takeover between the agent's key down and its release, must never run the agent's undo.
+                    state.down =
+                        armed != null && Date.now() <= armed.until
+                            ? { event: e, commands: armed.list, id: armed.id, until: Date.now() + ${KeyFenceMs} }
+                            : null;
                 }, true);
                 w.addEventListener("keyup", (e) => {
                     if (!e.isTrusted) {
@@ -1044,7 +1047,7 @@ export function armKeysScript(commands: string[], armId = 0): string {
                     }
                     const down = state.down;
                     state.down = null;
-                    if (down != null && !down.event.defaultPrevented) {
+                    if (down != null && Date.now() <= down.until && !down.event.defaultPrevented) {
                         const doc = (down.event.target && down.event.target.ownerDocument) || w.document;
                         for (const c of down.commands) {
                             try {
