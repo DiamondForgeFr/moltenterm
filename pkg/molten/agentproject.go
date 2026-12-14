@@ -4,6 +4,7 @@
 package molten
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 )
@@ -37,21 +38,54 @@ func ProjectDirOf(folder string, project string) string {
 // SameProjectFolders says whether two project folders name one project (#2960): one lies in the other, or is the other,
 // once each is taken as written, as its main checkout (a linked worktree's repository) and with its symbolic links
 // resolved. A workspace's project may be a folder that holds several repositories and their worktrees, and an agent in
-// it belongs to that folder while a page it serves belongs to its repository. A folder that is the file system's root
-// contains nothing here, and an empty one matches nothing.
+// it belongs to that folder while a page it serves belongs to its repository. An empty folder matches nothing, and the
+// file system's root, reached through a symbolic link too (a volume's mount point links to it), is no form at all. A wide
+// folder holds too much to count as one project: the user's home folder, a folder one level below the root (/Users,
+// /tmp) and a mounted volume (/Volumes/X) only match themselves, never a folder inside them.
 func SameProjectFolders(a string, b string) bool {
+	var homes []string
+	if home, err := os.UserHomeDir(); err == nil && home != "" {
+		homes = []string{home}
+	}
+	return sameProjectFolders(a, b, homes)
+}
+
+func sameProjectFolders(a string, b string, homes []string) bool {
 	if a == "" || b == "" {
 		return false
+	}
+	wide := map[string]bool{}
+	for _, h := range homes {
+		for _, form := range resolvedForms(h) {
+			wide[form] = true
+		}
 	}
 	formsA, formsB := projectFolderForms(a), projectFolderForms(b)
 	for _, x := range formsA {
 		for _, y := range formsB {
-			if projectWithin(x, y) || projectWithin(y, x) {
+			if x == y {
+				return true
+			}
+			if (!tooWideToHold(y, wide) && projectWithin(x, y)) || (!tooWideToHold(x, wide) && projectWithin(y, x)) {
 				return true
 			}
 		}
 	}
 	return false
+}
+
+// tooWideToHold: a folder whose subfolders are not its project: a home folder, a folder one level below the root, a
+// mounted volume.
+func tooWideToHold(dir string, wide map[string]bool) bool {
+	if wide[dir] {
+		return true
+	}
+	parent := filepath.Dir(dir)
+	if filepath.Dir(parent) == parent {
+		return true
+	}
+	grand := filepath.Dir(parent)
+	return filepath.Dir(grand) == grand && (filepath.Base(parent) == "Volumes" || filepath.Base(parent) == "mnt")
 }
 
 func projectFolderForms(folder string) []string {
@@ -65,13 +99,24 @@ func projectFolderForms(folder string) []string {
 	}
 	var rtn []string
 	for _, f := range forms {
+		rtn = append(rtn, resolvedForms(f)...)
+	}
+	return rtn
+}
+
+// resolvedForms: a folder as written and with its symbolic links resolved, each kept only when it is absolute and not
+// the file system's root.
+func resolvedForms(folder string) []string {
+	candidates := []string{filepath.Clean(folder)}
+	if real, err := filepath.EvalSymlinks(folder); err == nil {
+		candidates = append(candidates, filepath.Clean(real))
+	}
+	var rtn []string
+	for _, f := range candidates {
 		if !filepath.IsAbs(f) || filepath.Dir(f) == f {
 			continue
 		}
 		rtn = append(rtn, f)
-		if real, err := filepath.EvalSymlinks(f); err == nil && real != f {
-			rtn = append(rtn, real)
-		}
 	}
 	return rtn
 }

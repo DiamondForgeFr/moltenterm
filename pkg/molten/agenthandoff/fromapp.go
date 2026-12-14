@@ -158,8 +158,9 @@ func (m *Manager) AppAgents(ctx context.Context) []LeadFound {
 
 // FindLead resolves the lead among the running local agents. A session whose terminal the registry names is the lead
 // whatever its name; a signature's first name only counts for an agent of the same CLI in the same project, since
-// first names are given again once a session ends and another session may hold it now. One project folder lying in the
-// other is the same project (#2960).
+// first names are given again once a session ends and another session may hold it now. The project is matched exactly,
+// never by one folder lying in the other (#2960): a first name may come from a pull request's text, and this path has no
+// workspace check, so an agent whose project is a wide folder (the home folder) must not answer for every repository.
 func (m *Manager) FindLead(ctx context.Context, q LeadQuery) (LeadFound, bool) {
 	active := m.activeParties(ctx)
 	var found activeAgent
@@ -185,7 +186,7 @@ func (m *Manager) FindLead(ctx context.Context, q LeadQuery) (LeadFound, bool) {
 	if err != nil || !loc.Local {
 		return LeadFound{}, false
 	}
-	if q.BlockId == "" && q.ProjectDir != "" && loc.ProjectDir != "" && !molten.SameProjectFolders(loc.ProjectDir, q.ProjectDir) {
+	if q.BlockId == "" && q.ProjectDir != "" && loc.ProjectDir != "" && !samePath(loc.ProjectDir, q.ProjectDir) {
 		return LeadFound{}, false
 	}
 	return LeadFound{BlockId: found.blockId, FirstName: found.FirstName, Agent: found.Agent, AgentName: found.AgentName,
