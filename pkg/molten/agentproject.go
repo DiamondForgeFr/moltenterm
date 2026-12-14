@@ -41,7 +41,9 @@ func ProjectDirOf(folder string, project string) string {
 // it belongs to that folder while a page it serves belongs to its repository. An empty folder matches nothing, and the
 // file system's root, reached through a symbolic link too (a volume's mount point links to it), is no form at all. A wide
 // folder holds too much to count as one project: the user's home folder, a folder one level below the root (/Users,
-// /tmp) and a mounted volume (/Volumes/X) only match themselves, never a folder inside them.
+// /tmp), a system folder of macOS (/private/tmp, /private/var) and a mounted volume or the folder holding a user's
+// (/Volumes/X, /mnt/X, /media/U, /media/U/X, /run/media/U, /run/media/U/X) only match themselves, never a folder inside them. Wideness belongs to the folder, not to one of its
+// forms: when any form is wide or the root (/tmp is /private/tmp, a link may name the home folder), no form holds another.
 func SameProjectFolders(a string, b string) bool {
 	var homes []string
 	if home, err := os.UserHomeDir(); err == nil && home != "" {
@@ -60,13 +62,14 @@ func sameProjectFolders(a string, b string, homes []string) bool {
 			wide[form] = true
 		}
 	}
-	formsA, formsB := projectFolderForms(a), projectFolderForms(b)
+	formsA, wideA := projectFolderForms(a, wide)
+	formsB, wideB := projectFolderForms(b, wide)
 	for _, x := range formsA {
 		for _, y := range formsB {
 			if x == y {
 				return true
 			}
-			if (!tooWideToHold(y, wide) && projectWithin(x, y)) || (!tooWideToHold(x, wide) && projectWithin(y, x)) {
+			if (!wideB && projectWithin(x, y)) || (!wideA && projectWithin(y, x)) {
 				return true
 			}
 		}
@@ -74,21 +77,35 @@ func sameProjectFolders(a string, b string, homes []string) bool {
 	return false
 }
 
-// tooWideToHold: a folder whose subfolders are not its project: a home folder, a folder one level below the root, a
-// mounted volume.
+// tooWideToHold: a folder whose subfolders are not its project: the root, a home folder, a folder one level below the
+// root, a system folder of macOS, a mounted volume.
 func tooWideToHold(dir string, wide map[string]bool) bool {
 	if wide[dir] {
 		return true
 	}
 	parent := filepath.Dir(dir)
-	if filepath.Dir(parent) == parent {
+	if parent == dir || filepath.Dir(parent) == parent {
 		return true
 	}
 	grand := filepath.Dir(parent)
-	return filepath.Dir(grand) == grand && (filepath.Base(parent) == "Volumes" || filepath.Base(parent) == "mnt")
+	if filepath.Dir(grand) == grand {
+		switch filepath.Base(parent) {
+		case "Volumes", "mnt", "private", "media":
+			return true
+		}
+		return false
+	}
+	great := filepath.Dir(grand)
+	if filepath.Dir(great) == great {
+		return filepath.Base(grand) == "media" || (filepath.Base(grand) == "run" && filepath.Base(parent) == "media")
+	}
+	top := filepath.Dir(great)
+	return filepath.Dir(top) == top && filepath.Base(grand) == "media" && filepath.Base(great) == "run"
 }
 
-func projectFolderForms(folder string) []string {
+// projectFolderForms: a folder's forms (as written, its git root and main checkout, each with its symbolic links
+// resolved), and whether the folder is too wide to hold another: one of its forms, the root ones included, is.
+func projectFolderForms(folder string, wide map[string]bool) ([]string, bool) {
 	folder = filepath.Clean(folder)
 	forms := []string{folder}
 	if root := FindGitRoot(folder); root != "" {
@@ -98,21 +115,31 @@ func projectFolderForms(folder string) []string {
 		}
 	}
 	var rtn []string
+	isWide := false
 	for _, f := range forms {
+		for _, c := range formCandidates(f) {
+			if filepath.IsAbs(c) && tooWideToHold(c, wide) {
+				isWide = true
+			}
+		}
 		rtn = append(rtn, resolvedForms(f)...)
 	}
-	return rtn
+	return rtn, isWide
+}
+
+func formCandidates(folder string) []string {
+	candidates := []string{filepath.Clean(folder)}
+	if real, err := filepath.EvalSymlinks(folder); err == nil {
+		candidates = append(candidates, filepath.Clean(real))
+	}
+	return candidates
 }
 
 // resolvedForms: a folder as written and with its symbolic links resolved, each kept only when it is absolute and not
 // the file system's root.
 func resolvedForms(folder string) []string {
-	candidates := []string{filepath.Clean(folder)}
-	if real, err := filepath.EvalSymlinks(folder); err == nil {
-		candidates = append(candidates, filepath.Clean(real))
-	}
 	var rtn []string
-	for _, f := range candidates {
+	for _, f := range formCandidates(folder) {
 		if !filepath.IsAbs(f) || filepath.Dir(f) == f {
 			continue
 		}
