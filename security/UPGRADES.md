@@ -135,9 +135,20 @@ updates eliminate the host's reachable findings. gRPC 1.83.1 was rejected by the
 Both now pin Go 1.26.11 (#2225: GO-2026-6859, net/http MaxBytesReader header race that can crash an HTTP/1 server,
 fixed in 1.26.11). Only the toolchain moved: no module requirement changed.
 
-golang.org/x/crypto is pinned to the untagged `v0.58.1-0.20261009181718-2f1f834330b2` (#2122), the fixed version of
-GO-2026-5932. No release is tagged past v0.58.0 (2026-11-09). That commit, 2f1f834330b2, is the only one on top of
+golang.org/x/crypto was pinned to the untagged `v0.58.1-0.20261009181718-2f1f834330b2` (#2122), the fixed version of
+GO-2026-5932. No release was tagged past v0.58.0 (2026-11-09). That commit, 2f1f834330b2, is the only one on top of
 v0.58.0 and only adds `openpgp/go.mod`, which carves the deprecated OpenPGP packages out into their own module: the
 module tree is v0.58.0's minus `openpgp/`, with the same `go.mod` (same go.mod hash in `go.sum`), and no package of
-either Go graph imports OpenPGP. Move to the first tagged release once one ships; the commits after it on master
-change SSH behaviour (DSA removal, known_hosts parsing) and need their own qualification.
+either Go graph imports OpenPGP.
+
+Both now pin Go 1.26.12 and the root module moves golang.org/x/net to v0.64.0 (#2958: GO-2026-7037, GO-2026-7039,
+GO-2026-7049, GO-2026-7051, GO-2026-7052; media type and multipart parsing, HTTPS proxy HTTP/2 pooling, IDNA CPU,
+ReverseProxy trailers; stdlib fixed in 1.26.12, x/net in 0.64.0). x/net v0.64.0 requires x/crypto v0.60.0, x/sys
+v0.50.0, x/term v0.48.0 and x/text v0.44.0, so those move with it (x/mod v0.42.0 and x/sync v0.25.0 with x/tools'
+graph); x/crypto is back on a tagged release. The SSH changes past v0.58.0 were qualified for the connection code
+(`pkg/remote`): DSA (`ssh-dss`) host and user keys are no longer parsed or negotiated (they were never in the default
+algorithms, and OpenSSH 10 removed DSA), so a server whose only host key is DSA, or an `id_dsa` user key, no longer
+connects; a known_hosts file now skips lines it cannot parse instead of failing whole, and fails only when it has no
+valid line, which can make a host reachable that a stray bad line used to block but never accepts a key that no valid
+line matches; ML-DSA/Ed25519 composite keys are added after every existing algorithm, so the negotiated algorithms are
+unchanged for existing hosts.

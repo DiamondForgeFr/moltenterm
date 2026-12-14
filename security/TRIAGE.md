@@ -96,6 +96,11 @@ must reassess those source/deployment changes even when scanner metadata remains
 
 ## Resolved by upgrade
 
+- Go stdlib 1.26.11 and golang.org/x/net v0.62.0; [GO-2026-7037](https://pkg.go.dev/vuln/GO-2026-7037),
+  [GO-2026-7039](https://pkg.go.dev/vuln/GO-2026-7039), [GO-2026-7049](https://pkg.go.dev/vuln/GO-2026-7049),
+  [GO-2026-7051](https://pkg.go.dev/vuln/GO-2026-7051), [GO-2026-7052](https://pkg.go.dev/vuln/GO-2026-7052) (#2958,
+  2026-12-14). Both Go modules pin Go 1.26.12 and the root module moves x/net to v0.64.0, which brings x/crypto to the
+  tagged v0.60.0 past GO-2026-5932 (the entry below); the SSH qualification is in `UPGRADES.md`.
 - golang.org/x/crypto v0.58.0; [GO-2026-5932](https://pkg.go.dev/vuln/GO-2026-5932) (#2122, 2026-11-09). The root
   module moves to the fixed `v0.58.1-0.20261009181718-2f1f834330b2`, v0.58.0 with OpenPGP carved out into its own
   module (`UPGRADES.md`). The application never imported OpenPGP: the module-level review of #810 and #1797 held
