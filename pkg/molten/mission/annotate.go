@@ -773,17 +773,16 @@ func keepImageFile(env annotateEnv, data []byte, name string, title string, proj
 // annotateRefusal says why a drawing may not go to a running agent, "" when it may. Activity is per workspace and, when
 // the drawing's project and the agent's are both known, per project: FindLead does not check them for an agent named by
 // its terminal, so this does, whatever the window asked. An agent whose workspace cannot be proved the window's is
-// refused.
+// refused. One project lying in the other is the same project (#2960): the lead of a workspace whose project folder holds
+// several repositories belongs to that folder, and the page's checkout to its repository inside it. The window's Lead
+// flag never lifts the check: the window offers only the agents of the drawing's project, so the rule it is held to
+// here is one the agents it proposes meet.
 func annotateRefusal(req AnnotateRequest, f annotateFacts, found agenthandoff.LeadFound) string {
 	if req.WorkspaceId == "" || found.WorkspaceId != req.WorkspaceId {
 		return AnnotateRefusedWorkspace
 	}
-	if f.projectDir != "" && found.ProjectDir != "" {
-		drawn, _ := materials.ProjectKey(f.projectDir)
-		agents, _ := materials.ProjectKey(found.ProjectDir)
-		if drawn != agents {
-			return AnnotateRefusedProject
-		}
+	if f.projectDir != "" && found.ProjectDir != "" && !molten.SameProjectFolders(f.projectDir, found.ProjectDir) {
+		return AnnotateRefusedProject
 	}
 	return ""
 }
