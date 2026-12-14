@@ -129,10 +129,14 @@ func TestSameProjectFoldersRefusesALinkToTheRoot(t *testing.T) {
 	}
 	// The wide-folder rule would also stop the root from holding the project: the form itself must be dropped, so that
 	// the root is never compared at all.
-	for _, form := range projectFolderForms(disk) {
+	forms, wide := projectFolderForms(disk, nil)
+	for _, form := range forms {
 		if filepath.Dir(form) == form {
 			t.Errorf("projectFolderForms(%q) keeps the root %q", disk, form)
 		}
+	}
+	if !wide {
+		t.Errorf("projectFolderForms(%q): a link to the root is not wide", disk)
 	}
 }
 
@@ -159,8 +163,10 @@ func TestSameProjectFoldersWideFoldersMatchOnlyThemselves(t *testing.T) {
 	}{
 		{"a repository in the home folder", repo, home, false},
 		{"a repository in the home folder, named through a link", repo, link, false},
+		{"a repository written through a link to the home folder", filepath.Join(link, "work", "site"), link, false},
 		{"the home folder itself", home, home, true},
 		{"a folder of the home folder that holds the repository", repo, filepath.Join(home, "work"), true},
+		{"a folder of the home folder through the link", filepath.Join(link, "work", "site"), filepath.Join(link, "work"), true},
 	}
 	if runtime.GOOS != "windows" {
 		cases = append(cases, []struct {
@@ -168,11 +174,71 @@ func TestSameProjectFoldersWideFoldersMatchOnlyThemselves(t *testing.T) {
 			a, b string
 			want bool
 		}{
-			{"a folder one level below the root", repo, "/Users", false},
 			{"a folder one level below the root, holding a folder", "/Users/dev/site", "/Users", false},
+			{"a system folder of macOS", "/private/var/folders/x/site", "/private/var", false},
 			{"a mounted volume", "/Volumes/Disk/site", "/Volumes/Disk", false},
 			{"a mounted volume itself", "/Volumes/Disk", "/Volumes/Disk", true},
+			{"a removable disk", "/media/dev/Disk/site", "/media/dev/Disk", false},
+			{"the folder of a user's removable disks", "/media/dev/Disk", "/media/dev", false},
+			{"a removable disk under /run", "/run/media/dev/Disk/site", "/run/media/dev/Disk", false},
+			{"the folder of a user's removable disks under /run", "/run/media/dev/Disk", "/run/media/dev", false},
+			{"a removable disk itself", "/media/dev/Disk", "/media/dev/Disk", true},
 		}...)
 	}
 	checkSameProjectFolders(t, cases, home)
+}
+
+// Wideness belongs to the folder, not to one of its forms (#2960): a link whose target is the home folder holds nothing
+// written through its target, and a link named as the home folder holds nothing under its target either.
+func TestSameProjectFoldersAWideFormMakesTheFolderWide(t *testing.T) {
+	base, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	real := filepath.Join(base, "real", "dev")
+	site := filepath.Join(real, "work", "site")
+	if err := os.MkdirAll(site, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(base, "tmp-link")
+	if err := os.Symlink(real, link); err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		name string
+		a, b string
+		want bool
+	}{
+		{"a path under the link's target", site, link, false},
+		{"a path written through the link", filepath.Join(link, "work", "site"), link, false},
+		{"a path written through the link, against its target", filepath.Join(link, "work", "site"), real, false},
+	}
+	checkSameProjectFolders(t, cases, real)
+	checkSameProjectFolders(t, cases, link)
+}
+
+// On macOS /tmp is a link to /private/tmp, two levels deep: /tmp is wide, so none of its forms holds a folder below it
+// (#2960).
+func TestSameProjectFoldersTmpLinkIsWide(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("/tmp links to /private/tmp on macOS only")
+	}
+	dir, err := os.MkdirTemp("/private/tmp", "mt2960-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	site := filepath.Join(dir, "site")
+	if err := os.MkdirAll(site, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	checkSameProjectFolders(t, []struct {
+		name string
+		a, b string
+		want bool
+	}{
+		{"a folder under /private/tmp, against /tmp", site, "/tmp", false},
+		{"a folder under /private/tmp, against /private/tmp", site, "/private/tmp", false},
+		{"a folder under /private/tmp, against its own folder", site, dir, true},
+	}, filepath.Join(dir, "home"))
 }
