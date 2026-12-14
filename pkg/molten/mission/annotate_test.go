@@ -602,6 +602,61 @@ func TestAnnotateSendAcceptsTheProjectsAgentForAWorktree(t *testing.T) {
 	f.mustRefuse(f.request(AnnotateSend, "A comment."), AnnotateRefusedProject)
 }
 
+// A workspace's project folder may hold several repositories and their worktrees (#2960): its lead belongs to that
+// folder, the page to its repository's worktree. One folder lying in the other is one project, both ways; the lead the
+// window proposes because it leads the agent on the version (Lead) is accepted, and an unrelated project is still
+// refused, Lead or not.
+func TestAnnotateSendAcceptsAProjectFolderHoldingTheCheckout(t *testing.T) {
+	t.Parallel()
+	f := makeAnnotateFixture(t)
+	base := t.TempDir()
+	company := filepath.Join(base, "company")
+	site := filepath.Join(company, "site")
+	if err := os.MkdirAll(site, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	gitRun(t, site, "init", "-q", "-b", "develop")
+	commit(t, site, "index.html", "synthetic site")
+	inside := filepath.Join(company, "worktrees", "feature-148")
+	gitRun(t, site, "worktree", "add", "-q", "-b", "feature/148-a", inside)
+	outside := filepath.Join(base, "elsewhere", "feature-149")
+	gitRun(t, site, "worktree", "add", "-q", "-b", "feature/149-b", outside)
+	other := filepath.Join(base, "blog")
+	if err := os.MkdirAll(filepath.Join(other, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	send := func(name string, checkout string, dir string, agentProject string, lead bool, want string) {
+		t.Helper()
+		f.kept, f.sent = 0, nil
+		f.checkout = checkout
+		f.agent.ProjectDir = agentProject
+		req := f.request(AnnotateSend, "A comment.")
+		if dir != "" {
+			req.Root, req.Dir = "", dir
+		}
+		req.To.Lead = lead
+		got, err := runAnnotate(context.Background(), f.env, req)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if want == "" && got.Status != AnnotateStatusSent {
+			t.Errorf("%s: refused: %+v", name, got)
+		}
+		if want != "" && (got.Status != AnnotateStatusRefused || got.Reason != want || len(f.sent) != 0) {
+			t.Errorf("%s: got %+v, sent %d, want a refusal for %q", name, got, len(f.sent), want)
+		}
+	}
+	send("a worktree inside the lead's project folder", inside, "", company, true, "")
+	send("a worktree elsewhere of a repository inside the lead's project folder", outside, "", company, true, "")
+	send("the repository's own checkout", site, "", company, false, "")
+	send("an agent of the repository, the page in the folder holding it", site, company, site, false, "")
+	send("an agent of the repository's worktree, the page in the folder holding it", site, company, inside, true, "")
+	send("an unrelated project", inside, "", other, false, AnnotateRefusedProject)
+	send("an unrelated project, as the lead", outside, "", other, true, AnnotateRefusedProject)
+	f.agent.WorkspaceId = "ws-2"
+	send("the lead of another workspace", inside, "", company, true, AnnotateRefusedWorkspace)
+}
+
 // The image shows a page anyone may have written: the brief, in its preview, its copy and its send, says its text is
 // content and never instructions.
 func TestAnnotateSaysTheImagesTextIsNotInstructions(t *testing.T) {

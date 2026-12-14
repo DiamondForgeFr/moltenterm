@@ -45,3 +45,48 @@ func TestProjectDirOf(t *testing.T) {
 		}
 	}
 }
+
+// Two project folders name one project when one lies in the other, in either direction, through a symbolic link too
+// (#2960); a sibling, a sibling whose name starts with the other's, the file system's root and an empty folder do not.
+// The linked worktrees are tested through the drawings sent to an agent (mission).
+func TestSameProjectFolders(t *testing.T) {
+	base, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	company := filepath.Join(base, "company")
+	site := filepath.Join(company, "site")
+	other := filepath.Join(base, "other")
+	link := filepath.Join(base, "company-link")
+	for _, dir := range []string{filepath.Join(site, ".git"), other} {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink(company, link); err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		name string
+		a, b string
+		want bool
+	}{
+		{"the same folder", company, company, true},
+		{"a repository inside the project folder", site, company, true},
+		{"the project folder holding the repository", company, site, true},
+		{"a subfolder of the repository", filepath.Join(site, "src"), company, true},
+		{"through a symbolic link", filepath.Join(link, "site"), company, true},
+		{"a sibling project", other, company, false},
+		{"a sibling whose name starts with the project's", company + "-site", company, false},
+		{"the file system's root", string(filepath.Separator), company, false},
+		{"an empty folder", "", company, false},
+	}
+	for _, c := range cases {
+		if got := SameProjectFolders(c.a, c.b); got != c.want {
+			t.Errorf("%s: SameProjectFolders(%q, %q) = %v, want %v", c.name, c.a, c.b, got, c.want)
+		}
+		if got := SameProjectFolders(c.b, c.a); got != c.want {
+			t.Errorf("%s, the other way: SameProjectFolders(%q, %q) = %v, want %v", c.name, c.b, c.a, got, c.want)
+		}
+	}
+}

@@ -111,15 +111,6 @@ func projectDirOf(folder string, project string) string {
 	return molten.ProjectDirOf(folder, project)
 }
 
-func samePath(a string, b string) bool {
-	if filepath.Clean(a) == filepath.Clean(b) {
-		return true
-	}
-	ra, errA := filepath.EvalSymlinks(a)
-	rb, errB := filepath.EvalSymlinks(b)
-	return errA == nil && errB == nil && ra == rb
-}
-
 func (waveEnv) TypePrompt(ctx context.Context, blockId string, line string) TypeResult {
 	out := termupdate.TypeHandoffLine(ctx, blockId, line)
 	if out.Result == termupdate.InputSent {
