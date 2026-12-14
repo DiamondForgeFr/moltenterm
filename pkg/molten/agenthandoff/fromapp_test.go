@@ -94,8 +94,8 @@ func TestAppAgents(t *testing.T) {
 }
 
 // The lead is found by the sub-agent registry's terminal, or by a signed first name of the same CLI in the same project;
-// a name another CLI or another project holds is not the lead (#1779). A project folder inside the lead's, or holding
-// it, is the lead's project (#2960).
+// a name another CLI or another project holds is not the lead (#1779). A signed name matches the project exactly: a
+// lead whose folder holds the work's repository is not found by its first name (#2960).
 func TestFindLead(t *testing.T) {
 	m, _, projA, projB := makeFixture(t)
 	ctx := context.Background()
@@ -109,8 +109,7 @@ func TestFindLead(t *testing.T) {
 		{"the registry's terminal wins over the name", LeadQuery{FirstName: "Nobody", BlockId: "blockB", ProjectDir: projA}, "blockB"},
 		{"another CLI holds the name", LeadQuery{FirstName: "Camille", Agent: molten.AgentIdCodex, ProjectDir: projA}, ""},
 		{"another project holds the name", LeadQuery{FirstName: "Camille", Agent: molten.AgentIdClaude, ProjectDir: projB}, ""},
-		{"a repository inside the lead's project folder", LeadQuery{FirstName: "Camille", ProjectDir: filepath.Join(projA, "site")}, "blockA"},
-		{"a folder holding the lead's project", LeadQuery{FirstName: "Camille", ProjectDir: filepath.Dir(projA)}, "blockA"},
+		{"a repository inside the lead's project folder", LeadQuery{FirstName: "Camille", ProjectDir: filepath.Join(projA, "site")}, ""},
 		{"a sibling whose name starts with the project's", LeadQuery{FirstName: "Camille", ProjectDir: projA + "-site"}, ""},
 		{"nobody holds the name", LeadQuery{FirstName: "Zoé", ProjectDir: projA}, ""},
 		{"a remote agent is no lead", LeadQuery{FirstName: "Léa"}, ""},
