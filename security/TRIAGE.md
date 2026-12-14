@@ -94,6 +94,18 @@ must reassess those source/deployment changes even when scanner metadata remains
   disposition is removed. The only caller, `deepMerge({}, defaults)` in @rollup/plugin-node-resolve on its own frozen
   defaults, is unchanged; a republished advisory blocks until reviewed again.
 
+## Not applicable to the pinned toolchain
+
+- Go stdlib; [GO-2026-7038](https://pkg.go.dev/vuln/GO-2026-7038) (#2958, applicability review 2026-12-14). Its
+  affected condition is `encoding/json` (`Unmarshal`, `Decoder.Decode`) and `encoding/json/v2` building error values
+  without bound under the legacy error semantics. The Go vulnerability database (record modified 2026-12-11) lists one
+  affected range: introduced `1.27.0-0`, fixed `1.27.5`. Both Go modules pin go 1.26.12 (`go.mod`, `tsunami/go.mod`;
+  Task exports `GOTOOLCHAIN=go1.26.12`, CI reads `go-version-file: go.mod`), and no Go 1.26 release is in the range.
+  The JSON decoding paths (wshrpc, the configuration, the agent hooks) are called, but the vulnerable code is not
+  compiled into any build. The scan of the pushed head on go1.26.12 (both graphs, every cross target, native CGO)
+  holds its OSV record and reports no finding for it. Reassess it when the toolchain moves to the 1.27 line: then pin
+  1.27.5 or later.
+
 ## Resolved by upgrade
 
 - Go stdlib 1.26.11 and golang.org/x/net v0.62.0; [GO-2026-7037](https://pkg.go.dev/vuln/GO-2026-7037),
