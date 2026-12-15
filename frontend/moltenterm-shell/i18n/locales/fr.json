@@ -14236,7 +14236,7 @@
                 "link": "Lien",
                 "linkNotCopied": "Lien · pas copié",
                 "notCopied": "Pas copié",
-                "notCopiedType": "Pas copié : type"
+                "notCopiedType": "Pas copié : type"
             },
             "pinned": "Épinglé",
             "openIn": "Ouvert dans « {view} »",

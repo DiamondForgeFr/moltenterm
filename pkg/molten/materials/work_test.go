@@ -595,7 +595,7 @@ func TestAWorkFolderThatLeadsOutsideTheProjectIsNotRead(t *testing.T) {
 	h.repo()
 	elsewhere := filepath.Join(t.TempDir(), "elsewhere")
 	h.writeAt(filepath.Join(elsewhere, "work", "2969", "a.md"), "# A")
-	if err := os.Symlink(filepath.Join(elsewhere, "work"), filepath.Join(h.project, ".molten")); err != nil {
+	if err := os.Symlink(elsewhere, filepath.Join(h.project, ".molten")); err != nil {
 		t.Skip("no symbolic links")
 	}
 	if _, err := h.r.ScanWork(h.key(), h.project); err == nil {
