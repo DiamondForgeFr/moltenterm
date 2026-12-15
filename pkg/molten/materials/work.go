@@ -336,6 +336,15 @@ func (r *Registry) scanOf(bc *blockCtx) {
 	r.scanSoon(key, folder, true)
 }
 
+func spawnScan(fn func()) {
+	go func() {
+		defer func() {
+			panichandler.PanicHandler("molten:materials:scan", recover())
+		}()
+		fn()
+	}()
+}
+
 // scanSoon runs a pass over a drawer's work folder in the background. One runs at a time per drawer; a request that
 // comes while one runs makes it run again when it ends, so a file written meanwhile is read. Without force it is asked
 // no more than every few seconds: a window that lists the materials asks each time it refreshes.
@@ -359,9 +368,6 @@ func (r *Registry) scanSoon(key string, folder string, force bool) {
 	r.scanAt[key] = r.now()
 	r.lock.Unlock()
 	r.spawn(func() {
-		defer func() {
-			panichandler.PanicHandler("molten:materials:scan", recover())
-		}()
 		for {
 			if _, err := r.ScanWork(key, folder); err != nil {
 				log.Printf("molten: %v\n", err)

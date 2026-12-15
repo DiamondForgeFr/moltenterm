@@ -117,7 +117,7 @@ func MakeRegistry(store *Store, home string, own []string) *Registry {
 		wake:        make(chan struct{}, 1),
 		outside:     gitOutside,
 		tracked:     gitTracked,
-		spawn:       func(fn func()) { go fn() },
+		spawn:       spawnScan,
 		ticketTitle: workfolder.TicketTitle,
 		now:         time.Now,
 	}
