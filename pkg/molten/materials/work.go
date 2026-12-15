@@ -84,14 +84,20 @@ func piecesOf(files []plannedFile) []workfolder.Piece {
 // placeInWork copies a local file an agent shows (named in an answer, opened as a page) into the work folder of the ticket
 // at hand, or misc/<date> when there is none, and returns the sighting pointing to that copy. The copy is made once: a
 // file inside the work folder is never copied again, the same file shown again refreshes its copy in place, and the
-// same content under the same name is the same copy. What cannot be copied stays as it was seen (the registry then keeps
-// it as it always did): a file that is not a material, over the limit of an automatic copy, or holding a secret.
-func (r *Registry) placeInWork(c Capture) Capture {
+// same content under the same name is the same copy. Only a file in a place where files get lost (a temporary folder, an
+// agent's worktree: mayBeLost) is copied into the repository's folder, unless the agent asked for it on purpose
+// (explicit, `molten material add`): any other file is the developer's own, kept where it is as a reference, never
+// copied into the project. What cannot be copied stays as it was seen (the registry then keeps it as it always did): a
+// file that is not a material, over the limit of an automatic copy, holding a secret, or that git would track.
+func (r *Registry) placeInWork(c Capture, explicit bool) Capture {
 	if c.Path == "" || c.Folder == "" || c.Link != "" || molten.FindGitRoot(c.Folder) == "" {
 		return c
 	}
 	real, kind, _, _, err := r.resolveSource(c.Path, false)
 	if err != nil || real == "" || workfolder.Inside(c.Folder, real) {
+		return c
+	}
+	if !explicit && !r.guard.mayBeLost(real) {
 		return c
 	}
 	files, total := r.planFiles(real, kind, c.Linked, c.Sources)
@@ -176,7 +182,7 @@ func (r *Registry) OpenedPage(blockId string, address string) (molten.Material, 
 		return molten.Material{}, errors.New("a remote terminal's files are not on this computer")
 	}
 	c.Source, c.Path = molten.MaterialSourceOpened, local.Path
-	c = r.placeInWork(c)
+	c = r.placeInWork(c, false)
 	m, _, err := r.capture(c)
 	if err != nil {
 		return molten.Material{}, err
@@ -201,10 +207,19 @@ type workItem struct {
 }
 
 // listWork lists the files of a work folder that a pass reads: regular files only (no link is followed, so nothing
-// outside the folder is ever read), no hidden file (the folder's own .gitignore among them), no file git tracks.
-func listWork(root string, tracked map[string]bool) []workItem {
+// outside the folder is ever read), no hidden file (the folder's own .gitignore among them), no file git tracks. Every
+// entry it looks at counts toward limit, the folders and the files it skips as well, so a folder full of hidden files, of
+// links or of empty folders costs a bounded walk.
+func listWork(root string, tracked map[string]bool, limit int) []workItem {
 	var items []workItem
+	visited := 0
 	filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if path != root {
+			visited++
+			if visited > limit {
+				return filepath.SkipAll
+			}
+		}
 		if err != nil {
 			if d != nil && d.IsDir() {
 				return filepath.SkipDir
@@ -224,9 +239,6 @@ func listWork(root string, tracked map[string]bool) []workItem {
 		}
 		if !d.Type().IsRegular() || strings.HasPrefix(name, ".") || tempCopyRegex.MatchString(name) || name == "Thumbs.db" || name == "desktop.ini" || tracked[path] {
 			return nil
-		}
-		if len(items) >= maxWorkScan {
-			return filepath.SkipAll
 		}
 		real, err := filepath.EvalSymlinks(path)
 		if err != nil {
@@ -248,18 +260,26 @@ func (r *Registry) ScanWork(key string, folder string) (int, error) {
 	if key == "" || folder == "" {
 		return 0, nil
 	}
-	root := workfolder.Root(folder)
-	info, err := os.Lstat(root)
-	if err != nil || !info.IsDir() {
+	exists, err := workfolder.CheckRoot(folder)
+	if err != nil {
+		return 0, fmt.Errorf("the work folder of %s is not read: %w", filepath.Base(folder), err)
+	}
+	if !exists {
 		return 0, nil
 	}
-	if !within(realOrClean(root), realOrClean(folder)) {
-		return 0, fmt.Errorf("the work folder of %s leads outside the project: not read", filepath.Base(folder))
+	// Git must answer: a file it tracks is the repository's, never a material, and a pass that cannot tell reads nothing.
+	tracked := r.trackedOf(folder)
+	if tracked == nil {
+		return 0, nil
 	}
-	if _, err := workfolder.EnsureIgnore(root); err != nil {
-		log.Printf("molten: work folder .gitignore not written: %v\n", err)
+	if _, err := workfolder.Protect(folder); err != nil {
+		return 0, fmt.Errorf("the work folder of %s is not read: %w", filepath.Base(folder), err)
 	}
-	items := listWork(root, r.trackedOf(folder))
+	limit := r.scanLimit
+	if limit <= 0 {
+		limit = maxWorkScan
+	}
+	items := listWork(workfolder.Root(folder), tracked, limit)
 	have := r.store.originals(key)
 	plans := map[string][]plannedFile{}
 	assets := map[string]bool{}
@@ -312,10 +332,11 @@ func (r *Registry) ScanWork(key string, folder string) (int, error) {
 }
 
 // settled: a material of a file that has not changed needs no look at all, whatever came of its copy; only a copy that
-// failed or found no room is tried again, since the room may come back.
+// failed is tried again. A file that found no room stays a reference until it changes or the developer keeps it
+// (Make room, Keep a copy): a full registry would otherwise read every such file again at each pass.
 func settled(m molten.Material) bool {
 	switch m.Copy {
-	case molten.MaterialCopyType, molten.MaterialCopySecret, molten.MaterialCopyTooLarge:
+	case molten.MaterialCopyType, molten.MaterialCopySecret, molten.MaterialCopyTooLarge, molten.MaterialCopySpaceFull:
 		return true
 	case molten.MaterialCopyKept:
 		return len(m.Versions) > 0

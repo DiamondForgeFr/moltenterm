@@ -155,13 +155,18 @@ func TestTheGitignoreIsWrittenOnceAndNothingOfTheFolderIsEverCommitted(t *testin
 		t.Errorf("the .gitignore is not written again: %q", data)
 	}
 	os.Remove(ignore)
-	created, err := EnsureIgnore(Root(project))
-	if err != nil || !created {
-		t.Errorf("a missing .gitignore is written back: %v %v", created, err)
+	if _, err := Protect(project); err != nil {
+		t.Fatal(err)
 	}
-	created, err = EnsureIgnore(Root(project))
-	if err != nil || created {
-		t.Errorf("and only once: %v %v", created, err)
+	if data, _ := os.ReadFile(ignore); string(data) != "*\n" {
+		t.Errorf("a missing .gitignore is written back: %q", data)
+	}
+	os.WriteFile(ignore, []byte("*\n# mine\n"), 0o644)
+	if _, err := Protect(project); err != nil {
+		t.Fatal(err)
+	}
+	if data, _ := os.ReadFile(ignore); string(data) != "*\n# mine\n" {
+		t.Errorf("and only once: %q", data)
 	}
 }
 
@@ -173,7 +178,7 @@ func TestAFolderOutsideTheProjectIsRefused(t *testing.T) {
 	if err := os.Symlink(outside, filepath.Join(project, ".molten", "work")); err != nil {
 		t.Skipf("no links here: %v", err)
 	}
-	if _, err := Ensure(project, 5, nil, testDay); err == nil || !strings.Contains(err.Error(), "outside the project") {
+	if _, err := Ensure(project, 5, nil, testDay); err == nil || !strings.Contains(err.Error(), "is a link") {
 		t.Errorf("the work folder is a link out: %v", err)
 	}
 	if entries, _ := os.ReadDir(outside); len(entries) != 0 {
@@ -187,7 +192,7 @@ func TestAFolderOutsideTheProjectIsRefused(t *testing.T) {
 	if err := os.Symlink(target, filepath.Join(root, "5-escape")); err != nil {
 		t.Skip(err)
 	}
-	if _, err := Ensure(other, 5, titled("Escape"), testDay); err == nil || !strings.Contains(err.Error(), "outside the project") {
+	if _, err := Ensure(other, 5, titled("Escape"), testDay); err == nil || !strings.Contains(err.Error(), "is a link") {
 		t.Errorf("a link planted as the ticket's folder leads out: %v", err)
 	}
 	if entries, _ := os.ReadDir(target); len(entries) != 0 {
@@ -438,16 +443,31 @@ func TestRefreshBringsACopyUpToDateInPlace(t *testing.T) {
 	if changed, err := Refresh(project, main, pieces); err != nil || changed {
 		t.Errorf("nothing changed: %v %v", changed, err)
 	}
-	os.WriteFile(shot, []byte("v2 captured afterwards"), 0o644)
+	os.WriteFile(shot, []byte("v2 changed afterwards"), 0o644)
+	if changed, err := Refresh(project, main, pieces); err != nil || changed {
+		t.Errorf("a piece that is there is left as it is, only the main file is written over: %v %v", changed, err)
+	}
+	if data, _ := os.ReadFile(filepath.Join(filepath.Dir(main), "a.png")); string(data) != "v1" {
+		t.Errorf("a copy never takes the place of a piece: %q", data)
+	}
+	os.WriteFile(page, []byte(`<img src="a.png"><img src="b.png">`), 0o644)
+	capture := write(t, filepath.Join(dir, "b.png"), "captured afterwards")
+	pieces = append(pieces, Piece{Src: capture, Rel: "b.png"})
 	changed, err := Refresh(project, main, pieces)
 	if err != nil || !changed {
 		t.Fatalf("the page received its capture afterwards: %v %v", changed, err)
 	}
-	if data, _ := os.ReadFile(filepath.Join(filepath.Dir(main), "a.png")); string(data) != "v2 captured afterwards" {
-		t.Errorf("the copy follows: %q", data)
+	if data, _ := os.ReadFile(filepath.Join(filepath.Dir(main), "b.png")); string(data) != "captured afterwards" {
+		t.Errorf("the capture is added: %q", data)
+	}
+	if data, _ := os.ReadFile(main); !strings.Contains(string(data), "b.png") {
+		t.Errorf("the main file follows: %q", data)
 	}
 	if entries, _ := os.ReadDir(f.Path); len(entries) != 1 {
 		t.Errorf("still one copy: %v", entries)
+	}
+	if left, _ := filepath.Glob(filepath.Join(filepath.Dir(main), "*.tmp-*")); len(left) != 0 {
+		t.Errorf("no temporary file is left behind: %v", left)
 	}
 	if _, err := Refresh(project, filepath.Join(dir, "mock.html"), pieces); err == nil {
 		t.Errorf("a file outside the work folder is never written over")

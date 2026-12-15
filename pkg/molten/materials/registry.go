@@ -101,6 +101,9 @@ type Registry struct {
 	spawn func(fn func())
 	// ticketTitle: a ticket's title, for the name of the folder made for it ("" when it cannot be read).
 	ticketTitle func(dir string, ticket int) string
+	// scanLimit: how many entries a pass over a work folder looks at, folders and skipped files included (maxWorkScan
+	// when 0).
+	scanLimit int
 }
 
 // MakeRegistry is a registry over a store; own lists MoltenTerm's own folders (never copied).
@@ -308,7 +311,7 @@ func (r *Registry) signal(feed checkpoint.MaterialFeed, bc *blockCtx, sig compan
 		for _, path := range existingMaterialPaths(NamedPaths(sig.Text, r.home)) {
 			c := base
 			c.Source, c.Path = molten.MaterialSourceNamed, path
-			r.keep(feed.BlockId, bc, r.placeInWork(c))
+			r.keep(feed.BlockId, bc, r.placeInWork(c, false))
 		}
 	case companion.SignalWritten:
 		if !remote {
@@ -523,10 +526,10 @@ func (r *Registry) Add(blockId string, workspaceId string, target string, cwd st
 		}
 		c.Path = target
 	}
-	// What an agent declares is shown to the developer like what it names: its file is copied once into the work folder.
+	// What an agent declares on purpose, with `molten material add`, is copied once into the work folder wherever it is.
 	// What the developer brings is theirs, and the project's folder is not written for it.
 	if source == molten.MaterialSourceDeclared {
-		c = r.placeInWork(c)
+		c = r.placeInWork(c, true)
 	}
 	m, _, err := r.capture(c)
 	if err != nil {
