@@ -18,6 +18,8 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -31,6 +33,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 
@@ -46,6 +49,9 @@ const (
 	MiscName   = "misc"
 	DayLayout  = "2006-01-02"
 	IgnoreName = ".gitignore"
+	// RecordName is the hidden file at the root of the work folder that keeps the hash of each file MoltenTerm last wrote
+	// into a copy, so a refresh replaces a file only while it is still what MoltenTerm wrote.
+	RecordName = ".written.json"
 	// IgnoreText is the whole .gitignore of the work folder: it ignores itself and everything beside it, so the
 	// project's own .gitignore is never touched and nothing of the folder can be committed by accident.
 	IgnoreText = "*\n"
@@ -401,7 +407,8 @@ func gitOutput(project string, stdin []byte, args ...string) ([]byte, error) {
 	defer cancel()
 	cmd := spawns.Command(ctx, "git", append([]string{"--no-optional-locks"}, args...)...)
 	cmd.Dir = project
-	cmd.Env = append(os.Environ(), "GIT_OPTIONAL_LOCKS=0", "GIT_TERMINAL_PROMPT=0")
+	// A GIT_DIR handed down by a hook or a shell would make git answer for, and write into, another repository.
+	cmd.Env = spawns.GitEnv("GIT_OPTIONAL_LOCKS=0", "GIT_TERMINAL_PROMPT=0")
 	if stdin != nil {
 		cmd.Stdin = bytes.NewReader(stdin)
 	}
@@ -633,6 +640,9 @@ type Piece struct {
 // errTaken: the name is in use, and a copy never takes the place of a file.
 var errTaken = errors.New("the name is taken")
 
+// errEdited: the file changed since it was last read, so it is no longer what MoltenTerm wrote.
+var errEdited = errors.New("the file was edited")
+
 func hashFile(path string) ([32]byte, error) {
 	var sum [32]byte
 	f, err := os.Open(path)
@@ -713,34 +723,38 @@ func sameIn(root *os.Root, rel string, src string) bool {
 }
 
 // copyTo writes src as name in a folder, through a temporary file of the same folder, so a reader never sees half a
-// file. The file is never written over a name that is taken (errTaken): it is linked into place, which fails when the name
-// exists, and only replace, for the main file of a refresh, renames over it.
-func copyTo(parent *os.Root, name string, src string, replace bool) error {
+// file, and returns the hash of what it wrote. The file is never written over a name that is taken (errTaken): it is
+// linked into place, which fails when the name exists, and only replace renames over it (the main file of a refresh, and
+// a file that is still what MoltenTerm wrote). When still is set, the file is read once more just before the rename and
+// left as it is (errEdited) unless it still has that hash.
+func copyTo(parent *os.Root, name string, src string, replace bool, still *[32]byte) ([32]byte, error) {
+	var sum [32]byte
 	if info, err := parent.Lstat(name); err == nil {
 		if !replace {
-			return errTaken
+			return sum, errTaken
 		}
 		if !info.Mode().IsRegular() {
-			return fmt.Errorf("refused: %s is not a plain file", name)
+			return sum, fmt.Errorf("refused: %s is not a plain file", name)
 		}
 	} else if !errors.Is(err, fs.ErrNotExist) {
-		return err
+		return sum, err
 	}
 	in, err := os.Open(src)
 	if err != nil {
-		return err
+		return sum, err
 	}
 	defer in.Close()
 	if info, err := in.Stat(); err != nil || !info.Mode().IsRegular() {
-		return fmt.Errorf("refused: %s is not a plain file", filepath.Base(src))
+		return sum, fmt.Errorf("refused: %s is not a plain file", filepath.Base(src))
 	}
 	tmp := fmt.Sprintf("%s.tmp-%d", name, time.Now().UnixNano())
 	out, err := parent.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, FileMode)
 	if err != nil {
-		return err
+		return sum, err
 	}
 	defer parent.Remove(tmp)
-	_, err = io.Copy(out, in)
+	h := sha256.New()
+	_, err = io.Copy(io.MultiWriter(out, h), in)
 	if err == nil {
 		err = out.Sync()
 	}
@@ -748,32 +762,117 @@ func copyTo(parent *os.Root, name string, src string, replace bool) error {
 		err = cerr
 	}
 	if err != nil {
-		return err
+		return sum, err
 	}
+	copy(sum[:], h.Sum(nil))
 	if replace {
-		return parent.Rename(tmp, name)
+		if still != nil {
+			if now, err := hashIn(parent, name); err != nil || now != *still {
+				return sum, errEdited
+			}
+		}
+		return sum, parent.Rename(tmp, name)
 	}
 	err = parent.Link(tmp, name)
 	switch {
 	case err == nil:
-		return nil
+		return sum, nil
 	case errors.Is(err, fs.ErrExist):
-		return errTaken
+		return sum, errTaken
 	}
 	// A file system with no hard links: the name was free a moment ago, and still is unless someone made it since.
 	if _, lerr := parent.Lstat(name); lerr == nil {
-		return errTaken
+		return sum, errTaken
 	}
-	return parent.Rename(tmp, name)
+	return sum, parent.Rename(tmp, name)
 }
 
-func writeRel(root *os.Root, rel string, src string, replace bool) error {
+func writeRel(root *os.Root, rel string, src string, replace bool, still *[32]byte) ([32]byte, error) {
 	parent, name, closeParent, err := parentOf(root, rel, true)
+	if err != nil {
+		return [32]byte{}, err
+	}
+	defer closeParent()
+	return copyTo(parent, name, src, replace, still)
+}
+
+// hashRel is the hash of a file of the copy, reached with no link on the way.
+func hashRel(root *os.Root, rel string) ([32]byte, error) {
+	parent, name, closeParent, err := parentOf(root, rel, false)
+	if err != nil {
+		return [32]byte{}, err
+	}
+	defer closeParent()
+	return hashIn(parent, name)
+}
+
+// recordLock serialises the read-merge-write of the record: one process writes the work folders, many goroutines call.
+var recordLock sync.Mutex
+
+type record struct {
+	Files map[string]string `json:"files"`
+}
+
+// readRecord is what the record at the root of the work folder says MoltenTerm last wrote, by path under the work folder.
+// A record that is not there, not a plain file or not readable says nothing, and so nothing is ever replaced on its word.
+func readRecord(wr *os.Root) map[string]string {
+	info, err := wr.Lstat(RecordName)
+	if err != nil || !info.Mode().IsRegular() {
+		return map[string]string{}
+	}
+	data, err := readSmall(wr, RecordName, maxSmallRead)
+	if err != nil {
+		return map[string]string{}
+	}
+	var rec record
+	if json.Unmarshal(data, &rec) != nil || rec.Files == nil {
+		return map[string]string{}
+	}
+	return rec.Files
+}
+
+// recordWrites keeps the hash of each file just written (by path under the work folder). It is written like any file of
+// the copy: through the handle, with git asked first, and never over anything but a plain file of its own.
+func recordWrites(project string, wr *os.Root, written map[string][32]byte) error {
+	if len(written) == 0 {
+		return nil
+	}
+	if err := IgnoredByGit(project, workPath(RecordName)); err != nil {
+		return err
+	}
+	recordLock.Lock()
+	defer recordLock.Unlock()
+	if info, err := wr.Lstat(RecordName); err == nil && !info.Mode().IsRegular() {
+		return fmt.Errorf("refused: the work folder's %s is not a plain file", RecordName)
+	}
+	known := readRecord(wr)
+	for rel, sum := range written {
+		known[rel] = hex.EncodeToString(sum[:])
+	}
+	data, err := json.Marshal(record{Files: known})
 	if err != nil {
 		return err
 	}
-	defer closeParent()
-	return copyTo(parent, name, src, replace)
+	tmp := fmt.Sprintf("%s.tmp-%d", RecordName, time.Now().UnixNano())
+	f, err := wr.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, FileMode)
+	if err != nil {
+		return err
+	}
+	defer wr.Remove(tmp)
+	_, err = f.Write(data)
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		return err
+	}
+	return wr.Rename(tmp, RecordName)
+}
+
+func keepRecord(project string, wr *os.Root, written map[string][32]byte) {
+	if err := recordWrites(project, wr, written); err != nil {
+		log.Printf("molten: what was written in the work folder is not recorded, so a later refresh keeps those files as they are: %v\n", err)
+	}
 }
 
 // targets is where each piece goes when the main file goes to mainRel: the main file there, the others next to it
@@ -829,7 +928,12 @@ func Place(folder Folder, pieces []Piece) (string, bool, error) {
 	if err != nil {
 		return "", false, err
 	}
-	fr, _, err := openChain(folder.Project, append([]string{MoltenName, WorkName}, parts...), false)
+	wr, _, err := openChain(folder.Project, []string{MoltenName, WorkName}, false)
+	if err != nil {
+		return "", false, err
+	}
+	defer wr.Close()
+	fr, _, err := descend(wr, parts, MoltenName+"/"+WorkName, false)
 	if err != nil {
 		return "", false, err
 	}
@@ -875,12 +979,15 @@ func Place(folder Folder, pieces []Piece) (string, bool, error) {
 			return "", false, err
 		}
 		taken := false
+		written := map[string][32]byte{}
 		for i, p := range pieces {
-			err := writeRel(fr, rels[i], p.Src, false)
+			sum, err := writeRel(fr, rels[i], p.Src, false, nil)
 			if err == nil {
+				written[folder.Name+"/"+rels[i]] = sum
 				continue
 			}
 			if !errors.Is(err, errTaken) {
+				keepRecord(folder.Project, wr, written)
 				return "", false, err
 			}
 			if i == 0 {
@@ -888,6 +995,7 @@ func Place(folder Folder, pieces []Piece) (string, bool, error) {
 				break
 			}
 		}
+		keepRecord(folder.Project, wr, written)
 		if taken {
 			continue
 		}
@@ -917,9 +1025,11 @@ func relInWork(project string, path string) (string, bool) {
 }
 
 // Refresh brings a copy Place made up to date with its source, in place, so the copy stays one: its main file is
-// written over, a piece it lacks is added, and a piece that is there is left as it is (a copy never takes the place of a
-// file but the main one). It makes sure the work folder is ignored first, and git must ignore each file it writes. It
-// tells whether anything changed. The copy must be in the project's work folder.
+// written over, a piece it lacks is added, and a piece that is there and differs is written over only while it still holds
+// what MoltenTerm wrote last (the record of the work folder says so); a file edited in the copy keeps its edit. Every
+// replacement is a rename through the folder handle, of a plain file reached with no link on the way, and git must ignore
+// the path. It makes sure the work folder is ignored first. It tells whether anything changed. The copy must be in the
+// project's work folder.
 func Refresh(project string, main string, pieces []Piece) (bool, error) {
 	if len(pieces) == 0 || !Inside(project, main) {
 		return false, fmt.Errorf("refused: %s is not in the work folder", main)
@@ -940,39 +1050,73 @@ func Refresh(project string, main string, pieces []Piece) (bool, error) {
 	if _, err := protectIn(project, wr); err != nil {
 		return false, err
 	}
-	var todo []int
+	known := readRecord(wr)
+	var todo []refreshWrite
 	for i, p := range pieces {
-		switch _, err := lstatRel(wr, rels[i]); {
-		case err == nil:
-			if i == 0 && !sameIn(wr, rels[i], p.Src) {
-				todo = append(todo, i)
-			}
-		case errors.Is(err, fs.ErrNotExist):
-			todo = append(todo, i)
-		default:
+		info, err := lstatRel(wr, rels[i])
+		if errors.Is(err, fs.ErrNotExist) {
+			todo = append(todo, refreshWrite{i: i})
+			continue
+		}
+		if err != nil {
 			return false, err
 		}
+		if info.Mode()&fs.ModeSymlink != 0 {
+			return false, fmt.Errorf("refused: %s is a link: the work folder holds none, so nothing is written through it", rels[i])
+		}
+		if !info.Mode().IsRegular() {
+			return false, fmt.Errorf("refused: %s is not a plain file", rels[i])
+		}
+		if sameIn(wr, rels[i], p.Src) {
+			continue
+		}
+		if i == 0 {
+			todo = append(todo, refreshWrite{i: i, replace: true})
+			continue
+		}
+		// A file other than the main one is replaced only while it is what MoltenTerm wrote: if it differs, whoever works
+		// in the copy edited it, and their edit stays.
+		current, err := hashRel(wr, rels[i])
+		if err != nil || known[rels[i]] != hex.EncodeToString(current[:]) {
+			log.Printf("molten: %s was edited in the copy, so it is kept as it is\n", rels[i])
+			continue
+		}
+		todo = append(todo, refreshWrite{i: i, replace: true, still: &current})
 	}
 	if len(todo) == 0 {
 		return false, nil
 	}
 	writes := make([]string, len(todo))
-	for j, i := range todo {
-		writes[j] = rels[i]
+	for j, w := range todo {
+		writes[j] = rels[w.i]
 	}
 	if err := IgnoredByGit(project, workPath(writes...)); err != nil {
 		return false, err
 	}
 	changed := false
-	for _, i := range todo {
-		err := writeRel(wr, rels[i], pieces[i].Src, i == 0)
-		if errors.Is(err, errTaken) {
+	written := map[string][32]byte{}
+	defer func() { keepRecord(project, wr, written) }()
+	for _, w := range todo {
+		sum, err := writeRel(wr, rels[w.i], pieces[w.i].Src, w.replace, w.still)
+		switch {
+		case errors.Is(err, errTaken):
 			continue
-		}
-		if err != nil {
+		case errors.Is(err, errEdited):
+			log.Printf("molten: %s was edited in the copy while it was refreshed, so it is kept as it is\n", rels[w.i])
+			continue
+		case err != nil:
 			return changed, err
 		}
+		written[rels[w.i]] = sum
 		changed = true
 	}
 	return changed, nil
+}
+
+// refreshWrite is a file of a copy that a refresh writes: i is its piece; replace says it is renamed over a file that is
+// there, and still the hash that file must still have for that.
+type refreshWrite struct {
+	i       int
+	replace bool
+	still   *[32]byte
 }

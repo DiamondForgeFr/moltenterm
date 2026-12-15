@@ -21,6 +21,10 @@ molten work path          # no ticket: makes .molten/work/misc/<date>/ and print
   else is the developer's own and stays where it is. A file already in the folder is not copied again.
 - The folder holds no link: a link in it, or a link on the way to it, is refused and nothing is written through it.
   Write plain files under the path it prints.
+- A page MoltenTerm copied into the folder follows its source: when the page or one of its files changes, the copy is
+  brought up to date. A file of the copy you edited yourself is kept as you left it, so edit the source instead if you
+  want the copy to follow. The hidden `.written.json` at the root of the folder is MoltenTerm's own record of that: leave
+  it alone.
 - Json, yaml and toml files, code and archives stay in the folder but are listed as "Not copied: type". Never write
   there a `.env`, a key, a credential or a secret.
 - A throwaway probe (a scratch script, a command's output you read once) does not belong there.

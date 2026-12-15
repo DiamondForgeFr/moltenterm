@@ -137,7 +137,7 @@ func gitOutside(path string) bool {
 	defer cancel()
 	cmd := spawns.Command(ctx, "git", "--no-optional-locks", "check-ignore", "-q", "--", path)
 	cmd.Dir = root
-	cmd.Env = append(os.Environ(), "GIT_OPTIONAL_LOCKS=0", "GIT_TERMINAL_PROMPT=0")
+	cmd.Env = spawns.GitEnv("GIT_OPTIONAL_LOCKS=0", "GIT_TERMINAL_PROMPT=0")
 	return cmd.Run() == nil
 }
 

@@ -444,11 +444,11 @@ func TestRefreshBringsACopyUpToDateInPlace(t *testing.T) {
 		t.Errorf("nothing changed: %v %v", changed, err)
 	}
 	os.WriteFile(shot, []byte("v2 changed afterwards"), 0o644)
-	if changed, err := Refresh(project, main, pieces); err != nil || changed {
-		t.Errorf("a piece that is there is left as it is, only the main file is written over: %v %v", changed, err)
+	if changed, err := Refresh(project, main, pieces); err != nil || !changed {
+		t.Errorf("a piece that is still what was written is brought up to date: %v %v", changed, err)
 	}
-	if data, _ := os.ReadFile(filepath.Join(filepath.Dir(main), "a.png")); string(data) != "v1" {
-		t.Errorf("a copy never takes the place of a piece: %q", data)
+	if data, _ := os.ReadFile(filepath.Join(filepath.Dir(main), "a.png")); string(data) != "v2 changed afterwards" {
+		t.Errorf("the asset follows its source: %q", data)
 	}
 	os.WriteFile(page, []byte(`<img src="a.png"><img src="b.png">`), 0o644)
 	capture := write(t, filepath.Join(dir, "b.png"), "captured afterwards")

@@ -55,7 +55,7 @@ func gitTracked(project string) map[string]bool {
 	defer cancel()
 	cmd := spawns.Command(ctx, "git", "--no-optional-locks", "ls-files", "-z", "--", filepath.Join(workfolder.MoltenName, workfolder.WorkName))
 	cmd.Dir = project
-	cmd.Env = append(os.Environ(), "GIT_OPTIONAL_LOCKS=0", "GIT_TERMINAL_PROMPT=0")
+	cmd.Env = spawns.GitEnv("GIT_OPTIONAL_LOCKS=0", "GIT_TERMINAL_PROMPT=0")
 	out, err := cmd.Output()
 	if err != nil {
 		return nil
