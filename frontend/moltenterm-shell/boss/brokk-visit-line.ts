@@ -74,7 +74,20 @@ function prReasonOf(key: string): Reason {
     return /^\d+$/.test(number) ? { reason, vars: { number } } : { reason: "other" };
 }
 
+// A card of pull requests is said by its gravest pull request, which the "N more" of the line counts among the others'
+// events: a failure by its CI line, a merge by the ready line, a wait for the developer's gesture by the generic one.
+function cardReasonOf(key: string, items: ToHandleItem[]): Reason {
+    const lead = items.find((entry) => entry.key === key)?.card?.members[0]?.pr;
+    if (lead == null || lead.state === "waiting") {
+        return { reason: "other" };
+    }
+    return { reason: lead.state === "blocked" ? "ciFailed" : "ready", vars: { number: lead.number } };
+}
+
 function reasonOf(key: string, items: ToHandleItem[], now: number): Reason {
+    if (key.startsWith("card:")) {
+        return cardReasonOf(key, items);
+    }
     const pr = prReasonOf(key);
     if (pr != null) {
         return pr;

@@ -29,19 +29,27 @@ function isAgentRow(item: ToHandleItem): boolean {
     return item.key.startsWith("agent:");
 }
 
+// A pull request, alone or in a card: it waits on the developer's gesture, not on an answer, so it never makes him
+// impatient (FR-BOSS-016).
+function isPrRow(item: ToHandleItem): boolean {
+    return item.pr != null || item.card != null;
+}
+
+function isWaitRow(item: ToHandleItem): boolean {
+    return item.tone === "waiting" && item.since > 0 && !isPrRow(item);
+}
+
 // A row that waits on an answer, with the time since: what makes him impatient. A failure is not impatience, and a
 // pull request that is ready does not wait on him the same way.
 export function waitRows(items: ToHandleItem[]): WaitRow[] {
-    return items
-        .filter((item) => item.tone === "waiting" && item.since > 0)
-        .map((item) => ({ key: item.key, since: item.since }));
+    return items.filter(isWaitRow).map((item) => ({ key: item.key, since: item.since }));
 }
 
 // The state as the mood reads it. `nameOf` gives the sentence of a row that is not an agent, for the caption.
 export function moodFactsOf(items: ToHandleItem[], nameOf: (item: ToHandleItem) => string = () => ""): MoodFacts {
     let oldest: ToHandleItem = null;
     for (const item of items) {
-        if (item.tone === "waiting" && item.since > 0 && (oldest == null || item.since < oldest.since)) {
+        if (isWaitRow(item) && (oldest == null || item.since < oldest.since)) {
             oldest = item;
         }
     }
@@ -65,9 +73,15 @@ export type ArrivalMemory = {
     known: Set<string>;
     // The projects whose pull requests have been read.
     dirs: Set<string>;
+    // The pull requests seen at the last reading, in whatever row or card, and how grave each was (stateRank): one that
+    // got better is the same pull request, one that got worse is news (FR-BOSS-016).
+    members: Map<string, number>;
 };
 
-export const EmptyArrivals: ArrivalMemory = { known: null, dirs: new Set() };
+export const EmptyArrivals: ArrivalMemory = { known: null, dirs: new Set(), members: new Map() };
+
+// A card of pull requests at one reading: the ones that are news to the developer, by identity and gravity.
+export type ArrivalCard = { key: string; news: { id: string; rank: number }[] };
 
 export type ArrivalInput = {
     // Every source of rows has had its first reading: a window starting is not news.
@@ -77,12 +91,18 @@ export type ArrivalInput = {
     unseenKeys: string[];
     // The projects the Integration panel has read (their pull requests become rows when they have).
     reviewDirs: string[];
+    // The cards of pull requests, and every pull request that waits for the developer (set aside ones included), by
+    // identity and gravity. A card is an arrival when a pull request is news in it that was not there before, or was less
+    // grave; a card made of rows that were there already, or that got better, is none.
+    cards?: ArrivalCard[];
+    members?: { id: string; rank: number }[];
 };
 
 // The row is a pull request of a project read for the first time: part of that first reading, not an arrival.
 function fromNewDir(key: string, before: ReadonlySet<string>, now: ReadonlySet<string>): boolean {
-    const match = /^(?:ci|ready):(.+):\d+$/.exec(key);
-    return match != null && !before.has(match[1]) && now.has(match[1]);
+    const match = /^(?:(?:ci|ready|unblock):(.+):\d+|card:[^:]+:(.+))$/.exec(key);
+    const dir = match?.[1] ?? match?.[2];
+    return dir != null && !before.has(dir) && now.has(dir);
 }
 
 // The rows that arrived since the last reading: a key not there before and not for the developer's eyes already. The
@@ -92,15 +112,29 @@ export function arrivalsAfter(
     input: ArrivalInput
 ): { memory: ArrivalMemory; arrived: string[] } {
     const dirs = new Set(input.reviewDirs);
+    const members = new Map((input.members ?? []).map((member) => [member.id, member.rank] as const));
     if (!input.ready) {
-        return { memory: { known: null, dirs }, arrived: [] };
+        return { memory: { known: null, dirs, members }, arrived: [] };
     }
     const known = new Set(input.keys);
     if (memory.known == null) {
-        return { memory: { known, dirs }, arrived: [] };
+        return { memory: { known, dirs, members }, arrived: [] };
     }
-    const arrived = input.unseenKeys.filter((key) => !memory.known.has(key) && !fromNewDir(key, memory.dirs, dirs));
-    return { memory: { known, dirs }, arrived };
+    const cards = new Map((input.cards ?? []).map((card) => [card.key, card] as const));
+    const arrived = input.unseenKeys.filter((key) => {
+        if (fromNewDir(key, memory.dirs, dirs)) {
+            return false;
+        }
+        const card = cards.get(key);
+        if (card == null) {
+            return !memory.known.has(key);
+        }
+        return card.news.some((news) => {
+            const was = memory.members.get(news.id);
+            return was == null || news.rank > was;
+        });
+    });
+    return { memory: { known, dirs, members }, arrived };
 }
 
 // What the agent states say changed: who finished (was at work, is done now), and how many work.
@@ -162,7 +196,10 @@ function visitKindOfRow(item: ToHandleItem): BrokkEventKind {
     if (isAgentRow(item)) {
         return item.tone === "error" ? "error" : item.tone === "waiting" ? "blocked" : null;
     }
-    if (item.key.startsWith("ci:")) {
+    if (item.card != null) {
+        return item.card.kind === "prMerge" ? "ready" : "ci";
+    }
+    if (item.key.startsWith("ci:") || item.key.startsWith("unblock:")) {
         return "ci";
     }
     return item.key.startsWith("ready:") ? "ready" : null;
@@ -173,8 +210,29 @@ export function finishedEvents(before: AgentStatesData, now: AgentStatesData, at
     return finishedInfos(before, now).map((info) => ({ key: `finished:${info.blockid}`, kind: "finished", since: at }));
 }
 
+// A failure is told by its row and its moment; a card's failures are its failing pull requests, each by its own row and
+// moment, so that one leaving the card is no new failure (a card's own moment moves with its members).
 function failureKeys(items: ToHandleItem[]): Set<string> {
-    return new Set(items.filter((item) => item.tone === "error").map((item) => `${item.key}:${item.since}`));
+    const keys: string[] = [];
+    for (const item of items) {
+        if (item.card != null) {
+            for (const member of item.card.members) {
+                if (member.tone === "error") {
+                    keys.push(`${item.key}>${member.key}:${member.since}`);
+                }
+            }
+            continue;
+        }
+        if (item.tone === "error") {
+            keys.push(`${item.key}:${item.since}`);
+        }
+    }
+    return new Set(keys);
+}
+
+// The row a failure was told of, to know whether it is set aside with Later.
+function failureRowKey(failure: string): string {
+    return failure.replace(/:\d+$/, "").split(">")[0];
 }
 
 export type WatchSources = {
@@ -237,7 +295,7 @@ export function watchBrokk(src: WatchSources, sinks: WatchSinks): () => void {
 
         // A failure that was not there, and the failures set aside with Later still count as not settled.
         const fresh = [...now].filter((key) => !failures.has(key));
-        const kept = [...failures].filter((key) => parked.has(key.replace(/:\d+$/, "")));
+        const kept = [...failures].filter((key) => parked.has(failureRowKey(key)));
         const stillFailing = new Set([...now, ...kept]);
         if (fresh.length > 0) {
             sinks.note({ type: "failed" });

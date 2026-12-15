@@ -62,6 +62,21 @@ describe("CountBadge (#2645)", () => {
         ).toBe('<span aria-label="Errors" class="df-count-badge top-1" data-state="blocked" data-dot=""></span>');
     });
 
+    it("has an inline form beside a title: in the flow, with no position and no ring (#2948)", () => {
+        expect(
+            renderToStaticMarkup(
+                <CountBadge state="blocked" inline>
+                    2
+                </CountBadge>
+            )
+        ).toBe('<span class="df-count-badge" data-state="blocked" data-inline="">2</span>');
+        expect(renderToStaticMarkup(<CountBadge state="ready">2</CountBadge>)).not.toContain("data-inline");
+        const inline = rule(".df-count-badge[data-inline]");
+        expect(inline).toContain("position: static;");
+        expect(inline).toContain("box-shadow: none;");
+        expect(inline).toContain("--df-badge-size: 16px;");
+    });
+
     it("rings itself in the host's colour and reads the state's text colour on its fill", () => {
         expect(rule(".df-count-badge")).toContain("box-shadow: 0 0 0 2px var(--df-badge-ring);");
         expect(rule('.df-count-badge[data-state="blocked"]')).toContain("color: var(--df-state-blocked-fg);");

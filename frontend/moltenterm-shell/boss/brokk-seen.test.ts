@@ -8,8 +8,9 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { AgentSeenView } from "../agent-state-model";
 import { NothingInView } from "../source-in-view";
 import type { HandledRow } from "./boss-handled";
+import type { CardMarks, PrGroup } from "./boss-pr-cards";
 import type { InfoItem, ToHandleItem, ToHandleList } from "./boss-to-handle-model";
-import { hideSeen, infoSeenInView, rowSeenInView, seenMarks, startSeenRows } from "./brokk-seen";
+import { hideSeen, infoSeenInView, rowSeenInView, seenMarks, startCardMarks, startSeenRows } from "./brokk-seen";
 
 const Dir = "/work/app";
 const InPane: AgentSeenView = { active: true, blockIds: ["blockA"], focusedBlockId: "blockA" };
@@ -108,6 +109,134 @@ describe("hideSeen", () => {
         ]);
         expect(shown.items[2].notice).toEqual({ id: "n1" });
         expect(shown.info.map((item) => item.key)).toEqual(["done:blockB"]);
+    });
+});
+
+function card(kind: "prUnblock" | "prMerge", over: Partial<ToHandleItem> = {}): ToHandleItem {
+    return row(`card:${kind}:${Dir}`, {
+        dir: Dir,
+        card: { kind, dir: Dir, members: [], news: [1, 2] },
+        ...over,
+    });
+}
+
+describe("a card of pull requests whose place is in view (FR-BOSS-016, FR-BOSS-014)", () => {
+    it("stays listed and is seen, so that it no longer counts, while the Integration panel of its place is in view", () => {
+        const list = listOf([
+            card("prUnblock"),
+            card("prMerge", {
+                dir: "/work/other",
+                card: { kind: "prMerge", dir: "/work/other", members: [], news: [3] },
+            }),
+        ]);
+        const shown = hideSeen(list, InIntegration);
+        expect(shown.items.map((item) => item.key)).toEqual([`card:prUnblock:${Dir}`, `card:prMerge:${Dir}`]);
+        expect(shown.items[0].seen).toBe(true);
+        expect(shown.items[0].card.news).toEqual([]);
+        expect(shown.items[1].seen).toBe(false);
+        expect(shown.items[1].card.news).toEqual([3]);
+    });
+
+    it("is the very same list when the card is seen already, or its place is not in view", () => {
+        const seen = listOf([card("prUnblock", { seen: true })]);
+        expect(hideSeen(seen, InIntegration)).toBe(seen);
+        const unseen = listOf([card("prUnblock")]);
+        expect(hideSeen(unseen, InPane)).toBe(unseen);
+        expect(hideSeen(unseen, NothingInView)).toBe(unseen);
+    });
+
+    it("is never settled by looking: no mark for what asks for the developer", () => {
+        expect(rowSeenInView(card("prUnblock"), InIntegration)).toBe(false);
+        expect(seenMarks(listOf([card("prUnblock"), card("prMerge")]), InIntegration)).toEqual([]);
+    });
+
+    it("hides a single pull request of the same place as it always did, a waiting one included", () => {
+        expect(rowSeenInView(row(`unblock:${Dir}:7`, { tone: "waiting" }), InIntegration)).toBe(true);
+    });
+});
+
+describe("startCardMarks", () => {
+    let stop: () => void;
+
+    afterEach(() => stop?.());
+
+    const Group = (members: number[]): PrGroup => ({
+        cardKey: `card:prMerge:${Dir}`,
+        kind: "prMerge",
+        dir: Dir,
+        members: members.map(
+            (number) =>
+                ({
+                    key: `ready:${Dir}:${number}`,
+                    dir: Dir,
+                    since: number,
+                    pr: { number, title: "", state: "ready", reason: { text: "" } },
+                }) as ToHandleItem
+        ),
+    });
+
+    function setup(groups: PrGroup[], view: AgentSeenView = NothingInView, marks: CardMarks = {}) {
+        const store = createStore();
+        const listAtom = atom({
+            items: [],
+            info: [],
+            parked: 0,
+            groups,
+            loadedDirs: [Dir],
+        }) as PrimitiveAtom<ToHandleList>;
+        const viewAtom = atom(view) as PrimitiveAtom<AgentSeenView>;
+        const marksAtom = atom(marks) as PrimitiveAtom<CardMarks>;
+        const writes: number[] = [];
+        stop = startCardMarks({
+            store,
+            listAtom,
+            viewAtom,
+            marksAtom,
+            now: () => 1000,
+            write: (change) => {
+                writes.push(writes.length);
+                // The marks follow the write at once, as the shared marks do.
+                store.set(marksAtom, change(store.get(marksAtom), 1000));
+            },
+        });
+        return { store, listAtom, viewAtom, marksAtom, writes };
+    }
+
+    it("writes nothing for a card that holds one pull request and was never grouped", () => {
+        const { writes } = setup([Group([1])]);
+        expect(writes).toHaveLength(0);
+    });
+
+    it("groups a card for good once it holds two, and writes once", () => {
+        const { store, marksAtom, writes } = setup([Group([1, 2])]);
+        expect(writes).toHaveLength(1);
+        expect(store.get(marksAtom)[`card:prMerge:${Dir}`]).toMatchObject({ grouped: true, seen: {} });
+    });
+
+    it("marks the card seen once its place comes in view, and keeps it seen after the developer leaves", () => {
+        const { store, viewAtom, marksAtom } = setup([Group([1, 2])]);
+        store.set(viewAtom, InIntegration);
+        expect(store.get(marksAtom)[`card:prMerge:${Dir}`].seen).toEqual({ "1": "ready", "2": "ready" });
+        store.set(viewAtom, NothingInView);
+        expect(store.get(marksAtom)[`card:prMerge:${Dir}`].seen).toEqual({ "1": "ready", "2": "ready" });
+    });
+
+    it("does not see a pull request that joins while the developer is away, and drops the card when it holds none", () => {
+        const { store, listAtom, viewAtom, marksAtom } = setup([Group([1, 2])], InIntegration);
+        store.set(viewAtom, NothingInView);
+        store.set(listAtom, { items: [], info: [], parked: 0, groups: [Group([1, 2, 3])], loadedDirs: [Dir] });
+        expect(store.get(marksAtom)[`card:prMerge:${Dir}`].seen).toEqual({ "1": "ready", "2": "ready" });
+        store.set(listAtom, { items: [], info: [], parked: 0, groups: [], loadedDirs: [Dir] });
+        expect(store.get(marksAtom)).toEqual({});
+    });
+
+    it("keeps the mark of a project whose pull requests are not read, and stops once stopped", () => {
+        const { store, listAtom, marksAtom } = setup([Group([1, 2])]);
+        store.set(listAtom, { items: [], info: [], parked: 0, groups: [], loadedDirs: [] });
+        expect(Object.keys(store.get(marksAtom))).toEqual([`card:prMerge:${Dir}`]);
+        stop();
+        store.set(listAtom, { items: [], info: [], parked: 0, groups: [], loadedDirs: [Dir] });
+        expect(Object.keys(store.get(marksAtom))).toEqual([`card:prMerge:${Dir}`]);
     });
 });
 

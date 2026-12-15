@@ -261,7 +261,9 @@ describe("the one cue when the badge rises (AC6; FR-BOSS-007, AC3)", () => {
             "/work/x": { dir: "/work/x", state: "ok", ready: [failing, { ...failing, number: 8 }], drafts: [] } as any,
         });
         expect(globalStore.get(model.cueAtom)).toBe(1);
-        expect(globalStore.get(model.badgeAtom)).toMatchObject({ count: 2, tone: "error" });
+        // Two failing pull requests of one project are one card, and the badge counts cards (FR-BOSS-016).
+        expect(globalStore.get(model.toHandleAtom).items.map((item) => item.key)).toEqual(["card:prUnblock:/work/x"]);
+        expect(globalStore.get(model.badgeAtom)).toMatchObject({ count: 1, tone: "error" });
         detach();
         globalStore.set(SharedReviewsAnswersAtom, {});
     });

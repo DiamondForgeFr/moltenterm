@@ -4708,6 +4708,36 @@
                 "info": "Info",
                 "done": "Done"
             },
+            "notes": {
+                "prUnblock": {
+                    "one": "A pull request waits for you to unblock it",
+                    "other": "Pull requests waiting for you to unblock them"
+                },
+                "prMerge": {
+                    "one": "A pull request waits for your merge",
+                    "other": "Pull requests waiting for your merge"
+                },
+                "count": {
+                    "blocked": {
+                        "one": "{count} blocked by a failure",
+                        "other": "{count} blocked by a failure"
+                    },
+                    "waiting": {
+                        "one": "{count} waits for your action",
+                        "other": "{count} wait for your action"
+                    },
+                    "ready": {
+                        "one": "{count} ready to merge",
+                        "other": "{count} ready to merge"
+                    }
+                },
+                "rerunFailed": "Rerun failed CI ({count})",
+                "itemTip": "#{number} · {title}",
+                "itemOpen": "Open #{number} in Integration",
+                "itemsLabel": "Pull requests: {list}",
+                "placeLabel": "In {context}, {workspace}, {project}",
+                "placeLabelNoContext": "In {workspace}, {project}"
+            },
             "agentsEmpty": "No agent is running.",
             "sessionsEmpty": "No terminal or SSH session is running.",
             "keepAwake": {
@@ -4936,6 +4966,8 @@
             "agentError": "{name} stopped on an error",
             "goTo": "Go to {name}",
             "ciFailed": "CI failing: {checks}",
+            "prBehind": "behind {base}, needs a rebase",
+            "prReady": "ready to merge",
             "seeFailure": "See the failure",
             "rerunCi": "Rerun the CI",
             "openIntegration": "Open in Integration",

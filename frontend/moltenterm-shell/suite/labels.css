@@ -115,6 +115,16 @@
         padding: 0;
     }
 
+    /* The inline form: the same fill and figure beside a title, in the flow, with no position and no ring to cut out. */
+    .df-count-badge[data-inline] {
+        --df-badge-size: 16px;
+        position: static;
+        display: inline-block;
+        flex: none;
+        box-shadow: none;
+        vertical-align: 1px;
+    }
+
     .df-count-badge[data-state="blocked"] {
         background: var(--df-state-blocked);
         color: var(--df-state-blocked-fg);

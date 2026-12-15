@@ -17,7 +17,7 @@ import { checkQuestion } from "./toast-model";
 export const NothingInView: AgentSeenView = { active: false, blockIds: [], focusedBlockId: null };
 
 const BlockPrefixes = ["agent:", "finished:"];
-const PrPrefixes = ["ci:", "ready:"];
+const PrPrefixes = ["ci:", "ready:", "unblock:"];
 
 // must match ReviewsCardGesture in reviews/reviews-card-gesture.ts, kept apart so that this rule does not load the panel
 const ReviewsCardGesture = "reviews:card";

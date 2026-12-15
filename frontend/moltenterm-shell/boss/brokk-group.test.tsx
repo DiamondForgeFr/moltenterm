@@ -21,6 +21,11 @@ vi.mock("@/app/store/global", async () => {
         },
     };
 });
+vi.mock("@/app/store/client-model", async () => {
+    const { atom } = await import("jotai");
+    const clientAtom = atom({ meta: {} });
+    return { ClientModel: { getInstance: () => ({ clientAtom }) } };
+});
 vi.mock("../command-panel/bindings", () => ({ writeSettings: vi.fn(async () => {}) }));
 // The usage readers ask wavesrv over RPC. An empty answer leaves the readings and the use the test sets as they are.
 vi.mock("@/app/store/wshrpcutil", async (importOriginal) => {

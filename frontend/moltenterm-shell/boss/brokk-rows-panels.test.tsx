@@ -62,6 +62,7 @@ const Actions: BrokkActions = {
     problem: "",
     goToSession: vi.fn(),
     runTodo: vi.fn(),
+    openIntegration: vi.fn(),
     reconnect: vi.fn(),
     archive: vi.fn(() => async () => {}),
 };

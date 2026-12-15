@@ -17,8 +17,9 @@
 
 import type { Atom, createStore } from "jotai";
 import type { AgentSeenView } from "../agent-state-model";
-import { eventSourceInView, notificationInView } from "../source-in-view";
+import { eventSourceInView, notificationInView, projectInView } from "../source-in-view";
 import type { HandledRow } from "./boss-handled";
+import { CardMarks, reconcileCardMarks } from "./boss-pr-cards";
 import { infoHandledRow, InfoItem, ToHandleItem, ToHandleList } from "./boss-to-handle-model";
 
 // A row whose moment is unknown cannot tell a new episode from the one that was seen, so it is never settled by looking.
@@ -34,14 +35,29 @@ export function infoSeenInView(info: InfoItem, view: AgentSeenView): boolean {
     return (info.since ?? 0) > 0 && notificationInView({ blockid: info.blockid }, view);
 }
 
+// The card of pull requests whose place is in view is seen (FR-BOSS-016, FR-BOSS-014): it stays listed, since it still
+// asks for the developer (FR-BOSS-009, AC16.2), and no longer counts. Its mark is written by the reconciliation of the
+// cards (reconcileCardMarks); this is what shows before it lands.
+function cardSeenInView(item: ToHandleItem, view: AgentSeenView): ToHandleItem {
+    if (item.card == null || item.seen || !projectInView(item.card.dir, view)) {
+        return item;
+    }
+    return { ...item, seen: true, card: { ...item.card, news: [] } };
+}
+
 // The list without what the developer sees: the very same object when nothing is in view.
 export function hideSeen(list: ToHandleList, view: AgentSeenView): ToHandleList {
     if (!view?.active || list == null) {
         return list;
     }
-    const items = list.items.filter((item) => !rowSeenInView(item, view));
+    const kept = list.items.filter((item) => !rowSeenInView(item, view));
+    const items = kept.map((item) => cardSeenInView(item, view));
     const info = list.info.filter((item) => !infoSeenInView(item, view));
-    if (items.length === list.items.length && info.length === list.info.length) {
+    if (
+        items.length === list.items.length &&
+        info.length === list.info.length &&
+        items.every((item, i) => item === list.items[i])
+    ) {
         return list;
     }
     return { ...list, items, info };
@@ -61,6 +77,38 @@ export function seenMarks(list: ToHandleList, view: AgentSeenView): HandledRow[]
 }
 
 type Store = Pick<ReturnType<typeof createStore>, "get" | "sub">;
+
+export type CardMarksSources = {
+    store: Store;
+    // The rows as they are before what is in view is hidden: their groups of pull requests are what the marks follow.
+    listAtom: Atom<ToHandleList>;
+    viewAtom: Atom<AgentSeenView>;
+    marksAtom: Atom<CardMarks>;
+    // Writes a change of the shared marks, applied to what they hold.
+    write: (change: (marks: CardMarks, now: number) => CardMarks) => void;
+    now?: () => number;
+};
+
+// Keeps the marks of the cards of pull requests as the rows are: a card of a place in view is seen, one that holds two
+// pull requests is grouped for good, and one that holds none is gone (FR-BOSS-016). Nothing is written when nothing
+// changes, so the marks settle after one write. Returns the stop.
+export function startCardMarks(src: CardMarksSources): () => void {
+    const check = () => {
+        const list = src.store.get(src.listAtom);
+        const view = src.store.get(src.viewAtom);
+        const groups = list?.groups ?? [];
+        const loadedDirs = list?.loadedDirs ?? [];
+        const now = (src.now ?? Date.now)();
+        const marks = src.store.get(src.marksAtom);
+        if (reconcileCardMarks(marks, groups, view, loadedDirs, now) === marks) {
+            return;
+        }
+        src.write((held, at) => reconcileCardMarks(held, groups, view, loadedDirs, at));
+    };
+    const stops = [src.store.sub(src.listAtom, check), src.store.sub(src.viewAtom, check)];
+    check();
+    return () => stops.forEach((stop) => stop());
+}
 
 export type SeenRowsSources = {
     store: Store;

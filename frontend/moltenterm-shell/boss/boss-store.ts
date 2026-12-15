@@ -39,11 +39,21 @@ import {
 import { PendingHandoffs } from "./boss-handoffs";
 import { bossName, BossNameSettingKey, bossSettingOn, BossShowSettingKey } from "./boss-name";
 import { Badge, BossPeek, makePeek, workingCount, workspaceNamesOf } from "./boss-overview";
+import {
+    CardMarks,
+    cardMarksText,
+    EmptyCardMarks,
+    memberIdOf,
+    memberState,
+    readCardMarks,
+    stateRank,
+} from "./boss-pr-cards";
 import { buildToHandle, keptReviewAnswers, peekRowOf, toHandleBadge, ToHandleList } from "./boss-to-handle-model";
 import { startUsageReadings, UsageReadingsAtom } from "./boss-usage";
 import { PanelId, PanelRequest } from "./brokk-group-model";
 import { faceRowKeys } from "./brokk-hub-feed";
 import {
+    CardsMetaKey,
     clearParked,
     HandledMetaKey,
     HeardMetaKey,
@@ -56,7 +66,7 @@ import {
 } from "./brokk-marks";
 import { BrokkMarks } from "./brokk-marks-store";
 import type { ArchivePlan } from "./brokk-notes-model";
-import { hideSeen, startSeenRows } from "./brokk-seen";
+import { hideSeen, startCardMarks, startSeenRows } from "./brokk-seen";
 import { visitSettingsOf } from "./brokk-visit-events";
 import { arrivalsAfter, EmptyArrivals, unseenItems } from "./brokk-watch";
 
@@ -92,6 +102,9 @@ export class BossBubbleModel {
     // The To handle rows set aside with Later, by their key: back at the card's next opening in any page (FR-BOSS-003,
     // FR-BOSS-009 AC106, #2391).
     parkedAtom: Atom<Record<string, boolean>>;
+    // Which cards of pull requests are grouped, and what the developer saw of each (FR-BOSS-016): read from the shared
+    // marks, so a card seen in one page is seen in every page.
+    cardMarksAtom: Atom<CardMarks>;
     // The developer writes to him or his session answers (the field of the group): the title-bar face shows the sign of
     // a conversation then, and not merely because the group is open (FR-BOSS-009, AC17, #2032).
     talkingAtom = atom(false) as PrimitiveAtom<boolean>;
@@ -144,6 +157,16 @@ export class BossBubbleModel {
             }
             return parked;
         });
+        let cardsRaw: unknown = undefined;
+        let cards: CardMarks = EmptyCardMarks;
+        this.cardMarksAtom = atom((get) => {
+            const raw = get(marks.metaAtom)[CardsMetaKey];
+            if (raw !== cardsRaw) {
+                cardsRaw = raw;
+                cards = readCardMarks(raw, Date.now());
+            }
+            return cards;
+        });
         this.nameAtom = atom((get) => bossName(get(getSettingsKeyAtom(BossNameSettingKey as keyof SettingsType))));
         this.showAtom = atom((get) => bossSettingOn(get(getSettingsKeyAtom(BossShowSettingKey as keyof SettingsType))));
         let answers: Record<string, ReviewsAnswer> = {};
@@ -163,6 +186,7 @@ export class BossBubbleModel {
                 parked: get(this.parkedAtom),
                 handled: get(this.handledAtom),
                 handoffs: get(PendingHandoffs.getInstance().dataAtom),
+                cards: get(this.cardMarksAtom),
             })
         );
         // A card whose source is in view is seen at once, before its mark is written: it never counts, never cues.
@@ -301,6 +325,17 @@ export class BossBubbleModel {
         BrokkMarks.getInstance().update({ [HandledMetaKey]: (raw) => handledText(apply(raw)) });
     }
 
+    // The cards of pull requests follow the rows (brokk-seen.ts startCardMarks): the change is applied to the marks the
+    // meta holds, again to another page's write that comes before this one's echo.
+    private changeCards(change: (marks: CardMarks, now: number) => CardMarks): void {
+        BrokkMarks.getInstance().update({
+            [CardsMetaKey]: (raw) => {
+                const now = Date.now();
+                return cardMarksText(change(readCardMarks(raw, now), now));
+            },
+        });
+    }
+
     // Earlier versions kept the marks in the page's local storage (#2026): moved to the shared marks once, then dropped.
     private adoptLegacyHandled(): void {
         const raw = readLegacy(LegacyHandledKey);
@@ -393,11 +428,21 @@ export class BossBubbleModel {
         const readSetting = (key: string) => globalStore.get(getSettingsKeyAtom(key as keyof SettingsType));
         const check = () => {
             const list = globalStore.get(this.toHandleAtom);
+            const members = (list.groups ?? []).flatMap((group) => group.members);
             const step = arrivalsAfter(memory, {
                 ready: globalStore.get(agents.loadedAtom) && globalStore.get(handoffs.loadedAtom),
                 keys: [...list.items.map((item) => item.key), ...(list.parkedKeys ?? [])],
                 unseenKeys: unseenItems(list).map((item) => item.key),
                 reviewDirs: Object.keys(globalStore.get(SharedReviewsAnswersAtom) ?? {}),
+                cards: list.items
+                    .filter((item) => item.card != null)
+                    .map((item) => ({
+                        key: item.key,
+                        news: item.card.members
+                            .filter((member) => item.card.news.includes(member.pr?.number ?? 0))
+                            .map((member) => ({ id: memberIdOf(member), rank: stateRank(memberState(member)) })),
+                    })),
+                members: members.map((member) => ({ id: memberIdOf(member), rank: stateRank(memberState(member)) })),
             });
             memory = step.memory;
             // Only a row the face's badge counts calls (#2223): one set to Rien moves nothing.
@@ -436,12 +481,20 @@ export class BossBubbleModel {
             viewAtom: this.inViewAtom,
             settle: (rows) => this.settleRows(rows),
         });
+        const stopCards = startCardMarks({
+            store: globalStore,
+            listAtom: this.rawToHandleAtom,
+            viewAtom: this.inViewAtom,
+            marksAtom: this.cardMarksAtom,
+            write: (change) => this.changeCards(change),
+        });
         const stopUsage = startUsageReadings();
         return () => {
             stopShared();
             stopMarks();
             stopCount();
             stopSeen();
+            stopCards();
             stopHandoffs();
             stopUsage();
             globalStore.set(this.cardOpenAtom, false);

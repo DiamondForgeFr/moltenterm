@@ -21,6 +21,7 @@ import {
     MoltentermNotification,
 } from "../notifications-model";
 import { HandledRow } from "./boss-handled";
+import { CardState, memberState } from "./boss-pr-cards";
 import { infoHandledRow, InfoItem, ToHandleItem, ToHandleList } from "./boss-to-handle-model";
 import { Severity } from "./brokk-queue";
 import { BrokkEvent, BrokkEventKind, severityOf, VisitSettings } from "./brokk-visit-events";
@@ -64,7 +65,8 @@ export type NoteRow = {
 
 // The event a row To handle stands for, to read its severity from the visit model (AC3): an agent that waits is blocked
 // (grave once it waited three times the threshold), one that stopped is an error, a failing CI and a ready pull request
-// are the events of that name, anything else that waits for the developer is important.
+// are the events of that name, anything else that waits for the developer is important. A pull request is read from its
+// own state instead (prSeverity).
 function todoKind(item: ToHandleItem): BrokkEventKind {
     if (item.key.startsWith("agent:")) {
         return item.tone === "error" ? "error" : "blocked";
@@ -78,7 +80,19 @@ function todoKind(item: ToHandleItem): BrokkEventKind {
     return "error";
 }
 
+// A pull request blocked by a failure is Urgent (red), one that waits for the developer's action is À répondre (violet),
+// one that waits for the merge is good news, Fait (green, FR-BOSS-016). A card is as grave as its gravest item.
+function prSeverity(state: CardState): Severity {
+    return state === "blocked" ? "grave" : state === "waiting" ? "important" : "bonne";
+}
+
 export function todoSeverity(item: ToHandleItem, settings: VisitSettings, now: number): Severity {
+    if (item.card != null) {
+        return prSeverity(memberState(item.card.members[0]));
+    }
+    if (item.pr != null) {
+        return prSeverity(item.pr.state);
+    }
     const event: BrokkEvent = { key: item.key, kind: todoKind(item), since: item.since };
     return severityOf(event, settings, now);
 }
@@ -227,7 +241,7 @@ export function rowSourceId(row: NoteRow): string {
     if (item.key.startsWith("ci:")) {
         return "ci";
     }
-    return item.key.startsWith("ready:") ? "pr" : "";
+    return item.key.startsWith("ready:") || item.key.startsWith("unblock:") || item.card != null ? "pr" : "";
 }
 
 // Where a card that leads somewhere leads (#2195): the place a notification comes from, or the agent that finished.
@@ -280,6 +294,15 @@ export function archivePlan(rows: NoteRow[], entries: MoltentermNotification[] =
         }
         const item = row.item;
         if (item == null) {
+            continue;
+        }
+        // A card of pull requests is archived item by item, each for the episode it shows: an item that joins it later
+        // brings the card back with that item alone (FR-BOSS-016).
+        if (item.card != null) {
+            for (const member of item.card.members) {
+                rowKeys.add(member.key);
+                marks.set(member.key, { key: member.key, since: member.since, tone: member.tone });
+            }
             continue;
         }
         if (item.notice != null) {

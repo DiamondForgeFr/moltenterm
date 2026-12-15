@@ -19,6 +19,7 @@ import {
     moodFactsOf,
     presenceAfter,
     visitEventsOfRows,
+    waitRows,
     watchBrokk,
     WatchSources,
     workingOf,
@@ -132,6 +133,77 @@ describe("what arrives (FR-BOSS-007, AC3, #1959)", () => {
         expect(lost.memory.known).toBeNull();
         expect(read(lost.memory, { keys: ["agent:a", "agent:b"] }).arrived).toEqual([]);
     });
+
+    describe("a card of pull requests (FR-BOSS-016, AC-4)", () => {
+        const Card = "card:prUnblock:/p";
+        const blocked = { id: "/p:1", rank: 3 };
+        const waiting = { id: "/p:2", rank: 2 };
+        const ready = { id: "/p:5", rank: 1 };
+
+        function readCards(
+            memory: ArrivalMemory,
+            members: { id: string; rank: number }[],
+            news: { id: string; rank: number }[],
+            extra: Partial<ArrivalInput> = {}
+        ) {
+            return read(memory, {
+                keys: [Card, ...members.map((m) => `row:${m.id}`)],
+                unseenKeys: news.length > 0 ? [Card] : [],
+                cards: [{ key: Card, news }],
+                members,
+                reviewDirs: ["/p"],
+                ...extra,
+            });
+        }
+
+        it("tells a card that is new, with a pull request that was not there", () => {
+            const base = readCards(EmptyArrivals, [], []).memory;
+            const step = readCards(base, [blocked, waiting], [blocked, waiting]);
+            expect(step.arrived).toEqual([Card]);
+        });
+
+        it("tells nothing of a card made of pull requests that were rows already", () => {
+            const base = readCards(EmptyArrivals, [blocked, waiting], []).memory;
+            const step = readCards(base, [blocked, waiting], [blocked, waiting]);
+            expect(step.arrived).toEqual([]);
+        });
+
+        it("tells a card a pull request joins, and tells it once", () => {
+            let memory = readCards(EmptyArrivals, [blocked], []).memory;
+            const joined = readCards(memory, [blocked, waiting], [waiting]);
+            expect(joined.arrived).toEqual([Card]);
+            memory = joined.memory;
+            expect(readCards(memory, [blocked, waiting], [waiting]).arrived).toEqual([]);
+        });
+
+        it("tells nothing when a pull request leaves or gets better, and tells it when it gets worse", () => {
+            const base = readCards(EmptyArrivals, [blocked, waiting], []).memory;
+            expect(readCards(base, [blocked], []).arrived).toEqual([]);
+            const better = readCards(base, [blocked, { id: "/p:2", rank: 1 }], [{ id: "/p:2", rank: 1 }]);
+            expect(better.arrived).toEqual([]);
+            const worse = readCards(base, [blocked, { id: "/p:2", rank: 3 }], [{ id: "/p:2", rank: 3 }]);
+            expect(worse.arrived).toEqual([Card]);
+        });
+
+        it("knows a pull request by its identity, whatever the card it was in: worse is news, better is not", () => {
+            const base = readCards(EmptyArrivals, [blocked, ready], []).memory;
+            const moved = readCards(base, [blocked, { id: "/p:5", rank: 3 }], [{ id: "/p:5", rank: 3 }]);
+            expect(moved.arrived).toEqual([Card]);
+            const improved = readCards(base, [{ id: "/p:1", rank: 1 }, ready], [{ id: "/p:1", rank: 1 }]);
+            expect(improved.arrived).toEqual([]);
+        });
+
+        it("tells nothing of the first reading of its project", () => {
+            const base = read(EmptyArrivals, { keys: ["agent:a"], reviewDirs: [] }).memory;
+            const first = readCards(base, [blocked, waiting], [blocked, waiting], { keys: ["agent:a", Card] });
+            expect(first.arrived).toEqual([]);
+        });
+
+        it("tells nothing for a card the developer saw, whatever it holds", () => {
+            const base = readCards(EmptyArrivals, [blocked], []).memory;
+            expect(readCards(base, [blocked, waiting], []).arrived).toEqual([]);
+        });
+    });
 });
 
 describe("what the mood reads from the rows", () => {
@@ -163,6 +235,22 @@ describe("what the mood reads from the rows", () => {
             () => "Max: Allow it?"
         );
         expect(question.oldest).toMatchObject({ name: "Max: Allow it?", agent: false });
+    });
+
+    it("never makes him impatient about a pull request, alone or in a card: it waits for a gesture, not an answer", () => {
+        const pr = { number: 3, title: "", state: "waiting" as const, reason: { text: "" } };
+        const items = [
+            item("unblock:/p:3", "waiting", { since: 10, pr }),
+            item("card:prUnblock:/p", "waiting", {
+                since: 20,
+                card: { kind: "prUnblock", dir: "/p", members: [], news: [] },
+            }),
+            item("agent:a", "waiting", { since: 500, name: "Olivia" }),
+        ];
+        expect(moodFactsOf(items).oldest).toMatchObject({ key: "agent:a" });
+        expect(waitRows(items).map((row) => row.key)).toEqual(["agent:a"]);
+        expect(moodFactsOf(items.slice(0, 2)).oldest).toBeNull();
+        expect(moodFactsOf(items.slice(0, 2)).waiting).toBe(2);
     });
 });
 
@@ -216,6 +304,26 @@ describe("Brokk himself works (FR-BOSS-009, AC2)", () => {
 });
 
 describe("the rows that can bring Brokk (FR-BOSS-009, AC3, AC11)", () => {
+    it("reads a card of pull requests as the event of its gravest wait, and a pull request that waits as a CI's", () => {
+        const card = (kind: "prUnblock" | "prMerge") =>
+            item(`card:${kind}:/p`, "waiting", { since: 5, card: { kind, dir: "/p", members: [], news: [] } });
+        expect(
+            visitEventsOfRows([card("prUnblock"), card("prMerge"), item("unblock:/p:3", "waiting", { since: 7 })])
+        ).toEqual([
+            { key: "card:prUnblock:/p", kind: "ci", since: 5 },
+            { key: "card:prMerge:/p", kind: "ready", since: 5 },
+            { key: "unblock:/p:3", kind: "ci", since: 7 },
+        ]);
+        expect(
+            visitEventsOfRows([
+                item("card:prMerge:/p", "success", {
+                    seen: true,
+                    card: { kind: "prMerge", dir: "/p", members: [], news: [] },
+                }),
+            ])
+        ).toEqual([]);
+    });
+
     it("reads a waiting agent as blocked, a stopped agent as an error, a CI and a ready PR as themselves", () => {
         const rows = [
             item("agent:a", "waiting", { since: 5 }),

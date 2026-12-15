@@ -48,8 +48,9 @@ vi.mock("../project/project-tab", () => ({ showProjectTab: vi.fn() }));
 
 import { globalStore } from "@/app/store/jotaiStore";
 import { MoltentermNotifications } from "../notifications-store";
+import { sortMembers } from "./boss-pr-cards";
 import { ToHandleItem, ToHandleList } from "./boss-to-handle-model";
-import { buildNotes, NoteRow } from "./brokk-notes-model";
+import { archivePlan, buildNotes, NoteRow } from "./brokk-notes-model";
 import { NotificationsPanel } from "./brokk-notes-panel";
 import { DefaultVisitSettings } from "./brokk-visit-events";
 import type { BrokkActions } from "./use-brokk-actions";
@@ -105,6 +106,7 @@ const Actions: BrokkActions = {
     problem: "",
     goToSession: vi.fn(),
     runTodo: vi.fn(),
+    openIntegration: vi.fn(),
     reconnect: vi.fn(),
     archive: vi.fn(() => async () => {}),
 };
@@ -721,5 +723,218 @@ describe("a card that leads somewhere is a call to action (#2195, FR-MC-019 AC17
         expect(css).toMatch(
             /\.mt-brokk-card\[data-cta\]:hover,\s*\.mt-brokk-card\[data-cta\]:focus-visible \{[^}]*transform: translateY\(-1px\);/
         );
+    });
+});
+
+describe("one card per kind of wait and place, with live counts by state (FR-BOSS-016)", () => {
+    const Dir = "/work/app";
+
+    function prMember(number: number, state: "blocked" | "waiting" | "ready", title = `Change ${number}`) {
+        return todo(`${state === "blocked" ? "ci" : state === "waiting" ? "unblock" : "ready"}:${Dir}:${number}`, {
+            tone: state === "blocked" ? "error" : state === "waiting" ? "waiting" : "success",
+            name: `#${number}`,
+            dir: Dir,
+            place: "app",
+            pr: { number, title, state, reason: { text: `reason of ${number}` } },
+        });
+    }
+
+    function cardOf(
+        kind: "prUnblock" | "prMerge",
+        members: ToHandleItem[],
+        over: Partial<ToHandleItem> = {},
+        news: number[] = [members[0]?.pr.number]
+    ): ToHandleItem {
+        const failing = members.filter((member) => member.pr.state === "blocked");
+        const actions = [
+            {
+                id: "integration",
+                primary: kind === "prUnblock",
+                labelKey: "boss.todo.openIntegration",
+                disabled: false,
+                run: { kind: "integration", dir: Dir, number: members[0].pr.number },
+            },
+            ...(failing.length > 0
+                ? [
+                      {
+                          id: "rerunall",
+                          primary: false,
+                          labelKey: "boss.group.notes.rerunFailed",
+                          labelVars: { count: failing.length },
+                          disabled: false,
+                          run: { kind: "rerunall", dir: Dir, numbers: failing.map((m) => m.pr.number) },
+                      },
+                  ]
+                : []),
+            { id: "later", primary: false, labelKey: "boss.todo.later", disabled: false, run: { kind: "later" } },
+        ] as ToHandleItem["actions"];
+        return todo(`card:${kind}:${Dir}`, {
+            tone: kind === "prMerge" ? "success" : failing.length > 0 ? "error" : "waiting",
+            name: "",
+            line: { key: `boss.group.notes.${kind}` },
+            dir: Dir,
+            place: "app",
+            seen: news.length === 0,
+            actions,
+            card: { kind, dir: Dir, members: sortMembers(members), news },
+            ...over,
+        });
+    }
+
+    function workspacesWith(contextOf: Record<string, string> = {}): Map<string, Workspace> {
+        return new Map<string, Workspace>([
+            [
+                "wsA",
+                { oid: "wsA", name: "Alpha", color: "#ff7c0d", meta: { "molten:project": Dir, ...contextOf } } as any,
+            ],
+            ["wsB", { oid: "wsB", name: "Beta", color: "#4cc38a", meta: {} } as any],
+        ]);
+    }
+
+    function renderCards(items: ToHandleItem[], contexts: any[] = [], spaces = workspacesWith()): string {
+        return renderToStaticMarkup(
+            <NotificationsPanel
+                rows={rowsOf({ items })}
+                parked={0}
+                now={Now}
+                workspaces={spaces}
+                contexts={contexts}
+                highlightIds={[]}
+                actions={Actions}
+                onLeave={() => {}}
+                onClose={() => {}}
+                onListed={() => {}}
+            />
+        );
+    }
+
+    const Blocked = [prMember(31, "blocked"), prMember(33, "blocked")];
+    const Waiting = [prMember(35, "waiting")];
+    const Ready = [prMember(40, "ready"), prMember(41, "ready"), prMember(42, "ready"), prMember(43, "ready")];
+
+    it("shows pull requests of two kinds of wait as 2 cards, never one row each", () => {
+        const html = renderCards([
+            cardOf("prUnblock", [...Blocked, ...Waiting, prMember(36, "waiting"), prMember(37, "waiting")]),
+            cardOf("prMerge", Ready),
+        ]);
+        expect(tags(html, "boss-card-todo-row")).toHaveLength(2);
+        expect(html).toContain('data-todo="card:prUnblock:/work/app"');
+        expect(html).toContain('data-todo="card:prMerge:/work/app"');
+        expect(html.match(/data-testid="brokk-card-item"/g)).toHaveLength(9);
+    });
+
+    it("says the kind of wait as its title, in the plural and in the singular", () => {
+        const html = renderCards([cardOf("prUnblock", Blocked), cardOf("prMerge", [prMember(40, "ready")])]);
+        const titles = [...html.matchAll(/data-testid="boss-card-group-title"[^>]*><span>([^<]*)</g)].map((m) => m[1]);
+        expect(titles).toContain("Pull requests waiting for you to unblock them");
+        expect(titles).toContain("A pull request waits for your merge");
+    });
+
+    it("draws one count badge per state that is present, the gravest first", () => {
+        const html = renderCards([cardOf("prUnblock", [...Blocked, ...Waiting])]);
+        const badges = tags(html, "brokk-card-count");
+        expect(badges.map((tag) => /data-count-state="([^"]+)"/.exec(tag)[1])).toEqual(["blocked", "waiting"]);
+        expect(badges[0]).toContain('data-tip="2 blocked by a failure"');
+        expect(badges[1]).toContain('data-tip="1 waits for your action"');
+        expect(html).toContain('data-inline=""');
+        expect(html).toMatch(/data-count-state="blocked"[^>]*>2</);
+        expect(html).toMatch(/data-count-state="waiting"[^>]*>1</);
+    });
+
+    it("lists the numbers on one line, sorted by state, each one a link with its title and its reason in its tip", () => {
+        const html = renderCards([cardOf("prUnblock", [...Waiting, ...Blocked])]);
+        const items = tags(html, "brokk-card-item");
+        expect(items.map((tag) => /data-number="(\d+)"/.exec(tag)[1])).toEqual(["31", "33", "35"]);
+        expect(items.map((tag) => /data-state="([^"]+)"/.exec(tag)[1])).toEqual(["blocked", "blocked", "waiting"]);
+        for (const tag of items) {
+            expect(tag).toContain('role="link"');
+            expect(tag).toContain('tabindex="0"');
+        }
+        expect(items[0]).toContain('data-tip="#31 · Change 31\nreason of 31"');
+        expect(items[0]).toContain('aria-label="Open #31 in Integration"');
+    });
+
+    it("opens the place with one action, orange when the card asks for the developer", () => {
+        const html = renderCards([cardOf("prUnblock", [...Blocked, ...Waiting])]);
+        const actionTags = tags(html, "boss-card-todo-action");
+        expect(actionTags.map((tag) => /data-act="([^"]+)"/.exec(tag)[1])).toEqual(["integration", "rerunall"]);
+        expect(actionTags[0]).toContain('data-primary="true"');
+        expect(actionTags[1]).toContain('data-primary="false"');
+        expect(html).toContain(">Open in Integration<");
+        expect(html).toContain(">Rerun failed CI (2)<");
+    });
+
+    it("keeps the action calm on a card of good news, and offers no re-run where nothing failed", () => {
+        const html = renderCards([cardOf("prMerge", Ready)]);
+        const actionTags = tags(html, "boss-card-todo-action");
+        expect(actionTags.map((tag) => /data-act="([^"]+)"/.exec(tag)[1])).toEqual(["integration"]);
+        expect(actionTags[0]).toContain('data-primary="false"');
+        expect(html).not.toContain("Rerun failed CI");
+    });
+
+    it("names the place by its workspace and project, and its context only from two contexts on", () => {
+        const one = renderCards([cardOf("prMerge", Ready)], [{ id: "workshop", emblem: "hammer" }]);
+        expect(one).toContain('data-testid="brokk-card-place"');
+        expect(one).toContain('data-testid="workspace-name">Alpha<');
+        expect(one).toContain('data-testid="brokk-card-project"');
+        expect(one).not.toContain('data-testid="brokk-card-context"');
+        expect(one).toContain('aria-label="In Alpha, app"');
+        const contexts = [
+            { id: "workshop", emblem: "hammer" },
+            { id: "studio", name: "Studio", emblem: "palette" },
+        ];
+        const two = renderCards([cardOf("prMerge", Ready)], contexts, workspacesWith({ "molten:context": "studio" }));
+        expect(two).toContain('data-testid="brokk-card-context"');
+        expect(two).toContain('aria-label="In Studio, Alpha, app"');
+    });
+
+    it("marks a card that is news with the unread dot, and a card that was seen with Seen and no dot", () => {
+        const news = renderCards([cardOf("prMerge", Ready)]);
+        expect(news).toContain('data-testid="brokk-card-unread"');
+        expect(news).not.toContain('data-testid="boss-card-todo-seen"');
+        const seen = renderCards([cardOf("prMerge", Ready, {}, [])]);
+        expect(seen).not.toContain('data-testid="brokk-card-unread"');
+        expect(seen).toContain('data-testid="boss-card-todo-seen"');
+        expect(seen).toContain(">Seen<");
+        expect(seen).toContain('data-seen="true"');
+    });
+
+    it("keeps a card whose place is in view listed with its actions, so that what asks for an answer stays", () => {
+        const seen = renderCards([cardOf("prUnblock", [...Blocked, ...Waiting], {}, [])]);
+        expect(seen).toContain('data-testid="boss-card-todo-row"');
+        expect(tags(seen, "boss-card-todo-action").length).toBeGreaterThan(0);
+    });
+
+    it("sorts a card by the gravest state it holds: Urgent for a failure, À répondre for a wait, Fait for a merge", () => {
+        const html = renderCards([
+            cardOf("prMerge", Ready),
+            cardOf("prUnblock", Waiting, { key: "card:prUnblock:/work/other", dir: "/work/other" }),
+            cardOf("prUnblock", Blocked),
+        ]);
+        const order = [...html.matchAll(/data-priority="([a-z]+)"[^>]*data-todo="([^"]+)"/g)].map(
+            (m) => `${m[1]}:${m[2]}`
+        );
+        expect(order).toEqual([
+            "urgent:card:prUnblock:/work/app",
+            "answer:card:prUnblock:/work/other",
+            "done:card:prMerge:/work/app",
+        ]);
+    });
+
+    it("archives a card item by item, each for the episode it shows, and gives the rows back as the developer left them", () => {
+        const plan = archivePlan(rowsOf({ items: [cardOf("prUnblock", [...Blocked, ...Waiting])] }));
+        expect(plan.marks.map((mark) => mark.key).sort()).toEqual([
+            `ci:${Dir}:31`,
+            `ci:${Dir}:33`,
+            `unblock:${Dir}:35`,
+        ]);
+        expect(plan.rowKeys).toEqual(expect.arrayContaining([`card:prUnblock:${Dir}`, `ci:${Dir}:31`]));
+    });
+
+    it("opens a number's row in Integration, and goes nowhere else", () => {
+        const source = readFileSync(join(__dirname, "brokk-notes-panel.tsx"), "utf8");
+        expect(source).toContain("onOpen(member.dir, pr.number)");
+        expect(source).toContain("onOpen={actions.openIntegration}");
+        expect(source).toContain("e.stopPropagation()");
     });
 });
