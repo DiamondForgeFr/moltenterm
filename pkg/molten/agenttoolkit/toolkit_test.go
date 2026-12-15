@@ -55,6 +55,7 @@ const secret = "sk-SECRET-TOKEN"
 func TestReadClaude(t *testing.T) {
 	env, project := fixtureEnv(t)
 	sub := filepath.Join(project, "pkg")
+	realProject := resolved(t, project)
 	write(t, filepath.Join(env.Home, ".claude.json"), `{
 		"oauthAccount": {"emailAddress": "someone@example.com"},
 		"mcpServers": {
@@ -62,7 +63,7 @@ func TestReadClaude(t *testing.T) {
 			"context7": {"command": "npx", "args": ["-y", "ctx7"], "env": {"KEY": "`+secret+`"}}
 		},
 		"projects": {
-			"`+project+`": {
+			"`+realProject+`": {
 				"mcpServers": {"localdb": {"command": "db-mcp"}},
 				"enabledMcpjsonServers": ["approved"],
 				"disabledMcpServers": ["context7"]
