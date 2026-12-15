@@ -46,8 +46,11 @@ import "embed"
 // heavy-work.md tells an agent to read `molten resources --json` before it starts a background agent and to run heavy
 // commands within what this computer takes (#2766, FR-SHELL-161): local-ci-rule.md includes it ({{HEAVY_WORK_RULE}}), so
 // the mt-pipeline guide holds it too.
+// work-folder.md tells an agent to keep what the developer may want to see again in the project's work folder, whose path
+// `molten work path` prints (#2969, FR-MAT-001): the mt-pipeline guide includes it ({{WORK_FOLDER_RULE}}), so every agent
+// kind is told, and `molten docs` writes it.
 //
-//go:embed mod-format.md mt-morph.md language-pack.md mt-pipeline.md mt-bug.md local-ci-rule.md heavy-work.md sandbox-rule.md sf-identity-rule.md pipeline-format.md agent-states.md agent-integrations.md worktrees.md claude-code-parts.md review.md pr-signature.md pipeline-writing-guide.md pipeline-setup-agent.md materials.md files.md pages.md bookmarks.md learning.md morph-design.md agent-decisions.md agent-plan.md all:examples
+//go:embed mod-format.md mt-morph.md language-pack.md mt-pipeline.md mt-bug.md local-ci-rule.md heavy-work.md sandbox-rule.md sf-identity-rule.md work-folder.md pipeline-format.md agent-states.md agent-integrations.md worktrees.md claude-code-parts.md review.md pr-signature.md pipeline-writing-guide.md pipeline-setup-agent.md materials.md files.md pages.md bookmarks.md learning.md morph-design.md agent-decisions.md agent-plan.md all:examples
 var Files embed.FS
 
 const ReviewGuideFile = "review.md"
@@ -61,3 +64,4 @@ const LocalCiRuleFile = "local-ci-rule.md"
 const HeavyWorkRuleFile = "heavy-work.md"
 const SandboxRuleFile = "sandbox-rule.md"
 const SfIdentityRuleFile = "sf-identity-rule.md"
+const WorkFolderRuleFile = "work-folder.md"

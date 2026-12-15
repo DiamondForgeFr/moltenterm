@@ -38,7 +38,7 @@ var moltenMaterialAddCmd = &cobra.Command{
 
 var moltenMaterialListCmd = &cobra.Command{
 	Use:     "list",
-	Short:   "list the project's materials: id, title, kind, form, size, origin, date",
+	Short:   "list the project's materials: id, title, kind, form, size, origin, date, ticket",
 	Args:    cobra.NoArgs,
 	RunE:    moltenWrap(moltenMaterialListRun),
 	PreRunE: preRunSetupRpcClient,
@@ -98,9 +98,29 @@ func moltenMaterialListRun(cmd *cobra.Command, args []string) error {
 		return nil
 	}
 	for _, m := range view.Materials {
-		WriteStdout("%s\t%s\t%s\t%s\t%s\t%s\t%s\n", m.Id, oneLineTitle(m.Title), m.Kind, molten.MaterialForm(m), moltenMaterialSize(m), moltenMaterialOrigin(m), time.UnixMilli(m.Created).Local().Format("2006-01-02 15:04"))
+		WriteStdout("%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", m.Id, oneLineTitle(m.Title), m.Kind, molten.MaterialForm(m), moltenMaterialSize(m), moltenMaterialOrigin(m), time.UnixMilli(m.Created).Local().Format("2006-01-02 15:04"), moltenMaterialTicket(m))
 	}
 	return nil
+}
+
+// moltenMaterialTicket is the ticket a material belongs to as #N, "-" for none.
+func moltenMaterialTicket(m molten.Material) string {
+	if m.Ticket <= 0 {
+		return "-"
+	}
+	return fmt.Sprintf("#%d", m.Ticket)
+}
+
+// moltenKeepShownPage tells wavesrv that this terminal opened a local page in MoltenTerm's browser (signal 4 of
+// FR-MAT-001): the file is copied once into the project's work folder and kept in Materials. It is best effort and
+// silent: an address that is not a file, a terminal outside MoltenTerm or an older MoltenTerm that does not know the
+// command change nothing for the page that was opened.
+func moltenKeepShownPage(address string) {
+	if !strings.HasPrefix(strings.ToLower(strings.TrimSpace(address)), "file:") {
+		return
+	}
+	var m molten.Material
+	moltenMaterialCall(molten.MaterialShownCommand, molten.MaterialsRequest{Target: address}, &m)
 }
 
 func oneLineTitle(title string) string {
@@ -120,6 +140,8 @@ func moltenMaterialFormText(m molten.Material) string {
 		return "not copied: the file is gone"
 	case molten.MaterialCopyFailed:
 		return "not copied: the copy failed"
+	case molten.MaterialCopyType:
+		return "Not copied: type"
 	}
 	return molten.MaterialForm(m)
 }

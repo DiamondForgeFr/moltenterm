@@ -36,6 +36,7 @@ const localCiRulePlaceholder = "{{LOCAL_CI_RULE}}"
 const heavyWorkRulePlaceholder = "{{HEAVY_WORK_RULE}}"
 const sandboxRulePlaceholder = "{{SANDBOX_RULE}}"
 const sfIdentityRulePlaceholder = "{{SF_IDENTITY_RULE}}"
+const workFolderRulePlaceholder = "{{WORK_FOLDER_RULE}}"
 const sfAgentIdPlaceholder = "{{SF_AGENT_ID}}"
 const agentDescription = "Turn a plain-language request into a morph of MoltenTerm with the molten command"
 
@@ -381,6 +382,13 @@ func SandboxRule() (string, error) {
 	return strings.TrimSpace(string(data)), err
 }
 
+// WorkFolderRule is the text telling an agent to keep what the developer may want to see again in the project's work
+// folder, whose path `molten work path` prints (#2969).
+func WorkFolderRule() (string, error) {
+	data, err := agentdocs.Files.ReadFile(agentdocs.WorkFolderRuleFile)
+	return strings.TrimSpace(string(data)), err
+}
+
 // SfIdentityRule is the text telling an agent its SaaSFoundryAI identity (#2514); {{SF_AGENT_ID}} stays in it, for
 // each agent's own id (withSfAgentId).
 func SfIdentityRule() (string, error) {
@@ -419,6 +427,7 @@ func expandGuideIncludes(body string) (string, error) {
 		{heavyWorkRulePlaceholder, HeavyWorkRule},
 		{sandboxRulePlaceholder, SandboxRule},
 		{sfIdentityRulePlaceholder, SfIdentityRule},
+		{workFolderRulePlaceholder, WorkFolderRule},
 	}
 	for _, inc := range includes {
 		if !strings.Contains(body, inc.placeholder) {

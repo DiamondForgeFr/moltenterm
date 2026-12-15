@@ -34,6 +34,7 @@ import (
 
 const (
 	dbTimeout     = 2 * time.Second
+	noticeTimeout = 5 * time.Second
 	sweepInterval = 6 * time.Hour
 )
 
@@ -50,6 +51,8 @@ func (l *routeLink) route() localroute.Route {
 				molten.MaterialsListCommand: localroute.AllowLocal,
 				molten.MaterialGetCommand:   localroute.AllowLocal,
 				molten.MaterialAddCommand:   localroute.AllowLocal,
+				// An agent opened a local page in MoltenTerm's browser (signal 4, #2969).
+				molten.MaterialShownCommand: localroute.AllowLocal,
 			},
 		},
 		Handler: func(_ context.Context, command string, caller localroute.Caller, data any) (any, error) {
@@ -72,21 +75,29 @@ func (l *routeLink) handle(command string, caller localroute.Caller, data any) (
 		if req.Summary && caller.IsUi() {
 			return molten.MaterialsView{Projects: r.store.Projects()}, nil
 		}
-		key, err := l.drawerOf(req, caller)
+		key, folder, err := l.drawerOf(req, caller)
 		if err != nil {
 			return nil, err
 		}
+		// The work folder is read in the background: the files an agent wrote there since the last look join the list
+		// at the next refresh, which the registry's change event brings.
+		r.scanSoon(key, folder, false)
 		return r.View(key, req.All && caller.IsUi())
 	case molten.MaterialGetCommand:
 		// A window may name the material alone; a terminal reads its own project's.
 		if caller.IsUi() && req.BlockId == "" && req.Project == "" && req.WorkspaceId == "" {
 			return r.store.Get("", req.Id)
 		}
-		key, err := l.drawerOf(req, caller)
+		key, _, err := l.drawerOf(req, caller)
 		if err != nil {
 			return nil, err
 		}
 		return r.store.Get(key, req.Id)
+	case molten.MaterialShownCommand:
+		if req.BlockId == "" {
+			return nil, fmt.Errorf("a terminal says which page it showed")
+		}
+		return r.OpenedPage(req.BlockId, req.Target)
 	case molten.MaterialAddCommand:
 		source := molten.MaterialSourceDeclared
 		if caller.IsUi() {
@@ -106,7 +117,7 @@ func (l *routeLink) handle(command string, caller localroute.Caller, data any) (
 		}
 		return r.store.Opened(req.Project, req.Id, *req.Place)
 	case molten.MaterialPanelCaptureCommand:
-		key, err := l.drawerOf(req, caller)
+		key, _, err := l.drawerOf(req, caller)
 		if err != nil {
 			return nil, err
 		}
@@ -127,7 +138,7 @@ func (l *routeLink) handle(command string, caller localroute.Caller, data any) (
 		}
 		return r.Recover(req.WorkspaceId)
 	case molten.MaterialWorkFilesCommand:
-		key, err := l.drawerOf(req, caller)
+		key, _, err := l.drawerOf(req, caller)
 		if err != nil {
 			return nil, err
 		}
@@ -136,34 +147,35 @@ func (l *routeLink) handle(command string, caller localroute.Caller, data any) (
 	return nil, fmt.Errorf("unknown materials command %q", command)
 }
 
-// drawerOf: a terminal's own workspace's drawer; a window names a drawer or a workspace.
-func (l *routeLink) drawerOf(req molten.MaterialsRequest, caller localroute.Caller) (string, error) {
+// drawerOf: a terminal's own workspace's drawer; a window names a drawer or a workspace. It tells the project's folder
+// too, "" when it is not known (the work folder is read only for a project that has one).
+func (l *routeLink) drawerOf(req molten.MaterialsRequest, caller localroute.Caller) (string, string, error) {
 	if req.BlockId != "" {
 		bc := l.r.context(req.BlockId)
 		if bc == nil {
-			return "", fmt.Errorf("no such terminal")
+			return "", "", fmt.Errorf("no such terminal")
 		}
-		_, key, _ := l.r.contextIdentity(bc)
-		return key, nil
+		_, key, folder := l.r.contextIdentity(bc)
+		return key, folder, nil
 	}
 	if !caller.IsUi() {
-		return "", fmt.Errorf("no workspace: run molten material in a MoltenTerm terminal")
+		return "", "", fmt.Errorf("no workspace: run molten material in a MoltenTerm terminal")
 	}
 	if req.Project != "" {
 		if !validProjectKey(req.Project) {
-			return "", fmt.Errorf("invalid project key")
+			return "", "", fmt.Errorf("invalid project key")
 		}
-		return req.Project, nil
+		return req.Project, l.r.store.folderOf(req.Project), nil
 	}
 	if req.WorkspaceId != "" {
 		info, err := l.r.workspaceInfo(req.WorkspaceId)
 		if err != nil {
-			return "", err
+			return "", "", err
 		}
-		key, _ := ProjectKey(info.Project)
-		return key, nil
+		key, folder := ProjectKey(info.Project)
+		return key, folder, nil
 	}
-	return "", fmt.Errorf("name a workspace or a project")
+	return "", "", fmt.Errorf("name a workspace or a project")
 }
 
 // View is a list's answer for a drawer, with all drawers when all is set.
@@ -192,6 +204,14 @@ func (r *Registry) View(key string, all bool) (molten.MaterialsView, error) {
 		}
 	}
 	return v, nil
+}
+
+func publishNotice(input molten.NotificationInput) {
+	ctx, cancel := context.WithTimeout(context.Background(), noticeTimeout)
+	defer cancel()
+	if err := attention.PublishNotification(ctx, input); err != nil {
+		log.Printf("molten: materials entry not published: %v\n", err)
+	}
 }
 
 func publishChanged(ev molten.MaterialsChanged) {
@@ -230,6 +250,7 @@ func start() {
 	r.workspaceOf = readWorkspaceInfo
 	r.runOf = attention.AgentRun
 	r.readTerm = readTermOutput
+	r.notify = publishNotice
 	defaultLock.Lock()
 	defaultRegistry = r
 	defaultLock.Unlock()

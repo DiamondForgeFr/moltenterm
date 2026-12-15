@@ -30,6 +30,9 @@ const (
 	MaterialOpenedCommand = "moltenmaterialopened"
 	// MaterialPanelCaptureCommand: the still capture of a panel showing a page or a link, kept as the card's visual (#1560).
 	MaterialPanelCaptureCommand = "moltenmaterialpanelcapture"
+	// MaterialShownCommand: an agent opened a local page (a file: address) in MoltenTerm's browser; the registry copies it
+	// into the work folder of the ticket at hand (FR-MAT-003 AC5, #2969). A terminal says it for its own block only.
+	MaterialShownCommand = "moltenmaterialshown"
 
 	// The drawer of the workspaces without a project ("No project").
 	MaterialsNoProject = "noproject"
@@ -41,13 +44,19 @@ const (
 	MaterialKindVideo    = "video"
 	MaterialKindText     = "text"
 	MaterialKindDocument = "document"
+	// MaterialKindOther: a file of the work folder whose type Materials never keeps (json, yaml, toml, code, an archive...).
+	// It is listed, never copied: its copy state is MaterialCopyType (FR-MAT-001 AC18).
+	MaterialKindOther = "other"
 
 	// Where a material came from: published to the cloud (signal 1), named in an answer (2, 3), declared with
-	// `molten material add` (5), brought by the developer (6, FR-MAT-003).
+	// `molten material add` (5), brought by the developer (6, FR-MAT-003), opened by an agent in MoltenTerm's browser
+	// as a local page (4), written in a work folder (7, FR-MAT-001 AC18).
 	MaterialSourcePublished = "published"
 	MaterialSourceNamed     = "named"
 	MaterialSourceDeclared  = "declared"
 	MaterialSourceBrought   = "brought"
+	MaterialSourceOpened    = "opened"
+	MaterialSourceWork      = "work"
 
 	// The state of a material's copy; "" for a link without a source.
 	MaterialCopyKept      = "kept"
@@ -56,6 +65,9 @@ const (
 	MaterialCopySecret    = "secret"
 	MaterialCopyMissing   = "missing"
 	MaterialCopyFailed    = "failed"
+	// MaterialCopyType: the file is of a type Materials never keeps ("Not copied: type"); it stays listed so nothing of
+	// the work folder is dropped silently.
+	MaterialCopyType = "type"
 )
 
 // MaterialsRequest is the data of every materials command. A terminal names its own block; a window names a workspace,
@@ -143,11 +155,22 @@ type Material struct {
 	// LastOpened: the view a window last saw it open in, nil when never seen open.
 	LastOpened *MaterialPlace `json:"lastopened,omitempty"`
 	// Agent: the agent's first name; Tool: its id (claude, codex), "" for the developer.
-	Agent       string `json:"agent,omitempty"`
-	Tool        string `json:"tool,omitempty"`
-	SessionId   string `json:"sessionid,omitempty"`
-	Subject     string `json:"subject,omitempty"`
-	Ticket      int    `json:"ticket,omitempty"`
+	Agent     string `json:"agent,omitempty"`
+	Tool      string `json:"tool,omitempty"`
+	SessionId string `json:"sessionid,omitempty"`
+	Subject   string `json:"subject,omitempty"`
+	// Ticket: the ticket the material belongs to, for the grouping by ticket. A file of a ticket's work folder carries
+	// that folder's ticket; any other material, the ticket of the session that made it (0 for none).
+	Ticket int `json:"ticket,omitempty"`
+	// WorkFolder: the folder of the project's work folder that holds the original ("2969-work-folder", "misc/2026-12-15");
+	// empty for a material that is not in a work folder (FR-MAT-001 AC18).
+	WorkFolder string `json:"workfolder,omitempty"`
+	// Shown: the file as the agent showed it, when a copy of it was put in the work folder and Original is that copy: a
+	// second sighting of the same file finds the material by it and makes no second copy (FR-MAT-003 AC5).
+	Shown string `json:"shown,omitempty"`
+	// Stamp: what the original's files were when the copy was made (their sizes and times), so a folder that is read again
+	// copies only what changed.
+	Stamp       string `json:"stamp,omitempty"`
 	WorkspaceId string `json:"workspaceid,omitempty"`
 	BlockId     string `json:"blockid,omitempty"`
 	Created     int64  `json:"created"`
@@ -222,6 +245,8 @@ type MaterialsChanged struct {
 func MaterialForm(m Material) string {
 	copied := m.Copy == MaterialCopyKept && len(m.Versions) > 0
 	switch {
+	case m.Copy == MaterialCopyType:
+		return "Not copied: type"
 	case copied && m.Link != "":
 		return "copy+link"
 	case copied:

@@ -150,8 +150,17 @@ func moltenOpenRun(cmd *cobra.Command, args []string) error {
 
 // openInMoltenTerm shows a page in the browser panel of the Wave tab: a page this tab already shows is brought into view,
 // not opened a second time (unless newTab), and a tab with no panel gets one. It returns the panel and whether the page
-// was already open. `molten open` and `molten browser open` for a local file both go through it.
+// was already open. `molten open` and `molten browser open` for a local file both go through it. A local page it shows is
+// kept in Materials, copied once into the project's work folder (#2969).
 func openInMoltenTerm(tabId string, url string, newTab bool) (string, bool, error) {
+	panel, reused, err := showInMoltenTerm(tabId, url, newTab)
+	if err == nil {
+		moltenKeepShownPage(url)
+	}
+	return panel, reused, err
+}
+
+func showInMoltenTerm(tabId string, url string, newTab bool) (string, bool, error) {
 	if !newTab {
 		// If it cannot be found out whether the tab shows the page, the page opens as it always did.
 		if shown, err := showOpenPage(tabId, url); err == nil && shown != "" {

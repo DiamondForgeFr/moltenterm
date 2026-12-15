@@ -53,7 +53,8 @@ func (s *Store) recoveredIn(key string) []molten.Material {
 	}
 	var rtn []molten.Material
 	for _, m := range d.index.Materials {
-		if m.WorkspaceId == "" && m.BlockId == "" && m.Agent == "" {
+		// A file of a work folder is read from the project's own folder: it belongs to this project, whoever wrote it.
+		if m.WorkspaceId == "" && m.BlockId == "" && m.Agent == "" && m.WorkFolder == "" {
 			rtn = append(rtn, m)
 		}
 	}
