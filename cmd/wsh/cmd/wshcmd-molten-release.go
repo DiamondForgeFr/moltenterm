@@ -48,6 +48,9 @@ var moltenReleaseMergeMethod string
 var moltenReleaseRcBranch bool
 var moltenReleaseSyncMerge bool
 var moltenReleaseTicket int
+var moltenReleaseFreezeAt string
+var moltenReleaseFreezeNoMilestone bool
+var moltenReleaseFreezeAllowOpen bool
 
 var moltenReleaseCmd = &cobra.Command{
 	Use:   "release",
@@ -194,7 +197,32 @@ var moltenReleaseDispatchCmd = &cobra.Command{
 	}),
 }
 
+var moltenReleaseFreezeCmd = &cobra.Command{
+	Use:   "freeze <version>",
+	Short: "cut the release line of a milestone (rc-X.Y.Z by the project's release branch naming) from one commit and push it to origin",
+	Args:  cobra.ExactArgs(1),
+	RunE: moltenWrap(func(cmd *cobra.Command, args []string) error {
+		return moltenReleaseEnv().Freeze(context.Background(), args[0], release.FreezeOptions{
+			At:          moltenReleaseFreezeAt,
+			NoMilestone: moltenReleaseFreezeNoMilestone,
+			AllowOpen:   moltenReleaseFreezeAllowOpen,
+		})
+	}),
+}
+
+var moltenReleaseUnfreezeCmd = &cobra.Command{
+	Use:   "unfreeze <version>",
+	Short: "abandon the release line of a version: delete it on origin once every commit of it is on the trunk (the tags cut on it stay)",
+	Args:  cobra.ExactArgs(1),
+	RunE: moltenWrap(func(cmd *cobra.Command, args []string) error {
+		return moltenReleaseEnv().Unfreeze(context.Background(), args[0])
+	}),
+}
+
 func init() {
+	moltenReleaseFreezeCmd.Flags().StringVar(&moltenReleaseFreezeAt, "at", "", "cut the line at this commit of the trunk (default: the commit the installed gold was built from, else the trunk's head; a patch version: the last public release of its X.Y)")
+	moltenReleaseFreezeCmd.Flags().BoolVar(&moltenReleaseFreezeNoMilestone, "no-milestone", false, "freeze a version that has no open milestone")
+	moltenReleaseFreezeCmd.Flags().BoolVar(&moltenReleaseFreezeAllowOpen, "allow-open", false, "freeze the milestone although it still holds open issues, which block the freeze otherwise")
 	moltenReleaseDispatchCmd.Flags().StringVar(&moltenReleaseDispatchRef, "ref", "", "the branch or tag to run it on (default: the trunk)")
 	moltenReleaseDispatchCmd.Flags().StringArrayVarP(&moltenReleaseDispatchFields, "field", "f", nil, "an input of the workflow, key=value (repeatable)")
 	moltenReleasePlanCmd.Flags().BoolVar(&moltenReleaseRc, "rc", false, "only the release candidate")
@@ -220,7 +248,7 @@ func init() {
 	for _, cmd := range []*cobra.Command{moltenReleasePlanCmd, moltenReleasePromoteCmd, moltenReleasePrepareCmd,
 		moltenReleaseNotesCmd, moltenReleaseFinalizeCmd, moltenReleaseSyncBackCmd, moltenReleaseCloseMilestoneCmd,
 		moltenReleaseRehearseCmd, moltenReleaseDispatchCmd, moltenReleaseReconcileCmd, moltenReleaseOpenPrCmd,
-		moltenReleaseMergePrCmd, moltenReleaseTagCmd, moltenReleaseReadyCmd} {
+		moltenReleaseMergePrCmd, moltenReleaseTagCmd, moltenReleaseReadyCmd, moltenReleaseFreezeCmd, moltenReleaseUnfreezeCmd} {
 		moltenReleaseCmd.AddCommand(cmd)
 	}
 	moltenCmd.AddCommand(moltenReleaseCmd)

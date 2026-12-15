@@ -14,7 +14,9 @@ import (
 )
 
 // The milestone a release ships: reported when the release starts, closed once a public release is published. Its
-// open issues are a warning, never a refusal: a milestone reports, it does not block (FR-REL-002).
+// open issues are a warning for a release (FR-REL-002), but they block freezing the milestone on its release line
+// (FR-REL-006, developer decision of #2963): OpenIssuesRefusal is that one rule, so that freezing and releasing apply
+// it the same way.
 
 const maxMilestoneIssues = 100
 
@@ -113,6 +115,20 @@ func (e *Env) milestoneOf(ctx context.Context, dir string, version string, exact
 		rtn.Issues = append(rtn.Issues, MilestoneIssue{Number: issue.Number, Title: issue.Title, Url: issue.HtmlUrl})
 	}
 	return rtn, nil
+}
+
+// OpenIssuesRefusal is the refusal a milestone that still holds open issues gives to what must not start with them
+// ("freezing it", "releasing it"): it names them and what to do with them. nil when there is none. Pull requests are
+// not issues, and the list stops at the first maxMilestoneIssues.
+func (m *Milestone) OpenIssuesRefusal(before string) error {
+	if len(m.Issues) == 0 {
+		return nil
+	}
+	names := make([]string, 0, len(m.Issues))
+	for _, issue := range m.Issues {
+		names = append(names, fmt.Sprintf("#%d %s", issue.Number, issue.Title))
+	}
+	return fmt.Errorf("milestone %s still holds %d open issue(s): move, cancel or finish them before %s: %s", m.Title, len(m.Issues), before, strings.Join(names, "; "))
 }
 
 func (e *Env) warnOpenIssues(m *Milestone) {

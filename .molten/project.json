@@ -109,6 +109,12 @@
     ],
     "steps": [
         {
+            "id": "freeze",
+            "title": "Freeze the release line",
+            "section": "cd",
+            "run": "molten release freeze {version}"
+        },
+        {
             "id": "rehearse",
             "title": "Rehearse the release build: macOS and Linux files from develop, no tag, no release (then walk RELEASE.md)",
             "section": "cd",
