@@ -4708,6 +4708,36 @@
                 "info": "Info",
                 "done": "Fait"
             },
+            "notes": {
+                "prUnblock": {
+                    "one": "Une pull request attend que vous la débloquiez",
+                    "other": "Pull requests qui attendent que vous les débloquiez"
+                },
+                "prMerge": {
+                    "one": "Une pull request attend votre fusion",
+                    "other": "Pull requests qui attendent votre fusion"
+                },
+                "count": {
+                    "blocked": {
+                        "one": "{count} bloquée par un échec",
+                        "other": "{count} bloquées par un échec"
+                    },
+                    "waiting": {
+                        "one": "{count} attend votre geste",
+                        "other": "{count} attendent votre geste"
+                    },
+                    "ready": {
+                        "one": "{count} prête à fusionner",
+                        "other": "{count} prêtes à fusionner"
+                    }
+                },
+                "rerunFailed": "Relancer les CI en échec ({count})",
+                "itemTip": "#{number} · {title}",
+                "itemOpen": "Ouvrir #{number} dans Intégration",
+                "itemsLabel": "Pull requests : {list}",
+                "placeLabel": "Dans {context}, {workspace}, {project}",
+                "placeLabelNoContext": "Dans {workspace}, {project}"
+            },
             "agentsEmpty": "Aucun agent en cours.",
             "sessionsEmpty": "Aucun terminal ni session SSH en cours.",
             "keepAwake": {
@@ -4937,6 +4967,8 @@
             "goTo": "Aller à {name}",
             "ciFailed": "CI en échec : {checks}",
             "seeFailure": "Voir l'échec",
+            "prBehind": "en retard sur {base}, à rebaser",
+            "prReady": "prête à fusionner",
             "rerunCi": "Relancer la CI",
             "openIntegration": "Ouvrir dans Intégration",
             "seePr": "Voir la PR",

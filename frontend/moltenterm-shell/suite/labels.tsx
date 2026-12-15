@@ -41,20 +41,23 @@ export function StatusDot({
 
 // The count on an icon's corner, in a state's colour (a rail button's badge): a number, or a bare dot when the count
 // would not fit. It is positioned absolutely over a positioned host and cut out of it by a ring of the host's colour; the
-// caller places it on a corner. A count of 0 is not drawn by the caller.
+// caller places it on a corner. A count of 0 is not drawn by the caller. `inline` is the same fill and figure beside a
+// title, in the flow: no position and no cut-out ring (a card's count by state, #2948).
 export function CountBadge({
     state,
     dot,
+    inline,
     className,
     children,
     ...rest
-}: React.HTMLAttributes<HTMLSpanElement> & { state: StatusDotState; dot?: boolean }) {
+}: React.HTMLAttributes<HTMLSpanElement> & { state: StatusDotState; dot?: boolean; inline?: boolean }) {
     return (
         <span
             {...rest}
             className={joinClasses("df-count-badge", className)}
             data-state={state}
             data-dot={dot ? "" : undefined}
+            data-inline={inline ? "" : undefined}
         >
             {dot ? null : children}
         </span>

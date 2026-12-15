@@ -18,6 +18,7 @@
 // During a brainstorm the group takes the brainstorm layout (FR-BOSS-010 AC23, #2285, brainstormLayout): the rail and
 // the block give way to the brainstorm panel beside the square, and the talk window under both is wide and open.
 
+import { ClientModel } from "@/app/store/client-model";
 import { ContextMenuModel } from "@/app/store/contextmenu";
 import { atoms } from "@/app/store/global";
 import { globalStore } from "@/app/store/jotaiStore";
@@ -39,6 +40,7 @@ import { allAgentsAtom } from "../agent-state-slices";
 import { AgentStates } from "../agent-state-store";
 import { AiIcon } from "../ai-icon";
 import { BrainstormStateAtom } from "../brainstorm/brainstorm-boot";
+import { readContexts } from "../contexts/context-model";
 import { ContextScope } from "../contexts/context-scope";
 import { isActive, overallDownloadProgress } from "../downloads/downloads-model";
 import { DownloadsModel } from "../downloads/downloads-store";
@@ -348,6 +350,8 @@ export function BrokkGroup({ frame, shown }: { frame: GroupFrame; shown: boolean
     const unseenId = useAtomValue(session.unseenIdAtom, { store: globalStore });
     const agentStates = useAtomValue(allAgentsAtom(AgentStates.getInstance().dataAtom), { store: globalStore });
     const otherContext = useAtomValue(ContextScope.getInstance().otherContextAtom, { store: globalStore });
+    const clientMeta = useAtomValue(ClientModel.getInstance().clientAtom, { store: globalStore })?.meta;
+    const contexts = useMemo(() => readContexts(clientMeta), [clientMeta]);
     const downloadItems = useAtomValue(downloads.itemsAtom, { store: globalStore });
     const running = useAtomValue(downloads.ringAtom, { store: globalStore });
     const transfers = useAtomValue(downloads.transfersAtom, { store: globalStore });
@@ -742,6 +746,7 @@ export function BrokkGroup({ frame, shown }: { frame: GroupFrame; shown: boolean
                         parked={toHandle.parked}
                         now={now}
                         workspaces={workspaces}
+                        contexts={contexts}
                         highlightIds={highlight}
                         actions={actions}
                         onLeave={leave}

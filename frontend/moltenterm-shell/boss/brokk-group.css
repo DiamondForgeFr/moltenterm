@@ -1305,6 +1305,7 @@
 }
 
 .mt-brokk-unread {
+    flex: none;
     width: 6px;
     height: 6px;
     border-radius: 50%;
@@ -1330,6 +1331,109 @@
     width: 7px;
     height: 7px;
     border-radius: 50%;
+}
+
+/* The place of a grouped card (#2948), on its first line: context (only with two contexts or more), workspace, project.
+   The context's name gives way first when the line is short. */
+.mt-brokk-place {
+    display: inline-flex;
+    min-width: 0;
+    align-items: center;
+    gap: 4px;
+    color: var(--mt-text-2);
+    font-size: var(--mt-text-11);
+    white-space: nowrap;
+}
+
+.mt-brokk-place > * {
+    flex: none;
+}
+
+.mt-brokk-place > .mt-brokk-ctx {
+    flex: 0 1 auto;
+    min-width: 0;
+}
+
+.mt-brokk-ctx,
+.mt-brokk-proj,
+.mt-brokk-place .mt-brokk-ws {
+    display: inline-flex;
+    min-width: 0;
+    align-items: center;
+    gap: 4px;
+}
+
+.mt-brokk-ctx span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.mt-brokk-ctx svg {
+    width: 11px;
+    height: 11px;
+    flex: none;
+    color: color-mix(in srgb, var(--ctx) var(--mt-place-tone-share, 100%), var(--mt-tone-ink, var(--mt-white)));
+}
+
+.mt-brokk-proj svg {
+    width: 11px;
+    height: 11px;
+    flex: none;
+    color: var(--mt-text-3);
+}
+
+.mt-brokk-place-sep {
+    width: 10px;
+    height: 10px;
+    color: var(--mt-text-3);
+}
+
+/* The title of a grouped card says the kind of wait; its counts by state stand right after it. */
+.mt-brokk-gt {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+}
+
+.mt-brokk-gt > span:first-child {
+    min-width: 0;
+}
+
+.mt-brokk-counts {
+    display: inline-flex;
+    flex: none;
+    gap: 4px;
+    margin-top: 1px;
+}
+
+/* The item numbers: each a link to its row in its panel, with its state's shape, sorted by state. */
+.mt-brokk-items {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 12px;
+    margin-top: 5px;
+}
+
+.mt-brokk-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    color: var(--mt-text-2);
+    font-size: var(--mt-text-11);
+    font-variant-numeric: tabular-nums;
+    text-underline-offset: 2px;
+    cursor: pointer;
+}
+
+.mt-brokk-item:hover {
+    color: var(--mt-text-1);
+    text-decoration: underline;
+}
+
+.mt-brokk-item:focus-visible {
+    border-radius: var(--mt-radius-control);
+    outline: 1px solid var(--mt-focus-ring);
+    outline-offset: 2px;
 }
 
 /* The state mark of an agent row: a dot, or the suite's dominoes while it works (the app's one working sign). Both stand

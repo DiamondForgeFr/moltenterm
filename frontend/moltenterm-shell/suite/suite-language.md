@@ -77,7 +77,9 @@ Unset, the kit falls back to `--df-accent`, as Notulia does. The terminal stays 
     ready, a hollow dot draft or off, a haloed dot waiting), 8 px at least. Straw (warning) is never a dot. MoltenTerm's
     `StateMark` is this dot with the working beat on its arc. A call site picks the state by its meaning: connected is
     ready, reconnecting is running, needs approval is waiting, stopped or off is draft, failed is blocked.
-  - `CountBadge` is the count on an icon's corner (the rail), in a state's colour, with a bare-dot form.
+  - `CountBadge` is the count on an icon's corner (the rail), in a state's colour, with a bare-dot form and an `inline`
+    form (#2948): the same fill and figure beside a title, in the flow, with no position and no cut-out ring (a card of
+    Brokk's notes counts its items by state this way: red blocked, violet waiting, green ready).
   - `Tag` is a short static label: 18 px, the control radius, 11 px medium, no capitals, an optional icon. Tones:
     neutral, accent (only what pushes a choice: orange marks actions, so a status such as "latest" or "prepared" is
     neutral or success), success, warning, danger, running (what goes on now: the running heat on its edge and wash, the
