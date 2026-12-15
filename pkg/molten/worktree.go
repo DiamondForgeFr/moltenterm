@@ -74,6 +74,22 @@ func MainCheckoutOfTree(root string) string {
 	return MainCheckoutOf(dirs.CommonDir)
 }
 
+// ClaudeProjectKey is the folder Claude Code keys a session's local scope by in ~/.claude.json (#2883, #2892): the
+// main checkout of the git repository the folder lies in (a linked worktree counts as its repository's main checkout),
+// else the folder itself. An entry under any other folder, a parent of it included, is not loaded: Claude Code 2.1.339
+// was checked with `claude mcp get` from a subfolder, a worktree and a folder outside git.
+func ClaudeProjectKey(cwd string) string {
+	cwd = filepath.Clean(cwd)
+	root := FindGitRoot(cwd)
+	if root == "" {
+		return cwd
+	}
+	if main := MainCheckoutOfTree(root); main != "" {
+		return filepath.Clean(main)
+	}
+	return root
+}
+
 type WorktreeInfo struct {
 	Path   string `json:"path"`
 	Main   string `json:"main"`
