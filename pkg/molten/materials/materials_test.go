@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -30,6 +31,9 @@ type harness struct {
 	project string
 	remote  bool
 	term    string
+
+	noticeLock sync.Mutex
+	notices    []molten.NotificationInput
 }
 
 func makeHarness(t *testing.T) *harness {
@@ -50,7 +54,24 @@ func makeHarness(t *testing.T) *harness {
 	h.r.runOf = func(blockId string) (molten.AgentRunInfo, bool) {
 		return molten.AgentRunInfo{BlockId: blockId, Agent: molten.AgentIdClaude, FirstName: "Adrien", Running: true}, true
 	}
+	// A pass over a work folder runs where it is asked, and no test reads a ticket's title from the network.
+	h.r.spawn = func(fn func()) { fn() }
+	h.r.ticketTitle = func(string, int) string { return "" }
+	h.r.notify = h.collectNotice
 	return h
+}
+
+func (h *harness) collectNotice(input molten.NotificationInput) {
+	h.noticeLock.Lock()
+	defer h.noticeLock.Unlock()
+	h.notices = append(h.notices, input)
+}
+
+// noticesSoFar is what the registry sent to the notification center.
+func (h *harness) noticesSoFar() []molten.NotificationInput {
+	h.noticeLock.Lock()
+	defer h.noticeLock.Unlock()
+	return append([]molten.NotificationInput(nil), h.notices...)
 }
 
 func (h *harness) key() string {

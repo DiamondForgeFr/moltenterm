@@ -23,6 +23,7 @@ import (
 	"github.com/wavetermdev/waveterm/pkg/molten"
 	"github.com/wavetermdev/waveterm/pkg/molten/agentcontinuity/checkpoint"
 	"github.com/wavetermdev/waveterm/pkg/molten/companion"
+	"github.com/wavetermdev/waveterm/pkg/molten/workfolder"
 	"github.com/wavetermdev/waveterm/pkg/panichandler"
 )
 
@@ -77,6 +78,13 @@ type Registry struct {
 	blocks map[string]*blockCtx
 	busy   bool
 	wake   chan struct{}
+	// scanAt: when each drawer's work folder was last read, scanning: which are being read now (work.go).
+	scanAt   map[string]time.Time
+	scanning map[string]bool
+	rescan   map[string]bool
+
+	// scanLock: one pass over a work folder at a time.
+	scanLock sync.Mutex
 
 	// Injected; replaced in tests.
 	blockInfo   func(blockId string) (BlockInfo, error)
@@ -85,19 +93,33 @@ type Registry struct {
 	readTerm    func(blockId string, from int64, max int64) ([]byte, int64, int64, error)
 	outside     func(path string) bool
 	now         func() time.Time
+	// tracked: the files git tracks under a project's work folder, as absolute paths (a pass skips them).
+	tracked func(project string) map[string]bool
+	// notify: the quiet entry of the notification center for a new file of a work folder.
+	notify func(molten.NotificationInput)
+	// spawn runs a pass over a work folder in the background; tests run it at once.
+	spawn func(fn func())
+	// ticketTitle: a ticket's title, for the name of the folder made for it ("" when it cannot be read).
+	ticketTitle func(dir string, ticket int) string
 }
 
 // MakeRegistry is a registry over a store; own lists MoltenTerm's own folders (never copied).
 func MakeRegistry(store *Store, home string, own []string) *Registry {
 	return &Registry{
-		store:   store,
-		guard:   makeGuard(home, append(own, store.Root())),
-		home:    home,
-		limits:  DefaultLimits(),
-		blocks:  map[string]*blockCtx{},
-		wake:    make(chan struct{}, 1),
-		outside: gitOutside,
-		now:     time.Now,
+		store:       store,
+		guard:       makeGuard(home, append(own, store.Root())),
+		home:        home,
+		limits:      DefaultLimits(),
+		blocks:      map[string]*blockCtx{},
+		scanAt:      map[string]time.Time{},
+		scanning:    map[string]bool{},
+		rescan:      map[string]bool{},
+		wake:        make(chan struct{}, 1),
+		outside:     gitOutside,
+		tracked:     gitTracked,
+		spawn:       func(fn func()) { go fn() },
+		ticketTitle: workfolder.TicketTitle,
+		now:         time.Now,
 	}
 }
 
@@ -187,6 +209,7 @@ func (r *Registry) process(feed checkpoint.MaterialFeed) {
 	}
 	if feed.TurnEnded {
 		r.endTurn(feed.BlockId, bc)
+		r.scanOf(bc)
 	}
 }
 
@@ -285,7 +308,7 @@ func (r *Registry) signal(feed checkpoint.MaterialFeed, bc *blockCtx, sig compan
 		for _, path := range existingMaterialPaths(NamedPaths(sig.Text, r.home)) {
 			c := base
 			c.Source, c.Path = molten.MaterialSourceNamed, path
-			r.keep(feed.BlockId, bc, c)
+			r.keep(feed.BlockId, bc, r.placeInWork(c))
 		}
 	case companion.SignalWritten:
 		if !remote {
@@ -293,10 +316,12 @@ func (r *Registry) signal(feed checkpoint.MaterialFeed, bc *blockCtx, sig compan
 		}
 	case companion.SignalTurnEnd:
 		r.endTurn(feed.BlockId, bc)
+		r.scanOf(bc)
 	}
 }
 
-// keep captures a sighting and remembers it for the end-of-turn recopy when it may be lost.
+// keep captures a sighting and remembers it for the end-of-turn recopy when it may be lost: what lives in a temporary
+// folder or an agent worktree, or was copied from one into the work folder.
 func (r *Registry) keep(blockId string, bc *blockCtx, c Capture) {
 	m, _, err := r.capture(c)
 	if err != nil {
@@ -305,7 +330,7 @@ func (r *Registry) keep(blockId string, bc *blockCtx, c Capture) {
 		}
 		return
 	}
-	if m.Id == "" || !m.MayBeLost || m.Original == "" {
+	if m.Id == "" || m.Original == "" || !(m.MayBeLost || (m.Shown != "" && r.guard.mayBeLost(m.Shown))) {
 		return
 	}
 	r.lock.Lock()
@@ -330,6 +355,7 @@ func (r *Registry) endTurn(blockId string, bc *blockCtx) {
 		if err != nil || m.Original == "" || (m.Copy != molten.MaterialCopyKept && m.Copy != molten.MaterialCopyMissing) {
 			continue
 		}
+		r.refreshWork(m, folder)
 		c := Capture{Project: key, Folder: folder, Source: m.Source, Path: m.Original, Link: m.Link, ArtifactId: m.ArtifactId, Recopy: true, Tool: m.Tool, Agent: m.Agent, SessionId: m.SessionId, Subject: m.Subject, Ticket: m.Ticket}
 		if last := len(m.Versions); last > 0 {
 			c.Linked = r.versionFiles(m)
@@ -358,10 +384,15 @@ func (r *Registry) versionFiles(m molten.Material) []string {
 	return rtn
 }
 
-// workFile records a file the agent created: listed, never copied by itself (AC2).
+// workFile records a file the agent created: listed, never copied by itself (AC2), unless it wrote it in the work folder of
+// its project, where every file is a material (signal 7, FR-MAT-001 AC18).
 func (r *Registry) workFile(c Capture, sig companion.MaterialSignal) {
 	path := sig.Path
 	if path == "" || !filepath.IsAbs(path) {
+		return
+	}
+	if c.Folder != "" && workfolder.Inside(c.Folder, path) {
+		r.keepWritten(c, path)
 		return
 	}
 	kind := KindOfPath(path)
@@ -492,6 +523,11 @@ func (r *Registry) Add(blockId string, workspaceId string, target string, cwd st
 		}
 		c.Path = target
 	}
+	// What an agent declares is shown to the developer like what it names: its file is copied once into the work folder.
+	// What the developer brings is theirs, and the project's folder is not written for it.
+	if source == molten.MaterialSourceDeclared {
+		c = r.placeInWork(c)
+	}
 	m, _, err := r.capture(c)
 	if err != nil {
 		return molten.Material{}, err
@@ -501,7 +537,7 @@ func (r *Registry) Add(blockId string, workspaceId string, target string, cwd st
 	}
 	if blockId != "" {
 		r.lock.Lock()
-		if bc := r.blocks[blockId]; bc != nil && m.MayBeLost && len(bc.turn) < maxTurnMaterials {
+		if bc := r.blocks[blockId]; bc != nil && (m.MayBeLost || (m.Shown != "" && r.guard.mayBeLost(m.Shown))) && len(bc.turn) < maxTurnMaterials {
 			bc.turn[m.Id] = true
 		}
 		r.lock.Unlock()

@@ -32,7 +32,10 @@ export type MoltentermNotificationSource =
     | "trust"
     // Brokk's log watch (FR-BOSS-012, #2336), gold, dev and local builds only: tied to no subject, its own switch in
     // Features in test turns it off. must match NotificationSource in pkg/molten/logwatch/card.go.
-    | "logwatch";
+    | "logwatch"
+    // A new file in a project's work folder (FR-MAT-001, #2969): quiet, stored read, so never a toast; tied to no subject.
+    // must match NoticeSource in pkg/molten/materials/work.go.
+    | "materials";
 export type MoltentermNotificationKind = "info" | "success" | "warning" | "error";
 
 // "open" goes where it points (a workspace, a tab, a block, or a view opened in the active tab); "gesture" runs a

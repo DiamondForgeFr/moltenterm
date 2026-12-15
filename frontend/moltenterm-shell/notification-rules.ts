@@ -72,6 +72,7 @@ const SourceLabels: Record<MoltentermNotificationSource, string> = {
     download: "notif.source.download",
     trust: "notif.source.trust",
     logwatch: "notif.source.logwatch",
+    materials: "notif.source.materials",
 };
 
 // The source as a row shows it; an unknown one as stored.

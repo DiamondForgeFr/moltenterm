@@ -1431,6 +1431,7 @@ var moltenBuiltinHelp = [][2]string{
 	{"rail group remove [workspace]", "take a workspace out of its group"},
 	{"rail group rename <group> [name]", "name a group; without a name it follows its first workspace's name again"},
 	{"rail group ungroup <group>", "dissolve a group; its workspaces stay in place"},
+	{"work path [<ticket>]", "make the project's work folder of a ticket (.molten/work/<N>-<title>, or misc/<date> without one) and print its path: keep there what the developer may want to see again"},
 	{"worktree link [folder]", "link this terminal to the git worktree its task runs in"},
 	{"worktree show", "show this terminal's worktree link and the tree of its folder"},
 	{"worktree unlink", "remove this terminal's worktree link (the worktree is untouched)"},

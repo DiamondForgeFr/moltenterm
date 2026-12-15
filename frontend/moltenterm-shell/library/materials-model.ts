@@ -30,14 +30,22 @@ export const MaterialKindImage = "image";
 export const MaterialKindVideo = "video";
 export const MaterialKindText = "text";
 export const MaterialKindDocument = "document";
+// A file of the work folder of a type Materials never keeps (json, yaml, toml, code, an archive): listed, never copied.
+export const MaterialKindOther = "other";
+
+export const MaterialShownCommand = "moltenmaterialshown";
 
 export const MaterialSourcePublished = "published";
 export const MaterialSourceNamed = "named";
 export const MaterialSourceDeclared = "declared";
 export const MaterialSourceBrought = "brought";
+// A local page an agent opened in MoltenTerm's browser, and a file written in the project's work folder (#2969).
+export const MaterialSourceOpened = "opened";
+export const MaterialSourceWork = "work";
 
 export const MaterialCopyKept = "kept";
 export const MaterialCopyTooLarge = "toolarge";
+export const MaterialCopyType = "type";
 
 // Undo of a deleted copy (AC11).
 export const MaterialUndoMs = 10000;
@@ -75,7 +83,12 @@ export type Material = {
     tool?: string;
     sessionid?: string;
     subject?: string;
+    // The ticket the material belongs to, for the grouping by ticket: that of its work folder, else its session's.
     ticket?: number;
+    // The folder of the project's work folder that holds the original ("2969-work-folder", "misc/2026-12-15").
+    workfolder?: string;
+    // The file as the agent showed it, when the original is its copy in the work folder.
+    shown?: string;
     workspaceid?: string;
     blockid?: string;
     created: number;
@@ -187,6 +200,7 @@ export function materialSearchTexts(m: Material): string[] {
         m.agent,
         m.subject,
         m.ticket ? `#${m.ticket}` : "",
+        m.workfolder,
         linkHost(m.link),
     ];
 }
@@ -200,6 +214,9 @@ export function filterMaterials(materials: Material[], query: string): Material[
 export type MaterialForm = { key: string; warn: boolean };
 
 export function materialForm(m: Material): MaterialForm {
+    if (m?.copy === MaterialCopyType) {
+        return { key: "notCopiedType", warn: true };
+    }
     const copied = materialCopied(m);
     if (copied && m.link) {
         return { key: "linkCopy", warn: false };
@@ -225,6 +242,10 @@ export function materialOriginKey(m: Material): string {
             return m.agent ? "declaredBy" : "declared";
         case MaterialSourceBrought:
             return "brought";
+        case MaterialSourceOpened:
+            return m.agent ? "openedBy" : "opened";
+        case MaterialSourceWork:
+            return m.agent ? "workBy" : "work";
     }
     return null;
 }
@@ -282,6 +303,8 @@ export function materialOpenPlan(m: Material): MaterialOpen {
             return m.link ? { how: "browser", url: m.link } : null;
         case MaterialKindDocument:
             return file ? { how: "native", path: file } : null;
+        case MaterialKindOther:
+            return file ? { how: "folder", path: file } : null;
     }
     if (m.link) {
         return { how: "browser", url: m.link };
@@ -373,7 +396,7 @@ export const MaterialRequestedLimit = 500 * 1000 * 1000;
 export type MaterialKeepOffer = "keep" | "keepanyway";
 
 export function materialKeepOffer(m: Material): MaterialKeepOffer {
-    if (m == null || materialCopied(m) || !m.original || m.originalgone) {
+    if (m == null || materialCopied(m) || !m.original || m.originalgone || m.copy === MaterialCopyType) {
         return null;
     }
     if (m.copy === "secret") {

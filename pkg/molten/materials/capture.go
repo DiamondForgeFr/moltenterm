@@ -20,6 +20,7 @@ import (
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
 	"github.com/wavetermdev/waveterm/pkg/molten/spawns"
+	"github.com/wavetermdev/waveterm/pkg/molten/workfolder"
 )
 
 // One copy rule (DS-MAT-003): a material is copied when it is seen, if it fits; otherwise it is a reference to its
@@ -92,6 +93,15 @@ type Capture struct {
 	Ticket      int
 	WorkspaceId string
 	BlockId     string
+	// Shown: the file as the agent showed it, when Path is its copy in the work folder (placeInWork).
+	Shown string
+	// InWork: Path is a file of the work folder that a pass over the folder already checked is untracked, so the
+	// repository check is not asked again for each file.
+	InWork bool
+	// Unkept: Path is a file of a type Materials never keeps, listed as "Not copied: type" (the work folder only).
+	Unkept bool
+	// NoNotice: no entry in the notification center for this one (a pass over a large folder raises a few, not all).
+	NoNotice bool
 }
 
 type plannedFile struct {
@@ -133,6 +143,9 @@ func gitOutside(path string) bool {
 
 // capture records a sighting: a new material, a new version of one already known, or nothing new.
 func (r *Registry) capture(c Capture) (molten.Material, bool, error) {
+	if c.Unkept {
+		return r.captureUnkept(c)
+	}
 	link := ""
 	if c.Link != "" {
 		cleaned, ok := CleanAddress(c.Link)
@@ -142,22 +155,32 @@ func (r *Registry) capture(c Capture) (molten.Material, bool, error) {
 			return molten.Material{}, false, notMaterial("an address that is not kept (not http, or signed and expiring)")
 		}
 	}
-	real, kind, original, state, err := r.resolveSource(c.Path, link != "")
+	real, kind, original, state, err := r.resolveSourceIn(c.Path, link != "", c.InWork)
 	if err != nil {
 		return molten.Material{}, false, err
 	}
 	if kind == "" {
 		kind = molten.MaterialKindLink
 	}
-	existing, found := r.store.match(c.Project, c.ArtifactId, link, original)
+	existing, found := r.store.matchShown(c.Project, c.ArtifactId, link, original, c.Shown)
 	if c.Recopy && !found {
 		return molten.Material{}, false, nil
 	}
+	folder := c.Folder
+	if folder == "" && original != "" {
+		folder = r.store.folderOf(c.Project)
+	}
+	workName, workTicket, inWork := "", 0, false
+	if original != "" && folder != "" {
+		workName, workTicket, inWork = workfolder.Locate(folder, original)
+	}
 	var ver *pendingVersion
 	var size int64
+	stamp := ""
 	if real != "" {
 		files, total := r.planFiles(real, kind, c.Linked, c.Sources)
 		size = total
+		stamp = stampOf(files)
 		limit := r.limits.AutoCopy
 		if c.Requested {
 			limit = r.limits.RequestedCopy
@@ -182,7 +205,10 @@ func (r *Registry) capture(c Capture) (molten.Material, bool, error) {
 		Project: c.Project, Title: title, Kind: kind, Source: c.Source, Link: link, ArtifactId: c.ArtifactId,
 		Original: original, MayBeLost: original != "" && r.guard.mayBeLost(original), Copy: state, Size: size,
 		Agent: c.Agent, Tool: c.Tool, SessionId: c.SessionId, Subject: cleanTitle(c.Subject), Ticket: c.Ticket,
-		WorkspaceId: c.WorkspaceId, BlockId: c.BlockId,
+		WorkspaceId: c.WorkspaceId, BlockId: c.BlockId, Shown: c.Shown, WorkFolder: workName, Stamp: stamp,
+	}
+	if inWork {
+		rec.Ticket = workTicket
 	}
 	if original != "" {
 		rec.OriginalName = filepath.Base(original)
@@ -195,6 +221,9 @@ func (r *Registry) capture(c Capture) (molten.Material, bool, error) {
 	if ver != nil {
 		r.store.releaseVersion(ver.tmp)
 	}
+	if err == nil && inWork && !found && !c.NoNotice && out.Id != "" && out.Copy == molten.MaterialCopyKept {
+		r.noticeKept(out)
+	}
 	return out, changed, err
 }
 
@@ -202,6 +231,12 @@ func (r *Registry) capture(c Capture) (molten.Material, bool, error) {
 // to record, and the copy state when it cannot be copied. A path that is never a material is refused unless the
 // material has an address, which is then kept alone.
 func (r *Registry) resolveSource(path string, hasLink bool) (string, string, string, string, error) {
+	return r.resolveSourceIn(path, hasLink, false)
+}
+
+// resolveSourceIn is resolveSource, trusting that the repository check was made when trusted (a pass over the work
+// folder asks git once for the folder, not once for each file).
+func (r *Registry) resolveSourceIn(path string, hasLink bool, trusted bool) (string, string, string, string, error) {
 	if path == "" {
 		return "", "", "", "", nil
 	}
@@ -235,10 +270,74 @@ func (r *Registry) resolveSource(path string, hasLink bool) (string, string, str
 	if KindOfPath(real) == "" {
 		return refuse(notMaterial("not a kind of file Materials keeps"))
 	}
-	if !r.outside(real) {
+	if !trusted && !r.outside(real) {
 		return refuse(notMaterial("a file of the repository"))
 	}
 	return real, kind, real, "", nil
+}
+
+// captureUnkept lists a file of a type Materials never keeps (json, yaml, toml, code, an archive: FR-MAT-001 AC12) found in
+// the work folder, so nothing in the folder is dropped silently. It is never copied, and keeps its own rules: a keys or
+// credentials file is not even listed.
+func (r *Registry) captureUnkept(c Capture) (molten.Material, bool, error) {
+	if c.Path == "" || !filepath.IsAbs(c.Path) {
+		return molten.Material{}, false, notMaterial("not an absolute path")
+	}
+	clean := filepath.Clean(c.Path)
+	if why := r.guard.forbidden(realOrClean(clean)); why != "" {
+		return molten.Material{}, false, notMaterial(why)
+	}
+	real, info, err := r.guard.resolveFile(clean)
+	if err != nil {
+		if strings.HasPrefix(err.Error(), "never kept") {
+			return molten.Material{}, false, notMaterial(err.Error())
+		}
+		return molten.Material{}, false, fmt.Errorf("%s: %w", clean, err)
+	}
+	if !c.InWork && !r.outside(real) {
+		return molten.Material{}, false, notMaterial("a file of the repository")
+	}
+	folder := c.Folder
+	if folder == "" {
+		folder = r.store.folderOf(c.Project)
+	}
+	workName, workTicket, inWork := "", 0, false
+	if folder != "" {
+		workName, workTicket, inWork = workfolder.Locate(folder, real)
+	}
+	if !inWork {
+		return molten.Material{}, false, notMaterial("only the work folder lists files Materials does not keep")
+	}
+	rec := molten.Material{
+		Project: c.Project, Title: cutRunes(cleanTitle(filepath.Base(real)), maxTitleRunes), Kind: molten.MaterialKindOther, Source: c.Source,
+		Original: real, OriginalName: filepath.Base(real), Copy: molten.MaterialCopyType, Size: info.Size(),
+		Agent: c.Agent, Tool: c.Tool, SessionId: c.SessionId, Ticket: workTicket, WorkspaceId: c.WorkspaceId, BlockId: c.BlockId,
+		WorkFolder: workName, Stamp: stampOf([]plannedFile{{src: real, rel: filepath.Base(real), size: info.Size()}}),
+	}
+	existingId := ""
+	existing, found := r.store.matchShown(c.Project, "", "", real, "")
+	if found {
+		existingId = existing.Id
+	}
+	out, changed, err := r.store.commit(c.Project, c.Folder, existingId, rec, nil, commitOpts{}, r.limits)
+	if err == nil && !found && !c.NoNotice && out.Id != "" {
+		r.noticeKept(out)
+	}
+	return out, changed, err
+}
+
+// stampOf says what a copy's source was: the size and time of each file it holds. A source read again with the same stamp
+// needs no new copy.
+func stampOf(files []plannedFile) string {
+	h := sha256.New()
+	for _, f := range files {
+		fi, err := os.Stat(f.src)
+		if err != nil {
+			continue
+		}
+		fmt.Fprintf(h, "%s\x00%d\x00%d\n", filepath.ToSlash(f.rel), fi.Size(), fi.ModTime().UnixNano())
+	}
+	return hex.EncodeToString(h.Sum(nil))[:16]
 }
 
 // planFiles lists what a copy holds: the file, and for a page its linked files (the publishing tool's list and the
@@ -497,25 +596,66 @@ func (s *Store) fitsLocked(key string, size int64, limits Limits) bool {
 
 // match finds the material a sighting is of: the same page id, address, or original file.
 func (s *Store) match(key string, artifactId string, link string, original string) (molten.Material, bool) {
+	return s.matchShown(key, artifactId, link, original, "")
+}
+
+// matchShown is match for a sighting that may name the file as the agent showed it (shown), whose copy in the work folder
+// is the material's original.
+func (s *Store) matchShown(key string, artifactId string, link string, original string, shown string) (molten.Material, bool) {
 	s.lock.Lock()
 	defer s.lock.Unlock()
 	d, err := s.loadLocked(key)
 	if err != nil {
 		return molten.Material{}, false
 	}
-	i := matchLocked(d, artifactId, link, original)
+	i := matchLockedShown(d, artifactId, link, original, shown)
 	if i < 0 {
 		return molten.Material{}, false
 	}
 	return snapshotMaterial(d.index.Materials[i]), true
 }
 
+// folderOf is a drawer's project folder, "" for none.
+func (s *Store) folderOf(key string) string {
+	s.lock.Lock()
+	defer s.lock.Unlock()
+	d, err := s.loadLocked(key)
+	if err != nil {
+		return ""
+	}
+	return d.folder
+}
+
+// originals maps the originals of a drawer's materials to them, for a pass that asks about each file of a folder.
+func (s *Store) originals(key string) map[string]molten.Material {
+	s.lock.Lock()
+	defer s.lock.Unlock()
+	rtn := map[string]molten.Material{}
+	d, err := s.loadLocked(key)
+	if err != nil {
+		return rtn
+	}
+	for _, m := range d.index.Materials {
+		if m.Original != "" {
+			rtn[m.Original] = snapshotMaterial(m)
+		}
+	}
+	return rtn
+}
+
 // matchLocked is the index of the drawer's material a sighting is of, -1 for none.
 func matchLocked(d *drawer, artifactId string, link string, original string) int {
+	return matchLockedShown(d, artifactId, link, original, "")
+}
+
+func matchLockedShown(d *drawer, artifactId string, link string, original string, shown string) int {
 	for _, try := range []func(m molten.Material) bool{
 		func(m molten.Material) bool { return artifactId != "" && m.ArtifactId == artifactId },
 		func(m molten.Material) bool { return link != "" && m.Link == link },
 		func(m molten.Material) bool { return original != "" && m.Original == original },
+		// The file shown again, whose copy in the work folder is the original of the material: or a material kept before
+		// the copy was made, whose original is the file as it was shown.
+		func(m molten.Material) bool { return shown != "" && (m.Shown == shown || m.Original == shown) },
 	} {
 		for i, m := range d.index.Materials {
 			if try(m) {
@@ -692,11 +832,20 @@ func mergeSighting(m *molten.Material, rec molten.Material, copied bool, opts co
 	setIfEmpty(&m.SessionId, rec.SessionId)
 	setIfEmpty(&m.Agent, rec.Agent)
 	setIfEmpty(&m.Tool, rec.Tool)
-	if m.Ticket == 0 && rec.Ticket != 0 {
+	setIfEmpty(&m.Shown, rec.Shown)
+	set(&m.WorkFolder, rec.WorkFolder)
+	if rec.WorkFolder != "" {
+		// The folder a file is in names its ticket (none for misc/<date>), whatever the session said.
+		if m.Ticket != rec.Ticket {
+			m.Ticket = rec.Ticket
+			changed = true
+		}
+	} else if m.Ticket == 0 && rec.Ticket != 0 {
 		m.Ticket = rec.Ticket
 		changed = true
 	}
-	if !copied && len(m.Versions) == 0 && rec.Copy != "" && m.Copy != rec.Copy {
+	set(&m.Stamp, rec.Stamp)
+	if !copied && len(m.Versions) == 0 && rec.Copy != "" && (m.Copy != rec.Copy || m.Size != rec.Size) {
 		m.Copy, m.Size = rec.Copy, rec.Size
 		changed = true
 	}

@@ -23,10 +23,21 @@ molten material add https://claude.ai/artifact/AbCd123 --title "Theme proposal"
 Some agents are read without declaring: MoltenTerm sees Claude Code's publications, and the addresses and file paths
 Claude Code and Codex name in their answers. Declaring is always safe: a material declared twice is kept once.
 
+## Keep your work in the work folder
+
+Declare what you made, but write it where it survives: the project's work folder, `.molten/work/`, whose path
+`molten work path [<ticket>]` prints (`.molten/work/<N>-<short-title>/`, or `.molten/work/misc/<date>/` without a
+ticket). It is inside the project and ignored by git, so nothing in it is committed. Every file in it is a material of
+the project, grouped by ticket, with no declaration: a new one raises a quiet entry in MoltenTerm's notification center.
+A page you open with `molten open` or `molten browser open`, or a file you name in an answer, is copied there once; a
+file already in the folder is never copied again. Json, yaml and toml files stay in the folder and are listed as "Not
+copied: type". The rule an agent follows is in `work-folder.md` of the folder `molten docs` prints, and in the
+mt-pipeline guide.
+
 ## List them
 
 ```sh
-molten material list          # one per line: id, title, kind, form, size, origin, date
+molten material list          # one per line: id, title, kind, form, size, origin, date, ticket
 molten material list --json   # the same, as JSON
 ```
 

@@ -94,8 +94,9 @@ const SignInstructions = " Sign your work: add the trailer `molten agent whoami 
 // pkg/molten/agentdocs/materials.md); declaring it makes any agent equal to those MoltenTerm reads.
 const MaterialsInstructions = " What you produce for the developer outside the repository (a page, a report, a " +
 	"capture, a recording, a link), declare it with `molten material add <path|url> --title \"...\"` so MoltenTerm " +
-	"keeps it for the project; `molten material list` lists them. Details: materials.md in the folder `molten docs` " +
-	"prints."
+	"keeps it for the project; `molten material list` lists them. Keep the work worth keeping (mockups, screenshots, " +
+	"recordings, reports, briefs) in the project's work folder, not in a temporary folder: `molten work path [<ticket>]` " +
+	"makes it and prints its path. Details: materials.md and work-folder.md in the folder `molten docs` prints."
 
 // FilesInstructions: an agent shows what it searched for in its tab's file panel (FR-FILE-002,
 // pkg/molten/agentdocs/files.md), whatever agent CLI it is.

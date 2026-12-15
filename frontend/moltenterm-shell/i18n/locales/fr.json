@@ -8132,7 +8132,8 @@
             "trust": "approbation",
             "pr": "pull request",
             "handoff": "passage de relais",
-            "logwatch": "veille des journaux"
+            "logwatch": "veille des journaux",
+            "materials": "Matériaux"
         },
         "goToTerminal": "Aller au terminal",
         "action": {
@@ -12818,6 +12819,13 @@
                 "reveal": "Afficher dans le dossier"
             }
         },
+        "materials": {
+            "notice": {
+                "title": "{title} est dans les Matériaux",
+                "work": "Un nouveau fichier dans le dossier de travail {folder}.",
+                "workBy": "{agent} a déposé un nouveau fichier dans le dossier de travail {folder}."
+            }
+        },
         "onboarding": {
             "notDeclined": "{agent} n'a pas été refusé : MoltenTerm installe ses guides au démarrage.",
             "installFailed": "Les guides de {agent} n'ont pas pu être installés : {detail}",
@@ -14156,7 +14164,8 @@
                 "image": "Image",
                 "video": "Vidéo",
                 "text": "Texte",
-                "document": "Document"
+                "document": "Document",
+                "other": "Fichier"
             },
             "version": "v{n}",
             "linkedFiles": {
@@ -14168,14 +14177,19 @@
                 "namedBy": "nommé dans la réponse de {agent}",
                 "declared": "déclaré",
                 "declaredBy": "déclaré par {agent}",
-                "brought": "apporté par vous"
+                "brought": "apporté par vous",
+                "opened": "ouvert dans le navigateur",
+                "openedBy": "ouvert par {agent}",
+                "work": "dans le dossier de travail",
+                "workBy": "déposé dans le dossier de travail par {agent}"
             },
             "form": {
                 "linkCopy": "Lien + copie",
                 "copy": "Copie",
                 "link": "Lien",
                 "linkNotCopied": "Lien · pas copié",
-                "notCopied": "Pas copié"
+                "notCopied": "Pas copié",
+                "notCopiedType": "Pas copié : type"
             },
             "pinned": "Épinglé",
             "openIn": "Ouvert dans « {view} »",

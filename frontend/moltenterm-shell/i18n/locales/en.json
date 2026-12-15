@@ -8132,7 +8132,8 @@
             "trust": "approval",
             "pr": "pull request",
             "handoff": "hand-off",
-            "logwatch": "log watch"
+            "logwatch": "log watch",
+            "materials": "Materials"
         },
         "goToTerminal": "Go to the terminal",
         "action": {
@@ -12818,6 +12819,13 @@
                 "reveal": "Show in folder"
             }
         },
+        "materials": {
+            "notice": {
+                "title": "{title} is in Materials",
+                "work": "A new file in the work folder {folder}.",
+                "workBy": "{agent} put a new file in the work folder {folder}."
+            }
+        },
         "onboarding": {
             "notDeclined": "{agent} was not declined: MoltenTerm installs its guides at start.",
             "installFailed": "The guides of {agent} could not be installed: {detail}",
@@ -14156,7 +14164,8 @@
                 "image": "Image",
                 "video": "Video",
                 "text": "Text",
-                "document": "Document"
+                "document": "Document",
+                "other": "File"
             },
             "version": "v{n}",
             "linkedFiles": {
@@ -14168,14 +14177,19 @@
                 "namedBy": "named in {agent}'s answer",
                 "declared": "declared",
                 "declaredBy": "declared by {agent}",
-                "brought": "brought by you"
+                "brought": "brought by you",
+                "opened": "opened in the browser",
+                "openedBy": "opened by {agent}",
+                "work": "in the work folder",
+                "workBy": "put in the work folder by {agent}"
             },
             "form": {
                 "linkCopy": "Link + copy",
                 "copy": "Copy",
                 "link": "Link",
                 "linkNotCopied": "Link · not copied",
-                "notCopied": "Not copied"
+                "notCopied": "Not copied",
+                "notCopiedType": "Not copied: type"
             },
             "pinned": "Pinned",
             "openIn": "Open in “{view}”",
