@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"path/filepath"
 	"slices"
+
+	"github.com/wavetermdev/waveterm/pkg/molten"
 )
 
 // Claude Code's files (code.claude.com/docs/en/mcp, settings, skills, plugins; read 2026-10-30):
@@ -138,14 +140,12 @@ func ReadClaude(env Env, cwd string) Toolkit {
 	}
 	var turnedOff []string
 	var local []*claudeProject
-	for _, dir := range dirs {
-		if p := state.Projects[dir]; p != nil {
-			local = append(local, p)
-			approved = append(approved, p.EnabledMcpjsonServers...)
-			refused = append(refused, p.DisabledMcpjsonServers...)
-			turnedOff = append(turnedOff, p.DisabledMcpServers...)
-			approveAll = approveAll || p.EnableAllProjectMcpServers
-		}
+	if p := claudeLocalProject(state.Projects, cwd); p != nil {
+		local = append(local, p)
+		approved = append(approved, p.EnabledMcpjsonServers...)
+		refused = append(refused, p.DisabledMcpjsonServers...)
+		turnedOff = append(turnedOff, p.DisabledMcpServers...)
+		approveAll = approveAll || p.EnableAllProjectMcpServers
 	}
 	stateOf := func(name string, fallback string) string {
 		if slices.Contains(turnedOff, name) {
@@ -206,6 +206,44 @@ func ReadClaude(env Env, cwd string) Toolkit {
 		tk.Skills = append(tk.Skills, readSkills(filepath.Join(install.InstallPath, "skills"), ScopePlugin, name)...)
 	}
 	return finish(tk)
+}
+
+// claudeLocalProject is the projects entry Claude Code loads for a session started in cwd (#2892): the one keyed by
+// molten.ClaudeProjectKey, never a parent folder's, which Claude Code ignores. Its .mcp.json files are another matter:
+// they are read from the parents too (projectDirs).
+func claudeLocalProject(projects map[string]*claudeProject, cwd string) *claudeProject {
+	if cwd == "" || !filepath.IsAbs(cwd) || len(projects) == 0 {
+		return nil
+	}
+	key := molten.ClaudeProjectKey(cwd)
+	if p := projects[key]; p != nil {
+		return p
+	}
+	// The key and the entry may name one folder differently (a trailing slash, a symlinked path such as /tmp and
+	// /private/tmp on macOS); only the entries of the same base name are resolved.
+	realKey := ""
+	for folder, p := range projects {
+		if p == nil || !filepath.IsAbs(folder) || filepath.Base(folder) != filepath.Base(key) {
+			continue
+		}
+		if filepath.Clean(folder) == key {
+			return p
+		}
+		if realKey == "" {
+			realKey = realPath(key)
+		}
+		if realPath(folder) == realKey {
+			return p
+		}
+	}
+	return nil
+}
+
+func realPath(path string) string {
+	if real, err := filepath.EvalSymlinks(path); err == nil {
+		return real
+	}
+	return filepath.Clean(path)
 }
 
 // claudeInstallFor picks the install a session in dirs uses: a project's or local one for one of its folders first,
