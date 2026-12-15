@@ -28,6 +28,7 @@ import {
     openReviewTab,
     ReviewPrInfo,
     ReviewPrMetaKey,
+    ReviewStackedPr,
 } from "../review/review-client";
 import { MoltentermReviewView } from "../review/review-model";
 import { showPanel } from "../review/review-panels";
@@ -76,6 +77,8 @@ export type ReviewsFocus = { dir: string; number: number; branch?: string; at: n
 
 export type ReviewsValidateSheet = { model: ReviewValidateModel; blockId?: string };
 
+export type ReviewsGroupAsk = { dir: string; numbers: number[]; at: number };
+
 export class ReviewsModel {
     private static instance: ReviewsModel = null;
 
@@ -99,6 +102,9 @@ export class ReviewsModel {
     // The PRs the developer took out of the group merge (#1108, FR-REV-024), by project folder: kept while the app
     // runs, forgotten once a PR leaves the list. Every queueable PR is in by default.
     groupOutAtom = atom({}) as PrimitiveAtom<Record<string, number[]>>;
+    // A Validate sheet's Merge both in order (#2953): the Reviews list of dir opens the group merge's confirmation on
+    // these PRs, once.
+    groupAskAtom = atom(null) as PrimitiveAtom<ReviewsGroupAsk>;
 
     private constructor() {}
 
@@ -119,6 +125,45 @@ export class ReviewsModel {
             globalStore.set(this.focusAtom, { dir, number: 0, branch, at: Date.now() });
         }
         await openMoltentermView(MoltentermReviewsView, origin);
+    }
+
+    // Merge both in order from a Validate sheet (#2953): the PR and the open PRs it is built on go to the group merge,
+    // whose confirmation shows the order and starts nothing until the developer does.
+    async askGroupMerge(dir: string, numbers: number[], origin?: PanelOrigin): Promise<void> {
+        if (!dir || (numbers?.length ?? 0) === 0) {
+            return;
+        }
+        globalStore.set(this.groupAskAtom, { dir, numbers, at: Date.now() });
+        await this.openReviews(dir, numbers[numbers.length - 1], undefined, origin);
+    }
+
+    // takeGroupAsk: the list of dir takes the ask once; null when there is none for it.
+    takeGroupAsk(dir: string): ReviewsGroupAsk {
+        const ask = globalStore.get(this.groupAskAtom);
+        if (ask == null || ask.dir !== dir) {
+            return null;
+        }
+        globalStore.set(this.groupAskAtom, null);
+        return ask;
+    }
+
+    // The Review tab of an open PR another one is built on (#2953), from what the Validate plan read of it on GitHub.
+    async openStackedBase(dir: string, repo: string, base: ReviewStackedPr): Promise<void> {
+        const workspaceId = globalStore.get(atoms.workspace)?.oid;
+        if (!dir || !repo || base == null || !workspaceId) {
+            return;
+        }
+        const { tabid } = await openReviewTab(workspaceId, {
+            dir,
+            repo,
+            number: base.number,
+            title: base.title,
+            url: base.url,
+            headref: base.headref,
+            baseref: base.baseref,
+            headoid: base.headoid,
+        });
+        showTabFromHere(tabid);
     }
 
     // A row's action: the PR's Review tab in this workspace, created the first time, shown after.
@@ -190,8 +235,9 @@ export class ReviewsModel {
     // A row's Ask for a rebase (#683): the agent on the PR's branch gets it. With none there, the developer chooses how
     // one starts (#758): out of sight, or in its own tab shown by this window; never the PR's Review tab. An agent
     // reached marks the row until the PR's head changes. mergedPr: the merge that put the PR in conflict (#691).
-    async askRebase(dir: string, pr: ReviewPr, repo: string, mergedPr?: number): Promise<RebaseOutcome> {
-        const outcome = await this.askRebaseOnce(dir, pr, repo, null, mergedPr);
+    // unstack: the closed PR the branch was built on (#2953), whose commits the agent leaves out.
+    async askRebase(dir: string, pr: ReviewPr, repo: string, mergedPr?: number, unstack?: number): Promise<RebaseOutcome> {
+        const outcome = await this.askRebaseOnce(dir, pr, repo, null, mergedPr, unstack);
         if (outcome?.kind !== "offer") {
             return outcome;
         }
@@ -206,7 +252,7 @@ export class ReviewsModel {
         if (choice == null) {
             return null;
         }
-        return this.askRebaseOnce(dir, pr, repo, choice, mergedPr);
+        return this.askRebaseOnce(dir, pr, repo, choice, mergedPr, unstack);
     }
 
     private async askRebaseOnce(
@@ -214,7 +260,8 @@ export class ReviewsModel {
         pr: ReviewPr,
         repo: string,
         choice: AgentChoiceAnswer,
-        mergedPr?: number
+        mergedPr?: number,
+        unstack?: number
     ): Promise<RebaseOutcome> {
         const mode = choice?.mode;
         const repoName = repo || repoOfPrUrl(pr?.url);
@@ -234,6 +281,7 @@ export class ReviewsModel {
                 url: pr.url,
                 ticket: pr.ticket,
                 mergedpr: mergedPr || undefined,
+                unstack: unstack || undefined,
                 ...(mode != null ? agentStartOf("rebase", pr.number, mode, choice.agent) : {}),
             });
             showStartedAgent(mode, result);

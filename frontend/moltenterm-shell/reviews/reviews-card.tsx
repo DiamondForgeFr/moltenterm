@@ -27,7 +27,7 @@ import { DominoLoader } from "../suite/suite";
 import { RowAgentLine, useCardContext, useHeadStillFails } from "./reviews-agent-bar";
 import type { QueuedAsk } from "./reviews-ask-queue";
 import { BatchRowChip, BatchStopLine } from "./reviews-batch";
-import type { BatchRowMark, BatchStopAction } from "./reviews-batch-model";
+import { prUrlOf, stackedBaseOf, type BatchRowMark, type BatchStopAction } from "./reviews-batch-model";
 import {
     CardAction,
     CardFact,
@@ -379,6 +379,15 @@ export function ReviewRow({
                     runPhrase("batch-retry", onBatchLinear);
                 }
                 return;
+            case "unstack": {
+                // #2953: the base was closed without a merge; the agent keeps only this PR's own commits.
+                const closed = stackedBaseOf(batchMark?.item);
+                ask("rebase", "rebase", () => model.askRebase(dir, pr, repo, undefined, closed || undefined));
+                return;
+            }
+            case "openbase":
+                fireAndForget(() => openWebLink(prUrlOf(pr.url, stackedBaseOf(batchMark?.item))));
+                return;
             case "revalidate":
             case "method":
                 onValidate();
@@ -632,7 +641,7 @@ export function ReviewRow({
                         mark={batchMark}
                         number={pr.ticket || pr.number}
                         base={pr.base}
-                        busy={busy === "batch-retry" || (batchMark?.stop?.action === "rebase" && busy === "rebase")}
+                        busy={busy === "batch-retry" || (["rebase", "unstack"].includes(batchMark?.stop?.action) && busy === "rebase")}
                         onAction={onStopAction}
                         onOpenLink={(url) => fireAndForget(() => openWebLink(url))}
                     />

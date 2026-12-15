@@ -206,6 +206,16 @@ export type ReviewMergeCheck = {
     prstate?: string;
 };
 export type ReviewMergeStep = { id: "update" | "waitci" | "merge" };
+// must match StackedPr in pkg/molten/review/merge.go
+export type ReviewStackedPr = {
+    number: number;
+    title?: string;
+    url?: string;
+    headref: string;
+    baseref: string;
+    headoid: string;
+    draft?: boolean;
+};
 // must match MergeMethod… in pkg/molten/review/mergemethod.go, in GitHub's order
 export type ReviewMergeMethod = "merge" | "squash" | "rebase";
 // must match molten.ReleasePr… in pkg/molten/branches.go
@@ -238,6 +248,8 @@ export type ReviewMergePlan = {
     release?: ReviewReleasePr;
     // GitHub cannot rebase the branch, a merge commit in it (#2946): a rebase merge would be refused.
     cannotrebase?: boolean;
+    // The open PRs the branch is built on (#2953), as the Reviews forecast found them: merging alone is refused.
+    stacked?: ReviewStackedPr[];
     checks: ReviewMergeCheck[];
     steps: ReviewMergeStep[];
     // The cleanup after the merge, every step planned.
@@ -713,6 +725,8 @@ export function askReviewRebase(
         url?: string;
         ticket?: number;
         mergedpr?: number;
+        // unstack: the closed PR the branch was built on (#2953); only the PR's own commits are rebased.
+        unstack?: number;
     } & AgentStart
 ): Promise<ReviewRestartResult> {
     return call(RebaseCommand, req, RestartTimeoutMs);

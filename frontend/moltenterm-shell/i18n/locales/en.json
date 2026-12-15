@@ -9591,6 +9591,11 @@
                 "linearTitle": "The queue's agent rebases #{number} into a straight line on {base}, without the merge commit, pushes it with lease, and #{number} goes back to its place in the queue once its checks pass",
                 "method": "Merge with another method",
                 "methodTitle": "Open the Validate sheet on #{number} to merge it with a merge commit or a squash, as the repository allows",
+                "stackedClosed": "It is built on #{names}, which was closed without a merge: merged as it is, it would bring #{names}'s commits into {base}.",
+                "unstack": "Rebase onto {base} with the agent",
+                "unstackTitle": "Ask the agent to rebase only #{number}'s own commits onto {base}, leaving {pr}'s out, then push with lease",
+                "openbase": "Open {pr}",
+                "openbaseTitle": "Open {pr}, the pull request #{number} is built on, on GitHub",
                 "linearRestore": "The branch's head before the agent's push: {head}. To put it back: {command}",
                 "revalidate": "Validate again",
                 "revalidateTitle": "Open the Validate sheet on the current commit of #{number}",
@@ -11229,7 +11234,8 @@
                 "behind": "Up to date with the base",
                 "comments": "No unpublished comment",
                 "restart": "No restart of the work in flight",
-                "rebase": "GitHub can merge it by rebase"
+                "rebase": "GitHub can merge it by rebase",
+                "stacked": "Not built on another open pull request"
             },
             "checkCode": {
                 "notopen": "The pull request is {state}.",
@@ -11250,7 +11256,8 @@
                     "other": "{count} comments written here are not published: they stay here, unpublished."
                 },
                 "inflight": "Restart work was sent on this head and nothing was pushed since: an agent may still be working on it.",
-                "mergecommit": "This branch contains a merge commit, so GitHub cannot merge it by rebase. Pick a merge commit or a squash below, or have the agent rebase it into a straight line on {base} (Rebase with the agent, in the Integration panel)."
+                "mergecommit": "This branch contains a merge commit, so GitHub cannot merge it by rebase. Pick a merge commit or a squash below, or have the agent rebase it into a straight line on {base} (Rebase with the agent, in the Integration panel).",
+                "stacked": "Built on {prs}, still open: merged alone, it would bring {prs}'s commits into {base}."
             },
             "checks": {
                 "allPass": {
@@ -11569,6 +11576,14 @@
             },
             "greenOnly": "Checks are still running, and \"Validate only once CI is green\" is on (Settings › Agents › Code review).",
             "cannotRebase": "GitHub cannot merge this branch by rebase (it contains a merge commit): pick a merge commit or a squash, or have the agent rebase it into a straight line on {base}.",
+            "stacked": {
+                "sentence": "#{number} is built on {prs}, which is still open: merged alone, it would bring {prs}'s commits into {base} with it. Merge them in order, {prs} first, or open {prs}.",
+                "open": "Open {pr}",
+                "openTitle": "Open the review of {pr}, the pull request this one is built on",
+                "mergeBoth": "Merge both in order",
+                "mergeAll": "Merge all {count} in order",
+                "mergeTitle": "Open the group merge on these pull requests, the base first: it shows the order before anything merges into {base}"
+            },
             "queued": "Validated, in the merge queue of {base}: {place}.",
             "whenGreenNote": "Checks are still running. Validate puts #{number} in the merge queue of {base}, which merges it once they pass; a push before that cancels the validation.",
             "whenGreenTitle": "Validate commit {oid}: the merge queue merges it once its checks pass"

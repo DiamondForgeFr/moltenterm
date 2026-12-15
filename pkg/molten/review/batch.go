@@ -93,7 +93,9 @@ const (
 	// besides rebase, or rebase alone when there is none.
 	BatchReasonCannotRebase = "cannotrebase"
 	// stacked: the branch is built on another PR of the queue that left it without being merged (#2946); Names holds it.
+	// Code BatchStackedClosed: that PR was closed without a merge (#2953), so waiting for it is no way out.
 	BatchReasonStacked = "stacked"
+	BatchStackedClosed = "closed"
 	// linearchanged: the straight line the agent pushed does not hold what the branch held, or still holds a merge
 	// commit (#2946): nothing merges on a tree nobody validated. Names holds "merges" or "tree".
 	BatchReasonLinearChanged = "linearchanged"

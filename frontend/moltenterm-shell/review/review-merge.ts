@@ -8,8 +8,8 @@
 import { t } from "../i18n/i18n";
 import { serverErrorText } from "../i18n/server-text";
 import type { ReviewCleanupResult } from "./review-cleanup";
-import { ReviewMergeMethod, ReviewMergePlan, ReviewMergeRecord, ReviewMergeState } from "./review-client";
-import { blockingText, checkDetail, listNames } from "./review-stepper";
+import { ReviewMergeMethod, ReviewMergePlan, ReviewMergeRecord, ReviewMergeState, ReviewStackedPr } from "./review-client";
+import { blockingText, checkDetail, listNames, prList } from "./review-stepper";
 
 const RunningStates: ReviewMergeState[] = ["checking", "updating", "waitingci", "merging", "queued"];
 
@@ -20,6 +20,36 @@ const MergeErrorRe = /molten-review-merge:(running|stale|old|blocked|confirm|nom
 // sheet then offers another method; Merge waits for one.
 export function rebaseRefused(plan: ReviewMergePlan, method?: ReviewMergeMethod): boolean {
     return !!plan?.cannotrebase && !plan.queue && chosenMethod(plan, method) === "rebase";
+}
+
+// stackedBases (#2953): the open PRs the plan's branch is built on, as the group merge reads them; merged alone it would
+// bring their commits with it, so the sheet holds Merge and offers both in order, or the other one.
+export function stackedBases(plan: ReviewMergePlan): ReviewStackedPr[] {
+    return plan?.stacked ?? [];
+}
+
+// stackedText: the sentence the sheet says of a PR built on an open one; "" when it is not.
+export function stackedText(plan: ReviewMergePlan): string {
+    const bases = stackedBases(plan);
+    if (bases.length === 0) {
+        return "";
+    }
+    return t("review.validate.stacked.sentence", {
+        number: plan.number,
+        prs: prList(bases.map((b) => b.number)),
+        base: plan.baseref,
+    });
+}
+
+// stackedGroup: the PRs Merge both in order hands to the group merge, the bases first.
+export function stackedGroup(plan: ReviewMergePlan): number[] {
+    return [...stackedBases(plan).map((b) => b.number), plan.number];
+}
+
+// stackedMergeLabel: Merge both in order, or all of them when the branch is built on more than one.
+export function stackedMergeLabel(plan: ReviewMergePlan): string {
+    const count = stackedGroup(plan).length;
+    return count > 2 ? t("review.validate.stacked.mergeAll", { count }) : t("review.validate.stacked.mergeBoth");
 }
 
 export function mergeRunning(record: ReviewMergeRecord): boolean {

@@ -43,6 +43,9 @@ type RebaseRequest struct {
 	Ticket  int    `json:"ticket,omitempty"`
 	// MergedPr: the merge that made this PR conflict, when the cleanup after a merge asks (#691); 0 for a row's click.
 	MergedPr int `json:"mergedpr,omitempty"`
+	// Unstack: the PR the branch was built on, closed without a merge (#2953): the agent rebases only this PR's own
+	// commits onto the base, leaving that PR's out. Asked from a stacked stop of the merge queue; no conflict needed.
+	Unstack int `json:"unstack,omitempty"`
 	// Start: the developer chose how a new agent works (Mode, #758); its tab goes in WorkspaceId, named TabName.
 	Start       bool   `json:"start,omitempty"`
 	Mode        string `json:"mode,omitempty"`
@@ -123,14 +126,19 @@ func (r *Restarter) AskRebase(ctx context.Context, req RebaseRequest) (RestartRe
 	if stale != nil {
 		return *stale, nil
 	}
-	if now.read && !now.needsRebase() && !now.computing {
+	// A branch to take off a closed PR (#2953) needs the rebase whether or not it conflicts.
+	remains := func(now prNow) bool { return now.needsRebase() || now.computing }
+	if req.Unstack > 0 {
+		remains = nil
+	}
+	if remains != nil && now.read && !remains(now) {
 		return r.staleResult(req.PrKey, req.Dir, req.HeadRef, RestartReasonProblemGone, req.HeadOid, now), nil
 	}
 	if now.head != "" {
 		req.HeadOid = now.head
 	}
 	ctx = withTask(ctx, &handoffTask{kind: HandoffRebase, req: req.restartRequest(), head: req.HeadOid,
-		remains: func(now prNow) bool { return now.needsRebase() || now.computing },
+		remains: remains,
 		resend:  resendAction(HandoffRebase, req.restartRequest(), false, nil)})
 	origin := r.origin(req.restartRequest(), AgentOriginRebase)
 	origin.MergedPr = req.MergedPr
@@ -245,6 +253,12 @@ func rebasePromptLine(req RebaseRequest, briefPath string) string {
 	if req.security != nil {
 		return req.security.promptLine(req, briefPath)
 	}
+	if req.Unstack > 0 {
+		return fmt.Sprintf("MoltenTerm: PR #%d (%s) is built on PR #%d, closed without a merge. Rebase only #%d's own commits onto "+
+			"origin/%s, leaving #%d's out (git rebase --onto, never merge %s into the branch), re-run the project's checks, then push "+
+			"with git push --force-with-lease. Brief: %s",
+			req.Number, req.HeadRef, req.Unstack, req.Number, req.BaseRef, req.Unstack, req.BaseRef, briefPath)
+	}
 	return fmt.Sprintf("MoltenTerm: PR #%d (%s) conflicts with %s. Rebase it on origin/%s (never merge %s into the branch), "+
 		"resolve the conflicts, re-run the project's checks, then push with git push --force-with-lease. Brief: %s",
 		req.Number, req.HeadRef, req.BaseRef, req.BaseRef, req.BaseRef, briefPath)
@@ -256,6 +270,10 @@ func renderRebaseBrief(req RebaseRequest, tree string, ticket int) string {
 	switch {
 	case req.security != nil:
 		b.WriteString(req.security.briefIntro(req))
+	case req.Unstack > 0:
+		fmt.Fprintf(&b, "MoltenTerm wrote this brief when the developer chose Rebase onto %s with the agent in the merge queue: the pull request ", req.BaseRef)
+		fmt.Fprintf(&b, "is built on PR #%d, which was closed without a merge, so merging it would bring #%d's commits into %s. ", req.Unstack, req.Unstack, req.BaseRef)
+		b.WriteString("You work under the developer's usual permissions.\n\n")
 	case req.MergedPr > 0:
 		fmt.Fprintf(&b, "MoltenTerm wrote this brief after the developer merged PR #%d into %s: the pull request ", req.MergedPr, req.BaseRef)
 		fmt.Fprintf(&b, "conflicts with %s and cannot be merged until it is rebased. You work under the developer's usual permissions.\n\n", req.BaseRef)
@@ -279,7 +297,13 @@ func renderRebaseBrief(req RebaseRequest, tree string, ticket int) string {
 	}
 	fmt.Fprintf(&b, "- Worktree: %s\n\n## Steps\n\n", tree)
 	fmt.Fprintf(&b, "1. Work in %s, on %s. If the worktree has uncommitted changes, stop and ask the developer before rebasing.\n", tree, req.HeadRef)
-	fmt.Fprintf(&b, "2. `git fetch origin`, then `git rebase origin/%s`. Never merge %s into the branch (no `git merge`, no `git pull` without `--rebase`).\n", req.BaseRef, req.BaseRef)
+	if req.Unstack > 0 {
+		fmt.Fprintf(&b, "2. `git fetch origin`. Read #%d's last commit with `gh pr view %d --repo %s --json headRefOid`. When that commit is in the branch's history, ", req.Unstack, req.Unstack, req.Repo)
+		fmt.Fprintf(&b, "`git rebase --onto origin/%s <that commit>` keeps only this pull request's own commits. When it is not (#%d was amended or rebased since), ", req.BaseRef, req.Unstack)
+		fmt.Fprintf(&b, "list the branch's commits with `git log --oneline origin/%s..HEAD` and stop to ask the developer which ones are #%d's. Never merge %s into the branch.\n", req.BaseRef, req.Unstack, req.BaseRef)
+	} else {
+		fmt.Fprintf(&b, "2. `git fetch origin`, then `git rebase origin/%s`. Never merge %s into the branch (no `git merge`, no `git pull` without `--rebase`).\n", req.BaseRef, req.BaseRef)
+	}
 	b.WriteString("3. Resolve each conflict keeping the intent of both sides, then `git rebase --continue`. When a conflict's right resolution is unclear, `git rebase --abort` and ask the developer.\n")
 	b.WriteString("4. Run the project's checks (build, tests, lint) on the rebased branch and fix what the rebase broke.\n")
 	fmt.Fprintf(&b, "5. Push with `git push --force-with-lease` (never a plain `--force`).\n")

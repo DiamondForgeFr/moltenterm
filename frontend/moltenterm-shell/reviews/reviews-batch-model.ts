@@ -703,7 +703,38 @@ export function queueRank(run: BatchRun, number: number): number {
 // again, look at its CI or at the PR on GitHub.
 // A branch GitHub cannot rebase (#2946) has two ways out: linear (Rebase with the agent: the queue's agent makes it a
 // straight line, then it waits for its CI in its place) and method (Merge with another method, confirmed in the sheet).
-export type BatchStopAction = "retry" | "rebase" | "revalidate" | "ci" | "github" | "linear" | "method";
+// A PR built on one closed without a merge (#2953) has two too: unstack (the agent rebases only the PR's own commits onto
+// the base) and openbase (the closed PR on GitHub).
+export type BatchStopAction =
+    | "retry"
+    | "rebase"
+    | "revalidate"
+    | "ci"
+    | "github"
+    | "linear"
+    | "method"
+    | "unstack"
+    | "openbase";
+
+// must match BatchStackedClosed in pkg/molten/review/batch.go
+const StackedClosed = "closed";
+
+// stackedBaseOf: the PR a stacked stop names as the one the branch is built on, 0 when it names none (#2953).
+export function stackedBaseOf(item: BatchItem): number {
+    if (item?.reason !== "stacked") {
+        return 0;
+    }
+    const n = Number(item.names?.[0]);
+    return Number.isInteger(n) && n > 0 ? n : 0;
+}
+
+// prUrlOf: the address of PR number in the repository of a PR's address; the PR's own when number is 0.
+export function prUrlOf(url: string, number: number): string {
+    if (!url || !(number > 0)) {
+        return url;
+    }
+    return url.replace(/\/pull\/\d+(?=[/?#]|$).*$/, `/pull/${number}`);
+}
 
 // Where the checks of a stopped PR stand now on the commit the developer validated (#2141): every one passed, or some
 // still run with none failing.
@@ -847,6 +878,16 @@ export function batchStopHelp(item: BatchItem, base: string, pr?: ReviewPr): Bat
             action: StopActions.linearchanged,
             outage: false,
             detail: linearRestoreText(item),
+        };
+    }
+    if (item.reason === "stacked" && item.code === StackedClosed && stackedBaseOf(item) > 0) {
+        // Try again waits for a merge that will never come: the ways out take the branch off the closed PR, or look at it.
+        return {
+            sentence: t("reviews.batch.stop.stackedClosed", { names: (item.names ?? []).join(", "), base }),
+            action: item.fork ? "github" : "unstack",
+            also: "openbase",
+            outage: false,
+            detail: "",
         };
     }
     let action = StopActions[item.reason] ?? FallbackStopAction;

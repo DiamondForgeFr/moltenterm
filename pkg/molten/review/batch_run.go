@@ -117,7 +117,7 @@ func waitsForBase(items []BatchItem, it BatchItem) bool {
 // unmergedBase: the first PR it is built on that is not known merged (#2946), 0 when none. A base the queue let go
 // unmerged, or one outside the queue (a PR tried again alone), is read again on GitHub: merged meanwhile, it no longer
 // holds the PR back, and a base of the queue is marked merged away.
-func (b *BatchRunner) unmergedBase(ctl *batchCtl, it BatchItem) int {
+func (b *BatchRunner) unmergedBase(ctl *batchCtl, it BatchItem) (int, bool) {
 	for _, on := range it.On {
 		run := b.read(ctl)
 		idx := slices.IndexFunc(run.Items, func(o BatchItem) bool { return o.Number == on })
@@ -129,13 +129,14 @@ func (b *BatchRunner) unmergedBase(ctl *batchCtl, it BatchItem) int {
 		}
 		pr, err := b.viewPr(run.Dir, PrKey{Repo: run.Repo, Number: on})
 		if err != nil || !strings.EqualFold(pr.State, "MERGED") {
-			return on
+			// Closed without a merge (#2953): Try again can never clear it, the stop offers the ways out instead.
+			return on, err == nil && strings.EqualFold(pr.State, "CLOSED")
 		}
 		if idx >= 0 {
 			b.skipItem(ctl, idx, BatchReasonMergedAway)
 		}
 	}
-	return 0
+	return 0, false
 }
 
 func (b *BatchRunner) hasFailed(ctl *batchCtl) bool {
@@ -499,8 +500,12 @@ func (b *BatchRunner) process(ctx context.Context, ctl *batchCtl, i int) int {
 	var expected []mission.ReviewCheck
 	local := &localFollow{}
 	readErrors, blockedPolls, tries := 0, 0, 0
-	if base := b.unmergedBase(ctl, item); base != 0 {
-		return b.stopItem(ctl, i, batchStop{reason: BatchReasonStacked, names: []string{strconv.Itoa(base)}})
+	if base, closed := b.unmergedBase(ctl, item); base != 0 {
+		stop := batchStop{reason: BatchReasonStacked, names: []string{strconv.Itoa(base)}}
+		if closed {
+			stop.code = BatchStackedClosed
+		}
+		return b.stopItem(ctl, i, stop)
 	}
 	for {
 		if b.stopAsked(ctl, i) {
@@ -750,6 +755,9 @@ func (b *BatchRunner) merge(ctx context.Context, ctl *batchCtl, i int, k PrKey, 
 			return batchStopped, batchStop{reason: BatchReasonBlocked}
 		case blocking.Id == CheckIdOpen && blocking.Code == CheckCodeDraft:
 			return batchStopped, batchStop{reason: BatchReasonDraft}
+		case blocking.Id == CheckIdStacked:
+			// Built on an open PR the queue did not merge first (#2953): asking again would be refused the same way.
+			return batchStopped, batchStop{reason: BatchReasonStacked, names: blocking.Names}
 		}
 		return batchAgain, batchStop{reason: BatchReasonMergeFailed, code: blocking.Code}
 	}
