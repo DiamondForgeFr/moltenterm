@@ -43,6 +43,7 @@ import {
     canWithdraw,
     methodText,
     ShownIds,
+    stackedBaseOf,
 } from "./reviews-batch-model";
 import type { CardTone } from "./reviews-card-model";
 import { RowRail } from "./reviews-rail";
@@ -95,7 +96,8 @@ export function BatchStopLine({
     if (help == null) {
         return null;
     }
-    const vars = { number, base };
+    const stackedOn = stackedBaseOf(mark.item);
+    const vars = { number, base, pr: stackedOn > 0 ? `#${stackedOn}` : "" };
     return (
         <div className="flex min-w-0 flex-col gap-1 text-11 leading-4" data-testid="reviews-batch-stop">
             <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
@@ -132,7 +134,7 @@ export function BatchStopLine({
                         data-action={help.action}
                     >
                         {busy ? <DominoLoader /> : null}
-                        {t(`reviews.batch.stop.${help.action}`)}
+                        {t(`reviews.batch.stop.${help.action}`, vars)}
                     </MoltenButton>
                 ) : null}
                 {help.also != null ? (
@@ -152,7 +154,7 @@ export function BatchStopLine({
                         data-testid="reviews-batch-stop-also"
                         data-action={help.also}
                     >
-                        {t(`reviews.batch.stop.${help.also}`)}
+                        {t(`reviews.batch.stop.${help.also}`, vars)}
                     </MoltenButton>
                 ) : null}
                 {help.outage ? (

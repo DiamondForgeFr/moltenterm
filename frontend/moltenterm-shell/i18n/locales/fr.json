@@ -9559,6 +9559,11 @@
                 "linearTitle": "L'agent de la file rebase #{number} en ligne droite sur {base}, sans le commit de fusion, le pousse avec bail, et #{number} reprend sa place dans la file une fois ses checks passés",
                 "method": "Fusionner avec une autre méthode",
                 "methodTitle": "Ouvrir la feuille de validation de #{number} pour la fusionner avec un commit de fusion ou un squash, selon ce que le dépôt autorise",
+                "stackedClosed": "Elle est construite sur #{names}, fermée sans fusion : fusionnée telle quelle, elle amènerait les commits de #{names} dans {base}.",
+                "unstack": "Rebaser sur {base} avec l'agent",
+                "unstackTitle": "Demander à l'agent de rebaser seulement les commits propres de #{number} sur {base}, sans ceux de {pr}, puis de pousser avec bail",
+                "openbase": "Ouvrir {pr}",
+                "openbaseTitle": "Ouvrir sur GitHub {pr}, la pull request sur laquelle #{number} est construite",
                 "linearRestore": "Le head de la branche avant le push de l'agent : {head}. Pour le remettre : {command}",
                 "revalidate": "Revalider",
                 "revalidateTitle": "Ouvrir la fiche Valider sur le commit actuel de #{number}",
@@ -11197,7 +11202,8 @@
                 "behind": "À jour avec la base",
                 "comments": "Aucun commentaire non publié",
                 "rebase": "GitHub peut la fusionner par rebase",
-                "restart": "Aucune reprise du travail en cours"
+                "restart": "Aucune reprise du travail en cours",
+                "stacked": "Pas construite sur une autre pull request ouverte"
             },
             "checkCode": {
                 "notopen": "La pull request est {state}.",
@@ -11218,7 +11224,8 @@
                     "other": "{count} commentaires écrits ici ne sont pas publiés : ils restent ici, non publiés."
                 },
                 "mergecommit": "Cette branche contient un commit de fusion, GitHub ne peut donc pas la fusionner par rebase. Choisissez un commit de fusion ou un squash ci-dessous, ou faites-la rebaser en ligne droite sur {base} par l'agent (Rebaser avec l'agent, dans le panneau Intégration).",
-                "inflight": "Une reprise du travail a été envoyée sur ce head et rien n'a été poussé depuis : un agent y travaille peut-être encore."
+                "inflight": "Une reprise du travail a été envoyée sur ce head et rien n'a été poussé depuis : un agent y travaille peut-être encore.",
+                "stacked": "Construite sur {prs}, encore ouverte : fusionnée seule, elle amènerait les commits de {prs} dans {base}."
             },
             "checks": {
                 "allPass": {
@@ -11538,6 +11545,14 @@
             "greenOnly": "Les checks tournent encore, et « Valider seulement une fois la CI verte » est activé (Réglages › Agents › Revue de code).",
             "cannotRebase": "GitHub ne peut pas fusionner cette branche par rebase (elle contient un commit de fusion) : choisissez un commit de fusion ou un squash, ou faites-la rebaser en ligne droite sur {base} par l'agent.",
             "queued": "Validée, dans la file de fusion de {base} : {place}.",
+            "stacked": {
+                "sentence": "#{number} est construite sur {prs}, encore ouverte : fusionnée seule, elle amènerait les commits de {prs} dans {base}. Fusionnez-les dans l'ordre, {prs} d'abord, ou ouvrez {prs}.",
+                "open": "Ouvrir {pr}",
+                "openTitle": "Ouvrir la revue de {pr}, la pull request sur laquelle celle-ci est construite",
+                "mergeBoth": "Fusionner les deux dans l'ordre",
+                "mergeAll": "Fusionner les {count} dans l'ordre",
+                "mergeTitle": "Ouvrir la fusion groupée sur ces pull requests, la base d'abord : elle montre l'ordre avant que rien ne soit fusionné dans {base}"
+            },
             "whenGreenNote": "Les checks tournent encore. Valider place #{number} dans la file de fusion de {base}, qui la fusionne dès qu'ils passent ; un push d'ici là annule la validation.",
             "whenGreenTitle": "Valider le commit {oid} : la file de fusion le fusionne dès que ses checks passent"
         },

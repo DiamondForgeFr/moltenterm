@@ -219,6 +219,7 @@ func Start() {
 				wps.Broker.Publish(wps.WaveEvent{Event: ForecastEvent, Scopes: []string{f.Dir}, Data: f})
 			},
 		})
+		service.merger.stackedOn = service.forecaster.StackedOn
 		service.batch = MakeBatchRunner(BatchEnv{
 			Gh:      ExecGh,
 			Merger:  service.merger,

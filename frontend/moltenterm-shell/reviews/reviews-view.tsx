@@ -545,10 +545,28 @@ function ReviewsList({
         active == null || relations.partners.length === 0 ? [] : [active, ...relations.partners.map((p) => p.number)];
     const status = forecastStatus(forecast, forecastReq);
     const [confirming, setConfirming] = useState(false);
+    // Merge both in order from a Validate sheet (#2953): the confirmation of the group merge on those PRs only.
+    const groupAsk = useAtomValue(model.groupAskAtom);
+    const [confirmOnly, setConfirmOnly] = useState<number[]>(null);
+    useEffect(() => {
+        const ask = groupAsk?.dir === dir ? model.takeGroupAsk(dir) : null;
+        if (ask == null) {
+            return;
+        }
+        setConfirmOnly(ask.numbers);
+        setConfirming(true);
+    }, [groupAsk, dir, model]);
+    const closeConfirm = () => {
+        setConfirming(false);
+        setConfirmOnly(null);
+    };
     const queuePrs = useMemo(() => {
+        if (confirmOnly != null) {
+            return listSplit.ready.filter((pr) => confirmOnly.includes(pr.number));
+        }
         const numbers = new Set(queue.steps.filter((s) => !s.merged).map((s) => s.number));
         return listSplit.ready.filter((pr) => numbers.has(pr.number));
-    }, [queue, listSplit]);
+    }, [queue, listSplit, confirmOnly]);
     const plannedBatch = useMemo(
         () => (confirming ? batchPlan(forecast, queuePrs, listed, answer.target, unblockFirst) : null),
         [confirming, forecast, queuePrs, listed, answer.target, locale, unblockFirst]
@@ -583,7 +601,7 @@ function ReviewsList({
         } catch (e) {
             return errorPhrase(e);
         }
-        setConfirming(false);
+        closeConfirm();
         return null;
     };
     // Try again on a PR the queue stopped (#1871): it alone goes back in the queue, the others stay as they are.
@@ -805,7 +823,7 @@ function ReviewsList({
                         repo={answer.repo}
                         base={answer.target}
                         onStart={startBatch}
-                        onCancel={() => setConfirming(false)}
+                        onCancel={closeConfirm}
                     />
                 ) : null}
             </>

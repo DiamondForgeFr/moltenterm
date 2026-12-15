@@ -11,6 +11,7 @@ import { useAtomValue } from "jotai";
 import { useEffect } from "react";
 import { DialogFrame } from "../dialog-frame";
 import { useT } from "../i18n/i18n";
+import { usePanelOrigin } from "../panel-cta";
 import { useBatchRun } from "../reviews/reviews-batch-client";
 import {
     BatchItem,
@@ -44,6 +45,10 @@ import {
     releaseMethodNote,
     releaseRepairText,
     sheetRecord,
+    stackedBases,
+    stackedGroup,
+    stackedMergeLabel,
+    stackedText,
     validateErrorText,
 } from "./review-merge";
 import { shortOid } from "./review-model";
@@ -117,6 +122,8 @@ export function ValidateSheet({ model }: { model: ReviewValidateModel }) {
         (s) => s.id === "review-worktree" && (s.code === "kept" || s.code === "inuse")
     );
     const confirms = needsConfirmation(plan, method);
+    // Built on an open PR (#2953): never merged alone; the sentence and the two ways out replace Merge.
+    const stacked = record == null && queued == null ? stackedText(plan) : "";
     // Merged from a Reviews row (#707): closing the sheet loses nothing, so a press outside is Done.
     const backdropDone = !model.host.inTab && mergedFooter(record, cleanup) != null;
     return (
@@ -141,6 +148,7 @@ export function ValidateSheet({ model }: { model: ReviewValidateModel }) {
                     loading={v.loading}
                     queued={queued}
                     asks={asks}
+                    stacked={stacked !== ""}
                 />
             }
         >
@@ -208,6 +216,11 @@ export function ValidateSheet({ model }: { model: ReviewValidateModel }) {
                         {repair}
                     </Callout>
                 ) : null}
+                {stacked ? (
+                    <Callout tone="warning" compact plain role="status" data-testid="validate-stacked">
+                        {stacked}
+                    </Callout>
+                ) : null}
                 {held != null ? (
                     <Callout tone="warning" compact plain data-testid="validate-group-held" data-hold={held}>
                         {t(held === "in" ? "reviews.validate.inGroup" : "reviews.validate.groupRunning", {
@@ -229,7 +242,7 @@ export function ValidateSheet({ model }: { model: ReviewValidateModel }) {
                     <div className="text-secondary" data-testid="validate-whengreen">
                         {t("review.validate.whenGreenNote", { number: pr.number, base: baseref })}
                     </div>
-                ) : record == null && plan != null && !plan.canmerge ? (
+                ) : record == null && plan != null && !plan.canmerge && !stacked ? (
                     <div className={waitingText ? "text-secondary" : "text-danger"} data-testid="validate-reason">
                         {waitingText || t("review.validate.mergeDisabled", { reason: disabledReason })}
                     </div>
@@ -250,8 +263,10 @@ function SheetButtons({
     loading,
     queued,
     asks,
+    stacked,
 }: {
     asks: boolean;
+    stacked: boolean;
     model: ReviewValidateModel;
     plan: ReviewMergePlan;
     record: ReviewMergeRecord;
@@ -375,23 +390,77 @@ function SheetButtons({
             >
                 {asks ? t("reviews.card.confirm.waitForRun") : t("common.cancel")}
             </MoltenButton>
+            {stacked ? (
+                <StackedWaysOut model={model} plan={plan} />
+            ) : (
+                <MoltenButton
+                    variant="primary"
+                    type="button"
+                    className="flex items-center gap-1.5 rounded-4 py-1"
+                    disabled={!enabled}
+                    data-tip={
+                        !enabled
+                            ? disabledReason
+                            : queuesOnClick(plan)
+                              ? t("review.validate.whenGreenTitle", { oid: shortOid(plan?.headoid) })
+                              : t("review.validate.mergeTitle", { oid: shortOid(plan?.headoid) })
+                    }
+                    onClick={() => fireAndForget(() => model.merge())}
+                    data-testid="validate-merge"
+                >
+                    <i className="fa fa-solid fa-code-merge text-11" />
+                    {asks ? t("reviews.card.confirm.mergeAnyway") : mergeButtonLabel(plan, method)}
+                </MoltenButton>
+            )}
+        </>
+    );
+}
+
+// The two ways out of a PR built on an open one (#2953): open that PR, or merge both in order through the group merge,
+// whose confirmation shows the order; never this one alone.
+export function StackedWaysOut({
+    model,
+    plan,
+}: {
+    model: Pick<ReviewValidateModel, "prAtom" | "closeValidate">;
+    plan: ReviewMergePlan;
+}) {
+    const t = useT();
+    const origin = usePanelOrigin();
+    const pr = useAtomValue(model.prAtom);
+    const base = stackedBases(plan)[0];
+    if (pr == null || base == null) {
+        return null;
+    }
+    return (
+        <>
+            <MoltenButton
+                variant="secondary"
+                type="button"
+                className="rounded-4 px-2 py-1"
+                onClick={() => {
+                    model.closeValidate();
+                    fireAndForget(() => ReviewsModel.getInstance().openStackedBase(pr.dir, pr.repo, base));
+                }}
+                data-tip={t("review.validate.stacked.openTitle", { pr: `#${base.number}` })}
+                data-testid="validate-stacked-open"
+            >
+                {t("review.validate.stacked.open", { pr: `#${base.number}` })}
+            </MoltenButton>
             <MoltenButton
                 variant="primary"
                 type="button"
                 className="flex items-center gap-1.5 rounded-4 py-1"
-                disabled={!enabled}
-                data-tip={
-                    !enabled
-                        ? disabledReason
-                        : queuesOnClick(plan)
-                          ? t("review.validate.whenGreenTitle", { oid: shortOid(plan?.headoid) })
-                          : t("review.validate.mergeTitle", { oid: shortOid(plan?.headoid) })
-                }
-                onClick={() => fireAndForget(() => model.merge())}
-                data-testid="validate-merge"
+                onClick={(e) => {
+                    const from = origin(e);
+                    model.closeValidate();
+                    fireAndForget(() => ReviewsModel.getInstance().askGroupMerge(pr.dir, stackedGroup(plan), from));
+                }}
+                data-tip={t("review.validate.stacked.mergeTitle", { base: plan.baseref })}
+                data-testid="validate-stacked-merge"
             >
                 <i className="fa fa-solid fa-code-merge text-11" />
-                {asks ? t("reviews.card.confirm.mergeAnyway") : mergeButtonLabel(plan, method)}
+                {stackedMergeLabel(plan)}
             </MoltenButton>
         </>
     );

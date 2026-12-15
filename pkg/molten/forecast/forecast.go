@@ -12,6 +12,7 @@
 package forecast
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -35,6 +36,12 @@ const (
 
 	// The conflicting paths kept per pair; PathCount says how many there were.
 	MaxPaths = 30
+
+	// Work that reached the base by a squash or a rebase merge is searched in branches of up to maxLandedCommits commits
+	// of their own, among the base's last maxBaseCommits commits since the branch forked (#2953); past them the commit
+	// ids decide, as before.
+	maxLandedCommits = 60
+	maxBaseCommits   = 400
 
 	// The identity and date of the merge results written in the private store: fixed, so the same merge always gives
 	// the same commit.
@@ -128,11 +135,14 @@ type Engine struct {
 	merges  map[string]mergeResult
 	commits map[string]string
 	pairs   map[string]mergeResult
+	// landed: by PR head, its commits whose work already reached the base by a squash or a rebase merge (#2953).
+	landed map[string]map[string]bool
 }
 
 // MakeEngine makes the forecast of a project whose private store is the bare repository at store.
 func MakeEngine(git Git, store string) *Engine {
-	return &Engine{git: git, store: store, merges: map[string]mergeResult{}, commits: map[string]string{}, pairs: map[string]mergeResult{}}
+	return &Engine{git: git, store: store, merges: map[string]mergeResult{}, commits: map[string]string{}, pairs: map[string]mergeResult{},
+		landed: map[string]map[string]bool{}}
 }
 
 func ValidOid(oid string) bool {
@@ -336,6 +346,20 @@ func (e *Engine) resetFor(baseOid string) {
 	e.merges = map[string]mergeResult{}
 	e.commits = map[string]string{}
 	e.pairs = map[string]mergeResult{}
+	e.landed = map[string]map[string]bool{}
+}
+
+func (e *Engine) cachedLanded(head string) (map[string]bool, bool) {
+	e.lock.Lock()
+	defer e.lock.Unlock()
+	r, ok := e.landed[head]
+	return r, ok
+}
+
+func (e *Engine) keepLanded(head string, r map[string]bool) {
+	e.lock.Lock()
+	defer e.lock.Unlock()
+	e.landed[head] = r
 }
 
 func (e *Engine) cachedMerge(head string) (mergeResult, bool) {
@@ -585,25 +609,46 @@ func (e *Engine) stackedOf(ctx context.Context, in Input, present map[string]boo
 	// Two PRs are stacked when they share commits the base lacks, not only when one's current head is in the other: a
 	// base PR amended or rebased after the other branched from it keeps its older commits in the other's history only.
 	own := map[int]map[string]bool{}
-	var numbers []int
+	chains := map[int][]string{}
+	heads := map[int]string{}
 	for _, pr := range in.Prs {
 		if !present[pr.HeadOid] || pr.HeadOid == in.BaseOid {
 			continue
 		}
-		out, err := e.storeGit(ctx, nil, nil, "rev-list", pr.HeadOid, "^"+in.BaseOid, "--")
+		out, err := e.storeGit(ctx, nil, nil, "rev-list", "--reverse", "--topo-order", pr.HeadOid, "^"+in.BaseOid, "--")
 		if err != nil {
 			// The order then knows nothing of this PR's stack, as before; the conflicts it found still hold.
 			continue
 		}
+		chain := strings.Fields(string(out))
 		set := map[string]bool{}
-		for _, oid := range strings.Fields(string(out)) {
+		for _, oid := range chain {
 			set[oid] = true
 		}
 		if len(set) > 0 {
-			own[pr.Number] = set
-			numbers = append(numbers, pr.Number)
+			own[pr.Number], chains[pr.Number], heads[pr.Number] = set, chain, pr.HeadOid
 		}
 	}
+	// A commit whose work reached the base through a squash or a rebase merge of an earlier PR is part of the base
+	// (#2953): two PRs that both grew from a squash-merged one share its commits, which say nothing of the two. Identity
+	// by content: only the PRs that share commits are read, once per head.
+	for number := range sharingPrs(own) {
+		landed, ok := e.cachedLanded(heads[number])
+		if !ok {
+			landed = e.landedOf(ctx, in.BaseOid, heads[number], chains[number])
+			e.keepLanded(heads[number], landed)
+		}
+		for oid := range landed {
+			delete(own[number], oid)
+		}
+	}
+	var numbers []int
+	for number, set := range own {
+		if len(set) > 0 {
+			numbers = append(numbers, number)
+		}
+	}
+	sort.Ints(numbers)
 	rtn := map[int][]int{}
 	for _, b := range numbers {
 		for _, a := range numbers {
@@ -631,6 +676,107 @@ func sharedCommits(top map[string]bool, under map[string]bool) map[string]bool {
 	for oid := range under {
 		if top[oid] {
 			rtn[oid] = true
+		}
+	}
+	return rtn
+}
+
+// sharingPrs: the PRs that share at least one commit with another PR, the only ones whose stack can be misread.
+func sharingPrs(own map[int]map[string]bool) map[int]bool {
+	seen := map[string]int{}
+	rtn := map[int]bool{}
+	for number, set := range own {
+		for oid := range set {
+			if other, ok := seen[oid]; ok && other != number {
+				rtn[number], rtn[other] = true, true
+				continue
+			}
+			seen[oid] = number
+		}
+	}
+	return rtn
+}
+
+// landedOf: the commits of a PR's chain (oldest first, not in the base) whose work the base already holds, by patch
+// identity (#2953). A rebase merge or a cherry-pick gives each commit's own patch; a squash merge gives one patch for a
+// run of commits, matched by the diff from the run's start to its end. Nil when nothing matches or git cannot say: the
+// commit ids then decide, as before.
+func (e *Engine) landedOf(ctx context.Context, base string, head string, chain []string) map[string]bool {
+	if len(chain) == 0 || len(chain) > maxLandedCommits {
+		return nil
+	}
+	out, err := e.storeGit(ctx, nil, nil, "merge-base", base, head)
+	if err != nil {
+		return nil
+	}
+	anchor := strings.TrimSpace(string(out))
+	baseIds := map[string]bool{}
+	for _, id := range e.patchIds(ctx, e.logPatches(ctx, base, head)) {
+		baseIds[id] = true
+	}
+	if len(baseIds) == 0 {
+		return nil
+	}
+	rtn := map[string]bool{}
+	for oid, id := range e.patchIds(ctx, e.logPatches(ctx, head, base)) {
+		if baseIds[id] {
+			rtn[oid] = true
+		}
+	}
+	// The longest run from the anchor whose whole diff is a base commit's, then the next run from its end.
+	for start := 0; start < len(chain); {
+		var input bytes.Buffer
+		for _, oid := range chain[start:] {
+			diff, err := e.storeGit(ctx, nil, nil, "diff", "--no-color", "--no-ext-diff", "--no-renames", "--no-textconv", anchor, oid, "--")
+			if err != nil {
+				return rtn
+			}
+			input.WriteString("commit " + oid + "\n")
+			input.Write(diff)
+		}
+		ends := e.patchIds(ctx, input.Bytes())
+		end := -1
+		for i := len(chain) - 1; i >= start; i-- {
+			if id, ok := ends[chain[i]]; ok && baseIds[id] {
+				end = i
+				break
+			}
+		}
+		if end < 0 {
+			break
+		}
+		for _, oid := range chain[start : end+1] {
+			rtn[oid] = true
+		}
+		anchor, start = chain[end], end+1
+	}
+	return rtn
+}
+
+// logPatches: the patches of the commits from the first range end not in the second, merges left out, newest first and
+// bounded: the base's commits since a branch forked, or a branch's own.
+func (e *Engine) logPatches(ctx context.Context, from string, not string) []byte {
+	out, err := e.storeGit(ctx, nil, nil, "log", "-p", "--no-merges", "--no-color", "--no-ext-diff", "--no-renames", "--no-textconv",
+		"--format=commit %H", fmt.Sprintf("--max-count=%d", maxBaseCommits), from, "^"+not, "--")
+	if err != nil {
+		return nil
+	}
+	return out
+}
+
+// patchIds runs git patch-id over patches that each start with "commit <oid>": by commit, its stable patch id.
+func (e *Engine) patchIds(ctx context.Context, patches []byte) map[string]string {
+	if len(bytes.TrimSpace(patches)) == 0 {
+		return nil
+	}
+	out, err := e.storeGit(ctx, patches, nil, "patch-id", "--stable")
+	if err != nil {
+		return nil
+	}
+	rtn := map[string]string{}
+	for _, line := range strings.Split(string(out), "\n") {
+		if fields := strings.Fields(line); len(fields) == 2 {
+			rtn[fields[1]] = fields[0]
 		}
 	}
 	return rtn
@@ -666,6 +812,11 @@ func (e *Engine) prune(in Input) {
 	for head := range e.merges {
 		if !heads[head] {
 			delete(e.merges, head)
+		}
+	}
+	for head := range e.landed {
+		if !heads[head] {
+			delete(e.landed, head)
 		}
 	}
 	for key := range e.commits {

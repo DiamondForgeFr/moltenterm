@@ -49,6 +49,8 @@ const (
 	CheckIdRestart  = "restart"
 	// rebase: GitHub cannot merge the branch by rebase (#2946), a merge commit in it; the sheet offers the ways out.
 	CheckIdRebase = "rebase"
+	// stacked: the branch is built on another open PR (#2953); merged alone it would bring that PR's commits with it.
+	CheckIdStacked = "stacked"
 
 	StepUpdate = "update"
 	StepWaitCi = "waitci"
@@ -88,6 +90,8 @@ const (
 	CheckCodeUnpublished     = "unpublished"
 	CheckCodeInFlight        = "inflight"
 	CheckCodeMergeCommit     = "mergecommit"
+	// stacked: built on the open PRs in Names (#2953); the plan's Stacked describes them.
+	CheckCodeStacked = "stacked"
 
 	// What the sheet writes about a merge's outcome (MergeRecord.Code).
 	MergeCodeMerged         = "merged"
@@ -162,6 +166,17 @@ type MergeCheck struct {
 	PrState string   `json:"prstate,omitempty"`
 }
 
+// StackedPr is an open PR a branch is built on (#2953), as GitHub has it now: the sheet names it and opens it.
+type StackedPr struct {
+	Number  int    `json:"number"`
+	Title   string `json:"title,omitempty"`
+	Url     string `json:"url,omitempty"`
+	HeadRef string `json:"headref"`
+	BaseRef string `json:"baseref"`
+	HeadOid string `json:"headoid"`
+	Draft   bool   `json:"draft,omitempty"`
+}
+
 // MergeStep is a step of the merge; the sheet writes it from the plan's branches and head.
 type MergeStep struct {
 	Id string `json:"id"`
@@ -209,8 +224,11 @@ type MergePlan struct {
 	// CannotRebase: GitHub says it cannot rebase the branch (canBeRebased false, a merge commit in it, #2946) while the
 	// rebase method is allowed: a rebase merge would be refused, so the sheet flags it before the developer validates and
 	// offers the agent's linear rebase or another method.
-	CannotRebase bool         `json:"cannotrebase,omitempty"`
-	Checks       []MergeCheck `json:"checks"`
+	CannotRebase bool `json:"cannotrebase,omitempty"`
+	// Stacked: the open PRs the branch is built on (#2953), as the Reviews forecast found them and GitHub still has them
+	// open. Merging this one alone is refused, as in the group merge: the sheet offers both in order, or the other one.
+	Stacked []StackedPr         `json:"stacked,omitempty"`
+	Checks  []MergeCheck        `json:"checks"`
 	Steps   []MergeStep         `json:"steps"`
 	Cleanup []CleanupStepResult `json:"cleanup"`
 	// CanMerge: no check fails or waits; Blocking: the id of the first one that does (AC4).
@@ -345,6 +363,9 @@ type Merger struct {
 	localBusy  func(dir string) bool
 	// releaseKind: which release pull request goes from head into base (molten.ReleasePr…, #2562), "" for any other.
 	releaseKind func(dir string, head string, base string) string
+	// stackedOn: the PRs the last Reviews forecast found a PR's head built on (#2953), Forecaster.StackedOn; nil knows
+	// nothing.
+	stackedOn func(dir string, number int, head string) []int
 }
 
 func MakeMerger(store *Store, gh GhRunner, publish func(k PrKey, state State)) *Merger {
@@ -440,6 +461,28 @@ func (m *Merger) cannotRebase(ctx context.Context, dir string, k PrKey) bool {
 		return false
 	}
 	return strings.TrimSpace(string(out)) == "false"
+}
+
+// stackedBases: the open PRs the PR's head is built on (#2953). The facts are the Reviews forecast's, never computed
+// here; each base is read again on GitHub, and one merged, closed or unreadable since is left out: only an open base
+// holds the merge.
+func (m *Merger) stackedBases(ctx context.Context, dir string, k PrKey, head string) []StackedPr {
+	if m.stackedOn == nil {
+		return nil
+	}
+	var rtn []StackedPr
+	for _, n := range m.stackedOn(dir, k.Number, head) {
+		if n == k.Number {
+			continue
+		}
+		base, err := m.viewPr(ctx, dir, PrKey{Repo: k.Repo, Number: n})
+		if err != nil || !strings.EqualFold(base.State, "OPEN") {
+			continue
+		}
+		rtn = append(rtn, StackedPr{Number: n, Title: base.Title, Url: base.Url, HeadRef: base.HeadRefName, BaseRef: base.BaseRefName,
+			HeadOid: base.HeadRefOid, Draft: base.IsDraft})
+	}
+	return rtn
 }
 
 // cannotRebaseError: GitHub refused a rebase merge because it cannot rebase the branch (REST 405 "This branch can't be
@@ -683,6 +726,14 @@ func (m *Merger) Plan(ctx context.Context, req MergePlanRequest) (MergePlan, err
 		return MergePlan{}, err
 	}
 	checks := evaluate(pr, ci, unpublished, restartInFlight(state, pr.HeadRefOid))
+	stacked := m.stackedBases(ctx, req.Dir, req.PrKey, pr.HeadRefOid)
+	if len(stacked) > 0 {
+		names := make([]string, 0, len(stacked))
+		for _, s := range stacked {
+			names = append(names, strconv.Itoa(s.Number))
+		}
+		checks = append(checks, MergeCheck{Id: CheckIdStacked, State: CheckFail, Code: CheckCodeStacked, Names: names, Base: pr.BaseRefName})
+	}
 	blocking := blockingOf(checks)
 	plan := MergePlan{
 		Id:         uuid.NewString(),
@@ -700,6 +751,7 @@ func (m *Merger) Plan(ctx context.Context, req MergePlanRequest) (MergePlan, err
 		Mergeable:  pr.Mergeable,
 		Behind:     strings.EqualFold(pr.MergeStateStatus, "BEHIND"),
 		Checks:     checks,
+		Stacked:    stacked,
 		CanMerge:   blocking == nil,
 		Warnings:   warningsOf(checks),
 		CreatedAt:  m.now().UnixMilli(),

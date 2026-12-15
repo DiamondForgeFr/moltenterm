@@ -73,6 +73,11 @@ export function listNames(t: Translate, names: string[], total?: number, shown =
     return more > 0 ? t("review.validate.andMore", { names: list, count: more }) : list;
 }
 
+// prList names PRs by number: "#6, #8".
+export function prList(numbers: (string | number)[]): string {
+    return (numbers ?? []).map((n) => `#${n}`).join(", ");
+}
+
 // --- checks ---
 
 export function checkLabel(t: Translate, check: ReviewMergeCheck): string {
@@ -114,6 +119,8 @@ export function checkDetail(t: Translate, check: ReviewMergeCheck): string {
             return t("review.validate.checkCode.inflight");
         case "mergecommit":
             return t("review.validate.checkCode.mergecommit", { base: check.base ?? "" });
+        case "stacked":
+            return t("review.validate.checkCode.stacked", { prs: prList(check.names), base: check.base ?? "" });
     }
     return "";
 }

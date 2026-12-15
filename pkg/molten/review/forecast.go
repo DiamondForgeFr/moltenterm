@@ -182,6 +182,24 @@ func (f *Forecaster) Get(req ForecastRequest) (Forecast, error) {
 	return answer, nil
 }
 
+// StackedOn: the open PRs the project's last forecast found the PR's branch built on (#2953), read from its answer and
+// never computed here; none when the last forecast is not for this head or did not list the PR. Validate reads the
+// facts the group merge reads.
+func (f *Forecaster) StackedOn(dir string, number int, head string) []int {
+	f.lock.Lock()
+	defer f.lock.Unlock()
+	state := f.states[filepath.Clean(dir)]
+	if state == nil || state.answer.State != ForecastStateReady {
+		return nil
+	}
+	for _, row := range state.answer.Rows {
+		if row.Number == number && row.HeadOid == head {
+			return append([]int(nil), row.Stacked...)
+		}
+	}
+	return nil
+}
+
 func (f *Forecaster) prepare(req ForecastRequest, key string) (bool, Forecast) {
 	f.lock.Lock()
 	defer f.lock.Unlock()
