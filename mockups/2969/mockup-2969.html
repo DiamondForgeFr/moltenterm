@@ -1,0 +1,1196 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Maquette #2969 — Matériaux par ticket et dossier de travail des agents</title>
+<style>
+/* Tokens copied from frontend/moltenterm-shell/tokens.css and moltenterm-shell.css (dark, then :root.mt-light). */
+.mt {
+    --mt-text-11: 11px; --mt-text-12: 12px; --mt-text-13: 13px; --mt-text-15: 15px; --mt-text-32: 32px;
+    --mt-weight-regular: 400; --mt-weight-medium: 500; --mt-weight-semibold: 600;
+    --mt-radius-control: 4px; --mt-radius-panel: 6px;
+    --mt-surface-0: #141210; --mt-surface-1: #1a1815; --mt-surface-2: #23201c; --mt-surface-3: #2b2723;
+    --mt-surface-term: #100e0c;
+    --mt-text-1: #f2ede6; --mt-text-2: #c3bbb1; --mt-text-3: #a0968b;
+    --mt-state-blocked: #ee4f6b; --mt-state-blocked-text: #ff8a9a; --mt-state-running: #ffb547;
+    --mt-state-ready: #4cc38a; --mt-state-draft: #8e8780; --mt-state-waiting: #b59cf5;
+    --mt-state-warning: #e8d46a; --mt-state-info: #7faee6;
+    --mt-line-1: rgba(242, 237, 230, 0.08); --mt-line-2: rgba(242, 237, 230, 0.14); --mt-line-control: #857b70;
+    --mt-veil: #ffffff; --mt-sink: #000000;
+    --mt-action: #ff7c0d; --mt-action-fg: #1c0f04; --mt-action-text: #ff9442; --mt-focus: #ffa45c;
+    --mt-selected-line-action: inset 0 -2px 0 var(--mt-action);
+    --mt-shadow-highlight: inset 0 1px 0 rgb(255 255 255 / 0.04);
+    --mt-shadow-command: var(--mt-shadow-highlight), 0 16px 40px rgb(0 0 0 / 0.5);
+    --mt-shadow-e2: var(--mt-shadow-highlight), 0 6px 20px -4px rgb(0 0 0 / 0.5);
+    --mono: ui-monospace, "SF Mono", Menlo, monospace;
+    color: var(--mt-text-1);
+    font-family: Inter, -apple-system, "Segoe UI", system-ui, sans-serif;
+    font-size: var(--mt-text-13);
+}
+.mt.mt-light {
+    --mt-surface-0: #efeae3; --mt-surface-1: #f8f5f0; --mt-surface-2: #ffffff; --mt-surface-3: #ffffff;
+    --mt-text-1: #1f1a15; --mt-text-2: #4d453d; --mt-text-3: #6b6158;
+    --mt-line-1: rgba(31, 26, 21, 0.09); --mt-line-2: rgba(31, 26, 21, 0.16); --mt-line-control: #8c8278;
+    --mt-action-text: #a84a00; --mt-focus: #c25600;
+    --mt-state-blocked: #b42e4a; --mt-state-blocked-text: #b42e4a; --mt-state-running: #b86e00;
+    --mt-state-ready: #1e7f52; --mt-state-draft: #77706a; --mt-state-waiting: #6e52c8;
+    --mt-state-warning: #765a00; --mt-state-info: #2f66b0;
+    --mt-veil: #1f1a15; --mt-sink: #b5aca2;
+    --mt-shadow-highlight: inset 0 1px 0 rgb(255 255 255 / 0.6);
+    --mt-shadow-command: var(--mt-shadow-highlight), 0 16px 40px rgb(31 26 21 / 0.2);
+    --mt-shadow-e2: var(--mt-shadow-highlight), 0 6px 20px -4px rgb(31 26 21 / 0.18);
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; background: #0b0a09; }
+svg.i { width: 1em; height: 1em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+
+/* ---------- The mockup document (not the app) ---------- */
+.doc { width: 1440px; padding: 40px 40px 60px; color: #e9e3da; font-family: Inter, -apple-system, system-ui, sans-serif; }
+.doc h1 { margin: 0 0 6px; font-size: 24px; font-weight: 600; }
+.doc .lead { margin: 0 0 4px; color: #b9b0a5; font-size: 14px; line-height: 1.55; max-width: 1180px; }
+.frame { margin-top: 44px; }
+.frame > h2 { display: flex; align-items: baseline; gap: 12px; margin: 0 0 6px; font-size: 18px; font-weight: 600; }
+.frame > h2 .n { color: #8e8780; font-variant-numeric: tabular-nums; }
+.frame > p.cap { margin: 0 0 14px; color: #b9b0a5; font-size: 13px; line-height: 1.55; max-width: 1240px; }
+.frame > p.cap code, .choice code, .lead code { font-family: var(--mono, ui-monospace, monospace); font-size: 12px; color: #e0d6c8; }
+.choices { display: grid; gap: 16px; margin-top: 16px; align-items: start; }
+.choices.c1 { grid-template-columns: 1fr; }
+.choices.c1 .zoom { max-width: 1080px; }
+.choices.c2 { grid-template-columns: 1fr 1fr; }
+.choices.c3 { grid-template-columns: 1fr 1fr 1fr; }
+.choice { position: relative; padding: 14px; border-radius: 8px; background: #151311; box-shadow: inset 0 0 0 1px #2e2a26; }
+.choice.rec { box-shadow: inset 0 0 0 2px #4cc38a; }
+.choice h4 > .rec-badge, .choice h4 > .alt-badge { margin-right: 8px; vertical-align: 1px; }
+.choice h4 { display: block; line-height: 1.5; margin: 0 0 8px; font-size: 13px; font-weight: 600; color: #f2ede6; }
+.choice p { margin: 8px 0 0; color: #b9b0a5; font-size: 12px; line-height: 1.5; }
+.rec-badge { display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: 4px; border: 1px solid rgba(76,195,138,.5); background: rgba(76,195,138,.12); color: #4cc38a; font-size: 11px; font-weight: 500; }
+.alt-badge { display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: 4px; border: 1px solid #3a3530; color: #a0968b; font-size: 11px; font-weight: 500; }
+.note { margin-top: 10px; padding: 8px 12px; border-left: 2px solid #7faee6; color: #b9b0a5; font-size: 12px; line-height: 1.5; background: #13161a; max-width: 1240px; }
+.decisions { margin-top: 44px; padding: 18px 22px; border-radius: 8px; background: #151311; box-shadow: inset 0 0 0 1px #2e2a26; }
+.decisions h2 { margin: 0 0 10px; font-size: 18px; }
+.decisions ol { margin: 0; padding-left: 20px; color: #cfc7bc; font-size: 13px; line-height: 1.6; }
+.decisions li { margin-bottom: 4px; }
+.decisions b { color: #f2ede6; }
+
+/* ---------- The window and the library (library.css) ---------- */
+.win { position: relative; border-radius: 10px; background: var(--mt-surface-0); overflow: hidden; box-shadow: 0 0 0 1px #2a2622; }
+.mt-lib {
+    position: relative; display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 8px; margin: 8px; padding: 8px;
+    border-radius: var(--mt-radius-control); background: var(--mt-surface-0);
+    box-shadow: var(--mt-shadow-command), inset 0 0 0 1px color-mix(in srgb, var(--mt-veil) 8%, transparent);
+    color: var(--mt-text-1); font-size: var(--mt-text-13);
+}
+.mt-lib-nav { display: flex; flex-direction: column; gap: 4px; }
+.mt-lib-navtop { height: 24px; display: flex; gap: 7px; align-items: center; padding-left: 6px; }
+.mt-lib-navtop i { width: 11px; height: 11px; border-radius: 50%; background: color-mix(in srgb, var(--mt-veil) 16%, transparent); }
+.mt-lib-items { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 4px; }
+.mt-lib-ni { position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 4px; border-radius: var(--mt-radius-panel); color: var(--mt-text-2); font-size: var(--mt-text-12); font-weight: var(--mt-weight-semibold); text-align: center; }
+.mt-lib-ni svg.i { font-size: 22px; stroke-width: 1.6; }
+.mt-lib-ni.is-on { background: color-mix(in srgb, var(--mt-veil) 12%, transparent); box-shadow: var(--mt-selected-line-action); color: var(--mt-text-1); }
+.mt-lib-cnt { position: absolute; top: 6px; right: 14px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 9999px; background: var(--mt-surface-3); box-shadow: inset 0 0 0 1px var(--mt-line-2); color: var(--mt-text-1); font-size: var(--mt-text-11); font-weight: var(--mt-weight-semibold); line-height: 16px; }
+.mt-lib-bot { display: flex; justify-content: space-between; padding: 0 2px; }
+.mt-lib-icon { display: flex; width: 28px; height: 28px; align-items: center; justify-content: center; border-radius: var(--mt-radius-panel); color: var(--mt-text-2); font-size: 16px; }
+.mt-lib-cont { display: flex; min-width: 0; flex-direction: column; gap: 10px; padding: 12px; border-radius: var(--mt-radius-panel); background: color-mix(in srgb, var(--mt-sink) 18%, transparent); }
+.mt-lib-head { display: flex; align-items: center; gap: 10px; }
+.mt-lib-head h3 { margin: 0; font-size: var(--mt-text-15); font-weight: var(--mt-weight-semibold); }
+.mt-lib-head p { margin: 0; color: var(--mt-text-3); font-size: var(--mt-text-12); }
+.df-search { display: flex; align-items: center; gap: 6px; margin-left: auto; width: min(260px, 45%); height: 28px; padding: 0 8px; border: 1px solid var(--mt-line-control); border-radius: var(--mt-radius-control); background: transparent; color: var(--mt-text-3); font-size: var(--mt-text-12); }
+.df-search svg.i { font-size: 13px; }
+
+.bar { display: flex; align-items: center; gap: 6px; }
+.mt-lib-scopes { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+.mt-lib-scope { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: var(--mt-radius-panel); background: color-mix(in srgb, var(--mt-veil) 5%, transparent); box-shadow: inset 0 0 0 1px var(--mt-line-2); color: var(--mt-text-2); font-size: var(--mt-text-12); white-space: nowrap; }
+.mt-lib-scope.is-on { background: color-mix(in srgb, var(--mt-veil) 14%, transparent); box-shadow: inset 0 0 0 1px var(--mt-text-3); color: var(--mt-text-1); }
+.mt-lib-scope-n { color: var(--mt-text-3); font-size: var(--mt-text-11); }
+.mt-lib-scope svg.i { font-size: 11px; }
+.mt-lib-mat-menu { display: grid; place-items: center; width: 24px; height: 24px; border-radius: var(--mt-radius-panel); color: var(--mt-text-2); font-size: 14px; }
+.mt-lib-mat-menu.is-open { background: color-mix(in srgb, var(--mt-veil) 10%, transparent); color: var(--mt-text-1); }
+
+/* The suite's segmented control (suite/controls.css) */
+.df-seg { display: inline-flex; flex-shrink: 0; align-items: center; padding: 2px; border: 1px solid var(--mt-line-2); border-radius: var(--mt-radius-control); }
+.df-seg-btn { display: inline-flex; align-items: center; gap: 6px; height: 20px; padding: 0 8px; border-radius: var(--mt-radius-control); color: var(--mt-text-3); font-size: var(--mt-text-12); white-space: nowrap; }
+.df-seg-btn svg.i { font-size: 12px; }
+.df-seg-btn.on { background: color-mix(in srgb, var(--mt-text-1) 10%, transparent); box-shadow: var(--mt-selected-line-action); color: var(--mt-text-1); }
+
+/* Group headers (suite/suite-surfaces.css) */
+.df-group-header { display: flex; min-width: 0; align-items: center; gap: 8px; }
+.df-group-header[data-form="label"] { padding: 10px 10px 2px; color: var(--mt-text-3); font-size: var(--mt-text-11); font-weight: var(--mt-weight-semibold); letter-spacing: .06em; text-transform: uppercase; }
+.df-group-header[data-form="row"] { padding: 12px 10px 4px; }
+.df-group-header[data-form="row"] .df-group-title { color: var(--mt-text-1); font-size: var(--mt-text-12); font-weight: var(--mt-weight-semibold); }
+.df-group-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.df-group-count { font-variant-numeric: tabular-nums; }
+.tk { color: var(--mt-text-2); font-family: var(--mono); font-size: var(--mt-text-11); }
+.df-group-header .tkn { color: var(--mt-text-2); font-family: var(--mono); font-size: var(--mt-text-12); font-weight: var(--mt-weight-medium); }
+.df-group-actions { margin-left: auto; display: inline-flex; gap: 4px; align-items: center; }
+
+/* Tag (suite/labels.css) */
+.df-tag { display: inline-flex; flex-shrink: 0; align-items: center; gap: 4px; height: 18px; padding: 0 6px; border: 1px solid var(--mt-line-2); border-radius: var(--mt-radius-control); background: transparent; color: var(--mt-text-2); font-size: var(--mt-text-11); font-weight: var(--mt-weight-medium); line-height: 1; white-space: nowrap; }
+.df-tag svg.i { font-size: 11px; }
+.df-tag[data-tone="warning"] { border-color: color-mix(in srgb, var(--mt-state-warning) 45%, transparent); background: color-mix(in srgb, var(--mt-state-warning) 10%, transparent); color: var(--mt-state-warning); }
+.df-tag[data-tone="success"] { border-color: color-mix(in srgb, var(--mt-state-ready) 45%, transparent); background: color-mix(in srgb, var(--mt-state-ready) 10%, transparent); color: var(--mt-state-ready); }
+
+/* MoltenButton (suite/button.css) */
+.btn-primary { position: relative; display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: var(--mt-radius-control); background: var(--mt-action); color: var(--mt-action-fg); font-size: var(--mt-text-12); font-weight: var(--mt-weight-medium); white-space: nowrap; }
+.btn-ghost { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: var(--mt-radius-control); color: var(--mt-text-2); font-size: var(--mt-text-11); white-space: nowrap; letter-spacing: normal; text-transform: none; font-weight: var(--mt-weight-regular); }
+.btn-ghost svg.i { font-size: 12px; }
+.btn-ghost.hover { color: var(--mt-text-1); background: color-mix(in srgb, var(--mt-text-1) 10%, transparent); }
+.btn-icon { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: var(--mt-radius-control); color: var(--mt-text-2); font-size: 13px; }
+.mt-lib-link { display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px; border-radius: var(--mt-radius-panel); color: var(--mt-text-2); font-size: var(--mt-text-12); }
+
+/* Cards (library.css #1546) */
+.mt-lib-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; padding: 2px 2px 8px; }
+.mt-lib-card { position: relative; display: flex; min-width: 0; flex-direction: column; overflow: hidden; border-radius: var(--mt-radius-panel); background: color-mix(in srgb, var(--mt-veil) 4%, transparent); box-shadow: inset 0 0 0 1px var(--mt-line-1); color: var(--mt-text-2); }
+.mt-lib-card.is-sel { background: color-mix(in srgb, var(--mt-veil) 9%, transparent); box-shadow: inset 0 0 0 1px var(--mt-line-2); }
+.mt-lib-card-vis { position: relative; display: grid; place-items: center; aspect-ratio: 16 / 10; overflow: hidden; background: var(--mt-surface-2); box-shadow: inset 0 -1px 0 var(--mt-line-2); }
+.mt-lib-card-icon { display: flex; flex-direction: column; align-items: center; gap: 8px; max-width: 90%; color: var(--mt-text-3); font-size: var(--mt-text-32); }
+.mt-lib-card-icon svg.i { stroke-width: 1.5; }
+.mt-lib-card-host { max-width: 100%; overflow: hidden; color: var(--mt-text-3); font-size: var(--mt-text-11); text-overflow: ellipsis; white-space: nowrap; }
+.mt-lib-card-kind { --k: var(--mt-state-draft); position: absolute; top: 8px; left: 8px; display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 7px; border-radius: var(--mt-radius-panel); background: color-mix(in srgb, var(--k) 20%, var(--mt-surface-1)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--k) 40%, transparent); color: var(--k); font-size: var(--mt-text-11); font-weight: var(--mt-weight-semibold); white-space: nowrap; z-index: 1; }
+.mt-lib-card-kind svg.i { font-size: 11px; }
+.mt-lib-card-kind.is-page { --k: var(--mt-state-info); }
+.mt-lib-card-kind.is-link { --k: var(--mt-state-waiting); }
+.mt-lib-card-kind.is-image { --k: var(--mt-state-ready); }
+.mt-lib-card-kind.is-pdf { --k: var(--mt-state-blocked); }
+.mt-lib-card-state { position: absolute; top: 9px; right: 8px; z-index: 1; background: var(--mt-surface-2); }
+.mt-lib-card-state[data-tone="warning"] { background: linear-gradient(color-mix(in srgb, var(--mt-state-warning) 10%, transparent), color-mix(in srgb, var(--mt-state-warning) 10%, transparent)), var(--mt-surface-2); }
+.mt-lib-card-acts { position: absolute; right: 8px; bottom: 8px; display: none; align-items: center; gap: 6px; z-index: 1; }
+.mt-lib-card.is-sel .mt-lib-card-acts { display: flex; }
+.mt-lib-mat-more { display: grid; place-items: center; width: 26px; height: 26px; border-radius: var(--mt-radius-panel); background: color-mix(in srgb, var(--mt-veil) 10%, var(--mt-surface-2)); box-shadow: inset 0 0 0 1px var(--mt-line-2); color: var(--mt-text-2); font-size: 14px; }
+.mt-lib-card-body { display: flex; min-width: 0; flex-direction: column; gap: 3px; padding: 8px 10px 10px; }
+.mt-lib-card-head { display: flex; align-items: flex-start; gap: 6px; }
+.mt-lib-card-title { flex: 1; min-width: 0; overflow: hidden; color: var(--mt-text-1); font-size: var(--mt-text-13); font-weight: var(--mt-weight-semibold); line-height: 1.3; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.mt-lib-mat-pin { margin-top: 3px; color: var(--mt-text-3); font-size: var(--mt-text-11); }
+.mt-lib-card-place { display: flex; min-width: 0; align-items: center; gap: 6px; color: var(--mt-text-2); font-size: var(--mt-text-11); }
+.mt-lib-card-place.is-live { color: var(--mt-text-1); }
+.dot { width: 7px; height: 7px; border-radius: 50%; background: var(--mt-state-ready); flex: none; }
+.mt-lib-card-origin { overflow: hidden; color: var(--mt-text-3); font-size: var(--mt-text-11); text-overflow: ellipsis; white-space: nowrap; }
+.mt-lib-card.is-new { box-shadow: inset 0 0 0 1px var(--mt-line-2); }
+
+/* Previews painted for the mockup: pictures of what the real files would show. */
+.pv { position: absolute; inset: 0; }
+.pv-app { background: #141210; display: grid; grid-template-columns: 22% 1fr; gap: 4px; padding: 6px; }
+.pv-app .sb { background: #1a1815; border-radius: 3px; display: flex; flex-direction: column; gap: 3px; padding: 4px; }
+.pv-app .sb i { display: block; height: 4px; border-radius: 2px; background: #2b2723; }
+.pv-app .sb i.o { background: #ff7c0d; width: 60%; }
+.pv-app .mn { display: flex; flex-direction: column; gap: 4px; }
+.pv-app .hd { height: 9px; border-radius: 2px; background: #23201c; }
+.pv-app .gr { flex: 1; display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+.pv-app .gr b { border-radius: 3px; background: #23201c; box-shadow: inset 0 0 0 1px #3a3530; position: relative; }
+.pv-app .gr b::after { content: ""; position: absolute; left: 4px; right: 30%; bottom: 4px; height: 3px; border-radius: 2px; background: #4d453d; }
+.pv-app .gr b.g { background: linear-gradient(135deg, #2c3a33, #23201c); }
+.pv-app .gr b.v { background: linear-gradient(135deg, #2c2a3e, #23201c); }
+.pv-light { background: #efeae3; }
+.pv-light .sb { background: #f8f5f0; } .pv-light .sb i { background: #e4ddd3; }
+.pv-light .hd, .pv-light .gr b { background: #ffffff; box-shadow: inset 0 0 0 1px #ddd5ca; }
+.pv-light .gr b::after { background: #c9bfb2; }
+.pv-board { background: #f4f1ec; padding: 8px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+.pv-board b { background: #fff; border-radius: 3px; box-shadow: 0 0 0 1px #ddd5ca; display: flex; flex-direction: column; gap: 3px; padding: 4px; }
+.pv-board b i { display: block; height: 3px; border-radius: 2px; background: #d6cdc1; }
+.pv-board b i.h { background: #8e8780; width: 70%; height: 4px; }
+.pv-board b i.o { background: #ff7c0d; width: 40%; }
+.pv-md { background: var(--mt-surface-term); padding: 30px 12px 8px; font-family: var(--mono); font-size: 8.5px; line-height: 1.45; color: #c3bbb1; text-align: left; white-space: pre; overflow: hidden; }
+.mt-light .pv-md { background: #fbfaf7; color: #4d453d; }
+.pv-md .h { color: #f2ede6; font-weight: 600; }
+.mt-light .pv-md .h { color: #1f1a15; }
+.pv-pdf { display: grid; place-items: center; background: color-mix(in srgb, var(--mt-sink) 25%, var(--mt-surface-2)); }
+.pv-pdf .pg { width: 42%; aspect-ratio: .72; background: #fbfaf7; border-radius: 2px; box-shadow: 0 2px 8px rgb(0 0 0 / .35); padding: 8px 7px; display: flex; flex-direction: column; gap: 3px; }
+.pv-pdf .pg i { display: block; height: 2.5px; background: #d6cdc1; border-radius: 1px; }
+.pv-pdf .pg i.h { height: 4px; width: 65%; background: #4d453d; margin-bottom: 3px; }
+.pv-pdf .pg i.c { height: 22px; background: linear-gradient(90deg, #4cc38a 0 30%, #ffb547 30% 55%, #ee4f6b 55% 62%, #e4ddd3 62%); border-radius: 2px; margin: 3px 0; }
+.pv-pdf .pg i.s { width: 70%; }
+
+/* Rows of a menu (suite popover) */
+.menu { position: absolute; z-index: 5; min-width: 230px; padding: 4px; border-radius: var(--mt-radius-control); background: var(--mt-surface-3); box-shadow: var(--mt-shadow-command), inset 0 0 0 1px var(--mt-line-2); font-size: var(--mt-text-12); }
+.menu .it { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: var(--mt-radius-control); color: var(--mt-text-1); }
+.menu .it.on { background: color-mix(in srgb, var(--mt-veil) 10%, transparent); }
+.menu .it .k { margin-left: auto; color: var(--mt-text-3); font-size: var(--mt-text-11); }
+.menu .it svg.i { font-size: 13px; color: var(--mt-text-2); }
+.menu .sep { height: 1px; margin: 4px 2px; background: var(--mt-line-2); }
+.menu .hd { padding: 6px 8px 3px; color: var(--mt-text-3); font-size: var(--mt-text-11); font-weight: var(--mt-weight-semibold); letter-spacing: .06em; text-transform: uppercase; }
+
+/* Close-ups */
+.zoom { padding: 14px 16px; border-radius: 8px; background: var(--mt-surface-0); box-shadow: 0 0 0 1px #2a2622; }
+.zoom .inner { padding: 12px; border-radius: var(--mt-radius-panel); background: color-mix(in srgb, var(--mt-sink) 18%, transparent); }
+
+/* Panels of a view (frame 4 and 5) */
+.view { display: grid; grid-template-columns: 1fr 1.25fr; gap: 6px; padding: 6px; height: 470px; }
+.panel { display: flex; flex-direction: column; min-width: 0; border-radius: var(--mt-radius-panel); background: var(--mt-surface-1); box-shadow: inset 0 0 0 1px var(--mt-line-1); overflow: hidden; }
+.phead { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 8px 0 10px; border-bottom: 1px solid var(--mt-line-1); color: var(--mt-text-2); font-size: var(--mt-text-12); }
+.phead b { color: var(--mt-text-1); font-weight: var(--mt-weight-semibold); }
+.phead svg.i { font-size: 14px; }
+.addr { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; height: 22px; padding: 0 8px; border-radius: var(--mt-radius-control); background: color-mix(in srgb, var(--mt-sink) 25%, transparent); color: var(--mt-text-2); font-family: var(--mono); font-size: var(--mt-text-11); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.term { flex: 1; padding: 10px 12px; background: var(--mt-surface-term); font-family: var(--mono); font-size: 11.5px; line-height: 1.55; color: #c3bbb1; white-space: pre-wrap; }
+.term .p { color: #ff9442; } .term .d { color: #8e8780; } .term .g { color: #4cc38a; } .term .w { color: #f2ede6; }
+.page { flex: 1; position: relative; }
+.files { flex: 1; display: flex; flex-direction: column; font-size: 12px; }
+.files .crumbs { display: flex; align-items: center; gap: 4px; padding: 6px 10px; color: var(--mt-text-2); font-family: var(--mono); font-size: var(--mt-text-11); border-bottom: 1px solid var(--mt-line-1); }
+.files .crumbs .sep { color: var(--mt-text-3); }
+.files .th, .files .tr { display: grid; grid-template-columns: minmax(0, 1fr) 118px 70px 96px; align-items: center; padding: 0 10px; }
+.files .th { height: 26px; color: var(--mt-text-3); font-size: 12px; border-bottom: 1px solid var(--mt-line-2); }
+.files .tr { height: 26px; margin: 0 5px; padding: 0 5px; border-radius: 4px; color: var(--mt-text-1); }
+.files .tr span:not(:first-child) { color: var(--mt-text-2); font-size: 11px; }
+.files .tr .nm { display: flex; align-items: center; gap: 7px; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.files .tr .nm svg.i { font-size: 14px; color: var(--mt-text-2); }
+.files .tr .nm .fd { color: #d9b26a; }
+.files .tr.sel { background: var(--mt-surface-2); }
+.files .tr.dim { color: var(--mt-text-3); }
+.rail-row { display: flex; align-items: center; gap: 8px; margin: 6px 10px; padding: 6px 10px; border-left: 2px solid var(--mt-state-info); background: color-mix(in srgb, var(--mt-state-info) 8%, transparent); color: var(--mt-text-2); font-size: var(--mt-text-11); }
+.rail-row svg.i { font-size: 13px; color: var(--mt-state-info); }
+.rail-row b { color: var(--mt-text-1); font-weight: var(--mt-weight-medium); }
+.rail-row .mt-lib-link { margin-left: auto; padding: 2px 6px; font-size: var(--mt-text-11); }
+
+/* Notification center (a command surface) */
+.notif { width: 380px; border-radius: var(--mt-radius-control); background: var(--mt-surface-3); box-shadow: var(--mt-shadow-command), inset 0 0 0 1px var(--mt-line-2); overflow: hidden; }
+.notif .nh { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--mt-line-2); font-size: var(--mt-text-12); font-weight: var(--mt-weight-semibold); color: var(--mt-text-1); }
+.notif .nh .df-tag { margin-left: auto; }
+.notif .nr { display: grid; grid-template-columns: 16px 1fr auto; gap: 2px 8px; padding: 9px 12px; border-bottom: 1px solid var(--mt-line-1); font-size: var(--mt-text-12); color: var(--mt-text-2); }
+.notif .nr svg.i { font-size: 14px; margin-top: 1px; color: var(--mt-text-3); }
+.notif .nr .t { color: var(--mt-text-2); }
+.notif .nr .s { grid-column: 2 / 4; color: var(--mt-text-3); font-size: var(--mt-text-11); }
+.notif .nr .tm { color: var(--mt-text-3); font-size: var(--mt-text-11); }
+.notif .nr.unread .t { color: var(--mt-text-1); font-weight: var(--mt-weight-medium); }
+
+.row2 { display: grid; grid-template-columns: 300px 1fr 1fr; gap: 16px; align-items: start; margin-top: 16px; }
+.miniNav { width: 136px; padding: 8px; border-radius: 8px; background: var(--mt-surface-0); box-shadow: 0 0 0 1px #2a2622; display: flex; flex-direction: column; gap: 4px; }
+.annot { color: #b9b0a5; font-size: 12px; line-height: 1.5; margin-top: 8px; }
+.annot b { color: #f2ede6; }
+.tool-sb { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 10px; border-bottom: 1px solid var(--mt-line-1); background: var(--mt-surface-0); color: var(--mt-text-2); font-size: 12px; }
+.tool-sb .sp { flex: 1; }
+.tool-sb .ico { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 6px; font-size: 15px; position: relative; }
+
+/* Frame 4: the search at work, the detail pane's metadata, the filters. Tokens only. */
+.btn-secondary { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: var(--mt-radius-control); box-shadow: inset 0 0 0 1px var(--mt-line-control); color: var(--mt-text-1); font-size: var(--mt-text-12); white-space: nowrap; }
+.btn-secondary svg.i { font-size: 12px; }
+.mt-lib-btn { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: var(--mt-radius-panel); background: color-mix(in srgb, var(--mt-veil) 8%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mt-veil) 10%, transparent); color: var(--mt-text-1); font-size: var(--mt-text-12); white-space: nowrap; }
+.df-search.is-typed { border-color: var(--mt-focus); color: var(--mt-text-1); box-shadow: 0 0 0 1px color-mix(in srgb, var(--mt-focus) 35%, transparent); }
+.df-search .q { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; }
+.df-search .caret { display: inline-block; width: 1px; height: 13px; margin-left: 1px; vertical-align: -2px; background: var(--mt-text-1); }
+.df-search .clear { display: grid; place-items: center; width: 18px; height: 18px; border-radius: var(--mt-radius-control); color: var(--mt-text-2); background: color-mix(in srgb, var(--mt-veil) 8%, transparent); }
+.df-search .clear svg.i { font-size: 11px; }
+.df-search .tok { display: inline-flex; align-items: center; height: 18px; padding: 0 5px; margin-right: 4px; border-radius: var(--mt-radius-control); background: color-mix(in srgb, var(--mt-veil) 10%, transparent); color: var(--mt-text-1); font-family: var(--mono); font-size: var(--mt-text-11); }
+.df-search.is-wide { width: min(380px, 60%); }
+mark { padding: 0 1px; border-radius: 2px; background: color-mix(in srgb, var(--mt-state-warning) 32%, transparent); color: var(--mt-text-1); }
+.mt-lib-search-sum { display: flex; align-items: center; gap: 8px; color: var(--mt-text-3); font-size: var(--mt-text-12); }
+.mt-lib-search-sum b { color: var(--mt-text-1); font-weight: var(--mt-weight-medium); }
+.mt-lib-card-hit { overflow: hidden; color: var(--mt-text-3); font-size: var(--mt-text-11); text-overflow: ellipsis; white-space: nowrap; }
+.mt-lib-card-hit .src { color: var(--mt-text-2); font-weight: var(--mt-weight-medium); }
+.mt-lib-mat-main { display: flex; align-items: flex-start; gap: 12px; }
+.mt-lib-mat-main > .mt-lib-mat-list { flex: 1; min-width: 0; }
+.mt-lib-detail { position: sticky; top: 0; display: flex; flex: 0 0 min(340px, 38%); min-width: 0; flex-direction: column; overflow: hidden; border-radius: var(--mt-radius-panel); background: color-mix(in srgb, var(--mt-veil) 5%, transparent); box-shadow: inset 0 0 0 1px var(--mt-line-2); color: var(--mt-text-2); }
+.mt-lib-detail-vis { position: relative; display: grid; place-items: center; aspect-ratio: 4 / 3; overflow: hidden; background: var(--mt-surface-2); box-shadow: inset 0 -1px 0 var(--mt-line-2); }
+.mt-lib-detail-close { position: absolute; top: 8px; right: 8px; z-index: 1; display: grid; place-items: center; width: 24px; height: 24px; border-radius: var(--mt-radius-panel); background: color-mix(in srgb, var(--mt-veil) 12%, var(--mt-surface-2)); box-shadow: inset 0 0 0 1px var(--mt-line-2); color: var(--mt-text-2); font-size: 13px; }
+.mt-lib-detail-body { display: flex; min-width: 0; flex-direction: column; gap: 6px; padding: 10px 12px 12px; }
+.mt-lib-detail-title { color: var(--mt-text-1); font-size: var(--mt-text-13); font-weight: var(--mt-weight-semibold); line-height: 1.3; }
+.mt-lib-detail-chips, .mt-lib-detail-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.mt-lib-detail-acts { margin-top: 6px; }
+.mt-lib-detail .df-group-header[data-form="label"] { padding: 8px 0 0; }
+.mt-lib-meta { display: flex; flex-direction: column; }
+.mt-lib-meta-row { display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 8px; padding: 6px 0; border-top: 1px solid var(--mt-line-1); font-size: var(--mt-text-12); line-height: 1.4; }
+.mt-lib-meta-row:first-child { border-top: 0; }
+.mt-lib-meta-row > span:first-child { color: var(--mt-text-3); font-size: var(--mt-text-11); padding-top: 1px; }
+.mt-lib-meta-row .v { min-width: 0; color: var(--mt-text-1); overflow-wrap: anywhere; }
+.mt-lib-meta-row .s { display: block; color: var(--mt-text-3); font-size: var(--mt-text-11); }
+.mt-lib-meta-row .tags { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+/* Mockup-only marker, not app UI: a field the registry does not hold today. */
+.mt-lib-meta-row.is-new { box-shadow: inset 2px 0 0 var(--mt-state-info); padding-left: 8px; margin-left: -8px; }
+.df-tag .x { display: inline-grid; place-items: center; width: 12px; height: 12px; margin-right: -2px; border-radius: 2px; color: var(--mt-text-3); }
+.df-tag .x svg.i { font-size: 10px; }
+.df-tag.hover { border-color: var(--mt-line-control); color: var(--mt-text-1); }
+.df-tag.hover .x { background: color-mix(in srgb, var(--mt-veil) 12%, transparent); color: var(--mt-text-1); }
+.tag-input { display: inline-flex; align-items: center; height: 18px; min-width: 92px; padding: 0 6px; border: 1px solid var(--mt-focus); border-radius: var(--mt-radius-control); color: var(--mt-text-1); font-size: var(--mt-text-11); }
+.tag-input .caret { display: inline-block; width: 1px; height: 11px; margin-left: 1px; background: var(--mt-text-1); }
+.mt-lib-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.mt-lib-filter { display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 4px 0 8px; border-radius: var(--mt-radius-panel); background: color-mix(in srgb, var(--mt-veil) 10%, transparent); box-shadow: inset 0 0 0 1px var(--mt-line-2); color: var(--mt-text-1); font-size: var(--mt-text-12); white-space: nowrap; }
+.mt-lib-filter .k { color: var(--mt-text-3); }
+.mt-lib-filter .x { display: grid; place-items: center; width: 16px; height: 16px; border-radius: var(--mt-radius-control); color: var(--mt-text-2); }
+.mt-lib-filter .x svg.i { font-size: 11px; }
+.mt-lib-noresult { display: flex; align-items: center; gap: 12px; padding: 18px 10px; color: var(--mt-text-2); font-size: var(--mt-text-13); }
+.code-well { padding: 8px 10px; border-radius: var(--mt-radius-control); background: var(--mt-surface-term); box-shadow: inset 0 0 0 1px var(--mt-line-1); color: var(--mt-text-2); font-family: var(--mono); font-size: 11px; line-height: 1.55; white-space: pre; overflow: hidden; }
+.code-well .p { color: var(--mt-action-text); } .code-well .d { color: var(--mt-text-3); } .code-well .g { color: var(--mt-state-ready); } .code-well .w { color: var(--mt-text-1); }
+.legend { display: flex; flex-direction: column; }
+.legend > div { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 10px; padding: 6px 0; border-top: 1px solid var(--mt-line-1); font-size: var(--mt-text-12); color: var(--mt-text-2); }
+.legend > div:first-child { border-top: 0; }
+.legend .src { color: var(--mt-text-1); font-weight: var(--mt-weight-medium); }
+.row4 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; margin-top: 16px; }
+.row4 .zoom { position: relative; }
+
+/* ---------- Redesign (R1 to R4). New rules read tokens only; token definitions first. ---------- */
+.doc { --doc-line: #2e2a26; }
+.mt {
+    --df-tile-edge: color-mix(in srgb, var(--mt-state-running) 45%, transparent);
+    --df-tile-from: color-mix(in srgb, var(--mt-state-running) 26%, var(--mt-surface-3));
+    --df-tile-to: color-mix(in srgb, var(--mt-state-running) 12%, var(--mt-surface-2));
+    --df-tile-fg: color-mix(in srgb, var(--mt-state-running) 80%, var(--mt-text-1));
+}
+.part { margin-top: 56px; padding-top: 24px; border-top: 1px solid var(--doc-line); }
+.part h1 { margin: 0 0 6px; font-size: 22px; font-weight: var(--mt-weight-semibold, 600); }
+.frame > h2 .n { min-width: 22px; }
+.decisions h3 { margin: 16px 0 6px; font-size: 14px; font-weight: 600; color: inherit; }
+.row3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; align-items: start; margin-top: 16px; }
+
+.rd-search { width: min(420px, 48%); }
+.df-search .ph { color: var(--mt-text-3); }
+.rd-main { display: grid; grid-template-columns: 372px minmax(0, 1fr); gap: 10px; height: 700px; min-height: 0; }
+.rd-main.is-a { grid-template-columns: 178px 336px minmax(0, 1fr); height: 560px; }
+.rd-list { display: flex; min-width: 0; min-height: 0; flex-direction: column; overflow: hidden; }
+.rd-list .df-group-header[data-form="row"] { padding: 10px 8px 4px; }
+.rd-list .df-group-header[data-form="label"] { padding: 6px 8px 2px; }
+.rd-list .mt-lib-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 2px 0 6px; }
+
+.mt-row { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; align-items: center; gap: 10px; flex: none; height: 52px; padding: 0 6px 0 8px; border-radius: var(--mt-radius-panel); color: var(--mt-text-2); }
+.mt-row.has-hit { height: 66px; }
+.mt-row.is-sel { background: color-mix(in srgb, var(--mt-veil) 9%, transparent); box-shadow: var(--mt-selected-line-action); }
+.mt-row-thumb { position: relative; display: grid; place-items: center; width: 56px; height: 36px; overflow: hidden; border-radius: var(--mt-radius-control); background: var(--mt-surface-2); box-shadow: inset 0 0 0 1px var(--mt-line-1); color: var(--mt-text-3); font-size: 16px; }
+.mt-row-thumb .pv-app { gap: 2px; padding: 2px; }
+.mt-row-thumb .pv-app .sb { gap: 2px; padding: 2px; }
+.mt-row-thumb .pv-app .sb i { height: 2px; }
+.mt-row-thumb .pv-app .hd { height: 4px; }
+.mt-row-thumb .pv-app .gr { gap: 2px; }
+.mt-row-thumb .pv-app .gr b::after { display: none; }
+.mt-row-thumb .pv-board { gap: 2px; padding: 3px; }
+.mt-row-thumb .pv-board b { gap: 1px; padding: 2px; }
+.mt-row-thumb .pv-board b i { height: 1.5px; }
+.mt-row-thumb .pv-md { padding: 3px 4px; font-size: 3.4px; }
+.mt-row-thumb .pv-pdf .pg { gap: 1.5px; padding: 3px; }
+.mt-row-thumb .pv-pdf .pg i { height: 1.5px; }
+.mt-row-thumb .pv-pdf .pg i.h { height: 2px; margin-bottom: 1px; }
+.mt-row-thumb .pv-pdf .pg i.c { height: 6px; margin: 1px 0; }
+.mt-row-main { display: flex; min-width: 0; flex-direction: column; gap: 3px; }
+.mt-row-title { display: flex; min-width: 0; align-items: center; gap: 6px; color: var(--mt-text-1); font-size: var(--mt-text-13); font-weight: var(--mt-weight-medium); }
+.mt-row-title > b { min-width: 0; overflow: hidden; font-weight: inherit; text-overflow: ellipsis; white-space: nowrap; }
+.mt-row-title .mt-lib-mat-pin { margin: 0; flex: none; }
+.mt-row-sub, .mt-row .mt-lib-card-hit { min-width: 0; overflow: hidden; color: var(--mt-text-3); font-size: var(--mt-text-11); text-overflow: ellipsis; white-space: nowrap; }
+.mt-kind { --k: var(--mt-state-draft); color: var(--k); font-weight: var(--mt-weight-semibold); }
+.mt-kind.is-page { --k: var(--mt-state-info); }
+.mt-kind.is-link { --k: var(--mt-state-waiting); }
+.mt-kind.is-image { --k: var(--mt-state-ready); }
+.mt-kind.is-pdf { --k: var(--mt-state-blocked); }
+.mt-row-end { display: flex; align-items: center; gap: 2px; }
+.mt-row-end .df-tag[data-tone="warning"] { max-width: 120px; }
+.mt-row-end .btn-icon { visibility: hidden; }
+.mt-row.is-sel .mt-row-end .btn-icon { visibility: visible; }
+
+.facets { display: flex; min-width: 0; flex-direction: column; gap: 1px; overflow: hidden; padding-right: 4px; box-shadow: inset -1px 0 0 var(--mt-line-1); }
+.facets .df-group-header[data-form="label"] { padding: 8px 8px 3px; }
+.facet { display: flex; align-items: center; gap: 8px; height: 24px; padding: 0 8px; border-radius: var(--mt-radius-control); color: var(--mt-text-2); font-size: var(--mt-text-12); white-space: nowrap; }
+.facet .n { margin-left: auto; color: var(--mt-text-3); font-size: var(--mt-text-11); font-variant-numeric: tabular-nums; }
+.facet.zero { color: var(--mt-text-3); }
+.cbx { display: grid; place-items: center; flex: none; width: 12px; height: 12px; border-radius: 3px; box-shadow: inset 0 0 0 1px var(--mt-line-control); font-size: 9px; }
+.facet.on { color: var(--mt-text-1); }
+.facet.on .cbx { background: var(--mt-text-1); box-shadow: none; color: var(--mt-surface-0); }
+
+.vw { display: flex; min-width: 0; min-height: 0; height: 100%; flex-direction: column; overflow: hidden; border-radius: var(--mt-radius-panel); background: var(--mt-surface-1); box-shadow: inset 0 0 0 1px var(--mt-line-1); }
+.vw-bar { display: flex; flex: none; align-items: center; gap: 4px; height: 38px; padding: 0 8px 0 10px; border-bottom: 1px solid var(--mt-line-1); }
+.vw-bar .mt-lib-card-kind { position: static; flex: none; }
+.vw-title { min-width: 0; margin: 0 4px; overflow: hidden; color: var(--mt-text-1); font-size: var(--mt-text-13); font-weight: var(--mt-weight-semibold); text-overflow: ellipsis; white-space: nowrap; }
+.vw-bar .sp { flex: 1; }
+.bar-tool { position: relative; display: grid; place-items: center; flex: none; width: 26px; height: 26px; border-radius: var(--mt-radius-control); color: var(--mt-text-2); font-size: 14px; }
+.bar-tool.on { background: color-mix(in srgb, var(--mt-veil) 10%, transparent); color: var(--mt-text-1); }
+.bar-tool.hover { background: color-mix(in srgb, var(--mt-veil) 8%, transparent); color: var(--mt-text-1); }
+.vw-bar .btn-secondary { margin-left: 4px; }
+.vw-body { display: grid; flex: 1; min-height: 0; grid-template-columns: minmax(0, 1fr) 306px; }
+.vw-body.no-info { grid-template-columns: minmax(0, 1fr); }
+.vw-stage { position: relative; display: grid; min-width: 0; min-height: 0; place-items: center; overflow: hidden; padding: 16px; background: color-mix(in srgb, var(--mt-sink) 22%, var(--mt-surface-0)); }
+.vw-sheet { position: relative; width: 100%; max-height: 100%; aspect-ratio: 16 / 10; overflow: hidden; border-radius: var(--mt-radius-control); box-shadow: var(--mt-shadow-e2); }
+.vw-foot { display: flex; flex: none; align-items: center; gap: 6px; height: 32px; padding: 0 10px; border-top: 1px solid var(--mt-line-1); color: var(--mt-text-3); font-size: var(--mt-text-11); white-space: nowrap; }
+.vw-foot .sp { flex: 1; }
+.vw-foot .df-seg-btn { height: 18px; }
+.kbd { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 3px; box-shadow: inset 0 0 0 1px var(--mt-line-2), inset 0 -1px 0 var(--mt-line-2); color: var(--mt-text-2); font-family: var(--mono); font-size: 10px; }
+.vw-facts { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 8px 12px; border-top: 1px solid var(--mt-line-1); color: var(--mt-text-3); font-size: var(--mt-text-11); }
+.vw-facts b { color: var(--mt-text-1); font-weight: var(--mt-weight-medium); }
+
+/* PDF page by page: the strip of pages, the chosen page carries the liseré. */
+.vw-pdf.pv-pdf { display: flex; width: 100%; height: 100%; gap: 16px; background: transparent; }
+.vw-pdf .strip { display: flex; flex: none; width: 64px; flex-direction: column; gap: 6px; overflow: hidden; }
+.vw-pdf .strip .p { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 4px 2px; border-radius: var(--mt-radius-control); color: var(--mt-text-3); font-size: 10px; }
+.vw-pdf .strip .p.is-sel { background: color-mix(in srgb, var(--mt-veil) 10%, transparent); box-shadow: var(--mt-selected-line-action); color: var(--mt-text-1); }
+.vw-pdf .strip .pg { width: 100%; gap: 2px; padding: 4px; }
+.vw-pdf .strip .pg i { height: 1.5px; }
+.vw-pdf .strip .pg i.c { height: 8px; }
+.vw-pdf .big { display: grid; flex: 1; min-width: 0; place-items: center; }
+.vw-pdf .big .pg { width: 340px; height: 472px; aspect-ratio: auto; gap: 7px; padding: 24px 22px; }
+.vw-zoom .vw-sheet { width: auto; height: 118px; }
+.zoom .df-search.rd-search { margin-left: 0; width: 100%; }
+.rd-list .mt-lib-card-state { max-width: 62%; overflow: hidden; text-overflow: ellipsis; }
+.vw-pdf .big .pg i { height: 5px; }
+.vw-pdf .big .pg i.h { height: 10px; margin-bottom: 8px; }
+.vw-pdf .big .pg i.c { height: 76px; margin: 8px 0; }
+
+/* The viewer's side info: section blocks with flat rows (SectionBlock, BlockRows). The column is the tile room. */
+.vw-info { display: flex; min-width: 0; min-height: 0; flex-direction: column; gap: 30px; overflow: hidden; padding: 26px 12px 12px 25px; background: var(--mt-surface-1); box-shadow: inset 1px 0 0 var(--mt-line-1); }
+.df-block { position: relative; padding: 20px 12px 0; border: 1px solid var(--mt-line-2); border-radius: var(--mt-radius-panel); }
+.df-icon-tile { position: absolute; top: -13px; left: -13px; display: grid; place-items: center; width: 30px; height: 30px; border: 1px solid var(--df-tile-edge); border-radius: var(--mt-radius-panel); background: linear-gradient(to bottom right, var(--df-tile-from), var(--df-tile-to)); box-shadow: 0 0 0 3px var(--mt-surface-1); color: var(--df-tile-fg); font-size: 15px; }
+.df-chip { position: absolute; top: -12px; left: 32px; display: inline-flex; align-items: center; height: 24px; padding: 0 11px; border: 1px solid color-mix(in srgb, var(--mt-text-1) 22%, transparent); border-radius: var(--mt-radius-control); background: color-mix(in srgb, var(--mt-text-1) 16%, var(--mt-surface-2)); box-shadow: 0 0 0 4px var(--mt-surface-1); color: var(--mt-text-1); font-size: var(--mt-text-11); font-weight: var(--mt-weight-semibold); letter-spacing: .08em; text-transform: uppercase; white-space: nowrap; }
+.df-block-sum { margin: 0 0 8px; color: var(--mt-text-3); font-size: var(--mt-text-11); line-height: 16px; }
+.df-block-rows { display: flex; flex-direction: column; margin: 0 -12px; border-top: 1px solid var(--mt-line-1); }
+.df-block-rows .mt-lib-meta-row { padding: 7px 12px; }
+.df-block-rows .mt-lib-meta-row.is-new { margin-left: 0; padding-left: 12px; box-shadow: inset 2px 0 0 var(--mt-state-info); }
+.df-block-rows .rail-row { margin: 0; border-top: 1px solid var(--mt-line-1); border-bottom-left-radius: var(--mt-radius-panel); }
+.rail-row.is-ok { border-left-color: var(--mt-state-ready); background: color-mix(in srgb, var(--mt-state-ready) 8%, transparent); }
+.rail-row.is-ok svg.i { color: var(--mt-state-ready); }
+
+/* Tips (TipHost) and the other floating surfaces. */
+.tip { position: absolute; z-index: 6; padding: 4px 8px; border-radius: var(--mt-radius-control); background: var(--mt-surface-3); box-shadow: var(--mt-shadow-command), inset 0 0 0 1px var(--mt-line-2); color: var(--mt-text-1); font-size: var(--mt-text-12); white-space: nowrap; }
+.tip .kbd { margin-left: 6px; }
+.win.rd-win { position: relative; }
+
+/* Small viewers of R2. */
+.vw-zoom { height: 100%; padding: 0; background: transparent; }
+.md-doc { width: 100%; height: 100%; overflow: hidden; padding: 14px 18px; border-radius: var(--mt-radius-control); background: var(--mt-surface-2); color: var(--mt-text-2); font-size: var(--mt-text-12); line-height: 1.5; text-align: left; }
+.md-doc h1 { margin: 0 0 6px; color: var(--mt-text-1); font-size: var(--mt-text-15); font-weight: var(--mt-weight-semibold); }
+.md-doc h2 { margin: 8px 0 3px; color: var(--mt-text-1); font-size: var(--mt-text-13); font-weight: var(--mt-weight-semibold); }
+.md-doc ul { margin: 0; padding-left: 16px; }
+.md-doc code { padding: 0 3px; border-radius: 3px; background: color-mix(in srgb, var(--mt-sink) 25%, transparent); color: var(--mt-text-1); font-family: var(--mono); font-size: var(--mt-text-11); }
+.data-doc { width: 100%; height: 100%; overflow: hidden; padding: 10px 12px; border-radius: var(--mt-radius-control); background: var(--mt-surface-term); color: var(--mt-text-2); font-family: var(--mono); font-size: 11px; line-height: 1.55; text-align: left; white-space: pre; }
+.j-k { color: var(--mt-state-info); } .j-s { color: var(--mt-state-ready); } .j-n { color: var(--mt-state-running); } .j-p { color: var(--mt-text-3); } .j-ln { display: inline-block; width: 18px; color: var(--mt-text-3); }
+.link-doc { display: flex; flex-direction: column; align-items: center; gap: 8px; color: var(--mt-text-2); font-size: var(--mt-text-12); text-align: center; }
+.link-doc > svg.i { font-size: 26px; color: var(--mt-text-3); }
+.link-doc b { color: var(--mt-text-1); font-weight: var(--mt-weight-medium); }
+.link-doc .acts { display: flex; gap: 6px; margin-top: 4px; }
+.ql-under { display: flex; flex-direction: column; padding: 4px; }
+.ql-scrim { position: absolute; inset: 0; background: color-mix(in srgb, var(--mt-sink) 55%, transparent); }
+.ql { position: absolute; top: 10px; bottom: 10px; left: 50%; display: flex; width: 58%; flex-direction: column; overflow: hidden; transform: translateX(-50%); border-radius: var(--mt-radius-panel); background: var(--mt-surface-3); box-shadow: var(--mt-shadow-command), inset 0 0 0 1px var(--mt-line-2); }
+.ql-head { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 10px; border-bottom: 1px solid var(--mt-line-1); color: var(--mt-text-1); font-size: var(--mt-text-12); font-weight: var(--mt-weight-semibold); }
+.ql-head .sp { flex: 1; }
+.ql-head .h { color: var(--mt-text-3); font-size: var(--mt-text-11); font-weight: var(--mt-weight-regular); }
+.ql-body { position: relative; flex: 1; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <symbol id="i-page" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M16 13H8M16 17H8M10 9H8"/></symbol>
+    <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/></symbol>
+    <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></symbol>
+    <symbol id="i-pdf" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M8 12h8M8 15h8M8 18h5"/></symbol>
+    <symbol id="i-text" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M8 13h8M8 17h5"/></symbol>
+    <symbol id="i-data" viewBox="0 0 24 24"><path d="M8 3H7a2 2 0 0 0-2 2v5a2 2 0 0 1-2 2 2 2 0 0 1 2 2v5a2 2 0 0 0 2 2h1"/><path d="M16 21h1a2 2 0 0 0 2-2v-5a2 2 0 0 1 2-2 2 2 0 0 1-2-2V5a2 2 0 0 0-2-2h-1"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></symbol>
+    <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></symbol>
+    <symbol id="i-folder-open" viewBox="0 0 24 24"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
+    <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></symbol>
+    <symbol id="i-box" viewBox="0 0 24 24"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5M12 22V12"/></symbol>
+    <symbol id="i-agents" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
+    <symbol id="i-spaces" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></symbol>
+    <symbol id="i-panels" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18M9 12h12"/></symbol>
+    <symbol id="i-ai" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="10" rx="2"/><circle cx="12" cy="5" r="2"/><path d="M12 7v4M8 16h.01M16 16h.01"/></symbol>
+    <symbol id="i-archive" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="5" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8M10 12h4"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.93 4.93l2.12 2.12M16.95 16.95l2.12 2.12M2 12h3M19 12h3M4.93 19.07l2.12-2.12M16.95 7.05l2.12-2.12"/></symbol>
+    <symbol id="i-back" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7M19 12H5"/></symbol>
+    <symbol id="i-share" viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.59 13.51 6.83 3.98M15.41 6.51l-6.82 3.98"/></symbol>
+    <symbol id="i-chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0"/></symbol>
+    <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20M2 12h20"/></symbol>
+    <symbol id="i-term" viewBox="0 0 24 24"><path d="m4 17 6-6-6-6M12 19h8"/></symbol>
+    <symbol id="i-cal" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></symbol>
+    <symbol id="i-hash" viewBox="0 0 24 24"><path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+    <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68M6.61 6.61A13.53 13.53 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61M2 2l20 20"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></symbol>
+    <symbol id="i-filter" viewBox="0 0 24 24"><path d="M3 6h18M7 12h10M10 18h4"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
+    <symbol id="i-tag" viewBox="0 0 24 24"><path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z"/><circle cx="7.5" cy="7.5" r=".5"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol>
+    <symbol id="i-git" viewBox="0 0 24 24"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M6 9v6M18 9a9 9 0 0 1-9 9"/><circle cx="18" cy="6" r="3"/></symbol>
+  </defs>
+</svg>
+
+<div class="doc">
+  <h1>Maquette #2969 — Matériaux par ticket, et le dossier de travail des agents</h1>
+  <p class="lead">Critère AC-5 de #2969 (FR-MAT-002 AC2 et AC18, FR-MAT-005 AC3 et AC6, FR-MAT-003 AC5). Chaque cadre reprend la section Matériaux de la bibliothèque telle qu'elle est dans le code aujourd'hui (<code>library/materials-section.tsx</code>, <code>library.css</code>, les jetons de <code>tokens.css</code>), en français. Données fictives. Pour chaque choix ouvert, les options sont côte à côte et la recommandation est encadrée en vert.</p>
+  <p class="lead">Ce qui ne change pas : la barre de portée, la recherche, les cartes (aperçu, type, état, où il vit, origine), le bouton orange unique sur la carte choisie, le menu « … », le volet de détail et le compteur gris. Rien ne s'ouvre seul et aucun toast n'apparaît.</p>
+
+  <!-- Redesign -->
+  <div class="part">
+    <h1>Refonte : retrouver et voir un matériau</h1>
+    <p class="lead">Ce qui bloque aujourd'hui : on cherche une carte parmi des cartes larges, et pour voir un matériau, l'app l'ouvre dans une vue, hors de la bibliothèque. La refonte répond à trois questions : comment le retrouver (R1), comment le voir sans quitter Matériaux, comme pour la connexion à plusieurs comptes (R2), et ce qui permet de le retrouver plus tard, ses métadonnées (R3). Tout ce qui existe reste : la barre de portée, l'origine, les étiquettes d'état, l'épingle, le menu « … », « Pas copié » et le compteur gris de la navigation.</p>
+  </div>
+
+  <!-- Frame R1 -->
+  <section class="frame">
+    <h2><span class="n">R1</span> Retrouver : deux directions</h2>
+    <p class="cap">Mêmes matériaux fictifs dans les deux directions, groupés par ticket. Le champ comprend les filtres tapés : <code>#2969</code>, <code>agent:Arthur</code>, <code>type:pdf</code>. Un filtre reconnu devient une étiquette dans le champ, avec sa croix, et un mot qui n'est pas un filtre reste du texte : on voit toujours ce qui a été compris. Le matériau choisi s'ouvre à droite, dans le visualiseur (R2).</p>
+    <div class="choices c1">
+      <div class="choice">
+        <h4><span class="alt-badge">Option</span> A · Trois volets : facettes à gauche, grille au milieu, visualiseur à droite</h4>
+        <div class="win mt" id="rA"></div>
+        <div class="row4">
+          <div><div class="zoom mt"><div class="inner" id="rAempty"></div></div>
+            <p class="annot"><b>Rien ne correspond</b> : les facettes passent à 0, une ligne, « Effacer la recherche ».</p></div>
+          <div><p class="annot" style="margin-top:0"><b>Ce que A fait bien</b> : les nombres par ticket, agent, type et date se lisent sans rien taper ; cocher une facette écrit son filtre dans le champ (<code>#2969</code> ci-dessus). <b>Ce qui gêne</b> : deux façons de faire le même filtre, une quatrième colonne qui prend la place du visualiseur, et une grille de cartes qui ne montre qu'une douzaine de titres même petite. Sur une fenêtre étroite, les facettes devraient se replier, et la moitié de la direction disparaît.</p></div>
+        </div>
+      </div>
+      <div class="choice rec">
+        <h4><span class="rec-badge">Recommandé</span> B · Une liste conduite par la recherche, en rangées, le visualiseur à droite</h4>
+        <div class="win mt" id="rB"></div>
+        <div class="row4">
+          <div><div class="zoom mt"><div class="inner" id="rBsearch"></div></div>
+            <p class="annot"><b>La recherche au travail</b> : <code>agent:Arthur</code> est devenu une étiquette. Les groupes se réduisent (« 2 sur 3 »), le mot est marqué, et une ligne dit où il a été trouvé (« dans le texte », « titre », « titre du ticket »…). Majuscules et accents ne comptent pas.</p></div>
+          <div><div class="zoom mt" style="position:relative; height: 190px"><div class="inner" id="rBtype" style="height:100%"></div></div>
+            <p class="annot"><b>En tapant <code>type:</code></b>, la liste propose les types avec leur nombre ; de même après <code>#</code> (les tickets) et <code>agent:</code>. Entrée ou un clic pose l'étiquette.</p>
+            <div class="zoom mt" style="margin-top:12px"><div class="inner" id="rBempty"></div></div>
+            <p class="annot"><b>Rien ne correspond</b> : une ligne, pas d'illustration, et une seule sortie, « Effacer la recherche » (textes existants <code>noMatch</code> et <code>clearSearch</code>).</p></div>
+        </div>
+      </div>
+    </div>
+    <div class="note"><b>Cartes ou rangées.</b> Les cartes d'aujourd'hui ont été faites pour voir le matériau ; elles le montrent en petit et on doit encore l'ouvrir ailleurs. Dès que le visualiseur montre le matériau en grand, la liste n'a plus qu'à le faire trouver : une rangée de 52 px avec une vignette de 56 × 36 montre 12 matériaux là où la grille en montre 4 à 6, garde le titre sur une ligne, et se parcourt aux flèches. La vignette suffit à reconnaître une maquette ou une capture ; le reste se lit dans le texte de la rangée.</div>
+  </section>
+
+  <!-- Frame R2 -->
+  <section class="frame">
+    <h2><span class="n">R2</span> Voir sans quitter Matériaux</h2>
+    <p class="cap">Choisir une rangée ouvre le matériau dans le visualiseur, ici un PDF, page par page. Les outils de la barre portent leur bulle (<code>data-tip</code>) : Épingler, Copier le chemin, Afficher dans le dossier, Infos et « … ». Le menu « … » garde ce que le volet de détail offre aujourd'hui : Renommer et Supprimer, plus « Copier le lien » pour un matériau publié et « Garder une copie » pour un matériau sans copie. « Ouvrir dans un panneau » est la seule sortie vers une vue, un bouton calme, jamais nécessaire. Aucun bouton orange : rien ne pousse à quitter. ↑ et ↓ parcourent la liste et le visualiseur suit ; Espace ouvre l'aperçu rapide.</p>
+    <div class="win mt" id="rPdf"></div>
+    <div class="row3 mt">
+      <div><div class="zoom" style="height: 250px"><div class="inner vw-zoom" id="rImg"></div></div><p class="annot"><b>Image</b> : ajustée à la place, zoom par la barre du bas, le pincement ou ⌘ + / ⌘ −.</p></div>
+      <div><div class="zoom" style="height: 250px"><div class="inner vw-zoom" id="rMd"></div></div><p class="annot"><b><code>.md</code></b> : rendu, liens vers l'extérieur coupés ; « Voir le source » le montre en texte.</p></div>
+      <div><div class="zoom" style="height: 250px"><div class="inner vw-zoom" id="rData"></div></div><p class="annot"><b>Fichier de données</b> : « Pas copié · json », lu là où il est, en texte coloré ; s'il a disparu, une ligne le dit.</p></div>
+      <div><div class="zoom" style="height: 250px"><div class="inner vw-zoom" id="rLink"></div></div><p class="annot"><b>Lien sans copie</b> : le visualiseur n'ouvre pas le réseau. C'est le seul cas où un bouton orange apparaît : « L'afficher dans un panneau ».</p></div>
+      <div style="grid-column: span 2"><div class="zoom" style="height: 250px; position:relative; overflow:hidden"><div class="inner" id="rQuick" style="height:100%"></div></div><p class="annot"><b>Aperçu rapide (Espace)</b> : comme dans un gestionnaire de fichiers, le matériau en grand au-dessus de la bibliothèque ; ← et → passent au suivant, Espace ou Échap referment. Rien n'est ouvert ailleurs.</p></div>
+    </div>
+    <p class="cap" style="margin-top:22px">La page HTML (la maquette) est déjà dans le visualiseur de R1 B : rendue dans un cadre isolé, sans réseau et sans accès à l'app, signalé par l'étiquette « Sans réseau » de la barre.</p>
+  </section>
+
+  <!-- Frame R3 -->
+  <section class="frame">
+    <h2><span class="n">R3</span> Les métadonnées, dans les infos du visualiseur</h2>
+    <p class="cap">La colonne d'infos du visualiseur, en deux <code>SectionBlock</code> à rangées plates (<code>BlockRows</code>). « Pour le retrouver » porte ce que la recherche lit en plus du titre : le titre du ticket (lu dans le nom du dossier <code>&lt;N&gt;-&lt;titre&gt;</code>, puis par <code>gh</code>), la ligne « à propos », les mots-clés et le texte extrait (texte d'un <code>.md</code>, <code>&lt;title&gt;</code> et titres d'une page HTML, texte d'un PDF). « D'où il vient » garde ce que le registre a déjà : agent, origine, date, fichier, où il vit, état. Les rangées au filet bleu sont nouvelles (repère de la maquette, pas de l'app).</p>
+    <div class="row3 mt" style="grid-template-columns: 420px 1fr 1fr">
+      <div><div class="zoom"><div class="inner" id="rInfo"></div></div>
+        <p class="annot"><b>Les mots-clés en ligne</b> : la croix retire, « Ajouter » ouvre un petit champ à sa place, Entrée ajoute, Échap annule, les mots déjà pris dans le projet sont proposés. Ce que vous changez l'emporte : un mot retiré ne revient pas quand l'agent redéclare le fichier.</p></div>
+      <div><div class="zoom"><div class="inner" id="rAgent"></div></div>
+        <p class="annot"><b>Ce qu'un agent peut donner</b> : « à propos » et des mots-clés, par <code>molten material add --about "…" --tag x</code> ou par le front matter d'un <code>.md</code>. Facultatif : sans eux, le texte extrait et le titre du ticket suffisent.</p></div>
+      <div><div class="zoom"><div class="inner" id="rLegend"></div></div>
+        <p class="annot"><b>La ligne « trouvé dans »</b> d'une rangée nomme un seul endroit, le premier qui correspond dans cet ordre.</p></div>
+    </div>
+    <div class="note"><b>Vie privée.</b> L'index est construit sur cet ordinateur seulement : le texte extrait d'un <code>.md</code>, d'une page ou d'un PDF reste avec le matériau, dans le magasin de l'app, et ne part jamais sur le réseau. Un fichier refusé parce qu'il contient un secret n'est jamais indexé, ni son texte ni son nom. Seul le titre du ticket est lu sur GitHub, par <code>gh</code>, comme ailleurs dans l'app.</div>
+  </section>
+
+  <!-- Frame R4 -->
+  <section class="frame">
+    <h2><span class="n">R4</span> Thème clair : la direction B</h2>
+    <p class="cap">Les mêmes jetons dans leur version claire (<code>:root.mt-light</code>). Les vignettes et la page restent des images : une maquette sombre reste sombre.</p>
+    <div class="win mt mt-light" id="rBl"></div>
+  </section>
+
+  <div class="part">
+    <h1>Détails déjà proposés</h1>
+    <p class="lead">La première version de la maquette, gardée telle quelle. Ce que la refonte remplace : les cartes deviennent des rangées et le volet de détail devient le visualiseur ; le reste (regroupement, têtes de groupe, « Sans ticket », page locale, dossier du ticket, panneau Fichiers) vaut aussi pour la refonte.</p>
+  </div>
+
+  <!-- Frame 1 -->
+  <section class="frame">
+    <h2><span class="n">1</span> Aujourd'hui : la section Matériaux, groupée par jour</h2>
+    <p class="cap">L'état actuel, reproduit depuis le code : les épinglés d'abord, puis Aujourd'hui, Hier et les dates. Le ticket est déjà sur chaque carte (<code>#2969</code> dans la ligne d'origine), mais rien ne réunit les matériaux d'un même ticket. Les fichiers <code>.md</code> et PDF n'ont que l'icône de leur type. Un fichier n'arrive ici que si l'agent le déclare ou le nomme, un fichier de données (json) n'y est jamais, et une page <code>file://</code> ouverte dans le navigateur n'est pas gardée.</p>
+    <div class="win mt" id="f1"></div>
+  </section>
+
+  <!-- Frame 2 -->
+  <section class="frame">
+    <h2><span class="n">2</span> Le choix du regroupement, à un clic</h2>
+    <p class="cap">« Par jour » reste le défaut. Le choix est retenu par la bibliothèque, pas par projet (FR-MAT-005 AC3). Les épinglés restent en haut dans les deux.</p>
+    <div class="choices c1">
+      <div class="choice rec">
+        <h4><span class="rec-badge">Recommandé</span> A · Un contrôle segmenté au bout de la barre de portée</h4>
+        <div class="zoom mt"><div class="inner"><div class="bar" id="f2a"></div></div></div>
+        <p>Un clic, l'état se lit d'un coup d'œil, c'est le <code>SegmentedControl</code> du kit (le segment choisi porte le liseré). « Par agent » (FR-MAT-005 AC3) s'ajoutera en troisième segment. FR-MAT-005 AC3 dit « un menu » : la ligne serait ajustée en « un contrôle ».</p>
+      </div>
+      <div class="choice">
+        <h4><span class="alt-badge">Option</span> B · Un menu « Grouper » comme la puce de portée</h4>
+        <div class="zoom mt" style="position:relative; height: 176px"><div class="inner"><div class="bar" id="f2b"></div></div>
+          <div class="menu" style="right: 28px; top: 58px">
+            <div class="hd">Grouper</div>
+            <div class="it on">Par jour<span class="k">✓</span></div>
+            <div class="it">Par ticket</div>
+            <div class="it" style="color:var(--mt-text-3)">Par agent<span class="k">plus tard</span></div>
+          </div>
+        </div>
+        <p>Fidèle au texte actuel de FR-MAT-005 AC3, mais deux clics pour passer d'un groupement à l'autre, et le choix se cache dans une puce.</p>
+      </div>
+      <div class="choice">
+        <h4><span class="alt-badge">Option</span> C · Dans le menu « … » de la section</h4>
+        <div class="zoom mt" style="position:relative; height: 176px"><div class="inner"><div class="bar" id="f2c"></div></div>
+          <div class="menu" style="left: 520px; top: 58px">
+            <div class="it">Chercher dans les sessions passées</div>
+            <div class="sep"></div>
+            <div class="it on">Grouper par jour<span class="k">✓</span></div>
+            <div class="it">Grouper par ticket</div>
+          </div>
+        </div>
+        <p>Rien de plus dans la barre, mais le choix n'est plus visible et ne tient plus « à un clic ». Écarté.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Frame 3 -->
+  <section class="frame">
+    <h2><span class="n">3</span> Groupé par ticket</h2>
+    <p class="cap">Un groupe par ticket, le plus récemment actif en haut : son numéro, son titre et son nombre. Dedans, les maquettes, les captures, les <code>.md</code> et les PDF du dossier de travail <code>.molten/work/&lt;N&gt;-…/</code>, avec leur aperçu, et ce que l'agent a montré ou publié pour ce ticket. Le fichier de données <code>fixtures.json</code> est dans son groupe, marqué « Pas copié · json » au lieu d'être tu. « Sans ticket » réunit les fichiers de <code>misc/&lt;date&gt;/</code> et le reste, en dernier. Dans un groupe de ticket, la carte ne répète plus le <code>#N</code>. « Afficher dans le dossier » n'apparaît que sur un ticket qui a un dossier de travail : #2877 n'a que des pages publiées avant ce ticket, il n'en a pas.</p>
+    <div class="win mt" id="f3"></div>
+    <div class="choices c2">
+      <div class="choice rec">
+        <h4><span class="rec-badge">Recommandé</span> Tête de groupe : la forme « row » du <code>GroupHeader</code></h4>
+        <div class="zoom mt"><div class="inner" id="f3a"></div></div>
+        <p>Le numéro en chasse fixe, le titre du ticket en casse normale (lisible même long), le nombre en <code>Tag</code>, l'action du groupe à droite. Les jours gardent leurs petites capitales.</p>
+      </div>
+      <div class="choice">
+        <h4><span class="alt-badge">Option</span> Tête de groupe : la forme « label », comme les jours</h4>
+        <div class="zoom mt"><div class="inner" id="f3b"></div></div>
+        <p>Identique aux jours, mais un titre de ticket en capitales se lit mal et se coupe tôt.</p>
+      </div>
+      <div class="choice rec">
+        <h4><span class="rec-badge">Recommandé</span> Aperçu des <code>.md</code> et des PDF : leurs premières lignes, leur première page</h4>
+        <div class="zoom mt"><div class="inner"><div class="mt-lib-cards" id="f3c" style="grid-template-columns: repeat(2, 1fr)"></div></div></div>
+        <p>Rendus sur cet ordinateur et gardés avec le matériau comme les captures (640 px, 200 Ko au plus, FR-MAT-002 AC16) ; rien n'est lu sur le réseau. Le brief demande « avec leur aperçu ».</p>
+      </div>
+      <div class="choice">
+        <h4><span class="alt-badge">Option</span> L'icône du type, comme aujourd'hui</h4>
+        <div class="zoom mt"><div class="inner"><div class="mt-lib-cards" id="f3d" style="grid-template-columns: repeat(2, 1fr)"></div></div></div>
+        <p>Aucun travail de rendu, mais deux rapports d'un même ticket ne se distinguent que par leur titre.</p>
+      </div>
+      <div class="choice rec">
+        <h4><span class="rec-badge">Recommandé</span> « Sans ticket » : un seul groupe, en dernier</h4>
+        <div class="zoom mt"><div class="inner" id="f3e"></div></div>
+        <p>Les dates de <code>misc/</code> restent dans la ligne d'origine de chaque carte (« hier 18:20 »). Le dossier du jour s'ouvre par le menu d'une carte.</p>
+      </div>
+      <div class="choice">
+        <h4><span class="alt-badge">Option</span> Un groupe par dossier <code>misc/&lt;date&gt;/</code></h4>
+        <div class="zoom mt"><div class="inner" id="f3f"></div></div>
+        <p>Refait le groupement par jour à l'intérieur du groupement par ticket : plus de têtes que de cartes.</p>
+      </div>
+    </div>
+    <div class="note">Le fichier de données : le texte de l'app dit déjà « Pas copié » (<code>library.materials.form.notCopied</code>), pas « Non copié ». Je recommande de garder ce mot et d'y ajouter le type : « Pas copié · json ». Son type s'affiche « Données » (nouveau mot, gris), son aperçu est l'icône, et son action orange est « Afficher dans le dossier », puisqu'il n'y a pas de copie à ouvrir.</div>
+  </section>
+
+  <!-- Frame 4 -->
+  <section class="frame">
+    <h2><span class="n">4</span> Une page locale montrée par un agent</h2>
+    <p class="cap">Arthur ouvre <code>file:///tmp/agent-session/maquette.html</code> dans le navigateur de MoltenTerm. La page est copiée une fois dans <code>.molten/work/2969-dossier-travail-agents/</code> et gardée. Rien ne s'ouvre et rien ne flotte : le compteur gris de Matériaux passe à 1, une entrée déjà lue arrive dans le centre de notifications (thème « Matériaux », silencieux) et la carte rejoint le groupe #2969. L'agent à gauche, la page à droite.</p>
+    <div class="win mt" id="f4"></div>
+    <div class="row2 mt">
+      <div>
+        <div class="miniNav" id="f4nav"></div>
+        <p class="annot"><b>Le compteur gris</b> sur Matériaux, comme aujourd'hui (FR-MAT-002 AC12). Le bouton de la bibliothèque n'a ni point ni badge.</p>
+      </div>
+      <div>
+        <div class="notif">
+          <div class="nh"><svg class="i"><use href="#i-bell"/></svg>Notifications <span class="df-tag">Matériaux · silencieux</span></div>
+          <div class="nr"><svg class="i"><use href="#i-box"/></svg><span class="t">« Maquette — dossier de travail » · gardé</span><span class="tm">16:12</span><span class="s">Matériaux · Arthur · page locale, copiée dans #2969</span></div>
+          <div class="nr"><svg class="i"><use href="#i-box"/></svg><span class="t">« Capture — groupes par ticket » · gardé</span><span class="tm">16:05</span><span class="s">Matériaux · Arthur · écrit dans le dossier de travail de #2969</span></div>
+        </div>
+        <p class="annot"><b>L'entrée silencieuse</b> (FR-MAT-003 AC2) : rangée déjà lue, jamais de toast, rien dans le terminal de l'agent.</p>
+      </div>
+      <div>
+        <div class="zoom"><div class="inner" id="f4grp"></div></div>
+        <p class="annot"><b>Dans Matériaux</b>, groupé par ticket : la page arrive en tête du groupe #2969, « montré par Arthur ».</p>
+      </div>
+    </div>
+    <div class="choices c2">
+      <div class="choice">
+        <h4><span class="alt-badge">Option</span> A · Le compteur et l'entrée silencieuse seulement</h4>
+        <div class="zoom mt"><div class="panel" style="height:auto"><div class="phead"><svg class="i"><use href="#i-globe"/></svg><b>Maquette</b><span class="addr">file:///tmp/agent-session/maquette.html</span></div></div></div>
+        <p>Le minimum de AC-6. Mais rien, là où la page est affichée, ne dit qu'elle survivra au vidage du dossier temporaire.</p>
+      </div>
+      <div class="choice rec">
+        <h4><span class="rec-badge">Recommandé</span> B · A, plus la pastille de FR-MAT-003 AC1 dans l'en-tête du panneau</h4>
+        <div class="zoom mt"><div class="panel" style="height:auto"><div class="phead"><svg class="i"><use href="#i-globe"/></svg><b>Maquette</b><span class="addr">file:///tmp/agent-session/maquette.html</span><span class="df-tag" data-tone="success"><svg class="i"><use href="#i-box"/></svg>Gardé dans Matériaux · #2969</span></div></div></div>
+        <p>La pastille est déjà décrite par FR-MAT-003 AC1 : seulement dans ce panneau, tant qu'il est ouvert, un clic ouvre la bibliothèque sur le matériau. Pas encore dans le code : si #2969 doit rester petit, elle peut partir dans son propre ticket.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Frame 5 -->
+  <section class="frame">
+    <h2><span class="n">5</span> Le dossier du ticket</h2>
+    <p class="cap">Chaque tête de groupe de ticket porte « Afficher dans le dossier » : le dossier de travail du ticket s'ouvre dans le gestionnaire de fichiers de cet ordinateur, comme le fait déjà « Afficher dans le dossier » d'une carte. Le clic droit sur la tête ajoute l'ouverture dans le panneau Fichiers et la copie du chemin.</p>
+    <div class="win mt" id="f5" style="height: 330px"></div>
+    <div class="note">Mot retenu : « Afficher dans le dossier », le mot des cartes (<code>library.materials.menu.showInFolder</code>), avec la bulle « Le dossier de travail de #2969, ignoré par git ». FR-MAT-002 AC18 et FR-MAT-005 AC3 l'appellent « Open the work folder » : je recommande d'aligner le texte des FR sur le mot existant plutôt que d'en créer un second pour le même geste.</div>
+    <p class="cap" style="margin-top:22px">Le panneau Fichiers et <code>.molten/work</code> :</p>
+    <div class="choices c2">
+      <div class="choice rec">
+        <h4><span class="rec-badge">Recommandé</span> A · <code>.molten</code> reste un dossier caché, comme <code>.git</code> ; dedans, une ligne dit ce qu'est le dossier</h4>
+        <div class="win mt" style="height: 330px"><div class="view" style="grid-template-columns: 1fr; height: 330px"><div class="panel" id="f5a"></div></div></div>
+        <p>Rien ne change à la racine du projet tant que « Afficher les fichiers cachés » est éteint. Une fois dans <code>.molten/work/</code>, une ligne plate à filet (pas de cadre dans le cadre) dit : ignoré par git, chaque fichier est dans Matériaux, avec « Ouvrir Matériaux ». La même ligne s'affiche dans <code>.molten/work/</code> lui-même, où le <code>.gitignore</code> écrit par <code>molten work path</code> reste visible.</p>
+      </div>
+      <div class="choice">
+        <h4><span class="alt-badge">Option</span> B · <code>.molten/work</code> toujours montré à la racine, sous le nom « Travail des agents »</h4>
+        <div class="win mt" style="height: 330px"><div class="view" style="grid-template-columns: 1fr; height: 330px"><div class="panel" id="f5b"></div></div></div>
+        <p>Plus facile à trouver, mais une entrée virtuelle qui ne porte pas le nom du dossier réel, et une exception à la règle des fichiers cachés dans un panneau qui la suit partout ailleurs.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Frame 6 -->
+  <section class="frame">
+    <h2><span class="n">6</span> Thème clair : le cadre 3</h2>
+    <p class="cap">Les mêmes jetons dans leur version claire (<code>:root.mt-light</code>). Les aperçus restent des images : une maquette sombre reste sombre.</p>
+    <div class="win mt mt-light" id="f6"></div>
+  </section>
+
+  <section class="decisions">
+    <h2>Décisions à valider</h2>
+    <h3>Refonte (cadres R1 à R4)</h3>
+    <ol>
+      <li><b>Direction</b> : B, une seule liste conduite par la recherche, le visualiseur à droite (R1). A, avec ses facettes à gauche, est écartée : deux façons de faire le même filtre, et une quatrième colonne.</li>
+      <li><b>Des rangées au lieu des cartes</b> : une rangée de 52 px avec une vignette de 56 × 36, le titre, « type · origine · heure », l'étiquette d'état (« Copie », « Lien + copie », « Pas copié · json »), l'épingle et le menu « … ». Une douzaine de matériaux se lisent d'un coup au lieu de quatre à six cartes ; le grand aperçu passe dans le visualiseur.</li>
+      <li><b>Recherche</b> : un seul champ, qui comprend <code>#2969</code>, <code>agent:Arthur</code> et <code>type:pdf</code> ; un filtre reconnu devient une étiquette dans le champ, avec sa croix ; la liste de suggestions s'ouvre dès <code>#</code>, <code>agent:</code> ou <code>type:</code> ; le texte d'aide du champ les nomme ; un mot non reconnu reste du texte. Les groupes se réduisent (« 2 sur 3 »), le mot trouvé est marqué et une ligne dit où il a été trouvé (titre, titre du ticket, mot-clé, à propos, agent, nom du fichier, dans le texte). Majuscules et accents ne comptent pas.</li>
+      <li><b>Regroupement</b> : le contrôle segmenté « Par ticket | Par jour » reste à côté du champ, les épinglés restent au-dessus, « Sans ticket » reste en dernier (cadre 2, cadre 3).</li>
+      <li><b>Rien ne correspond</b> : une ligne « Rien ne correspond à « … » » et un seul bouton, « Effacer la recherche ». Pas d'illustration.</li>
+      <li><b>Voir sans quitter</b> : choisir une rangée ouvre le matériau dans le visualiseur de Matériaux. Page HTML dans un cadre isolé, sans réseau ; image ajustée, avec zoom ; PDF page par page ; <code>.md</code> rendu ; fichier de données en texte coloré, lu là où il est (R2).</li>
+      <li><b>Actions du visualiseur</b> : Épingler, Copier le chemin et Afficher dans le dossier en outils de barre (avec <code>data-tip</code>) ; le menu « … » garde Renommer, Copier le lien, Garder une copie et Supprimer ; « Ouvrir dans un panneau » est un bouton calme, la seule sortie vers une vue, jamais nécessaire. Pas d'orange tant que le visualiseur montre le matériau. Le seul bouton orange est « L'afficher dans un panneau », sur un lien sans copie que le visualiseur ne peut pas montrer sans réseau.</li>
+      <li><b>Clavier</b> : ↑ et ↓ parcourent la liste et le visualiseur suit ; Espace ouvre l'aperçu rapide en grand au-dessus de la bibliothèque ; Échap le ferme.</li>
+      <li><b>Métadonnées dans le visualiseur</b> : une colonne d'infos repliable (bouton (i)), en deux <code>SectionBlock</code>. « Pour le retrouver » : ticket et son titre, à propos, mots-clés, texte extrait. « D'où il vient » : agent, origine, date, fichier, où il vit, état. Le titre du ticket vient du nom du dossier <code>&lt;N&gt;-&lt;titre&gt;</code>, puis de <code>gh</code>. Le texte extrait comprend le texte d'un <code>.md</code>, le <code>&lt;title&gt;</code> et les titres d'une page HTML, et le texte d'un PDF.</li>
+      <li><b>Mots-clés modifiables</b> : en ligne, une croix pour retirer un mot, « Ajouter » pour en ajouter un, avec les mots du projet proposés. Ce que le développeur change l'emporte sur ce que l'agent redéclare. Un agent donne « à propos » et des mots-clés par <code>molten material add --about "…" --tag x</code> ou par le front matter d'un <code>.md</code>.</li>
+      <li><b>Vie privée</b> : l'index est construit sur cet ordinateur seulement, dans le magasin de l'app, et rien ne part sur le réseau. Un fichier refusé pour un secret n'est jamais indexé, ni son texte ni son nom.</li>
+      <li><b>Ce qui reste</b> : la barre de portée, l'origine, les étiquettes d'état, l'épingle, le menu « … », « Pas copié » et le compteur gris de la navigation. Le volet de détail actuel est remplacé par le visualiseur ; les aperçus des <code>.md</code> et des PDF du cadre 3 deviennent les vignettes des rangées.</li>
+    </ol>
+    <h3>Détails déjà proposés (cadres 1 à 6)</h3>
+    <ol start="13">
+      <li><b>Regroupement</b> : un contrôle segmenté « Par jour | Par ticket » au bout de la barre de portée, « Par jour » par défaut, choix retenu par la bibliothèque (cadre 2, A). Ajuste « un menu » en « un contrôle » dans FR-MAT-005 AC3.</li>
+      <li><b>Tête de groupe</b> : <code>GroupHeader</code> forme « row » : <code>#N</code> en chasse fixe, titre du ticket, nombre en <code>Tag</code>, « Afficher dans le dossier » à droite (cadre 3).</li>
+      <li><b>Ordre des groupes</b> : le ticket le plus récemment actif en haut, « Sans ticket » toujours en dernier, les épinglés toujours au-dessus.</li>
+      <li><b>Carte dans un groupe de ticket</b> : elle ne répète pas <code>#N</code> ; son origine dit d'où elle vient (« écrit dans le dossier de travail », « montré par Arthur », « nommé dans la réponse de Basile »). Deux mots d'origine nouveaux : « écrit dans le dossier de travail » et « montré par {agent} ».</li>
+      <li><b>Fichier de données</b> : « Pas copié · json » (mot existant + type), type « Données », aperçu par l'icône, action « Afficher dans le dossier ».</li>
+      <li><b>Aperçus</b> : premières lignes d'un <code>.md</code> et première page d'un PDF, rendus sur cet ordinateur et gardés comme les captures (cadre 3). À défaut, l'icône du type comme aujourd'hui.</li>
+      <li><b>« Sans ticket »</b> : un seul groupe pour <code>misc/</code> et les matériaux sans ticket.</li>
+      <li><b>Page locale montrée</b> : compteur gris + entrée silencieuse, plus la pastille « Gardé dans Matériaux · #N » de FR-MAT-003 AC1 dans l'en-tête du panneau (cadre 4, B). La pastille peut sortir dans son propre ticket.</li>
+      <li><b>Dossier du ticket</b> : « Afficher dans le dossier » ouvre le gestionnaire de fichiers de cet ordinateur ; le clic droit ajoute « Ouvrir dans le panneau Fichiers » et « Copier le chemin ». L'action n'apparaît que sur un ticket qui a un dossier de travail. Le mot est celui des cartes : FR-MAT-002 AC18 et FR-MAT-005 AC3 (« Open the work folder ») seraient alignés dessus.</li>
+      <li><b>Panneau Fichiers</b> : <code>.molten</code> reste caché comme tout dossier qui commence par un point ; dans <code>.molten/work/</code>, une ligne plate dit ce qu'est le dossier (cadre 5, A).</li>
+    </ol>
+  </section>
+</div>
+
+<script>
+const ic = (n, cls = "i") => `<svg class="${cls}"><use href="#i-${n}"/></svg>`;
+const KindIcon = { page: "page", link: "link", pdf: "pdf", image: "image", text: "text", data: "data" };
+const KindWord = { page: "Page", link: "Lien", pdf: "PDF", image: "Image", text: "Texte", data: "Données" };
+
+const md1 = `<span class="h"># Brouillon SRS : dossier de travail</span>
+
+<span class="h">## 1. FR-MAT-001</span>
+- AC18 : .molten/work/&lt;ticket&gt;/
+- ignoré par git, créé par
+  molten work path
+- signal 7 : écrit dans le dossier`;
+const md2 = `<span class="h"># Notes de session</span>
+
+- reprendre le tri par taille
+- vérifier le compteur gris
+- capture du volet de détail
+  à refaire en clair`;
+
+const pv = {
+    mock: `<div class="pv pv-app"><div class="sb"><i class="o"></i><i></i><i></i><i></i><i></i></div><div class="mn"><div class="hd"></div><div class="gr"><b></b><b class="g"></b><b></b><b class="v"></b><b></b><b></b></div></div></div>`,
+    mockL: `<div class="pv pv-app pv-light"><div class="sb"><i class="o"></i><i></i><i></i><i></i></div><div class="mn"><div class="hd"></div><div class="gr"><b></b><b></b><b></b><b></b><b></b><b></b></div></div></div>`,
+    shot: `<div class="pv pv-app"><div class="sb"><i></i><i class="o"></i><i></i><i></i></div><div class="mn"><div class="hd"></div><div class="gr" style="grid-template-columns:repeat(4,1fr)"><b class="g"></b><b></b><b></b><b></b><b class="v"></b><b></b><b></b><b></b></div></div></div>`,
+    board: `<div class="pv pv-board"><b><i class="h"></i><i></i><i></i><i class="o"></i></b><b><i class="h"></i><i></i><i></i></b><b><i class="h"></i><i></i><i></i><i></i></b><b><i class="h"></i><i></i></b></div>`,
+    md1: `<div class="pv pv-md">${md1}</div>`,
+    md2: `<div class="pv pv-md">${md2}</div>`,
+    pdf: `<div class="pv pv-pdf"><div class="pg"><i class="h"></i><i></i><i class="s"></i><i class="c"></i><i></i><i></i><i class="s"></i></div></div>`,
+    pdf2: `<div class="pv pv-pdf"><div class="pg"><i class="h"></i><i></i><i></i><i class="s"></i><i></i><i class="s"></i><i></i><i></i></div></div>`,
+};
+
+// Synthetic materials. at: day key and time.
+const M = {
+    prop:  { title: "Proposition — tri des matériaux", kind: "page", pinned: true, vis: pv.board, form: "Lien + copie", cloud: true, place: "Fermé · était dans Cadrage", agent: "Margot", origin: "publié par Margot", ticket: "2877", time: "8 déc. 11:40", dtime: "11:40", files: "3 fichiers liés" },
+    mock:  { title: "Maquette — dossier de travail", kind: "page", vis: pv.mock, form: "Copie", place: "Jamais ouvert", origin: "écrit dans le dossier de travail", origin0: "déclaré par Arthur", ticket: "2969", time: "16:12", dtime: "16:12" },
+    shot:  { title: "Capture — groupes par ticket", kind: "image", vis: pv.shot, form: "Copie", place: "Jamais ouvert", origin: "écrit dans le dossier de travail", origin0: "nommé dans la réponse de Arthur", ticket: "2969", time: "16:05", dtime: "16:05" },
+    srs:   { title: "srs-diff.md", kind: "text", vis: pv.md1, icon: true, form: "Copie", place: "Ouvert en dernier dans MoltenTerm · Cadrage", origin: "écrit dans le dossier de travail", origin0: "déclaré par Basile", ticket: "2964", time: "15:40", dtime: "15:40" },
+    rep:   { title: "Rapport de test — badge de coût", kind: "pdf", vis: pv.pdf, form: "Copie", place: "Jamais ouvert", origin: "nommé dans la réponse de Basile", ticket: "2952", time: "14:58", dtime: "14:58" },
+    plan:  { title: "Plan de la version 1.3", kind: "link", vis: null, host: "claude.ai", form: null, place: "MoltenTerm · Cadrage", live: true, origin: "publié par Basile", ticket: "2952", time: "14:20", dtime: "14:20", files: "2 fichiers liés" },
+    json:  { title: "fixtures.json", kind: "data", vis: null, host: "fixtures.json", form: "Pas copié · json", warn: true, place: "Jamais ouvert", origin: "écrit dans le dossier de travail", ticket: "2969", time: "hier 17:02", dtime: "17:02", folderAct: true },
+    misc1: { title: "Capture d'écran du volet de détail", kind: "image", vis: pv.mockL, form: "Copie", place: "Jamais ouvert", origin: "montré par Arthur", origin0: "apporté par vous", ticket: null, time: "hier 18:20", dtime: "18:20" },
+    misc2: { title: "notes-session.md", kind: "text", vis: pv.md2, form: "Copie", place: "Jamais ouvert", origin: "nommé dans la réponse de Margot", ticket: null, time: "hier 10:04", dtime: "10:04" },
+    audit: { title: "Audit de performance — bibliothèque", kind: "pdf", vis: pv.pdf2, form: "Copie", place: "Fermé · était dans Revue", origin: "nommé dans la réponse de Margot", ticket: "2877", time: "12 déc. 10:04", dtime: "10:04" },
+    pvw:   { title: "Maquette — aperçu des PDF", kind: "page", vis: pv.board, form: "Lien + copie", cloud: true, place: "Jamais ouvert", origin: "publié par Margot", ticket: "2877", time: "12 déc. 09:31", dtime: "09:31" },
+    shown: { title: "Maquette — dossier de travail", kind: "page", vis: pv.mock, form: "Copie", place: "MoltenTerm · Cadrage", live: true, origin: "montré par Arthur", ticket: "2969", time: "16:12", dtime: "16:12" },
+};
+
+// In the by-day grouping the icon fallback is today's look for .md and PDF (frame 1).
+function card(m, opts = {}) {
+    const { sel = false, byTicket = false, iconOnly = false, withTime = false } = opts;
+    const useIcon = m.vis == null || (iconOnly && (m.kind === "text" || m.kind === "pdf"));
+    const vis = useIcon
+        ? `<span class="mt-lib-card-icon">${ic(KindIcon[m.kind])}${m.host ? `<span class="mt-lib-card-host">${m.host}</span>` : ""}</span>`
+        : m.vis;
+    const state = m.form
+        ? `<span class="df-tag mt-lib-card-state" ${m.warn ? 'data-tone="warning"' : ""}>${m.cloud ? ic("cloud") : ""}${m.form}</span>`
+        : "";
+    const primary = m.folderAct ? "Afficher dans le dossier" : m.live ? "L'afficher" : "Ouvrir dans une vue";
+    const acts = opts.noActs ? "" : `<div class="mt-lib-card-acts"><span class="btn-primary">${primary}</span><span class="mt-lib-mat-more">${ic("more")}</span></div>`;
+    const parts = [opts.today && m.origin0 ? m.origin0 : m.origin];
+    if (!byTicket && m.ticket) parts.push(`<span class="tk">#${m.ticket}</span>`);
+    parts.push(withTime || byTicket ? m.time : m.dtime);
+    if (m.files) parts.push(m.files);
+    return `<div class="mt-lib-card${sel ? " is-sel" : ""}">
+        <div class="mt-lib-card-vis">${vis}
+            <span class="mt-lib-card-kind is-${m.kind}">${ic(KindIcon[m.kind])}${KindWord[m.kind]}</span>
+            ${state}${acts}
+        </div>
+        <div class="mt-lib-card-body">
+            <div class="mt-lib-card-head"><b class="mt-lib-card-title">${m.title}</b>${m.pinned ? `<span class="mt-lib-mat-pin">${ic("pin")}</span>` : ""}</div>
+            <span class="mt-lib-card-place${m.live ? " is-live" : ""}">${m.live ? '<span class="dot"></span>' : ""}<span>${m.place}</span></span>
+            <span class="mt-lib-card-origin">${parts.join(" · ")}</span>
+            ${opts.hit ? `<span class="mt-lib-card-hit">${opts.hit}</span>` : ""}
+        </div>
+    </div>`;
+}
+
+const labelHead = (t, count) => `<div class="df-group-header" data-form="label"><span class="df-group-title">${t}</span>${count ? `<span class="df-group-count">${count}</span>` : ""}</div>`;
+function ticketHead(n, title, count, opts = {}) {
+    const act = opts.noAct ? "" : `<span class="df-group-actions"><span class="btn-ghost${opts.hover ? " hover" : ""}">${ic("folder-open")}Afficher dans le dossier</span></span>`;
+    if (opts.form === "label") {
+        return `<div class="df-group-header" data-form="label"><span class="df-group-title">#${n} · ${title}</span><span class="df-group-count">${count}</span>${act}</div>`;
+    }
+    const num = n ? `<span class="tkn">#${n}</span>` : "";
+    return `<div class="df-group-header" data-form="row">${num}<span class="df-group-title">${title}</span><span class="df-tag">${count}</span>${act}</div>`;
+}
+const cards = (list) => `<div class="mt-lib-cards">${list.join("")}</div>`;
+
+function scopeBar(groupSwitch) {
+    return `<div class="mt-lib-scopes">
+        <span class="mt-lib-scope is-on">Ce projet · moltenterm<span class="mt-lib-scope-n">11</span></span>
+        <span class="mt-lib-scope">Un autre projet ${ic("chev")}</span>
+        <span class="mt-lib-scope">Tous les projets<span class="mt-lib-scope-n">26</span></span>
+        <span class="mt-lib-scope">Sans projet<span class="mt-lib-scope-n">3</span></span>
+    </div>
+    <span class="mt-lib-mat-menu">${ic("more")}</span>
+    ${groupSwitch || ""}`;
+}
+const seg = (on) => `<span class="df-seg" role="radiogroup" aria-label="Grouper" style="margin-left:auto">
+    <span class="df-seg-btn${on === "day" ? " on" : ""}">${ic("cal")}Par jour</span>
+    <span class="df-seg-btn${on === "ticket" ? " on" : ""}">${ic("hash")}Par ticket</span></span>`;
+const groupChip = `<span class="mt-lib-scope" style="margin-left:auto">Grouper : par jour ${ic("chev")}</span>`;
+
+const navItems = [
+    ["agents", "Agents"], ["spaces", "Espaces de travail"], ["panels", "Panneaux"], ["ai", "Partagé avec les agents"],
+    ["box", "Matériaux"], ["archive", "Vues rangées"], ["gear", "Réglages"],
+];
+function nav(count) {
+    return `<nav class="mt-lib-nav"><div class="mt-lib-navtop"><i></i><i></i><i></i></div><div class="mt-lib-items">${navItems
+        .map(([g, l]) => `<span class="mt-lib-ni${g === "box" ? " is-on" : ""}">${ic(g)}<span>${l}</span>${g === "box" && count ? `<span class="mt-lib-cnt">${count}</span>` : ""}</span>`)
+        .join("")}</div><div class="mt-lib-bot"><span class="mt-lib-icon">${ic("back")}</span><span class="mt-lib-icon">${ic("share")}</span></div></nav>`;
+}
+function library(body, bar, count, o = {}) {
+    const list = o.detail
+        ? `<div class="mt-lib-mat-main"><div class="mt-lib-mat-list">${body}</div>${o.detail}</div>`
+        : `<div class="mt-lib-mat-list">${body}</div>`;
+    return `<div class="mt-lib">${nav(count)}<section class="mt-lib-cont">
+        <div class="mt-lib-head"><div><h3>Matériaux</h3><p>Ce que les agents ont produit hors du dépôt, gardé sur cet ordinateur : pages, documents, images, liens.</p></div>
+        ${o.search || `<span class="df-search">${ic("search")}Rechercher</span>`}${o.headExtra || ""}</div>
+        <div class="bar">${bar}</div>
+        ${o.below || ""}
+        ${o.main || list}</section></div>`;
+}
+
+// Frame 1: by day, today's look.
+// Today a file of the work folder is a material only when an agent declares it or names it, and a data file is dropped.
+const T = { today: true };
+const byDay = [
+    labelHead("Épinglés"), cards([card(M.prop, { withTime: true })]),
+    labelHead("Aujourd'hui"), cards([card(M.mock, { sel: true, ...T }), card(M.shot, T), card(M.srs, { iconOnly: true, ...T }), card(M.rep, { iconOnly: true }), card(M.plan)]),
+    labelHead("Hier"), cards([card(M.misc1, T), card(M.misc2, { iconOnly: true })]),
+    labelHead("Vendredi 12 décembre"), cards([card(M.audit, { iconOnly: true }), card(M.pvw)]),
+].join("");
+document.getElementById("f1").innerHTML = library(byDay, scopeBar(), 0);
+
+// Frame 2
+document.getElementById("f2a").innerHTML = scopeBar(seg("day"));
+document.getElementById("f2b").innerHTML = scopeBar(groupChip);
+document.getElementById("f2c").innerHTML = scopeBar().replace('class="mt-lib-mat-menu"', 'class="mt-lib-mat-menu is-open"');
+
+// Frame 3: by ticket.
+function byTicketBody() {
+    return [
+        labelHead("Épinglés"), cards([card(M.prop, { withTime: true })]),
+        ticketHead("2969", "Dossier de travail des agents dans Matériaux", 3, { hover: true }), cards([card(M.mock, { sel: true, byTicket: true }), card(M.shot, { byTicket: true }), card(M.json, { byTicket: true })]),
+        ticketHead("2964", "Brouillon SRS : dossier de travail des agents", 1), cards([card(M.srs, { byTicket: true })]),
+        ticketHead("2952", "Badge de coût par vue", 2), cards([card(M.rep, { byTicket: true }), card(M.plan, { byTicket: true })]),
+        ticketHead("2877", "Aperçu des PDF dans la bibliothèque", 2, { noAct: true }), cards([card(M.audit, { byTicket: true }), card(M.pvw, { byTicket: true })]),
+        ticketHead(null, "Sans ticket", 2, { noAct: true }), cards([card(M.misc1, { byTicket: true }), card(M.misc2, { byTicket: true })]),
+    ].join("");
+}
+document.getElementById("f3").innerHTML = library(byTicketBody(), scopeBar(seg("ticket")), 0);
+document.getElementById("f3a").innerHTML = ticketHead("2969", "Dossier de travail des agents dans Matériaux", 3) + ticketHead("2952", "Badge de coût par vue", 2);
+document.getElementById("f3b").innerHTML = ticketHead("2969", "Dossier de travail des agents dans Matériaux", 3, { form: "label" }) + ticketHead("2952", "Badge de coût par vue", 2, { form: "label" });
+document.getElementById("f3c").innerHTML = card(M.srs, { byTicket: true }) + card(M.rep, { byTicket: true });
+document.getElementById("f3d").innerHTML = card(M.srs, { byTicket: true, iconOnly: true }) + card(M.rep, { byTicket: true, iconOnly: true });
+document.getElementById("f3e").innerHTML = ticketHead(null, "Sans ticket", 2, { noAct: true }) + `<div class="mt-lib-cards" style="grid-template-columns: repeat(2, 1fr)">${card(M.misc1, { byTicket: true })}${card(M.misc2, { byTicket: true })}</div>`;
+document.getElementById("f3f").innerHTML =
+    ticketHead(null, "Sans ticket · 14 déc.", 1, { noAct: true }) + `<div class="mt-lib-cards" style="grid-template-columns: repeat(2, 1fr)">${card(M.misc1, { byTicket: true })}</div>` +
+    ticketHead(null, "Sans ticket · 13 déc.", 1, { noAct: true }) + `<div class="mt-lib-cards" style="grid-template-columns: repeat(2, 1fr)">${card(M.misc2, { byTicket: true })}</div>`;
+
+// ---------- Redesign: R1 to R4 ----------
+const searchBox = (q, o = {}) => `<span class="df-search is-typed rd-search">${ic("search")}<span class="q">${o.tokens || ""}${q}<span class="caret"></span></span><span class="clear" data-tip="Effacer la recherche" aria-label="Effacer la recherche">${ic("x")}</span></span>`;
+const idleBox = `<span class="df-search rd-search">${ic("search")}<span class="q ph">Rechercher · texte, #ticket, agent:, type:</span><span class="kbd">⌘F</span></span>`;
+const tok = (t) => `<span class="tok">${t}<span class="x" style="margin-left:4px;color:var(--mt-text-3)">×</span></span>`;
+const hit = (src, text) => `<span class="src">${src}</span>${text ? ` · ${text}` : ""}`;
+
+function thumb(m) {
+    return `<span class="mt-row-thumb">${m.vis ? m.vis : ic(KindIcon[m.kind])}</span>`;
+}
+function row(m, o = {}) {
+    const state = m.form ? `<span class="df-tag" ${m.warn ? 'data-tone="warning"' : ""}>${m.cloud ? ic("cloud") : ""}${m.form}</span>` : "";
+    const sub = [`<span class="mt-kind is-${m.kind}">${KindWord[m.kind]}</span>`, m.origin];
+    if (!o.byTicket && m.ticket) sub.push(`<span class="tk">#${m.ticket}</span>`);
+    sub.push(o.byTicket || o.withTime ? m.time : m.dtime);
+    return `<div class="mt-row${o.sel ? " is-sel" : ""}${o.hit ? " has-hit" : ""}">${thumb(m)}
+        <span class="mt-row-main"><span class="mt-row-title">${m.live ? '<span class="dot"></span>' : ""}<b>${o.title || m.title}</b>${m.pinned ? `<span class="mt-lib-mat-pin">${ic("pin")}</span>` : ""}</span>
+        <span class="mt-row-sub">${sub.join(" · ")}</span>${o.hit ? `<span class="mt-lib-card-hit">${o.hit}</span>` : ""}</span>
+        <span class="mt-row-end">${state}<span class="btn-icon" data-tip="Plus" aria-label="Plus">${ic("more")}</span></span></div>`;
+}
+function rdHead(n, title, count, o = {}) {
+    const num = n ? `<span class="tkn">#${n}</span>` : "";
+    const act = o.noAct ? "" : `<span class="df-group-actions"><span class="btn-icon" data-tip="Afficher dans le dossier" aria-label="Afficher dans le dossier">${ic("folder-open")}</span></span>`;
+    return `<div class="df-group-header" data-form="row">${num}<span class="df-group-title">${title}</span><span class="df-tag">${count}</span>${act}</div>`;
+}
+const rows = (list) => list.join("");
+
+function listB(sel = "mock") {
+    return `<div class="rd-list">
+        ${labelHead("Épinglés")}${row(M.prop, { withTime: true })}
+        ${rdHead("2969", "Dossier de travail des agents dans Matériaux", 3)}${rows([row(M.mock, { byTicket: true, sel: sel === "mock" }), row(M.shot, { byTicket: true }), row(M.json, { byTicket: true })])}
+        ${rdHead("2964", "Brouillon SRS : dossier de travail des agents", 1)}${row(M.srs, { byTicket: true })}
+        ${rdHead("2952", "Badge de coût par vue", 2)}${rows([row(M.rep, { byTicket: true, sel: sel === "rep" }), row(M.plan, { byTicket: true })])}
+        ${rdHead("2877", "Aperçu des PDF dans la bibliothèque", 2, { noAct: true })}${rows([row(M.audit, { byTicket: true }), row(M.pvw, { byTicket: true })])}
+        ${rdHead(null, "Sans ticket", 2, { noAct: true })}${rows([row(M.misc1, { byTicket: true }), row(M.misc2, { byTicket: true })])}
+    </div>`;
+}
+
+const metaRow = (label, value, sub, isNew) =>
+    `<div class="mt-lib-meta-row${isNew ? " is-new" : ""}"><span>${label}</span><span class="v">${value}${sub ? `<span class="s">${sub}</span>` : ""}</span></div>`;
+const kw = (w, hover) => `<span class="df-tag${hover ? " hover" : ""}">${w}<span class="x" data-tip="Retirer" aria-label="Retirer ${w}">${ic("x")}</span></span>`;
+const addKw = `<span class="btn-ghost" style="padding:0 6px">${ic("plus")}Ajouter</span>`;
+const block = (icon, label, body) => `<div class="df-block"><span class="df-icon-tile">${ic(icon)}</span><span class="df-chip">${label}</span>${body}</div>`;
+
+const Info = {
+    mock: { ticket: "2969", ttitle: "Dossier de travail des agents dans Matériaux", about: "Maquette des groupes par ticket et du dossier de travail, en sept cadres.", aboutBy: "donné par Arthur", tags: ["maquette", "regroupement", "dossier-travail"], text: "« Maquette #2969 — Matériaux par ticket » et 7 titres", textSub: "4 812 mots, extraits sur cet ordinateur", agent: "Arthur", origin: "écrit dans le dossier de travail", date: "15 déc. 16:12", file: "maquette.html · 38 Ko", place: "Jamais ouvert", form: "Copie" },
+    rep: { ticket: "2952", ttitle: "Badge de coût par vue", about: null, tags: ["test", "coût"], text: "« Rapport de test — badge de coût », 6 pages", textSub: "1 230 mots, extraits sur cet ordinateur", agent: "Basile", origin: "nommé dans la réponse de Basile", date: "15 déc. 14:58", file: "rapport-badge-cout.pdf · 214 Ko", place: "Jamais ouvert", form: "Copie" },
+};
+function infoCol(i, o = {}) {
+    const tags = `<span class="tags">${i.tags.map((t, n) => kw(t, o.editing && n === 0)).join("")}${o.editing ? `<span class="tag-input">aper<span class="caret"></span></span>` : addKw}</span>`;
+    const about = i.about
+        ? metaRow("À propos", i.about, i.aboutBy, true)
+        : metaRow("À propos", `<span style="color:var(--mt-text-3)">Pas de ligne</span> <span class="btn-ghost" style="padding:0 4px">${ic("plus")}Ajouter</span>`, null, true);
+    const find = block("search", "Pour le retrouver", `<p class="df-block-sum">Ce que la recherche lit, en plus du titre.</p><div class="df-block-rows">
+        ${metaRow("Ticket", `<span class="tk">#${i.ticket}</span> ${i.ttitle}`, "titre lu dans le nom du dossier, puis par gh", true)}
+        ${about}
+        ${metaRow("Mots-clés", tags, o.editing ? "Entrée ajoute · Échap annule" : null, true)}
+        ${metaRow("Texte", i.text, `${i.textSub} · <span class="btn-ghost" style="padding:0 4px">Voir le texte</span>`, true)}
+        <div class="rail-row is-ok">${ic("lock")}<span>Indexé sur cet ordinateur seulement</span></div>
+    </div>`);
+    const from = block("box", "D'où il vient", `<div class="df-block-rows">
+        ${metaRow("Agent", i.agent)}
+        ${metaRow("Origine", i.origin)}
+        ${metaRow("Date", i.date)}
+        ${metaRow("Fichier", i.file)}
+        ${metaRow("Où il vit", i.place)}
+        ${metaRow("État", `<span class="df-tag">${i.form}</span>`)}
+    </div>`);
+    return `<aside class="vw-info">${find}${o.short ? "" : from}</aside>`;
+}
+
+const keysFoot = (right) => `<div class="vw-foot"><span class="kbd">↑</span><span class="kbd">↓</span> parcourir <span class="kbd" style="margin-left:6px">Espace</span> aperçu rapide<span class="sp"></span>${right || ""}</div>`;
+function viewer(m, o = {}) {
+    const net = o.noNet ? `<span class="df-tag" data-tip="Page rendue dans un cadre isolé, sans réseau">${ic("lock")}Sans réseau</span>` : "";
+    return `<section class="vw">
+        <div class="vw-bar"><span class="mt-lib-card-kind is-${m.kind}">${ic(KindIcon[m.kind])}${KindWord[m.kind]}</span><b class="vw-title">${m.title}</b>${net}<span class="sp"></span>
+            <span class="bar-tool${m.pinned ? " on" : ""}" data-tip="Épingler" aria-label="Épingler">${ic("pin")}</span>
+            <span class="bar-tool" data-tip="Copier le chemin" aria-label="Copier le chemin">${ic("copy")}</span>
+            <span class="bar-tool${o.tipOn === "folder" ? " hover" : ""}" data-tip="Afficher dans le dossier" aria-label="Afficher dans le dossier">${ic("folder-open")}</span>
+            ${o.info === false ? "" : `<span class="bar-tool on" data-tip="Infos" aria-label="Infos">${ic("info")}</span>`}
+            <span class="bar-tool${o.moreOpen ? " on" : ""}" data-tip="Plus" aria-label="Plus">${ic("more")}</span>
+            <span class="btn-secondary">${ic("panels")}Ouvrir dans un panneau</span></div>
+        <div class="vw-body${o.info === false ? " no-info" : ""}"><div style="display:flex;flex-direction:column;min-height:0;min-width:0"><div class="vw-stage" style="flex:1">${o.stage}</div>${o.facts || ""}${keysFoot(o.footRight)}</div>${o.info === false ? "" : o.info}</div>
+    </section>`;
+}
+const pageStage = `<div class="vw-sheet">${pv.mock}</div>`;
+
+// R1 A: facets, a grid of cards, the viewer.
+const facet = (label, n, o = {}) => `<span class="facet${o.on ? " on" : ""}${n === 0 ? " zero" : ""}"><span class="cbx">${o.on ? "✓" : ""}</span>${label}<span class="n">${n}</span></span>`;
+function facets(zero) {
+    const z = (n) => (zero ? 0 : n);
+    return `<div class="facets">
+        ${labelHead("Ticket")}${facet("#2969", z(3), { on: zero })}${facet("#2964", z(1))}${facet("#2952", z(2))}${facet("#2877", z(2))}${facet("Sans ticket", z(2))}
+        ${labelHead("Agent")}${facet("Arthur", z(3))}${facet("Basile", z(3))}${facet("Margot", z(4))}${facet("Vous", z(1))}
+        ${labelHead("Type")}${facet("Page", z(3))}${facet("Image", z(2))}${facet("PDF", z(2))}${facet("Texte", z(2))}${facet("Lien", z(1))}${facet("Données", z(1))}
+        ${zero ? "" : `${labelHead("Date")}${facet("Aujourd'hui", 5)}${facet("Hier", 3)}${facet("Plus ancien", 3)}`}
+    </div>`;
+}
+const gridA = `<div class="rd-list">
+    ${labelHead("Épinglés")}${cards([card(M.prop, { withTime: true })])}
+    ${rdHead("2969", "Dossier de travail des agents dans Matériaux", 3)}${cards([card(M.mock, { sel: true, byTicket: true, noActs: true }), card(M.shot, { byTicket: true }), card(M.json, { byTicket: true })])}
+    ${rdHead("2964", "Brouillon SRS : dossier de travail des agents", 1)}${cards([card(M.srs, { byTicket: true })])}
+</div>`;
+const factsA = `<div class="vw-facts"><span><b>#2969</b> Dossier de travail des agents dans Matériaux</span><span>Arthur · écrit dans le dossier de travail · 15 déc. 16:12</span><span>Copie · Jamais ouvert</span><span>maquette · regroupement · dossier-travail</span></div>`;
+document.getElementById("rA").innerHTML = library("", scopeBar(seg("ticket")), 1, {
+    search: idleBox,
+    main: `<div class="rd-main is-a">${facets(false)}${gridA}${viewer(M.mock, { stage: pageStage, info: false, noNet: true, facts: factsA })}</div>`,
+});
+document.getElementById("rAempty").innerHTML = `<div style="display:grid;grid-template-columns:178px 1fr;gap:12px;height:190px;overflow:hidden">${facets(true)}
+    <div><div style="margin-bottom:6px">${searchBox("kanban", { tokens: tok("#2969") })}</div>
+    <div class="mt-lib-noresult"><span>Rien ne correspond à « kanban ».</span><span class="btn-secondary">${ic("x")}Effacer la recherche</span></div></div></div>`;
+
+// R1 B: the list of rows, the viewer with its side info. The tip shows over "Afficher dans le dossier".
+function winB(sel = "mock") {
+    const m = sel === "rep" ? M.rep : M.mock;
+    return library("", scopeBar(seg("ticket")), 1, {
+        search: idleBox,
+        main: `<div class="rd-main">${listB(sel)}${viewer(m, sel === "rep" ? pdfOpts() : { stage: pageStage, info: infoCol(Info.mock), noNet: true, tipOn: "folder", footRight: "maquette.html · 38 Ko" })}</div>`,
+    });
+}
+function pdfOpts() {
+    const pg = (n, sel, chart) => `<span class="p${sel ? " is-sel" : ""}"><span class="pg"><i class="h"></i><i></i><i class="s"></i>${chart ? '<i class="c"></i>' : "<i></i><i></i>"}<i></i><i class="s"></i></span>${n}</span>`;
+    const stage = `<div class="vw-pdf pv-pdf"><div class="strip">${pg(1)}${pg(2, true, true)}${pg(3)}${pg(4)}${pg(5)}</div>
+        <div class="big"><div class="pg"><i class="h"></i><i></i><i></i><i class="s"></i><i class="c"></i><i></i><i></i><i class="s"></i><i></i><i></i><i class="s"></i><i></i><i class="s"></i></div></div></div>`;
+    const right = `<span class="btn-icon" data-tip="Page précédente" aria-label="Page précédente" style="transform:rotate(90deg)">${ic("chev")}</span>Page 2 sur 6<span class="btn-icon" data-tip="Page suivante" aria-label="Page suivante" style="transform:rotate(-90deg)">${ic("chev")}</span>
+        <span class="df-seg" style="margin-left:6px"><span class="df-seg-btn on">Ajuster</span><span class="df-seg-btn">100 %</span></span>`;
+    return { stage, info: infoCol(Info.rep), footRight: right, moreOpen: true };
+}
+document.getElementById("rB").innerHTML = winB() + `<div class="tip" style="left: 975px; top: 150px">Afficher dans le dossier</div>`;
+document.getElementById("rB").classList.add("rd-win");
+
+const S = { shot: { ...M.shot } };
+document.getElementById("rBsearch").innerHTML = `<div>${searchBox(" groupe", { tokens: tok("agent:Arthur") })}</div>
+    <div class="mt-lib-search-sum" style="margin:8px 0 2px"><b>2 matériaux</b> · Arthur · « groupe »</div>
+    <div class="rd-list">${rdHead("2969", "Dossier de travail des agents dans Matériaux", "2 sur 3")}
+        ${row(M.mock, { byTicket: true, sel: true, hit: hit("dans le texte", "« …Cadre 3 · <mark>Groupé</mark> par ticket… »") })}
+        ${row(S.shot, { byTicket: true, title: "Capture — <mark>groupes</mark> par ticket", hit: hit("titre") })}</div>`;
+document.getElementById("rBtype").innerHTML = `<div>${searchBox(" groupe type:", { tokens: tok("agent:Arthur") })}</div>
+    <div class="menu" style="left: 196px; top: 46px; min-width: 190px">
+        <div class="hd">type:</div>
+        <div class="it on">${ic("page")}Page<span class="k">2</span></div>
+        <div class="it">${ic("image")}Image<span class="k">1</span></div>
+        <div class="it">${ic("pdf")}PDF<span class="k">0</span></div>
+    </div>`;
+document.getElementById("rBempty").innerHTML = `<div>${searchBox("kanban", { tokens: tok("#2969") })}</div>
+    <div class="mt-lib-noresult"><span>Rien ne correspond à « kanban ».</span><span class="btn-secondary">${ic("x")}Effacer la recherche</span></div>`;
+
+// R2: the viewer on a PDF, the « … » menu open; small viewers per kind; the quick look.
+document.getElementById("rPdf").innerHTML = winB("rep") + `<div class="menu" style="left: 935px; top: 134px; min-width: 210px">
+    <div class="it">Renommer</div>
+    <div class="sep"></div>
+    <div class="it">Supprimer</div>
+</div>`;
+document.getElementById("rPdf").classList.add("rd-win");
+
+const miniViewer = (kind, title, stage, foot, tag) => `<section class="vw"><div class="vw-bar"><span class="mt-lib-card-kind is-${kind}">${ic(KindIcon[kind])}${KindWord[kind]}</span><b class="vw-title">${title}</b>${tag || ""}<span class="sp"></span>
+    <span class="bar-tool" data-tip="Épingler" aria-label="Épingler">${ic("pin")}</span><span class="bar-tool" data-tip="Afficher dans le dossier" aria-label="Afficher dans le dossier">${ic("folder-open")}</span><span class="bar-tool" data-tip="Plus" aria-label="Plus">${ic("more")}</span></div>
+    <div class="vw-stage" style="flex:1;padding:10px">${stage}</div>${foot ? `<div class="vw-foot">${foot}</div>` : ""}</section>`;
+document.getElementById("rImg").innerHTML = miniViewer("image", "Capture — groupes par ticket", `<div class="vw-sheet">${pv.shot}</div>`,
+    `<span class="df-seg"><span class="df-seg-btn on">Ajuster</span><span class="df-seg-btn">100 %</span></span><span class="btn-icon" data-tip="Zoom arrière" aria-label="Zoom arrière">−</span><span class="btn-icon" data-tip="Zoom avant" aria-label="Zoom avant">${ic("plus")}</span><span class="sp"></span>1440 × 900`);
+document.getElementById("rMd").innerHTML = miniViewer("text", "srs-diff.md", `<div class="md-doc"><h1>Brouillon SRS : dossier de travail</h1><h2>1. FR-MAT-001</h2><ul><li>AC18 : <code>.molten/work/&lt;ticket&gt;/</code></li><li>ignoré par git</li></ul></div>`,
+    `<span class="df-seg"><span class="df-seg-btn on">Rendu</span><span class="df-seg-btn">Source</span></span><span class="sp"></span>412 mots`);
+document.getElementById("rData").innerHTML = miniViewer("data", "fixtures.json", `<div class="data-doc"><span class="j-ln">1</span><span class="j-p">{</span>
+<span class="j-ln">2</span>  <span class="j-k">"materials"</span><span class="j-p">: [</span>
+<span class="j-ln">3</span>    <span class="j-p">{</span> <span class="j-k">"title"</span><span class="j-p">:</span> <span class="j-s">"Maquette"</span><span class="j-p">,</span>
+<span class="j-ln">4</span>      <span class="j-k">"ticket"</span><span class="j-p">:</span> <span class="j-n">2969</span><span class="j-p">,</span>
+<span class="j-ln">5</span>      <span class="j-k">"kind"</span><span class="j-p">:</span> <span class="j-s">"page"</span> <span class="j-p">},</span>
+<span class="j-ln">6</span>    <span class="j-p">{</span> <span class="j-k">"title"</span><span class="j-p">:</span> <span class="j-s">"Capture"</span><span class="j-p">,</span></div>`,
+    `lu dans .molten/work/2969-…/ · 6 Ko`, `<span class="df-tag" data-tone="warning">Pas copié · json</span>`);
+document.getElementById("rLink").innerHTML = miniViewer("link", "Plan de la version 1.3", `<div class="link-doc">${ic("globe")}<b>claude.ai</b><span>Lien sans copie : le visualiseur ne va pas sur le réseau.</span><span class="acts"><span class="btn-primary">L'afficher dans un panneau</span><span class="mt-lib-btn">Copier le lien</span></span></div>`);
+document.getElementById("rQuick").innerHTML = `<div class="ql-under">${row(M.mock, { byTicket: true })}${row(M.shot, { byTicket: true, sel: true })}${row(M.json, { byTicket: true })}${row(M.srs, { byTicket: true })}</div>
+    <div class="ql-scrim"></div>
+    <div class="ql"><div class="ql-head">${ic("image")}Capture — groupes par ticket<span class="sp"></span><span class="h"><span class="kbd">←</span> <span class="kbd">→</span> suivant · <span class="kbd">Espace</span> fermer</span></div>
+    <div class="ql-body">${pv.shot}</div></div>`;
+
+// R3: the side info close up, keywords being edited; what an agent gives; where a match was found.
+document.getElementById("rInfo").innerHTML = `<div style="position:relative">${infoCol(Info.mock, { editing: true, short: true })}
+    <div class="menu" style="left: 228px; top: 262px; min-width: 150px">
+        <div class="hd">Déjà dans ce projet</div>
+        <div class="it on">${ic("tag")}aperçu-pdf<span class="k">2</span></div>
+        <div class="it">${ic("tag")}aperçu<span class="k">1</span></div>
+    </div></div>`;
+document.getElementById("rAgent").innerHTML = `<div class="code-well"><span class="d">$</span> <span class="w">molten material add maquette.html \\</span>
+    <span class="w">--about "Maquette des groupes par ticket" \\</span>
+    <span class="w">--tag maquette --tag regroupement</span>
+<span class="g">kept in Materials · #2969 · 2 tags</span></div>
+<div class="code-well" style="margin-top:8px"><span class="d">srs-diff.md</span>
+<span class="p">---</span>
+<span class="w">about:</span> Les FR qui groupent les matériaux
+<span class="w">tags:</span> [srs, dossier-travail]
+<span class="p">---</span>
+<span class="w"># Brouillon SRS : dossier de travail</span></div>`;
+document.getElementById("rLegend").innerHTML = `${labelHead("Trouvé dans, dans cet ordre")}<div class="legend" style="padding: 4px 10px 0">
+    <div><span class="src">titre</span><span>marqué dans le titre de la rangée</span></div>
+    <div><span class="src">titre du ticket</span><span>marqué dans la tête du groupe</span></div>
+    <div><span class="src">mot-clé</span><span>« re<mark>groupe</mark>ment »</span></div>
+    <div><span class="src">à propos</span><span>« Les FR qui <mark>groupent</mark>… »</span></div>
+    <div><span class="src">agent</span><span>« <mark>Arthur</mark> »</span></div>
+    <div><span class="src">nom du fichier</span><span>« capture-<mark>groupes</mark>.png »</span></div>
+    <div><span class="src">dans le texte</span><span>« …Cadre 3 · <mark>Groupé</mark>… », « p. 2 » pour un PDF</span></div>
+</div>`;
+
+// R4: B in the light theme.
+document.getElementById("rBl").innerHTML = winB();
+
+
+// Frame 4: the view, agent left, page right.
+document.getElementById("f4").innerHTML = `
+<div class="tool-sb"><span style="color:var(--mt-text-1);font-weight:600">moltenterm</span><span style="color:var(--mt-text-3)">· Cadrage</span><span class="sp"></span>
+  <span class="ico" style="color:var(--mt-text-2)">${ic("bell")}</span><span class="ico" style="color:var(--mt-text-2)">${ic("box")}</span></div>
+<div class="view">
+  <div class="panel"><div class="phead">${ic("term")}<b>Arthur</b><span style="color:var(--mt-text-3)">· #2969</span></div>
+    <div class="term"><span class="d">› Montre-moi la maquette des groupes par ticket.</span>
+
+<span class="w">J'ai écrit la maquette et je l'ouvre dans votre navigateur :</span>
+<span class="p">  file:///tmp/agent-session/maquette.html</span>
+
+<span class="d">  ● molten open file:///tmp/agent-session/maquette.html</span>
+<span class="g">    ouvert dans « Cadrage »</span>
+
+<span class="w">Les cadres 1 à 6 sont sur la page. Dites-moi
+lequel retenir pour le regroupement.</span>
+</div></div>
+  <div class="panel"><div class="phead">${ic("globe")}<b>Maquette</b><span class="addr">file:///tmp/agent-session/maquette.html</span><span class="df-tag" data-tone="success">${ic("box")}Gardé dans Matériaux · #2969</span></div>
+    <div class="page">${pv.mock}</div></div>
+</div>`;
+document.getElementById("f4nav").innerHTML = navItems
+    .map(([g, l]) => `<span class="mt-lib-ni${g === "box" ? " is-on" : ""}" style="padding:8px 4px">${ic(g)}<span>${l}</span>${g === "box" ? '<span class="mt-lib-cnt">1</span>' : ""}</span>`)
+    .join("");
+document.getElementById("f4grp").innerHTML = `<div class="mt">${ticketHead("2969", "Dossier de travail des agents dans Matériaux", 4)}<div class="mt-lib-cards" style="grid-template-columns: repeat(2, 1fr)">${card(M.shown, { byTicket: true })}${card(M.shot, { byTicket: true })}</div></div>`;
+
+// Frame 5: the group head, its menu, and the Files panel.
+document.getElementById("f5").innerHTML = library(
+    ticketHead("2969", "Dossier de travail des agents dans Matériaux", 3, { hover: true }) +
+        `<div class="mt-lib-cards">${card(M.mock, { byTicket: true })}${card(M.shot, { byTicket: true })}${card(M.json, { byTicket: true })}</div>`,
+    scopeBar(seg("ticket")), 0
+) + `<div class="menu" style="right: 36px; top: 150px">
+    <div class="it on">${ic("folder-open")}Afficher dans le dossier</div>
+    <div class="it">${ic("folder")}Ouvrir dans le panneau Fichiers</div>
+    <div class="it">${ic("copy")}Copier le chemin</div>
+  </div>
+  <div style="position:absolute; right: 290px; top: 118px; padding: 5px 8px; border-radius: 4px; background: var(--mt-surface-3); box-shadow: var(--mt-shadow-command), inset 0 0 0 1px var(--mt-line-2); color: var(--mt-text-1); font-size: 12px;">Le dossier de travail de #2969, ignoré par git</div>`;
+
+function filesPanel(crumbs, rows, rail) {
+    return `<div class="phead">${ic("folder")}<b>Fichiers</b><span style="margin-left:auto" class="btn-icon">${ic("search")}</span><span class="btn-icon">${ic("more")}</span></div>
+    <div class="files"><div class="crumbs">${crumbs}</div>${rail || ""}
+      <div class="th"><span>Nom</span><span>Modifié le</span><span>Taille</span><span>Type</span></div>
+      ${rows.map((r) => `<div class="tr${r.sel ? " sel" : ""}${r.dim ? " dim" : ""}"><span class="nm">${r.dir ? `<span class="fd">${ic("folder")}</span>` : ic(r.icon || "page")}${r.name}</span><span>${r.mod}</span><span>${r.size || "—"}</span><span>${r.type}</span></div>`).join("")}
+    </div>`;
+}
+const crumbsWork = `moltenterm<span class="sep">/</span>.molten<span class="sep">/</span>work<span class="sep">/</span><b style="color:var(--mt-text-1)">2969-dossier-travail-agents</b>`;
+const railWork = `<div class="rail-row">${ic("info")}<span><b>Dossier de travail de #2969</b> · ignoré par git · chaque fichier est dans Matériaux</span><span class="mt-lib-link">Ouvrir Matériaux</span></div>`;
+document.getElementById("f5a").innerHTML = filesPanel(crumbsWork, [
+    { name: "maquette.html", mod: "15 déc. 16:12", size: "38 Ko", type: "HTML", sel: true },
+    { name: "capture-groupes.png", mod: "15 déc. 16:05", size: "412 Ko", type: "Image", icon: "image" },
+    { name: "fixtures.json", mod: "14 déc. 17:02", size: "6 Ko", type: "JSON", icon: "data" },
+], railWork);
+document.getElementById("f5b").innerHTML = filesPanel(`moltenterm`, [
+    { name: "Travail des agents", mod: "15 déc. 16:12", type: "Dossier", dir: true, sel: true },
+    { name: "cmd", mod: "15 déc. 09:40", type: "Dossier", dir: true },
+    { name: "frontend", mod: "15 déc. 15:58", type: "Dossier", dir: true },
+    { name: "pkg", mod: "15 déc. 15:58", type: "Dossier", dir: true },
+    { name: "package.json", mod: "12 déc. 11:20", size: "9 Ko", type: "JSON", icon: "data" },
+    { name: "Taskfile.yml", mod: "10 déc. 18:02", size: "14 Ko", type: "YAML", icon: "text" },
+]);
+
+// Frame 6: frame 3 in the light theme.
+document.getElementById("f6").innerHTML = library(byTicketBody(), scopeBar(seg("ticket")), 0);
+</script>
+</body>
+</html>
