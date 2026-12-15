@@ -140,7 +140,8 @@ func ReadClaude(env Env, cwd string) Toolkit {
 	}
 	var turnedOff []string
 	var local []*claudeProject
-	if p := claudeLocalProject(state.Projects, cwd); p != nil {
+	sessionKey := claudeSessionKey(cwd)
+	if p := state.Projects[sessionKey]; sessionKey != "" && p != nil {
 		local = append(local, p)
 		approved = append(approved, p.EnabledMcpjsonServers...)
 		refused = append(refused, p.DisabledMcpjsonServers...)
@@ -187,7 +188,7 @@ func ReadClaude(env Env, cwd string) Toolkit {
 
 	installed, _ := decodeJson[claudeInstalled](filepath.Join(configDir, "plugins", claudePluginsFile))
 	for key, installs := range installed.Plugins {
-		install, ok := claudeInstallFor(installs, dirs)
+		install, ok := claudeInstallFor(installs, sessionKey)
 		if !ok {
 			continue
 		}
@@ -208,49 +209,26 @@ func ReadClaude(env Env, cwd string) Toolkit {
 	return finish(tk)
 }
 
-// claudeLocalProject is the projects entry Claude Code loads for a session started in cwd (#2892): the one keyed by
-// molten.ClaudeProjectKey, never a parent folder's, which Claude Code ignores. Its .mcp.json files are another matter:
-// they are read from the parents too (projectDirs).
-func claudeLocalProject(projects map[string]*claudeProject, cwd string) *claudeProject {
-	if cwd == "" || !filepath.IsAbs(cwd) || len(projects) == 0 {
-		return nil
+// claudeSessionKey is the folder Claude Code looks a session started in cwd up by, in the projects of ~/.claude.json
+// and the projectPath of a plugin install (#2892): molten.ClaudeProjectKey with its symlinks resolved. Claude Code
+// looks it up exactly: an entry under a parent folder, a symlink alias, a trailing slash or another case is not
+// loaded, so the entries are never cleaned or resolved here. "" for a relative or empty cwd.
+func claudeSessionKey(cwd string) string {
+	if cwd == "" || !filepath.IsAbs(cwd) {
+		return ""
 	}
 	key := molten.ClaudeProjectKey(cwd)
-	if p := projects[key]; p != nil {
-		return p
-	}
-	// The key and the entry may name one folder differently (a trailing slash, a symlinked path such as /tmp and
-	// /private/tmp on macOS); only the entries of the same base name are resolved.
-	realKey := ""
-	for folder, p := range projects {
-		if p == nil || !filepath.IsAbs(folder) || filepath.Base(folder) != filepath.Base(key) {
-			continue
-		}
-		if filepath.Clean(folder) == key {
-			return p
-		}
-		if realKey == "" {
-			realKey = realPath(key)
-		}
-		if realPath(folder) == realKey {
-			return p
-		}
-	}
-	return nil
-}
-
-func realPath(path string) string {
-	if real, err := filepath.EvalSymlinks(path); err == nil {
+	if real, err := filepath.EvalSymlinks(key); err == nil {
 		return real
 	}
-	return filepath.Clean(path)
+	return key
 }
 
-// claudeInstallFor picks the install a session in dirs uses: a project's or local one for one of its folders first,
+// claudeInstallFor picks the install a session keyed by key uses: a project's or local one for that project first,
 // then the user's.
-func claudeInstallFor(installs []claudeInstall, dirs []string) (claudeInstall, bool) {
+func claudeInstallFor(installs []claudeInstall, key string) (claudeInstall, bool) {
 	for _, in := range installs {
-		if in.Scope != ScopeUser && in.ProjectPath != "" && slices.Contains(dirs, filepath.Clean(in.ProjectPath)) {
+		if in.Scope != ScopeUser && key != "" && in.ProjectPath == key {
 			return in, true
 		}
 	}
