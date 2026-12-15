@@ -17,7 +17,10 @@ molten work path          # no ticket: makes .molten/work/misc/<date>/ and print
   own is never touched): nothing in it is committed, and a public repository never receives it.
 - MoltenTerm lists each file in it in the project's Materials, grouped by ticket, and raises a quiet entry in its
   notification center. A page or a file you show with `molten open` or `molten browser open`, or name in an answer, is
-  copied there once; a file already in the folder is not copied again.
+  copied there once when it sits in a temporary folder or an agent's worktree, where files get lost; a file anywhere
+  else is the developer's own and stays where it is. A file already in the folder is not copied again.
+- The folder holds no link: a link in it, or a link on the way to it, is refused and nothing is written through it.
+  Write plain files under the path it prints.
 - Json, yaml and toml files, code and archives stay in the folder but are listed as "Not copied: type". Never write
   there a `.env`, a key, a credential or a secret.
 - A throwaway probe (a scratch script, a command's output you read once) does not belong there.

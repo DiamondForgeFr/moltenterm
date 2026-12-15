@@ -29,7 +29,9 @@ Declare what you made, but write it where it survives: the project's work folder
 `molten work path [<ticket>]` prints (`.molten/work/<N>-<short-title>/`, or `.molten/work/misc/<date>/` without a
 ticket). It is inside the project and ignored by git, so nothing in it is committed. Every file in it is a material of
 the project, grouped by ticket, with no declaration: a new one raises a quiet entry in MoltenTerm's notification center.
-A page you open with `molten open` or `molten browser open`, or a file you name in an answer, is copied there once; a
+A page you open with `molten open` or `molten browser open`, or a file you name in an answer, is copied there once
+when it sits in a temporary folder or an agent's worktree, where files get lost; a file anywhere else is the
+developer's own and stays where it is, as a reference. `molten material add` copies whatever you give it, on purpose. A
 file already in the folder is never copied again. Json, yaml and toml files stay in the folder and are listed as "Not
 copied: type". The rule an agent follows is in `work-folder.md` of the folder `molten docs` prints, and in the
 mt-pipeline guide.

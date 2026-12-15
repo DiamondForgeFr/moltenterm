@@ -186,11 +186,34 @@ func TestMoltenWorkPathRefusesALinkOutOfTheProject(t *testing.T) {
 	if err := os.Symlink(elsewhere, filepath.Join(repo, ".molten", "work")); err != nil {
 		t.Skip("no symbolic links")
 	}
-	if _, err := moltenWorkFolder(repo, 2969, moltenWorkDay); err == nil || !strings.Contains(err.Error(), "outside the project") {
+	if _, err := moltenWorkFolder(repo, 2969, moltenWorkDay); err == nil || !strings.Contains(err.Error(), "is a link") {
 		t.Errorf("a work folder that leads out of the project: %v", err)
 	}
 	if entries, _ := os.ReadDir(elsewhere); len(entries) != 0 {
 		t.Errorf("something was written outside the project: %d entries", len(entries))
+	}
+}
+
+func TestMoltenWorkPathWarnsWhenTheGitignoreDoesNotIgnoreEverything(t *testing.T) {
+	repo := moltenWorkRepo(t)
+	moltenWorkStubGh(t, func([]string) ([]byte, error) { return nil, errors.New("offline") })
+	ignore := filepath.Join(repo, ".molten", "work", ".gitignore")
+	if err := os.MkdirAll(filepath.Dir(ignore), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(ignore, []byte("*.png\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	folder, err := moltenWorkFolder(repo, 2969, moltenWorkDay)
+	if err != nil || folder.Warning == "" || !strings.Contains(folder.Warning, "does not ignore everything") {
+		t.Fatalf("the developer's .gitignore is kept, and said not to ignore everything: %q %v", folder.Warning, err)
+	}
+	if data, _ := os.ReadFile(ignore); string(data) != "*.png\n" {
+		t.Errorf("the .gitignore was edited: %q", data)
+	}
+	exclude, err := os.ReadFile(filepath.Join(repo, ".git", "info", "exclude"))
+	if err != nil || !strings.Contains(string(exclude), "/.molten/work/") {
+		t.Errorf("the repository's own exclude keeps the folder out of git: %q %v", exclude, err)
 	}
 }
 

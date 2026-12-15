@@ -4,6 +4,7 @@
 package materials
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -617,11 +618,203 @@ func TestAWorkFolderThatLeadsOutsideTheProjectIsNotRead(t *testing.T) {
 	if err := os.Symlink(filepath.Join(elsewhere, "work"), h.workDir()); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := h.r.ScanWork(h.key(), h.project); err != nil || len(h.list()) != 0 {
+	if _, err := h.r.ScanWork(h.key(), h.project); err == nil || len(h.list()) != 0 {
 		t.Errorf("nothing is read through a linked work folder: %v %+v", err, h.list())
 	}
 	if _, err := os.Stat(filepath.Join(elsewhere, "work", ".gitignore")); err == nil {
 		t.Errorf("a .gitignore was written outside the project")
+	}
+}
+
+// A work folder that is a link to another folder of the project is no work folder either: nothing is written into the
+// folder it leads to, and nothing is read through it.
+func TestAWorkFolderThatIsALinkInsideTheProjectIsNotReadOrWritten(t *testing.T) {
+	t.Parallel()
+	h := makeHarness(t)
+	h.repo()
+	src := filepath.Join(h.project, "src")
+	h.writeAt(filepath.Join(src, "2969", "a.md"), "# A")
+	if err := os.MkdirAll(filepath.Join(h.project, ".molten"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(src, h.workDir()); err != nil {
+		t.Skip("no symbolic links")
+	}
+	if _, err := h.r.ScanWork(h.key(), h.project); err == nil {
+		t.Errorf("the pass read a folder that is not the work folder")
+	}
+	if len(h.list()) != 0 {
+		t.Errorf("a file of the project became a material: %+v", h.list())
+	}
+	if _, err := os.Stat(filepath.Join(src, ".gitignore")); err == nil {
+		t.Errorf("a .gitignore was written into a folder of the project")
+	}
+	h.answer(2969, h.write("mockup/index.html", "<title>Mockup</title>"))
+	if names := entryNames(t, src); len(names) != 1 || names[0] != "2969" {
+		t.Errorf("a copy was written through the link: %v", names)
+	}
+	if got := entryNames(t, filepath.Join(src, "2969")); len(got) != 1 {
+		t.Errorf("a copy was written through the link: %v", got)
+	}
+}
+
+// A file that is not in a place where files get lost is the developer's own: it stays where it is, as a reference, and
+// the repository's folder is not written for it. What sits in a temporary folder is copied; what an agent declares on
+// purpose with `molten material add` is copied wherever it is.
+func TestOnlyAFileThatMayBeLostIsCopiedIntoTheProject(t *testing.T) {
+	t.Parallel()
+	h := makeHarness(t)
+	h.repo()
+	lost := filepath.Join(filepath.Dir(h.dir), "lost")
+	h.r.guard.temp = []string{lost, filepath.Join(realPath(t, filepath.Dir(h.dir)), "lost")}
+	personal := h.write("docs/spec.md", "# Spec")
+	scratch := h.writeAt(filepath.Join(lost, "mock.html"), "<title>Mock</title>")
+	h.answer(2969, personal, scratch)
+	list := h.list()
+	if len(list) != 2 {
+		t.Fatalf("both are materials: %+v", list)
+	}
+	kept := byOriginal(t, list, personal)
+	if kept.Shown != "" || kept.WorkFolder != "" || kept.Original != realPath(t, personal) {
+		t.Errorf("a file of the developer's own stays where it is: %+v", kept)
+	}
+	copied := false
+	for _, m := range list {
+		copied = copied || (m.Shown == realPath(t, scratch) && m.WorkFolder == "2969-work-folder-in-the-project")
+	}
+	if !copied {
+		t.Errorf("a file in a temporary folder is copied into the work folder: %+v", list)
+	}
+	folder := filepath.Join(h.workDir(), "2969-work-folder-in-the-project")
+	if names := entryNames(t, folder); len(names) != 1 || names[0] != "mock.html" {
+		t.Errorf("only what may be lost is in the folder: %v", names)
+	}
+
+	declared, err := h.r.Add("block-1", "", personal, "", "", false, molten.MaterialSourceDeclared)
+	if err != nil || declared.Shown != realPath(t, personal) || declared.WorkFolder == "" {
+		t.Errorf("a file declared on purpose is copied wherever it is: %+v %v", declared, err)
+	}
+}
+
+func TestAnOpenedPageOfTheDevelopersOwnFileIsAReferenceOnly(t *testing.T) {
+	t.Parallel()
+	h := makeHarness(t)
+	h.repo()
+	h.r.guard.temp = []string{filepath.Join(filepath.Dir(h.dir), "lost")}
+	h.r.context("block-1")
+	page := h.write("docs/page.html", "<title>Page</title>")
+	m, err := h.r.OpenedPage("block-1", "file://"+page)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.Shown != "" || m.WorkFolder != "" || m.Original != realPath(t, page) || m.Source != molten.MaterialSourceOpened {
+		t.Errorf("kept where it is: %+v", m)
+	}
+	if _, err := os.Stat(filepath.Join(h.project, ".molten")); err == nil {
+		t.Errorf("the project was written for a file of the developer's own")
+	}
+	if len(h.noticesSoFar()) != 0 {
+		t.Errorf("nothing arrived in the work folder: %+v", h.noticesSoFar())
+	}
+}
+
+// A pass that git does not answer reads nothing: a file it tracks must never be taken for a work file.
+func TestAPassThatGitDoesNotAnswerReadsNothing(t *testing.T) {
+	t.Parallel()
+	h := makeHarness(t)
+	h.repo()
+	folder, _ := workfolder.Ensure(h.project, 2969, nil, workDay)
+	h.writeAt(filepath.Join(folder.Path, "a.md"), "# A")
+	h.r.tracked = func(string) map[string]bool { return nil }
+	if n, err := h.r.ScanWork(h.key(), h.project); err != nil || n != 0 || len(h.list()) != 0 {
+		t.Fatalf("git did not answer: %d %v %+v", n, err, h.list())
+	}
+	h.r.tracked = func(string) map[string]bool { return map[string]bool{} }
+	if n, err := h.r.ScanWork(h.key(), h.project); err != nil || n != 1 {
+		t.Errorf("git answers: %d %v", n, err)
+	}
+}
+
+// Every entry a pass looks at counts toward its limit, the hidden files and the folders it skips as well.
+func TestEveryEntryAPassLooksAtCountsTowardItsLimit(t *testing.T) {
+	t.Parallel()
+	h := makeHarness(t)
+	h.repo()
+	folder, _ := workfolder.Ensure(h.project, 2969, nil, workDay)
+	for i := 0; i < 10; i++ {
+		h.writeAt(filepath.Join(folder.Path, "aaa", fmt.Sprintf(".hidden-%d", i)), "x")
+	}
+	h.writeAt(filepath.Join(folder.Path, "zzz.md"), "# Last")
+	h.r.scanLimit = 8
+	if n, err := h.r.ScanWork(h.key(), h.project); err != nil || n != 0 || len(h.list()) != 0 {
+		t.Fatalf("the walk stopped at its limit, before the file: %d %v %+v", n, err, h.list())
+	}
+	h.r.scanLimit = 0
+	if n, err := h.r.ScanWork(h.key(), h.project); err != nil || n != 1 {
+		t.Errorf("with the default limit the file is read: %d %v", n, err)
+	}
+	items := listWork(h.workDir(), map[string]bool{}, 3)
+	if len(items) > 1 {
+		t.Errorf("a limit of 3 entries lists at most one file here: %+v", items)
+	}
+}
+
+// A file that found no room is not read again until it changes: a full registry would otherwise read every such file at
+// each pass. Room is also checked before the files are read for secrets.
+func TestAFileThatFoundNoRoomIsNotReadAgainUntilItChanges(t *testing.T) {
+	t.Parallel()
+	h := makeHarness(t)
+	h.repo()
+	h.r.limits.ProjectCap = 3000
+	folder, _ := workfolder.Ensure(h.project, 2969, nil, workDay)
+	a := h.writeAt(filepath.Join(folder.Path, "a.md"), strings.Repeat("a", 2000))
+	b := h.writeAt(filepath.Join(folder.Path, "b.md"), strings.Repeat("b", 2000))
+	if _, err := h.r.ScanWork(h.key(), h.project); err != nil {
+		t.Fatal(err)
+	}
+	if byOriginal(t, h.list(), a).Copy != molten.MaterialCopyKept || byOriginal(t, h.list(), b).Copy != molten.MaterialCopySpaceFull {
+		t.Fatalf("one fits and one does not: %+v", h.list())
+	}
+	h.r.limits.ProjectCap = 1 << 20
+	if n, err := h.r.ScanWork(h.key(), h.project); err != nil || n != 0 {
+		t.Errorf("a file that did not change is not read again, whatever room there is now: %d %v", n, err)
+	}
+	if byOriginal(t, h.list(), b).Copy != molten.MaterialCopySpaceFull {
+		t.Errorf("it stays a reference until the developer keeps it or it changes")
+	}
+	h.writeAt(b, strings.Repeat("b", 2100))
+	if n, err := h.r.ScanWork(h.key(), h.project); err != nil || n != 1 {
+		t.Fatalf("a changed file is read: %d %v", n, err)
+	}
+	if got := byOriginal(t, h.list(), b); got.Copy != molten.MaterialCopyKept || len(got.Versions) != 1 {
+		t.Errorf("and kept when there is room: %+v", got)
+	}
+	if !settled(molten.Material{Copy: molten.MaterialCopySpaceFull}) || settled(molten.Material{Copy: molten.MaterialCopyFailed}) {
+		t.Errorf("a full registry is settled, a failed copy is tried again")
+	}
+}
+
+func TestRoomIsCheckedBeforeTheSecretScan(t *testing.T) {
+	t.Parallel()
+	h := makeHarness(t)
+	h.repo()
+	h.r.limits.ProjectCap = 50
+	folder, _ := workfolder.Ensure(h.project, 2969, nil, workDay)
+	leak := h.writeAt(filepath.Join(folder.Path, "notes.md"), "# Notes\n-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAA\n-----END OPENSSH PRIVATE KEY-----\n")
+	if _, err := h.r.ScanWork(h.key(), h.project); err != nil {
+		t.Fatal(err)
+	}
+	m := byOriginal(t, h.list(), leak)
+	if m.Copy != molten.MaterialCopySpaceFull || len(m.Versions) != 0 {
+		t.Errorf("a full registry does not read the file to look for secrets: %+v", m)
+	}
+	h.r.limits.ProjectCap = 1 << 20
+	h.writeAt(leak, "# Notes\n-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAAAAAAAAAAAAAA\n-----END OPENSSH PRIVATE KEY-----\n")
+	if _, err := h.r.ScanWork(h.key(), h.project); err != nil {
+		t.Fatal(err)
+	}
+	if got := byOriginal(t, h.list(), leak); got.Copy != molten.MaterialCopySecret || len(got.Versions) != 0 {
+		t.Errorf("with room, the secret rule holds: %+v", got)
 	}
 }
 
@@ -683,7 +876,7 @@ func TestAPassOverTheWorkFolderRunsOneAtATime(t *testing.T) {
 	passes := 0
 	h.r.tracked = func(string) map[string]bool {
 		passes++
-		return nil
+		return map[string]bool{}
 	}
 	h.writeAt(filepath.Join(h.workDir(), "2969", "a.md"), "# A")
 

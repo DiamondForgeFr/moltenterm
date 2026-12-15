@@ -35,7 +35,7 @@ var moltenWorkPathCmd = &cobra.Command{
 
 func init() {
 	moltenCmd.AddCommand(moltenWorkCmd)
-	moltenWorkPathCmd.Flags().BoolVar(&moltenJson, "json", false, "print the folder as JSON: path, project, name, ticket, created")
+	moltenWorkPathCmd.Flags().BoolVar(&moltenJson, "json", false, "print the folder as JSON: path, project, name, ticket, created, warning")
 	moltenWorkCmd.AddCommand(moltenWorkPathCmd)
 }
 
@@ -46,6 +46,8 @@ type moltenWorkResult struct {
 	Name    string `json:"name"`
 	Ticket  int    `json:"ticket,omitempty"`
 	Created bool   `json:"created"`
+	// Warning: the folder is made, but git may track what is put in it (its .gitignore does not ignore everything).
+	Warning string `json:"warning,omitempty"`
 }
 
 // moltenWorkTicket reads the ticket an agent names: 2969 or #2969; none is 0.
@@ -86,7 +88,10 @@ func moltenWorkPathRun(cmd *cobra.Command, args []string) error {
 		return err
 	}
 	if moltenJson {
-		return moltenWriteJson(moltenWorkResult{Path: folder.Path, Project: folder.Project, Name: folder.Name, Ticket: folder.Ticket, Created: folder.Created})
+		return moltenWriteJson(moltenWorkResult{Path: folder.Path, Project: folder.Project, Name: folder.Name, Ticket: folder.Ticket, Created: folder.Created, Warning: folder.Warning})
+	}
+	if folder.Warning != "" {
+		WriteStderr("warning: %s\n", folder.Warning)
 	}
 	WriteStdout("%s\n", folder.Path)
 	return nil

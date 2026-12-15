@@ -188,10 +188,12 @@ func (r *Registry) capture(c Capture) (molten.Material, bool, error) {
 		switch {
 		case total > limit:
 			state = molten.MaterialCopyTooLarge
-		case !c.AllowSecret && filesHoldSecret(files):
-			state = molten.MaterialCopySecret
+		// The room is checked before the files are read for secrets: a full registry copies nothing, and reading every
+		// file of a big folder at each pass to tell it so would cost more than the copy it refuses.
 		case !r.store.fits(c.Project, total, r.limits):
 			state = molten.MaterialCopySpaceFull
+		case !c.AllowSecret && filesHoldSecret(files):
+			state = molten.MaterialCopySecret
 		default:
 			ver, err = r.store.buildVersion(c.Project, files, kind, r.limits)
 			if err != nil {
