@@ -4,6 +4,7 @@
 package workfolder
 
 import (
+	"crypto/sha256"
 	"os"
 	"path/filepath"
 	"strings"
@@ -199,21 +200,32 @@ func TestACopyNeverTakesTheNameOfAFile(t *testing.T) {
 	t.Cleanup(func() { root.Close() })
 	write(t, filepath.Join(dir, "plan.md"), "kept")
 	src := write(t, filepath.Join(t.TempDir(), "plan.md"), "new")
-	if err := copyTo(root, "plan.md", src, false); err != errTaken {
+	if _, err := copyTo(root, "plan.md", src, false, nil); err != errTaken {
 		t.Fatalf("a taken name is reported: %v", err)
 	}
 	if got := readFile(t, filepath.Join(dir, "plan.md")); got != "kept" {
 		t.Errorf("the file was written over: %q", got)
 	}
-	if err := copyTo(root, "fresh.md", src, false); err != nil || readFile(t, filepath.Join(dir, "fresh.md")) != "new" {
+	if _, err := copyTo(root, "fresh.md", src, false, nil); err != nil || readFile(t, filepath.Join(dir, "fresh.md")) != "new" {
 		t.Errorf("a free name is written: %v", err)
 	}
-	if err := copyTo(root, "plan.md", src, true); err != nil || readFile(t, filepath.Join(dir, "plan.md")) != "new" {
+	sum, err := copyTo(root, "plan.md", src, true, nil)
+	if err != nil || readFile(t, filepath.Join(dir, "plan.md")) != "new" {
 		t.Errorf("the main file of a refresh is written over: %v", err)
 	}
+	if want := sha256.Sum256([]byte("new")); sum != want {
+		t.Errorf("the hash is of what was written: %x", sum)
+	}
 	linkTo(t, filepath.Join(dir, "fresh.md"), filepath.Join(dir, "alias.md"))
-	if err := copyTo(root, "alias.md", src, true); err == nil {
+	if _, err := copyTo(root, "alias.md", src, true, nil); err == nil {
 		t.Errorf("a link is never written over, not even by a refresh")
+	}
+	stale := sha256.Sum256([]byte("kept"))
+	if _, err := copyTo(root, "plan.md", write(t, filepath.Join(t.TempDir(), "plan.md"), "newer"), true, &stale); err != errEdited {
+		t.Errorf("a file that is no longer what was read is kept: %v", err)
+	}
+	if got := readFile(t, filepath.Join(dir, "plan.md")); got != "new" {
+		t.Errorf("the edited file was written over: %q", got)
 	}
 	for _, name := range names(t, dir) {
 		if strings.Contains(name, ".tmp-") {

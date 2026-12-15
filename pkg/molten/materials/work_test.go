@@ -941,3 +941,69 @@ func TestStampOfAFileChangesWithItsSizeAndTime(t *testing.T) {
 		t.Errorf("the stamp did not change with the file")
 	}
 }
+
+// #2969, security review round 2. A stylesheet that moved on after its page was shown reaches the copy in the work folder
+// and the version the app keeps at the end of the turn: an asset is replaced while it is still what MoltenTerm wrote.
+func TestAShownPagesStylesheetFollowsItAtTheEndOfTheTurn(t *testing.T) {
+	t.Parallel()
+	h := makeHarness(t)
+	h.repo()
+	page := h.write("site/index.html", `<title>Site</title><link href="css/style.css" rel="stylesheet">`)
+	h.write("site/css/style.css", "body{color:#333}")
+	h.answer(2969, page)
+	h.write("site/css/style.css", "body{color:#c00;margin:0}")
+	h.feed(checkpoint.MaterialFeed{TurnEnded: true})
+	copyDir := filepath.Join(h.workDir(), "2969-work-folder-in-the-project", "index")
+	if got := readText(t, filepath.Join(copyDir, "css", "style.css")); got != "body{color:#c00;margin:0}" {
+		t.Errorf("the copy's stylesheet is the current one: %q", got)
+	}
+	list := h.list()
+	if len(list) != 1 {
+		t.Fatalf("one page: %+v", list)
+	}
+	kept, err := h.r.store.Get("", list[0].Id)
+	if err != nil || kept.CopyPath == "" {
+		t.Fatalf("the kept version: %+v %v", kept, err)
+	}
+	if got := readText(t, filepath.Join(filepath.Dir(kept.CopyPath), "css", "style.css")); got != "body{color:#c00;margin:0}" {
+		t.Errorf("the app's copy follows: %q", got)
+	}
+}
+
+func TestAnAssetEditedInTheCopyIsKeptAtTheEndOfTheTurn(t *testing.T) {
+	t.Parallel()
+	h := makeHarness(t)
+	h.repo()
+	page := h.write("site/index.html", `<title>Site</title><link href="css/style.css" rel="stylesheet">`)
+	h.write("site/css/style.css", "body{color:#333}")
+	h.answer(2969, page)
+	copied := filepath.Join(h.workDir(), "2969-work-folder-in-the-project", "index", "css", "style.css")
+	h.writeAt(copied, "/* edited in the copy */")
+	h.write("site/css/style.css", "body{color:#c00;margin:0}")
+	h.feed(checkpoint.MaterialFeed{TurnEnded: true})
+	if got := readText(t, copied); got != "/* edited in the copy */" {
+		t.Errorf("an edit made in the copy is not written over: %q", got)
+	}
+}
+
+// Not parallel: it sets the environment, as a hook of another repository does (Go runs the parallel tests once every
+// serial one is over). The folders and their git are made first, since the helpers' own git would inherit what is set.
+func TestAnInheritedGitDirNeverMakesGitAnswerForAnotherRepository(t *testing.T) {
+	h := makeHarness(t)
+	h.repo()
+	tracked := h.writeAt(filepath.Join(h.workDir(), "9", "tracked.md"), "# tracked")
+	h.git("add", "-f", "--", ".molten/work/9/tracked.md")
+	h.git("commit", "-q", "-m", "track a work file")
+	plain := h.writeAt(filepath.Join(h.project, "plain.md"), "# plain")
+	other := makeHarness(t)
+	other.repo()
+	other.writeAt(filepath.Join(other.project, ".git", "info", "exclude"), "*.md\n")
+	t.Setenv("GIT_DIR", filepath.Join(other.project, ".git"))
+	t.Setenv("GIT_INDEX_FILE", filepath.Join(other.project, ".git", "index"))
+	if got := gitTracked(h.project); !got[tracked] {
+		t.Errorf("the project's own index says what it tracks, not another repository's: %v", got)
+	}
+	if gitOutside(plain) {
+		t.Errorf("another repository's rules say nothing of this file")
+	}
+}
