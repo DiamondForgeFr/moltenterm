@@ -12454,6 +12454,10 @@
                 "left": "Rouvrez-le quand vous voulez, depuis le menu Aide ou la palette de commandes.",
                 "open": "Ouvrir Premiers pas"
             },
+            "agentqueue": {
+                "startedTitle": "{name} a commencé le ticket #{ticket} depuis la file d'agents",
+                "started": "Cet ordinateur avait de la place : MoltenTerm a lancé l'agent en file en arrière-plan, sur {branch}. Il ne fusionne jamais."
+            },
             "secfix": {
                 "stop": "Arrêter",
                 "startedTitle": "{name} a lancé le correctif de sécurité #{ticket}",

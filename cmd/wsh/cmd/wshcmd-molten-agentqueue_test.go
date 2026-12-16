@@ -149,27 +149,17 @@ func TestMoltenQueueMoveAndRemove(t *testing.T) {
 	}
 }
 
-func TestMoltenQueueStartNowNeedsTheConfirmationPastTheBudget(t *testing.T) {
+// #2985 review, finding 1: start-now is the window's; from a terminal it says so and fails, whatever its arguments, and
+// asks wavesrv nothing (it needs no RPC client).
+func TestMoltenQueueStartNowIsRefusedInATerminal(t *testing.T) {
 	t.Parallel()
-	fake := &fakeQueueAsk{answer: agentqueue.StartNowAnswer{Status: agentqueue.StartNowConfirm, Reason: agentqueue.WhyLoaded, Message: "this computer is loaded"}}
-	var out bytes.Buffer
-	err := runMoltenQueueStartNow(fake.ask, "q0000000001", false, false, &out)
-	if err == nil || !strings.Contains(err.Error(), "--yes-loaded") {
-		t.Fatalf("err %v", err)
+	for _, args := range [][]string{{"q0000000001"}, {"q0000000001", "--yes-loaded"}, {}} {
+		err := moltenAgentQueueStartNowRun(moltenAgentQueueStartNowCmd, args)
+		if err == nil || err.Error() != agentqueue.StartNowRefusal {
+			t.Fatalf("%v: %v", args, err)
+		}
 	}
-	launch := agentqueue.Row{Launch: agentqueue.Launch{Id: "q0000000001", Ticket: 1, AgentName: "Claude Code", Worktree: "/trees/1", Over: true}}
-	fake.answer = agentqueue.StartNowAnswer{Status: agentqueue.StartNowStarted, Launch: &launch}
-	if err := runMoltenQueueStartNow(fake.ask, "q0000000001", true, false, &out); err != nil {
-		t.Fatal(err)
-	}
-	if req := fake.requests[1].(agentqueue.StartNowRequest); !req.Confirmed {
-		t.Fatalf("the confirmation was not passed: %+v", req)
-	}
-	if !strings.Contains(out.String(), "Started q0000000001") {
-		t.Fatalf("out %q", out.String())
-	}
-	fake.answer = agentqueue.StartNowAnswer{Status: agentqueue.StartNowFailed, Message: "no workspace"}
-	if err := runMoltenQueueStartNow(fake.ask, "q0000000001", true, true, &out); err == nil {
-		t.Fatalf("a failed start reads as a success")
+	if moltenAgentQueueStartNowCmd.PreRunE != nil {
+		t.Fatalf("start-now sets up an RPC client")
 	}
 }

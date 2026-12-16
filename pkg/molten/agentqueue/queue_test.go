@@ -5,7 +5,9 @@ package agentqueue
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/wavetermdev/waveterm/pkg/molten/localroute"
 	"github.com/wavetermdev/waveterm/pkg/molten/resources"
 )
 
@@ -53,6 +56,10 @@ func TestAddChecksWhatItIsGiven(t *testing.T) {
 		"route":          func(r *AddRequest) { r.Route = "two words" },
 		"branch":         func(r *AddRequest) { r.Branch = "feature/../escape" },
 		"dash branch":    func(r *AddRequest) { r.Branch = "-x" },
+		"trunk":          func(r *AddRequest) { r.Branch = "develop" },
+		"main":           func(r *AddRequest) { r.Branch = "main" },
+		"other ticket":   func(r *AddRequest) { r.Branch = "feature/55-other" },
+		"prefix ticket":  func(r *AddRequest) { r.Branch = "fix/50-x" },
 		"priority":       func(r *AddRequest) { r.Priority = "urgent" },
 		"after itself":   func(r *AddRequest) { r.After = r.Ticket },
 		"empty brief":    func(r *AddRequest) { r.Brief = "  " },
@@ -186,7 +193,8 @@ func TestAFailedStartGoesBackToTheHeadThenWaitsForTheDeveloper(t *testing.T) {
 		t.Fatalf("a failed start keeps the others going: %v", got)
 	}
 	failed := f.row(a.Id)
-	if failed.State != StateWaiting || failed.Tries != 1 || !strings.Contains(failed.Error, "no workspace") || failed.Position != 1 {
+	if failed.State != StateWaiting || failed.Tries != 1 || !strings.Contains(failed.Error, "worktree") || failed.Position != 1 ||
+		failed.Why != WhyRetry || failed.RetryAt == 0 {
 		t.Fatalf("after one failure: %+v", failed)
 	}
 	c := f.add(proj, 3)
@@ -195,6 +203,15 @@ func TestAFailedStartGoesBackToTheHeadThenWaitsForTheDeveloper(t *testing.T) {
 	}
 	f.budget.set(5, "", "")
 	f.tick()
+	if got := f.get(a.Id); got.Tries != 1 {
+		t.Fatalf("a failed launch was tried again before its backoff: %+v", got)
+	}
+	f.clock.advance(retryFirst + time.Second)
+	f.tick()
+	if got := f.get(a.Id); got.Tries != 2 || got.RetryAt-f.clock.now().UnixMilli() < (retryFirst*retryFactor).Milliseconds()-1000 {
+		t.Fatalf("the second backoff is not longer: %+v", got)
+	}
+	f.clock.advance(retryFirst*retryFactor + time.Second)
 	f.tick()
 	held := f.row(a.Id)
 	if held.State != StateHeld || held.Tries != MaxTries || held.Why != WhyFailed || held.Position != 0 {
@@ -444,16 +461,66 @@ func TestStartNowAsksBeforeGoingPastTheBudget(t *testing.T) {
 	f := makeFixture(t)
 	f.budget.set(0, resources.ReasonMachineBusy, "")
 	a := f.add(f.project("alpha"), 1)
-	answer, err := f.runner.StartNow(context.Background(), "", StartNowRequest{Id: a.Id})
+	answer, err := f.runner.StartNow(context.Background(), StartNowRequest{Id: a.Id})
 	if err != nil || answer.Status != StartNowConfirm || answer.Reason != WhyLoaded || !strings.Contains(answer.Message, "loaded") {
 		t.Fatalf("without the confirmation: %+v %v", answer, err)
 	}
 	if len(f.launcher.started()) != 0 {
 		t.Fatalf("started without the confirmation")
 	}
-	answer, err = f.runner.StartNow(context.Background(), "", StartNowRequest{Id: a.Id, Confirmed: true})
+	answer, err = f.runner.StartNow(context.Background(), StartNowRequest{Id: a.Id, Confirmed: true})
 	if err != nil || answer.Status != StartNowStarted || answer.Launch == nil || !answer.Launch.Over || !answer.Launch.ByHand {
 		t.Fatalf("confirmed: %+v %v", answer, err)
+	}
+	if len(f.notices()) != 0 {
+		t.Fatalf("the developer's own start was notified: %v", f.notices())
+	}
+}
+
+// #2985 review, finding 1: start-now admits MoltenTerm's windows only; no terminal, whatever its token or its block, and no
+// remote connection gets it, while the other commands stay open to local terminals.
+func TestStartNowIsTheWindowsOnly(t *testing.T) {
+	t.Parallel()
+	policy := routePolicy()
+	callers := map[string]localroute.Caller{
+		"terminal with a block": {Source: "proc:1", IsLocalTerminal: true, BlockId: "block-1"},
+		"token with no block":   {Source: "proc:2", IsLocalTerminal: true},
+		"remote or forged":      {},
+	}
+	for name, caller := range callers {
+		if policy.Admits(StartNowCommand, caller) {
+			t.Errorf("%s: start-now admitted", name)
+		}
+	}
+	if !policy.Admits(StartNowCommand, localroute.Caller{Source: "tab:t1", IsWindow: true, TabId: "t1"}) {
+		t.Errorf("a window is refused start-now")
+	}
+	terminal := callers["terminal with a block"]
+	for _, command := range []string{AddCommand, ListCommand, MoveCommand, RemoveCommand} {
+		if !policy.Admits(command, terminal) {
+			t.Errorf("%s refused to a local terminal", command)
+		}
+		if policy.Admits(command, localroute.Caller{}) {
+			t.Errorf("%s admitted from a remote connection", command)
+		}
+	}
+	if policy.Refusals[StartNowCommand] != StartNowRefusal || !strings.Contains(StartNowRefusal, "window") {
+		t.Errorf("a refused terminal is not told where to start it: %q", policy.Refusals[StartNowCommand])
+	}
+}
+
+// #2985 review, finding 3: a start-now whose caller gave up while a pass held the queue starts nothing.
+func TestStartNowWhoseCallerGaveUpStartsNothing(t *testing.T) {
+	t.Parallel()
+	f := makeFixture(t)
+	a := f.add(f.project("alpha"), 1)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := f.runner.StartNow(ctx, StartNowRequest{Id: a.Id, Confirmed: true}); err == nil || err.Error() != busyText {
+		t.Fatalf("err %v", err)
+	}
+	if len(f.launcher.started()) != 0 || f.get(a.Id).State != StateWaiting {
+		t.Fatalf("started: %v %+v", f.launcher.started(), f.get(a.Id))
 	}
 }
 
@@ -464,31 +531,12 @@ func TestStartNowStartsAtOnceWhenThereIsRoom(t *testing.T) {
 	proj := f.project("alpha")
 	f.add(proj, 1)
 	second := f.add(proj, 2, func(r *AddRequest) { r.After = 1 })
-	answer, err := f.runner.StartNow(context.Background(), "", StartNowRequest{Id: second.Id})
+	answer, err := f.runner.StartNow(context.Background(), StartNowRequest{Id: second.Id})
 	if err != nil || answer.Status != StartNowStarted || answer.Launch.Over {
 		t.Fatalf("start-now within the budget: %+v %v", answer, err)
 	}
 	if got := f.launcher.started(); len(got) != 1 || got[0] != second.Id {
 		t.Fatalf("started %v", got)
-	}
-}
-
-func TestAnAgentNeverStartsAQueuedLaunch(t *testing.T) {
-	t.Parallel()
-	f := makeFixture(t)
-	f.budget.set(1, "", "")
-	a := f.add(f.project("alpha"), 1)
-	f.lock.Lock()
-	f.agents["block-agent"] = true
-	f.lock.Unlock()
-	if _, err := f.runner.StartNow(context.Background(), "block-agent", StartNowRequest{Id: a.Id, Confirmed: true}); err == nil {
-		t.Fatalf("an agent's terminal started a launch")
-	}
-	if len(f.launcher.started()) != 0 {
-		t.Fatalf("started %v", f.launcher.started())
-	}
-	if answer, err := f.runner.StartNow(context.Background(), "block-shell", StartNowRequest{Id: a.Id}); err != nil || answer.Status != StartNowStarted {
-		t.Fatalf("the developer's shell: %+v %v", answer, err)
 	}
 }
 
@@ -499,17 +547,18 @@ func TestStartNowTriesAHeldLaunchAgain(t *testing.T) {
 	f.launcher.fails[a.Id] = MaxTries
 	for i := 0; i < MaxTries; i++ {
 		f.tick()
+		f.clock.advance(time.Hour)
 	}
 	if f.get(a.Id).State != StateHeld {
 		t.Fatalf("not held: %+v", f.get(a.Id))
 	}
-	answer, err := f.runner.StartNow(context.Background(), "", StartNowRequest{Id: a.Id})
+	answer, err := f.runner.StartNow(context.Background(), StartNowRequest{Id: a.Id})
 	if err != nil || answer.Status != StartNowStarted {
 		t.Fatalf("start-now of a held launch: %+v %v", answer, err)
 	}
 }
 
-func TestAStartedLaunchLeavesTheQueueAfterAWhile(t *testing.T) {
+func TestAStartedLaunchLeavesTheQueueAfterAWhileAndItsBriefLater(t *testing.T) {
 	t.Parallel()
 	f := makeFixture(t)
 	a := f.add(f.project("alpha"), 1)
@@ -522,8 +571,241 @@ func TestAStartedLaunchLeavesTheQueueAfterAWhile(t *testing.T) {
 	if _, ok := f.store.Get(a.Id); ok {
 		t.Fatalf("a launch started long ago stays in the queue")
 	}
-	if _, err := os.Stat(filepath.Join(f.briefs, a.Id+".md")); err != nil {
+	brief := filepath.Join(f.briefs, a.Id+".md")
+	if _, err := os.Stat(brief); err != nil {
 		t.Fatalf("the brief its agent reads was removed: %v", err)
+	}
+	// #2985 review, finding 9: a few days after the launch left the queue, its brief goes too.
+	f.clock.advance(briefKeep - time.Hour)
+	f.tick()
+	if _, err := os.Stat(brief); err != nil {
+		t.Fatalf("the brief went before its time: %v", err)
+	}
+	f.clock.advance(2 * time.Hour)
+	f.tick()
+	if _, err := os.Stat(brief); !os.IsNotExist(err) {
+		t.Fatalf("the brief of a launch gone for %s stays: %v", briefKeep, err)
+	}
+}
+
+// #2985 review, decision 3: a start the queue made on its own is told to the developer.
+func TestAnAutomaticStartIsNotified(t *testing.T) {
+	t.Parallel()
+	f := makeFixture(t)
+	a := f.add(f.project("alpha"), 1)
+	f.tick()
+	if got := f.notices(); len(got) != 1 || got[0] != a.Id {
+		t.Fatalf("notified %v", got)
+	}
+}
+
+// #2985 review, finding 3: a launch whose start failed after its terminal opened is found again, never started twice.
+func TestAFailedStartWhoseTerminalOpenedIsNotStartedTwice(t *testing.T) {
+	t.Parallel()
+	f := makeFixture(t)
+	a := f.add(f.project("alpha"), 1)
+	f.launcher.fails[a.Id] = 1
+	f.tick()
+	if got := f.get(a.Id); got.State != StateWaiting || got.Tries != 1 {
+		t.Fatalf("after the failed start: %+v", got)
+	}
+	f.runner.env.Found = func(ctx context.Context, l Launch) (Started, bool) {
+		if l.Id == a.Id {
+			return Started{BlockId: "block-late", Worktree: "/trees/late"}, true
+		}
+		return Started{}, false
+	}
+	f.clock.advance(retryFirst + time.Second)
+	f.tick()
+	if got := f.get(a.Id); got.State != StateStarted || got.BlockId != "block-late" {
+		t.Fatalf("the late terminal was not taken: %+v", got)
+	}
+	if calls := f.launcher.started(); len(calls) != 1 {
+		t.Fatalf("the launcher was called again: %v", calls)
+	}
+}
+
+// #2985 review, finding 8: a failure of this computer's setting is tried again later and never holds the launch.
+func TestAnEnvironmentFailureIsNotCounted(t *testing.T) {
+	t.Parallel()
+	f := makeFixture(t)
+	a := f.add(f.project("alpha"), 1)
+	f.launcher.envFails = MaxTries + 2
+	for i := 0; i < MaxTries+2; i++ {
+		f.tick()
+		got := f.get(a.Id)
+		if got.State != StateWaiting || got.Tries != 0 || got.RetryAt == 0 || f.row(a.Id).Why != WhyRetry {
+			t.Fatalf("after %d environment failures: %+v", i+1, f.row(a.Id))
+		}
+		f.tick()
+		if calls := len(f.launcher.started()); calls != i+1 {
+			t.Fatalf("tried again before its backoff: %d calls", calls)
+		}
+		f.clock.advance(retryEnvironment + time.Second)
+	}
+	f.tick()
+	if got := f.get(a.Id); got.State != StateStarted {
+		t.Fatalf("once the setting is fixed: %+v", got)
+	}
+}
+
+// #2985 review, decision 3: the queue takes 20 launches of a project and 100 in all.
+func TestTheQueueHasACap(t *testing.T) {
+	t.Parallel()
+	f := makeFixture(t)
+	f.budget.set(0, resources.ReasonAgentLimit, "")
+	for p := 0; p < MaxLaunches/MaxProjectLaunches; p++ {
+		proj := f.project(fmt.Sprintf("p%d", p))
+		for i := 1; i <= MaxProjectLaunches; i++ {
+			f.add(proj, i)
+		}
+		_, err := f.runner.Add(context.Background(), AddRequest{Dir: proj, Ticket: 999, Provider: "claude", Route: "r", Brief: "b"})
+		var full *FullError
+		if !errors.As(err, &full) || !full.Project || !strings.Contains(err.Error(), "20") {
+			t.Fatalf("the 21st launch of %s: %v", proj, err)
+		}
+	}
+	_, err := f.runner.Add(context.Background(), AddRequest{Dir: f.project("other"), Ticket: 1, Provider: "claude", Route: "r", Brief: "b"})
+	var full *FullError
+	if !errors.As(err, &full) || full.Project || !strings.Contains(err.Error(), "100") {
+		t.Fatalf("the 101st launch: %v", err)
+	}
+	entries, _ := os.ReadDir(f.briefs)
+	if len(entries) != MaxLaunches {
+		t.Fatalf("a refused launch left its brief: %d briefs", len(entries))
+	}
+}
+
+// #2985 review, decision 3: only an open issue of the project's repository is queued and started.
+func TestOnlyAnOpenTicketIsQueuedAndStarted(t *testing.T) {
+	t.Parallel()
+	f := makeFixture(t)
+	proj := f.project("alpha")
+	f.setClosed(proj, 5)
+	if _, err := f.runner.Add(context.Background(), AddRequest{Dir: proj, Ticket: 5, Provider: "claude", Route: "r", Brief: "b"}); err == nil ||
+		!strings.Contains(err.Error(), "not an open issue") {
+		t.Fatalf("a closed ticket was queued: %v", err)
+	}
+	f.budget.set(0, resources.ReasonAgentLimit, "")
+	a := f.add(proj, 6)
+	f.setClosed(proj, 6)
+	f.clock.advance(ticketRecheck + time.Second)
+	f.budget.set(1, "", "")
+	f.tick()
+	if len(f.launcher.started()) != 0 || f.row(a.Id).Why != WhyTicket {
+		t.Fatalf("a ticket closed while it waited was started: %v %+v", f.launcher.started(), f.row(a.Id))
+	}
+	if answer, err := f.runner.StartNow(context.Background(), StartNowRequest{Id: a.Id, Confirmed: true}); err != nil || answer.Status != StartNowFailed {
+		t.Fatalf("start-now of a closed ticket: %+v %v", answer, err)
+	}
+	f.lock.Lock()
+	f.ticketErr = errors.New("gh: offline")
+	f.lock.Unlock()
+	b := f.add(proj, 7)
+	f.tick()
+	if len(f.launcher.started()) != 0 || f.row(b.Id).Why != WhyTicket {
+		t.Fatalf("a ticket GitHub could not be asked about was started: %+v", f.row(b.Id))
+	}
+}
+
+// #2985 review, finding 6: a slow GitHub never holds the queue: a start-now goes through while a pass waits for gh.
+func TestASlowGithubDoesNotHoldStartNow(t *testing.T) {
+	t.Parallel()
+	f := makeFixture(t)
+	proj := f.project("alpha")
+	follower := f.add(proj, 2, func(r *AddRequest) { r.After = 1 })
+	other := f.add(proj, 3)
+	entered, release := make(chan struct{}), make(chan struct{})
+	f.runner.env.Merged = func(ctx context.Context, dir string, ticket int) (bool, error) {
+		close(entered)
+		<-release
+		return false, nil
+	}
+	f.budget.set(0, resources.ReasonAgentLimit, "")
+	ticked := make(chan struct{})
+	go func() {
+		defer close(ticked)
+		f.tick()
+	}()
+	t.Cleanup(func() { <-ticked })
+	awaitClosed(t, entered, "the pass asking GitHub")
+	answer, err := f.runner.StartNow(context.Background(), StartNowRequest{Id: other.Id, Confirmed: true})
+	close(release)
+	if err != nil || answer.Status != StartNowStarted {
+		t.Fatalf("start-now while GitHub was slow: %+v %v", answer, err)
+	}
+	<-ticked
+	if f.get(follower.Id).State != StateWaiting {
+		t.Fatalf("the follower: %+v", f.get(follower.Id))
+	}
+}
+
+func awaitClosed(t *testing.T, ch <-chan struct{}, what string) {
+	t.Helper()
+	select {
+	case <-ch:
+	case <-time.After(time.Minute):
+		t.Fatalf("%s never came", what)
+	}
+}
+
+// #2985 review, finding 4: an unreadable file is kept aside, never overwritten, and the queue goes on empty.
+func TestACorruptQueueFileIsKeptAside(t *testing.T) {
+	t.Parallel()
+	f := makeFixture(t)
+	os.MkdirAll(filepath.Dir(f.file), 0700)
+	os.WriteFile(f.file, []byte(`{"seq": 3, "launches": [ {"id": "q01234`), 0600)
+	f.open()
+	if got := f.store.List(); len(got) != 0 {
+		t.Fatalf("launches read from a corrupt file: %+v", got)
+	}
+	aside, _ := filepath.Glob(f.file + ".corrupt-*")
+	if len(aside) != 1 {
+		t.Fatalf("the corrupt file was not kept: %v", aside)
+	}
+	if data, _ := os.ReadFile(aside[0]); !strings.Contains(string(data), `"seq": 3`) {
+		t.Fatalf("the kept file is not the corrupt one: %q", data)
+	}
+	f.add(f.project("alpha"), 1)
+	if got := f.store.List(); len(got) != 1 {
+		t.Fatalf("the queue does not go on: %+v", got)
+	}
+}
+
+// #2985 review, finding 4: a launch the file holds that a new one could not be is held, and never started.
+func TestALaunchTheFileHoldsIsCheckedAgain(t *testing.T) {
+	t.Parallel()
+	f := makeFixture(t)
+	proj := f.project("alpha")
+	good := f.add(proj, 1)
+	f.add(proj, 2)
+	f.add(proj, 3)
+	f.add(proj, 4)
+	data, _ := os.ReadFile(f.file)
+	var file queueFile
+	json.Unmarshal(data, &file)
+	file.Launches[1].Branch = "develop"
+	file.Launches[2].BriefFile = filepath.Join(f.dir, "elsewhere.md")
+	file.Launches[3].Provider = "notepad"
+	file.Launches = append(file.Launches, Launch{Id: "../../x", Dir: proj, Ticket: 9, State: StateWaiting})
+	data, _ = json.Marshal(file)
+	os.WriteFile(f.file, data, 0600)
+	f.open()
+	launches := f.store.List()
+	if len(launches) != 4 {
+		t.Fatalf("a launch with no valid id was kept: %+v", launches)
+	}
+	for _, l := range launches[1:] {
+		if l.State != StateHeld || !strings.Contains(l.Error, "does not trust") {
+			t.Fatalf("an untrusted launch: %+v", l)
+		}
+		if _, ok, _ := f.store.Claim(l.Id, true, true); ok {
+			t.Fatalf("an untrusted launch was claimed: %+v", l)
+		}
+	}
+	f.tick()
+	if got := f.launcher.started(); len(got) != 1 || got[0] != good.Id {
+		t.Fatalf("started %v", got)
 	}
 }
 
@@ -586,7 +868,9 @@ func TestTheDefaultBranchFollowsTheProjectsNaming(t *testing.T) {
 		want    string
 	}{
 		{"", "Make the queue durable!", "feature/12-make-the-queue-durable"},
-		{"feat/{N}-{description}", "", "feat/12-agent-launch"},
+		{"fix/{N}-{description}", "", "fix/12-agent-launch"},
+		{"feat/{N}-{description}", "", "feature/12-agent-launch"},
+		{"{description}-{N}", "x", "feature/12-x"},
 		{"no-ticket-number", "x", "feature/12-x"},
 		{"feature/{N}-{description}", "Ça marche ?", "feature/12-a-marche"},
 	}

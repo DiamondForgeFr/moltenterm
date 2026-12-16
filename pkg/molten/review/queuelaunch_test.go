@@ -14,6 +14,7 @@ import (
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
 	"github.com/wavetermdev/waveterm/pkg/molten/agentqueue"
+	"github.com/wavetermdev/waveterm/pkg/molten/mission"
 	"github.com/wavetermdev/waveterm/pkg/waveobj"
 )
 
@@ -30,6 +31,10 @@ func makeQueueLaunchFixture(t *testing.T) (*restartFixture, agentqueue.Launch) {
 	os.WriteFile(brief, []byte("Build ticket #42."), 0600)
 	return f, agentqueue.Launch{Id: "q0123456789", Dir: f.dir, Ticket: 42, Title: "Queue launches", Provider: molten.AgentIdClaude,
 		Route: "r42", Branch: "feature/42-queue-launches", Priority: agentqueue.PriorityNormal, BriefFile: brief, State: agentqueue.StateStarting}
+}
+
+func treeCount(f *restartFixture) int {
+	return strings.Count(f.git(f.dir, "worktree", "list", "--porcelain"), "worktree ")
 }
 
 func TestAQueuedLaunchStartsInANewWorktreeFromTheWorkingBranch(t *testing.T) {
@@ -50,6 +55,9 @@ func TestAQueuedLaunchStartsInANewWorktreeFromTheWorkingBranch(t *testing.T) {
 	}
 	if realOf(started.Worktree) == realOf(f.dir) {
 		t.Fatalf("the agent was started in the project's checkout")
+	}
+	if status := f.git(started.Worktree, "status", "--porcelain"); status != "" {
+		t.Fatalf("the launch's mark is in the worktree's files: %q", status)
 	}
 	if len(f.tabs) != 1 || !f.tabs[0].hidden || f.tabs[0].workspaceId != "ws-project" || f.tabs[0].meta[AgentTabMetaKey] != "queue:"+l.Id ||
 		!strings.Contains(f.tabs[0].name, "#42") {
@@ -126,7 +134,7 @@ func TestATierStartsClaudeCodeAsTheProjectsAgent(t *testing.T) {
 	}
 }
 
-func TestATryAgainReusesTheWorktreeOfItsBranch(t *testing.T) {
+func TestATryAgainReusesTheWorktreeMadeForTheLaunch(t *testing.T) {
 	t.Parallel()
 	f, l := makeQueueLaunchFixture(t)
 	first, err := f.r.StartQueued(context.Background(), l)
@@ -142,26 +150,133 @@ func TestATryAgainReusesTheWorktreeOfItsBranch(t *testing.T) {
 	}
 }
 
+// #2985 review, finding 2 and decision 2: a worktree the queue did not make for this launch, or one where a terminal or an
+// agent works, is never taken over; nor is a branch that exists already, nor the trunk.
+func TestAQueuedLaunchNeverTakesOverAWorktreeOrABranch(t *testing.T) {
+	t.Parallel()
+	t.Run("a worktree made by someone else", func(t *testing.T) {
+		t.Parallel()
+		f, l := makeQueueLaunchFixture(t)
+		theirs := filepath.Join(f.root, "theirs")
+		f.git(f.dir, "worktree", "add", "--quiet", "-b", l.Branch, theirs, "origin/develop")
+		_, err := f.r.StartQueued(context.Background(), l)
+		if err == nil || !strings.Contains(err.Error(), "did not make for this launch") {
+			t.Fatalf("err %v", err)
+		}
+		if len(f.opened) != 0 || len(f.tabs) != 0 {
+			t.Fatalf("an agent was started there: %v", f.opened)
+		}
+	})
+	t.Run("another launch's worktree", func(t *testing.T) {
+		t.Parallel()
+		f, l := makeQueueLaunchFixture(t)
+		if _, err := f.r.StartQueued(context.Background(), l); err != nil {
+			t.Fatal(err)
+		}
+		other := l
+		other.Id = "q0123456700"
+		if _, err := f.r.StartQueued(context.Background(), other); err == nil || !strings.Contains(err.Error(), "did not make for this launch") {
+			t.Fatalf("err %v", err)
+		}
+	})
+	t.Run("a worktree with a terminal", func(t *testing.T) {
+		t.Parallel()
+		f, l := makeQueueLaunchFixture(t)
+		first, err := f.r.StartQueued(context.Background(), l)
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.terms[realOf(first.Worktree)] = []mission.WorktreeTerminal{{BlockId: "someone"}}
+		if _, err := f.r.StartQueued(context.Background(), l); err == nil || !strings.Contains(err.Error(), "a terminal works") {
+			t.Fatalf("err %v", err)
+		}
+		if len(f.opened) != 1 {
+			t.Fatalf("a second agent was started: %v", f.opened)
+		}
+	})
+	t.Run("a worktree with an agent, or nobody can tell", func(t *testing.T) {
+		t.Parallel()
+		f, l := makeQueueLaunchFixture(t)
+		first, err := f.r.StartQueued(context.Background(), l)
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.r.env.Queue.BranchAgents = func(dir string) ([]mission.BranchAgent, bool) {
+			return []mission.BranchAgent{{Branch: l.Branch, Worktree: first.Worktree, Kind: "agent"}}, true
+		}
+		if _, err := f.r.StartQueued(context.Background(), l); err == nil || !strings.Contains(err.Error(), "an agent works") {
+			t.Fatalf("err %v", err)
+		}
+		f.r.env.Queue.BranchAgents = func(dir string) ([]mission.BranchAgent, bool) { return nil, false }
+		_, err = f.r.StartQueued(context.Background(), l)
+		var envErr *agentqueue.EnvironmentError
+		if !errors.As(err, &envErr) {
+			t.Fatalf("not knowing who works there: %v", err)
+		}
+		if len(f.opened) != 1 {
+			t.Fatalf("a second agent was started: %v", f.opened)
+		}
+	})
+	t.Run("a branch that exists already", func(t *testing.T) {
+		t.Parallel()
+		f, l := makeQueueLaunchFixture(t)
+		f.git(f.dir, "branch", l.Branch, "origin/develop")
+		if _, err := f.r.StartQueued(context.Background(), l); err == nil || !strings.Contains(err.Error(), "exists already") {
+			t.Fatalf("err %v", err)
+		}
+		if treeCount(f) != 1 {
+			t.Fatalf("a worktree was made")
+		}
+	})
+	t.Run("the trunk or another ticket's branch", func(t *testing.T) {
+		t.Parallel()
+		f, l := makeQueueLaunchFixture(t)
+		for _, branch := range []string{"develop", "main", "feature/7-other"} {
+			bad := l
+			bad.Branch = branch
+			if _, err := f.r.StartQueued(context.Background(), bad); err == nil || !strings.Contains(err.Error(), "not the ticket's own branch") {
+				t.Fatalf("%s: %v", branch, err)
+			}
+		}
+		f.conv = &molten.ProjectConventions{WorkingBranch: "feature/42-trunk"}
+		trunk := l
+		trunk.Branch = "feature/42-trunk"
+		if _, err := f.r.StartQueued(context.Background(), trunk); err == nil {
+			t.Fatalf("a launch was started on a branch the project names its trunk")
+		}
+		if len(f.opened) != 0 || treeCount(f) != 1 {
+			t.Fatalf("something was started: %v", f.opened)
+		}
+	})
+}
+
 func TestAQueuedLaunchThatCannotStartLeavesNothingBehind(t *testing.T) {
 	t.Parallel()
 	f, l := makeQueueLaunchFixture(t)
 	var closed []string
 	f.r.env.CloseTab = func(ctx context.Context, tabId string) error {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
 		closed = append(closed, tabId)
 		return nil
 	}
+	// #2985 review, finding 3: the start's own context ends with the failure (a timeout): the undo runs anyway.
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
 	f.r.env.OpenTerminal = func(ctx context.Context, tabId string, afterBlockId string, meta waveobj.MetaMapType, line string) (string, error) {
+		cancel()
 		return "", errors.New("no shell")
 	}
-	_, err := f.r.StartQueued(context.Background(), l)
+	_, err := f.r.StartQueued(ctx, l)
 	if err == nil || !strings.Contains(err.Error(), "no shell") {
 		t.Fatalf("err %v", err)
 	}
 	if len(closed) != 1 || closed[0] != "agent-tab" {
 		t.Fatalf("the tab stayed: %v", closed)
 	}
-	if trees := f.git(f.dir, "worktree", "list", "--porcelain"); strings.Count(trees, "worktree ") != 1 {
-		t.Fatalf("a worktree stayed:\n%s", trees)
+	if treeCount(f) != 1 {
+		t.Fatalf("a worktree stayed:\n%s", f.git(f.dir, "worktree", "list", "--porcelain"))
 	}
 	if branches := f.git(f.dir, "branch", "--list", l.Branch); branches != "" {
 		t.Fatalf("the branch stayed: %q", branches)
@@ -171,52 +286,112 @@ func TestAQueuedLaunchThatCannotStartLeavesNothingBehind(t *testing.T) {
 func TestAQueuedLaunchNeedsItsWorkspaceItsAgentAndItsBrief(t *testing.T) {
 	t.Parallel()
 	f, l := makeQueueLaunchFixture(t)
+	var envErr *agentqueue.EnvironmentError
 	f.installed[molten.AgentIdClaude] = false
-	if _, err := f.r.StartQueued(context.Background(), l); err == nil || !strings.Contains(err.Error(), "not installed") {
+	if _, err := f.r.StartQueued(context.Background(), l); err == nil || !strings.Contains(err.Error(), "not installed") || !errors.As(err, &envErr) {
 		t.Fatalf("an agent that is not installed: %v", err)
 	}
 	f.installed[molten.AgentIdClaude] = true
 	f.r.env.Queue.ProjectWorkspace = func(ctx context.Context, dir string) string { return "" }
-	if _, err := f.r.StartQueued(context.Background(), l); err == nil || !strings.Contains(err.Error(), "no workspace") {
+	if _, err := f.r.StartQueued(context.Background(), l); err == nil || !strings.Contains(err.Error(), "no workspace") || !errors.As(err, &envErr) {
 		t.Fatalf("no workspace: %v", err)
 	}
 	f.r.env.Queue.ProjectWorkspace = func(ctx context.Context, dir string) string { return "ws-project" }
 	gone := l
 	gone.BriefFile = filepath.Join(f.dataDir, "nowhere.md")
-	if _, err := f.r.StartQueued(context.Background(), gone); err == nil || !strings.Contains(err.Error(), "brief") {
+	if _, err := f.r.StartQueued(context.Background(), gone); err == nil || !strings.Contains(err.Error(), "brief") || errors.As(err, &envErr) {
 		t.Fatalf("a brief that is gone: %v", err)
 	}
 	if len(f.opened) != 0 || len(f.tabs) != 0 {
 		t.Fatalf("something was opened: %v %v", f.opened, f.tabs)
 	}
-	if trees := f.git(f.dir, "worktree", "list", "--porcelain"); strings.Count(trees, "worktree ") != 1 {
-		t.Fatalf("a worktree was made:\n%s", trees)
+	if treeCount(f) != 1 {
+		t.Fatalf("a worktree was made")
 	}
 }
 
+// fakeQueueGh answers gh as GitHub would for the project's repository, and records the calls.
+type fakeQueueGh struct {
+	calls []string
+	issue string
+}
+
+func (g *fakeQueueGh) run(ctx context.Context, dir string, args ...string) ([]byte, error) {
+	g.calls = append(g.calls, strings.Join(args, " "))
+	if args[0] == "pr" {
+		return []byte(`[{"headRefName":"feature/123-other"},{"headRefName":"fix/12-the-fix"},{"headRefName":"feature/7"}]`), nil
+	}
+	return []byte(g.issue), nil
+}
+
+// #2985 review, finding 7: --after is satisfied by a merged pull request or an issue closed as completed, never one
+// closed as not planned, and gh is always told the project's own repository.
 func TestTheTicketALaunchFollowsIsDoneWhenItsPullRequestMerged(t *testing.T) {
 	t.Parallel()
-	state := "OPEN"
-	gh := func(ctx context.Context, dir string, args ...string) ([]byte, error) {
-		if args[0] == "pr" {
-			return []byte(`[{"headRefName":"feature/123-other"},{"headRefName":"fix/12-the-fix"},{"headRefName":"feature/7"}]`), nil
-		}
-		if strings.Contains(strings.Join(args, " "), "title") {
-			return []byte("The title\n"), nil
-		}
-		return []byte(state + "\n"), nil
-	}
+	gh := &fakeQueueGh{issue: `{"state":"OPEN","stateReason":"","title":"The title","url":"https://github.com/acme/app/issues/1"}`}
 	cases := map[int]bool{12: true, 7: true, 1: false, 23: false}
 	for ticket, want := range cases {
-		if got, err := QueueTicketMerged(context.Background(), gh, "/p", ticket); err != nil || got != want {
+		if got, err := QueueTicketMerged(context.Background(), gh.run, "/p", "acme/app", ticket); err != nil || got != want {
 			t.Errorf("#%d: %v %v, want %v", ticket, got, err, want)
 		}
 	}
-	state = "CLOSED"
-	if got, _ := QueueTicketMerged(context.Background(), gh, "/p", 1); !got {
-		t.Errorf("a closed ticket holds its followers")
+	gh.issue = `{"state":"CLOSED","stateReason":"NOT_PLANNED","title":"t","url":"https://github.com/acme/app/issues/1"}`
+	if got, _ := QueueTicketMerged(context.Background(), gh.run, "/p", "acme/app", 1); got {
+		t.Errorf("a ticket closed as not planned lets its followers start")
 	}
-	if title, err := QueueTicketTitle(context.Background(), gh, "/p", 1); err != nil || title != "The title" {
-		t.Errorf("title %q %v", title, err)
+	gh.issue = `{"state":"CLOSED","stateReason":"COMPLETED","title":"t","url":"https://github.com/acme/app/issues/1"}`
+	if got, _ := QueueTicketMerged(context.Background(), gh.run, "/p", "acme/app", 1); !got {
+		t.Errorf("a ticket closed as completed holds its followers")
+	}
+	for _, call := range gh.calls {
+		if !strings.Contains(call, "--repo acme/app") {
+			t.Errorf("gh was not told the repository: %q", call)
+		}
+	}
+}
+
+// #2985 review, decision 3: a launch's ticket is an open issue of the project's repository, not a pull request.
+func TestALaunchsTicketIsAnOpenIssue(t *testing.T) {
+	t.Parallel()
+	cases := map[string]bool{
+		`{"state":"OPEN","title":"T","url":"https://github.com/acme/app/issues/5"}`:   true,
+		`{"state":"OPEN","title":"T","url":"https://github.com/acme/app/pull/5"}`:     false,
+		`{"state":"CLOSED","title":"T","url":"https://github.com/acme/app/issues/5"}`: false,
+	}
+	for answer, want := range cases {
+		gh := &fakeQueueGh{issue: answer}
+		info, err := QueueTicket(context.Background(), gh.run, "/p", "acme/app", 5)
+		if err != nil || info.Open != want || info.Title != "T" || !strings.Contains(gh.calls[0], "--repo acme/app") {
+			t.Errorf("%s: %+v %v", answer, info, err)
+		}
+	}
+}
+
+func TestTheProjectsRepositoryIsOrigins(t *testing.T) {
+	t.Parallel()
+	f, _ := makeQueueLaunchFixture(t)
+	if _, err := f.r.QueueRepo(context.Background(), f.dir); err == nil {
+		t.Fatalf("a local origin was taken for a GitHub repository")
+	}
+	f.git(f.dir, "remote", "set-url", "origin", "git@github.com:acme/app.git")
+	f.git(f.dir, "remote", "add", "upstream", "https://github.com/wave/term.git")
+	if repo, err := f.r.QueueRepo(context.Background(), f.dir); err != nil || repo != "acme/app" {
+		t.Fatalf("repo %q %v", repo, err)
+	}
+}
+
+// #2985 review, decision 3: an automatic start tells the developer the ticket and the agent, with the way to its terminal.
+func TestAnAutomaticStartNotifiesTheDeveloper(t *testing.T) {
+	t.Parallel()
+	f, l := makeQueueLaunchFixture(t)
+	l.AgentName, l.WorkspaceId, l.TabId, l.BlockId = "Claude Code", "ws-project", "agent-tab", "new-block"
+	f.r.NotifyQueued(context.Background(), l)
+	if len(f.notes) != 1 {
+		t.Fatalf("notes %+v", f.notes)
+	}
+	note := f.notes[0]
+	if !strings.Contains(note.Title, "#42") || !strings.Contains(note.Title, "Claude Code") || note.TitleText == nil ||
+		note.BlockId != "new-block" || len(note.Actions) != 1 || note.Actions[0].BlockId != "new-block" {
+		t.Fatalf("note %+v", note)
 	}
 }

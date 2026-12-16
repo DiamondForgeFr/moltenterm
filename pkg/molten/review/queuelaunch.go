@@ -6,15 +6,20 @@ package review
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
 	"github.com/wavetermdev/waveterm/pkg/molten/agentchoice"
 	"github.com/wavetermdev/waveterm/pkg/molten/agentqueue"
+	"github.com/wavetermdev/waveterm/pkg/molten/mission"
+	"github.com/wavetermdev/waveterm/pkg/molten/release"
 	"github.com/wavetermdev/waveterm/pkg/molten/reviewsession"
 	"github.com/wavetermdev/waveterm/pkg/molten/uimsg"
 	"github.com/wavetermdev/waveterm/pkg/waveobj"
@@ -26,6 +31,10 @@ import (
 // shim with a prompt line that names the ticket, the route and the brief. It is the agent a session's own delegation
 // would have started, in the background; it is not followed afterwards: its own workflow takes it to its draft pull
 // request.
+//
+// It works only on the ticket's own branch (agentqueue.TicketBranch), never the trunk, the pull requests' target or the
+// main branch, and only in a worktree it made for this very launch (its git folder holds the launch's id) where no
+// terminal and no agent works; any other worktree or existing branch is refused, never taken over.
 
 const (
 	// AgentOriginQueue: the agent was started for a launch of the agent queue (#2985).
@@ -34,12 +43,20 @@ const (
 	queueTabPrefix = "queue:"
 	// queueTrunkDefault is the branch a worktree is cut from when the project names no working branch and origin no HEAD.
 	queueTrunkDefault = "main"
+	// queueMarker is the file, in a worktree's own git folder (never in its files), that names the launch it was made for.
+	queueMarker = "molten-queue-launch"
+	// queueUndoTimeout bounds taking back a start that failed: it runs even when the start's own context ended.
+	queueUndoTimeout = 30 * time.Second
+	// queueNoticeSource is the source of the notification an automatic start publishes.
+	queueNoticeSource = "agentqueue"
 )
 
 // QueueEnv is what the queue's launches reach besides the Restarter's own env; nil reads none.
 type QueueEnv struct {
 	// ProjectWorkspace is the workspace linked to the project, "" for none (attention.ProjectWorkspace).
 	ProjectWorkspace func(ctx context.Context, dir string) string
+	// BranchAgents lists the agents on the project's branches (mission.LiveBranchAgents); false when it cannot say.
+	BranchAgents func(dir string) ([]mission.BranchAgent, bool)
 }
 
 // queueTrunk is the branch the launch's worktree is cut from: the project's working branch (its .saasfoundry.json), its
@@ -62,13 +79,81 @@ func (r *Restarter) queueTrunk(ctx context.Context, dir string) string {
 	return queueTrunkDefault
 }
 
-// queueTree is the launch's worktree: one that holds its branch already (a try after a start that stopped half-way), else
-// a new one, on the branch when it exists, else on a new branch cut from origin/<trunk>. created: it was made now, so a
-// start that fails takes it away again. The project's main checkout is never used.
-func (r *Restarter) queueTree(ctx context.Context, dir string, trunk string, branch string, ticket int) (tree string, created bool, newBranch bool, err error) {
+// queueProtected: the branches a launch never works on, whatever it names: the trunk, the pull requests' target, the
+// main branch, main and master.
+func (r *Restarter) queueProtected(dir string, trunk string, branch string) bool {
+	protected := []string{trunk, "main", "master"}
+	if r.env.Conventions != nil {
+		if conv := r.env.Conventions(dir); conv != nil {
+			protected = append(protected, conv.WorkingBranch, conv.PrTargetBranch, conv.MainBranch)
+		}
+	}
+	for _, p := range protected {
+		if p = strings.TrimSpace(p); p != "" && p == branch {
+			return true
+		}
+	}
+	return false
+}
+
+// queueMarkerPath is the marker file of a worktree, in its own git folder.
+func (r *Restarter) queueMarkerPath(ctx context.Context, tree string) (string, error) {
+	gitDir, err := r.git(ctx, tree, "rev-parse", "--absolute-git-dir")
+	if err != nil || gitDir == "" {
+		return "", fmt.Errorf("the worktree's git folder could not be read: %v", err)
+	}
+	return filepath.Join(gitDir, queueMarker), nil
+}
+
+// queueMadeFor: the worktree was made for this launch (its marker names it).
+func (r *Restarter) queueMadeFor(ctx context.Context, tree string, id string) bool {
+	marker, err := r.queueMarkerPath(ctx, tree)
+	if err != nil {
+		return false
+	}
+	data, err := os.ReadFile(marker)
+	return err == nil && strings.TrimSpace(string(data)) == id
+}
+
+// queueInUse says who works in the worktree or on its branch now, "" for nobody; unknown when MoltenTerm cannot say
+// (Mission Control not started), which is never read as nobody.
+func (r *Restarter) queueInUse(ctx context.Context, dir string, tree string, branch string) (who string, unknown bool) {
+	if r.env.Terminals != nil {
+		if terms := r.env.Terminals(ctx, tree); len(terms) > 0 {
+			return "a terminal", false
+		}
+	}
+	if r.env.Queue.BranchAgents == nil {
+		return "", false
+	}
+	agents, ok := r.env.Queue.BranchAgents(dir)
+	if !ok {
+		return "", true
+	}
+	for _, a := range agents {
+		if a.Branch == branch || (a.Worktree != "" && realPath(a.Worktree) == realPath(tree)) {
+			return "an agent", false
+		}
+	}
+	return "", false
+}
+
+func realPath(path string) string {
+	if real, err := filepath.EvalSymlinks(path); err == nil {
+		return real
+	}
+	return filepath.Clean(path)
+}
+
+// queueTree is the launch's worktree: the one made for this launch already (a try after a start that stopped half-way)
+// when nobody works there, else a new one on a new branch cut from origin/<trunk>. A branch held by any other worktree,
+// or existing already, is refused: the queue never takes over work it did not start. created: it was made now, so a
+// start that fails takes it away again.
+func (r *Restarter) queueTree(ctx context.Context, l agentqueue.Launch, trunk string) (tree string, created bool, err error) {
+	dir, branch := l.Dir, l.Branch
 	entries, err := r.worktrees(ctx, dir)
 	if err != nil {
-		return "", false, false, err
+		return "", false, err
 	}
 	ref := "refs/heads/" + branch
 	for i, e := range entries {
@@ -76,34 +161,57 @@ func (r *Restarter) queueTree(ctx context.Context, dir string, trunk string, bra
 			continue
 		}
 		if i == 0 {
-			return "", false, false, &mainCheckoutError{mainCheckoutText(branch, e.path)}
+			return "", false, &mainCheckoutError{mainCheckoutText(branch, e.path)}
 		}
-		if info, serr := os.Stat(e.path); serr == nil && info.IsDir() {
-			return e.path, false, false, nil
+		if info, serr := os.Stat(e.path); serr != nil || !info.IsDir() {
+			break
 		}
+		if !r.queueMadeFor(ctx, e.path, l.Id) {
+			return "", false, fmt.Errorf("%s is checked out in %s, which MoltenTerm did not make for this launch: it starts no agent there", branch, e.path)
+		}
+		who, unknown := r.queueInUse(ctx, dir, e.path, branch)
+		if unknown {
+			return "", false, agentqueue.Environment(fmt.Errorf("MoltenTerm cannot tell yet who works in %s: it waits before starting an agent there", e.path))
+		}
+		if who != "" {
+			return "", false, fmt.Errorf("%s works in %s already: MoltenTerm starts no second agent there", who, e.path)
+		}
+		return e.path, false, nil
 	}
 	r.git(ctx, dir, "worktree", "prune")
-	tree = r.newTreeDir(dir, entries, ticket, branch)
-	if err := os.MkdirAll(filepath.Dir(tree), 0700); err != nil {
-		return "", false, false, err
-	}
 	if _, lerr := r.git(ctx, dir, "rev-parse", "--verify", "--quiet", ref); lerr == nil {
-		if _, err := r.git(ctx, dir, "worktree", "add", "--quiet", tree, branch); err != nil {
-			return "", false, false, uimsg.Errorf(uimsg.Make("review.worktreecreate", "branch", branch, "detail", uimsg.Detail(err)),
-				"a worktree on %s could not be created: %w", branch, err)
-		}
-		return tree, true, false, nil
+		return "", false, fmt.Errorf("the branch %s exists already in the project: the queue cuts a new branch for a launch and never takes over one", branch)
+	}
+	tree = r.newTreeDir(dir, entries, l.Ticket, branch)
+	if err := os.MkdirAll(filepath.Dir(tree), 0700); err != nil {
+		return "", false, err
 	}
 	r.git(ctx, dir, "fetch", "--quiet", "origin", "+refs/heads/"+trunk+":refs/remotes/origin/"+trunk)
 	start := "origin/" + trunk
 	if _, err := r.git(ctx, dir, "rev-parse", "--verify", "--quiet", "refs/remotes/"+start); err != nil {
-		return "", false, false, uimsg.Errorf(uimsg.Make("review.branchmissing", "branch", trunk), "the branch %s was found neither in the project nor on origin", trunk)
+		return "", false, uimsg.Errorf(uimsg.Make("review.branchmissing", "branch", trunk), "the branch %s was found neither in the project nor on origin", trunk)
 	}
 	if _, err := r.git(ctx, dir, "worktree", "add", "--quiet", "--no-track", "-b", branch, tree, start); err != nil {
-		return "", false, false, uimsg.Errorf(uimsg.Make("review.worktreecreate", "branch", branch, "detail", uimsg.Detail(err)),
+		return "", false, uimsg.Errorf(uimsg.Make("review.worktreecreate", "branch", branch, "detail", uimsg.Detail(err)),
 			"a worktree on %s could not be created: %w", branch, err)
 	}
-	return tree, true, true, nil
+	marker, err := r.queueMarkerPath(ctx, tree)
+	if err == nil {
+		err = os.WriteFile(marker, []byte(l.Id+"\n"), 0600)
+	}
+	if err != nil {
+		r.queueUndoTree(ctx, dir, tree, branch)
+		return "", false, fmt.Errorf("the worktree could not be marked for the launch: %v", err)
+	}
+	return tree, true, nil
+}
+
+// queueUndoTree takes back a worktree and its branch made for a start that failed, even when the start's context ended.
+func (r *Restarter) queueUndoTree(ctx context.Context, dir string, tree string, branch string) {
+	uctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), queueUndoTimeout)
+	defer cancel()
+	r.git(uctx, dir, "worktree", "remove", "--force", tree)
+	r.git(uctx, dir, "branch", "-D", branch)
 }
 
 // queueAgentArgs are the provider's arguments before the prompt: Claude Code is started as the project's sf-<tier> agent
@@ -134,13 +242,14 @@ func queueTabName(l agentqueue.Launch) string {
 }
 
 // StartQueued starts the agent of a queued launch: the provider, the workspace, the worktree, the tab and the terminal, in
-// that order, each undone when the next fails. Its error is the launch's, which the queue keeps and shows.
+// that order, each undone when the next fails. Its error is the launch's, which the queue keeps and shows; an
+// agentqueue.EnvironmentError (no workspace, the agent not installed) is not counted against the launch.
 func (r *Restarter) StartQueued(ctx context.Context, l agentqueue.Launch) (agentqueue.Started, error) {
 	if !agentchoice.IsSupported(l.Provider) {
 		return agentqueue.Started{}, fmt.Errorf("MoltenTerm cannot start %q", l.Provider)
 	}
 	if r.env.AgentInstalled != nil && !r.env.AgentInstalled(l.Provider) {
-		return agentqueue.Started{}, fmt.Errorf("%s is not installed on this computer", molten.AgentDisplayName(l.Provider))
+		return agentqueue.Started{}, agentqueue.Environment(fmt.Errorf("%s is not installed on this computer", molten.AgentDisplayName(l.Provider)))
 	}
 	if _, err := os.Stat(l.BriefFile); err != nil {
 		return agentqueue.Started{}, fmt.Errorf("the launch's brief is gone")
@@ -150,26 +259,28 @@ func (r *Restarter) StartQueued(ctx context.Context, l agentqueue.Launch) (agent
 		workspaceId = r.env.Queue.ProjectWorkspace(ctx, l.Dir)
 	}
 	if workspaceId == "" {
-		return agentqueue.Started{}, fmt.Errorf("no workspace is linked to the project %s", filepath.Base(l.Dir))
+		return agentqueue.Started{}, agentqueue.Environment(fmt.Errorf("no workspace is linked to the project %s", filepath.Base(l.Dir)))
 	}
 	if r.env.OpenTerminal == nil || r.env.AgentTab == nil {
-		return agentqueue.Started{}, fmt.Errorf("MoltenTerm cannot open terminals yet")
+		return agentqueue.Started{}, agentqueue.Environment(errors.New("MoltenTerm cannot open terminals yet"))
 	}
 	trunk := r.queueTrunk(ctx, l.Dir)
-	tree, created, newBranch, err := r.queueTree(ctx, l.Dir, trunk, l.Branch, l.Ticket)
+	if !agentqueue.TicketBranch(l.Branch, l.Ticket) || r.queueProtected(l.Dir, trunk, l.Branch) {
+		return agentqueue.Started{}, fmt.Errorf("%s is not the ticket's own branch: a launch works on feature/%d-… or fix/%d-… only", l.Branch, l.Ticket, l.Ticket)
+	}
+	tree, created, err := r.queueTree(ctx, l, trunk)
 	if err != nil {
 		return agentqueue.Started{}, err
 	}
 	var tabId string
 	undo := func() {
 		if tabId != "" && r.env.CloseTab != nil {
-			r.env.CloseTab(ctx, tabId)
+			uctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), queueUndoTimeout)
+			r.env.CloseTab(uctx, tabId)
+			cancel()
 		}
 		if created {
-			r.git(ctx, l.Dir, "worktree", "remove", "--force", tree)
-		}
-		if newBranch {
-			r.git(ctx, l.Dir, "branch", "-D", l.Branch)
+			r.queueUndoTree(ctx, l.Dir, tree, l.Branch)
 		}
 	}
 	origin := AgentOrigin{Kind: AgentOriginQueue, Branch: l.Branch, Base: trunk, Ticket: l.Ticket, Launch: l.Id, Auto: !l.ByHand,
@@ -197,13 +308,55 @@ func (r *Restarter) StartQueued(ctx context.Context, l agentqueue.Launch) (agent
 		AgentName: molten.AgentDisplayName(l.Provider)}, nil
 }
 
+// NotifyQueued tells the developer that the queue started a launch on its own: the ticket, the agent, and the way to its
+// terminal (no surprise in the UI).
+func (r *Restarter) NotifyQueued(ctx context.Context, l agentqueue.Launch) {
+	name := l.AgentName
+	if name == "" {
+		name = molten.AgentDisplayName(l.Provider)
+	}
+	ticket := strconv.Itoa(l.Ticket)
+	input := molten.NotificationInput{
+		Key:         queueNoticeSource + ":" + l.Id,
+		Source:      queueNoticeSource,
+		Kind:        "info",
+		Title:       name + " started on ticket #" + ticket + " from the agent queue",
+		TitleText:   uimsg.Make("notif.agentqueue.startedTitle", "name", name, "ticket", ticket),
+		Message:     "This computer had room, so MoltenTerm started the queued launch in the background, on " + l.Branch + ". It never merges.",
+		MessageText: uimsg.Make("notif.agentqueue.started", "branch", l.Branch),
+		WorkspaceId: l.WorkspaceId,
+		TabId:       l.TabId,
+		BlockId:     l.BlockId,
+	}
+	if l.BlockId != "" {
+		input.Actions = []molten.NotificationAction{{Id: "terminal", Label: "Go to the terminal", LabelText: uimsg.Make("notif.review.batch.goTo"),
+			Kind: "open", WorkspaceId: l.WorkspaceId, TabId: l.TabId, BlockId: l.BlockId}}
+	}
+	r.notify(ctx, input)
+}
+
+// QueueRepo is the project's own GitHub repository, read from origin: gh is always told it, since it would read a remote
+// named upstream before origin.
+func (r *Restarter) QueueRepo(ctx context.Context, dir string) (string, error) {
+	url, err := r.git(ctx, dir, "remote", "get-url", "origin")
+	if err != nil {
+		return "", fmt.Errorf("the project has no origin remote: %v", err)
+	}
+	repo := release.GithubRepo(url)
+	if repo == "" {
+		return "", errors.New("the project's origin is not a GitHub repository")
+	}
+	return repo, nil
+}
+
 // queueMergedLimit bounds the merged pull requests read for a ticket a launch follows: it was merged lately, if at all.
 const queueMergedLimit = 200
 
-// QueueTicketMerged tells whether the ticket a launch follows (--after) is done: a pull request of its branch (the
-// workflow's ^(feature|fix)/<n>(-|$), the same match as the workflow's guards) is merged, or the ticket is closed.
-func QueueTicketMerged(ctx context.Context, gh GhRunner, dir string, ticket int) (bool, error) {
-	out, err := gh(ctx, dir, "pr", "list", "--state", "merged", "--limit", fmt.Sprint(queueMergedLimit), "--json", "headRefName")
+// QueueTicketMerged tells whether the ticket a launch follows (--after) is done in repo: a pull request of its branch (the
+// workflow's ^(feature|fix)/<n>(-|$), the same match as the workflow's guards) is merged, or the issue was closed as
+// completed (never one closed as not planned).
+func QueueTicketMerged(ctx context.Context, gh GhRunner, dir string, repo string, ticket int) (bool, error) {
+	out, err := gh(ctx, dir, "pr", "list", "--repo", repo, "--state", "merged", "--limit", fmt.Sprint(queueMergedLimit), "--json", "headRefName")
 	if err != nil {
 		return false, err
 	}
@@ -219,20 +372,37 @@ func QueueTicketMerged(ctx context.Context, gh GhRunner, dir string, ticket int)
 			return true, nil
 		}
 	}
-	state, err := gh(ctx, dir, "issue", "view", fmt.Sprint(ticket), "--json", "state", "--jq", ".state")
+	issue, err := queueIssue(ctx, gh, dir, repo, ticket)
 	if err != nil {
 		return false, err
 	}
-	return strings.TrimSpace(string(state)) == "CLOSED", nil
+	return issue.State == "CLOSED" && issue.StateReason == "COMPLETED", nil
 }
 
-// QueueTicketTitle is the ticket's title, for the window's row.
-func QueueTicketTitle(ctx context.Context, gh GhRunner, dir string, ticket int) (string, error) {
-	out, err := gh(ctx, dir, "issue", "view", fmt.Sprint(ticket), "--json", "title", "--jq", ".title")
+type queueIssueView struct {
+	State       string `json:"state"`
+	StateReason string `json:"stateReason"`
+	Title       string `json:"title"`
+	Url         string `json:"url"`
+}
+
+func queueIssue(ctx context.Context, gh GhRunner, dir string, repo string, ticket int) (queueIssueView, error) {
+	var issue queueIssueView
+	out, err := gh(ctx, dir, "issue", "view", fmt.Sprint(ticket), "--repo", repo, "--json", "state,stateReason,title,url")
 	if err != nil {
-		return "", err
+		return issue, err
 	}
-	return strings.TrimSpace(string(out)), nil
+	err = json.Unmarshal(out, &issue)
+	return issue, err
+}
+
+// QueueTicket reads a launch's ticket in repo: open only for an open issue (a pull request's number is not a ticket).
+func QueueTicket(ctx context.Context, gh GhRunner, dir string, repo string, ticket int) (agentqueue.TicketInfo, error) {
+	issue, err := queueIssue(ctx, gh, dir, repo, ticket)
+	if err != nil {
+		return agentqueue.TicketInfo{}, err
+	}
+	return agentqueue.TicketInfo{Open: issue.State == "OPEN" && strings.Contains(issue.Url, "/issues/"), Title: issue.Title}, nil
 }
 
 // QueuedOrigin reads the launch id a terminal's origin carries, "" when it is not a queued launch's agent.

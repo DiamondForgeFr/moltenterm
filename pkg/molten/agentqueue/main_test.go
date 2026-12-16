@@ -75,13 +75,15 @@ func (b *fakeBudget) view() resources.View {
 	}
 }
 
-// fakeLauncher records each start; fails[id] makes the first starts of a launch fail.
+// fakeLauncher records each start; fails[id] makes the first starts of a launch fail, envFails[id] fail for this
+// computer's setting.
 type fakeLauncher struct {
-	lock    sync.Mutex
-	calls   []string
-	fails   map[string]int
-	running map[string]bool
-	panics  bool
+	lock     sync.Mutex
+	calls    []string
+	fails    map[string]int
+	envFails int
+	running  map[string]bool
+	panics   bool
 }
 
 func (f *fakeLauncher) start(ctx context.Context, l Launch) (Started, error) {
@@ -91,9 +93,13 @@ func (f *fakeLauncher) start(ctx context.Context, l Launch) (Started, error) {
 	if f.panics {
 		panic("the launcher broke")
 	}
+	if f.envFails > 0 {
+		f.envFails--
+		return Started{}, Environment(errors.New("no workspace is linked to the project"))
+	}
 	if f.fails[l.Id] > 0 {
 		f.fails[l.Id]--
-		return Started{}, errors.New("no workspace is linked to the project")
+		return Started{}, errors.New("the worktree could not be created")
 	}
 	return Started{WorkspaceId: "ws-1", TabId: "tab-" + l.Id, BlockId: "block-" + l.Id, Worktree: "/trees/" + l.Branch, AgentName: "Claude Code"}, nil
 }
@@ -128,8 +134,12 @@ type fixture struct {
 	runner   *Runner
 	merged   map[string]bool
 	asked    map[string]int
-	agents   map[string]bool
-	lock     sync.Mutex
+	// closed: the tickets GitHub does not say are open issues of the project's repository; ticketErr: GitHub cannot be
+	// asked. notified: the launches the queue told the developer it started.
+	closed    map[string]bool
+	ticketErr error
+	notified  []string
+	lock      sync.Mutex
 }
 
 func makeFixture(t *testing.T) *fixture {
@@ -140,7 +150,7 @@ func makeFixture(t *testing.T) *fixture {
 		clock:    &testClock{at: time.Date(2026, 12, 16, 9, 0, 0, 0, time.UTC)},
 		budget:   &fakeBudget{available: 1},
 		launcher: &fakeLauncher{fails: map[string]int{}, running: map[string]bool{}},
-		merged:   map[string]bool{}, asked: map[string]int{}, agents: map[string]bool{},
+		merged:   map[string]bool{}, asked: map[string]int{}, closed: map[string]bool{},
 	}
 	f.open()
 	return f
@@ -148,7 +158,7 @@ func makeFixture(t *testing.T) *fixture {
 
 // open makes a store and a runner on the fixture's file: a second call is MoltenTerm started again.
 func (f *fixture) open() {
-	f.store = MakeStore(f.file)
+	f.store = MakeStore(f.file, f.briefs)
 	f.store.UseClock(f.clock.now)
 	f.runner = MakeRunner(Env{
 		Store:     f.store,
@@ -163,19 +173,39 @@ func (f *fixture) open() {
 			f.asked[key]++
 			return f.merged[key], nil
 		},
+		Ticket: func(ctx context.Context, dir string, ticket int) (TicketInfo, error) {
+			f.lock.Lock()
+			defer f.lock.Unlock()
+			if f.ticketErr != nil {
+				return TicketInfo{}, f.ticketErr
+			}
+			return TicketInfo{Open: !f.closed[fmt.Sprintf("%s#%d", dir, ticket)], Title: fmt.Sprintf("Ticket %d", ticket)}, nil
+		},
 		ProjectRoot: func(ctx context.Context, dir string) (string, error) {
 			if dir == "" {
 				return "", errors.New("no folder")
 			}
 			return filepath.Clean(dir), nil
 		},
-		IsAgent: func(blockId string) bool {
+		Notify: func(ctx context.Context, l Launch) {
 			f.lock.Lock()
 			defer f.lock.Unlock()
-			return f.agents[blockId]
+			f.notified = append(f.notified, l.Id)
 		},
 		Now: f.clock.now,
 	})
+}
+
+func (f *fixture) setClosed(dir string, ticket int) {
+	f.lock.Lock()
+	defer f.lock.Unlock()
+	f.closed[fmt.Sprintf("%s#%d", dir, ticket)] = true
+}
+
+func (f *fixture) notices() []string {
+	f.lock.Lock()
+	defer f.lock.Unlock()
+	return append([]string{}, f.notified...)
 }
 
 func (f *fixture) project(name string) string {

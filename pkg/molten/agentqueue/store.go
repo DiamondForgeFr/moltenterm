@@ -7,26 +7,46 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"sort"
 	"sync"
 	"time"
 
+	"github.com/wavetermdev/waveterm/pkg/molten/agentchoice"
 	"github.com/wavetermdev/waveterm/pkg/panichandler"
 )
 
-// Store keeps the queue of every project in one file of MoltenTerm's data folder, written whole and renamed into place,
-// so a crash leaves the old queue or the new one, never half of one. Its lock makes each change one step: Claim moves a
-// launch from waiting to starting only once, whoever asks.
+const (
+	// retryFirst and retryFactor space a launch's counted failed starts: 2 minutes, then 10.
+	retryFirst  = 2 * time.Minute
+	retryFactor = 5
+	// retryEnvironment: a start that failed for this computer's setting is tried again this much later, uncounted.
+	retryEnvironment = 5 * time.Minute
+
+	untrustedText = "MoltenTerm does not trust this launch as its file holds it (%s): remove it and queue it again"
+)
+
+// Store keeps the queue of every project in one file of MoltenTerm's data folder, written whole, synced and renamed into
+// place, so a crash leaves the old queue or the new one, never half of one. Its lock makes each change one step: Claim
+// moves a launch from waiting to starting only once, whoever asks.
+//
+// A file that cannot be read is moved aside (queue.json.corrupt-<time>) and the queue starts empty, so nothing is
+// overwritten; when it cannot even be moved aside, the store refuses every write. A launch the file holds that fails the
+// checks a new one passes (its id, its branch, its provider, its brief inside BriefDir, its state) is held for the
+// developer and never started.
 type Store struct {
-	lock    sync.Mutex
-	file    string
-	now     func() time.Time
-	changed func()
+	lock     sync.Mutex
+	file     string
+	briefDir string
+	now      func() time.Time
+	changed  func()
 	// What the file holds, read once: this process is its only writer.
 	cache  queueFile
 	loaded bool
+	// broken: the file could not be read nor moved aside; no write is made over it.
+	broken error
 }
 
 type queueFile struct {
@@ -43,7 +63,22 @@ var (
 	ErrStarting = errors.New("MoltenTerm is starting this launch now")
 	// ErrNotWaiting: the launch is not waiting any more (it started, or waits for the developer).
 	ErrNotWaiting = errors.New("the launch is not waiting in the queue")
+	// ErrUntrusted: the launch as the file holds it fails the checks a new launch passes; it is never started.
+	ErrUntrusted = errors.New("MoltenTerm does not trust this launch as its file holds it")
 )
+
+// FullError: the queue holds as many launches as it takes, for the project or in all.
+type FullError struct {
+	Limit   int
+	Project bool
+}
+
+func (e *FullError) Error() string {
+	if e.Project {
+		return fmt.Sprintf("the queue holds %d launches of this project already, the most it takes: queue this one once some have started, or do the work yourself", e.Limit)
+	}
+	return fmt.Sprintf("the queue holds %d launches already, the most it takes: queue this one once some have started, or do the work yourself", e.Limit)
+}
 
 // DuplicateError: the ticket already has a launch in the queue of the project.
 type DuplicateError struct {
@@ -54,8 +89,10 @@ func (e *DuplicateError) Error() string {
 	return fmt.Sprintf("this ticket is already queued for the project as %s", e.Id)
 }
 
-func MakeStore(file string) *Store {
-	return &Store{file: file, now: time.Now}
+// MakeStore keeps the queue in file; briefDir is where MoltenTerm keeps the briefs' copies, the only folder a launch's
+// brief may be in.
+func MakeStore(file string, briefDir string) *Store {
+	return &Store{file: file, briefDir: filepath.Clean(briefDir), now: time.Now}
 }
 
 // UseClock replaces the clock; the tests give one.
@@ -87,16 +124,74 @@ func copyFile(f queueFile) queueFile {
 // readLocked is a copy of what the store holds, which the caller may change and write back.
 func (s *Store) readLocked() queueFile {
 	if !s.loaded {
-		s.cache = queueFile{}
-		if data, err := os.ReadFile(s.file); err == nil {
-			json.Unmarshal(data, &s.cache)
-		}
+		s.cache = s.load()
 		s.loaded = true
 	}
 	return copyFile(s.cache)
 }
 
+// load reads the file once: an unreadable one is moved aside, and every launch it holds is checked.
+func (s *Store) load() queueFile {
+	var f queueFile
+	data, err := os.ReadFile(s.file)
+	if errors.Is(err, os.ErrNotExist) {
+		return f
+	}
+	if err == nil {
+		err = json.Unmarshal(data, &f)
+	}
+	if err != nil {
+		aside := fmt.Sprintf("%s.corrupt-%d", s.file, s.nowMs())
+		if rerr := os.Rename(s.file, aside); rerr != nil {
+			s.broken = fmt.Errorf("the agent queue's file could not be read (%v) nor moved aside (%v): MoltenTerm writes nothing over it", err, rerr)
+			log.Printf("%s %v\n", logPrefix, s.broken)
+			return queueFile{}
+		}
+		log.Printf("%s the agent queue's file could not be read (%v): it was kept as %s and the queue starts empty\n", logPrefix, err, aside)
+		return queueFile{}
+	}
+	kept := f.Launches[:0:0]
+	for _, l := range f.Launches {
+		if !ValidId(l.Id) {
+			log.Printf("%s a launch with no valid id was dropped from the queue (#%d)\n", logPrefix, l.Ticket)
+			continue
+		}
+		if why := s.untrusted(l); why != "" && l.State != StateStarted {
+			log.Printf("%s %s (#%d) is held: %s\n", logPrefix, l.Id, l.Ticket, why)
+			l.State, l.Error = StateHeld, fmt.Sprintf(untrustedText, why)
+		}
+		kept = append(kept, l)
+	}
+	f.Launches = kept
+	return f
+}
+
+// untrusted says what a launch fails of the checks a new launch passes, "" when it passes them all.
+func (s *Store) untrusted(l Launch) string {
+	switch {
+	case l.State != StateWaiting && l.State != StateStarting && l.State != StateStarted && l.State != StateHeld:
+		return "an unknown state"
+	case !TicketBranch(l.Branch, l.Ticket):
+		return "a branch that is not the ticket's own"
+	case !agentchoice.IsSupported(l.Provider):
+		return "a provider MoltenTerm does not start"
+	case !routePattern.MatchString(l.Route):
+		return "a route that is not a route id"
+	case l.Tier != "" && !tierPattern.MatchString(l.Tier):
+		return "a tier that is not a tier name"
+	case !filepath.IsAbs(l.Dir) || filepath.Clean(l.Dir) != l.Dir:
+		return "a project folder that is not a clean absolute path"
+	case filepath.Clean(l.BriefFile) != filepath.Join(s.briefDir, l.Id+".md"):
+		return "a brief outside MoltenTerm's briefs folder"
+	}
+	return ""
+}
+
+// writeLocked writes the whole queue to a temporary file, syncs it, and renames it into place.
 func (s *Store) writeLocked(f queueFile) error {
+	if s.broken != nil {
+		return s.broken
+	}
 	if err := os.MkdirAll(filepath.Dir(s.file), 0700); err != nil {
 		return err
 	}
@@ -105,15 +200,39 @@ func (s *Store) writeLocked(f queueFile) error {
 		return err
 	}
 	tmp := s.file + ".tmp"
-	if err := os.WriteFile(tmp, data, 0600); err != nil {
+	if err := writeSynced(tmp, data); err != nil {
+		os.Remove(tmp)
 		return err
 	}
 	if err := os.Rename(tmp, s.file); err != nil {
 		return err
 	}
+	syncDir(filepath.Dir(s.file))
 	s.cache, s.loaded = copyFile(f), true
 	s.tell()
 	return nil
+}
+
+func writeSynced(path string, data []byte) error {
+	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0600)
+	if err != nil {
+		return err
+	}
+	defer file.Close()
+	if _, err := file.Write(data); err != nil {
+		return err
+	}
+	return file.Sync()
+}
+
+// syncDir makes the rename durable where the system allows it; a folder that cannot be synced changes nothing.
+func syncDir(dir string) {
+	d, err := os.Open(dir)
+	if err != nil {
+		return
+	}
+	defer d.Close()
+	d.Sync()
 }
 
 // tell runs the change callback apart: it reads the store, whose lock the caller holds.
@@ -172,10 +291,28 @@ func (s *Store) Insert(l Launch) (Launch, error) {
 	s.lock.Lock()
 	defer s.lock.Unlock()
 	f := s.readLocked()
+	all, ofProject := 0, 0
 	for _, existing := range f.Launches {
-		if queued(existing) && existing.Dir == l.Dir && existing.Ticket == l.Ticket {
+		if !queued(existing) {
+			continue
+		}
+		if existing.Dir == l.Dir && existing.Ticket == l.Ticket {
 			return existing, &DuplicateError{Id: existing.Id}
 		}
+		all++
+		if existing.Dir == l.Dir {
+			ofProject++
+		}
+	}
+	if ofProject >= MaxProjectLaunches {
+		return Launch{}, &FullError{Limit: MaxProjectLaunches, Project: true}
+	}
+	if all >= MaxLaunches {
+		return Launch{}, &FullError{Limit: MaxLaunches}
+	}
+	if why := s.untrusted(Launch{Id: l.Id, State: StateWaiting, Branch: l.Branch, Ticket: l.Ticket, Provider: l.Provider, Route: l.Route,
+		Tier: l.Tier, Dir: l.Dir, BriefFile: l.BriefFile}); why != "" || !ValidId(l.Id) {
+		return Launch{}, fmt.Errorf("the launch was not queued: %s", why)
 	}
 	if indexOf(f, l.Id) >= 0 {
 		return Launch{}, fmt.Errorf("a launch with the id %s exists already", l.Id)
@@ -219,6 +356,9 @@ func (s *Store) Claim(id string, byHand bool, over bool) (Launch, bool, error) {
 		if l.State != StateWaiting && !(byHand && l.State == StateHeld) {
 			return ErrNotWaiting
 		}
+		if s.untrusted(*l) != "" {
+			return ErrUntrusted
+		}
 		if l.State == StateHeld {
 			l.Tries = 0
 		}
@@ -226,7 +366,7 @@ func (s *Store) Claim(id string, byHand bool, over bool) (Launch, bool, error) {
 		claimed = true
 		return nil
 	})
-	if errors.Is(err, ErrNotWaiting) || errors.Is(err, ErrNotFound) {
+	if errors.Is(err, ErrNotWaiting) || errors.Is(err, ErrNotFound) || errors.Is(err, ErrUntrusted) {
 		return l, false, nil
 	}
 	return l, claimed, err
@@ -239,7 +379,7 @@ func (s *Store) MarkStarted(id string, started Started) (Launch, error) {
 			return ErrNotWaiting
 		}
 		now := s.nowMs()
-		l.State, l.StartedAt, l.Error = StateStarted, now, ""
+		l.State, l.StartedAt, l.Error, l.RetryAt = StateStarted, now, "", 0
 		l.WorkspaceId, l.TabId, l.BlockId, l.Worktree, l.AgentName = started.WorkspaceId, started.TabId, started.BlockId, started.Worktree, started.AgentName
 		f.LastStart[l.Dir] = now
 		return nil
@@ -257,20 +397,30 @@ func minSeq(f queueFile) int64 {
 	return least - 1
 }
 
-// Fail records a claimed launch's failed start: it goes back to the head of its project's queue with the error, or waits
-// for the developer after MaxTries.
-func (s *Store) Fail(id string, failure string) (Launch, error) {
+// Fail records a claimed launch's failed start: it goes back to the head of its project's queue with the error, not tried
+// again before a backoff, or waits for the developer after MaxTries. environment: the failure comes from this computer's
+// setting (EnvironmentError), and is not counted.
+func (s *Store) Fail(id string, failure string, environment bool) (Launch, error) {
 	return s.change(id, func(f *queueFile, l *Launch) error {
 		if l.State != StateStarting {
 			return ErrNotWaiting
 		}
-		l.Tries++
+		now := s.nowMs()
 		l.Error, l.ClaimedAt = CleanLine(failure, maxErrorRunes), 0
-		if l.Tries >= MaxTries {
-			l.State = StateHeld
+		if environment {
+			l.State, l.Seq, l.RetryAt = StateWaiting, minSeq(*f), now+retryEnvironment.Milliseconds()
 			return nil
 		}
-		l.State, l.Seq = StateWaiting, minSeq(*f)
+		l.Tries++
+		if l.Tries >= MaxTries {
+			l.State, l.RetryAt = StateHeld, 0
+			return nil
+		}
+		wait := retryFirst
+		for i := 1; i < l.Tries; i++ {
+			wait *= retryFactor
+		}
+		l.State, l.Seq, l.RetryAt = StateWaiting, minSeq(*f), now+wait.Milliseconds()
 		return nil
 	})
 }
