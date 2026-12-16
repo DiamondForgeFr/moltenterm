@@ -1016,10 +1016,6 @@ func (c *Ci) execute(rec CiRunRecord, pipeline *molten.Pipeline, jobs []molten.P
 	statuses := ciStatusJobs(rec.executionProject(), pipeline)
 	var wg sync.WaitGroup
 	runLane := func(lane []molten.PipelineJob) {
-		defer func() {
-			panichandler.PanicHandler("molten:mission:ci:lane", recover())
-		}()
-		defer wg.Done()
 		place, err := c.takeLane(progress, slots, lane)
 		if err != nil {
 			for _, job := range lane {
@@ -1043,18 +1039,29 @@ func (c *Ci) execute(rec CiRunRecord, pipeline *molten.Pipeline, jobs []molten.P
 			stopped = status != CiStateSuccess
 		}
 	}
-	for _, lane := range ciLanes(local) {
+	startLane := func(lane []molten.PipelineJob) {
 		wg.Add(1)
-		go runLane(lane)
+		go func() {
+			defer func() {
+				panichandler.PanicHandler("molten:mission:ci:lane", recover())
+			}()
+			defer wg.Done()
+			runLane(lane)
+		}()
+	}
+	for _, lane := range ciLanes(local) {
+		startLane(lane)
 	}
 	if len(remote) > 0 {
 		wg.Add(1)
 		go func() {
+			defer func() {
+				panichandler.PanicHandler("molten:mission:ci:remote", recover())
+			}()
 			defer wg.Done()
 			// A job given back to this computer runs in a lane of its own: its remote lane's order no longer holds.
 			c.followRemote(progress, rec, remote, statuses, func(job molten.PipelineJob) {
-				wg.Add(1)
-				go runLane([]molten.PipelineJob{job})
+				startLane([]molten.PipelineJob{job})
 			})
 		}()
 	}
