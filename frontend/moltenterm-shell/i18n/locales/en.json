@@ -12276,7 +12276,9 @@
                     "ambiguous": "Here: {job} matches jobs of more than one workflow on {sha}.",
                     "notCoveredInTime": "Here: no remote run ran {jobs} on {sha} within {minutes} min.",
                     "followFailed": "The remote CI could not be followed: {detail}."
-                }
+                },
+                "cancelledByDeveloper": "Cancelled by the developer.",
+                "cancelledBranchMoved": "Cancelled: the branch moved to {commit}."
             },
             "cicd": {
                 "notInQueue": "This run is not in the project's queue.",

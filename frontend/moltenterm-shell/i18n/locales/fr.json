@@ -12276,7 +12276,9 @@
                     "ambiguous": "Ici : {job} correspond à des jobs de plusieurs workflows sur {sha}.",
                     "notCoveredInTime": "Ici : aucune exécution distante n’a lancé {jobs} sur {sha} dans les {minutes} min.",
                     "followFailed": "La CI distante n’a pas pu être suivie : {detail}."
-                }
+                },
+                "cancelledByDeveloper": "Annulée par le développeur.",
+                "cancelledBranchMoved": "Annulée, car la branche est passée à {commit}."
             },
             "cicd": {
                 "notInQueue": "Cette exécution n'est pas dans la file du projet.",

@@ -98,6 +98,9 @@ type CiRunRecord struct {
 	ErrorText *uimsg.Text `json:"errortext,omitempty"`
 	// The run's last heartbeat while it runs (#1713); an interrupted run finished at its last sign of life.
 	SeenAt int64 `json:"seenat,omitempty"`
+	// Why a cancelled run was cancelled (#2989): its branch moved on, or the developer stopped it.
+	Reason     string      `json:"reason,omitempty"`
+	ReasonText *uimsg.Text `json:"reasontext,omitempty"`
 }
 
 type CiVerdict struct {
@@ -144,9 +147,12 @@ type CiCodeVerdict struct {
 	Failed  []string             `json:"failed,omitempty"`
 	Missing []string             `json:"missing,omitempty"`
 	Jobs    map[string]CiVerdict `json:"jobs"`
-	// Why a code not run yet has no verdict (#1713): the run on it that was interrupted, and when it stopped.
+	// Why a code not run yet has no verdict (#1713): the run on it that was interrupted or cancelled, and when it stopped.
 	RunId     string `json:"runid,omitempty"`
 	StoppedAt int64  `json:"stoppedat,omitempty"`
+	// Why that run was cancelled (#2989).
+	Reason     string      `json:"reason,omitempty"`
+	ReasonText *uimsg.Text `json:"reasontext,omitempty"`
 }
 
 type CiState struct {
@@ -222,6 +228,9 @@ type ciActive struct {
 	// ctx ends when the run is cancelled or over: a lane that waits for a place stops waiting.
 	ctx  context.Context
 	stop context.CancelFunc
+	// reason: why the run was cancelled, the first cause told (#2989). done closes once the run released the project.
+	reason ciCancelReason
+	done   chan struct{}
 }
 
 type Ci struct {
@@ -236,10 +245,12 @@ type Ci struct {
 	slots resources.Places
 	// remote: the waits of a job that runs remote (ci_overflow.go); zero takes the defaults.
 	remote ciRemoteTiming
+	// headEvery: how often a run checks that its branch has not moved on (#2989).
+	headEvery time.Duration
 }
 
 func MakeCi(baseDir string, trust *TrustStore, run Runner, publish func(CiRunRecord)) *Ci {
-	return &Ci{baseDir: baseDir, trust: trust, run: run, publish: publish, now: time.Now, active: map[string]*ciActive{}}
+	return &Ci{baseDir: baseDir, trust: trust, run: run, publish: publish, now: time.Now, active: map[string]*ciActive{}, headEvery: ciHeadEvery}
 }
 
 func CiDir(dataDir string) string {
@@ -864,7 +875,13 @@ func (c *Ci) startAt(req CiRunRequest, project string) (CiRunResult, error) {
 		rec.Jobs = append(rec.Jobs, CiJobRecord{Name: job.Name, Title: job.Title, Lane: job.Lane, Status: CiStateQueued, Place: place.place, Why: place.why, WhyText: place.text})
 	}
 	if err := c.claim(dir, rec.Id); err != nil {
-		return CiRunResult{}, err
+		// #2989: a run whose branch moved on gives the project to the run of the new head.
+		if !c.cancelStale(ctx, dir) {
+			return CiRunResult{}, err
+		}
+		if err := c.claim(dir, rec.Id); err != nil {
+			return CiRunResult{}, err
+		}
 	}
 	if err := c.writeRecord(rec); err != nil {
 		c.release(dir, rec.Id)
@@ -884,7 +901,7 @@ func (c *Ci) claim(dir string, runId string) error {
 		return uimsg.Errorf(uimsg.Make("mission.ci.inProgress", "run", running.runId), "a local CI run is in progress (%s)", running.runId)
 	}
 	ctx, stop := context.WithCancel(context.Background())
-	c.active[key] = &ciActive{runId: runId, pids: map[string]int{}, ctx: ctx, stop: stop}
+	c.active[key] = &ciActive{runId: runId, pids: map[string]int{}, ctx: ctx, stop: stop, done: make(chan struct{})}
 	return nil
 }
 
@@ -895,6 +912,7 @@ func (c *Ci) release(dir string, runId string) {
 	if running := c.active[key]; running != nil && running.runId == runId {
 		running.stop()
 		delete(c.active, key)
+		close(running.done)
 	}
 }
 
@@ -928,8 +946,13 @@ func (c *Ci) checkCancelled(dir string) bool {
 	return running != nil && running.cancelled
 }
 
-// Cancel stops the project's running local CI.
+// Cancel stops the project's running local CI: the developer's cancel.
 func (c *Ci) Cancel(dir string, runId string) error {
+	return c.cancelWith(dir, runId, cancelledByDeveloper())
+}
+
+// cancelWith stops the project's running local CI for a reason; a run cancelled already keeps its first one.
+func (c *Ci) cancelWith(dir string, runId string, reason ciCancelReason) error {
 	if err := checkCiRunId(runId); err != nil {
 		return err
 	}
@@ -941,6 +964,9 @@ func (c *Ci) Cancel(dir string, runId string) error {
 		running := c.active[projectKey(dir)]
 		if running == nil || running.runId != runId {
 			return uimsg.Errorf(uimsg.Make("mission.ci.notRunning"), "this local CI run is not running")
+		}
+		if !running.cancelled {
+			running.reason = reason
 		}
 		running.cancelled = true
 		running.stop()
@@ -1062,6 +1088,8 @@ func (c *Ci) execute(rec CiRunRecord, pipeline *molten.Pipeline, jobs []molten.P
 	progress := &ciRunProgress{rec: rec, ci: c}
 	stopBeat := c.heartbeat(progress)
 	defer stopBeat()
+	stopWatch := c.watchHead(rec)
+	defer stopWatch()
 	// Registered after the release: the run's places go back before it reads as over, so that whoever waits for the end of
 	// the run finds them free.
 	slots := c.openLaneSlots(c.runContext(rec.Dir), rec, ask)
@@ -1077,6 +1105,7 @@ func (c *Ci) execute(rec CiRunRecord, pipeline *molten.Pipeline, jobs []molten.P
 				r.Status = CiStateFailure
 				if c.checkCancelled(rec.Dir) {
 					r.Status = CiStateCancelled
+					c.cancelReason(rec.Dir).fill(r)
 				}
 				r.Error = err.Error()
 				r.ErrorText = uimsg.TextOf(err)
@@ -1172,6 +1201,9 @@ func (c *Ci) execute(rec CiRunRecord, pipeline *molten.Pipeline, jobs []molten.P
 	progress.update(func(r *CiRunRecord) {
 		r.FinishedAt = c.now().UnixMilli()
 		r.Status = runOutcome(r.Jobs, c.checkCancelled(rec.Dir))
+		if r.Status == CiStateCancelled {
+			c.cancelReason(rec.Dir).fill(r)
+		}
 	})
 }
 
@@ -1358,7 +1390,9 @@ func (c *Ci) runJob(progress *ciRunProgress, rec CiRunRecord, tree string, job m
 		c.writeVerdict(rec.Dir, rec.Sha, rec.Tree, job.Name, CiVerdict{Status: status, RunId: rec.Id, FinishedAt: finished.UnixMilli(), Hash: jobHash(job),
 			Place: CiPlaceLocal, Why: done.Why, WhyText: done.WhyText})
 	}
-	if statuses && status != CiStateCancelled {
+	// #2989: a cancelled run posts no status on its commit, not even for a job that ended green just as it stopped (its
+	// verdict is still kept for the code): its branch may have moved on, and nobody merges the old head.
+	if statuses && status != CiStateCancelled && !c.checkCancelled(rec.Dir) {
 		took := finished.Sub(started).Round(time.Second)
 		state, description := "success", fmt.Sprintf("%s %s", took, ciPublishScopeNote)
 		if status == CiStateFailure {
