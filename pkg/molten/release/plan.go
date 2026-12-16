@@ -24,6 +24,10 @@ type PlanReport struct {
 	// When a finished milestone sets the version: what the commits alone would have proposed, and whether it differs.
 	CommitsSuggest string `json:"commitssuggest,omitempty"`
 	Mismatch       string `json:"mismatch,omitempty"`
+	// The open release line against the trunk (FR-REL-008): its changes not on the trunk yet, and the tickets offered to
+	// it. Absent when no line is open.
+	Line      *LineReport `json:"line,omitempty"`
+	LineError string      `json:"lineerror,omitempty"`
 }
 
 // finishedMilestone is the release the project already declared and completed (#416): an open milestone naming a
@@ -118,9 +122,10 @@ func (e *Env) Plan(ctx context.Context, channels []string, override string) ([]P
 			finished = finishedMilestone(list, p.Rules, tags)
 		}
 	}
+	line, lineError := e.planLine(ctx, p)
 	reports := []PlanReport{}
 	for _, channel := range channels {
-		r := PlanReport{PlanResult: p.Rules.Plan(tags, commits, channel, override)}
+		r := PlanReport{PlanResult: p.Rules.Plan(tags, commits, channel, override), Line: line, LineError: lineError}
 		if finished != nil {
 			r = planFromMilestone(p, tags, commits, channel, r, finished)
 		}
@@ -134,6 +139,23 @@ func (e *Env) Plan(ctx context.Context, channels []string, override string) ([]P
 		reports = append(reports, r)
 	}
 	return reports, nil
+}
+
+// planLine reads the open release line against the trunk for the plan; what cannot be read is a sentence, never a
+// failure of the plan.
+func (e *Env) planLine(ctx context.Context, p *Project) (*LineReport, string) {
+	line, err := e.OpenReleaseLine(ctx, p)
+	if err != nil {
+		return nil, err.Error()
+	}
+	if line == nil {
+		return nil, ""
+	}
+	report, err := e.lineReportOf(ctx, p, line, nil)
+	if err != nil {
+		return nil, fmt.Sprintf("the release line %s was not read: %v", line.Name, err)
+	}
+	return report, ""
 }
 
 // planFromMilestone proposes the finished milestone's version instead of the commit-derived one, and reports what the

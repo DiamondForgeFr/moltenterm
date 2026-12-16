@@ -356,6 +356,9 @@ func (e *Env) Unfreeze(ctx context.Context, version string) error {
 	if err != nil {
 		return fmt.Errorf("nothing was deleted: could not compare %s with %s: %w", line, p.Trunk, err)
 	}
+	if len(lacking) > 0 && e.carriedAsAWhole(ctx, p, &ReleaseLine{Name: line, Version: v.String(), Commit: sha}) {
+		lacking = nil
+	}
 	if len(lacking) > 0 {
 		listed := lacking
 		if len(listed) > maxListedCommits {

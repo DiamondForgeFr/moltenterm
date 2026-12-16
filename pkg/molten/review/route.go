@@ -407,7 +407,7 @@ func commandTimeout(command string) time.Duration {
 		return publishTimeout
 	case CleanupCommand:
 		return cleanupTimeout
-	case RestartCommand, RebaseCommand, InvestigateCommand, ReleaseResolveCommand, FinishCommand, UpcomingResumeCommand, SecurityFixCommand:
+	case RestartCommand, RebaseCommand, InvestigateCommand, ReleaseResolveCommand, CarryResolveCommand, FinishCommand, UpcomingResumeCommand, SecurityFixCommand:
 		return restartTimeout
 	}
 	return controlTimeout
@@ -666,6 +666,14 @@ func (l *routeLink) handle(ctx context.Context, command string, data any) (any, 
 			return nil, err
 		}
 		return s.AskReleaseResolve(ctx, req)
+	case CarryResolveCommand:
+		// The developer's click on Hand it to the agent on a carry that conflicts (FR-REL-008): a window's only, never an
+		// agent's from a terminal.
+		req, err := decode[CarryResolveRequest](data)
+		if err != nil {
+			return nil, err
+		}
+		return s.AskCarryResolve(ctx, req)
 	case SecurityFixCommand:
 		// The developer's click on Launch the fix of a shared security block (#2589): a window's only, never an agent's from
 		// a terminal. The consent that starts one without a click is wavesrv's own read of the setting and its confirmation.

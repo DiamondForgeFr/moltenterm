@@ -21,6 +21,7 @@ import { t } from "../i18n/i18n";
 import { registerNotificationGesture } from "../notifications-store";
 import { showTabFromHere } from "../opener-tab";
 import { AgentMode, AgentStart, openReviewTab, ReviewPrInfo, ReviewRestartResult } from "../review/review-client";
+import { carryGesture, CarryGesture } from "./carry-gesture";
 import { reviewsCardGesture, ReviewsCardGesture } from "./reviews-card-gesture";
 import { investigateGesture, InvestigateGesture } from "./reviews-queue-gesture";
 import { reviewsResendGesture, ReviewsResendGesture } from "./reviews-resend-gesture";
@@ -236,6 +237,7 @@ export function AgentChoiceHost() {
     useEffect(() => registerNotificationGesture(ReviewsCardGesture, reviewsCardGesture), []);
     useEffect(() => registerNotificationGesture(ReviewsResendGesture, reviewsResendGesture), []);
     useEffect(() => registerNotificationGesture(SecurityFixStopGesture, securityFixStopGesture), []);
+    useEffect(() => registerNotificationGesture(CarryGesture, carryGesture), []);
     if (pending == null) {
         return null;
     }

@@ -51,6 +51,7 @@ var moltenReleaseTicket int
 var moltenReleaseFreezeAt string
 var moltenReleaseFreezeNoMilestone bool
 var moltenReleaseFreezeAllowOpen bool
+var moltenReleaseCarryTo string
 
 var moltenReleaseCmd = &cobra.Command{
 	Use:   "release",
@@ -219,7 +220,80 @@ var moltenReleaseUnfreezeCmd = &cobra.Command{
 	}),
 }
 
+var moltenReleaseLineCmd = &cobra.Command{
+	Use:   "line",
+	Short: "where a ticket is built from and where its pull request goes (--ticket N), or the open release line against the trunk",
+	Long: "With --ticket N: the branch a worktree for the ticket is cut from and the branch its pull request targets. A ticket whose milestone is the frozen version\n" +
+		"is built from the release line (rc-X.Y.Z) and its pull request targets the line; any other ticket is built from the trunk. Use it until the project's\n" +
+		"workflow knows release lines, in place of the base and target the workflow names.\n" +
+		"Without --ticket: the open release line, its changes the trunk has no equivalent of (not on develop yet) and the tickets of its milestone offered to it.",
+	Args: cobra.NoArgs,
+	RunE: moltenWrap(moltenReleaseLineRun),
+}
+
+var moltenReleaseCarryCmd = &cobra.Command{
+	Use:   "carry [<pr|commit>]",
+	Short: "carry a fix between the release line and the trunk by a pull request of its own (cherry-pick, never forced)",
+	Long: "A merged pull request into the release line (123, #123 or its URL) or a commit pushed to the line is carried to the trunk; one of the trunk's is carried to\n" +
+		"the line. The change is cherry-picked (-x) onto fix/{N}-carry-to-<target> cut from the target, in a worktree of its own, and its pull request is opened\n" +
+		"into the target; run again, it updates the open one. A change the target holds already opens nothing. A conflict opens nothing and names the files.\n" +
+		"With --ticket N and --to, carries every commit of that ticket the target lacks (the offer \"Carry to the line\").",
+	Args: cobra.MaximumNArgs(1),
+	RunE: moltenWrap(moltenReleaseCarryRun),
+}
+
+func moltenReleaseLineRun(cmd *cobra.Command, args []string) error {
+	env := moltenReleaseEnv()
+	ctx := context.Background()
+	if moltenReleaseTicket > 0 {
+		base, err := env.TicketBase(ctx, moltenReleaseTicket)
+		if err != nil {
+			return err
+		}
+		if moltenJson {
+			return moltenWriteJson(base)
+		}
+		WriteStdout("base %s\ntarget %s\n%s\n", base.Base, base.Target, base.Reason)
+		return nil
+	}
+	report, err := env.LineReport(ctx)
+	if err != nil {
+		return err
+	}
+	if moltenJson {
+		return moltenWriteJson(report)
+	}
+	if report == nil {
+		WriteStdout("No release line is open.\n")
+		return nil
+	}
+	WriteStdout("%s", report.Format())
+	return nil
+}
+
+func moltenReleaseCarryRun(cmd *cobra.Command, args []string) error {
+	env := moltenReleaseEnv()
+	if moltenJson {
+		env.Out = nil
+	}
+	ref := ""
+	if len(args) == 1 {
+		ref = args[0]
+	}
+	result, err := env.Carry(context.Background(), ref, release.CarryOptions{To: moltenReleaseCarryTo})
+	if err != nil {
+		return err
+	}
+	if moltenJson {
+		return moltenWriteJson(result)
+	}
+	return nil
+}
+
 func init() {
+	moltenReleaseLineCmd.Flags().BoolVar(&moltenJson, "json", false, "print the result as JSON")
+	moltenReleaseCarryCmd.Flags().BoolVar(&moltenJson, "json", false, "print the result as JSON")
+	moltenReleaseCarryCmd.Flags().StringVar(&moltenReleaseCarryTo, "to", "", "the side to carry to: the trunk or the release line (default: the other side of the pull request or the commit)")
 	moltenReleaseFreezeCmd.Flags().StringVar(&moltenReleaseFreezeAt, "at", "", "cut the line at this commit of the trunk (default: the commit the installed gold was built from, else the trunk's head; a patch version: the last public release of its X.Y)")
 	moltenReleaseFreezeCmd.Flags().BoolVar(&moltenReleaseFreezeNoMilestone, "no-milestone", false, "freeze a version that has no open milestone")
 	moltenReleaseFreezeCmd.Flags().BoolVar(&moltenReleaseFreezeAllowOpen, "allow-open", false, "freeze the milestone although it still holds open issues, which block the freeze otherwise")
@@ -248,7 +322,8 @@ func init() {
 	for _, cmd := range []*cobra.Command{moltenReleasePlanCmd, moltenReleasePromoteCmd, moltenReleasePrepareCmd,
 		moltenReleaseNotesCmd, moltenReleaseFinalizeCmd, moltenReleaseSyncBackCmd, moltenReleaseCloseMilestoneCmd,
 		moltenReleaseRehearseCmd, moltenReleaseDispatchCmd, moltenReleaseReconcileCmd, moltenReleaseOpenPrCmd,
-		moltenReleaseMergePrCmd, moltenReleaseTagCmd, moltenReleaseReadyCmd, moltenReleaseFreezeCmd, moltenReleaseUnfreezeCmd} {
+		moltenReleaseMergePrCmd, moltenReleaseTagCmd, moltenReleaseReadyCmd, moltenReleaseFreezeCmd, moltenReleaseUnfreezeCmd,
+		moltenReleaseLineCmd, moltenReleaseCarryCmd} {
 		moltenReleaseCmd.AddCommand(cmd)
 	}
 	moltenCmd.AddCommand(moltenReleaseCmd)
@@ -369,6 +444,17 @@ func formatMoltenReleasePlan(reports []release.PlanReport) string {
 				}
 			}
 		}
+	}
+	for _, r := range reports {
+		switch {
+		case r.Line != nil:
+			sb.WriteString("\n" + r.Line.Format())
+		case r.LineError != "":
+			fmt.Fprintf(&sb, "\nRelease line not read: %s\n", r.LineError)
+		default:
+			continue
+		}
+		break
 	}
 	return sb.String()
 }

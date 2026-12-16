@@ -14,11 +14,23 @@ import { when } from "../time-format";
 export const OriginMetaKey = "molten:origin";
 
 export type AgentOrigin = {
-    kind: "rebase" | "restart" | "batch" | "investigate" | "release" | "finish" | "lead" | "brainstorm" | "security";
+    kind:
+        | "rebase"
+        | "restart"
+        | "batch"
+        | "investigate"
+        | "release"
+        | "carry"
+        | "finish"
+        | "lead"
+        | "brainstorm"
+        | "security";
     repo: string;
     number: number;
     branch: string;
     base?: string;
+    // from: the release line the fix of a carry agent comes from; its target is base (#2912).
+    from?: string;
     mergedpr?: number;
     round?: number;
     // count: the PRs of a batch merge (FR-REV-025).
@@ -43,6 +55,7 @@ const OriginKinds: AgentOrigin["kind"][] = [
     "batch",
     "investigate",
     "release",
+    "carry",
     "finish",
     "lead",
     "brainstorm",
@@ -75,6 +88,7 @@ export function originText(origin: AgentOrigin, translate: Translate, locale?: s
         time: originTime(origin.at, locale),
         number: origin.number,
         base: origin.base ?? "",
+        from: origin.from ?? "",
         merged: origin.mergedpr ?? 0,
         round: origin.round ?? 0,
         count: origin.count ?? 0,
@@ -88,6 +102,9 @@ export function originText(origin: AgentOrigin, translate: Translate, locale?: s
     }
     if (origin.kind === "release") {
         return translate(origin.mode === "together" ? "agentOrigin.releaseTogether" : "agentOrigin.release", vars);
+    }
+    if (origin.kind === "carry") {
+        return translate("agentOrigin.carry", vars);
     }
     if (origin.kind === "batch") {
         return translate("agentOrigin.batch", vars);

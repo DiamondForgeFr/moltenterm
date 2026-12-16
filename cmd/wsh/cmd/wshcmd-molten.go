@@ -1473,6 +1473,8 @@ var moltenBuiltinHelp = [][2]string{
 	{"release rehearse --workflow <file>", "build the release files from the trunk on GitHub without a tag or a release, and say where they are"},
 	{"release freeze <version> [--at <commit>] [--no-milestone] [--allow-open]", "cut the release line of a milestone (rc-X.Y.Z) from one commit of the trunk, by default the one the installed gold was built from, and push it to origin; open issues in the milestone block it"},
 	{"release unfreeze <version>", "abandon a release line: delete it on origin once every commit of it has its equivalent on the trunk (the tags cut on it stay)"},
+	{"release line [--ticket N] [--json]", "with a ticket: the branch its worktree is cut from and the branch its pull request targets (the release line for a ticket of the frozen milestone, else the trunk); without: the release line against the trunk"},
+	{"release carry [<pr|commit>] [--ticket N --to <side>] [--json]", "carry a fix between the release line and the trunk by a pull request of its own (cherry-pick, never forced); run again, it updates the open one"},
 	{"session list [--json]", "the terminal sessions that keep running across restarts, where they are and what runs in them"},
 	{"session show <id>", "focus a session's pane, or attach it to a new pane in this tab"},
 	{"session end <id> [--yes]", "end a session (asks first; never the one this command runs in)"},

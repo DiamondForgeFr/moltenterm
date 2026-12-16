@@ -55,6 +55,8 @@ type AgentOrigin struct {
 	Tag   string `json:"tag,omitempty"`
 	Phase string `json:"phase,omitempty"`
 	Step  string `json:"step,omitempty"`
+	// From: the release line a carry agent's fix comes from; its target is Base (#2912).
+	From string `json:"from,omitempty"`
 	// Ticket and Advisories: the ticket and the advisories a security fix's agent works on (#2589).
 	Ticket     int    `json:"ticket,omitempty"`
 	Advisories string `json:"advisories,omitempty"`

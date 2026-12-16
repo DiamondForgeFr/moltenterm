@@ -8485,6 +8485,7 @@
                 "finish": "finition de #{number}",
                 "review": "revue de #{number}",
                 "release": "version {tag}",
+                "carry": "report de #{number} vers {base}",
                 "brainstormSetup": "installation de SaaSFoundryAI",
                 "brainstormUpdate": "profil complet de SaaSFoundryAI",
                 "brainstormHandoff": "premier pas d'un projet issu d'un brainstorm"
@@ -9613,6 +9614,11 @@
             "withdrawTitle": "Retirer #{number} de la file de fusion : elle n'est pas fusionnée et revient à relire",
             "resumed": "Reprise après le redémarrage de MoltenTerm.",
             "investigateGone": "Cette pull request n'est plus listée dans le panneau Intégration."
+        },
+        "carry": {
+            "tab": "Report #{pr}",
+            "gone": "Ce report ne peut plus être confié : les détails manquent dans la notification.",
+            "failed": "L'agent n'a pas été lancé : {message}"
         },
         "viewName": "Intégration",
         "into": "vers",
@@ -12485,6 +12491,21 @@
                 "outcome": "{name} : {outcome}",
                 "silent": "{name} s'est arrêté sur {tag} sans dire ce qu'il a fait : son terminal le dit."
             },
+            "carry": {
+                "conflictTitle": "Le report de #{pr} vers {to} a besoin de vous",
+                "conflict": "Le correctif est en conflit avec {to} dans {files}. Rien n'a été poussé et aucune pull request n'a été ouverte.",
+                "handToAgent": "Confier à l'agent",
+                "carriedTitle": "#{pr} reportée vers {to}",
+                "carried": "Le correctif de #{pr} est porté par la pull request #{carry} : fusionnez-la pour garder {to} à jour.",
+                "movedTitle": "{line} a avancé : la gold installée n'est plus à jour",
+                "moved": "{line} est maintenant à {sha} et la gold installée a été construite depuis {gold}. Rien n'est construit sans votre demande.",
+                "movedNoGold": "{line} est maintenant à {sha}. Rien n'est construit sans votre demande.",
+                "openProject": "Ouvrir le panneau Projet",
+                "agentNeedsTitle": "{name} a besoin de vous sur le report de #{pr} vers {to}",
+                "agentDoneTitle": "Report de #{pr} vers {to} examiné",
+                "agentOutcome": "{name} : {outcome}",
+                "agentSilent": "{name} s'est arrêté sur le report de #{pr} sans dire ce qu'il a fait : son terminal le dit."
+            },
             "review": {
                 "rebasedTitle": "#{number}{pr} rebasée sur {base} par {name}, prête pour la revue",
                 "reworkedTitle": "{name} a poussé les changements de la passe de revue {round} sur #{number}{pr}, prête pour la revue",
@@ -12957,6 +12978,7 @@
         "investigate": "Lancé par vous à {time} pour analyser et résoudre ce qui bloque #{number}",
         "finish": "Lancé par vous à {time} pour vérifier #{number} et finir ce qui reste",
         "lead": "Lancé par vous à {time} : la session de l'agent principal reprise pour récupérer #{number}",
+        "carry": "Lancé par vous à {time} pour reporter le correctif de #{number} de {from} vers {base}, où il est en conflit",
         "release": "Lancé par vous à {time} pour analyser et résoudre l'étape en échec {step} de la release {tag}",
         "releaseTogether": "Lancé par vous à {time} pour enquêter avec vous sur l'étape en échec {step} de la release {tag}, ses logs à côté",
         "security": "Lancé par vous à {time} pour corriger les alertes de dépendance {advisories} (ticket #{ticket})",

@@ -8485,6 +8485,7 @@
                 "finish": "finishing #{number}",
                 "review": "review of #{number}",
                 "release": "release {tag}",
+                "carry": "carry of #{number} to {base}",
                 "brainstormSetup": "SaaSFoundryAI setup",
                 "brainstormUpdate": "SaaSFoundryAI full profile",
                 "brainstormHandoff": "first step of a brainstormed project"
@@ -9613,6 +9614,11 @@
             "withdrawTitle": "Take #{number} out of the merge queue: it is not merged and goes back to review",
             "resumed": "Resumed after MoltenTerm restarted.",
             "investigateGone": "This pull request is no longer listed in the Integration panel."
+        },
+        "carry": {
+            "tab": "Carry #{pr}",
+            "gone": "This carry can no longer be handed over: its details are missing from the notification.",
+            "failed": "The agent was not started: {message}"
         },
         "viewName": "Integration",
         "into": "into",
@@ -12485,6 +12491,21 @@
                 "outcome": "{name}: {outcome}",
                 "silent": "{name} stopped on {tag} without saying what it did: its terminal says."
             },
+            "carry": {
+                "conflictTitle": "Carrying #{pr} to {to} needs you",
+                "conflict": "The fix conflicts with {to} in {files}. Nothing was pushed and no pull request was opened.",
+                "handToAgent": "Hand it to the agent",
+                "carriedTitle": "#{pr} carried to {to}",
+                "carried": "The fix of #{pr} is carried by pull request #{carry}: merge it to keep {to} in step.",
+                "movedTitle": "{line} moved: the installed gold is out of date",
+                "moved": "{line} is now at {sha} and the installed gold was built from {gold}. Nothing is built unless you ask.",
+                "movedNoGold": "{line} is now at {sha}. Nothing is built unless you ask.",
+                "openProject": "Open the Project panel",
+                "agentNeedsTitle": "{name} needs you on the carry of #{pr} to {to}",
+                "agentDoneTitle": "Carry of #{pr} to {to} looked into",
+                "agentOutcome": "{name}: {outcome}",
+                "agentSilent": "{name} stopped on the carry of #{pr} without saying what it did: its terminal says."
+            },
             "review": {
                 "rebasedTitle": "#{number}{pr} rebased on {base} by {name}, ready for review",
                 "reworkedTitle": "{name} pushed the changes of review round {round} on #{number}{pr}, ready for review",
@@ -12957,6 +12978,7 @@
         "investigate": "Started by you at {time} to analyze and resolve what blocks #{number}",
         "finish": "Started by you at {time} to check #{number} and finish what is left",
         "lead": "Started by you at {time}: the lead agent's session resumed to take #{number} back",
+        "carry": "Started by you at {time} to carry the fix of #{number} from {from} to {base}, where it conflicts",
         "release": "Started by you at {time} to analyze and resolve the failed step {step} of the release {tag}",
         "releaseTogether": "Started by you at {time} to investigate the failed step {step} of the release {tag} with you, its logs beside",
         "security": "Started by you at {time} to fix the dependency advisories {advisories} (ticket #{ticket})",

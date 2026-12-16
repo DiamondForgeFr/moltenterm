@@ -135,6 +135,13 @@ Images, recordings and validated mockups that a pull request body or a ticket co
 - `origin` is Moltenterm. `upstream` is Wave Terminal, fetch-only, without tags.
 - `gh` resolves a remote named `upstream` before `origin`. Pin the default repository once per clone with `gh repo set-default DiamondForgeFr/moltenterm`, otherwise ticket and PR commands target Wave's repository.
 
+## Frozen milestones: build the fix on the release line (FR-REL-008, #2912)
+
+The SaaSFoundryAI workflow does not know release lines yet: its branches and pull requests start from, and target, the working branch. Until it does, the base of a ticket is read from MoltenTerm.
+
+- **Before a ticket's worktree and its pull request**, run `molten release line --ticket <N>`. It prints `base` (branch the worktree starts from, `origin/rc-X.Y.Z` or `origin/<trunk>`) and `target` (the pull request's base branch). A ticket whose milestone is the frozen version is built from the line and targets it, every other ticket from the working branch. Use these two, whatever `workflow.workingBranch` says. Without a line, or off GitHub, it prints the trunk.
+- **Never carry by hand** what MoltenTerm carries: when a pull request merges into the line, MoltenTerm opens the carry pull request into the trunk (`fix/{N}-carry-to-<trunk>`), and `molten release carry <pr>` does it on demand. A fix made on the trunk for the frozen milestone goes to the line only by "Carry to rc-X.Y.Z" or `molten release carry --ticket <N> --to line`. `molten release plan` lists both ways.
+
 ## Task list
 
 For any work of three steps or more, keep your native task list up to date (Claude Code's todo or task tools, Codex's plan, Kimi's todo list): one item per step, marked in progress and done as you go. The developer follows your progress in the agent companion's "Tasks" section, which shows only that list.
