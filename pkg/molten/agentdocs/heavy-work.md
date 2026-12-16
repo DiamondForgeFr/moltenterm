@@ -3,8 +3,13 @@ start a background agent, read what this computer takes: `molten resources --jso
 fact a line; it exits 0 whatever the computer says, it is a reading and not a verdict). Start no more than
 `agents.available` agents: `agents.working` of `agents.max` are at work, sub-agents counted, and `advice` says it in one
 sentence. When `agents.available` is 0, `agents.reason` says why: `machinebusy` (the computer is loaded or short of
-memory) or `agentlimit` (the agents fill the places it has). Do the work yourself or wait and ask again: nothing is stopped
-for you. The numbers are this computer's own and change from one look to the next: read them again before each batch of
+memory) or `agentlimit` (the agents fill the places it has). Then do not wait: queue the launch with
+`molten agent queue add --ticket <n> --provider <agent> --route <id> --brief <file>` (`--tier`, `--branch`,
+`--priority high|normal|low`, `--after <ticket>` when it needs another ticket merged first). It returns at once with the
+launch's id and position, and MoltenTerm starts the agent in the background, in its own worktree cut from the project's
+working branch, as soon as this computer has room. Read the queue with `molten agent queue list --json`; never start a
+queued launch yourself (only the developer starts one above the budget). Or do the work yourself: nothing is stopped for
+you. The numbers are this computer's own and change from one look to the next: read them again before each batch of
 agents. A field the system does not give is absent, never guessed; with `machine.known` at `false` the safe default applies
 (1 heavy command at a time, 3 agents). The developer can set the budget by hand: `settings` says which numbers are set and
 what automatic would give. `slots.width` says when a wider slot would not help a kind of command, so `--wide` rarely pays,

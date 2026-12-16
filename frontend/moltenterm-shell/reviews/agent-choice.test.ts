@@ -128,6 +128,29 @@ describe("the origin line (#758)", () => {
         expect(originText({ ...origin, auto: true }, fr, "fr-FR")).toContain("avec votre accord");
     });
 
+    // #2985: the terminal of a queued launch says whether the queue or the developer's "start now" started it.
+    it("says that the agent queue started an agent, or the developer did", () => {
+        const origin = readOrigin({
+            kind: "queue",
+            repo: "",
+            number: 0,
+            branch: "feature/42-queue",
+            base: "develop",
+            ticket: 42,
+            launch: "q0123456789",
+            mode: "background",
+            auto: true,
+            at,
+        });
+        expect(origin?.launch).toBe("q0123456789");
+        expect(originText(origin, en, "en-GB")).toBe(
+            "Started by MoltenTerm at 11:21 from the agent queue, once this computer had room, to work on ticket #42"
+        );
+        expect(originText({ ...origin, auto: false }, fr, "fr-FR")).toBe(
+            "Lancé par vous à 11:21 depuis la file d'agents, pour travailler sur le ticket #42"
+        );
+    });
+
     it("ignores what is not an origin", () => {
         expect(readOrigin(null)).toBeNull();
         expect(readOrigin({ kind: "review", number: 1, at: 1 })).toBeNull();

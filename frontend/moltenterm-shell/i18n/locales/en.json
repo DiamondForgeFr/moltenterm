@@ -12992,6 +12992,8 @@
         "releaseTogether": "Started by you at {time} to investigate the failed step {step} of the release {tag} with you, its logs beside",
         "security": "Started by you at {time} to fix the dependency advisories {advisories} (ticket #{ticket})",
         "securityAuto": "Started by MoltenTerm at {time}, with your consent, to fix the dependency advisories {advisories} (ticket #{ticket})",
+        "queue": "Started by MoltenTerm at {time} from the agent queue, once this computer had room, to work on ticket #{ticket}",
+        "queueNow": "Started by you at {time} from the agent queue, to work on ticket #{ticket}",
         "brainstormSetup": "Opened by you at {time} from a brainstorm, to set up SaaSFoundryAI in this project: its questions are asked here",
         "brainstormUpdate": "Opened by you at {time} from a brainstorm, to add SaaSFoundryAI's full profile to this project: its questions are asked here",
         "brainstormHandoff": "Started by you at {time} from a brainstorm, to take the first step of this project with its brief"

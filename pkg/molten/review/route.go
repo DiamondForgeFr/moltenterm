@@ -260,6 +260,8 @@ func Start() {
 		mission.SetSecurityObserver(service.restarter.securityAssessed)
 		mission.SetAdvisoryNotes(service.restarter.cachedAdvisory)
 		service.restarter.resumeSecurityFixes()
+		// The agent queue (#2985): its launches start through the same launcher, when this computer has room.
+		startAgentQueue(service.restarter)
 		service.handoff = defaultHandoffEnv()
 		service.discuss = reviewsession.Discuss
 		service.translate = reviewsession.Translate

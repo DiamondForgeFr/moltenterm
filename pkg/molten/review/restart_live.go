@@ -122,6 +122,7 @@ func liveRestartEnv(git reviewsession.GitRunner) RestartEnv {
 		return mission.LiveBranchAgents(dir)
 	}
 	env.SecurityFix = liveSecurityFixEnv()
+	env.Queue = liveQueueEnv()
 	return env
 }
 

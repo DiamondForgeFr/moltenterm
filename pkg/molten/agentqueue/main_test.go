@@ -1,0 +1,249 @@
+// Copyright 2026, DiamondForge
+// SPDX-License-Identifier: AGPL-3.0-only
+
+package agentqueue
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/wavetermdev/waveterm/pkg/molten/paralleltest"
+	"github.com/wavetermdev/waveterm/pkg/molten/resources"
+)
+
+func TestMain(m *testing.M) {
+	os.Exit(paralleltest.RunWithGit("Queue test", "queue@example.invalid", m.Run))
+}
+
+// Every test of this package runs in parallel: each one has its own folder, store, clock, budget and launcher, and no
+// real agent is ever started (the launcher is a fake).
+func TestEveryTestChoosesParallelism(t *testing.T) {
+	t.Parallel()
+	paralleltest.EveryTestChoosesParallelism(t, nil, nil)
+}
+
+type testClock struct {
+	lock sync.Mutex
+	at   time.Time
+}
+
+func (c *testClock) now() time.Time {
+	c.lock.Lock()
+	defer c.lock.Unlock()
+	return c.at
+}
+
+func (c *testClock) advance(d time.Duration) {
+	c.lock.Lock()
+	defer c.lock.Unlock()
+	c.at = c.at.Add(d)
+}
+
+// fakeBudget is what this computer takes, as the test sets it.
+type fakeBudget struct {
+	lock      sync.Mutex
+	available int
+	reason    string
+	pressure  string
+}
+
+func (b *fakeBudget) set(available int, reason string, pressure string) {
+	b.lock.Lock()
+	defer b.lock.Unlock()
+	b.available, b.reason, b.pressure = available, reason, pressure
+}
+
+func (b *fakeBudget) view() resources.View {
+	b.lock.Lock()
+	defer b.lock.Unlock()
+	pressure := b.pressure
+	if pressure == "" {
+		pressure = resources.PressureNormal
+	}
+	return resources.View{
+		Machine: resources.Machine{Pressure: pressure, Loaded: b.reason == resources.ReasonMachineBusy},
+		Slots:   resources.Slots{Open: b.reason != resources.ReasonMachineBusy},
+		Agents:  resources.Agents{Available: b.available, Reason: b.reason},
+	}
+}
+
+// fakeLauncher records each start; fails[id] makes the first starts of a launch fail.
+type fakeLauncher struct {
+	lock    sync.Mutex
+	calls   []string
+	fails   map[string]int
+	running map[string]bool
+	panics  bool
+}
+
+func (f *fakeLauncher) start(ctx context.Context, l Launch) (Started, error) {
+	f.lock.Lock()
+	defer f.lock.Unlock()
+	f.calls = append(f.calls, l.Id)
+	if f.panics {
+		panic("the launcher broke")
+	}
+	if f.fails[l.Id] > 0 {
+		f.fails[l.Id]--
+		return Started{}, errors.New("no workspace is linked to the project")
+	}
+	return Started{WorkspaceId: "ws-1", TabId: "tab-" + l.Id, BlockId: "block-" + l.Id, Worktree: "/trees/" + l.Branch, AgentName: "Claude Code"}, nil
+}
+
+func (f *fakeLauncher) started() []string {
+	f.lock.Lock()
+	defer f.lock.Unlock()
+	return append([]string{}, f.calls...)
+}
+
+func (f *fakeLauncher) setRunning(blockId string) {
+	f.lock.Lock()
+	defer f.lock.Unlock()
+	f.running[blockId] = true
+}
+
+func (f *fakeLauncher) isRunning(blockId string) bool {
+	f.lock.Lock()
+	defer f.lock.Unlock()
+	return f.running[blockId]
+}
+
+type fixture struct {
+	t        *testing.T
+	dir      string
+	file     string
+	briefs   string
+	clock    *testClock
+	budget   *fakeBudget
+	launcher *fakeLauncher
+	store    *Store
+	runner   *Runner
+	merged   map[string]bool
+	asked    map[string]int
+	agents   map[string]bool
+	lock     sync.Mutex
+}
+
+func makeFixture(t *testing.T) *fixture {
+	t.Helper()
+	dir := t.TempDir()
+	f := &fixture{
+		t: t, dir: dir, file: filepath.Join(dir, "queue", "queue.json"), briefs: filepath.Join(dir, "queue", "briefs"),
+		clock:    &testClock{at: time.Date(2026, 12, 16, 9, 0, 0, 0, time.UTC)},
+		budget:   &fakeBudget{available: 1},
+		launcher: &fakeLauncher{fails: map[string]int{}, running: map[string]bool{}},
+		merged:   map[string]bool{}, asked: map[string]int{}, agents: map[string]bool{},
+	}
+	f.open()
+	return f
+}
+
+// open makes a store and a runner on the fixture's file: a second call is MoltenTerm started again.
+func (f *fixture) open() {
+	f.store = MakeStore(f.file)
+	f.store.UseClock(f.clock.now)
+	f.runner = MakeRunner(Env{
+		Store:     f.store,
+		BriefDir:  f.briefs,
+		Resources: f.budget.view,
+		Start:     f.launcher.start,
+		Running:   f.launcher.isRunning,
+		Merged: func(ctx context.Context, dir string, ticket int) (bool, error) {
+			f.lock.Lock()
+			defer f.lock.Unlock()
+			key := fmt.Sprintf("%s#%d", dir, ticket)
+			f.asked[key]++
+			return f.merged[key], nil
+		},
+		ProjectRoot: func(ctx context.Context, dir string) (string, error) {
+			if dir == "" {
+				return "", errors.New("no folder")
+			}
+			return filepath.Clean(dir), nil
+		},
+		IsAgent: func(blockId string) bool {
+			f.lock.Lock()
+			defer f.lock.Unlock()
+			return f.agents[blockId]
+		},
+		Now: f.clock.now,
+	})
+}
+
+func (f *fixture) project(name string) string {
+	return filepath.Join(f.dir, name)
+}
+
+func (f *fixture) setMerged(dir string, ticket int) {
+	f.lock.Lock()
+	defer f.lock.Unlock()
+	f.merged[fmt.Sprintf("%s#%d", dir, ticket)] = true
+}
+
+func (f *fixture) askedMerged(dir string, ticket int) int {
+	f.lock.Lock()
+	defer f.lock.Unlock()
+	return f.asked[fmt.Sprintf("%s#%d", dir, ticket)]
+}
+
+func (f *fixture) add(dir string, ticket int, mods ...func(*AddRequest)) AddAnswer {
+	f.t.Helper()
+	req := AddRequest{Dir: dir, Ticket: ticket, Provider: "claude", Route: "route-" + fmt.Sprint(ticket), Brief: "Build ticket #" + fmt.Sprint(ticket)}
+	for _, mod := range mods {
+		mod(&req)
+	}
+	answer, err := f.runner.Add(context.Background(), req)
+	if err != nil {
+		f.t.Fatalf("adding #%d: %v", ticket, err)
+	}
+	return answer
+}
+
+func (f *fixture) get(id string) Launch {
+	f.t.Helper()
+	l, ok := f.store.Get(id)
+	if !ok {
+		f.t.Fatalf("%s is not in the queue", id)
+	}
+	return l
+}
+
+func (f *fixture) row(id string) Row {
+	f.t.Helper()
+	for _, row := range f.runner.Snapshot("").Launches {
+		if row.Id == id {
+			return row
+		}
+	}
+	f.t.Fatalf("%s is not in the snapshot", id)
+	return Row{}
+}
+
+func (f *fixture) tick() {
+	f.runner.Tick(context.Background())
+}
+
+func gitIn(t *testing.T, dir string, args ...string) string {
+	t.Helper()
+	cmd := exec.Command("git", args...)
+	cmd.Dir = dir
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("git %s: %v\n%s", strings.Join(args, " "), err, out)
+	}
+	return strings.TrimSpace(string(out))
+}
+
+func execRunner(ctx context.Context, dir string, name string, args ...string) ([]byte, error) {
+	cmd := exec.CommandContext(ctx, name, args...)
+	cmd.Dir = dir
+	return cmd.Output()
+}

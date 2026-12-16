@@ -61,8 +61,11 @@ type AgentOrigin struct {
 	Ticket     int    `json:"ticket,omitempty"`
 	Advisories string `json:"advisories,omitempty"`
 	// Auto: started without a click, under the developer's consent (#2589).
-	Auto bool   `json:"auto,omitempty"`
-	Mode string `json:"mode"`
+	Auto bool `json:"auto,omitempty"`
+	// Launch: the agent queue's launch the agent was started for (#2985); a start interrupted by a stop of MoltenTerm is
+	// found by it.
+	Launch string `json:"launch,omitempty"`
+	Mode   string `json:"mode"`
 	// At: when the developer asked, Unix milliseconds.
 	At int64 `json:"at"`
 }

@@ -24,7 +24,8 @@ export type AgentOrigin = {
         | "finish"
         | "lead"
         | "brainstorm"
-        | "security";
+        | "security"
+        | "queue";
     repo: string;
     number: number;
     branch: string;
@@ -41,10 +42,11 @@ export type AgentOrigin = {
     phase?: string;
     step?: string;
     // The ticket and the advisories a security fix's agent works on (#2589); auto: started under the developer's consent,
-    // without a click.
+    // without a click. A queued launch's agent (#2985) has its ticket and launch; auto: MoltenTerm started it.
     ticket?: number;
     advisories?: string;
     auto?: boolean;
+    launch?: string;
     mode: string;
     at: number;
 };
@@ -60,6 +62,7 @@ const OriginKinds: AgentOrigin["kind"][] = [
     "lead",
     "brainstorm",
     "security",
+    "queue",
 ];
 
 type Translate = (key: string, vars?: Record<string, string | number>) => string;
@@ -99,6 +102,10 @@ export function originText(origin: AgentOrigin, translate: Translate, locale?: s
     };
     if (origin.kind === "security") {
         return translate(origin.auto ? "agentOrigin.securityAuto" : "agentOrigin.security", vars);
+    }
+    if (origin.kind === "queue") {
+        // #2985: auto is MoltenTerm's own start of a queued launch, without it the developer's start-now.
+        return translate(origin.auto ? "agentOrigin.queue" : "agentOrigin.queueNow", vars);
     }
     if (origin.kind === "release") {
         return translate(origin.mode === "together" ? "agentOrigin.releaseTogether" : "agentOrigin.release", vars);
