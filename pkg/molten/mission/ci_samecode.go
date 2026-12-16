@@ -10,8 +10,6 @@ import (
 	"regexp"
 	"strings"
 	"sync"
-
-	"github.com/wavetermdev/waveterm/pkg/molten"
 )
 
 var oidRe = regexp.MustCompile(`^[0-9a-f]{40}$`)
@@ -37,11 +35,16 @@ func (c *Ci) GreenOn(dir string, sha string) bool {
 		return false
 	}
 	pipeline, err := readCiPipeline(filepath.Clean(dir))
-	if err != nil || pipeline.Ci.Statuses != molten.PipelineCiStatusesGithub || !firstTry(dir, "post@"+sha) {
+	if err != nil {
+		return true
+	}
+	// #2980: the statuses a first run publishes, the manifest's required ones included.
+	jobs := publishingJobs(canonicalRunDir(dir), pipeline, pipeline.Ci.Jobs)
+	if len(jobs) == 0 || !firstTry(dir, "post@"+sha) {
 		return true
 	}
 	from := c.verdictsSha(filepath.Clean(dir), verdict.Tree)
-	for _, job := range pipeline.Ci.Jobs {
+	for _, job := range jobs {
 		go c.publishStatus(filepath.Clean(dir), sha, job.Name, "success", carriedNoteOf(verdict.Jobs[job.Name], from, sha))
 	}
 	return true
@@ -80,13 +83,17 @@ func (c *Ci) FollowHead(dir string, sha string) string {
 		return CiFollowNone
 	}
 	pipeline, err := readCiPipeline(filepath.Clean(dir))
-	if err != nil || pipeline.Ci.Statuses != molten.PipelineCiStatusesGithub {
+	if err != nil {
+		return CiFollowNone
+	}
+	jobs := publishingJobs(canonicalRunDir(dir), pipeline, pipeline.Ci.Jobs)
+	if len(jobs) == 0 {
 		return CiFollowNone
 	}
 	// Posted here and waited for, not in the background: carried is said only once GitHub took every status.
 	if verdict, err := c.statusFetched(dir, sha); err == nil && verdict.Status == CiStateSuccess {
 		target := ciTarget{sha: sha, tree: verdict.Tree}
-		carried := c.carryOver(filepath.Clean(dir), canonicalRunDir(dir), target, pipeline.Ci.Jobs, verdict.Jobs)
+		carried := c.carryOver(filepath.Clean(dir), canonicalRunDir(dir), target, jobs, verdict.Jobs)
 		if len(carried.Unposted) > 0 {
 			log.Printf("molten: the local CI statuses %s were not posted on the rebased head %s: %s\n", strings.Join(carried.Unposted, ", "), shortSha(sha), carried.Error)
 			return CiFollowFailed

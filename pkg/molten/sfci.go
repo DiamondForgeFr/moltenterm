@@ -30,17 +30,59 @@ type SfCiOverflow struct {
 // not hold. A value SaaSFoundryAI itself refuses (a machine label, a target in capitals, another condition) reads as none,
 // as it does there: the jobs then stay on this computer rather than go where the developer did not mean.
 func SaaSFoundryCiOverflow(dir string) (SfCiOverflow, bool) {
-	var manifest struct {
-		Ci *struct {
-			Overflow json.RawMessage `json:"overflow"`
-		} `json:"ci"`
-	}
+	var manifest sfCiManifest
 	found, err := readJsonFile(filepath.Join(dir, ProjectSaaSFoundryFile), &manifest)
-	if !found || err != nil || manifest.Ci == nil || len(manifest.Ci.Overflow) == 0 {
+	if !found || err != nil {
+		return SfCiOverflow{}, false
+	}
+	return manifest.overflow()
+}
+
+// SaaSFoundryCiOverflowOnTrunk is ci.overflow as the project's working branch holds it on origin, never as a checkout
+// has it (#2980): a branch that could turn the switch on could also send its jobs to a remote CI it changed. The working
+// branch is the one the project names (.molten/project.json, then .saasfoundry.json, else git's), and the manifest on
+// origin must name that same branch. trunk is that branch, empty when the overflow is off.
+func SaaSFoundryCiOverflowOnTrunk(dir string, git GitQuery) (SfCiOverflow, string, bool) {
+	trunk := ConfiguredBranches(dir).Trunk
+	if trunk == "" {
+		trunk, _ = DetectTrunk(git)
+	}
+	if trunk == "" || strings.HasPrefix(trunk, "-") || strings.ContainsAny(trunk, ": \t\n") {
+		return SfCiOverflow{}, "", false
+	}
+	data, ok := git("show", "refs/remotes/origin/"+trunk+":"+ProjectSaaSFoundryFile)
+	if !ok {
+		return SfCiOverflow{}, "", false
+	}
+	var manifest sfCiManifest
+	if json.Unmarshal([]byte(data), &manifest) != nil {
+		return SfCiOverflow{}, "", false
+	}
+	if manifest.Workflow.WorkingBranch != "" && manifest.Workflow.WorkingBranch != trunk {
+		return SfCiOverflow{}, "", false
+	}
+	overflow, ok := manifest.overflow()
+	if !ok {
+		return SfCiOverflow{}, "", false
+	}
+	return overflow, trunk, true
+}
+
+type sfCiManifest struct {
+	Workflow struct {
+		WorkingBranch string `json:"workingBranch"`
+	} `json:"workflow"`
+	Ci *struct {
+		Overflow json.RawMessage `json:"overflow"`
+	} `json:"ci"`
+}
+
+func (m sfCiManifest) overflow() (SfCiOverflow, bool) {
+	if m.Ci == nil || len(m.Ci.Overflow) == 0 {
 		return SfCiOverflow{}, false
 	}
 	var overflow SfCiOverflow
-	if json.Unmarshal(manifest.Ci.Overflow, &overflow) != nil {
+	if json.Unmarshal(m.Ci.Overflow, &overflow) != nil {
 		return SfCiOverflow{}, false
 	}
 	if overflow.To != SfCiOverflowGithub || overflow.When != SfCiOverflowLoaded {

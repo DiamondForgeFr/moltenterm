@@ -5882,6 +5882,7 @@
             "title": "Run {project}'s commands?",
             "body": "MoltenTerm runs them in {dir}, with your rights. It asks again whenever they change.",
             "trustAndRun": "Trust and run",
+            "remoteJobs": "When this computer is loaded, these remote jobs give its verdict: {jobs}",
             "approveTitle": "Trust {project}'s commands?",
             "approveBody": "A run was refused until you trust them. Trusting starts nothing: MoltenTerm runs them in {dir}, with your rights, when a run asks for them. It asks again whenever they change.",
             "trust": "Trust",
@@ -12256,7 +12257,13 @@
                     "noRun": "Here: no remote run started on {sha} within {minutes} min of its push.",
                     "notPushed": "Here: {sha} was not pushed within {minutes} min, so no remote run can come.",
                     "noBranch": "Here: {sha} is on no branch, so no remote run can come.",
-                    "timeout": "{where} did not finish within {minutes} min."
+                    "timeout": "{where} did not finish within {minutes} min.",
+                    "inPlace": "Here: this run already holds a heavy-work place.",
+                    "workflowsChanged": "Here: the workflows of {sha} differ from origin/{trunk}, so its remote runs do not count.",
+                    "workflowsUnknown": "Here: the workflows of {sha} could not be compared with origin/{trunk}.",
+                    "ambiguous": "Here: {job} matches jobs of more than one workflow on {sha}.",
+                    "notCoveredInTime": "Here: no remote run ran {jobs} on {sha} within {minutes} min.",
+                    "followFailed": "The remote CI could not be followed: {detail}."
                 }
             },
             "cicd": {

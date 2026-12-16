@@ -38,7 +38,7 @@ func (c *Ci) commandsUntrusted(dir string, pipeline *molten.Pipeline) bool {
 	if c.trust == nil || pipeline == nil {
 		return false
 	}
-	return !c.trust.IsTrusted(dir, CommandsHash(PipelineCommands(pipeline)))
+	return !c.trust.IsTrusted(dir, CommandsHash(ProjectCommands(canonicalRunDir(dir), pipeline)))
 }
 
 // explainNotRun tells why a code with no verdict has none: the commands wait for approval, or its last run was

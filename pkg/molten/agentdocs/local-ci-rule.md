@@ -10,6 +10,6 @@ worktree works: name it. A named branch whose local ref is behind its remote one
 the remote head, and says so; one diverged from it is refused, naming both commits. That run executes the test code
 fetched from the remote, not the code in your worktree. While this computer is loaded, a job may complete on the
 project's remote CI (it says `running remote: computer loaded`, then `ran on github-actions run <id>`): the command still
-waits for the verdict, wherever it ran. Fall back to the declared commands only when `molten` is not available.
+waits for the verdict, wherever it ran (`--here` keeps every job here). Fall back to the declared commands only when `molten` is not available.
 
 {{HEAVY_WORK_RULE}}

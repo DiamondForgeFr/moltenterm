@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
 	"github.com/wavetermdev/waveterm/pkg/molten/release"
@@ -24,7 +25,12 @@ import (
 // that starts with no heavy-work place open runs nothing here for a job that may go remote: the remote jobs that run its
 // commands on the exact commit under test (GitHub Actions, through the developer's gh) give its verdict, and its
 // local-<job> status says where it ran ("ran on github-actions run <id>"). A job no remote job covers, or whose remote run
-// cannot come, runs here as before and says why: no job is ever green without a run of its commands (NFR-MC-010).
+// cannot come or cannot be trusted, runs here as before and says why: no job is ever green without a run of its commands
+// (NFR-MC-010).
+//
+// What a remote run is trusted for: the switch is read from the working branch on origin, never from the checkout; the
+// remote jobs are pinned by their workflow file; the commit's workflow files must be the working branch's; and the
+// switch and the remote jobs are part of the commands the developer trusted.
 
 const (
 	CiPlaceLocal  = "local"
@@ -33,15 +39,21 @@ const (
 	// How often a job that runs remote looks at GitHub again: one read of the commit's runs and one per run, for all the
 	// remote jobs of the run.
 	ciRemotePoll = 30 * time.Second
-	// How long a job waits for its remote jobs to end: past it, a run still going makes it red with the reason.
+	// How long a job waits for its remote jobs to end: past it, one still going makes it red with the reason, and a job no
+	// remote job ran runs here.
 	ciRemoteLimit = 60 * time.Minute
 	// How long a pushed commit may have no run before the job runs here: no workflow runs on that branch.
 	ciRemoteNoRun = 5 * time.Minute
 	// How long a commit of a branch may wait for its push before the job runs here.
 	ciRemotePush = 10 * time.Minute
-	// GitHub out of reach this many times in a row: the job runs here rather than wait for it.
+	// GitHub out of reach this many times in a row: the jobs whose remote job was not seen going run here rather than wait.
 	ciRemoteErrors = 3
 	ciRemoteTarget = "github-actions"
+	// The longest description GitHub keeps on a commit status.
+	ciStatusNoteMax = 140
+	// Where the remote CI's workflows live: a commit whose files there differ from the working branch's has runs nobody
+	// trusted.
+	ciWorkflowsDir = ".github/workflows"
 )
 
 // ciRemoteTiming holds the waits of a job that runs remote; a zero field takes its default. Tests shorten them.
@@ -69,6 +81,40 @@ func (c *Ci) remoteTiming() ciRemoteTiming {
 	return rtn
 }
 
+// ciOverflow is where the project lets its local CI overflow, and the working branch that says so; zero when it does not.
+type ciOverflow struct {
+	to    string
+	trunk string
+}
+
+// projectOverflow reads the switch for a pipeline: only a pipeline that declares remote jobs can overflow, and only when
+// the working branch on origin lets it (SaaSFoundryAI's ci.overflow, read there and never in the checkout). The other
+// projects get a placement of their own from FR-MC-050 (#2981), which plugs in here: until then they run every job here.
+func projectOverflow(project string, p *molten.Pipeline) ciOverflow {
+	if p == nil || p.Ci == nil || !slices.ContainsFunc(p.Ci.Jobs, func(job molten.PipelineJob) bool { return len(job.RemoteJobs) > 0 }) {
+		return ciOverflow{}
+	}
+	overflow, trunk, ok := molten.SaaSFoundryCiOverflowOnTrunk(project, molten.ExecGitQuery(project))
+	if !ok || overflow.To != molten.SfCiOverflowGithub {
+		return ciOverflow{}
+	}
+	return ciOverflow{to: overflow.To, trunk: trunk}
+}
+
+// ProjectCommands are the commands a project's pipeline declares, as the developer trusts them: with the overflow when the
+// project lets its local CI overflow, since it changes what counts as a run of a job.
+func ProjectCommands(project string, p *molten.Pipeline) []TrustedCommand {
+	return commandsWithOverflow(PipelineCommands(p), projectOverflow(project, p))
+}
+
+func commandsWithOverflow(commands []TrustedCommand, overflow ciOverflow) []TrustedCommand {
+	if overflow.to == "" {
+		return commands
+	}
+	return append(commands, TrustedCommand{Kind: "cioverflow", Id: "overflow", Title: "Let the local CI overflow to the remote CI when this computer is loaded",
+		Run: ciRemoteTarget + ", workflows of origin/" + overflow.trunk})
+}
+
 // ciPlacement is where a job may run: here only, or remote while this computer is loaded, towards to.
 type ciPlacement struct {
 	overflow bool
@@ -76,21 +122,12 @@ type ciPlacement struct {
 }
 
 // jobPlacement is the one place that says where a job may run. A job with no remote job declared runs here, whatever the
-// project says: nothing else runs its commands. In a SaaSFoundryAI project, ci.overflow of its manifest is the switch; the
-// other projects get a placement of their own per job, with a default by the repository's visibility, from FR-MC-050
-// (#2981), which plugs in here: until then they run every job here.
-func jobPlacement(project string, job molten.PipelineJob) ciPlacement {
-	if len(job.RemoteJobs) == 0 {
+// project says: nothing else runs its commands.
+func jobPlacement(overflow ciOverflow, job molten.PipelineJob) ciPlacement {
+	if len(job.RemoteJobs) == 0 || overflow.to == "" {
 		return ciPlacement{}
 	}
-	if !molten.UsesSaaSFoundry(project) {
-		return ciPlacement{}
-	}
-	overflow, ok := molten.SaaSFoundryCiOverflow(project)
-	if !ok || overflow.To != molten.SfCiOverflowGithub {
-		return ciPlacement{}
-	}
-	return ciPlacement{overflow: true, to: overflow.To}
+	return ciPlacement{overflow: true, to: overflow.to}
 }
 
 // computerLoaded: no heavy-work place is open for a new heavy run now (FR-SHELL-161), because every one is taken or the
@@ -110,30 +147,58 @@ type ciPlace struct {
 	text  *uimsg.Text
 }
 
+// ciPlaceAsk is what decides where the jobs of a run start: the switch, the commit, the developer's choice (here: `molten
+// ci run --here`).
+type ciPlaceAsk struct {
+	project  string
+	overflow ciOverflow
+	sha      string
+	ask      slotAsk
+	here     bool
+}
+
 // placeJobs decides where each job of a run starts: remote for a job that may overflow while this computer is loaded,
-// unless the developer chose to run here anyway; here for every other one.
-func (c *Ci) placeJobs(project string, jobs []molten.PipelineJob, ask slotAsk) map[string]ciPlace {
+// here for every other one. A run that holds a heavy-work place already (a build's, `molten slot run -- molten ci run`)
+// and a run the developer chose to run here never overflow; nor does a commit whose workflows are not the working
+// branch's, whose remote runs nobody trusted.
+func (c *Ci) placeJobs(ctx context.Context, req ciPlaceAsk, jobs []molten.PipelineJob) map[string]ciPlace {
 	rtn := map[string]ciPlace{}
-	probed, loaded := false, false
+	var decided *ciPlace
 	for _, job := range jobs {
-		placement := jobPlacement(project, job)
-		if !placement.overflow {
+		if !jobPlacement(req.overflow, job).overflow {
 			rtn[job.Name] = ciPlace{place: CiPlaceLocal}
 			continue
 		}
-		if !probed {
-			probed, loaded = true, c.computerLoaded()
+		if decided == nil {
+			place := c.placeRun(ctx, req)
+			decided = &place
 		}
-		switch {
-		case ask.developer && ask.answer == SlotAnyway:
-			rtn[job.Name] = ciPlace{place: CiPlaceLocal, why: "local: you chose to run here", text: uimsg.Make("mission.ci.overflow.chosenHere")}
-		case loaded:
-			rtn[job.Name] = ciPlace{place: CiPlaceRemote, why: "remote: computer loaded", text: uimsg.Make("mission.ci.overflow.loaded")}
-		default:
-			rtn[job.Name] = ciPlace{place: CiPlaceLocal, why: "local: a heavy-work slot is open", text: uimsg.Make("mission.ci.overflow.slotOpen")}
-		}
+		rtn[job.Name] = *decided
 	}
 	return rtn
+}
+
+// placeRun is where the jobs of a run that may overflow start, the same for all of them.
+func (c *Ci) placeRun(ctx context.Context, req ciPlaceAsk) ciPlace {
+	switch {
+	case req.ask.carried != nil || req.ask.nested != "":
+		return ciPlace{place: CiPlaceLocal, why: "local: this run holds a heavy-work place already", text: uimsg.Make("mission.ci.overflow.inPlace")}
+	case req.here || (req.ask.developer && (req.ask.answer == SlotAnyway || req.ask.answer == SlotFirst)):
+		return ciPlace{place: CiPlaceLocal, why: "local: you chose to run here", text: uimsg.Make("mission.ci.overflow.chosenHere")}
+	case !c.computerLoaded():
+		return ciPlace{place: CiPlaceLocal, why: "local: a heavy-work slot is open", text: uimsg.Make("mission.ci.overflow.slotOpen")}
+	}
+	sha, trunk := shortSha(req.sha), req.overflow.trunk
+	changed, err := c.git(ctx, req.project, "diff", "--name-only", "refs/remotes/origin/"+trunk, req.sha, "--", ciWorkflowsDir)
+	switch {
+	case err != nil:
+		return ciPlace{place: CiPlaceLocal, why: fmt.Sprintf("local: the workflows of %s could not be compared with origin/%s", sha, trunk),
+			text: uimsg.Make("mission.ci.overflow.workflowsUnknown", "sha", sha, "trunk", trunk)}
+	case changed != "":
+		return ciPlace{place: CiPlaceLocal, why: fmt.Sprintf("local: the workflows of %s differ from origin/%s, so its remote runs do not count", sha, trunk),
+			text: uimsg.Make("mission.ci.overflow.workflowsChanged", "sha", sha, "trunk", trunk)}
+	}
+	return ciPlace{place: CiPlaceRemote, why: "remote: computer loaded", text: uimsg.Make("mission.ci.overflow.loaded")}
 }
 
 func countRemote(places map[string]ciPlace) int {
@@ -176,6 +241,21 @@ func ciStatusJobs(project string, pipeline *molten.Pipeline) func(string) bool {
 	}
 }
 
+// publishingJobs are the jobs among jobs that publish their status (ciStatusJobs).
+func publishingJobs(project string, pipeline *molten.Pipeline, jobs []molten.PipelineJob) []molten.PipelineJob {
+	statuses := ciStatusJobs(project, pipeline)
+	return slices.DeleteFunc(slices.Clone(jobs), func(job molten.PipelineJob) bool { return !statuses(job.Name) })
+}
+
+// statusNote keeps a status's description within what GitHub keeps.
+func statusNote(note string) string {
+	if utf8.RuneCountInString(note) <= ciStatusNoteMax {
+		return note
+	}
+	runes := []rune(note)
+	return string(runes[:ciStatusNoteMax-1]) + "…"
+}
+
 // remoteWhere names the runs that ran a job, as its status says it: "github-actions run 42".
 func remoteWhere(jobs []remoteci.CommitJob) string {
 	ids := remoteci.RunIds(jobs)
@@ -197,9 +277,14 @@ func ranOnNote(where string) string {
 	return "ran on " + where
 }
 
-// githubRepo is the project's GitHub repository, as origin says.
-func (c *Ci) githubRepo(ctx context.Context, project string) string {
-	out, err := c.git(ctx, project, "remote", "get-url", "origin")
+// pinnedRepo is the project's GitHub repository as origin says in the repository's own configuration, the one every
+// worktree shares: a worktree's configuration of its own cannot point the reads and the statuses at another repository.
+func (c *Ci) pinnedRepo(ctx context.Context, project string) string {
+	common, err := c.git(ctx, project, "rev-parse", "--path-format=absolute", "--git-common-dir")
+	if err != nil || common == "" {
+		return ""
+	}
+	out, err := c.git(ctx, project, "config", "--file", filepath.Join(common, "config"), "--get", "remote.origin.url")
 	if err != nil {
 		return ""
 	}
@@ -224,43 +309,53 @@ func hardReason(reason remoteci.Reason) bool {
 	return false
 }
 
-// ciRemoteFollow is the jobs of a run that wait for the remote CI, and what is known of the commit's runs.
+// ciRemoteFollow is the jobs of a run that wait for the remote CI, and what is known of the commit's runs: last holds
+// each job's coverage at the last read GitHub answered.
 type ciRemoteFollow struct {
 	c        *Ci
 	progress *ciRunProgress
 	rec      CiRunRecord
 	statuses func(string) bool
-	runHere  func(molten.PipelineJob)
+	runHere  func([]molten.PipelineJob)
 	timing   ciRemoteTiming
 	started  time.Time
 	pending  []molten.PipelineJob
+	back     []molten.PipelineJob
+	last     map[string]remoteci.Coverage
 	errors   int
 	noRunAt  time.Time
 }
 
-// followRemote follows the jobs of a run that start remote until each one has a verdict, or runs here (runHere) when its
-// remote run cannot give one. It returns when none is left, or when the run is cancelled.
-func (c *Ci) followRemote(progress *ciRunProgress, rec CiRunRecord, jobs []molten.PipelineJob, statuses func(string) bool, runHere func(molten.PipelineJob)) {
+// followRemote follows the jobs of a run that start remote until each one has a verdict, or runs here (runHere, by lane)
+// when its remote run cannot give one. It returns when none is left, or when the run is cancelled. A panic fails the
+// jobs it still followed: none is left running, and the run is not green.
+func (c *Ci) followRemote(progress *ciRunProgress, rec CiRunRecord, jobs []molten.PipelineJob, statuses func(string) bool, runHere func([]molten.PipelineJob)) {
+	f := &ciRemoteFollow{c: c, progress: progress, rec: rec, statuses: statuses, runHere: runHere, timing: c.remoteTiming(), started: c.now(),
+		pending: slices.Clone(jobs), last: map[string]remoteci.Coverage{}}
 	defer func() {
-		panichandler.PanicHandler("molten:mission:ci:remote", recover())
+		if err := panichandler.PanicHandler("molten:mission:ci:remote", recover()); err != nil {
+			f.failPending(err)
+		}
 	}()
 	ctx := c.runContext(rec.Dir)
 	project := rec.executionProject()
-	repo := c.githubRepo(ctx, project)
+	repo := c.pinnedRepo(ctx, project)
 	gh := c.remoteGh(project, repo)
-	f := &ciRemoteFollow{c: c, progress: progress, rec: rec, statuses: statuses, runHere: runHere, timing: c.remoteTiming(), started: c.now(), pending: jobs}
 	names := make([]string, 0, len(jobs))
 	for _, job := range jobs {
 		names = append(names, job.Name)
 		f.say(job.Name, fmt.Sprintf("remote: computer loaded: %s on %s gives this job's verdict (%s)", strings.Join(job.RemoteJobs, ", "), shortSha(rec.Sha), ciRemoteTarget))
-		if statuses(job.Name) {
-			go c.publishStatus(project, rec.Sha, job.Name, "pending", "computer loaded: waiting for the remote CI ("+ciRemoteTarget+")")
-		}
 	}
 	progress.setJobs(names, func(j *CiJobRecord) {
 		j.Status = CiStateRunning
 		j.StartedAt = f.started.UnixMilli()
 	})
+	// Posted before the first read and waited for: a pending status never lands after the verdict's.
+	for _, job := range jobs {
+		if statuses(job.Name) {
+			c.postStatus(project, rec.Sha, job.Name, "pending", "computer loaded: waiting for the remote CI ("+ciRemoteTarget+")")
+		}
+	}
 	for len(f.pending) > 0 {
 		if c.checkCancelled(rec.Dir) || ctx.Err() != nil {
 			f.cancelAll()
@@ -268,6 +363,7 @@ func (c *Ci) followRemote(progress *ciRunProgress, rec CiRunRecord, jobs []molte
 		}
 		f.look(ctx, gh, repo)
 		f.expire()
+		f.giveBack()
 		if len(f.pending) == 0 {
 			return
 		}
@@ -292,43 +388,54 @@ func (f *ciRemoteFollow) look(ctx context.Context, gh remoteci.Gh, repo string) 
 		return
 	}
 	f.errors = 0
+	sha := shortSha(f.rec.Sha)
 	for _, job := range slices.Clone(f.pending) {
 		cover := remoteci.Cover(runs, job.RemoteJobs)
+		f.last[job.Name] = cover
 		switch cover.State {
 		case remoteci.CoverGreen:
-			f.finish(job, CiStateSuccess, cover.Jobs, "", "", nil)
+			f.finish(job, CiStateSuccess, cover, "", "", nil)
 		case remoteci.CoverRed:
 			failed := *cover.Failed
 			conclusion := failed.Conclusion
 			why := fmt.Sprintf("the remote job %s ended in %s in %s", failed.Name, conclusion, remoteWhere([]remoteci.CommitJob{failed}))
-			f.finish(job, CiStateFailure, []remoteci.CommitJob{failed}, failed.Url, why,
+			cover.Jobs = []remoteci.CommitJob{failed}
+			f.finish(job, CiStateFailure, cover, failed.Url, why,
 				uimsg.Make("mission.ci.overflow.remoteRed", "job", failed.Name, "conclusion", conclusion, "run", strconv.FormatInt(failed.RunId, 10)))
+		case remoteci.CoverAmbiguous:
+			f.here(job, fmt.Sprintf("local: %s matches jobs of more than one workflow on %s", cover.Ambiguous, sha),
+				uimsg.Make("mission.ci.overflow.ambiguous", "job", cover.Ambiguous, "sha", sha))
 		case remoteci.CoverGoing:
 			where := remoteWhere(cover.Jobs)
 			f.progress.setJob(job.Name, func(j *CiJobRecord) { j.Where = where })
 			f.wait(job.Name, "waiting for "+where, uimsg.Make("mission.ci.overflow.waitRun", "where", where), cover.Jobs[0].Url)
 		case remoteci.CoverMissing:
 			if runs.Going > 0 {
-				sha := shortSha(f.rec.Sha)
 				f.wait(job.Name, "waiting for the remote runs of "+sha, uimsg.Make("mission.ci.overflow.waitRuns", "sha", sha), "")
 				continue
 			}
 			missing := strings.Join(cover.Missing, ", ")
-			f.here(job, fmt.Sprintf("local: no remote run ran %s on %s", missing, shortSha(f.rec.Sha)),
-				uimsg.Make("mission.ci.overflow.notCovered", "jobs", missing, "sha", shortSha(f.rec.Sha)))
+			f.here(job, fmt.Sprintf("local: no remote run ran %s on %s", missing, sha), uimsg.Make("mission.ci.overflow.notCovered", "jobs", missing, "sha", sha))
 		}
 	}
 }
 
-// unreachable: GitHub could not answer. A project it can never answer for runs here at once; one out of reach for a
-// moment is asked again, and runs here after ciRemoteErrors failures in a row.
+// unreachable: GitHub could not answer. A project it can never answer for runs here at once. One out of reach for a moment
+// is asked again; after ciRemoteErrors failures in a row, the jobs whose remote job was seen going keep waiting for it, up
+// to the limit, and the others run here.
 func (f *ciRemoteFollow) unreachable(reason remoteci.Reason) {
 	f.errors++
 	if !hardReason(reason) && f.errors < ciRemoteErrors {
 		return
 	}
 	detail, _ := reason.Describe()
-	f.hereAll("local: the remote CI cannot be read: "+detail, uimsg.Make("mission.ci.overflow.unreadable", "detail", detail))
+	why, text := "local: the remote CI cannot be read: "+detail, uimsg.Make("mission.ci.overflow.unreadable", "detail", detail)
+	for _, job := range slices.Clone(f.pending) {
+		if !hardReason(reason) && f.last[job.Name].Going {
+			continue
+		}
+		f.here(job, why, text)
+	}
 }
 
 // noRunYet: the commit has no run on GitHub yet. A pushed commit waits for its run to start, and runs here when none
@@ -376,20 +483,31 @@ func minutesOf(d time.Duration) string {
 	return strconv.FormatFloat(minutes, 'f', -1, 64)
 }
 
-// expire makes red every job whose remote jobs did not end within the timing's limit.
+// expire settles the jobs still pending at the timing's limit: one whose remote job was still going at the last read is
+// red, with the reason; one no remote job ran runs here, since nothing gave it a verdict.
 func (f *ciRemoteFollow) expire() {
 	if f.c.now().Sub(f.started) < f.timing.limit {
 		return
 	}
 	minutes := minutesOf(f.timing.limit)
+	sha := shortSha(f.rec.Sha)
 	for _, job := range slices.Clone(f.pending) {
+		if last := f.last[job.Name]; !last.Going {
+			missing := strings.Join(job.RemoteJobs, ", ")
+			if len(last.Missing) > 0 {
+				missing = strings.Join(last.Missing, ", ")
+			}
+			f.here(job, fmt.Sprintf("local: no remote run ran %s on %s within %s min", missing, sha, minutes),
+				uimsg.Make("mission.ci.overflow.notCoveredInTime", "jobs", missing, "sha", sha, "minutes", minutes))
+			continue
+		}
 		rec := f.progress.job(job.Name)
 		where := rec.Where
 		if where == "" {
 			where = ciRemoteTarget
 		}
 		why := fmt.Sprintf("%s did not finish within %s min", where, minutes)
-		f.finishWhere(job, CiStateFailure, where, rec.Url, "remote: "+why, why, uimsg.Make("mission.ci.overflow.timeout", "where", where, "minutes", minutes))
+		f.finishWhere(job, CiStateFailure, where, rec.Url, "remote: "+why, why, uimsg.Make("mission.ci.overflow.timeout", "where", where, "minutes", minutes), true)
 	}
 }
 
@@ -436,7 +554,8 @@ func (f *ciRemoteFollow) hereAll(why string, text *uimsg.Text) {
 	}
 }
 
-// here gives a job back to this computer, with why: it queues again and runs in a lane of its own, as any local job.
+// here gives a job back to this computer, with why: it queues again, and giveBack runs it with the others given back at
+// the same read, by lane.
 func (f *ciRemoteFollow) here(job molten.PipelineJob, why string, text *uimsg.Text) {
 	f.drop(job)
 	f.say(job.Name, why)
@@ -445,7 +564,18 @@ func (f *ciRemoteFollow) here(job molten.PipelineJob, why string, text *uimsg.Te
 		j.Place, j.Why, j.WhyText = CiPlaceLocal, why, text
 		j.Where, j.Url, j.Wait, j.WaitText = "", "", "", nil
 	})
-	f.runHere(job)
+	f.back = append(f.back, job)
+}
+
+// giveBack runs here the jobs given back since the last time, in the order the pipeline declares them, so that the jobs
+// of one lane still run one after the other and stop at the first that fails.
+func (f *ciRemoteFollow) giveBack() {
+	if len(f.back) == 0 {
+		return
+	}
+	back := f.back
+	f.back = nil
+	f.runHere(back)
 }
 
 func (f *ciRemoteFollow) cancelAll() {
@@ -459,22 +589,40 @@ func (f *ciRemoteFollow) cancelAll() {
 	})
 }
 
-// finish records what the remote jobs that ran a job's commands concluded: green, or red with the one that failed.
-func (f *ciRemoteFollow) finish(job molten.PipelineJob, status string, remote []remoteci.CommitJob, url string, why string, text *uimsg.Text) {
-	if url == "" && len(remote) > 0 {
-		url = remote[0].Url
+// failPending: the follower stopped on a panic. The jobs it still followed are red with the reason, the ones given back
+// still run here.
+func (f *ciRemoteFollow) failPending(err error) {
+	names := make([]string, 0, len(f.pending))
+	for _, job := range f.pending {
+		names = append(names, job.Name)
 	}
-	where := remoteWhere(remote)
+	f.pending = nil
+	finished := f.c.now().UnixMilli()
+	why := "the remote CI could not be followed: " + err.Error()
+	f.progress.setJobs(names, func(j *CiJobRecord) {
+		j.Status, j.FinishedAt, j.Wait, j.WaitText = CiStateFailure, finished, "", nil
+		j.Why, j.WhyText = why, uimsg.Make("mission.ci.overflow.followFailed", "detail", err.Error())
+	})
+	f.giveBack()
+}
+
+// finish records what the remote jobs that ran a job's commands concluded: green, or red with the one that failed.
+func (f *ciRemoteFollow) finish(job molten.PipelineJob, status string, cover remoteci.Coverage, url string, why string, text *uimsg.Text) {
+	if url == "" && len(cover.Jobs) > 0 {
+		url = cover.Jobs[0].Url
+	}
+	where := remoteWhere(cover.Jobs)
 	note := ranOnNote(where)
 	if status == CiStateFailure {
 		note += ": failed"
 	}
-	f.finishWhere(job, status, where, url, note, why, text)
+	f.finishWhere(job, status, where, url, note, why, text, cover.PullRequest)
 }
 
 // finishWhere records a remote verdict as the job's own on this code, and publishes it, with note, where the job
-// publishes statuses.
-func (f *ciRemoteFollow) finishWhere(job molten.PipelineJob, status string, where string, url string, note string, why string, text *uimsg.Text) {
+// publishes statuses. thisCommit: the verdict holds for this commit only, never for another with the same code (a pull
+// request's run tested a merge of it; a run past its limit said nothing of the code).
+func (f *ciRemoteFollow) finishWhere(job molten.PipelineJob, status string, where string, url string, note string, why string, text *uimsg.Text, thisCommit bool) {
 	f.drop(job)
 	line := status + ": " + note
 	if url != "" {
@@ -493,10 +641,14 @@ func (f *ciRemoteFollow) finishWhere(job molten.PipelineJob, status string, wher
 		}
 	})
 	place := jobRecordOf(rec, job.Name)
-	f.c.writeVerdict(f.rec.Dir, f.rec.Sha, f.rec.Tree, job.Name, CiVerdict{
+	verdict := CiVerdict{
 		Status: status, RunId: f.rec.Id, FinishedAt: finished.UnixMilli(), Hash: jobHash(job),
 		Place: CiPlaceRemote, Where: where, Url: url, Why: place.Why, WhyText: place.WhyText,
-	})
+	}
+	if thisCommit {
+		verdict.OnlySha = f.rec.Sha
+	}
+	f.c.writeVerdict(f.rec.Dir, f.rec.Sha, f.rec.Tree, job.Name, verdict)
 	if !f.statuses(job.Name) {
 		return
 	}

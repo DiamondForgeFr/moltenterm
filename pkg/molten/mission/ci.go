@@ -114,6 +114,9 @@ type CiVerdict struct {
 	Url     string      `json:"url,omitempty"`
 	Why     string      `json:"why,omitempty"`
 	WhyText *uimsg.Text `json:"whytext,omitempty"`
+	// OnlySha: the verdict holds for this commit only, never for another with the same code (#2980): a pull request's
+	// remote run tested the merge of the commit into its base, and a remote run past its limit said nothing of the code.
+	OnlySha string `json:"onlysha,omitempty"`
 }
 
 // jobHash identifies a job as it runs: the same code under another command is another verification. The remote jobs
@@ -166,6 +169,8 @@ type CiRunRequest struct {
 	Place string `json:"place,omitempty"`
 	// Nested is the heavy-work place the caller runs in (MOLTEN_SLOT): the first lane runs in it and takes no second one.
 	Nested string `json:"nested,omitempty"`
+	// Here: every job runs on this computer, none overflows to the remote CI (`molten ci run --here`, #2980).
+	Here bool `json:"here,omitempty"`
 	// Developer: a window started the run. The route sets it, never the request: a terminal's run is an agent's.
 	Developer bool `json:"-"`
 	// carried is the place of the build that starts the run (builds.go): the first lane runs in it.
@@ -355,12 +360,13 @@ func (c *Ci) readVerdicts(dir string, tree string) map[string]CiVerdict {
 }
 
 // readVerdictsOf reads the verdicts kept for a code tree that belong to the jobs as the pipeline declares them now: a
-// job whose command, folder or environment changed since has none, so it runs again (#2277).
-func (c *Ci) readVerdictsOf(dir string, tree string, jobs []molten.PipelineJob) map[string]CiVerdict {
+// job whose command, folder or environment changed since has none, so it runs again (#2277). A verdict kept for one
+// commit only (OnlySha, #2980) is not sha's when sha is another commit.
+func (c *Ci) readVerdictsOf(dir string, tree string, sha string, jobs []molten.PipelineJob) map[string]CiVerdict {
 	kept := c.readVerdicts(dir, tree)
 	rtn := map[string]CiVerdict{}
 	for _, job := range jobs {
-		if verdict, ok := kept[job.Name]; ok && verdict.Hash == jobHash(job) {
+		if verdict, ok := kept[job.Name]; ok && verdict.Hash == jobHash(job) && (verdict.OnlySha == "" || verdict.OnlySha == sha) {
 			rtn[job.Name] = verdict
 		}
 	}
@@ -664,7 +670,7 @@ func (c *Ci) Status(dir string, rev string) (CiCodeVerdict, error) {
 	if err != nil {
 		return CiCodeVerdict{}, err
 	}
-	verdicts := c.readVerdictsOf(dir, tree, pipeline.Ci.Jobs)
+	verdicts := c.readVerdictsOf(dir, tree, sha, pipeline.Ci.Jobs)
 	status, failed, missing := codeVerdict(pipeline.Ci.Jobs, verdicts)
 	if active := c.activeRun(dir); active != nil {
 		// #2762: a run whose record is over still holds the project while it gives back its places; it no longer runs.
@@ -708,7 +714,7 @@ func (c *Ci) State(dir string) (CiState, error) {
 		date, _ := strconv.ParseInt(parts[3], 10, 64)
 		branch := CiBranch{Name: parts[0], Sha: parts[1], Date: date * 1000, Verdict: CiVerdictMissing}
 		if pipeline != nil {
-			branch.Verdict, _, _ = codeVerdict(pipeline.Ci.Jobs, c.readVerdictsOf(dir, parts[2], pipeline.Ci.Jobs))
+			branch.Verdict, _, _ = codeVerdict(pipeline.Ci.Jobs, c.readVerdictsOf(dir, parts[2], parts[1], pipeline.Ci.Jobs))
 		}
 		if parts[2] == runningTree && branch.Verdict != CiStateFailure {
 			branch.Verdict = CiStateRunning
@@ -734,7 +740,8 @@ func (c *Ci) startAt(req CiRunRequest, project string) (CiRunResult, error) {
 	if err != nil {
 		return CiRunResult{}, err
 	}
-	commands := PipelineCommands(pipeline)
+	overflow := projectOverflow(project, pipeline)
+	commands := commandsWithOverflow(PipelineCommands(pipeline), overflow)
 	hash := CommandsHash(commands)
 	if !c.trust.IsTrusted(dir, hash) {
 		return CiRunResult{Untrusted: &UntrustedInfo{Hash: hash, Commands: commands}}, nil
@@ -745,7 +752,7 @@ func (c *Ci) startAt(req CiRunRequest, project string) (CiRunResult, error) {
 	if err != nil {
 		return CiRunResult{}, err
 	}
-	verdicts := c.readVerdictsOf(dir, target.tree, pipeline.Ci.Jobs)
+	verdicts := c.readVerdictsOf(dir, target.tree, target.sha, pipeline.Ci.Jobs)
 	jobs := selectCiJobs(pipeline.Ci.Jobs, verdicts, req.Force, req.Only)
 	if len(jobs) == 0 {
 		if len(req.Only) > 0 && !declaresAnyJob(pipeline.Ci.Jobs, req.Only) {
@@ -754,14 +761,15 @@ func (c *Ci) startAt(req CiRunRequest, project string) (CiRunResult, error) {
 		}
 		// #2949: the code is green, so there is nothing to run; what a pipeline that posts statuses lacks is the
 		// statuses on this commit, which a rebase that kept the code did not carry.
-		if pipeline.Ci.Statuses == molten.PipelineCiStatusesGithub {
-			return CiRunResult{Carried: c.carryOver(dir, project, target, onlyJobs(pipeline.Ci.Jobs, req.Only), verdicts)}, nil
+		// #2980: the statuses a first run publishes, the manifest's required ones included.
+		if carried := publishingJobs(project, pipeline, onlyJobs(pipeline.Ci.Jobs, req.Only)); len(carried) > 0 {
+			return CiRunResult{Carried: c.carryOver(dir, project, target, carried, verdicts)}, nil
 		}
 		return CiRunResult{}, uimsg.Errorf(uimsg.Make("mission.ci.alreadyGreen"), "the local CI is already green on this code: choose Run all again to run it anyway")
 	}
 	ask := slotAsk{developer: req.Developer, ask: req.Ask, answer: req.Place, nested: req.Nested, carried: req.carried}
 	// #2980: a job that overflows while this computer is loaded waits for no place, so a run made only of them asks nothing.
-	places := c.placeJobs(project, jobs, ask)
+	places := c.placeJobs(ctx, ciPlaceAsk{project: project, overflow: overflow, sha: target.sha, ask: ask, here: req.Here}, jobs)
 	if countRemote(places) < len(jobs) {
 		if busy := askBusy(c.slots, ask); busy != nil {
 			return CiRunResult{Busy: busy}, nil
@@ -1059,25 +1067,39 @@ func (c *Ci) execute(rec CiRunRecord, pipeline *molten.Pipeline, jobs []molten.P
 				panichandler.PanicHandler("molten:mission:ci:remote", recover())
 			}()
 			defer wg.Done()
-			// A job given back to this computer runs in a lane of its own: its remote lane's order no longer holds.
-			c.followRemote(progress, rec, remote, statuses, func(job molten.PipelineJob) {
-				startLane([]molten.PipelineJob{job})
+			// The jobs given back to this computer together run by lane: a lane's jobs still run in order and stop at the
+			// first that fails.
+			c.followRemote(progress, rec, remote, statuses, func(back []molten.PipelineJob) {
+				for _, lane := range ciLanes(back) {
+					startLane(lane)
+				}
 			})
 		}()
 	}
 	wg.Wait()
 	progress.update(func(r *CiRunRecord) {
 		r.FinishedAt = c.now().UnixMilli()
-		r.Status = CiStateSuccess
-		for _, job := range r.Jobs {
-			if job.Status == CiStateFailure {
-				r.Status = CiStateFailure
-			}
-		}
-		if r.Status == CiStateSuccess && c.checkCancelled(rec.Dir) {
-			r.Status = CiStateCancelled
-		}
+		r.Status = runOutcome(r.Jobs, c.checkCancelled(rec.Dir))
 	})
+}
+
+// runOutcome is a finished run's state: green only when every job is green (#2980: a job left without a verdict is not),
+// red when one failed or one never ended, cancelled when the run was.
+func runOutcome(jobs []CiJobRecord, cancelled bool) string {
+	green, failed := true, false
+	for _, job := range jobs {
+		green = green && job.Status == CiStateSuccess
+		failed = failed || job.Status == CiStateFailure
+	}
+	switch {
+	case failed:
+		return CiStateFailure
+	case cancelled:
+		return CiStateCancelled
+	case green:
+		return CiStateSuccess
+	}
+	return CiStateFailure
 }
 
 // prepare moves the CI's worktree to the run's commit (created once; ignored files are kept so builds stay
@@ -1266,8 +1288,10 @@ func (c *Ci) publishStatus(dir string, sha string, job string, state string, des
 func (c *Ci) postStatus(dir string, sha string, job string, state string, description string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), ciStatusesTimeout)
 	defer cancel()
-	_, err := c.run(ctx, dir, "gh", "api", "-X", "POST", "repos/{owner}/{repo}/statuses/"+sha,
-		"-f", "state="+state, "-f", "context=local-"+job, "-f", "description="+description)
+	// #2980: the repository written to is origin's in the repository's own configuration, and the note fits GitHub's limit.
+	args := []string{"api", "-X", "POST", "repos/{owner}/{repo}/statuses/" + sha,
+		"-f", "state=" + state, "-f", "context=local-" + job, "-f", "description=" + statusNote(description)}
+	_, err := c.run(ctx, dir, "gh", ghRepoArgs(c.pinnedRepo(ctx, dir), args)...)
 	if err != nil {
 		log.Printf("molten: local CI status local-%s for %s not published: %v\n", job, shortSha(sha), err)
 	}
