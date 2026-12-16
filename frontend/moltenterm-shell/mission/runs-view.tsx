@@ -115,6 +115,11 @@ export function TrustPrompt({
                             {c.cwd ? `${c.cwd}$ ` : ""}
                             {c.run}
                         </code>
+                        {c.remote?.length ? (
+                            <div className="text-11 break-all text-secondary" data-testid="mc-trust-remote">
+                                {t("mc.trust.remoteJobs", { jobs: c.remote.join(", ") })}
+                            </div>
+                        ) : null}
                     </div>
                 ))}
             </div>

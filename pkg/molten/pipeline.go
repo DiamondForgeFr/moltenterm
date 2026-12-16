@@ -15,6 +15,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"unicode"
 
 	"github.com/wavetermdev/waveterm/pkg/molten/secfix"
 	"github.com/wavetermdev/waveterm/pkg/molten/versions"
@@ -28,6 +29,14 @@ const PipelineSchema = 1
 
 // must match pkg/molten/agentdocs/pipeline-format.md
 var PipelineVariables = []string{"{version}", "{tag}", "{branch}"}
+
+// The bounds of a job's remotejobs (#2980), and their form: the workflow file the job is declared in, then its name.
+const (
+	MaxRemoteJobs    = 20
+	MaxRemoteJobName = 200
+)
+
+var remoteJobRe = regexp.MustCompile(`^(\.github/workflows/[A-Za-z0-9._-]+\.ya?ml) / (\S.*)$`)
 
 type PipelineBranches struct {
 	Trunk   string `json:"trunk,omitempty"`
@@ -82,9 +91,10 @@ type PipelineJob struct {
 	Lane string `json:"lane,omitempty"`
 	// What the job checks, in one sentence: the CI/CD panel's Jobs tab shows it (#637).
 	Description string `json:"description,omitempty"`
-	// The jobs of the project's remote CI that run this job's commands (FR-MC-049, FR-MC-050): when this computer is loaded
-	// and the project lets its local CI overflow, their result on the same commit stands for this job. A job without them
-	// always runs here, since nothing else runs its commands.
+	// The jobs of the project's remote CI that run this job's commands (FR-MC-049, FR-MC-050), each pinned by its workflow
+	// file and its name (".github/workflows/ci.yml / Backend"): when this computer is loaded and the project lets its local
+	// CI overflow, their result on the same commit stands for this job. A job without them always runs here, since nothing
+	// else runs its commands.
 	RemoteJobs []string `json:"remotejobs,omitempty"`
 	PipelineCommand
 }
@@ -411,18 +421,38 @@ func referencedScript(run string) string {
 	return ""
 }
 
-// checkRemoteJobs: each name is a remote job's, said once (FR-MC-049).
+// checkRemoteJobs: each name pins one remote job by its workflow file and its name ("<workflow path> / <job>", #2980), is
+// said once, and stays short and printable: it is shown in the trust dialog and in the statuses.
 func (c *pipelineChecker) checkRemoteJobs(where string, names []string) {
+	if len(names) > MaxRemoteJobs {
+		c.errorf("%s: remotejobs names %d jobs, at most %d", where, len(names), MaxRemoteJobs)
+		return
+	}
 	seen := map[string]bool{}
 	for _, name := range names {
 		switch {
 		case strings.TrimSpace(name) == "":
 			c.errorf("%s: remotejobs holds an empty name", where)
+		case len(name) > MaxRemoteJobName:
+			c.errorf("%s: remotejobs holds a name longer than %d characters", where, MaxRemoteJobName)
+		case strings.IndexFunc(name, unicode.IsControl) >= 0:
+			c.errorf("%s: remotejobs holds a name with a control character", where)
+		case !remoteJobRe.MatchString(name):
+			c.errorf("%s: remotejobs %q is not \"<workflow file> / <job>\", for example \".github/workflows/ci.yml / Backend\"", where, name)
 		case seen[name]:
 			c.errorf("%s: remotejobs names %q twice", where, name)
 		}
 		seen[name] = true
 	}
+}
+
+// SplitRemoteJob parts a remotejobs name into its workflow file and its job's name.
+func SplitRemoteJob(name string) (string, string, bool) {
+	m := remoteJobRe.FindStringSubmatch(name)
+	if m == nil {
+		return "", "", false
+	}
+	return m[1], m[2], true
 }
 
 func (c *pipelineChecker) checkCommand(where string, cmd PipelineCommand) {

@@ -76,13 +76,17 @@ The first run of a pipeline (or of a changed one) asks the user to trust its com
 and exits; ask the user to start the CI once from Mission Control (CI/CD › CI local), then run it again.
 
 A run may complete remotely. When this computer is loaded and the project lets its local CI overflow (`ci.overflow` in
-`.saasfoundry.json`, and `remotejobs` on the job in `.molten/project.json`), a job runs nothing here: the project's GitHub
-Actions run of the same commit gives its verdict. `molten ci run` still returns once the verdict is known, wherever each
-job ran: it prints `running remote: computer loaded` and what the job waits for (the push, the remote run), then the
-result with `ran on github-actions run <id>`, and exits 0 green, 1 red, as for a run here. Push the commit first: a
-remote run only comes for a pushed commit. A job that cannot get a remote run runs here and says why. When you map
-`ci.jobs`, name in `remotejobs` only the GitHub jobs that run the job's own commands on every commit you test (a job a
-draft pull request skips is not one), since their result stands for the job.
+`.saasfoundry.json` on the working branch on origin, and `remotejobs` on the job in `.molten/project.json`), a job runs
+nothing here: the project's GitHub Actions run of the same commit gives its verdict. `molten ci run` still returns once
+the verdict is known, wherever each job ran: it prints `running remote: computer loaded` and what the job waits for (the
+push, the remote run), then the result with `ran on github-actions run <id>`, and exits 0 green, 1 red, as for a run
+here. Push the commit first: a remote run only comes for a pushed commit. A job that cannot get a remote run runs here
+and says why, and so does every job of a commit whose `.github/workflows` differ from the working branch's. `molten ci
+run --here` runs every job here; a run inside `molten slot run` and a build's run never overflow. When you map
+`ci.jobs`, name in `remotejobs` only the GitHub jobs that run the job's own commands, in full, on every commit you test
+(a job a draft pull request skips is not one), each as `<workflow file> / <job>` (`.github/workflows/ci.yml /
+Backend`), since their result stands for the job. A pull request's run tests the merge of the commit into its base: its
+verdict holds for that commit only.
 
 ## Reporting your tests
 

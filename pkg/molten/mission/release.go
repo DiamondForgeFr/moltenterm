@@ -400,7 +400,7 @@ func validPipelineAt(project string) (*molten.Pipeline, error) {
 
 // untrustedIn is nil when the user trusts the pipeline's commands in dir, else the commands to review.
 func (r *Runs) untrustedIn(dir string, p *molten.Pipeline) *UntrustedInfo {
-	commands := PipelineCommands(p)
+	commands := ProjectCommands(canonicalRunDir(dir), p)
 	hash := CommandsHash(commands)
 	if r.trust.IsTrusted(dir, hash) {
 		return nil

@@ -75,6 +75,19 @@ type moltenCiRun struct {
 	Jobs     []moltenCiJob `json:"jobs"`
 }
 
+// moltenCiRunGreen: the run ended green and every job of it did.
+func moltenCiRunGreen(run moltenCiRun) bool {
+	if run.Status != moltenCiStatusGreen {
+		return false
+	}
+	for _, job := range run.Jobs {
+		if job.Status != moltenCiStatusGreen {
+			return false
+		}
+	}
+	return true
+}
+
 type moltenCiVerdict struct {
 	Sha     string   `json:"sha"`
 	Status  string   `json:"status"`
@@ -100,6 +113,7 @@ type moltenCiCarried struct {
 
 var moltenCiForce bool
 var moltenCiOnly string
+var moltenCiHere bool
 
 var moltenCiCmd = &cobra.Command{
 	Use:   "ci",
@@ -125,6 +139,7 @@ var moltenCiRunCmd = &cobra.Command{
 func init() {
 	moltenCiRunCmd.Flags().BoolVar(&moltenCiForce, "force", false, "run every job, even those already green on this code")
 	moltenCiRunCmd.Flags().StringVar(&moltenCiOnly, "only", "", "run only these jobs (comma-separated names), those not already green on this code unless --force")
+	moltenCiRunCmd.Flags().BoolVar(&moltenCiHere, "here", false, "run every job on this computer, even when it is loaded and the project lets jobs go to the remote CI")
 	moltenCmd.AddCommand(moltenCiCmd)
 	for _, cmd := range []*cobra.Command{moltenCiStatusCmd, moltenCiRunCmd} {
 		cmd.Flags().BoolVar(&moltenJson, "json", false, "print the result as JSON")
@@ -241,6 +256,9 @@ func moltenCiRunRequest(dir string, from string, args []string) map[string]any {
 	}
 	if moltenCiOnly != "" {
 		req["only"] = strings.Split(moltenCiOnly, ",")
+	}
+	if moltenCiHere {
+		req["here"] = true
 	}
 	// A run started inside a heavy-work place (`molten slot run -- molten ci run`) runs its first lane in that place and
 	// takes no second one.
@@ -442,7 +460,8 @@ func moltenCiRunRun(cmd *cobra.Command, args []string) error {
 			told[job.Name] = moltenCiJobTold(job)
 		}
 		if run.Status != moltenCiStatusRunning {
-			if run.Status != moltenCiStatusGreen {
+			// #2980: green only when every job is.
+			if !moltenCiRunGreen(*run) {
 				WshExitCode = 1
 			}
 			if moltenJson {

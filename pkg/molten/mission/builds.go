@@ -480,7 +480,8 @@ func (r *Runs) verifyLocally(ctx context.Context, b *buildLog, place *buildPlace
 				"Stopped: the local CI made no progress for %s minutes (%s). Relaunch the build: the jobs already green are reused.", minutes, jobs)
 			return false
 		}
-		if current.Status == CiStateSuccess {
+		// #2980: green only when every job of the run is.
+		if current.Status == CiStateSuccess && runOutcome(current.Jobs, false) == CiStateSuccess {
 			return true
 		}
 		b.say("the local CI is not green on %s: the build stops", shortSha(b.rec.Commit))
@@ -514,10 +515,6 @@ func (c *Ci) progressOf(dir string, run CiRunRecord) string {
 	for _, job := range run.Jobs {
 		fmt.Fprintf(&sb, "%s=%s;", job.Name, job.Status)
 		logs = append(logs, job.Name)
-		// #2980: a job that waits for the remote CI has its own limit; its wait is not a stall of this computer's run.
-		if job.Place == CiPlaceRemote && job.Status == CiStateRunning {
-			fmt.Fprintf(&sb, "%s@%d;", job.Name, run.SeenAt)
-		}
 	}
 	for _, name := range logs {
 		if info, err := os.Stat(filepath.Join(c.runDir(dir, run.Id), name+".log")); err == nil {

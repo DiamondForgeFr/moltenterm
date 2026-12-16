@@ -368,6 +368,8 @@ export type TrustedCommand = {
     run: string;
     cwd?: string;
     env?: Record<string, string>;
+    // #2980: the remote jobs whose verdict stands for a CI job when the local CI overflows.
+    remote?: string[];
 };
 
 export type UntrustedInfo = { hash: string; commands: TrustedCommand[] };

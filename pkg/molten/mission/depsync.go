@@ -356,7 +356,7 @@ func (g *Groups) Sync(req DepSyncRequest) (RunResult, error) {
 	if err != nil && err != errAmbiguousSync {
 		return RunResult{}, err
 	}
-	commands := PipelineCommands(report.Pipeline)
+	commands := ProjectCommands(dir, report.Pipeline)
 	hash := CommandsHash(commands)
 	if !g.runs.trust.IsTrusted(dir, hash) {
 		return RunResult{Untrusted: &UntrustedInfo{Hash: hash, Commands: commands}}, nil

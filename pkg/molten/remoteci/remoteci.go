@@ -231,7 +231,9 @@ type apiRepo struct {
 type apiRun struct {
 	Id int64 `json:"id"`
 	// The workflow's name ("CI").
-	Name           string  `json:"name"`
+	Name string `json:"name"`
+	// The workflow's file (".github/workflows/ci.yml"): unlike its name, a branch cannot give it to another workflow.
+	Path           string  `json:"path"`
 	Event          string  `json:"event"`
 	Status         string  `json:"status"`
 	Conclusion     string  `json:"conclusion"`
