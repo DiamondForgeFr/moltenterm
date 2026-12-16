@@ -170,3 +170,9 @@ must reassess those source/deployment changes even when scanner metadata remains
   Build and lint tooling (app-builder-lib, @electron/universal, typescript-estree, glob 14 and the docs' map-workspaces,
   all through the `minimatch@>=7.0.0 <12.0.0` range override). The override moves from 11.0.8 to the fixed 11.0.10, a
   patch with the same dependencies; the lockfile holds a single hoisted 11.0.10 copy.
+- semver 5.7.2, 6.3.1 and 7.7.3; [GHSA-rfgr-cjwv-66j6](https://github.com/advisories/GHSA-rfgr-cjwv-66j6) (#2991,
+  2026-12-16). Quadratic parsing of a range that holds a long run of `v` or `=`. Shipped runtime (the direct dependency
+  and electron-updater), build, lint and docs tooling. The lockfile moves each copy to the fixed version of its own
+  line: 5.7.3 (tiny-async-pool), 6.3.2 (the Babel packages and @electron/get 3) and 7.8.6 (one hoisted copy, which
+  sharp now shares). electron-updater and app-builder-lib ask for `~7.7.3`, so two scoped overrides move them;
+  `UPGRADES.md` records the qualification.

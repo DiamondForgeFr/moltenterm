@@ -124,6 +124,25 @@ The minimatch override then moved to 11.0.8 (#2738: GHSA-cf2h-pxjq-68xw, GHSA-c8
 to 11.0.10 (#2830: GHSA-3924-r96c-gp9w, a proto key bypassing the shared matcher cache's weighting), both patches of the 11.0 line
 with the same dependencies and the same API.
 
+semver 7 moved to 7.8.6 for GHSA-rfgr-cjwv-66j6 (#2991). Two consumers hold it back: electron-updater 6.8.9 and
+app-builder-lib 26.17.0 ask for `~7.7.3`, as their newest stable releases on 2026-12-16 do (6.8.12 and 26.18.1), and
+the 7.7 line has no fix. An override scoped to each moves its `>=7.0.0 <8.0.0` requests to `^7.8.6`; the semver 5 and 6
+copies below app-builder-lib are outside that key and follow their own fixed lines. The value is a range, not an exact
+pin, so these two do not hold the shared copy back at the next fix. The keys name no version: npm refuses a nested
+override whose key differs from the range of a direct dependency (`EOVERRIDE`), which electron-updater is. Qualification
+between 7.7.3 and 7.8.6:
+
+- electron-updater, the one of the two that ships, calls only `parse`, `valid`, `prerelease`, `eq`, `gt`, `lt`, `lte`
+  and `rcompare`. Those functions are the same code in both versions; the `SemVer` class changed only in `inc()`.
+- app-builder-lib also calls `validRange`, `satisfies`, `coerce`, `clean` and `gte`, over the dependency ranges of the
+  packages it collects. The range parser changed for `includePrerelease` (which it never passes), build metadata in a
+  range and an x-range with a number after a wildcard.
+- Both versions gave the same answer to 4,049,786 calls of these functions: every range of the lockfile (1,106) against
+  every locked version and a few prerelease, build and invalid ones (658). The crafted 32,000-character range took
+  3.5 s on 7.7.3 and under 1 ms on 7.8.6.
+
+Drop each override once its package asks for semver 7.8.6 or later.
+
 Lock resolution initially hit npm 10.9.2's internal Arborist `edgesOut` null error when introducing Vitest 4.
 An isolated npm 11.16.0 resolved the peers; npm 10.9.2 then reconciled the lock and reproduced clean `npm ci`.
 The project and security scanner retain npm 10.9.2. No global npm or another worktree's installation was changed.
