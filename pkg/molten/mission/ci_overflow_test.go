@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -18,6 +19,7 @@ import (
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
 	"github.com/wavetermdev/waveterm/pkg/molten/resources"
+	"github.com/wavetermdev/waveterm/pkg/panichandler"
 )
 
 // #2980 (FR-MC-049): the local CI overflows to the remote CI when this computer is loaded. The broker is the real one
@@ -483,17 +485,117 @@ func TestABuildsVerificationNeverOverflows(t *testing.T) {
 	f := makeOverflowFixture(t, overflowSf, "")
 	f.greenRun(42, "success")
 	f.load(t)
-	req := verifyRequest(&RunRecord{Dir: f.dir, Commit: f.sha}, nil)
-	if !req.Here || !req.build || req.carried != nil {
-		t.Fatalf("the verification's request: %+v", req)
+	// The build's own path: verifyLocally starts the local CI on the build's commit, with no place (the broker refused
+	// it one), while this computer is loaded.
+	r := makeTestRuns(t.TempDir(), f.c.trust, nil)
+	r.UseCi(f.c)
+	logFile, err := os.Create(filepath.Join(t.TempDir(), "build.log"))
+	if err != nil {
+		t.Fatal(err)
 	}
-	res := startAs(t, f.c, req)
-	if job := jobOf(*res.Run, "gotest"); job.Place != CiPlaceLocal || job.Why != "local: a build's verification runs on this computer" {
-		t.Fatalf("the job runs here, and why: %+v", job)
+	defer logFile.Close()
+	b := &buildLog{r: r, rec: &RunRecord{Id: "build-1", Dir: f.dir, Commit: f.sha}, file: logFile}
+	verified := make(chan bool, 1)
+	go func() {
+		defer func() {
+			panichandler.PanicHandler("test:verify", recover())
+		}()
+		verified <- r.verifyLocally(context.Background(), b, nil)
+	}()
+	var runId string
+	completionPoll(t, func() bool {
+		if active := f.c.activeRun(f.dir); active != nil {
+			runId = active.runId
+		}
+		return runId != ""
+	})
+	f.waitJob(t, runId, "gotest", func(job CiJobRecord) bool { return job.Place != "" })
+	if rec, _ := f.c.readRecord(f.dir, runId); jobOf(rec, "gotest").Place != CiPlaceLocal || jobOf(rec, "gotest").Why != "local: a build's verification runs on this computer" {
+		t.Fatalf("the job runs here, and why: %+v", jobOf(rec, "gotest"))
 	}
 	f.unload()
-	if rec := waitCi(t, f.c, f.dir, res.Run.Id); rec.Status != CiStateSuccess || !f.ranHere("gotest") || f.gh.readCount() != 0 {
+	if !<-verified {
+		t.Fatal("the build's commit was not verified")
+	}
+	if rec := waitCi(t, f.c, f.dir, runId); rec.Status != CiStateSuccess || !f.ranHere("gotest") || f.gh.readCount() != 0 {
 		t.Fatalf("it ran here: %+v", rec)
+	}
+}
+
+// makeSubfolderOverflowFixture: the project is the app folder of a repository whose .github and .saasfoundry.json are at
+// its root.
+func makeSubfolderOverflowFixture(t *testing.T) *overflowFixture {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("the local CI uses /bin/sh")
+	}
+	marks := t.TempDir()
+	root := t.TempDir()
+	app := filepath.Join(root, "app")
+	gitIn(t, root, "init", "-q", "-b", "develop")
+	os.MkdirAll(filepath.Join(app, ".molten"), 0755)
+	completionWrite(t, filepath.Join(app, ".molten", "project.json"), `{"schema":1,"name":"P","ci":{"jobs":[`+overflowJobs(marks)+`]}}`)
+	os.MkdirAll(filepath.Join(root, ".github", "workflows"), 0755)
+	completionWrite(t, filepath.Join(root, ciWorkflow), "name: CI\n")
+	completionWrite(t, filepath.Join(root, molten.ProjectSaaSFoundryFile), overflowSf)
+	gitIn(t, root, "add", "-A")
+	gitIn(t, root, "commit", "-q", "-m", "init")
+	gitIn(t, root, "remote", "add", "origin", "https://github.com/acme/app.git")
+	gitIn(t, root, "update-ref", "refs/remotes/origin/develop", "HEAD")
+	data := t.TempDir()
+	trust := MakeTrustStore(filepath.Join(data, TrustFileName))
+	c := MakeCi(filepath.Join(data, "ci"), trust, withoutGh, nil)
+	report := molten.ValidatePipeline(app)
+	if !report.Valid {
+		t.Fatalf("pipeline: %v", report.Errors)
+	}
+	if err := trust.Trust(app, CommandsHash(ProjectCommands(canonicalRunDir(app), report.Pipeline))); err != nil {
+		t.Fatal(err)
+	}
+	sha := gitIn(t, root, "rev-parse", "HEAD")
+	gh := &fakeRemoteGh{sha: sha, jobs: map[int64][]string{}}
+	c.run = gh.runner
+	broker, _ := placesOf(1, 2)
+	c.UseSlots(broker)
+	c.remote = ciRemoteTiming{poll: testPoll}
+	return &overflowFixture{c: c, dir: app, marks: marks, sha: sha, gh: gh, broker: broker}
+}
+
+// H1a: a project in a subfolder of the repository still reads the switch at the repository's root, and still compares
+// the repository's own .github: a changed root workflow keeps every job here.
+func TestAProjectInASubfolderComparesTheRepositorysGithub(t *testing.T) {
+	t.Parallel()
+	cases := map[string]struct {
+		change bool
+		place  string
+	}{
+		"same .github":            {false, CiPlaceRemote},
+		"a changed root workflow": {true, CiPlaceLocal},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := makeSubfolderOverflowFixture(t)
+			if tc.change {
+				root := filepath.Dir(f.dir)
+				completionWrite(t, filepath.Join(root, ciWorkflow), "name: CI\njobs: {}\n")
+				gitIn(t, root, "commit", "-q", "-am", "a workflow of its own")
+				f.sha = gitIn(t, root, "rev-parse", "HEAD")
+				f.gh.set(func(g *fakeRemoteGh) { g.sha = f.sha })
+			}
+			f.greenRun(42, "success")
+			f.load(t)
+			started := f.start(t)
+			f.unload()
+			job := jobOf(started, "gotest")
+			if job.Place != tc.place {
+				t.Fatalf("the job's place: %+v", job)
+			}
+			if tc.change && (job.WhyText == nil || job.WhyText.Code != "mission.ci.overflow.workflowsChanged") {
+				t.Fatalf("and why: %+v", job)
+			}
+			waitCi(t, f.c, f.dir, started.Id)
+		})
 	}
 }
 

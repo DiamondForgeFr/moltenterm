@@ -251,7 +251,8 @@ func (c *Ci) placeRun(ctx context.Context, req ciPlaceAsk) ciPlace {
 		return ciPlace{place: CiPlaceLocal, why: "local: a heavy-work slot is open", text: uimsg.Make("mission.ci.overflow.slotOpen")}
 	}
 	sha, trunk := shortSha(req.sha), req.overflow.trunk
-	changed, err := c.git(ctx, req.project, "diff", "--name-only", "refs/remotes/origin/"+trunk, req.sha, "--", ciGithubDir)
+	// :(top): the repository's .github, also when the project is a subfolder of the repository.
+	changed, err := c.git(ctx, req.project, "diff", "--name-only", "refs/remotes/origin/"+trunk, req.sha, "--", ":(top)"+ciGithubDir)
 	switch {
 	case err != nil:
 		return ciPlace{place: CiPlaceLocal, why: fmt.Sprintf("local: the GitHub files of %s could not be compared with origin/%s", sha, trunk),

@@ -63,7 +63,8 @@ func SaaSFoundryCiOverflowOnTrunk(git GitQuery) (SfCiOverflow, string, error) {
 	if target == "" {
 		return SfCiOverflow{}, "", nil
 	}
-	listed, ok := git("ls-tree", "--name-only", ref, "--", ProjectSaaSFoundryFile)
+	// --full-tree: from a project in a subfolder of the repository, the manifest is still the repository's own.
+	listed, ok := git("ls-tree", "--full-tree", "--name-only", ref, "--", ProjectSaaSFoundryFile)
 	if !ok {
 		return SfCiOverflow{}, trunk, fmt.Errorf("the files of %s could not be listed", ref)
 	}
