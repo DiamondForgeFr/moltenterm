@@ -125,5 +125,22 @@ describe("trust approval (#1017)", () => {
         expect(approve).toContain("web$ npm test");
         const run = renderToStaticMarkup(<TrustPrompt {...props} />);
         expect(run).toContain(en.mc.trust.trustAndRun);
+        expect(run).not.toContain("mc-trust-remote");
+    });
+
+    it("lists the remote jobs that give a job's verdict when this computer is loaded (#2980)", () => {
+        const info = {
+            hash: "h",
+            commands: [
+                { kind: "ci", id: "gotest", run: "go test ./...", remote: [".github/workflows/ci.yml / Backend"] },
+                { kind: "cioverflow", id: "overflow", run: "github-actions, workflows of origin/develop" },
+            ],
+        };
+        const html = renderToStaticMarkup(
+            <TrustPrompt projectName="App" dir="/p/App" info={info} onTrust={() => {}} onCancel={() => {}} />
+        );
+        expect(html).toContain('data-testid="mc-trust-remote"');
+        expect(html).toContain(".github/workflows/ci.yml / Backend");
+        expect(html).toContain("github-actions, workflows of origin/develop");
     });
 });
