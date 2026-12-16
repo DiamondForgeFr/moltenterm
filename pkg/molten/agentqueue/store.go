@@ -1,0 +1,400 @@
+// Copyright 2026, DiamondForge
+// SPDX-License-Identifier: AGPL-3.0-only
+
+package agentqueue
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"sync"
+	"time"
+
+	"github.com/wavetermdev/waveterm/pkg/panichandler"
+)
+
+// Store keeps the queue of every project in one file of MoltenTerm's data folder, written whole and renamed into place,
+// so a crash leaves the old queue or the new one, never half of one. Its lock makes each change one step: Claim moves a
+// launch from waiting to starting only once, whoever asks.
+type Store struct {
+	lock    sync.Mutex
+	file    string
+	now     func() time.Time
+	changed func()
+	// What the file holds, read once: this process is its only writer.
+	cache  queueFile
+	loaded bool
+}
+
+type queueFile struct {
+	// Seq is the last arrival number given.
+	Seq int64 `json:"seq"`
+	// LastStart is when each project last had a launch started (unix ms): the round-robin's turn.
+	LastStart map[string]int64 `json:"laststart,omitempty"`
+	Launches  []Launch         `json:"launches"`
+}
+
+var (
+	ErrNotFound = errors.New("no launch with this id is in the queue")
+	// ErrStarting: the launcher works on the launch now; it cannot be moved, removed or started again meanwhile.
+	ErrStarting = errors.New("MoltenTerm is starting this launch now")
+	// ErrNotWaiting: the launch is not waiting any more (it started, or waits for the developer).
+	ErrNotWaiting = errors.New("the launch is not waiting in the queue")
+)
+
+// DuplicateError: the ticket already has a launch in the queue of the project.
+type DuplicateError struct {
+	Id string
+}
+
+func (e *DuplicateError) Error() string {
+	return fmt.Sprintf("this ticket is already queued for the project as %s", e.Id)
+}
+
+func MakeStore(file string) *Store {
+	return &Store{file: file, now: time.Now}
+}
+
+// UseClock replaces the clock; the tests give one.
+func (s *Store) UseClock(now func() time.Time) {
+	s.lock.Lock()
+	defer s.lock.Unlock()
+	s.now = now
+}
+
+// OnChange registers what is told after each write (the runner publishes the Snapshot).
+func (s *Store) OnChange(changed func()) {
+	s.lock.Lock()
+	defer s.lock.Unlock()
+	s.changed = changed
+}
+
+func (s *Store) nowMs() int64 {
+	return s.now().UnixMilli()
+}
+
+func copyFile(f queueFile) queueFile {
+	rtn := queueFile{Seq: f.Seq, LastStart: map[string]int64{}, Launches: append([]Launch{}, f.Launches...)}
+	for dir, at := range f.LastStart {
+		rtn.LastStart[dir] = at
+	}
+	return rtn
+}
+
+// readLocked is a copy of what the store holds, which the caller may change and write back.
+func (s *Store) readLocked() queueFile {
+	if !s.loaded {
+		s.cache = queueFile{}
+		if data, err := os.ReadFile(s.file); err == nil {
+			json.Unmarshal(data, &s.cache)
+		}
+		s.loaded = true
+	}
+	return copyFile(s.cache)
+}
+
+func (s *Store) writeLocked(f queueFile) error {
+	if err := os.MkdirAll(filepath.Dir(s.file), 0700); err != nil {
+		return err
+	}
+	data, err := json.MarshalIndent(f, "", "  ")
+	if err != nil {
+		return err
+	}
+	tmp := s.file + ".tmp"
+	if err := os.WriteFile(tmp, data, 0600); err != nil {
+		return err
+	}
+	if err := os.Rename(tmp, s.file); err != nil {
+		return err
+	}
+	s.cache, s.loaded = copyFile(f), true
+	s.tell()
+	return nil
+}
+
+// tell runs the change callback apart: it reads the store, whose lock the caller holds.
+func (s *Store) tell() {
+	if s.changed == nil {
+		return
+	}
+	changed := s.changed
+	go func() {
+		defer func() { panichandler.PanicHandler("molten:agentqueue:changed", recover()) }()
+		changed()
+	}()
+}
+
+// List is every launch, in the order they were added.
+func (s *Store) List() []Launch {
+	s.lock.Lock()
+	defer s.lock.Unlock()
+	return s.readLocked().Launches
+}
+
+// LastStart is when each project last had a launch started.
+func (s *Store) LastStart() map[string]int64 {
+	s.lock.Lock()
+	defer s.lock.Unlock()
+	return s.readLocked().LastStart
+}
+
+// Get is the launch with the id, or false.
+func (s *Store) Get(id string) (Launch, bool) {
+	for _, l := range s.List() {
+		if l.Id == id {
+			return l, true
+		}
+	}
+	return Launch{}, false
+}
+
+func indexOf(f queueFile, id string) int {
+	for i := range f.Launches {
+		if f.Launches[i].Id == id {
+			return i
+		}
+	}
+	return -1
+}
+
+// queued: the launch still stands in the queue (it has not started).
+func queued(l Launch) bool {
+	return l.State == StateWaiting || l.State == StateStarting || l.State == StateHeld
+}
+
+// Insert adds a waiting launch at the end of its priority; a ticket that has a launch in the project's queue already is
+// refused (DuplicateError), so one ticket never gets two agents from the queue.
+func (s *Store) Insert(l Launch) (Launch, error) {
+	s.lock.Lock()
+	defer s.lock.Unlock()
+	f := s.readLocked()
+	for _, existing := range f.Launches {
+		if queued(existing) && existing.Dir == l.Dir && existing.Ticket == l.Ticket {
+			return existing, &DuplicateError{Id: existing.Id}
+		}
+	}
+	if indexOf(f, l.Id) >= 0 {
+		return Launch{}, fmt.Errorf("a launch with the id %s exists already", l.Id)
+	}
+	now := s.nowMs()
+	f.Seq++
+	l.Seq, l.State, l.CreatedAt, l.UpdatedAt = f.Seq, StateWaiting, now, now
+	f.Launches = append(f.Launches, l)
+	if err := s.writeLocked(f); err != nil {
+		return Launch{}, err
+	}
+	return l, nil
+}
+
+// change applies fn to the launch under the lock and writes it when fn returns nil.
+func (s *Store) change(id string, fn func(f *queueFile, l *Launch) error) (Launch, error) {
+	s.lock.Lock()
+	defer s.lock.Unlock()
+	f := s.readLocked()
+	i := indexOf(f, id)
+	if i < 0 {
+		return Launch{}, ErrNotFound
+	}
+	l := f.Launches[i]
+	if err := fn(&f, &l); err != nil {
+		return f.Launches[i], err
+	}
+	l.UpdatedAt = s.nowMs()
+	f.Launches[i] = l
+	if err := s.writeLocked(f); err != nil {
+		return l, err
+	}
+	return l, nil
+}
+
+// Claim takes a waiting launch (or one held for the developer, when retry: their start-now) for the launcher: it is
+// starting from now on, and no other claim gets it. false when it is not there to take.
+func (s *Store) Claim(id string, retry bool) (Launch, bool, error) {
+	claimed := false
+	l, err := s.change(id, func(f *queueFile, l *Launch) error {
+		if l.State != StateWaiting && !(retry && l.State == StateHeld) {
+			return ErrNotWaiting
+		}
+		if l.State == StateHeld {
+			l.Tries = 0
+		}
+		l.State, l.ClaimedAt = StateStarting, s.nowMs()
+		claimed = true
+		return nil
+	})
+	if errors.Is(err, ErrNotWaiting) || errors.Is(err, ErrNotFound) {
+		return l, false, nil
+	}
+	return l, claimed, err
+}
+
+// MarkStarted records the agent a claimed launch got, and the project's turn of the round-robin.
+func (s *Store) MarkStarted(id string, started Started, over bool) (Launch, error) {
+	return s.change(id, func(f *queueFile, l *Launch) error {
+		if l.State != StateStarting {
+			return ErrNotWaiting
+		}
+		now := s.nowMs()
+		l.State, l.StartedAt, l.Error, l.Over = StateStarted, now, "", over
+		l.WorkspaceId, l.TabId, l.BlockId, l.Worktree, l.AgentName = started.WorkspaceId, started.TabId, started.BlockId, started.Worktree, started.AgentName
+		f.LastStart[l.Dir] = now
+		return nil
+	})
+}
+
+// minSeq is below every arrival number: the head of any priority of any project.
+func minSeq(f queueFile) int64 {
+	least := int64(0)
+	for _, l := range f.Launches {
+		if l.Seq < least {
+			least = l.Seq
+		}
+	}
+	return least - 1
+}
+
+// Fail records a claimed launch's failed start: it goes back to the head of its project's queue with the error, or waits
+// for the developer after MaxTries.
+func (s *Store) Fail(id string, failure string) (Launch, error) {
+	return s.change(id, func(f *queueFile, l *Launch) error {
+		if l.State != StateStarting {
+			return ErrNotWaiting
+		}
+		l.Tries++
+		l.Error, l.ClaimedAt = CleanLine(failure, maxErrorRunes), 0
+		if l.Tries >= MaxTries {
+			l.State = StateHeld
+			return nil
+		}
+		l.State, l.Seq = StateWaiting, minSeq(*f)
+		return nil
+	})
+}
+
+// SetTitle keeps the ticket's title once it is known.
+func (s *Store) SetTitle(id string, title string) (Launch, error) {
+	return s.change(id, func(f *queueFile, l *Launch) error {
+		l.Title = CleanLine(title, maxTitleRunes)
+		return nil
+	})
+}
+
+// projectWaiting is the waiting launches of a project in their order: priority, then arrival.
+func projectWaiting(f queueFile, dir string) []Launch {
+	var rtn []Launch
+	for _, l := range f.Launches {
+		if l.Dir == dir && l.State == StateWaiting {
+			rtn = append(rtn, l)
+		}
+	}
+	sort.SliceStable(rtn, func(i, j int) bool {
+		if priorityRank(rtn[i].Priority) != priorityRank(rtn[j].Priority) {
+			return priorityRank(rtn[i].Priority) < priorityRank(rtn[j].Priority)
+		}
+		return rtn[i].Seq < rtn[j].Seq
+	})
+	return rtn
+}
+
+// Move moves a waiting launch within its project's queue: one place up or down, to the top or to the bottom. Crossing
+// into another priority gives it that priority: one place up from the first normal launch is the last high one.
+func (s *Store) Move(id string, where string) (Launch, error) {
+	return s.change(id, func(f *queueFile, l *Launch) error {
+		if l.State == StateStarting {
+			return ErrStarting
+		}
+		if l.State != StateWaiting {
+			return ErrNotWaiting
+		}
+		list := projectWaiting(*f, l.Dir)
+		at := -1
+		for i := range list {
+			if list[i].Id == l.Id {
+				at = i
+			}
+		}
+		swap := func(other Launch) {
+			for i := range f.Launches {
+				if f.Launches[i].Id == other.Id {
+					f.Launches[i].Seq = l.Seq
+				}
+			}
+			l.Seq = other.Seq
+		}
+		switch where {
+		case MoveUp:
+			if at <= 0 {
+				return nil
+			}
+			above := list[at-1]
+			if above.Priority == l.Priority {
+				swap(above)
+				return nil
+			}
+			f.Seq++
+			l.Priority, l.Seq = above.Priority, f.Seq
+		case MoveDown:
+			if at < 0 || at >= len(list)-1 {
+				return nil
+			}
+			below := list[at+1]
+			if below.Priority == l.Priority {
+				swap(below)
+				return nil
+			}
+			l.Priority, l.Seq = below.Priority, minSeq(*f)
+		case MoveTop:
+			l.Priority, l.Seq = list[0].Priority, minSeq(*f)
+		case MoveBottom:
+			f.Seq++
+			l.Priority, l.Seq = list[len(list)-1].Priority, f.Seq
+		default:
+			return fmt.Errorf("a launch moves up, down, top or bottom, not %q", where)
+		}
+		return nil
+	})
+}
+
+// Remove drops a launch that is not being started, and returns it.
+func (s *Store) Remove(id string) (Launch, error) {
+	s.lock.Lock()
+	defer s.lock.Unlock()
+	f := s.readLocked()
+	i := indexOf(f, id)
+	if i < 0 {
+		return Launch{}, ErrNotFound
+	}
+	l := f.Launches[i]
+	if l.State == StateStarting {
+		return l, ErrStarting
+	}
+	f.Launches = append(f.Launches[:i], f.Launches[i+1:]...)
+	return l, s.writeLocked(f)
+}
+
+// Prune drops the launches that started more than keep ago: the window has shown their transition, and their agent is
+// one of the agents at work.
+func (s *Store) Prune(keep time.Duration) ([]Launch, error) {
+	s.lock.Lock()
+	defer s.lock.Unlock()
+	f := s.readLocked()
+	cutoff := s.nowMs() - keep.Milliseconds()
+	var dropped []Launch
+	kept := f.Launches[:0:0]
+	for _, l := range f.Launches {
+		if l.State == StateStarted && l.StartedAt < cutoff {
+			dropped = append(dropped, l)
+			continue
+		}
+		kept = append(kept, l)
+	}
+	if len(dropped) == 0 {
+		return nil, nil
+	}
+	f.Launches = kept
+	return dropped, s.writeLocked(f)
+}
