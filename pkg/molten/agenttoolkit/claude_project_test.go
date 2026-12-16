@@ -164,6 +164,91 @@ func TestReadClaudePluginInstallIsTheProjectKey(t *testing.T) {
 	}
 }
 
+// #2966: Claude Code reads .claude/settings.json of the session's folder only, and .claude/settings.local.json of the
+// session's folder and of its project (the main checkout, or the folder outside git), the project's winning. A parent
+// folder's settings, the repository's root seen from a subfolder (settings.json), an intermediate folder and a linked
+// worktree's root seen from its subfolder are not read: their enableAllProjectMcpServers approves nothing. Probed with
+// Claude Code 2.1.349 (`claude mcp get` in a temporary home, every folder trusted).
+func TestReadClaudeSettingsFolders(t *testing.T) {
+	env, repo, wt, _ := gitFixture(t)
+	sub := filepath.Join(repo, "pkg", "web")
+	wtSub := filepath.Join(wt, "pkg")
+	mkdir(t, sub)
+	mkdir(t, wtSub)
+	for _, dir := range []string{repo, wt} {
+		write(t, filepath.Join(dir, ".mcp.json"), `{"mcpServers": {"shared": {"command": "s"}}}`)
+	}
+	const approved = "project:shared:stdio::"
+	const pending = "project:shared:stdio:needsapproval:"
+	cases := []struct {
+		name  string
+		dir   string
+		file  string
+		cwd   string
+		state string
+	}{
+		{"the folder's settings.json", repo, "settings.json", repo, approved},
+		{"a subfolder's own settings.json", sub, "settings.json", sub, approved},
+		{"a worktree's own settings.json", wt, "settings.json", wt, approved},
+		{"a subfolder's own settings.local.json", sub, "settings.local.json", sub, approved},
+		{"the main checkout's settings.local.json from a subfolder", repo, "settings.local.json", sub, approved},
+		{"the main checkout's settings.local.json from a worktree", repo, "settings.local.json", wt, approved},
+		{"the main checkout's settings.local.json from a worktree's subfolder", repo, "settings.local.json", wtSub, approved},
+		{"the repository root's settings.json from a subfolder", repo, "settings.json", sub, pending},
+		{"an intermediate folder's settings.json", filepath.Join(repo, "pkg"), "settings.json", sub, pending},
+		{"an intermediate folder's settings.local.json", filepath.Join(repo, "pkg"), "settings.local.json", sub, pending},
+		{"the main checkout's settings.json from a worktree", repo, "settings.json", wt, pending},
+		{"the worktree root's settings.json from its subfolder", wt, "settings.json", wtSub, pending},
+		{"the worktree root's settings.local.json from its subfolder", wt, "settings.local.json", wtSub, pending},
+		{"a parent of the repository's settings.json", filepath.Dir(repo), "settings.json", repo, pending},
+		{"a parent of the repository's settings.local.json", filepath.Dir(repo), "settings.local.json", repo, pending},
+	}
+	for _, c := range cases {
+		path := filepath.Join(c.dir, ".claude", c.file)
+		write(t, path, `{"enableAllProjectMcpServers": true}`)
+		if got := serverNames(ReadClaude(env, c.cwd)); got != c.state {
+			t.Errorf("%s: %s", c.name, got)
+		}
+		if err := os.Remove(path); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// The project's settings.local.json wins over the session folder's.
+	write(t, filepath.Join(sub, ".claude", "settings.local.json"), `{"enableAllProjectMcpServers": true}`)
+	write(t, filepath.Join(repo, ".claude", "settings.local.json"), `{"enableAllProjectMcpServers": false}`)
+	if got := serverNames(ReadClaude(env, sub)); got != pending {
+		t.Errorf("the project's settings.local.json must win: %s", got)
+	}
+}
+
+// Outside git, the folder's own settings are read, a parent's are not.
+func TestReadClaudeSettingsOutsideGit(t *testing.T) {
+	env := Env{Home: t.TempDir(), Getenv: func(string) string { return "" }}
+	parent := filepath.Join(env.Home, "work", "notes")
+	child := filepath.Join(parent, "child")
+	mkdir(t, child)
+	write(t, filepath.Join(child, ".mcp.json"), `{"mcpServers": {"shared": {"command": "s"}}}`)
+	for _, file := range []string{"settings.json", "settings.local.json"} {
+		path := filepath.Join(parent, ".claude", file)
+		write(t, path, `{"enableAllProjectMcpServers": true}`)
+		if got := serverNames(ReadClaude(env, child)); got != "project:shared:stdio:needsapproval:" {
+			t.Errorf("a parent's %s is read: %s", file, got)
+		}
+		if err := os.Remove(path); err != nil {
+			t.Fatal(err)
+		}
+		path = filepath.Join(child, ".claude", file)
+		write(t, path, `{"enableAllProjectMcpServers": true}`)
+		if got := serverNames(ReadClaude(env, child)); got != "project:shared:stdio::" {
+			t.Errorf("the folder's own %s is not read: %s", file, got)
+		}
+		if err := os.Remove(path); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 // .mcp.json files are still read from the parents of the session's folder up to the repository's root: Claude Code
 // reads them there.
 func TestReadClaudeMcpJsonFromParentFolder(t *testing.T) {
@@ -171,7 +256,7 @@ func TestReadClaudeMcpJsonFromParentFolder(t *testing.T) {
 	sub := filepath.Join(repo, "pkg", "web")
 	write(t, filepath.Join(repo, ".mcp.json"), `{"mcpServers": {"rootsrv": {"command": "r"}}}`)
 	write(t, filepath.Join(sub, ".mcp.json"), `{"mcpServers": {"subsrv": {"command": "s"}}}`)
-	write(t, filepath.Join(repo, ".claude", "settings.json"), `{"enabledMcpjsonServers": ["rootsrv"]}`)
+	write(t, filepath.Join(repo, ".claude", "settings.local.json"), `{"enabledMcpjsonServers": ["rootsrv"]}`)
 	want := "project:rootsrv:stdio::,project:subsrv:stdio:needsapproval:"
 	if got := serverNames(ReadClaude(env, sub)); got != want {
 		t.Fatalf("servers:\n got %s\nwant %s", got, want)

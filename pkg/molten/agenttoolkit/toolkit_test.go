@@ -71,7 +71,7 @@ func TestReadClaude(t *testing.T) {
 		}
 	}`)
 	write(t, filepath.Join(project, ".mcp.json"), `{"mcpServers": {"approved": {"type": "sse", "url": "x"}, "pending": {"command": "p"}, "refused": {"command": "r"}}}`)
-	write(t, filepath.Join(project, ".claude", "settings.json"), `{"disabledMcpjsonServers": ["refused"], "enabledPlugins": {"offplug@market": false}}`)
+	write(t, filepath.Join(project, ".claude", "settings.local.json"), `{"disabledMcpjsonServers": ["refused"], "enabledPlugins": {"offplug@market": false}}`)
 	write(t, filepath.Join(env.Home, ".claude", "settings.json"), `{"enabledPlugins": {"design@market": true}}`)
 	plugDir := filepath.Join(env.Home, ".claude", "plugins", "cache", "market", "design", "1.0.0")
 	offDir := filepath.Join(env.Home, ".claude", "plugins", "cache", "market", "offplug", "1.0.0")

@@ -116,11 +116,7 @@ func ReadClaude(env Env, cwd string) Toolkit {
 	dirs := projectDirs(env, cwd)
 	state, _ := decodeJson[claudeState](claudeStateFile(env))
 
-	// Settings, lowest precedence first: the user's, then the project's from its root down to cwd.
-	settingsFiles := []string{filepath.Join(configDir, "settings.json"), filepath.Join(configDir, "settings.local.json")}
-	for i := len(dirs) - 1; i >= 0; i-- {
-		settingsFiles = append(settingsFiles, filepath.Join(dirs[i], ".claude", "settings.json"), filepath.Join(dirs[i], ".claude", "settings.local.json"))
-	}
+	settingsFiles := append([]string{filepath.Join(configDir, "settings.json"), filepath.Join(configDir, "settings.local.json")}, claudeProjectSettings(cwd)...)
 	enabledPlugins := map[string]bool{}
 	var approved, refused []string
 	approveAll := false
@@ -222,6 +218,24 @@ func claudeSessionKey(cwd string) string {
 		return real
 	}
 	return key
+}
+
+// claudeProjectSettings lists the project settings files Claude Code reads for a session started in cwd, lowest
+// precedence first (#2966, probed with Claude Code 2.1.349 and `claude mcp get` in a temporary home):
+// .claude/settings.json of cwd itself, .claude/settings.local.json of cwd, then .claude/settings.local.json of the
+// session's project (molten.ClaudeProjectKey: the main checkout, or cwd outside git), which wins over cwd's. No parent
+// folder's settings are read, the repository's root and the home folder included, and a linked worktree's root is
+// read only when it is cwd. nil for a relative or empty cwd.
+func claudeProjectSettings(cwd string) []string {
+	if cwd == "" || !filepath.IsAbs(cwd) {
+		return nil
+	}
+	cwd = filepath.Clean(cwd)
+	rtn := []string{filepath.Join(cwd, ".claude", "settings.json"), filepath.Join(cwd, ".claude", "settings.local.json")}
+	if key := molten.ClaudeProjectKey(cwd); key != cwd {
+		rtn = append(rtn, filepath.Join(key, ".claude", "settings.local.json"))
+	}
+	return rtn
 }
 
 // claudeInstallFor picks the install a session keyed by key uses: a project's or local one for that project first,

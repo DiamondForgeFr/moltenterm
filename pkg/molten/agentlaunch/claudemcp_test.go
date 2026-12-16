@@ -206,7 +206,7 @@ func TestClaudePlanBrowserAlreadyYours(t *testing.T) {
 	}
 	for _, s := range scopes {
 		tree := makeFakeTree(t)
-		body := strings.ReplaceAll(strings.ReplaceAll(s.body, "PROJECT", jsonPath(tree.project)), "HOME", jsonPath(tree.home))
+		body := strings.ReplaceAll(strings.ReplaceAll(s.body, "PROJECT", jsonPath(realPath(tree.project))), "HOME", jsonPath(tree.home))
 		tree.write(t, filepath.Join(tree.home, s.path), body)
 		plan, _, _ := planOf(t, tree.browserCtx())
 		if reason := browserSkipped(t, plan); reason != "already yours, in "+s.where {
@@ -241,8 +241,9 @@ func TestClaudePlanBrowserAlreadyYours(t *testing.T) {
 // below it: MoltenTerm adds its own server there.
 func TestClaudePlanBrowserLocalScopeIsTheProjectOnly(t *testing.T) {
 	mine := `{"mcpServers":{"molten-browser":{"command":"molten","args":["mcp","browser"]}}}`
+	// Claude Code keys the entry by the folder's real path (#2966).
 	global := func(tree fakeTree, folder string) {
-		tree.write(t, filepath.Join(tree.home, ".claude.json"), `{"projects":{`+jsonString(folder)+`:`+mine+`}}`)
+		tree.write(t, filepath.Join(tree.home, ".claude.json"), `{"projects":{`+jsonString(realPath(folder))+`:`+mine+`}}`)
 	}
 
 	tree := makeFakeTree(t)
@@ -297,6 +298,47 @@ func TestClaudePlanBrowserLocalScopeIsTheProjectOnly(t *testing.T) {
 	ctx.Cwd = filepath.Join(plain, "sub")
 	plan, _ = claudeAdapter{}.Plan(ctx)
 	browserAdded(t, plan)
+}
+
+// #2966: Claude Code looks the project's entry up by the real path of its key, exactly. An entry written under a
+// symlink alias of the project, with a trailing slash or with a "." segment is not loaded, so it is not counted as the
+// user's browser: MoltenTerm adds its own. A session started through the alias still finds the real path's entry.
+func TestClaudePlanBrowserLocalScopeExactKey(t *testing.T) {
+	mine := `{"mcpServers":{"molten-browser":{"command":"molten","args":["mcp","browser"]}}}`
+	tree := makeFakeTree(t)
+	real := realPath(tree.project)
+	alias := filepath.Join(tree.home, "app-link")
+	if err := os.Symlink(tree.project, alias); err != nil {
+		t.Fatal(err)
+	}
+	global := func(key string) {
+		tree.write(t, filepath.Join(tree.home, ".claude.json"), `{"projects":{`+jsonString(key)+`:`+mine+`}}`)
+	}
+
+	for _, key := range []string{alias, real + "/", real + "/.", filepath.Join(real, "pkg", "..") + "/"} {
+		global(key)
+		plan, _, _ := planOf(t, tree.browserCtx())
+		browserAdded(t, plan)
+		ctx := tree.browserCtx()
+		ctx.Cwd = alias
+		plan, _ = claudeAdapter{}.Plan(ctx)
+		browserAdded(t, plan)
+	}
+	if real != tree.project {
+		global(tree.project)
+		plan, _, _ := planOf(t, tree.browserCtx())
+		browserAdded(t, plan)
+	}
+
+	global(real)
+	for _, cwd := range []string{tree.project, alias} {
+		ctx := tree.browserCtx()
+		ctx.Cwd = cwd
+		plan, _ := claudeAdapter{}.Plan(ctx)
+		if reason := browserSkipped(t, plan); reason != "already yours, in ~/.claude.json (this project)" {
+			t.Fatalf("%s: the real path's entry is the project's: reason %q", cwd, reason)
+		}
+	}
 }
 
 func jsonPath(p string) string {
