@@ -348,7 +348,9 @@ func TestACommitWithNoRemoteRunRunsHere(t *testing.T) {
 		},
 		"gh signed out": {
 			setup: func(f *overflowFixture) {
-				f.gh.set(func(g *fakeRemoteGh) { g.fail = errors.New("gh: To get started with GitHub CLI, please run:  gh auth login") })
+				f.gh.set(func(g *fakeRemoteGh) {
+					g.fail = errors.New("gh: To get started with GitHub CLI, please run:  gh auth login")
+				})
 			},
 			why: "local: the remote CI cannot be read: you are not signed in to GitHub",
 		},
