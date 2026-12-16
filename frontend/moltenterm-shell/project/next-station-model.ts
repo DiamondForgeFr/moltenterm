@@ -35,8 +35,12 @@ export type NextStation = {
     // The bump level and the commits' reason of a derived station, so a dated one can word its note again.
     level?: string;
     reason?: string;
-    // The station is the dated milestone due first rather than the derived version (#2069): its note is final.
+    // The station is the milestone of the next version up rather than the derived version (#2069, #2976): its note is
+    // final.
     milestonefirst?: boolean;
+    // The milestones' due dates contradict their versions: a higher version is due before the station's (#2976). The
+    // station stays the next version up; this only warns.
+    warning?: string;
     // The number the commits give, when the station is a milestone's instead (#2268): the Release menu keeps it as an
     // alternative.
     derivedtag?: string;
@@ -80,7 +84,32 @@ export function nextStation(
     if (station == null || milestones == null) {
         return station;
     }
-    return scheduledStation(station, stationSchedule(station, milestones, git.tagprefix, now));
+    const scheduled = scheduledStation(station, stationSchedule(station, milestones, git.tagprefix, now));
+    const warning = datesWarning(scheduled, milestones, git.tagprefix);
+    return warning ? { ...scheduled, warning } : scheduled;
+}
+
+// The due dates only date the station (#2976): when a higher version's milestone is due before the station's, the
+// station says so instead of moving to it. The one due first among them is named.
+function datesWarning(station: NextStation, milestones: readonly Milestone[], tagprefix: string): string {
+    const prefix = tagprefix || DefaultTagPrefix;
+    const version = station?.tag ? station.tag.slice(prefix.length) : "";
+    const current = stationMilestone(milestones, version);
+    const floor = parseBase(version);
+    if (!current?.due_on || floor == null) {
+        return null;
+    }
+    const due = utcDay(current.due_on);
+    const before = namedMilestones(milestones, floor)
+        .filter(({ m }) => m.due_on && utcDay(m.due_on) < due)
+        .sort((a, b) => utcDay(a.m.due_on).localeCompare(utcDay(b.m.due_on)) || compareVersions(a.version, b.version));
+    if (before.length === 0) {
+        return null;
+    }
+    return t("project.station.datesOutOfOrder", {
+        later: prefix + milestoneKey(before[0].m.title),
+        tag: station.tag,
+    });
 }
 
 function scheduledStation(station: NextStation, schedule: StationSchedule): NextStation {
@@ -150,7 +179,7 @@ function plainStation(git: MissionGit, session: ReleaseSession, milestones?: rea
         };
     }
     const floor = last ? parseBase(tagVersion(last.name.trim(), prefix)) : null;
-    const first = dueFirstMilestone(milestones, floor);
+    const first = nextVersionMilestone(milestones, floor);
     if (first != null && milestoneKey(first.title) !== next.version) {
         return milestoneFirstStation(git, prefix, first, floor, prefix + next.version, next.level, next.reason);
     }
@@ -168,24 +197,26 @@ function levelLabel(level: string): string {
     return level ? t(`project.station.levels.${level}`) : null;
 }
 
-// When the commits justify no release, the station is the open milestone that names the next version (FR-MC-021,
-// #1751): the nearest due date first, else the lowest version. Buckets like "Later" name no version and never count.
+// When the commits justify no release, the station is the open milestone that names the next version up (FR-MC-021,
+// #1751, #2976): the lowest version above the last tag, whatever the due dates. Buckets like "Later" name no version
+// and never count.
 function plannedStation(
     git: MissionGit,
     prefix: string,
     milestones: readonly Milestone[],
     floor: Version
 ): NextStation {
-    const milestone = plannedMilestone(milestones, floor);
+    const milestone = nextVersionMilestone(milestones, floor);
     if (milestone == null) {
         return null;
     }
+    const tag = prefix + milestoneKey(milestone.title);
     return {
-        tag: prefix + milestoneKey(milestone.title),
+        tag,
         state: "planned",
         chip: t("project.station.toDecide"),
         note: t("project.station.planned", {
-            milestone: milestone.title,
+            tag,
             open: tCount("project.station.open", milestone.open_issues ?? 0),
             trunk: git.trunk || t("project.theTrunk"),
         }),
@@ -194,9 +225,9 @@ function plannedStation(
 
 const BumpRank: Record<string, number> = { patch: 1, minor: 2, major: 3 };
 
-// A derived release goes to the dated milestone due first (FR-MC-021, #2069), not to the later milestone its derived
-// number happens to match. When the commits call for a bigger bump than that milestone, the note says so as advice;
-// the Release menu offers the milestone's number first and the computed one beside it (#2268).
+// A derived release goes to the milestone of the next version up (FR-MC-021, #2069, #2976), not to the later milestone
+// its derived number happens to match. When the commits call for a bigger bump than that milestone, the note says so
+// as advice; the Release menu offers the milestone's number first and the computed one beside it (#2268).
 function milestoneFirstStation(
     git: MissionGit,
     prefix: string,
@@ -209,7 +240,7 @@ function milestoneFirstStation(
     const tag = prefix + milestoneKey(milestone.title);
     const level = bumpLevel(floor, parseBase(milestoneKey(milestone.title)));
     const trunk = git.trunk || t("project.theTrunk");
-    let note = t("project.station.milestoneFirst", { milestone: milestone.title, trunk });
+    let note = t("project.station.nextVersionUp", { tag, trunk });
     const bigger = (BumpRank[derivedLevel] ?? 0) > (BumpRank[level] ?? 0);
     if (bigger) {
         const vars = { tag, derived: derivedTag, level: levelLabel(derivedLevel), trunk, reason };
@@ -243,19 +274,9 @@ function namedMilestones(milestones: readonly Milestone[], floor: Version): { m:
         .filter(({ version }) => version != null && (floor == null || compareVersions(version, floor) > 0));
 }
 
-// The open milestone above the last tag that is due first; null when none has a due date.
-function dueFirstMilestone(milestones: readonly Milestone[], floor: Version): Milestone {
-    const dated = namedMilestones(milestones, floor)
-        .filter(({ m }) => m.due_on)
-        .sort((a, b) => utcDay(a.m.due_on).localeCompare(utcDay(b.m.due_on)) || compareVersions(a.version, b.version));
-    return dated[0]?.m ?? null;
-}
-
-function plannedMilestone(milestones: readonly Milestone[], floor: Version): Milestone {
-    const dated = dueFirstMilestone(milestones, floor);
-    if (dated != null) {
-        return dated;
-    }
+// Versions go up (#2976): the open milestone whose title names the smallest version above the floor. A due date never
+// picks it; null when no open milestone names a version above the floor.
+function nextVersionMilestone(milestones: readonly Milestone[], floor: Version): Milestone {
     const lowest = namedMilestones(milestones, floor).sort((a, b) => compareVersions(a.version, b.version));
     return lowest[0]?.m ?? null;
 }
@@ -274,9 +295,6 @@ export type StationSchedule = {
     // The milestone after the station's; null when none is planned.
     then: { label: string; url: string; title: string };
 };
-
-// A milestone that names a version (1.1.0, v1.1.0, or a line, v2): buckets like "Later" never count.
-const VersionKeyRegex = /^\d+(\.\d+)*$/;
 
 // GitHub stores a due date as a day: read it in UTC so that no time zone moves it to the day before.
 function shortDate(iso: string): string {
@@ -331,26 +349,14 @@ export function stationMilestone(milestones: readonly Milestone[], version: stri
     );
 }
 
-// The milestone after the station's, among the other open ones that name a version: the one due first (after the
-// station's due date when it has one); without due dates, the next one created after it.
-export function followingMilestone(milestones: readonly Milestone[], current: Milestone): Milestone {
-    const others = (milestones ?? []).filter(
-        (m) => m != null && m.number !== current?.number && VersionKeyRegex.test(milestoneKey(m.title))
-    );
-    const after = current?.due_on ? utcDay(current.due_on) : "";
-    const dated = others
-        .filter((m) => m.due_on && (!after || utcDay(m.due_on) > after))
-        .sort((a, b) => a.due_on.localeCompare(b.due_on));
-    if (dated.length > 0) {
-        return dated[0];
-    }
-    if (current?.created_at == null) {
+// The milestone after the station's, by the station's rule (#2976): the open milestone that names the next version up
+// after the station's version, whatever the due dates. Buckets like "Later" name no version and never count.
+export function followingMilestone(milestones: readonly Milestone[], version: string): Milestone {
+    const floor = parseBase(version);
+    if (floor == null) {
         return null;
     }
-    const created = others
-        .filter((m) => m.created_at && m.created_at > current.created_at)
-        .sort((a, b) => a.created_at.localeCompare(b.created_at));
-    return created[0] ?? null;
+    return nextVersionMilestone(milestones, floor);
 }
 
 export function stationSchedule(
@@ -364,7 +370,7 @@ export function stationSchedule(
     if (current == null && !station?.tag) {
         return null;
     }
-    const next = followingMilestone(milestones, current);
+    const next = followingMilestone(milestones, version);
     const due = current?.due_on ? shortDate(current.due_on) : "";
     const days = due ? daysUntil(current.due_on, now) : null;
     const rtn: StationSchedule = {
@@ -376,8 +382,7 @@ export function stationSchedule(
         then: null,
     };
     if (next != null) {
-        const key = milestoneKey(next.title);
-        const tag = /^\d+\.\d+\.\d+$/.test(key) ? (prefix || DefaultTagPrefix) + key : next.title;
+        const tag = (prefix || DefaultTagPrefix) + milestoneKey(next.title);
         const date = next.due_on ? shortDate(next.due_on) : "";
         rtn.then = {
             label: date ? t("project.schedule.thenDated", { tag, date }) : t("project.schedule.then", { tag }),

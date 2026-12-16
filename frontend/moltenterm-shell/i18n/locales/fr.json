@@ -8510,8 +8510,9 @@
             "onItsWay": "La version publique {tag} est en route.",
             "nothing": "Rien à publier pour l'instant.",
             "noScheme": "Pas encore de version : le projet n'a ni tag de version ni réglage de version. Le premier tag fixe la numérotation.",
-            "planned": "Prévue — jalon {milestone}, {open}, rien encore sur {trunk}",
-            "milestoneFirst": "Le jalon {milestone} arrive en premier ; les changements sur {trunk} y entrent.",
+            "planned": "Prévue — {tag}, {open} dans son jalon, rien encore sur {trunk}",
+            "nextVersionUp": "{tag} est la prochaine version ; les changements sur {trunk} y entrent.",
+            "datesOutOfOrder": "Les dates des jalons contredisent les versions : {later} est prévue avant {tag}.",
             "biggerBump": "{reason} sur {trunk} : les changements demandent une version {level} ({derived}). La release prévue en {tag} peut quand même sortir sous ce numéro.",
             "biggerBumpPlain": "Les changements sur {trunk} demandent une version {level} ({derived}). La release prévue en {tag} peut quand même sortir sous ce numéro.",
             "open": {

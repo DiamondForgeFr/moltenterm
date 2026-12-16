@@ -8510,8 +8510,9 @@
             "onItsWay": "The public release {tag} is on its way.",
             "nothing": "Nothing to release yet.",
             "noScheme": "No version yet: the project has no version tag and no version settings. The first tag sets the numbering.",
-            "planned": "Planned — milestone {milestone}, {open}, nothing on {trunk} yet",
-            "milestoneFirst": "Milestone {milestone} is due first; the changes on {trunk} fit in it.",
+            "planned": "Planned — {tag}, {open} in its milestone, nothing on {trunk} yet",
+            "nextVersionUp": "{tag} is the next version up; the changes on {trunk} fit in it.",
+            "datesOutOfOrder": "The milestone dates contradict the versions: {later} is due before {tag}.",
             "biggerBump": "{reason} on {trunk}: the changes call for a {level} version ({derived}). The release planned as {tag} can still go out under that number.",
             "biggerBumpPlain": "The changes on {trunk} call for a {level} version ({derived}). The release planned as {tag} can still go out under that number.",
             "open": {
