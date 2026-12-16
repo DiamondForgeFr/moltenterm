@@ -205,6 +205,9 @@ export function NextStationHeader({
                         <span className="text-13 text-secondary">
                             {station?.note == null ? <DominoLoader className="mr-1.5" /> : null}
                             {station?.note ?? t("project.station.reading")}
+                            {station?.warning ? (
+                                <span data-testid="next-station-warning"> {station.warning}</span>
+                            ) : null}
                         </span>
                     </div>
                 </div>

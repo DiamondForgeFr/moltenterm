@@ -54,7 +54,7 @@ describe("the Waiting dialog of a planned station (#1751)", () => {
         expect(planned.state).toBe("planned");
         const html = dialog(planned);
         expect(html).toContain('data-testid="pending-changes-planned"');
-        expect(html).toContain("Planned — milestone v1.1.1, 27 open, nothing on develop yet");
+        expect(html).toContain("Planned — v1.1.1, 27 open in its milestone, nothing on develop yet");
         expect(html).toContain("Due 16 Oct (milestone v1.1.1)");
         expect(html).not.toContain("pending-changes-empty");
     });
@@ -62,7 +62,7 @@ describe("the Waiting dialog of a planned station (#1751)", () => {
     it("says the planned version has no due date when its milestone has none", () => {
         const planned = nextStation(Git, null, [{ ...Milestone1_1_1, due_on: undefined }], Oct13);
         const html = dialog(planned);
-        expect(html).toContain("Planned — milestone v1.1.1, 27 open, nothing on develop yet");
+        expect(html).toContain("Planned — v1.1.1, 27 open in its milestone, nothing on develop yet");
         expect(html).not.toContain("Due ");
     });
 
