@@ -81,12 +81,16 @@ nothing here: the project's GitHub Actions run of the same commit gives its verd
 the verdict is known, wherever each job ran: it prints `running remote: computer loaded` and what the job waits for (the
 push, the remote run), then the result with `ran on github-actions run <id>`, and exits 0 green, 1 red, as for a run
 here. Push the commit first: a remote run only comes for a pushed commit. A job that cannot get a remote run runs here
-and says why, and so does every job of a commit whose `.github/workflows` differ from the working branch's. `molten ci
-run --here` runs every job here; a run inside `molten slot run` and a build's run never overflow. When you map
-`ci.jobs`, name in `remotejobs` only the GitHub jobs that run the job's own commands, in full, on every commit you test
-(a job a draft pull request skips is not one), each as `<workflow file> / <job>` (`.github/workflows/ci.yml /
-Backend`), since their result stands for the job. A pull request's run tests the merge of the commit into its base: its
-verdict holds for that commit only.
+and says why, and so does every job of a commit whose `.github` folder differs from the working branch's (the working
+branch is git's: origin's default branch, or a branch under a usual trunk name), and a job whose workflow runs an
+action of the repository outside `.github` (`uses: ./tools/…`). `molten ci run --here` runs every job here; a run inside
+`molten slot run` and a build's verification never overflow. Only the newest run of a workflow for each event (`push`,
+`pull_request`) speaks for the commit: a run it superseded (cancelled by the workflow's concurrency) is no verdict.
+When you map `ci.jobs`, name in `remotejobs` only the GitHub jobs that run the job's own commands, in full, on every
+commit you test, each as `<workflow file> / <job>` (`.github/workflows/ci.yml / Backend`), since their result stands for
+the job. MoltenTerm checks that they ran on this commit with trusted workflows, not what they ran: a job that runs only
+the tests a change affects, or whose steps skip themselves, still counts, so it is no job to name. A pull request's run
+tests the merge of the commit into its base: its verdict holds for that commit only.
 
 ## Reporting your tests
 

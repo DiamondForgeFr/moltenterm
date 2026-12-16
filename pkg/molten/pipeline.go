@@ -437,6 +437,9 @@ func (c *pipelineChecker) checkRemoteJobs(where string, names []string) {
 			c.errorf("%s: remotejobs holds a name longer than %d characters", where, MaxRemoteJobName)
 		case strings.IndexFunc(name, unicode.IsControl) >= 0:
 			c.errorf("%s: remotejobs holds a name with a control character", where)
+		case strings.IndexFunc(name, func(r rune) bool { return unicode.Is(unicode.Cf, r) }) >= 0:
+			// A bidirectional override or an invisible joiner shows the trust dialog another job than the one matched.
+			c.errorf("%s: remotejobs holds a name with an invisible format character", where)
 		case !remoteJobRe.MatchString(name):
 			c.errorf("%s: remotejobs %q is not \"<workflow file> / <job>\", for example \".github/workflows/ci.yml / Backend\"", where, name)
 		case seen[name]:

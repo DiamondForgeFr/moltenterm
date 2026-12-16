@@ -46,12 +46,14 @@ type CommitJob struct {
 }
 
 // CommitRuns is what GitHub Actions ran or runs on a commit in the project's own repository, for a push or a pull
-// request: Runs runs, Going of them not over yet, and their jobs, the newest run's first.
+// request, the newest run of each workflow for each event: Runs runs, Going of them not over yet (GoingPaths their
+// workflow files), and their jobs, the newest run's first.
 type CommitRuns struct {
-	Sha   string
-	Runs  int
-	Going int
-	Jobs  []CommitJob
+	Sha        string
+	Runs       int
+	Going      int
+	GoingPaths []string
+	Jobs       []CommitJob
 }
 
 // Coverage is the state of the remote jobs named for a local job. Jobs are the ones that stand for it (every one when
@@ -98,17 +100,32 @@ func CommitRunsOf(ctx context.Context, gh Gh, repo string, sha string) (CommitRu
 		}
 	}
 	sort.SliceStable(runs, func(i, j int) bool { return runs[i].Id > runs[j].Id })
+	// Only the newest run of a workflow for one event speaks for the commit: an older one was superseded (cancelled by
+	// the workflow's concurrency, a draft marked ready, a pull request closed and opened again), and what it concluded
+	// is no verdict on the commit.
+	newest := map[string]bool{}
+	runs = slices.DeleteFunc(runs, func(run apiRun) bool {
+		key := runPath(run) + "\x00" + run.Event
+		if newest[key] {
+			return true
+		}
+		newest[key] = true
+		return false
+	})
 	rtn := CommitRuns{Sha: sha, Runs: len(runs), Jobs: []CommitJob{}}
 	for _, run := range runs {
+		path := runPath(run)
 		if run.Status != "completed" {
 			rtn.Going++
+			if !slices.Contains(rtn.GoingPaths, path) {
+				rtn.GoingPaths = append(rtn.GoingPaths, path)
+			}
 		}
 		jobs, err := listJobs(ctx, gh, run.Id)
 		if err != nil {
 			reason := makeReason(ReasonJobsUnreadable, "run", strconv.FormatInt(run.Id, 10))
 			return CommitRuns{}, &reason
 		}
-		path, _, _ := strings.Cut(run.Path, "@")
 		for _, job := range jobs.Jobs {
 			if job.HeadSha != "" && job.HeadSha != sha {
 				continue
@@ -118,6 +135,24 @@ func CommitRunsOf(ctx context.Context, gh Gh, repo string, sha string) (CommitRu
 		}
 	}
 	return rtn, nil
+}
+
+// runPath is the workflow file of a run, without the ref GitHub may add to it (".github/workflows/ci.yml@refs/pull/7/merge").
+func runPath(run apiRun) string {
+	path, _, _ := strings.Cut(run.Path, "@")
+	return path
+}
+
+// GoingFor tells whether a run of the workflow file of one of the names ("<workflow file> / <job>") is still going: only
+// such a run can still run a job no run ran so far.
+func (r CommitRuns) GoingFor(names []string) bool {
+	for _, name := range names {
+		path, _, _ := strings.Cut(name, " / ")
+		if slices.Contains(r.GoingPaths, path) {
+			return true
+		}
+	}
+	return false
 }
 
 // Pushed tells whether GitHub has the commit: a run only ever comes for a commit it has. A commit it does not know is no

@@ -5,6 +5,7 @@ package molten
 
 import (
 	"encoding/json"
+	"fmt"
 	"path/filepath"
 	"strings"
 )
@@ -40,32 +41,51 @@ func SaaSFoundryCiOverflow(dir string) (SfCiOverflow, bool) {
 
 // SaaSFoundryCiOverflowOnTrunk is ci.overflow as the project's working branch holds it on origin, never as a checkout
 // has it (#2980): a branch that could turn the switch on could also send its jobs to a remote CI it changed. The working
-// branch is the one the project names (.molten/project.json, then .saasfoundry.json, else git's), and the manifest on
-// origin must name that same branch. trunk is that branch, empty when the overflow is off.
-func SaaSFoundryCiOverflowOnTrunk(dir string, git GitQuery) (SfCiOverflow, string, bool) {
-	trunk := ConfiguredBranches(dir).Trunk
-	if trunk == "" {
-		trunk, _ = DetectTrunk(git)
+// branch is git's alone (origin/HEAD, or a branch of the repository under a usual trunk name, DetectTrunk), never one a
+// checkout names or has checked out, and a plain branch name, never a revision (develop~200). The manifest on origin
+// must name that same branch.
+//
+// trunk is that branch, empty when there is none. The overflow is zero when it is off. err: the manifest on origin could
+// not be read, so whether the overflow is on is not known; the caller runs every job here and asks for no trust again.
+func SaaSFoundryCiOverflowOnTrunk(git GitQuery) (SfCiOverflow, string, error) {
+	trunk, from := DetectTrunk(git)
+	if trunk == "" || (from != BranchFromOriginHead && from != BranchFromRepository) {
+		return SfCiOverflow{}, "", nil
 	}
-	if trunk == "" || strings.HasPrefix(trunk, "-") || strings.ContainsAny(trunk, ": \t\n") {
-		return SfCiOverflow{}, "", false
+	if checked, ok := git("check-ref-format", "--branch", trunk); !ok || checked != trunk || strings.HasPrefix(trunk, "-") {
+		return SfCiOverflow{}, "", nil
 	}
-	data, ok := git("show", "refs/remotes/origin/"+trunk+":"+ProjectSaaSFoundryFile)
+	ref := "refs/remotes/origin/" + trunk
+	target, ok := git("for-each-ref", "--format=%(objectname)", ref)
 	if !ok {
-		return SfCiOverflow{}, "", false
+		return SfCiOverflow{}, trunk, fmt.Errorf("%s could not be read", ref)
+	}
+	if target == "" {
+		return SfCiOverflow{}, "", nil
+	}
+	listed, ok := git("ls-tree", "--name-only", ref, "--", ProjectSaaSFoundryFile)
+	if !ok {
+		return SfCiOverflow{}, trunk, fmt.Errorf("the files of %s could not be listed", ref)
+	}
+	if listed == "" {
+		return SfCiOverflow{}, trunk, nil
+	}
+	data, ok := git("show", ref+":"+ProjectSaaSFoundryFile)
+	if !ok {
+		return SfCiOverflow{}, trunk, fmt.Errorf("%s of %s could not be read", ProjectSaaSFoundryFile, ref)
 	}
 	var manifest sfCiManifest
 	if json.Unmarshal([]byte(data), &manifest) != nil {
-		return SfCiOverflow{}, "", false
+		return SfCiOverflow{}, trunk, nil
 	}
 	if manifest.Workflow.WorkingBranch != "" && manifest.Workflow.WorkingBranch != trunk {
-		return SfCiOverflow{}, "", false
+		return SfCiOverflow{}, trunk, nil
 	}
 	overflow, ok := manifest.overflow()
 	if !ok {
-		return SfCiOverflow{}, "", false
+		return SfCiOverflow{}, trunk, nil
 	}
-	return overflow, trunk, true
+	return overflow, trunk, nil
 }
 
 type sfCiManifest struct {

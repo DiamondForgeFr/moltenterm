@@ -212,10 +212,5 @@ func (r *Runs) Untrusted(dir string) (*UntrustedInfo, error) {
 	if !report.Valid {
 		return nil, pipelineError(report)
 	}
-	commands := ProjectCommands(canonicalRunDir(dir), report.Pipeline)
-	hash := CommandsHash(commands)
-	if r.trust.IsTrusted(dir, hash) {
-		return nil, nil
-	}
-	return &UntrustedInfo{Hash: hash, Commands: commands}, nil
+	return ProjectUntrusted(r.trust, dir, canonicalRunDir(dir), report.Pipeline), nil
 }

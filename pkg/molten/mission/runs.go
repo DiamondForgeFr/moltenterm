@@ -394,10 +394,8 @@ func (r *Runs) Start(req RunRequest) (RunResult, error) {
 	if !report.Valid {
 		return RunResult{}, pipelineError(report)
 	}
-	commands := ProjectCommands(project, report.Pipeline)
-	hash := CommandsHash(commands)
-	if !r.trust.IsTrusted(dir, hash) {
-		return RunResult{Untrusted: &UntrustedInfo{Hash: hash, Commands: commands}}, nil
+	if untrusted := ProjectUntrusted(r.trust, dir, project, report.Pipeline); untrusted != nil {
+		return RunResult{Untrusted: untrusted}, nil
 	}
 	command, artifact, err := findCommand(report.Pipeline, req.Kind, req.Id)
 	if err != nil {
