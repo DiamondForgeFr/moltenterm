@@ -43,6 +43,7 @@ type fakeRemoteGh struct {
 	fail        error
 	failures    int
 	panicOnRuns bool
+	failGit     func(args []string) bool
 	reads       int
 	statuses    []string
 }
@@ -59,6 +60,12 @@ func (g *fakeRemoteGh) posted() []string {
 	return slices.Clone(g.statuses)
 }
 
+func (g *fakeRemoteGh) gitFails(args []string) bool {
+	g.lock.Lock()
+	defer g.lock.Unlock()
+	return g.failGit != nil && g.failGit(args)
+}
+
 func (g *fakeRemoteGh) readCount() int {
 	g.lock.Lock()
 	defer g.lock.Unlock()
@@ -72,6 +79,9 @@ func (g *fakeRemoteGh) failureCount() int {
 }
 
 func (g *fakeRemoteGh) runner(ctx context.Context, dir string, name string, args ...string) ([]byte, error) {
+	if name == "git" && g.gitFails(args) {
+		return nil, errors.New("git: the test made this call fail")
+	}
 	if name != "gh" {
 		return plainRunner(ctx, dir, name, args...)
 	}
@@ -114,9 +124,13 @@ func (g *fakeRemoteGh) runner(ctx context.Context, dir string, name string, args
 	return nil, fmt.Errorf("unexpected gh call %v", args)
 }
 
-func remoteRunJsonOf(id int64, event string, status string, conclusion string, sha string) string {
+func remoteRunJsonAt(id int64, workflow string, event string, status string, conclusion string, sha string) string {
 	return fmt.Sprintf(`{"id":%d,"name":"CI","path":%q,"event":%q,"status":%q,"conclusion":%q,"head_sha":%q,"head_branch":"feature/1-x","html_url":"https://github.example/acme/app/actions/runs/%d","repository":{"full_name":"acme/app"},"head_repository":{"full_name":"acme/app"}}`,
-		id, ciWorkflow, event, status, conclusion, sha, id)
+		id, workflow, event, status, conclusion, sha, id)
+}
+
+func remoteRunJsonOf(id int64, event string, status string, conclusion string, sha string) string {
+	return remoteRunJsonAt(id, ciWorkflow, event, status, conclusion, sha)
 }
 
 func remoteRunJson(id int64, status string, conclusion string, sha string) string {
@@ -134,7 +148,7 @@ type overflowFixture struct {
 	sha    string
 	gh     *fakeRemoteGh
 	broker *resources.Broker
-	hold   string
+	holds  []string
 }
 
 // overflowJobs: gotest, run by ci.yml's Backend job, and lint, run by no remote job; each leaves a mark when it runs here.
@@ -176,21 +190,26 @@ func makeOverflowFixtureOf(t *testing.T, sf string, jobs func(marks string) stri
 	return &overflowFixture{c: c, dir: dir, marks: marks, sha: sha, gh: gh, broker: broker}
 }
 
-// load takes the computer's one place, as another heavy run would: no place is open for the CI.
+// load takes every place of the computer, as other heavy runs would: no place is open for the CI.
 func (f *overflowFixture) load(t *testing.T) {
 	t.Helper()
-	st := f.broker.Enter(resources.SlotRequest{Holder: resources.Holder{Agent: "Hilda", Ticket: 2758, Kind: "vitest"}})
-	if st.State != resources.SlotGranted {
-		t.Fatalf("the other heavy run: %+v", st)
+	for {
+		if _, free := f.broker.Probe(); !free {
+			return
+		}
+		st := f.broker.Enter(resources.SlotRequest{Holder: resources.Holder{Agent: "Hilda", Ticket: 2758, Kind: "vitest"}})
+		if st.State != resources.SlotGranted {
+			t.Fatalf("the other heavy run: %+v", st)
+		}
+		f.holds = append(f.holds, st.Id)
 	}
-	f.hold = st.Id
 }
 
 func (f *overflowFixture) unload() {
-	if f.hold != "" {
-		f.broker.Release(f.hold)
-		f.hold = ""
+	for _, id := range f.holds {
+		f.broker.Release(id)
 	}
+	f.holds = nil
 }
 
 func (f *overflowFixture) ranHere(name string) bool {
@@ -338,24 +357,143 @@ func TestWithoutOverflowALoadedComputerRunsEveryJobHere(t *testing.T) {
 	}
 }
 
-// D1: a commit whose workflows are not the working branch's has remote runs nobody trusted: every job runs here.
-func TestAChangedWorkflowFileKeepsEveryJobHere(t *testing.T) {
-	t.Parallel()
-	f := makeOverflowFixture(t, overflowSf, "")
-	completionWrite(t, filepath.Join(f.dir, ciWorkflow), "name: CI\njobs: {}\n")
-	gitIn(t, f.dir, "commit", "-q", "-am", "a workflow of its own")
+// commitOnTop commits files on the fixture's commit and makes the new commit the one under test, origin/develop staying.
+func (f *overflowFixture) commitOnTop(t *testing.T, files map[string]string) {
+	t.Helper()
+	for rel, content := range files {
+		os.MkdirAll(filepath.Dir(filepath.Join(f.dir, rel)), 0755)
+		completionWrite(t, filepath.Join(f.dir, rel), content)
+	}
+	gitIn(t, f.dir, "add", "-A")
+	gitIn(t, f.dir, "commit", "-q", "-m", "on top")
 	f.sha = gitIn(t, f.dir, "rev-parse", "HEAD")
 	f.gh.set(func(g *fakeRemoteGh) { g.sha = f.sha })
+}
+
+// D1, H1a: a commit whose GitHub files (its workflows, and the local actions they run) are not the working branch's has
+// remote runs nobody trusted: every job runs here.
+func TestAChangedGithubFileKeepsEveryJobHere(t *testing.T) {
+	t.Parallel()
+	for name, files := range map[string]map[string]string{
+		"a workflow": {ciWorkflow: "name: CI\njobs: {}\n"},
+		"an action":  {".github/actions/setup/action.yml": "runs:\n  using: composite\n  steps: []\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := makeOverflowFixture(t, overflowSf, "")
+			f.commitOnTop(t, files)
+			f.greenRun(42, "success")
+			f.load(t)
+			started := f.start(t)
+			want := "local: the GitHub files of " + shortSha(f.sha) + " differ from origin/develop, so its remote runs do not count"
+			if job := jobOf(started, "gotest"); job.Place != CiPlaceLocal || job.Why != want || job.WhyText == nil || job.WhyText.Code != "mission.ci.overflow.workflowsChanged" {
+				t.Fatalf("the job stays here, and why: %+v", job)
+			}
+			f.unload()
+			if rec := waitCi(t, f.c, f.dir, started.Id); rec.Status != CiStateSuccess || !f.ranHere("gotest") || f.gh.readCount() != 0 {
+				t.Fatalf("it ran here: %+v, GitHub read %d times", rec, f.gh.readCount())
+			}
+		})
+	}
+}
+
+// H1a: a workflow that runs an action of the repository outside .github runs code nobody compared with the working
+// branch: its job runs here. An action inside .github was compared, and the job still overflows.
+func TestAWorkflowUsingAnActionOutsideGithubKeepsItsJobHere(t *testing.T) {
+	t.Parallel()
+	cases := map[string]struct {
+		workflow string
+		place    string
+	}{
+		"outside":           {"name: CI\njobs:\n  b:\n    steps:\n      - uses: ./tools/setup\n", CiPlaceLocal},
+		"quoted, up a tree": {"name: CI\njobs:\n  b:\n    steps:\n      - uses: './.github/../tools/setup'\n", CiPlaceLocal},
+		"a reusable inside": {"name: CI\njobs:\n  b:\n    uses: ./.github/workflows/reuse.yml\n", CiPlaceRemote},
+		"an action inside":  {"name: CI\njobs:\n  b:\n    steps:\n      - uses: ./.github/actions/setup # pinned\n", CiPlaceRemote},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := makeOverflowFixture(t, overflowSf, "")
+			f.commitOnTop(t, map[string]string{ciWorkflow: tc.workflow})
+			gitIn(t, f.dir, "update-ref", "refs/remotes/origin/develop", "HEAD")
+			f.greenRun(42, "success")
+			f.load(t)
+			started := f.start(t)
+			f.unload()
+			job := jobOf(started, "gotest")
+			if job.Place != tc.place {
+				t.Fatalf("the job's place: %+v", job)
+			}
+			if tc.place == CiPlaceLocal && (job.WhyText == nil || job.WhyText.Code != "mission.ci.overflow.actionOutside" || !strings.Contains(job.Why, "uses the action ")) {
+				t.Fatalf("and why: %+v", job)
+			}
+			waitCi(t, f.c, f.dir, started.Id)
+		})
+	}
+}
+
+// N3, N2: the switch on origin read through the CI's runner fails: no job overflows, each says why, and the commands
+// trusted with the overflow are not asked for again.
+func TestAnUnreadableSwitchRunsHereWithoutAskingForTrust(t *testing.T) {
+	t.Parallel()
+	f := makeOverflowFixture(t, overflowSf, "")
+	f.gh.set(func(g *fakeRemoteGh) {
+		g.failGit = func(args []string) bool {
+			return len(args) > 0 && args[0] == "show" && strings.HasSuffix(args[len(args)-1], ":"+molten.ProjectSaaSFoundryFile)
+		}
+	})
 	f.greenRun(42, "success")
 	f.load(t)
-	started := f.start(t)
-	want := "local: the workflows of " + shortSha(f.sha) + " differ from origin/develop, so its remote runs do not count"
-	if job := jobOf(started, "gotest"); job.Place != CiPlaceLocal || job.Why != want || job.WhyText == nil || job.WhyText.Code != "mission.ci.overflow.workflowsChanged" {
-		t.Fatalf("the job stays here, and why: %+v", job)
+	res := startAs(t, f.c, CiRunRequest{Dir: f.dir})
+	if res.Untrusted != nil || res.Run == nil {
+		t.Fatalf("no trust asked again: %+v", res)
+	}
+	job := jobOf(*res.Run, "gotest")
+	if job.Place != CiPlaceLocal || !strings.HasPrefix(job.Why, "local: whether origin/develop lets the local CI overflow could not be read (") || job.WhyText == nil || job.WhyText.Code != "mission.ci.overflow.switchUnknown" {
+		t.Fatalf("the job runs here, and why: %+v", job)
 	}
 	f.unload()
-	if rec := waitCi(t, f.c, f.dir, started.Id); rec.Status != CiStateSuccess || !f.ranHere("gotest") || f.gh.readCount() != 0 {
-		t.Fatalf("it ran here: %+v, GitHub read %d times", rec, f.gh.readCount())
+	if rec := waitCi(t, f.c, f.dir, res.Run.Id); rec.Status != CiStateSuccess || !f.ranHere("gotest") || f.gh.readCount() != 0 {
+		t.Fatalf("it ran here: %+v", rec)
+	}
+}
+
+// M5: a job no run ran waits only for a going run of its own workflow: another workflow's run cannot run it.
+func TestAMissingJobWaitsOnlyForARunOfItsOwnWorkflow(t *testing.T) {
+	t.Parallel()
+	f := makeOverflowFixture(t, overflowSf, "")
+	f.gh.set(func(g *fakeRemoteGh) {
+		g.pushed = true
+		g.runs = []string{remoteRunJsonAt(48, ".github/workflows/nightly.yml", "push", "in_progress", "", f.sha)}
+		g.jobs[48] = []string{remoteJobJson("Backend", "in_progress", "", f.sha, 48)}
+	})
+	f.load(t)
+	started := f.start(t)
+	f.unload()
+	rec := waitCi(t, f.c, f.dir, started.Id)
+	job := jobOf(rec, "gotest")
+	if rec.Status != CiStateSuccess || !f.ranHere("gotest") || job.Why != "local: no remote run ran "+remoteJobName("Backend")+" on "+shortSha(f.sha) {
+		t.Fatalf("ran here at once, nightly.yml's Backend is not ci.yml's: %+v", job)
+	}
+}
+
+// M2: a build's verification never overflows, even when the broker refused the build its place.
+func TestABuildsVerificationNeverOverflows(t *testing.T) {
+	t.Parallel()
+	f := makeOverflowFixture(t, overflowSf, "")
+	f.greenRun(42, "success")
+	f.load(t)
+	req := verifyRequest(&RunRecord{Dir: f.dir, Commit: f.sha}, nil)
+	if !req.Here || !req.build || req.carried != nil {
+		t.Fatalf("the verification's request: %+v", req)
+	}
+	res := startAs(t, f.c, req)
+	if job := jobOf(*res.Run, "gotest"); job.Place != CiPlaceLocal || job.Why != "local: a build's verification runs on this computer" {
+		t.Fatalf("the job runs here, and why: %+v", job)
+	}
+	f.unload()
+	if rec := waitCi(t, f.c, f.dir, res.Run.Id); rec.Status != CiStateSuccess || !f.ranHere("gotest") || f.gh.readCount() != 0 {
+		t.Fatalf("it ran here: %+v", rec)
 	}
 }
 
@@ -606,10 +744,66 @@ func TestJobsGivenBackRunByLane(t *testing.T) {
 	}
 }
 
+// M3: a job given back while its lane still runs here waits for the lane's job: two jobs of one lane never overlap,
+// even with a place free for each, and a lane whose job failed here stops the job given back.
+func TestAJobGivenBackWaitsForItsLaneStillRunningHere(t *testing.T) {
+	t.Parallel()
+	for name, aFails := range map[string]bool{"a green": false, "a red": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			gates := t.TempDir()
+			end := "touch '" + gates + "/a.done'"
+			if aFails {
+				end = "exit 1"
+			}
+			jobs := func(marks string) string {
+				a := fmt.Sprintf("touch '%s/a.ready'; while ! test -f '%s/a.go'; do sleep 0.02; done; %s", gates, gates, end)
+				b := fmt.Sprintf("test -f '%s/a.done' && touch '%s/b'", gates, marks)
+				return `{"name":"a","lane":"go","run":` + jsonString(a) + `},` +
+					`{"name":"b","lane":"go","run":` + jsonString(b) + `,"remotejobs":["` + remoteJobName("B") + `"]}`
+			}
+			f := makeOverflowFixtureOf(t, overflowSf, jobs, "")
+			broker, _ := placesOf(2, 2)
+			f.c.UseSlots(broker)
+			f.broker = broker
+			f.gh.set(func(g *fakeRemoteGh) {
+				g.pushed = true
+				g.runs = []string{remoteRunJson(49, "in_progress", "", f.sha)}
+				g.jobs[49] = []string{remoteJobJson("B", "in_progress", "", f.sha, 49)}
+			})
+			f.load(t)
+			started := f.start(t)
+			if jobOf(started, "a").Place != CiPlaceLocal || jobOf(started, "b").Place != CiPlaceRemote {
+				t.Fatalf("a here, b remote: %+v", started.Jobs)
+			}
+			f.unload()
+			completionPoll(t, func() bool { return isReady(gates, "a") })
+			// The remote run ends without running B: b comes back while a still runs, with a place free for it.
+			f.gh.set(func(g *fakeRemoteGh) {
+				g.runs = []string{remoteRunJson(49, "completed", "success", f.sha)}
+				g.jobs[49] = []string{remoteJobJson("B", "completed", "skipped", f.sha, 49)}
+			})
+			f.waitJob(t, started.Id, "b", func(job CiJobRecord) bool { return job.Wait == "waiting for a, which runs in its lane" })
+			letGo(t, gates, "a")
+			rec := waitCi(t, f.c, f.dir, started.Id)
+			a, b := jobOf(rec, "a"), jobOf(rec, "b")
+			if aFails {
+				if a.Status != CiStateFailure || b.Status != CiStateCancelled || f.ranHere("b") {
+					t.Fatalf("a failed, so b never ran: %+v", rec.Jobs)
+				}
+				return
+			}
+			if rec.Status != CiStateSuccess || a.Status != CiStateSuccess || b.Status != CiStateSuccess || !f.ranHere("b") || b.Wait != "" {
+				t.Fatalf("b ran after a: %+v", rec.Jobs)
+			}
+		})
+	}
+}
+
 // M4: a follower that stops on a panic fails the jobs it followed, and the run is not green.
 func TestAFollowerPanicFailsItsJobs(t *testing.T) {
 	t.Parallel()
-	f := makeOverflowFixture(t, overflowSf, "")
+	f := makeOverflowFixture(t, overflowSf, `,"statuses":"github"`)
 	f.gh.set(func(g *fakeRemoteGh) { g.pushed, g.panicOnRuns = true, true })
 	f.load(t)
 	started := f.start(t)
@@ -622,6 +816,12 @@ func TestAFollowerPanicFailsItsJobs(t *testing.T) {
 	if lint := jobOf(rec, "lint"); lint.Status != CiStateSuccess {
 		t.Fatalf("the jobs here still ran: %+v", lint)
 	}
+	// M4: its pending status is settled, so none stays pending on the commit.
+	completionPoll(t, func() bool {
+		return slices.ContainsFunc(f.gh.posted(), func(status string) bool {
+			return strings.HasPrefix(status, "local-gotest failure remote: the remote CI could not be followed: ")
+		})
+	})
 }
 
 // M4: a finished run is green only when every one of its jobs is.
@@ -705,7 +905,7 @@ func TestARunInAPlaceOrChosenHereNeverOverflows(t *testing.T) {
 	f := makeOverflowFixture(t, overflowSf, "")
 	f.load(t)
 	defer f.unload()
-	overflow := projectOverflow(canonicalRunDir(f.dir), &molten.Pipeline{Ci: &molten.PipelineCi{Jobs: []molten.PipelineJob{{Name: "gotest", RemoteJobs: []string{remoteJobName("Backend")}}}}})
+	overflow := projectOverflow(&molten.Pipeline{Ci: &molten.PipelineCi{Jobs: []molten.PipelineJob{{Name: "gotest", RemoteJobs: []string{remoteJobName("Backend")}}}}}, f.c.gitQuery(canonicalRunDir(f.dir)))
 	if overflow.to != molten.SfCiOverflowGithub || overflow.trunk != "develop" {
 		t.Fatalf("the project overflows: %+v", overflow)
 	}
@@ -714,12 +914,13 @@ func TestARunInAPlaceOrChosenHereNeverOverflows(t *testing.T) {
 		req  ciPlaceAsk
 		code string
 	}{
-		"nested":     {ciPlaceAsk{ask: slotAsk{nested: "s7"}}, "mission.ci.overflow.inPlace"},
-		"a build's":  {ciPlaceAsk{ask: slotAsk{carried: &resources.Held{}}}, "mission.ci.overflow.inPlace"},
-		"--here":     {ciPlaceAsk{here: true}, "mission.ci.overflow.chosenHere"},
-		"wait first": {ciPlaceAsk{ask: slotAsk{developer: true, answer: SlotFirst}}, "mission.ci.overflow.chosenHere"},
-		"anyway":     {ciPlaceAsk{ask: slotAsk{developer: true, answer: SlotAnyway}}, "mission.ci.overflow.chosenHere"},
-		"loaded":     {ciPlaceAsk{}, "mission.ci.overflow.loaded"},
+		"nested":              {ciPlaceAsk{ask: slotAsk{nested: "s7"}}, "mission.ci.overflow.inPlace"},
+		"a build's, no place": {ciPlaceAsk{build: true, here: true}, "mission.ci.overflow.build"},
+		"a build's":           {ciPlaceAsk{ask: slotAsk{carried: &resources.Held{}}}, "mission.ci.overflow.inPlace"},
+		"--here":              {ciPlaceAsk{here: true}, "mission.ci.overflow.chosenHere"},
+		"wait first":          {ciPlaceAsk{ask: slotAsk{developer: true, answer: SlotFirst}}, "mission.ci.overflow.chosenHere"},
+		"anyway":              {ciPlaceAsk{ask: slotAsk{developer: true, answer: SlotAnyway}}, "mission.ci.overflow.chosenHere"},
+		"loaded":              {ciPlaceAsk{}, "mission.ci.overflow.loaded"},
 	}
 	for name, tc := range cases {
 		req := tc.req
