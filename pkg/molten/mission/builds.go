@@ -397,6 +397,16 @@ func (r *Runs) verifyBuild(ctx context.Context, b *buildLog, build molten.Pipeli
 	return r.verifyLocally(ctx, b, place)
 }
 
+// verifyRequest is the local CI run that verifies a build's commit, in the build's place. It runs here (#2980): a
+// build's verification never overflows to the remote CI, even when the broker refused the build its place.
+func verifyRequest(rec *RunRecord, place *buildPlace) CiRunRequest {
+	req := CiRunRequest{Dir: rec.Dir, Branch: rec.Commit, carried: place.heldPlace(), Here: true, build: true}
+	if place != nil {
+		req.Developer = place.ask.developer
+	}
+	return req
+}
+
 // verifyLocally runs the local CI on the build's commit (only the jobs not green yet) and says whether it is green. The
 // run is inside the build's place (#2768): the build takes it first, and the run's first lane takes no second one.
 func (r *Runs) verifyLocally(ctx context.Context, b *buildLog, place *buildPlace) bool {
@@ -412,11 +422,7 @@ func (r *Runs) verifyLocally(ctx context.Context, b *buildLog, place *buildPlace
 		if !place.ensure(b) {
 			return false
 		}
-		req := CiRunRequest{Dir: b.rec.Dir, Branch: b.rec.Commit, carried: place.heldPlace()}
-		if place != nil {
-			req.Developer = place.ask.developer
-		}
-		res, err := r.ci.startAt(req, b.rec.storageProject())
+		res, err := r.ci.startAt(verifyRequest(b.rec, place), b.rec.storageProject())
 		switch {
 		case err != nil && strings.Contains(err.Error(), "already green"):
 			b.say("local CI already green on %s", shortSha(b.rec.Commit))

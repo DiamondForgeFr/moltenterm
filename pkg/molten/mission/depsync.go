@@ -356,10 +356,8 @@ func (g *Groups) Sync(req DepSyncRequest) (RunResult, error) {
 	if err != nil && err != errAmbiguousSync {
 		return RunResult{}, err
 	}
-	commands := ProjectCommands(dir, report.Pipeline)
-	hash := CommandsHash(commands)
-	if !g.runs.trust.IsTrusted(dir, hash) {
-		return RunResult{Untrusted: &UntrustedInfo{Hash: hash, Commands: commands}}, nil
+	if untrusted := ProjectUntrusted(g.runs.trust, dir, dir, report.Pipeline); untrusted != nil {
+		return RunResult{Untrusted: untrusted}, nil
 	}
 	declared := report.Pipeline.DependsOn
 	evaluated := map[int]DependencyState{}

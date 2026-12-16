@@ -175,6 +175,8 @@ type CiRunRequest struct {
 	Developer bool `json:"-"`
 	// carried is the place of the build that starts the run (builds.go): the first lane runs in it.
 	carried *resources.Held
+	// build: a build's verification starts the run, which never overflows, whether the build got its place or not.
+	build bool
 }
 
 type CiRunResult struct {
@@ -313,10 +315,7 @@ func ciLanes(jobs []molten.PipelineJob) [][]molten.PipelineJob {
 	var order []string
 	byLane := map[string][]molten.PipelineJob{}
 	for _, job := range jobs {
-		lane := job.Lane
-		if lane == "" {
-			lane = "\x00" + job.Name
-		}
+		lane := ciLaneKey(job)
 		if _, ok := byLane[lane]; !ok {
 			order = append(order, lane)
 		}
@@ -327,6 +326,76 @@ func ciLanes(jobs []molten.PipelineJob) [][]molten.PipelineJob {
 		rtn = append(rtn, byLane[lane])
 	}
 	return rtn
+}
+
+// ciLaneKey is the lane a job runs in: its own when it names none.
+func ciLaneKey(job molten.PipelineJob) string {
+	if job.Lane == "" {
+		return "\x00" + job.Name
+	}
+	return job.Lane
+}
+
+// ciLaneGate keeps the jobs of one lane of a run one after the other, whichever part of the run starts them (#2980): the
+// ones that start here and the ones the remote CI gives back, at once or at a later read. A lane whose job failed stops
+// the lane's jobs that come after, wherever they come from.
+type ciLaneGate struct {
+	lock    sync.Mutex
+	cond    *sync.Cond
+	busy    bool
+	running string
+	failed  bool
+}
+
+type ciLaneGates struct {
+	lock  sync.Mutex
+	gates map[string]*ciLaneGate
+}
+
+func (g *ciLaneGates) of(key string) *ciLaneGate {
+	g.lock.Lock()
+	defer g.lock.Unlock()
+	if g.gates == nil {
+		g.gates = map[string]*ciLaneGate{}
+	}
+	gate := g.gates[key]
+	if gate == nil {
+		gate = &ciLaneGate{}
+		gate.cond = sync.NewCond(&gate.lock)
+		g.gates[key] = gate
+	}
+	return gate
+}
+
+// enter waits until no other part of the lane runs, telling waiting which job it waits for, and says whether a job of
+// the lane failed already.
+func (g *ciLaneGate) enter(first string, waiting func(running string)) bool {
+	g.lock.Lock()
+	defer g.lock.Unlock()
+	told := false
+	for g.busy {
+		if !told {
+			waiting(g.running)
+			told = true
+		}
+		g.cond.Wait()
+	}
+	g.busy, g.running = true, first
+	return g.failed
+}
+
+func (g *ciLaneGate) runs(name string) {
+	g.lock.Lock()
+	defer g.lock.Unlock()
+	g.running = name
+}
+
+func (g *ciLaneGate) leave(failed bool) {
+	g.lock.Lock()
+	defer g.lock.Unlock()
+	g.busy, g.running = false, ""
+	g.failed = g.failed || failed
+	g.cond.Broadcast()
 }
 
 // The CI's say on some code: failure if a job failed, missing if a job has no verdict yet, else success.
@@ -740,11 +809,9 @@ func (c *Ci) startAt(req CiRunRequest, project string) (CiRunResult, error) {
 	if err != nil {
 		return CiRunResult{}, err
 	}
-	overflow := projectOverflow(project, pipeline)
-	commands := commandsWithOverflow(PipelineCommands(pipeline), overflow)
-	hash := CommandsHash(commands)
-	if !c.trust.IsTrusted(dir, hash) {
-		return CiRunResult{Untrusted: &UntrustedInfo{Hash: hash, Commands: commands}}, nil
+	overflow := projectOverflow(pipeline, c.gitQuery(project))
+	if untrusted := untrustedCommands(c.trust, dir, pipeline, overflow); untrusted != nil {
+		return CiRunResult{Untrusted: untrusted}, nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), ciCommandTimeout)
 	defer cancel()
@@ -769,7 +836,7 @@ func (c *Ci) startAt(req CiRunRequest, project string) (CiRunResult, error) {
 	}
 	ask := slotAsk{developer: req.Developer, ask: req.Ask, answer: req.Place, nested: req.Nested, carried: req.carried}
 	// #2980: a job that overflows while this computer is loaded waits for no place, so a run made only of them asks nothing.
-	places := c.placeJobs(ctx, ciPlaceAsk{project: project, overflow: overflow, sha: target.sha, ask: ask, here: req.Here}, jobs)
+	places := c.placeJobs(ctx, ciPlaceAsk{project: project, overflow: overflow, sha: target.sha, ask: ask, here: req.Here, build: req.build}, jobs)
 	if countRemote(places) < len(jobs) {
 		if busy := askBusy(c.slots, ask); busy != nil {
 			return CiRunResult{Busy: busy}, nil
@@ -1023,7 +1090,31 @@ func (c *Ci) execute(rec CiRunRecord, pipeline *molten.Pipeline, jobs []molten.P
 	}
 	statuses := ciStatusJobs(rec.executionProject(), pipeline)
 	var wg sync.WaitGroup
+	var gates ciLaneGates
 	runLane := func(lane []molten.PipelineJob) {
+		gate := gates.of(ciLaneKey(lane[0]))
+		waited := false
+		stopped := gate.enter(lane[0].Name, func(running string) {
+			waited = true
+			line := "waiting for " + running + ", which runs in its lane"
+			for _, job := range lane {
+				progress.setJob(job.Name, func(j *CiJobRecord) {
+					j.Wait, j.WaitText = line, uimsg.Make("mission.ci.overflow.waitLane", "job", running)
+				})
+			}
+		})
+		defer func() { gate.leave(stopped) }()
+		if waited {
+			for _, job := range lane {
+				progress.setJob(job.Name, func(j *CiJobRecord) { j.Wait, j.WaitText = "", nil })
+			}
+		}
+		if stopped {
+			for _, job := range lane {
+				progress.setJob(job.Name, func(j *CiJobRecord) { j.Status = CiStateCancelled })
+			}
+			return
+		}
 		place, err := c.takeLane(progress, slots, lane)
 		if err != nil {
 			for _, job := range lane {
@@ -1035,14 +1126,15 @@ func (c *Ci) execute(rec CiRunRecord, pipeline *molten.Pipeline, jobs []molten.P
 		dir, err := tree()
 		if err != nil {
 			c.failLane(progress, lane, err)
+			stopped = true
 			return
 		}
-		stopped := false
 		for _, job := range lane {
 			if stopped || c.checkCancelled(rec.Dir) {
 				progress.setJob(job.Name, func(j *CiJobRecord) { j.Status = CiStateCancelled })
 				continue
 			}
+			gate.runs(job.Name)
 			status := c.runJob(progress, rec, dir, job, statuses(job.Name), place.run())
 			stopped = status != CiStateSuccess
 		}

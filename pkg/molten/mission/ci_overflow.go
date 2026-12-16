@@ -7,7 +7,9 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -51,10 +53,15 @@ const (
 	ciRemoteTarget = "github-actions"
 	// The longest description GitHub keeps on a commit status.
 	ciStatusNoteMax = 140
-	// Where the remote CI's workflows live: a commit whose files there differ from the working branch's has runs nobody
-	// trusted.
-	ciWorkflowsDir = ".github/workflows"
+	// Where the remote CI's workflows and their local actions live: a commit whose files there differ from the working
+	// branch's has runs nobody trusted.
+	ciGithubDir = ".github"
+	// How long one git query of the switch or of a workflow may take before the jobs run here.
+	ciGitQueryTimeout = 30 * time.Second
 )
+
+// localActionRe finds a step's or a job's `uses: ./…`: an action or a reusable workflow of the repository itself.
+var localActionRe = regexp.MustCompile(`(?m)^[\t -]*uses:[\t ]*["']?(\./[^"'\s#]*)`)
 
 // ciRemoteTiming holds the waits of a job that runs remote; a zero field takes its default. Tests shorten them.
 type ciRemoteTiming struct {
@@ -82,36 +89,75 @@ func (c *Ci) remoteTiming() ciRemoteTiming {
 }
 
 // ciOverflow is where the project lets its local CI overflow, and the working branch that says so; zero when it does not.
+// err: the switch on the working branch could not be read, so nothing overflows and every job that could says why.
 type ciOverflow struct {
 	to    string
 	trunk string
+	err   error
 }
 
 // projectOverflow reads the switch for a pipeline: only a pipeline that declares remote jobs can overflow, and only when
 // the working branch on origin lets it (SaaSFoundryAI's ci.overflow, read there and never in the checkout). The other
 // projects get a placement of their own from FR-MC-050 (#2981), which plugs in here: until then they run every job here.
-func projectOverflow(project string, p *molten.Pipeline) ciOverflow {
+func projectOverflow(p *molten.Pipeline, git molten.GitQuery) ciOverflow {
 	if p == nil || p.Ci == nil || !slices.ContainsFunc(p.Ci.Jobs, func(job molten.PipelineJob) bool { return len(job.RemoteJobs) > 0 }) {
 		return ciOverflow{}
 	}
-	overflow, trunk, ok := molten.SaaSFoundryCiOverflowOnTrunk(project, molten.ExecGitQuery(project))
-	if !ok || overflow.To != molten.SfCiOverflowGithub {
+	overflow, trunk, err := molten.SaaSFoundryCiOverflowOnTrunk(git)
+	if err != nil {
+		return ciOverflow{trunk: trunk, err: err}
+	}
+	if overflow.To != molten.SfCiOverflowGithub {
 		return ciOverflow{}
 	}
 	return ciOverflow{to: overflow.To, trunk: trunk}
 }
 
+// gitQuery runs the CI's git queries through its runner, each within ciGitQueryTimeout.
+func (c *Ci) gitQuery(dir string) molten.GitQuery {
+	return func(args ...string) (string, bool) {
+		ctx, cancel := context.WithTimeout(context.Background(), ciGitQueryTimeout)
+		defer cancel()
+		out, err := c.git(ctx, dir, args...)
+		return out, err == nil
+	}
+}
+
 // ProjectCommands are the commands a project's pipeline declares, as the developer trusts them: with the overflow when the
 // project lets its local CI overflow, since it changes what counts as a run of a job.
 func ProjectCommands(project string, p *molten.Pipeline) []TrustedCommand {
-	return commandsWithOverflow(PipelineCommands(p), projectOverflow(project, p))
+	return commandsWithOverflow(PipelineCommands(p), projectOverflow(p, molten.ExecGitQuery(project)))
+}
+
+// ProjectUntrusted is nil when the developer trusts the project's commands in dir, else the commands to review.
+func ProjectUntrusted(trust *TrustStore, dir string, project string, p *molten.Pipeline) *UntrustedInfo {
+	return untrustedCommands(trust, dir, p, projectOverflow(p, molten.ExecGitQuery(project)))
+}
+
+// untrustedCommands is nil when the developer trusts the pipeline's commands with the overflow as read, else what to
+// review. When the switch could not be read, the commands trusted with the overflow or without it both pass: a read
+// that failed for a moment asks for no trust again, and every job runs here meanwhile.
+func untrustedCommands(trust *TrustStore, dir string, p *molten.Pipeline, overflow ciOverflow) *UntrustedInfo {
+	base := PipelineCommands(p)
+	commands := commandsWithOverflow(base, overflow)
+	hash := CommandsHash(commands)
+	if trust.IsTrusted(dir, hash) {
+		return nil
+	}
+	if overflow.err != nil && overflow.trunk != "" {
+		on := commandsWithOverflow(base, ciOverflow{to: molten.SfCiOverflowGithub, trunk: overflow.trunk})
+		if trust.IsTrusted(dir, CommandsHash(on)) {
+			return nil
+		}
+	}
+	return &UntrustedInfo{Hash: hash, Commands: commands}
 }
 
 func commandsWithOverflow(commands []TrustedCommand, overflow ciOverflow) []TrustedCommand {
 	if overflow.to == "" {
 		return commands
 	}
-	return append(commands, TrustedCommand{Kind: "cioverflow", Id: "overflow", Title: "Let the local CI overflow to the remote CI when this computer is loaded",
+	return append(slices.Clone(commands), TrustedCommand{Kind: "cioverflow", Id: "overflow", Title: "Let the local CI overflow to the remote CI when this computer is loaded",
 		Run: ciRemoteTarget + ", workflows of origin/" + overflow.trunk})
 }
 
@@ -148,23 +194,31 @@ type ciPlace struct {
 }
 
 // ciPlaceAsk is what decides where the jobs of a run start: the switch, the commit, the developer's choice (here: `molten
-// ci run --here`).
+// ci run --here`), and whether a build's verification starts the run.
 type ciPlaceAsk struct {
 	project  string
 	overflow ciOverflow
 	sha      string
 	ask      slotAsk
 	here     bool
+	build    bool
 }
 
 // placeJobs decides where each job of a run starts: remote for a job that may overflow while this computer is loaded,
-// here for every other one. A run that holds a heavy-work place already (a build's, `molten slot run -- molten ci run`)
-// and a run the developer chose to run here never overflow; nor does a commit whose workflows are not the working
-// branch's, whose remote runs nobody trusted.
+// here for every other one. A build's verification, a run that holds a heavy-work place already (`molten slot run --
+// molten ci run`) and a run the developer chose to run here never overflow; nor does a commit whose GitHub files are not
+// the working branch's, whose remote runs nobody trusted, nor a job whose workflow runs an action of the repository
+// outside them.
 func (c *Ci) placeJobs(ctx context.Context, req ciPlaceAsk, jobs []molten.PipelineJob) map[string]ciPlace {
 	rtn := map[string]ciPlace{}
 	var decided *ciPlace
 	for _, job := range jobs {
+		if len(job.RemoteJobs) > 0 && req.overflow.err != nil {
+			detail, trunk := req.overflow.err.Error(), req.overflow.trunk
+			rtn[job.Name] = ciPlace{place: CiPlaceLocal, why: fmt.Sprintf("local: whether origin/%s lets the local CI overflow could not be read (%s)", trunk, detail),
+				text: uimsg.Make("mission.ci.overflow.switchUnknown", "trunk", trunk, "detail", detail)}
+			continue
+		}
 		if !jobPlacement(req.overflow, job).overflow {
 			rtn[job.Name] = ciPlace{place: CiPlaceLocal}
 			continue
@@ -172,6 +226,12 @@ func (c *Ci) placeJobs(ctx context.Context, req ciPlaceAsk, jobs []molten.Pipeli
 		if decided == nil {
 			place := c.placeRun(ctx, req)
 			decided = &place
+		}
+		if decided.place == CiPlaceRemote {
+			if place, outside := c.actionsOutside(ctx, req, job); outside {
+				rtn[job.Name] = place
+				continue
+			}
 		}
 		rtn[job.Name] = *decided
 	}
@@ -181,6 +241,8 @@ func (c *Ci) placeJobs(ctx context.Context, req ciPlaceAsk, jobs []molten.Pipeli
 // placeRun is where the jobs of a run that may overflow start, the same for all of them.
 func (c *Ci) placeRun(ctx context.Context, req ciPlaceAsk) ciPlace {
 	switch {
+	case req.build:
+		return ciPlace{place: CiPlaceLocal, why: "local: a build's verification runs on this computer", text: uimsg.Make("mission.ci.overflow.build")}
 	case req.ask.carried != nil || req.ask.nested != "":
 		return ciPlace{place: CiPlaceLocal, why: "local: this run holds a heavy-work place already", text: uimsg.Make("mission.ci.overflow.inPlace")}
 	case req.here || (req.ask.developer && (req.ask.answer == SlotAnyway || req.ask.answer == SlotFirst)):
@@ -189,16 +251,45 @@ func (c *Ci) placeRun(ctx context.Context, req ciPlaceAsk) ciPlace {
 		return ciPlace{place: CiPlaceLocal, why: "local: a heavy-work slot is open", text: uimsg.Make("mission.ci.overflow.slotOpen")}
 	}
 	sha, trunk := shortSha(req.sha), req.overflow.trunk
-	changed, err := c.git(ctx, req.project, "diff", "--name-only", "refs/remotes/origin/"+trunk, req.sha, "--", ciWorkflowsDir)
+	changed, err := c.git(ctx, req.project, "diff", "--name-only", "refs/remotes/origin/"+trunk, req.sha, "--", ciGithubDir)
 	switch {
 	case err != nil:
-		return ciPlace{place: CiPlaceLocal, why: fmt.Sprintf("local: the workflows of %s could not be compared with origin/%s", sha, trunk),
+		return ciPlace{place: CiPlaceLocal, why: fmt.Sprintf("local: the GitHub files of %s could not be compared with origin/%s", sha, trunk),
 			text: uimsg.Make("mission.ci.overflow.workflowsUnknown", "sha", sha, "trunk", trunk)}
 	case changed != "":
-		return ciPlace{place: CiPlaceLocal, why: fmt.Sprintf("local: the workflows of %s differ from origin/%s, so its remote runs do not count", sha, trunk),
+		return ciPlace{place: CiPlaceLocal, why: fmt.Sprintf("local: the GitHub files of %s differ from origin/%s, so its remote runs do not count", sha, trunk),
 			text: uimsg.Make("mission.ci.overflow.workflowsChanged", "sha", sha, "trunk", trunk)}
 	}
 	return ciPlace{place: CiPlaceRemote, why: "remote: computer loaded", text: uimsg.Make("mission.ci.overflow.loaded")}
+}
+
+// actionsOutside: a workflow of the job's remote jobs runs an action of the repository (`uses: ./…`) outside .github, so
+// code nobody compared with the working branch would give the job's verdict; the job runs here, and so it does when a
+// workflow cannot be read.
+func (c *Ci) actionsOutside(ctx context.Context, req ciPlaceAsk, job molten.PipelineJob) (ciPlace, bool) {
+	sha := shortSha(req.sha)
+	var seen []string
+	for _, name := range job.RemoteJobs {
+		workflow, _, ok := molten.SplitRemoteJob(name)
+		if !ok || slices.Contains(seen, workflow) {
+			continue
+		}
+		seen = append(seen, workflow)
+		content, err := c.git(ctx, req.project, "show", req.sha+":"+workflow)
+		if err != nil {
+			return ciPlace{place: CiPlaceLocal, why: fmt.Sprintf("local: %s could not be read on %s", workflow, sha),
+				text: uimsg.Make("mission.ci.overflow.workflowUnreadable", "workflow", workflow, "sha", sha)}, true
+		}
+		for _, match := range localActionRe.FindAllStringSubmatch(content, -1) {
+			target := path.Clean(strings.TrimPrefix(match[1], "./"))
+			if target == ciGithubDir || strings.HasPrefix(target, ciGithubDir+"/") {
+				continue
+			}
+			return ciPlace{place: CiPlaceLocal, why: fmt.Sprintf("local: %s uses the action %s, outside %s, whose code nobody compared with the working branch", workflow, match[1], ciGithubDir),
+				text: uimsg.Make("mission.ci.overflow.actionOutside", "workflow", workflow, "action", match[1])}, true
+		}
+	}
+	return ciPlace{}, false
 }
 
 func countRemote(places map[string]ciPlace) int {
@@ -410,7 +501,8 @@ func (f *ciRemoteFollow) look(ctx context.Context, gh remoteci.Gh, repo string) 
 			f.progress.setJob(job.Name, func(j *CiJobRecord) { j.Where = where })
 			f.wait(job.Name, "waiting for "+where, uimsg.Make("mission.ci.overflow.waitRun", "where", where), cover.Jobs[0].Url)
 		case remoteci.CoverMissing:
-			if runs.Going > 0 {
+			// Only a run of the missing job's own workflow can still run it: another workflow's run is not waited for.
+			if runs.GoingFor(cover.Missing) {
 				f.wait(job.Name, "waiting for the remote runs of "+sha, uimsg.Make("mission.ci.overflow.waitRuns", "sha", sha), "")
 				continue
 			}
@@ -603,6 +695,12 @@ func (f *ciRemoteFollow) failPending(err error) {
 		j.Status, j.FinishedAt, j.Wait, j.WaitText = CiStateFailure, finished, "", nil
 		j.Why, j.WhyText = why, uimsg.Make("mission.ci.overflow.followFailed", "detail", err.Error())
 	})
+	// Their pending statuses are settled too: none stays pending on the commit.
+	for _, name := range names {
+		if f.statuses(name) {
+			go f.c.publishStatus(f.rec.executionProject(), f.rec.Sha, name, "failure", "remote: "+why)
+		}
+	}
 	f.giveBack()
 }
 

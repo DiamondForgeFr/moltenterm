@@ -400,12 +400,7 @@ func validPipelineAt(project string) (*molten.Pipeline, error) {
 
 // untrustedIn is nil when the user trusts the pipeline's commands in dir, else the commands to review.
 func (r *Runs) untrustedIn(dir string, p *molten.Pipeline) *UntrustedInfo {
-	commands := ProjectCommands(canonicalRunDir(dir), p)
-	hash := CommandsHash(commands)
-	if r.trust.IsTrusted(dir, hash) {
-		return nil
-	}
-	return &UntrustedInfo{Hash: hash, Commands: commands}
+	return ProjectUntrusted(r.trust, dir, canonicalRunDir(dir), p)
 }
 
 // expandReleaseText puts the release's words in a step's title or instructions, as the release panel shows them.

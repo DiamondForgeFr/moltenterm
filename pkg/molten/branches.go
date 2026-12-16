@@ -4,15 +4,20 @@
 package molten
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
+	"time"
 )
 
 const (
+	// GitQueryTimeout bounds one git query of ExecGitQuery.
+	GitQueryTimeout = 30 * time.Second
+
 	DefaultTrunkBranch   = "develop"
 	DefaultReleaseBranch = "main"
 
@@ -115,10 +120,13 @@ func PrTargetBranch(dir string) string {
 // GitQuery runs one git command in the project and returns its trimmed output; ok is false when git failed.
 type GitQuery func(args ...string) (string, bool)
 
-// ExecGitQuery runs git in dir.
+// ExecGitQuery runs git in dir. A query that hangs (a lock, a network file system) fails after GitQueryTimeout rather than
+// hold its caller.
 func ExecGitQuery(dir string) GitQuery {
 	return func(args ...string) (string, bool) {
-		out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).Output()
+		ctx, cancel := context.WithTimeout(context.Background(), GitQueryTimeout)
+		defer cancel()
+		out, err := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...).Output()
 		if err != nil {
 			return "", false
 		}
