@@ -66,6 +66,8 @@ export function agentWorkText(meta: Record<string, any>, run?: BatchRun): string
                 return batchWorkText(origin, run);
             case "release":
                 return origin.tag ? t("project.agents.work.release", { tag: origin.tag }) : "";
+            case "carry":
+                return t("project.agents.work.carry", { number, base: origin.base ?? "" });
             case "restart":
                 return t("project.agents.work.restart", { number });
             case "investigate":

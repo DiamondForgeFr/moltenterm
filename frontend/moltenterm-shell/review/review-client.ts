@@ -843,6 +843,31 @@ export function askReleaseResolve(req: {
     return call(ReleaseResolveCommand, req, RestartTimeoutMs);
 }
 
+// must match CarryResolveCommand in pkg/molten/review/carry_resolve.go
+const CarryResolveCommand = "moltenreviewcarryresolve";
+
+// askCarryResolve is the developer's click on Hand it to the agent on the notification of a carry that conflicts
+// (FR-REL-008): a new agent starts in its own copy of the target, with the commits to carry and the pull request to open.
+export function askCarryResolve(req: {
+    dir: string;
+    ticket?: number;
+    pr: number;
+    from: string;
+    to: string;
+    branch: string;
+    title?: string;
+    prtitle?: string;
+    source?: string;
+    commits: string[];
+    mainline?: number;
+    files?: string[];
+    mode: AgentMode;
+    workspaceid: string;
+    tabname?: string;
+}): Promise<ReviewRestartResult> {
+    return call(CarryResolveCommand, req, RestartTimeoutMs);
+}
+
 // must match SecurityFixCommand and SecurityFixStopCommand in pkg/molten/review/securityfix.go
 const SecurityFixCommand = "moltenreviewsecurityfix";
 const SecurityFixStopCommand = "moltenreviewsecurityfixstop";

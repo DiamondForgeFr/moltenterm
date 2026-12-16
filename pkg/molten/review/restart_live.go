@@ -79,6 +79,15 @@ func (s *Service) AskReleaseResolve(ctx context.Context, req ReleaseResolveReque
 	return s.restarter.AskReleaseResolve(ctx, req)
 }
 
+// AskCarryResolve is the developer's click on Hand it to the agent on the notification of a carry that conflicts
+// (FR-REL-008, #2912).
+func (s *Service) AskCarryResolve(ctx context.Context, req CarryResolveRequest) (RestartResult, error) {
+	if s.restarter == nil {
+		return RestartResult{}, rebaseUnavailableError()
+	}
+	return s.restarter.AskCarryResolve(ctx, req)
+}
+
 // AskSecurityFix is the developer's click on Launch the fix of a shared security block (#2589).
 func (s *Service) AskSecurityFix(ctx context.Context, req SecurityFixRequest) (SecurityFixResult, error) {
 	if s.restarter == nil {
