@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -47,7 +48,7 @@ func commitGh(runs []string, jobs map[int64][]string) Gh {
 
 func TestCommitRunsAreTheCommitsOwnNewestFirst(t *testing.T) {
 	gh := commitGh([]string{
-		commitRun(10, "completed", "success", "acme/app"),
+		commitRunOf(10, EventPush, ciYml, "completed", "success", "acme/app"),
 		commitRun(12, "in_progress", "", "acme/app"),
 		commitRun(11, "completed", "success", "fork/app"),
 	}, map[int64][]string{
@@ -59,7 +60,7 @@ func TestCommitRunsAreTheCommitsOwnNewestFirst(t *testing.T) {
 	if reason != nil {
 		t.Fatalf("reason: %+v", reason)
 	}
-	if runs.Runs != 2 || runs.Going != 1 || len(runs.Jobs) != 2 || runs.Jobs[0].RunId != 12 || runs.Jobs[1].RunId != 10 || runs.Jobs[1].Workflow != "CI" || runs.Jobs[1].Path != ciYml || runs.Jobs[1].Event != EventPullRequest {
+	if runs.Runs != 2 || runs.Going != 1 || len(runs.Jobs) != 2 || runs.Jobs[0].RunId != 12 || runs.Jobs[1].RunId != 10 || runs.Jobs[1].Workflow != "CI" || runs.Jobs[1].Path != ciYml || runs.Jobs[1].Event != EventPush {
 		t.Fatalf("the project's own runs, newest first, a fork's left out: %+v", runs)
 	}
 }
@@ -126,10 +127,46 @@ func coverJob(path string, name string, event string, run int64, status string, 
 	return CommitJob{Name: name, Workflow: "CI", Path: path, Event: event, RunId: run, Status: status, Conclusion: conclusion, Url: fmt.Sprintf("u/%d/%s", run, name)}
 }
 
-// #2980 (D2): every job a name matches must be green; a skipped one ran nothing.
+// #2980 (N1): only the newest run of a workflow for one event speaks for the commit: a run it superseded (cancelled by
+// the workflow's concurrency, a draft marked ready) never makes it red, and only a going run of a job's own workflow can
+// still run it.
+func TestOnlyTheNewestRunOfAWorkflowForAnEventCounts(t *testing.T) {
+	const nightly = ".github/workflows/nightly.yml"
+	gh := commitGh([]string{
+		commitRunOf(30, EventPush, ciYml, "completed", "cancelled", "acme/app"),
+		commitRunOf(31, EventPush, ciYml, "completed", "success", "acme/app"),
+		commitRunOf(32, EventPullRequest, ciYml, "completed", "success", "acme/app"),
+		commitRunOf(33, EventPush, nightly, "in_progress", "", "acme/app"),
+	}, map[int64][]string{
+		30: {commitJob("Backend", "completed", "cancelled", 1)},
+		31: {commitJob("Backend", "completed", "success", 2)},
+		32: {commitJob("Backend", "completed", "success", 3)},
+		33: {},
+	})
+	runs, reason := CommitRunsOf(context.Background(), gh, "acme/app", commitSha)
+	if reason != nil {
+		t.Fatalf("reason: %+v", reason)
+	}
+	if runs.Runs != 3 || runs.Going != 1 || !reflect.DeepEqual(runs.GoingPaths, []string{nightly}) || slices.Contains(RunIds(runs.Jobs), 30) {
+		t.Fatalf("run 30 was superseded by 31: %+v", runs)
+	}
+	if got := Cover(runs, []string{ciYml + " / Backend"}); got.State != CoverGreen || !reflect.DeepEqual(RunIds(got.Jobs), []int64{32, 31}) {
+		t.Fatalf("the superseded run's cancel is no verdict: %+v", got)
+	}
+	if runs.GoingFor([]string{ciYml + " / E2E"}) || !runs.GoingFor([]string{nightly + " / E2E"}) {
+		t.Fatalf("only a going run of the job's own workflow may still run it: %+v", runs.GoingPaths)
+	}
+}
+
+// #2980 (D2): every job a name matches must be green; a skipped one ran nothing. Run 12 is a push's run and run 10 a pull
+// request's, so both speak for the commit.
 func TestCoverAsksEveryMatchingJobToBeGreen(t *testing.T) {
 	job := func(name string, run int64, status string, conclusion string) CommitJob {
-		return coverJob(ciYml, name, EventPush, run, status, conclusion)
+		event := EventPush
+		if run == 10 {
+			event = EventPullRequest
+		}
+		return coverJob(ciYml, name, event, run, status, conclusion)
 	}
 	runs := CommitRuns{Runs: 2, Jobs: []CommitJob{
 		job("Backend", 12, "completed", "skipped"),
