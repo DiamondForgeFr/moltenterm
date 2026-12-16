@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 
@@ -43,6 +44,22 @@ type moltenCiJob struct {
 	// Why a queued job has not started: its lane waits for a heavy-work place (#2768). The words stay English: an agent reads
 	// them.
 	Wait string `json:"wait,omitempty"`
+	// Where it runs, and why when it could have run elsewhere (#2980): a job may run on the project's remote CI while this
+	// computer is loaded.
+	Place string `json:"place,omitempty"`
+	Why   string `json:"why,omitempty"`
+	Where string `json:"where,omitempty"`
+	Url   string `json:"url,omitempty"`
+}
+
+// moltenCiJobVerdict is a job's verdict on a code, and where it was made (#2980).
+type moltenCiJobVerdict struct {
+	Status string `json:"status"`
+	RunId  string `json:"runid,omitempty"`
+	Place  string `json:"place,omitempty"`
+	Where  string `json:"where,omitempty"`
+	Url    string `json:"url,omitempty"`
+	Why    string `json:"why,omitempty"`
 }
 
 type moltenCiRun struct {
@@ -66,6 +83,8 @@ type moltenCiVerdict struct {
 	// An interrupted run on that code and when it stopped (ms), #1713.
 	RunId     string `json:"runid,omitempty"`
 	StoppedAt int64  `json:"stoppedat,omitempty"`
+	// Each job's verdict, and where it ran (#2980).
+	Jobs map[string]moltenCiJobVerdict `json:"jobs,omitempty"`
 }
 
 // The code is green already: its verdicts were published on the commit asked for (#2949).
@@ -260,24 +279,64 @@ func formatMoltenCiTarget(run moltenCiRun) string {
 	return "detached HEAD"
 }
 
-// moltenCiJobTold is what a job said last: its state, and why it waits while it does.
+// moltenCiJobTold is what a job said last: its state, why it waits while it does, and where it runs.
 func moltenCiJobTold(job moltenCiJob) string {
-	return job.Status + "|" + job.Wait
+	return job.Status + "|" + job.Wait + "|" + job.Place + "|" + job.Why + "|" + job.Where
 }
 
 // moltenCiJobLine is the line to print for a job whose state or reason changed since it was last told, "" for none. A queued
-// job says nothing until its lane waits for a heavy-work place (#2768): then it says why, once per change.
+// job says nothing until its lane waits for a heavy-work place (#2768), or it was given back to this computer (#2980):
+// then it says why, once per change. A job that runs remote says so, and what it waits for.
 func moltenCiJobLine(job moltenCiJob, told string) string {
 	if told == moltenCiJobTold(job) {
 		return ""
 	}
-	if job.Status == "queued" {
-		if job.Wait == "" {
-			return ""
-		}
+	remote := job.Place == "remote"
+	switch {
+	case job.Status == "queued" && job.Wait != "":
 		return fmt.Sprintf("  %-12s %s", job.Name, job.Wait)
+	case job.Status == "queued" && job.Why != "" && strings.HasPrefix(told, "running|"):
+		return fmt.Sprintf("  %-12s %s", job.Name, job.Why)
+	case job.Status == "queued":
+		return ""
+	case job.Status == "running" && remote:
+		line := fmt.Sprintf("  %-12s running %s", job.Name, job.Why)
+		if job.Wait != "" {
+			line += ", " + job.Wait
+		}
+		return line
+	case remote && job.Where != "":
+		line := fmt.Sprintf("  %-12s %s (ran on %s)", job.Name, job.Status, job.Where)
+		if job.Status != "success" && job.Url != "" {
+			line += " " + job.Url
+		}
+		if job.Status != "success" && job.Why != "" {
+			line += ": " + job.Why
+		}
+		return line
 	}
 	return fmt.Sprintf("  %-12s %s", job.Name, job.Status)
+}
+
+// formatMoltenCiWhere lists the jobs whose verdict was made remote (#2980), one line each, in name order.
+func formatMoltenCiWhere(v moltenCiVerdict) []string {
+	var names []string
+	for name, job := range v.Jobs {
+		if job.Place == "remote" {
+			names = append(names, name)
+		}
+	}
+	sort.Strings(names)
+	lines := make([]string, 0, len(names))
+	for _, name := range names {
+		job := v.Jobs[name]
+		line := fmt.Sprintf("  %-12s %s, ran on %s", name, job.Status, job.Where)
+		if job.Status != "success" && job.Url != "" {
+			line += " " + job.Url
+		}
+		lines = append(lines, line)
+	}
+	return lines
 }
 
 func formatMoltenCiCarried(carried moltenCiCarried) string {
@@ -328,6 +387,9 @@ func moltenCiStatusRun(cmd *cobra.Command, args []string) error {
 		return moltenWriteJson(verdict)
 	}
 	WriteStdout("%s\n", formatMoltenCiVerdict(verdict))
+	for _, line := range formatMoltenCiWhere(verdict) {
+		WriteStdout("%s\n", line)
+	}
 	return nil
 }
 

@@ -75,6 +75,15 @@ what is missing, and only after the user agreed.
 The first run of a pipeline (or of a changed one) asks the user to trust its commands: `molten ci run` then says so
 and exits; ask the user to start the CI once from Mission Control (CI/CD › CI local), then run it again.
 
+A run may complete remotely. When this computer is loaded and the project lets its local CI overflow (`ci.overflow` in
+`.saasfoundry.json`, and `remotejobs` on the job in `.molten/project.json`), a job runs nothing here: the project's GitHub
+Actions run of the same commit gives its verdict. `molten ci run` still returns once the verdict is known, wherever each
+job ran: it prints `running remote: computer loaded` and what the job waits for (the push, the remote run), then the
+result with `ran on github-actions run <id>`, and exits 0 green, 1 red, as for a run here. Push the commit first: a
+remote run only comes for a pushed commit. A job that cannot get a remote run runs here and says why. When you map
+`ci.jobs`, name in `remotejobs` only the GitHub jobs that run the job's own commands on every commit you test (a job a
+draft pull request skips is not one), since their result stands for the job.
+
 ## Reporting your tests
 
 When you have tested a change (the harness's AI Testing step, or any test run you report before a review), post the

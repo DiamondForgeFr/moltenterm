@@ -8,6 +8,8 @@ Do this for every test run before you push or ask for a human test. With no bran
 in the worktree of your current folder (the output names its branch and commit); a branch checked out in another
 worktree works: name it. A named branch whose local ref is behind its remote one (pushed from another worktree) tests
 the remote head, and says so; one diverged from it is refused, naming both commits. That run executes the test code
-fetched from the remote, not the code in your worktree. Fall back to the declared commands only when `molten` is not available.
+fetched from the remote, not the code in your worktree. While this computer is loaded, a job may complete on the
+project's remote CI (it says `running remote: computer loaded`, then `ran on github-actions run <id>`): the command still
+waits for the verdict, wherever it ran. Fall back to the declared commands only when `molten` is not available.
 
 {{HEAVY_WORK_RULE}}

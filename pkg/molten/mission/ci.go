@@ -59,9 +59,18 @@ type CiJobRecord struct {
 	StartedAt  int64  `json:"startedat,omitempty"`
 	FinishedAt int64  `json:"finishedat,omitempty"`
 	Exit       *int   `json:"exit,omitempty"`
-	// Why a queued job has not started: its lane waits for a heavy-work place (#2768). Empty once the lane has one.
+	// Why a queued job has not started: its lane waits for a heavy-work place (#2768). Empty once the lane has one. A job
+	// that runs remote says what it waits for (its push, its remote run).
 	Wait     string      `json:"wait,omitempty"`
 	WaitText *uimsg.Text `json:"waittext,omitempty"`
+	// Where the job runs (#2980, FR-MC-049): CiPlaceLocal or CiPlaceRemote. Why says why, when it could have run
+	// elsewhere ("remote: computer loaded"), or why its remote verdict is red.
+	Place   string      `json:"place,omitempty"`
+	Why     string      `json:"why,omitempty"`
+	WhyText *uimsg.Text `json:"whytext,omitempty"`
+	// A job that runs remote: the run that runs it ("github-actions run 42") and its remote job's page.
+	Where string `json:"where,omitempty"`
+	Url   string `json:"url,omitempty"`
 }
 
 type CiRunRecord struct {
@@ -98,11 +107,19 @@ type CiVerdict struct {
 	// What the job was when it ran (jobHash, #2277): a verdict is the job's on that code only while its command, folder
 	// and environment are still the pipeline's. A verdict from before the hash was kept has none, and is not trusted.
 	Hash string `json:"hash,omitempty"`
+	// Where the verdict was made (#2980): CiPlaceLocal or CiPlaceRemote, the remote run ("github-actions run 42") and its
+	// job's page, and why it ran there or why it is red.
+	Place   string      `json:"place,omitempty"`
+	Where   string      `json:"where,omitempty"`
+	Url     string      `json:"url,omitempty"`
+	Why     string      `json:"why,omitempty"`
+	WhyText *uimsg.Text `json:"whytext,omitempty"`
 }
 
-// jobHash identifies a job as it runs: the same code under another command is another verification.
+// jobHash identifies a job as it runs: the same code under another command is another verification. The remote jobs
+// that stand for it are part of it: a verdict made by other remote jobs is not this job's.
 func jobHash(job molten.PipelineJob) string {
-	return CommandsHash([]TrustedCommand{{Kind: "ci", Id: job.Name, Run: job.Run, Cwd: job.Cwd, Env: job.Env}})
+	return CommandsHash([]TrustedCommand{{Kind: "ci", Id: job.Name, Run: job.Run, Cwd: job.Cwd, Env: job.Env, Remote: job.RemoteJobs}})
 }
 
 type ciTreeVerdicts struct {
@@ -210,6 +227,8 @@ type Ci struct {
 	active  map[string]*ciActive
 	// slots: the heavy-work places the lanes take; nil, a lane runs at once.
 	slots resources.Places
+	// remote: the waits of a job that runs remote (ci_overflow.go); zero takes the defaults.
+	remote ciRemoteTiming
 }
 
 func MakeCi(baseDir string, trust *TrustStore, run Runner, publish func(CiRunRecord)) *Ci {
@@ -741,8 +760,12 @@ func (c *Ci) startAt(req CiRunRequest, project string) (CiRunResult, error) {
 		return CiRunResult{}, uimsg.Errorf(uimsg.Make("mission.ci.alreadyGreen"), "the local CI is already green on this code: choose Run all again to run it anyway")
 	}
 	ask := slotAsk{developer: req.Developer, ask: req.Ask, answer: req.Place, nested: req.Nested, carried: req.carried}
-	if busy := askBusy(c.slots, ask); busy != nil {
-		return CiRunResult{Busy: busy}, nil
+	// #2980: a job that overflows while this computer is loaded waits for no place, so a run made only of them asks nothing.
+	places := c.placeJobs(project, jobs, ask)
+	if countRemote(places) < len(jobs) {
+		if busy := askBusy(c.slots, ask); busy != nil {
+			return CiRunResult{Busy: busy}, nil
+		}
 	}
 	now := c.now()
 	rec := CiRunRecord{
@@ -762,7 +785,8 @@ func (c *Ci) startAt(req CiRunRequest, project string) (CiRunResult, error) {
 		Only:      req.Only,
 	}
 	for _, job := range jobs {
-		rec.Jobs = append(rec.Jobs, CiJobRecord{Name: job.Name, Title: job.Title, Lane: job.Lane, Status: CiStateQueued})
+		place := places[job.Name]
+		rec.Jobs = append(rec.Jobs, CiJobRecord{Name: job.Name, Title: job.Title, Lane: job.Lane, Status: CiStateQueued, Place: place.place, Why: place.why, WhyText: place.text})
 	}
 	if err := c.claim(dir, rec.Id); err != nil {
 		return CiRunResult{}, err
@@ -896,6 +920,37 @@ func (p *ciRunProgress) setJobs(names []string, change func(job *CiJobRecord)) C
 	})
 }
 
+// job is the run's record of one job as it is now.
+func (p *ciRunProgress) job(name string) CiJobRecord {
+	p.lock.Lock()
+	defer p.lock.Unlock()
+	return jobRecordOf(p.rec, name)
+}
+
+// failLane: the worktree a job given back from the remote CI needs could not be prepared (#2980). Its jobs are red, and
+// the run says why.
+func (c *Ci) failLane(progress *ciRunProgress, lane []molten.PipelineJob, err error) {
+	names := make([]string, 0, len(lane))
+	for _, job := range lane {
+		names = append(names, job.Name)
+	}
+	finished := c.now().UnixMilli()
+	status := CiStateFailure
+	if c.checkCancelled(progress.rec.Dir) {
+		status = CiStateCancelled
+	}
+	progress.update(func(r *CiRunRecord) {
+		r.Error = err.Error()
+		r.ErrorText = uimsg.TextOf(err)
+		for i := range r.Jobs {
+			if slices.Contains(names, r.Jobs[i].Name) {
+				r.Jobs[i].Status = status
+				r.Jobs[i].FinishedAt = finished
+			}
+		}
+	})
+}
+
 // heartbeat writes the run's record every ciHeartbeat until stopped, so a long job still leaves a recent sign of life.
 func (c *Ci) heartbeat(progress *ciRunProgress) func() {
 	done := make(chan struct{})
@@ -938,49 +993,70 @@ func (c *Ci) execute(rec CiRunRecord, pipeline *molten.Pipeline, jobs []molten.P
 	if slots != nil {
 		defer slots.close()
 	}
-	tree, err := c.prepare(rec, pipeline)
-	if err != nil {
-		progress.update(func(r *CiRunRecord) {
-			r.Status = CiStateFailure
-			if c.checkCancelled(rec.Dir) {
-				r.Status = CiStateCancelled
-			}
-			r.Error = err.Error()
-			r.ErrorText = uimsg.TextOf(err)
-			r.FinishedAt = c.now().UnixMilli()
-			for i := range r.Jobs {
-				r.Jobs[i].Status = CiStateCancelled
-			}
-		})
-		return
+	// #2980: the jobs that start remote need no worktree; one that comes back here prepares it then, once.
+	local, remote := splitByPlace(rec, jobs)
+	tree := sync.OnceValues(func() (string, error) { return c.prepare(rec, pipeline) })
+	if len(local) > 0 {
+		if _, err := tree(); err != nil {
+			progress.update(func(r *CiRunRecord) {
+				r.Status = CiStateFailure
+				if c.checkCancelled(rec.Dir) {
+					r.Status = CiStateCancelled
+				}
+				r.Error = err.Error()
+				r.ErrorText = uimsg.TextOf(err)
+				r.FinishedAt = c.now().UnixMilli()
+				for i := range r.Jobs {
+					r.Jobs[i].Status = CiStateCancelled
+				}
+			})
+			return
+		}
 	}
-	statuses := pipeline.Ci.Statuses == molten.PipelineCiStatusesGithub
+	statuses := ciStatusJobs(rec.executionProject(), pipeline)
 	var wg sync.WaitGroup
-	for _, lane := range ciLanes(jobs) {
-		wg.Add(1)
-		go func(lane []molten.PipelineJob) {
-			defer func() {
-				panichandler.PanicHandler("molten:mission:ci:lane", recover())
-			}()
-			defer wg.Done()
-			place, err := c.takeLane(progress, slots, lane)
-			if err != nil {
-				for _, job := range lane {
-					progress.setJob(job.Name, func(j *CiJobRecord) { j.Status = CiStateCancelled })
-				}
-				return
-			}
-			defer slots.give(place)
-			stopped := false
+	runLane := func(lane []molten.PipelineJob) {
+		defer func() {
+			panichandler.PanicHandler("molten:mission:ci:lane", recover())
+		}()
+		defer wg.Done()
+		place, err := c.takeLane(progress, slots, lane)
+		if err != nil {
 			for _, job := range lane {
-				if stopped || c.checkCancelled(rec.Dir) {
-					progress.setJob(job.Name, func(j *CiJobRecord) { j.Status = CiStateCancelled })
-					continue
-				}
-				status := c.runJob(progress, rec, tree, job, statuses, place.run())
-				stopped = status != CiStateSuccess
+				progress.setJob(job.Name, func(j *CiJobRecord) { j.Status = CiStateCancelled })
 			}
-		}(lane)
+			return
+		}
+		defer slots.give(place)
+		dir, err := tree()
+		if err != nil {
+			c.failLane(progress, lane, err)
+			return
+		}
+		stopped := false
+		for _, job := range lane {
+			if stopped || c.checkCancelled(rec.Dir) {
+				progress.setJob(job.Name, func(j *CiJobRecord) { j.Status = CiStateCancelled })
+				continue
+			}
+			status := c.runJob(progress, rec, dir, job, statuses(job.Name), place.run())
+			stopped = status != CiStateSuccess
+		}
+	}
+	for _, lane := range ciLanes(local) {
+		wg.Add(1)
+		go runLane(lane)
+	}
+	if len(remote) > 0 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			// A job given back to this computer runs in a lane of its own: its remote lane's order no longer holds.
+			c.followRemote(progress, rec, remote, statuses, func(job molten.PipelineJob) {
+				wg.Add(1)
+				go runLane([]molten.PipelineJob{job})
+			})
+		}()
 	}
 	wg.Wait()
 	progress.update(func(r *CiRunRecord) {
@@ -1151,13 +1227,15 @@ func (c *Ci) runJob(progress *ciRunProgress, rec CiRunRecord, tree string, job m
 		status = CiStateCancelled
 	}
 	finished := c.now()
-	progress.setJob(job.Name, func(j *CiJobRecord) {
+	after := progress.setJob(job.Name, func(j *CiJobRecord) {
 		j.Status = status
 		j.FinishedAt = finished.UnixMilli()
 		j.Exit = exitCode
 	})
 	if status != CiStateCancelled {
-		c.writeVerdict(rec.Dir, rec.Sha, rec.Tree, job.Name, CiVerdict{Status: status, RunId: rec.Id, FinishedAt: finished.UnixMilli(), Hash: jobHash(job)})
+		done := jobRecordOf(after, job.Name)
+		c.writeVerdict(rec.Dir, rec.Sha, rec.Tree, job.Name, CiVerdict{Status: status, RunId: rec.Id, FinishedAt: finished.UnixMilli(), Hash: jobHash(job),
+			Place: CiPlaceLocal, Why: done.Why, WhyText: done.WhyText})
 	}
 	if statuses && status != CiStateCancelled {
 		took := finished.Sub(started).Round(time.Second)
@@ -1211,7 +1289,6 @@ func carriedNote(from string, sha string) string {
 // for GitHub's answers: whoever asked (`molten ci run`, the merge queue) reads the statuses as there once it returns.
 func (c *Ci) carryOver(dir string, project string, target ciTarget, jobs []molten.PipelineJob, verdicts map[string]CiVerdict) *CiCarried {
 	carried := &CiCarried{Sha: target.sha, From: c.verdictsSha(dir, target.tree), Jobs: []string{}, Remote: target.remote, LocalSha: target.local}
-	description := carriedNote(carried.From, target.sha)
 	var lock sync.Mutex
 	var wg sync.WaitGroup
 	for _, job := range jobs {
@@ -1219,13 +1296,13 @@ func (c *Ci) carryOver(dir string, project string, target ciTarget, jobs []molte
 			continue
 		}
 		wg.Add(1)
-		go func(name string) {
+		go func(name string, description string) {
 			defer func() {
 				panichandler.PanicHandler("molten:mission:ci:carry", recover())
 			}()
 			defer wg.Done()
 			carried.add(&lock, name, c.postStatus(project, target.sha, name, "success", description))
-		}(job.Name)
+		}(job.Name, carriedNoteOf(verdicts[job.Name], carried.From, target.sha))
 	}
 	wg.Wait()
 	slices.Sort(carried.Jobs)

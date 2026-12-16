@@ -229,7 +229,9 @@ type apiRepo struct {
 }
 
 type apiRun struct {
-	Id             int64   `json:"id"`
+	Id int64 `json:"id"`
+	// The workflow's name ("CI").
+	Name           string  `json:"name"`
 	Event          string  `json:"event"`
 	Status         string  `json:"status"`
 	Conclusion     string  `json:"conclusion"`
@@ -250,6 +252,7 @@ type apiJob struct {
 	Status     string `json:"status"`
 	Conclusion string `json:"conclusion"`
 	HeadSha    string `json:"head_sha"`
+	HtmlUrl    string `json:"html_url"`
 	// The labels the job asked its runner for ("ubuntu-latest", "macos-latest").
 	Labels []string `json:"labels"`
 }

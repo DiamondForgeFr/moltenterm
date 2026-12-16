@@ -31,6 +31,9 @@ type TrustedCommand struct {
 	Run   string            `json:"run"`
 	Cwd   string            `json:"cwd,omitempty"`
 	Env   map[string]string `json:"env,omitempty"`
+	// Remote: the remote jobs whose verdict stands for a CI job when it overflows (#2980). Trusted with its command: who
+	// changes them changes what counts as a run of the job.
+	Remote []string `json:"remote,omitempty"`
 }
 
 type UntrustedInfo struct {
@@ -50,7 +53,7 @@ func PipelineCommands(p *molten.Pipeline) []TrustedCommand {
 			rtn = append(rtn, TrustedCommand{Kind: "ciprepare", Id: "prepare", Title: "Prepare the CI", Run: prepare.Run, Cwd: prepare.Cwd, Env: prepare.Env})
 		}
 		for _, job := range p.Ci.Jobs {
-			rtn = append(rtn, TrustedCommand{Kind: "ci", Id: job.Name, Title: job.Title, Run: job.Run, Cwd: job.Cwd, Env: job.Env})
+			rtn = append(rtn, TrustedCommand{Kind: "ci", Id: job.Name, Title: job.Title, Run: job.Run, Cwd: job.Cwd, Env: job.Env, Remote: job.RemoteJobs})
 		}
 	}
 	for _, build := range p.Builds {
@@ -120,10 +123,12 @@ func CommandsHash(commands []TrustedCommand) string {
 		Run  string            `json:"run"`
 		Cwd  string            `json:"cwd"`
 		Env  map[string]string `json:"env"`
+		// omitempty: a pipeline that declares no remote job keeps the hash it was trusted under.
+		Remote []string `json:"remote,omitempty"`
 	}
 	keys := make([]key, 0, len(commands))
 	for _, c := range commands {
-		keys = append(keys, key{Kind: c.Kind, Id: c.Id, Run: c.Run, Cwd: c.Cwd, Env: c.Env})
+		keys = append(keys, key{Kind: c.Kind, Id: c.Id, Run: c.Run, Cwd: c.Cwd, Env: c.Env, Remote: c.Remote})
 	}
 	sort.SliceStable(keys, func(i, j int) bool {
 		if keys[i].Kind != keys[j].Kind {

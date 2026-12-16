@@ -12241,7 +12241,23 @@
                 "worktreeCreate": "The CI worktree could not be created: {detail}",
                 "worktreeMove": "The CI worktree could not move to {commit}: {detail}",
                 "worktreeClean": "The CI worktree could not be cleaned: {detail}",
-                "prepareFailed": "ci.prepare failed (exit {exit}): the end of prepare.log says why."
+                "prepareFailed": "ci.prepare failed (exit {exit}): the end of prepare.log says why.",
+                "overflow": {
+                    "loaded": "Remote: this computer is loaded.",
+                    "slotOpen": "Here: a heavy-work slot is open.",
+                    "chosenHere": "Here: you chose to run it here.",
+                    "remoteRed": "The remote job {job} ended in {conclusion} in GitHub Actions run {run}.",
+                    "waitRun": "Waiting for {where}.",
+                    "waitRuns": "Waiting for the remote runs of {sha}.",
+                    "waitStart": "Waiting for the remote run of {sha} to start.",
+                    "waitPush": "Waiting for the push of {sha}.",
+                    "notCovered": "Here: no remote run ran {jobs} on {sha}.",
+                    "unreadable": "Here: the remote CI cannot be read ({detail}).",
+                    "noRun": "Here: no remote run started on {sha} within {minutes} min of its push.",
+                    "notPushed": "Here: {sha} was not pushed within {minutes} min, so no remote run can come.",
+                    "noBranch": "Here: {sha} is on no branch, so no remote run can come.",
+                    "timeout": "{where} did not finish within {minutes} min."
+                }
             },
             "cicd": {
                 "notInQueue": "This run is not in the project's queue.",
