@@ -82,6 +82,10 @@ type PipelineJob struct {
 	Lane string `json:"lane,omitempty"`
 	// What the job checks, in one sentence: the CI/CD panel's Jobs tab shows it (#637).
 	Description string `json:"description,omitempty"`
+	// The jobs of the project's remote CI that run this job's commands (FR-MC-049, FR-MC-050): when this computer is loaded
+	// and the project lets its local CI overflow, their result on the same commit stands for this job. A job without them
+	// always runs here, since nothing else runs its commands.
+	RemoteJobs []string `json:"remotejobs,omitempty"`
 	PipelineCommand
 }
 
@@ -405,6 +409,20 @@ func referencedScript(run string) string {
 		return candidate
 	}
 	return ""
+}
+
+// checkRemoteJobs: each name is a remote job's, said once (FR-MC-049).
+func (c *pipelineChecker) checkRemoteJobs(where string, names []string) {
+	seen := map[string]bool{}
+	for _, name := range names {
+		switch {
+		case strings.TrimSpace(name) == "":
+			c.errorf("%s: remotejobs holds an empty name", where)
+		case seen[name]:
+			c.errorf("%s: remotejobs names %q twice", where, name)
+		}
+		seen[name] = true
+	}
 }
 
 func (c *pipelineChecker) checkCommand(where string, cmd PipelineCommand) {
@@ -787,6 +805,7 @@ func (c *pipelineChecker) check(p *Pipeline) {
 			label := fmt.Sprintf("ci.jobs[%d]", i)
 			c.checkId(label, job.Name, seen)
 			c.checkCommand(label+" ("+job.Name+")", job.PipelineCommand)
+			c.checkRemoteJobs(label+" ("+job.Name+")", job.RemoteJobs)
 		}
 		if p.Ci.Prepare != nil {
 			c.checkCommand("ci.prepare", *p.Ci.Prepare)

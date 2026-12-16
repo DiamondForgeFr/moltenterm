@@ -40,9 +40,9 @@ func (c *Ci) GreenOn(dir string, sha string) bool {
 	if err != nil || pipeline.Ci.Statuses != molten.PipelineCiStatusesGithub || !firstTry(dir, "post@"+sha) {
 		return true
 	}
-	description := carriedNote(c.verdictsSha(filepath.Clean(dir), verdict.Tree), sha)
+	from := c.verdictsSha(filepath.Clean(dir), verdict.Tree)
 	for _, job := range pipeline.Ci.Jobs {
-		go c.publishStatus(filepath.Clean(dir), sha, job.Name, "success", description)
+		go c.publishStatus(filepath.Clean(dir), sha, job.Name, "success", carriedNoteOf(verdict.Jobs[job.Name], from, sha))
 	}
 	return true
 }
