@@ -235,11 +235,11 @@ func claudeBrowserInGlobalConfig(ctx LaunchContext) (string, error) {
 	if ctx.Cwd == "" || !filepath.IsAbs(ctx.Cwd) {
 		return "", nil
 	}
-	key := molten.ClaudeProjectKey(ctx.Cwd)
-	for folder, project := range parsed.Projects {
-		if project.hasBrowser() && sameFolder(folder, key) {
-			return display + " (this project)", nil
-		}
+	// Claude Code looks the entry up by the real path of the key, exactly (#2892, #2966): an entry written under a
+	// symlink alias, with a trailing slash or in another case is not loaded, so the entry keys are never cleaned or
+	// resolved here.
+	if project, ok := parsed.Projects[realPath(molten.ClaudeProjectKey(ctx.Cwd))]; ok && project.hasBrowser() {
+		return display + " (this project)", nil
 	}
 	return "", nil
 }
