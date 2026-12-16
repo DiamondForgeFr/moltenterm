@@ -19,7 +19,7 @@ import (
 )
 
 func liveQueueEnv() QueueEnv {
-	return QueueEnv{ProjectWorkspace: attention.ProjectWorkspace}
+	return QueueEnv{ProjectWorkspace: attention.ProjectWorkspace, BranchAgents: mission.LiveBranchAgents}
 }
 
 // liveAgentRunning: the agent states know a running agent in this terminal, so the budget counts it.
@@ -67,22 +67,31 @@ func publishQueue(snap agentqueue.Snapshot) {
 // startAgentQueue starts the agent queue with this Restarter as its launcher (#2985).
 func startAgentQueue(restarter *Restarter) *agentqueue.Runner {
 	dir := filepath.Join(wavebase.GetWaveDataDir(), "molten", "agentqueue")
+	briefs := filepath.Join(dir, "briefs")
 	return agentqueue.Start(agentqueue.Env{
-		Store:     agentqueue.MakeStore(filepath.Join(dir, "queue.json")),
-		BriefDir:  filepath.Join(dir, "briefs"),
+		Store:     agentqueue.MakeStore(filepath.Join(dir, "queue.json"), briefs),
+		BriefDir:  briefs,
 		Resources: attention.ResourcesView,
 		Start:     restarter.StartQueued,
 		Found:     liveFindQueued,
 		Running:   liveAgentRunning,
 		Merged: func(ctx context.Context, dir string, ticket int) (bool, error) {
-			return QueueTicketMerged(ctx, ExecGh, dir, ticket)
+			repo, err := restarter.QueueRepo(ctx, dir)
+			if err != nil {
+				return false, err
+			}
+			return QueueTicketMerged(ctx, ExecGh, dir, repo, ticket)
 		},
-		Title: func(ctx context.Context, dir string, ticket int) (string, error) {
-			return QueueTicketTitle(ctx, ExecGh, dir, ticket)
+		Ticket: func(ctx context.Context, dir string, ticket int) (agentqueue.TicketInfo, error) {
+			repo, err := restarter.QueueRepo(ctx, dir)
+			if err != nil {
+				return agentqueue.TicketInfo{}, err
+			}
+			return QueueTicket(ctx, ExecGh, dir, repo, ticket)
 		},
 		ProjectRoot:   agentqueue.ProjectRootWith(mission.ExecRunner),
 		BranchPattern: liveBranchPattern,
-		IsAgent:       liveAgentRunning,
+		Notify:        restarter.NotifyQueued,
 		Publish:       publishQueue,
 		Every:         agentqueue.DefaultEvery,
 	})

@@ -21,10 +21,8 @@ import (
 // with `molten agent queue add` and goes on; MoltenTerm starts it as a background agent when this computer has room
 // (pkg/molten/agentqueue). The output is English: agents read it, and read `--json` for the details.
 
-const moltenAgentQueueTimeoutMs = 20000
-
-// moltenAgentQueueStartTimeoutMs: start-now waits for the worktree and the terminal of the agent it starts.
-const moltenAgentQueueStartTimeoutMs = 4 * 60 * 1000
+// moltenAgentQueueTimeoutMs: add asks GitHub about the ticket (bounded at 30 s by wavesrv) before it answers.
+const moltenAgentQueueTimeoutMs = 45000
 
 var (
 	moltenQueueTicket   int
@@ -37,7 +35,6 @@ var (
 	moltenQueueTitle    string
 	moltenQueueTier     string
 	moltenQueueProject  string
-	moltenQueueYes      bool
 )
 
 var moltenAgentQueueCmd = &cobra.Command{
@@ -47,7 +44,9 @@ var moltenAgentQueueCmd = &cobra.Command{
 		"When `molten resources --json` says agents.available is 0, queue the launch instead of waiting: MoltenTerm\n" +
 		"opens its worktree from the project's working branch and starts the agent in the background with the brief,\n" +
 		"in order of priority, then the ticket it follows (--after), then arrival, sharing the room between projects.\n" +
-		"Never start a queued launch yourself: read the queue with `list --json`.",
+		"Only an open issue of the project's repository is started, on its own feature/<ticket>-… or fix/<ticket>-… branch;\n" +
+		"the queue takes 20 launches per project and 100 in all. Never start a queued launch yourself: read the queue\n" +
+		"with `list --json`; the developer starts one above the budget from MoltenTerm's window.",
 	Args: cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, args []string) error { return cmd.Help() },
 }
@@ -86,12 +85,13 @@ var moltenAgentQueueRemoveCmd = &cobra.Command{
 	PreRunE: preRunSetupRpcClient,
 }
 
+// start-now is the developer's, from the window only (its route admits no terminal): the command says so and exits 1,
+// without asking wavesrv.
 var moltenAgentQueueStartNowCmd = &cobra.Command{
-	Use:     "start-now <id>",
-	Short:   "start a launch now, whatever its place; above the budget only with --yes-loaded (the developer's, never an agent's)",
-	Args:    cobra.ExactArgs(1),
-	RunE:    moltenWrap(moltenAgentQueueStartNowRun),
-	PreRunE: preRunSetupRpcClient,
+	Use:   "start-now <id>",
+	Short: "not from a terminal: the developer starts a queued launch now from MoltenTerm's window",
+	Args:  cobra.ArbitraryArgs,
+	RunE:  moltenWrap(moltenAgentQueueStartNowRun),
 }
 
 func init() {
@@ -100,7 +100,7 @@ func init() {
 	add.StringVar(&moltenQueueProvider, "provider", "", "the coding agent to start: claude, codex or kimi")
 	add.StringVar(&moltenQueueRoute, "route", "", "the route id `sf agents route --record` printed")
 	add.StringVar(&moltenQueueBrief, "brief", "", "the brief's file; MoltenTerm keeps a copy, so the file may go")
-	add.StringVar(&moltenQueueBranch, "branch", "", "the branch of the agent's worktree (default: the project's feature naming with the ticket)")
+	add.StringVar(&moltenQueueBranch, "branch", "", "the ticket's own branch, feature/<ticket>-… or fix/<ticket>-… (default: the project's feature naming with the ticket)")
 	add.StringVar(&moltenQueuePriority, "priority", "", "high, normal (the default) or low")
 	add.IntVar(&moltenQueueAfter, "after", 0, "a ticket whose pull request must be merged before this launch starts")
 	add.StringVar(&moltenQueueTitle, "title", "", "the ticket's title (read from the ticket when not given)")
@@ -112,10 +112,10 @@ func init() {
 	}
 	moltenAgentQueueListCmd.Flags().BoolVar(&moltenJson, "json", false, "print the queue as JSON")
 	moltenAgentQueueListCmd.Flags().StringVar(&moltenQueueProject, "project", "", "only the launches of the project of this folder")
-	for _, c := range []*cobra.Command{moltenAgentQueueMoveCmd, moltenAgentQueueRemoveCmd, moltenAgentQueueStartNowCmd} {
+	for _, c := range []*cobra.Command{moltenAgentQueueMoveCmd, moltenAgentQueueRemoveCmd} {
 		c.Flags().BoolVar(&moltenJson, "json", false, "print the answer as JSON")
 	}
-	moltenAgentQueueStartNowCmd.Flags().BoolVar(&moltenQueueYes, "yes-loaded", false, "start it even though this computer is loaded (above its budget)")
+	moltenAgentQueueStartNowCmd.DisableFlagParsing = true
 	for _, c := range []*cobra.Command{moltenAgentQueueAddCmd, moltenAgentQueueListCmd, moltenAgentQueueMoveCmd, moltenAgentQueueRemoveCmd, moltenAgentQueueStartNowCmd} {
 		moltenAgentQueueCmd.AddCommand(c)
 	}
@@ -227,6 +227,10 @@ func moltenQueueWhy(row agentqueue.Row) string {
 		return "the agents at work fill this computer's places"
 	case agentqueue.WhyAfter:
 		return fmt.Sprintf("waiting for #%d to be merged", row.WaitingFor)
+	case agentqueue.WhyTicket:
+		return "its ticket is not known yet to be an open issue of the project's repository"
+	case agentqueue.WhyRetry:
+		return fmt.Sprintf("its last start failed, tried again later: %s", row.Error)
 	case agentqueue.WhyFailed:
 		return fmt.Sprintf("failed to start %d times, waits for the developer: %s", row.Tries, row.Error)
 	case agentqueue.WhyStarting:
@@ -309,27 +313,5 @@ func runMoltenQueueRemove(ask moltenQueueAsker, id string, asJson bool, out io.W
 }
 
 func moltenAgentQueueStartNowRun(cmd *cobra.Command, args []string) error {
-	return runMoltenQueueStartNow(moltenQueueAsk, args[0], moltenQueueYes, moltenJson, WrappedStdout)
-}
-
-func runMoltenQueueStartNow(ask moltenQueueAsker, id string, confirmed bool, asJson bool, out io.Writer) error {
-	var answer agentqueue.StartNowAnswer
-	if err := ask(agentqueue.StartNowCommand, agentqueue.StartNowRequest{Id: id, Confirmed: confirmed}, moltenAgentQueueStartTimeoutMs, &answer); err != nil {
-		return err
-	}
-	if asJson {
-		if err := moltenWriteJsonTo(out, answer); err != nil {
-			return err
-		}
-	}
-	switch answer.Status {
-	case agentqueue.StartNowStarted:
-		if !asJson && answer.Launch != nil {
-			fmt.Fprintf(out, "Started %s (#%d): %s works in %s.\n", answer.Launch.Id, answer.Launch.Ticket, answer.Launch.AgentName, answer.Launch.Worktree)
-		}
-		return nil
-	case agentqueue.StartNowConfirm:
-		return fmt.Errorf("not started: %s; run it again with --yes-loaded to start it anyway", answer.Message)
-	}
-	return fmt.Errorf("not started: %s", answer.Message)
+	return errors.New(agentqueue.StartNowRefusal)
 }

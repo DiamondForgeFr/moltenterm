@@ -10,7 +10,12 @@
 // session's end, the app's restart and the computer's sleep. A launch is claimed in the file (StateStarting) before the
 // launcher is called, so it is started once; a launch found claimed when MoltenTerm starts again is looked for among the
 // terminals (a start interrupted after its terminal opened) before it is counted as a failed try. A launch that fails to
-// start goes back to the head of its project's queue with its error, and waits for the developer after MaxTries.
+// start goes back to the head of its project's queue with its error, is tried again after a backoff, and waits for the
+// developer after MaxTries (a failure of this computer's setting is not counted).
+//
+// What it starts is bounded: only the ticket's own branch (TicketBranch), only a ticket that is an open issue of the
+// project's own repository, at most MaxProjectLaunches waiting per project and MaxLaunches in all. Agents and sessions
+// add, list, move and remove; starting a launch above the budget (start-now) is the developer's, from a window only.
 //
 // The order is one function (Order): priority, then the --after dependencies, then arrival, and round-robin between the
 // projects. FR-MC-055 (#2986, the priorities and Brokk's scheduler) replaces that function, never the rest.
@@ -29,8 +34,9 @@
 //	      "priority": "normal", "after": 2984,
 //	      "state": "waiting",                  waiting | starting | started | held
 //	      "position": 1, "projectposition": 1, place in the start order, of every project and of its own (1 is next)
-//	      "why": "after", "waitingfor": 2984,  queue | loaded | memory | agentlimit | after | failed | starting ("" once started)
+//	      "why": "after", "waitingfor": 2984,  queue | loaded | memory | agentlimit | after | ticket | retry | failed | starting ("" once started)
 //	      "tries": 1, "error": "...",          failed starts, and the last one's error
+//	      "retryat": 0,                        unix ms before which a failed start is not tried again
 //	      "createdat": 0, "startedat": 0,      unix ms
 //	      "over": false,                       started above the budget, on the developer's word
 //	      "workspaceid": "", "tabid": "", "blockid": "", "worktree": "", "agentname": ""   once started
@@ -73,16 +79,26 @@ const (
 	// WhyLoaded, WhyMemory, WhyAgentLimit: the budget gives no agent's room (the computer is loaded, short of memory, or
 	// its agents fill their places). WhyAfter: the ticket it follows (WaitingFor) has no merged pull request yet. WhyFailed:
 	// it failed to start MaxTries times. WhyStarting: the launcher works on it.
+	// WhyTicket: its ticket is not known yet to be an open issue of the project's own repository (closed, of another
+	// repository, or GitHub could not be read). WhyRetry: its last start failed and it waits until RetryAt.
 	WhyQueue      = "queue"
 	WhyLoaded     = "loaded"
 	WhyMemory     = "memory"
 	WhyAgentLimit = "agentlimit"
 	WhyAfter      = "after"
+	WhyTicket     = "ticket"
+	WhyRetry      = "retry"
 	WhyFailed     = "failed"
 	WhyStarting   = "starting"
 
-	// MaxTries: a launch that failed to start this many times waits for the developer.
+	// MaxTries: a launch that failed to start this many times waits for the developer. A failure of this computer's
+	// setting (EnvironmentError: no workspace linked, the agent not installed) is not counted.
 	MaxTries = 3
+
+	// MaxProjectLaunches and MaxLaunches bound what waits in the queue, for one project and in all: past them, add
+	// refuses and the session does the work itself or waits.
+	MaxProjectLaunches = 20
+	MaxLaunches        = 100
 
 	// What start-now answers. StartNowConfirm: the computer has no room and the developer did not confirm starting above
 	// the budget (Reason says why it has none).
@@ -134,6 +150,8 @@ type Launch struct {
 	UpdatedAt int64 `json:"updatedat"`
 	ClaimedAt int64 `json:"claimedat,omitempty"`
 	StartedAt int64 `json:"startedat,omitempty"`
+	// RetryAt: after a failed start, the launch is not tried again before this time (unix ms).
+	RetryAt int64 `json:"retryat,omitempty"`
 	// ByHand: the developer started it (start-now), not the queue; Over: above the budget.
 	ByHand bool `json:"byhand,omitempty"`
 	Over   bool `json:"over,omitempty"`
@@ -152,6 +170,35 @@ type Started struct {
 	BlockId     string
 	Worktree    string
 	AgentName   string
+}
+
+// TicketInfo is what GitHub says of a launch's ticket in the project's own repository (origin's, never upstream's).
+type TicketInfo struct {
+	// Open: an open issue of that repository; a pull request, a closed issue or another repository's is not.
+	Open  bool
+	Title string
+}
+
+// EnvironmentError is a failed start that comes from this computer's setting, not from the launch (no workspace linked to
+// the project, the agent not installed): it is tried again later and never counted towards MaxTries.
+type EnvironmentError struct {
+	Err error
+}
+
+func (e *EnvironmentError) Error() string {
+	return e.Err.Error()
+}
+
+func (e *EnvironmentError) Unwrap() error {
+	return e.Err
+}
+
+// Environment marks err as a failure of this computer's setting.
+func Environment(err error) error {
+	if err == nil {
+		return nil
+	}
+	return &EnvironmentError{Err: err}
 }
 
 // Row is a launch as the Snapshot shows it.
@@ -256,6 +303,25 @@ func validBranch(b string) bool {
 	return true
 }
 
+// TicketBranch tells whether branch is the ticket's own: feature/<ticket>-… or fix/<ticket>-…, the workflow's match. A
+// launch never works on any other branch: not the trunk, not the pull requests' target, not another ticket's.
+func TicketBranch(branch string, ticket int) bool {
+	if ticket <= 0 || !validBranch(branch) {
+		return false
+	}
+	for _, prefix := range []string{"feature/", "fix/"} {
+		rest, ok := strings.CutPrefix(branch, prefix)
+		if !ok {
+			continue
+		}
+		number := fmt.Sprint(ticket)
+		if rest == number || strings.HasPrefix(rest, number+"-") {
+			return true
+		}
+	}
+	return false
+}
+
 // check validates what a request holds by itself; the folder and the provider are checked by the runner.
 func (req AddRequest) check() error {
 	if req.Ticket <= 0 {
@@ -267,8 +333,8 @@ func (req AddRequest) check() error {
 	if req.Tier != "" && !tierPattern.MatchString(req.Tier) {
 		return fmt.Errorf("--tier must be a tier name such as build or plan")
 	}
-	if req.Branch != "" && !validBranch(req.Branch) {
-		return fmt.Errorf("--branch %q is not a branch name git takes", req.Branch)
+	if req.Branch != "" && !TicketBranch(req.Branch, req.Ticket) {
+		return fmt.Errorf("--branch must be the ticket's own branch, feature/%d-<description> or fix/%d-<description>, not %q", req.Ticket, req.Ticket, req.Branch)
 	}
 	if req.Priority != "" && !validPriority(req.Priority) {
 		return fmt.Errorf("--priority must be high, normal or low")
@@ -319,7 +385,7 @@ func DefaultBranch(pattern string, ticket int, title string) string {
 		pattern = "feature/{N}-{description}"
 	}
 	branch := strings.NewReplacer("{N}", fmt.Sprint(ticket), "{description}", description).Replace(strings.TrimSpace(pattern))
-	if !validBranch(branch) {
+	if !TicketBranch(branch, ticket) {
 		return fmt.Sprintf("feature/%d-%s", ticket, description)
 	}
 	return branch

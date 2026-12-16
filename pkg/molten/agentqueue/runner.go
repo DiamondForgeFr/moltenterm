@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -33,40 +34,51 @@ const (
 	startedKeep = 10 * time.Minute
 	// mergedRecheck: how often the pull request of a ticket a launch follows is looked for.
 	mergedRecheck = 2 * time.Minute
+	// ticketRecheck: how often a waiting launch's ticket is read again (it may have been closed meanwhile).
+	ticketRecheck = 5 * time.Minute
+	// lookTimeout bounds one question to GitHub; the questions are asked outside the pass, so a slow GitHub never holds a
+	// start nor a start-now.
+	lookTimeout = 30 * time.Second
 	// startTimeout bounds one start: a fetch, a worktree and a terminal.
 	startTimeout = 3 * time.Minute
 	// maxStartsPerPass bounds what one pass starts, whatever the budget says.
 	maxStartsPerPass = 8
+	// briefKeep: the brief of a launch that left the queue is kept this long (its agent may read it again), then deleted;
+	// the briefs folder is swept at most every briefSweepEvery.
+	briefKeep       = 72 * time.Hour
+	briefSweepEvery = time.Hour
 
 	interruptedText = "MoltenTerm stopped while it was starting this launch, and no terminal of it was found"
-	agentStartText  = "an agent never starts a queued launch itself: MoltenTerm starts it when this computer has room, " +
-		"and only the developer starts one above the budget"
+	busyText        = "the queue is busy starting a launch: try again in a moment"
 )
 
-// Env is what the queue reaches outside its file; the tests give fakes. Start, Resources and ProjectRoot are required to
-// start anything; a nil Found, Running, Merged, Title, IsAgent or Publish does nothing.
+// Env is what the queue reaches outside its file; the tests give fakes. Start, Resources, ProjectRoot and Ticket are
+// required to start anything; a nil Found, Running, Merged, Notify or Publish does nothing.
 type Env struct {
 	Store *Store
-	// BriefDir holds MoltenTerm's copies of the briefs.
+	// BriefDir holds MoltenTerm's copies of the briefs (the Store's briefDir).
 	BriefDir string
 	// Resources is what this computer takes now (attention.ResourcesView).
 	Resources func() resources.View
-	// Start is the launcher (review.Restarter.StartQueued): the worktree, the provider's agent and its brief.
+	// Start is the launcher (review.Restarter.StartQueued): the worktree, the provider's agent and its brief. An error
+	// that is an EnvironmentError is not counted towards MaxTries.
 	Start func(ctx context.Context, l Launch) (Started, error)
-	// Found looks for the terminal of a launch whose start was interrupted (it carries the launch's id).
+	// Found looks for the terminal of a launch whose start was interrupted, or failed after its terminal opened (it
+	// carries the launch's id).
 	Found func(ctx context.Context, l Launch) (Started, bool)
 	// Running: the budget counts the agent of this terminal now.
 	Running func(blockId string) bool
-	// Merged tells whether the ticket has a merged pull request in the project.
+	// Merged tells whether the ticket a launch follows is done in the project's own repository: a merged pull request of
+	// its branch, or the issue closed as completed.
 	Merged func(ctx context.Context, dir string, ticket int) (bool, error)
-	// Title is the ticket's title.
-	Title func(ctx context.Context, dir string, ticket int) (string, error)
+	// Ticket reads the launch's ticket in the project's own repository: a launch starts only for an open issue.
+	Ticket func(ctx context.Context, dir string, ticket int) (TicketInfo, error)
 	// ProjectRoot is the main checkout of the repository a folder is in.
 	ProjectRoot func(ctx context.Context, dir string) (string, error)
 	// BranchPattern is the project's naming of a feature branch (workflow.branchNaming.feature), "" for the default.
 	BranchPattern func(dir string) string
-	// IsAgent: an agent runs in this terminal (start-now is the developer's only).
-	IsAgent func(blockId string) bool
+	// Notify tells the developer that the queue started a launch on its own (no surprise in the UI).
+	Notify  func(ctx context.Context, l Launch)
 	Publish func(Snapshot)
 	Now     func() time.Time
 	// Every: how often the loop looks; 0 runs no loop (the tests call Tick).
@@ -76,27 +88,31 @@ type Env struct {
 // Runner orders the queue and starts its launches.
 type Runner struct {
 	env Env
-	// pass: one pass over the queue at a time (the loop's, a start-now).
-	pass sync.Mutex
+	// pass: one pass of starts at a time (the loop's, a start-now). learning: one round of questions to GitHub at a time,
+	// asked outside pass.
+	pass     sync.Mutex
+	learning sync.Mutex
 
-	lock     sync.Mutex
-	resumed  bool
-	merged   map[string]mergedLook
-	asked    map[string]bool
-	lastSeen string
-	wake     chan struct{}
+	lock      sync.Mutex
+	resumed   bool
+	merged    map[string]look
+	tickets   map[string]look
+	lastSeen  string
+	lastSweep time.Time
+	wake      chan struct{}
 }
 
-type mergedLook struct {
-	done bool
-	at   time.Time
+// look is a GitHub answer and when it was given.
+type look struct {
+	yes bool
+	at  time.Time
 }
 
 func MakeRunner(env Env) *Runner {
 	if env.Now == nil {
 		env.Now = time.Now
 	}
-	r := &Runner{env: env, merged: map[string]mergedLook{}, asked: map[string]bool{}, wake: make(chan struct{}, 1)}
+	r := &Runner{env: env, merged: map[string]look{}, tickets: map[string]look{}, wake: make(chan struct{}, 1)}
 	if env.Store != nil {
 		env.Store.OnChange(r.publish)
 	}
@@ -155,14 +171,14 @@ func (r *Runner) hasWork() bool {
 	return false
 }
 
-// Tick is one pass: launches interrupted by a stop are settled, old started ones dropped, what the waiting ones need
-// looked up, then as many launches started as the budget has room for.
+// Tick is one pass: what the waiting launches need is looked up on GitHub (outside the pass), then launches interrupted
+// by a stop are settled, old started ones dropped, and as many launches started as the budget has room for.
 func (r *Runner) Tick(ctx context.Context) {
+	r.learn(ctx)
 	r.pass.Lock()
 	defer r.pass.Unlock()
 	r.resume(ctx)
-	r.env.Store.Prune(startedKeep)
-	r.learn(ctx)
+	r.prune()
 	tried := map[string]bool{}
 	for i := 0; i < maxStartsPerPass; i++ {
 		launches := r.env.Store.List()
@@ -193,60 +209,153 @@ func (r *Runner) resume(ctx context.Context) {
 		if l.State != StateStarting {
 			continue
 		}
-		if r.env.Found != nil {
-			if started, ok := r.env.Found(ctx, l); ok {
-				r.env.Store.MarkStarted(l.Id, started)
-				continue
-			}
+		if started, ok := r.found(ctx, l); ok {
+			r.env.Store.MarkStarted(l.Id, started)
+			continue
 		}
-		r.env.Store.Fail(l.Id, interruptedText)
+		r.env.Store.Fail(l.Id, interruptedText, false)
 	}
 }
 
-func mergedKey(dir string, ticket int) string {
+func (r *Runner) found(ctx context.Context, l Launch) (Started, bool) {
+	if r.env.Found == nil {
+		return Started{}, false
+	}
+	return r.env.Found(ctx, l)
+}
+
+// prune drops the launches started long ago, and later deletes the briefs of the launches that left the queue.
+func (r *Runner) prune() {
+	dropped, _ := r.env.Store.Prune(startedKeep)
+	now := r.env.Now()
+	for _, l := range dropped {
+		// The brief's age counts from the launch's leaving: its agent may still read it for a while.
+		if l.BriefFile != "" {
+			os.Chtimes(l.BriefFile, now, now)
+		}
+	}
+	r.lock.Lock()
+	due := now.Sub(r.lastSweep) >= briefSweepEvery
+	if due {
+		r.lastSweep = now
+	}
+	r.lock.Unlock()
+	if due {
+		r.sweepBriefs(now)
+	}
+}
+
+// sweepBriefs deletes the briefs no launch of the queue names that were last touched more than briefKeep ago.
+func (r *Runner) sweepBriefs(now time.Time) {
+	if r.env.BriefDir == "" {
+		return
+	}
+	entries, err := os.ReadDir(r.env.BriefDir)
+	if err != nil {
+		return
+	}
+	named := map[string]bool{}
+	for _, l := range r.env.Store.List() {
+		named[l.Id+".md"] = true
+	}
+	for _, e := range entries {
+		name := e.Name()
+		if e.IsDir() || named[name] || !strings.HasSuffix(name, ".md") || !ValidId(strings.TrimSuffix(name, ".md")) {
+			continue
+		}
+		info, err := e.Info()
+		if err != nil || now.Sub(info.ModTime()) < briefKeep {
+			continue
+		}
+		os.Remove(filepath.Join(r.env.BriefDir, name))
+	}
+}
+
+func ticketKey(dir string, ticket int) string {
 	return fmt.Sprintf("%s#%d", dir, ticket)
 }
 
-// learn looks up what the waiting launches need: whether the tickets they follow merged, and their titles.
+// learn asks GitHub what the waiting launches need: whether their tickets are open issues of the project's repository,
+// and whether the tickets they follow are done. Each question is bounded by lookTimeout, and none is asked under pass.
 func (r *Runner) learn(ctx context.Context) {
+	r.learning.Lock()
+	defer r.learning.Unlock()
 	launches := r.env.Store.List()
 	for _, l := range launches {
 		if l.State != StateWaiting {
 			continue
 		}
-		if l.Title == "" && r.env.Title != nil && r.firstAsk(l.Id) {
-			if title, err := r.env.Title(ctx, l.Dir, l.Ticket); err == nil && title != "" {
-				r.env.Store.SetTitle(l.Id, title)
+		key := ticketKey(l.Dir, l.Ticket)
+		if r.stale(r.tickets, key, ticketRecheck, false) && r.env.Ticket != nil {
+			lctx, cancel := context.WithTimeout(ctx, lookTimeout)
+			info, err := r.env.Ticket(lctx, l.Dir, l.Ticket)
+			cancel()
+			if err != nil {
+				log.Printf("%s the ticket #%d could not be read: %v\n", logPrefix, l.Ticket, err)
+			}
+			r.remember(r.tickets, key, info.Open && err == nil)
+			if err == nil && l.Title == "" && info.Title != "" {
+				r.env.Store.SetTitle(l.Id, info.Title)
 			}
 		}
 		if l.After <= 0 || r.env.Merged == nil || predecessorQueued(launches, l) {
 			continue
 		}
-		key := mergedKey(l.Dir, l.After)
-		r.lock.Lock()
-		look, seen := r.merged[key]
-		r.lock.Unlock()
-		if seen && (look.done || r.env.Now().Sub(look.at) < mergedRecheck) {
+		key = ticketKey(l.Dir, l.After)
+		if !r.stale(r.merged, key, mergedRecheck, true) {
 			continue
 		}
-		done, err := r.env.Merged(ctx, l.Dir, l.After)
+		lctx, cancel := context.WithTimeout(ctx, lookTimeout)
+		done, err := r.env.Merged(lctx, l.Dir, l.After)
+		cancel()
 		if err != nil {
 			log.Printf("%s the pull request of #%d could not be read: %v\n", logPrefix, l.After, err)
 		}
-		r.lock.Lock()
-		r.merged[key] = mergedLook{done: done && err == nil, at: r.env.Now()}
-		r.lock.Unlock()
+		r.remember(r.merged, key, done && err == nil)
 	}
 }
 
-func (r *Runner) firstAsk(id string) bool {
+// stale: the answer for key is missing or older than every; final: a yes is never asked again.
+func (r *Runner) stale(answers map[string]look, key string, every time.Duration, final bool) bool {
 	r.lock.Lock()
 	defer r.lock.Unlock()
-	if r.asked[id] {
+	answer, seen := answers[key]
+	if !seen {
+		return true
+	}
+	if final && answer.yes {
 		return false
 	}
-	r.asked[id] = true
-	return true
+	return r.env.Now().Sub(answer.at) >= every
+}
+
+func (r *Runner) remember(answers map[string]look, key string, yes bool) {
+	r.lock.Lock()
+	defer r.lock.Unlock()
+	answers[key] = look{yes: yes, at: r.env.Now()}
+}
+
+func (r *Runner) answered(answers map[string]look, key string) bool {
+	r.lock.Lock()
+	defer r.lock.Unlock()
+	return answers[key].yes
+}
+
+// ticketOpen: the launch's ticket is an open issue of the project's repository, as the last answer said or, when there is
+// none, as GitHub says now (bounded by lookTimeout, never under pass).
+func (r *Runner) ticketOpen(ctx context.Context, l Launch) bool {
+	key := ticketKey(l.Dir, l.Ticket)
+	if r.answered(r.tickets, key) {
+		return true
+	}
+	if r.env.Ticket == nil {
+		return false
+	}
+	lctx, cancel := context.WithTimeout(ctx, lookTimeout)
+	defer cancel()
+	info, err := r.env.Ticket(lctx, l.Dir, l.Ticket)
+	r.remember(r.tickets, key, info.Open && err == nil)
+	return info.Open && err == nil
 }
 
 // predecessorQueued: the ticket the launch follows has a launch of its own in the project's queue, not started yet.
@@ -259,17 +368,19 @@ func predecessorQueued(launches []Launch, l Launch) bool {
 	return false
 }
 
-// ready: nothing the launch follows holds it.
-func (r *Runner) ready(launches []Launch, l Launch) bool {
-	if l.After <= 0 {
-		return true
+// holds says what keeps a waiting launch from starting besides the budget: the ticket it follows, its own ticket, or
+// the backoff after a failed start; "" when nothing does.
+func (r *Runner) holds(launches []Launch, l Launch) string {
+	if l.After > 0 && (predecessorQueued(launches, l) || !r.answered(r.merged, ticketKey(l.Dir, l.After))) {
+		return WhyAfter
 	}
-	if predecessorQueued(launches, l) {
-		return false
+	if !r.answered(r.tickets, ticketKey(l.Dir, l.Ticket)) {
+		return WhyTicket
 	}
-	r.lock.Lock()
-	defer r.lock.Unlock()
-	return r.merged[mergedKey(l.Dir, l.After)].done
+	if l.RetryAt > r.env.Now().UnixMilli() {
+		return WhyRetry
+	}
+	return ""
 }
 
 func waitingOf(launches []Launch) []Launch {
@@ -286,10 +397,10 @@ func (r *Runner) ordered(launches []Launch) []Launch {
 	return Order(waitingOf(launches), r.env.Store.LastStart())
 }
 
-// next is the first launch of the order that is ready and not tried in this pass.
+// next is the first launch of the order that nothing holds and that was not tried in this pass.
 func (r *Runner) next(launches []Launch, tried map[string]bool) (Launch, bool) {
 	for _, l := range r.ordered(launches) {
-		if !tried[l.Id] && r.ready(launches, l) {
+		if !tried[l.Id] && r.holds(launches, l) == "" {
 			return l, true
 		}
 	}
@@ -333,7 +444,8 @@ func budgetWhy(view resources.View) string {
 }
 
 // start claims the launch and hands it to the launcher; true when its agent started. byHand: the developer's start-now,
-// which may take a launch held for them; over: started above the budget, on their word.
+// which may take a launch held for them; over: started above the budget, on their word. A launch that failed before is
+// first looked for among the terminals: a start that failed after its terminal opened is not started a second time.
 func (r *Runner) start(ctx context.Context, l Launch, byHand bool, over bool) (Launch, bool) {
 	if r.env.Start == nil {
 		return l, false
@@ -342,17 +454,27 @@ func (r *Runner) start(ctx context.Context, l Launch, byHand bool, over bool) (L
 	if err != nil || !ok {
 		return claimed, false
 	}
+	if claimed.Tries > 0 || claimed.Error != "" {
+		if started, found := r.found(ctx, claimed); found {
+			done, _ := r.env.Store.MarkStarted(l.Id, started)
+			return done, true
+		}
+	}
 	sctx, cancel := context.WithTimeout(ctx, startTimeout)
 	defer cancel()
 	started, err := r.callStart(sctx, claimed)
 	if err != nil {
 		log.Printf("%s %s (#%d) did not start: %v\n", logPrefix, l.Id, l.Ticket, err)
-		failed, _ := r.env.Store.Fail(l.Id, err.Error())
+		var envErr *EnvironmentError
+		failed, _ := r.env.Store.Fail(l.Id, err.Error(), errors.As(err, &envErr))
 		return failed, false
 	}
 	done, err := r.env.Store.MarkStarted(l.Id, started)
 	if err != nil {
 		log.Printf("%s %s (#%d) started but could not be recorded: %v\n", logPrefix, l.Id, l.Ticket, err)
+	}
+	if !byHand && r.env.Notify != nil {
+		r.env.Notify(ctx, done)
 	}
 	return done, true
 }
@@ -368,7 +490,8 @@ func (r *Runner) callStart(ctx context.Context, l Launch) (started Started, err 
 	return r.env.Start(ctx, l)
 }
 
-// Add queues a launch and wakes the loop; it never waits for the start.
+// Add queues a launch and wakes the loop; it never waits for the start. A ticket that GitHub says is not an open issue of
+// the project's repository is refused; one GitHub cannot be asked about now is queued, and waits for the answer.
 func (r *Runner) Add(ctx context.Context, req AddRequest) (AddAnswer, error) {
 	if err := req.check(); err != nil {
 		return AddAnswer{}, err
@@ -384,6 +507,20 @@ func (r *Runner) Add(ctx context.Context, req AddRequest) (AddAnswer, error) {
 		return AddAnswer{}, err
 	}
 	title := CleanLine(req.Title, maxTitleRunes)
+	if r.env.Ticket != nil {
+		lctx, cancel := context.WithTimeout(ctx, lookTimeout)
+		info, terr := r.env.Ticket(lctx, root, req.Ticket)
+		cancel()
+		if terr == nil && !info.Open {
+			return AddAnswer{}, fmt.Errorf("#%d is not an open issue of this project's repository: the queue starts agents for its open tickets only", req.Ticket)
+		}
+		if terr == nil {
+			r.remember(r.tickets, ticketKey(root, req.Ticket), true)
+			if title == "" {
+				title = CleanLine(info.Title, maxTitleRunes)
+			}
+		}
+	}
 	branch := req.Branch
 	if branch == "" {
 		pattern := ""
@@ -427,7 +564,8 @@ func (r *Runner) Move(req MoveRequest) (Row, error) {
 	return r.rowOf(req.Id, false), nil
 }
 
-// Remove drops a launch from the queue, and its brief when no agent was started with it.
+// Remove drops a launch from the queue, and its brief when no agent was started with it (a started agent's brief is
+// deleted briefKeep later).
 func (r *Runner) Remove(req IdRequest) (Row, error) {
 	if !ValidId(req.Id) {
 		return Row{}, ErrNotFound
@@ -436,24 +574,34 @@ func (r *Runner) Remove(req IdRequest) (Row, error) {
 	if err != nil {
 		return Row{}, err
 	}
-	if l.State != StateStarted && l.BriefFile != "" && filepath.Dir(l.BriefFile) == filepath.Clean(r.env.BriefDir) {
-		os.Remove(l.BriefFile)
+	if l.BriefFile != "" && filepath.Dir(l.BriefFile) == filepath.Clean(r.env.BriefDir) {
+		if l.State == StateStarted {
+			now := r.env.Now()
+			os.Chtimes(l.BriefFile, now, now)
+		} else {
+			os.Remove(l.BriefFile)
+		}
 	}
 	r.Wake()
 	return Row{Launch: l}, nil
 }
 
-// StartNow is the developer's start of one launch, whatever the queue's order and its --after: within the budget at once,
-// above it once they confirmed. An agent's terminal is refused: an agent never starts a queued launch itself.
-func (r *Runner) StartNow(ctx context.Context, caller string, req StartNowRequest) (StartNowAnswer, error) {
-	if caller != "" && r.env.IsAgent != nil && r.env.IsAgent(caller) {
-		return StartNowAnswer{}, errors.New(agentStartText)
-	}
+// StartNow is the developer's start of one launch from a window (its route admits windows only), whatever the queue's
+// order, its --after and its backoff: within the budget at once, above it once they confirmed. A request whose caller
+// gave up while a pass ran is not started.
+func (r *Runner) StartNow(ctx context.Context, req StartNowRequest) (StartNowAnswer, error) {
 	if !ValidId(req.Id) {
 		return StartNowAnswer{}, ErrNotFound
 	}
+	if l, ok := r.env.Store.Get(req.Id); ok && !r.ticketOpen(ctx, l) {
+		return StartNowAnswer{Status: StartNowFailed,
+			Message: fmt.Sprintf("#%d is not an open issue of this project's repository, or GitHub could not be asked: the queue starts agents for its open tickets only", l.Ticket)}, nil
+	}
 	r.pass.Lock()
 	defer r.pass.Unlock()
+	if ctx.Err() != nil {
+		return StartNowAnswer{}, errors.New(busyText)
+	}
 	r.resume(ctx)
 	launches := r.env.Store.List()
 	l, ok := r.env.Store.Get(req.Id)
@@ -477,7 +625,11 @@ func (r *Runner) StartNow(ctx context.Context, caller string, req StartNowReques
 	after, started := r.start(ctx, l, true, over)
 	row := r.rowOf(after.Id, false)
 	if !started {
-		return StartNowAnswer{Status: StartNowFailed, Message: after.Error, Launch: &row}, nil
+		message := after.Error
+		if message == "" {
+			message = "the launch could not be started"
+		}
+		return StartNowAnswer{Status: StartNowFailed, Message: message, Launch: &row}, nil
 	}
 	return StartNowAnswer{Status: StartNowStarted, Launch: &row}, nil
 }
@@ -511,9 +663,13 @@ func (r *Runner) snapshot(dir string, budget bool) Snapshot {
 	for i, l := range ordered {
 		perProject[l.Dir]++
 		row := Row{Launch: l, Position: i + 1, ProjectPosition: perProject[l.Dir]}
+		hold := r.holds(launches, l)
 		switch {
-		case !r.ready(launches, l):
-			row.Why, row.WaitingFor = WhyAfter, l.After
+		case hold != "":
+			row.Why = hold
+			if hold == WhyAfter {
+				row.WaitingFor = l.After
+			}
 		case snap.Reason != "":
 			row.Why = snap.Reason
 			readyAhead++
