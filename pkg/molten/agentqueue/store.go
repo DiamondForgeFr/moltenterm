@@ -211,18 +211,18 @@ func (s *Store) change(id string, fn func(f *queueFile, l *Launch) error) (Launc
 	return l, nil
 }
 
-// Claim takes a waiting launch (or one held for the developer, when retry: their start-now) for the launcher: it is
+// Claim takes a waiting launch (or one held for the developer, when byHand: their start-now) for the launcher: it is
 // starting from now on, and no other claim gets it. false when it is not there to take.
-func (s *Store) Claim(id string, retry bool) (Launch, bool, error) {
+func (s *Store) Claim(id string, byHand bool, over bool) (Launch, bool, error) {
 	claimed := false
 	l, err := s.change(id, func(f *queueFile, l *Launch) error {
-		if l.State != StateWaiting && !(retry && l.State == StateHeld) {
+		if l.State != StateWaiting && !(byHand && l.State == StateHeld) {
 			return ErrNotWaiting
 		}
 		if l.State == StateHeld {
 			l.Tries = 0
 		}
-		l.State, l.ClaimedAt = StateStarting, s.nowMs()
+		l.State, l.ClaimedAt, l.ByHand, l.Over = StateStarting, s.nowMs(), byHand, over
 		claimed = true
 		return nil
 	})
@@ -233,13 +233,13 @@ func (s *Store) Claim(id string, retry bool) (Launch, bool, error) {
 }
 
 // MarkStarted records the agent a claimed launch got, and the project's turn of the round-robin.
-func (s *Store) MarkStarted(id string, started Started, over bool) (Launch, error) {
+func (s *Store) MarkStarted(id string, started Started) (Launch, error) {
 	return s.change(id, func(f *queueFile, l *Launch) error {
 		if l.State != StateStarting {
 			return ErrNotWaiting
 		}
 		now := s.nowMs()
-		l.State, l.StartedAt, l.Error, l.Over = StateStarted, now, "", over
+		l.State, l.StartedAt, l.Error = StateStarted, now, ""
 		l.WorkspaceId, l.TabId, l.BlockId, l.Worktree, l.AgentName = started.WorkspaceId, started.TabId, started.BlockId, started.Worktree, started.AgentName
 		f.LastStart[l.Dir] = now
 		return nil
@@ -300,8 +300,9 @@ func projectWaiting(f queueFile, dir string) []Launch {
 	return rtn
 }
 
-// Move moves a waiting launch within its project's queue: one place up or down, to the top or to the bottom. Crossing
-// into another priority gives it that priority: one place up from the first normal launch is the last high one.
+// Move moves a waiting launch within its project's queue: one place up or down, to the top or to the bottom. A launch
+// that passes one of a higher priority (going up) or a lower one (going down) takes that priority, since the queue is
+// ordered by priority first: one place up from the first normal launch puts it before the last high one, as high.
 func (s *Store) Move(id string, where string) (Launch, error) {
 	return s.change(id, func(f *queueFile, l *Launch) error {
 		if l.State == StateStarting {
@@ -317,44 +318,43 @@ func (s *Store) Move(id string, where string) (Launch, error) {
 				at = i
 			}
 		}
-		swap := func(other Launch) {
-			for i := range f.Launches {
-				if f.Launches[i].Id == other.Id {
-					f.Launches[i].Seq = l.Seq
-				}
-			}
-			l.Seq = other.Seq
+		if at < 0 {
+			return ErrNotWaiting
 		}
+		to := at
 		switch where {
 		case MoveUp:
-			if at <= 0 {
-				return nil
-			}
-			above := list[at-1]
-			if above.Priority == l.Priority {
-				swap(above)
-				return nil
-			}
-			f.Seq++
-			l.Priority, l.Seq = above.Priority, f.Seq
+			to = max(at-1, 0)
 		case MoveDown:
-			if at < 0 || at >= len(list)-1 {
-				return nil
-			}
-			below := list[at+1]
-			if below.Priority == l.Priority {
-				swap(below)
-				return nil
-			}
-			l.Priority, l.Seq = below.Priority, minSeq(*f)
+			to = min(at+1, len(list)-1)
 		case MoveTop:
-			l.Priority, l.Seq = list[0].Priority, minSeq(*f)
+			to = 0
 		case MoveBottom:
-			f.Seq++
-			l.Priority, l.Seq = list[len(list)-1].Priority, f.Seq
+			to = len(list) - 1
 		default:
 			return fmt.Errorf("a launch moves up, down, top or bottom, not %q", where)
 		}
+		if to == at {
+			return nil
+		}
+		passed := list[to]
+		if (to < at && priorityRank(passed.Priority) < priorityRank(l.Priority)) || (to > at && priorityRank(passed.Priority) > priorityRank(l.Priority)) {
+			l.Priority = passed.Priority
+		}
+		moved := append(append([]Launch{}, list[:at]...), list[at+1:]...)
+		moved = append(moved[:to], append([]Launch{*l}, moved[to:]...)...)
+		// The project's waiting launches are numbered again in their new order, above every number given so far.
+		seqOf := map[string]int64{}
+		for _, m := range moved {
+			f.Seq++
+			seqOf[m.Id] = f.Seq
+		}
+		for i := range f.Launches {
+			if seq, ok := seqOf[f.Launches[i].Id]; ok {
+				f.Launches[i].Seq = seq
+			}
+		}
+		l.Seq = seqOf[l.Id]
 		return nil
 	})
 }

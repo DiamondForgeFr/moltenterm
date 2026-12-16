@@ -12992,6 +12992,8 @@
         "releaseTogether": "Lancé par vous à {time} pour enquêter avec vous sur l'étape en échec {step} de la release {tag}, ses logs à côté",
         "security": "Lancé par vous à {time} pour corriger les alertes de dépendance {advisories} (ticket #{ticket})",
         "securityAuto": "Lancé par MoltenTerm à {time}, avec votre accord, pour corriger les alertes de dépendance {advisories} (ticket #{ticket})",
+        "queue": "Lancé par MoltenTerm à {time} depuis la file d'agents, dès que cet ordinateur a eu de la place, pour travailler sur le ticket #{ticket}",
+        "queueNow": "Lancé par vous à {time} depuis la file d'agents, pour travailler sur le ticket #{ticket}",
         "brainstormSetup": "Ouvert par vous à {time} depuis un brainstorm, pour installer SaaSFoundryAI dans ce projet : ses questions sont posées ici",
         "brainstormUpdate": "Ouvert par vous à {time} depuis un brainstorm, pour ajouter le profil complet de SaaSFoundryAI à ce projet : ses questions sont posées ici",
         "brainstormHandoff": "Lancé par vous à {time} depuis un brainstorm, pour faire le premier pas de ce projet avec son brief"

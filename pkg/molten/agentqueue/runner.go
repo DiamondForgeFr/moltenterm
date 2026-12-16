@@ -195,7 +195,7 @@ func (r *Runner) resume(ctx context.Context) {
 		}
 		if r.env.Found != nil {
 			if started, ok := r.env.Found(ctx, l); ok {
-				r.env.Store.MarkStarted(l.Id, started, l.Over)
+				r.env.Store.MarkStarted(l.Id, started)
 				continue
 			}
 		}
@@ -332,13 +332,13 @@ func budgetWhy(view resources.View) string {
 	return WhyAgentLimit
 }
 
-// start claims the launch and hands it to the launcher; true when its agent started. over: started above the budget, on
-// the developer's word; retry: a launch held for the developer may be taken.
-func (r *Runner) start(ctx context.Context, l Launch, over bool, retry bool) (Launch, bool) {
+// start claims the launch and hands it to the launcher; true when its agent started. byHand: the developer's start-now,
+// which may take a launch held for them; over: started above the budget, on their word.
+func (r *Runner) start(ctx context.Context, l Launch, byHand bool, over bool) (Launch, bool) {
 	if r.env.Start == nil {
 		return l, false
 	}
-	claimed, ok, err := r.env.Store.Claim(l.Id, retry)
+	claimed, ok, err := r.env.Store.Claim(l.Id, byHand, over)
 	if err != nil || !ok {
 		return claimed, false
 	}
@@ -350,7 +350,7 @@ func (r *Runner) start(ctx context.Context, l Launch, over bool, retry bool) (La
 		failed, _ := r.env.Store.Fail(l.Id, err.Error())
 		return failed, false
 	}
-	done, err := r.env.Store.MarkStarted(l.Id, started, over)
+	done, err := r.env.Store.MarkStarted(l.Id, started)
 	if err != nil {
 		log.Printf("%s %s (#%d) started but could not be recorded: %v\n", logPrefix, l.Id, l.Ticket, err)
 	}
@@ -472,9 +472,9 @@ func (r *Runner) StartNow(ctx context.Context, caller string, req StartNowReques
 	if over && !req.Confirmed {
 		row := r.rowOf(l.Id, true)
 		return StartNowAnswer{Status: StartNowConfirm, Reason: why, Launch: &row,
-			Message: fmt.Sprintf("this computer has no room for another agent (%s): starting this launch now goes past its budget, and the computer is loaded", why)}, nil
+			Message: fmt.Sprintf("this computer has no room for another agent (%s): starting this launch now goes past its budget and slows everything at work", why)}, nil
 	}
-	after, started := r.start(ctx, l, over, true)
+	after, started := r.start(ctx, l, true, over)
 	row := r.rowOf(after.Id, false)
 	if !started {
 		return StartNowAnswer{Status: StartNowFailed, Message: after.Error, Launch: &row}, nil

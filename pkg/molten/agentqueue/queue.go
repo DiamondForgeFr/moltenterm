@@ -134,8 +134,9 @@ type Launch struct {
 	UpdatedAt int64 `json:"updatedat"`
 	ClaimedAt int64 `json:"claimedat,omitempty"`
 	StartedAt int64 `json:"startedat,omitempty"`
-	// Over: the developer started it above the budget.
-	Over bool `json:"over,omitempty"`
+	// ByHand: the developer started it (start-now), not the queue; Over: above the budget.
+	ByHand bool `json:"byhand,omitempty"`
+	Over   bool `json:"over,omitempty"`
 	// Where the agent was started.
 	WorkspaceId string `json:"workspaceid,omitempty"`
 	TabId       string `json:"tabid,omitempty"`
