@@ -27,6 +27,7 @@ const (
 	moltenCiRunCommand       = "moltenmissioncirun"
 	moltenCiStatusCommand    = "moltenmissioncistatus"
 	moltenCiStateCommand     = "moltenmissioncistate"
+	moltenCiCancelCommand    = "moltenmissioncicancel"
 	moltenCiRpcTimeoutMs     = 30000
 	moltenCiPollInterval     = 2 * time.Second
 	moltenCiStatusGreen      = "success"
@@ -34,6 +35,7 @@ const (
 	moltenCiStatusRunning    = "running"
 	moltenCiStatusUntrusted  = "untrusted"
 	moltenCiStatusStopped    = "interrupted"
+	moltenCiStatusCancelled  = "cancelled"
 	moltenCiExitNotRun       = 2
 	moltenCiUntrustedMessage = "the commands declared in %s are not trusted yet, so nothing ran: the local CI is blocked until the developer approves them in MoltenTerm (the notification's or the Integration card's Approve the commands button), then run this command again"
 )
@@ -73,6 +75,8 @@ type moltenCiRun struct {
 	Status   string        `json:"status"`
 	Error    string        `json:"error,omitempty"`
 	Jobs     []moltenCiJob `json:"jobs"`
+	// Why a cancelled run was cancelled (#2989).
+	Reason string `json:"reason,omitempty"`
 }
 
 // moltenCiRunGreen: the run ended green and every job of it did.
@@ -93,9 +97,10 @@ type moltenCiVerdict struct {
 	Status  string   `json:"status"`
 	Failed  []string `json:"failed,omitempty"`
 	Missing []string `json:"missing,omitempty"`
-	// An interrupted run on that code and when it stopped (ms), #1713.
+	// An interrupted or cancelled run on that code and when it stopped (ms), #1713; why it was cancelled, #2989.
 	RunId     string `json:"runid,omitempty"`
 	StoppedAt int64  `json:"stoppedat,omitempty"`
+	Reason    string `json:"reason,omitempty"`
 	// Each job's verdict, and where it ran (#2980).
 	Jobs map[string]moltenCiJobVerdict `json:"jobs,omitempty"`
 }
@@ -241,6 +246,12 @@ func formatMoltenCiVerdict(v moltenCiVerdict) string {
 			stopped = "at " + time.UnixMilli(v.StoppedAt).Format("2006-01-02 15:04")
 		}
 		return fmt.Sprintf("local CI interrupted on %s: run %s on this computer stopped %s and nothing runs it; run it again with `molten ci run`", moltenCiShort(v.Sha), v.RunId, stopped)
+	case moltenCiStatusCancelled:
+		reason := v.Reason
+		if reason == "" {
+			reason = "cancelled"
+		}
+		return fmt.Sprintf("local CI not run on %s: run %s was %s; run it again with `molten ci run`", moltenCiShort(v.Sha), v.RunId, reason)
 	}
 	// #1713: no run here says nothing of another computer or a teammate, so it is never called interrupted.
 	return fmt.Sprintf("local CI not run yet on this computer on %s: %s (run it here with `molten ci run`)", moltenCiShort(v.Sha), strings.Join(v.Missing, ", "))
@@ -470,7 +481,7 @@ func moltenCiRunRun(cmd *cobra.Command, args []string) error {
 			if run.Error != "" {
 				WriteStdout("%s\n", run.Error)
 			}
-			WriteStdout("local CI %s\n", run.Status)
+			WriteStdout("%s\n", formatMoltenCiEnd(*run))
 			return nil
 		}
 		time.Sleep(moltenCiPollInterval)

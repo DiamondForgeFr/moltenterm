@@ -56,8 +56,12 @@ func (c *Ci) explainNotRun(dir string, pipeline *molten.Pipeline, v *CiCodeVerdi
 		if rec.Tree != v.Tree && rec.Sha != v.Sha {
 			continue
 		}
-		if rec.Status == CiStateInterrupted {
+		switch rec.Status {
+		case CiStateInterrupted:
 			v.Status, v.RunId, v.StoppedAt = CiStateInterrupted, rec.Id, rec.FinishedAt
+		case CiStateCancelled:
+			// #2989: its branch moved on, or the developer stopped it.
+			v.Status, v.RunId, v.StoppedAt, v.Reason, v.ReasonText = CiStateCancelled, rec.Id, rec.FinishedAt, rec.Reason, rec.ReasonText
 		}
 		return
 	}

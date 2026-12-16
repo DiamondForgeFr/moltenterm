@@ -748,7 +748,8 @@ func (f *ciRemoteFollow) finishWhere(job molten.PipelineJob, status string, wher
 		verdict.OnlySha = f.rec.Sha
 	}
 	f.c.writeVerdict(f.rec.Dir, f.rec.Sha, f.rec.Tree, job.Name, verdict)
-	if !f.statuses(job.Name) {
+	// #2989: a cancelled run posts no status on its commit, as a local job's (runJob).
+	if !f.statuses(job.Name) || f.c.checkCancelled(f.rec.Dir) {
 		return
 	}
 	state := "success"
