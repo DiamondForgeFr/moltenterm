@@ -6,6 +6,8 @@ package mission
 import (
 	"context"
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -250,6 +252,7 @@ func (c *Ci) followRemote(progress *ciRunProgress, rec CiRunRecord, jobs []molte
 	names := make([]string, 0, len(jobs))
 	for _, job := range jobs {
 		names = append(names, job.Name)
+		f.say(job.Name, fmt.Sprintf("remote: computer loaded: %s on %s gives this job's verdict (%s)", strings.Join(job.RemoteJobs, ", "), shortSha(rec.Sha), ciRemoteTarget))
 		if statuses(job.Name) {
 			go c.publishStatus(project, rec.Sha, job.Name, "pending", "computer loaded: waiting for the remote CI ("+ciRemoteTarget+")")
 		}
@@ -302,15 +305,12 @@ func (f *ciRemoteFollow) look(ctx context.Context, gh remoteci.Gh, repo string) 
 				uimsg.Make("mission.ci.overflow.remoteRed", "job", failed.Name, "conclusion", conclusion, "run", strconv.FormatInt(failed.RunId, 10)))
 		case remoteci.CoverGoing:
 			where := remoteWhere(cover.Jobs)
-			f.progress.setJob(job.Name, func(j *CiJobRecord) {
-				j.Where, j.Url = where, cover.Jobs[0].Url
-				j.Wait, j.WaitText = "waiting for "+where, uimsg.Make("mission.ci.overflow.waitRun", "where", where)
-			})
+			f.progress.setJob(job.Name, func(j *CiJobRecord) { j.Where = where })
+			f.wait(job.Name, "waiting for "+where, uimsg.Make("mission.ci.overflow.waitRun", "where", where), cover.Jobs[0].Url)
 		case remoteci.CoverMissing:
 			if runs.Going > 0 {
-				f.progress.setJob(job.Name, func(j *CiJobRecord) {
-					j.Wait, j.WaitText = "waiting for the remote runs of "+shortSha(f.rec.Sha), uimsg.Make("mission.ci.overflow.waitRuns", "sha", shortSha(f.rec.Sha))
-				})
+				sha := shortSha(f.rec.Sha)
+				f.wait(job.Name, "waiting for the remote runs of "+sha, uimsg.Make("mission.ci.overflow.waitRuns", "sha", sha), "")
 				continue
 			}
 			missing := strings.Join(cover.Missing, ", ")
@@ -393,12 +393,37 @@ func (f *ciRemoteFollow) expire() {
 	}
 }
 
-func (f *ciRemoteFollow) waitAll(line string, text *uimsg.Text) {
-	names := make([]string, 0, len(f.pending))
-	for _, job := range f.pending {
-		names = append(names, job.Name)
+// say appends a line to the job's log, the one a job run here writes: the panel and `molten ci` read it the same way.
+func (f *ciRemoteFollow) say(name string, line string) {
+	file, err := os.OpenFile(filepath.Join(f.c.runDir(f.rec.Dir, f.rec.Id), name+".log"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0600)
+	if err != nil {
+		return
 	}
-	f.progress.setJobs(names, func(j *CiJobRecord) { j.Wait, j.WaitText = line, text })
+	defer file.Close()
+	fmt.Fprintf(file, "%s\n", line)
+}
+
+// wait tells what a remote job waits for, once per change.
+func (f *ciRemoteFollow) wait(name string, line string, text *uimsg.Text, url string) {
+	if f.progress.job(name).Wait == line {
+		return
+	}
+	f.progress.setJob(name, func(j *CiJobRecord) {
+		j.Wait, j.WaitText = line, text
+		if url != "" {
+			j.Url = url
+		}
+	})
+	if url != "" {
+		line += " " + url
+	}
+	f.say(name, line)
+}
+
+func (f *ciRemoteFollow) waitAll(line string, text *uimsg.Text) {
+	for _, job := range f.pending {
+		f.wait(job.Name, line, text, "")
+	}
 }
 
 func (f *ciRemoteFollow) drop(job molten.PipelineJob) {
@@ -414,6 +439,7 @@ func (f *ciRemoteFollow) hereAll(why string, text *uimsg.Text) {
 // here gives a job back to this computer, with why: it queues again and runs in a lane of its own, as any local job.
 func (f *ciRemoteFollow) here(job molten.PipelineJob, why string, text *uimsg.Text) {
 	f.drop(job)
+	f.say(job.Name, why)
 	f.progress.setJob(job.Name, func(j *CiJobRecord) {
 		j.Status, j.StartedAt = CiStateQueued, 0
 		j.Place, j.Why, j.WhyText = CiPlaceLocal, why, text
@@ -450,6 +476,14 @@ func (f *ciRemoteFollow) finish(job molten.PipelineJob, status string, remote []
 // publishes statuses.
 func (f *ciRemoteFollow) finishWhere(job molten.PipelineJob, status string, where string, url string, note string, why string, text *uimsg.Text) {
 	f.drop(job)
+	line := status + ": " + note
+	if url != "" {
+		line += " " + url
+	}
+	if why != "" {
+		line += " (" + why + ")"
+	}
+	f.say(job.Name, line)
 	finished := f.c.now()
 	rec := f.progress.setJob(job.Name, func(j *CiJobRecord) {
 		j.Status, j.FinishedAt = status, finished.UnixMilli()
