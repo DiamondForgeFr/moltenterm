@@ -90,6 +90,33 @@ func ClaudeProjectKey(cwd string) string {
 	return root
 }
 
+// ClaudeSessionDir is the folder Claude Code works from for a session started in cwd: cwd with its symlinks resolved
+// (#2966). A session started through a link into a repository's subfolder is that subfolder, so the project key, the
+// settings and the .mcp.json walk all start from it. cwd, cleaned, when it cannot be resolved.
+func ClaudeSessionDir(cwd string) string {
+	if real, err := filepath.EvalSymlinks(cwd); err == nil {
+		return real
+	}
+	return filepath.Clean(cwd)
+}
+
+// ClaudeMcpJsonDirs lists the folders whose .mcp.json Claude Code loads for a session started in cwd, nearest first:
+// the session folder (ClaudeSessionDir) and each of its parents up to the file system's root, past the repository's
+// root and through the home folder (checked with Claude Code 2.1.339, #2883, and 2.1.349, #2966). nil for a relative
+// or empty cwd.
+func ClaudeMcpJsonDirs(cwd string) []string {
+	if cwd == "" || !filepath.IsAbs(cwd) {
+		return nil
+	}
+	var rtn []string
+	for dir := ClaudeSessionDir(cwd); ; dir = filepath.Dir(dir) {
+		rtn = append(rtn, dir)
+		if dir == filepath.Dir(dir) {
+			return rtn
+		}
+	}
+}
+
 type WorktreeInfo struct {
 	Path   string `json:"path"`
 	Main   string `json:"main"`
