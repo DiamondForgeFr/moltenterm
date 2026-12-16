@@ -197,6 +197,36 @@ func TestMoltenCiJobLineSaysWhyAQueuedJobWaits(t *testing.T) {
 	}
 }
 
+// #2980: a job that runs on the remote CI says so and what it waits for, then where it ran; one given back to this
+// computer says why.
+func TestMoltenCiJobLineSaysWhereAJobRuns(t *testing.T) {
+	queued := moltenCiJob{Name: "gotest", Status: "queued", Place: "remote", Why: "remote: computer loaded"}
+	remote := moltenCiJob{Name: "gotest", Status: "running", Place: "remote", Why: "remote: computer loaded", Wait: "waiting for github-actions run 42"}
+	if line := moltenCiJobLine(remote, moltenCiJobTold(queued)); line != "  gotest       running remote: computer loaded, waiting for github-actions run 42" {
+		t.Errorf("running remote: %q", line)
+	}
+	green := moltenCiJob{Name: "gotest", Status: "success", Place: "remote", Why: "remote: computer loaded", Where: "github-actions run 42"}
+	if line := moltenCiJobLine(green, moltenCiJobTold(remote)); line != "  gotest       success (ran on github-actions run 42)" {
+		t.Errorf("green remote: %q", line)
+	}
+	red := moltenCiJob{Name: "gotest", Status: "failure", Place: "remote", Where: "github-actions run 42", Url: "https://github.example/o/r/actions/runs/42/job/7",
+		Why: "the remote job Backend ended in failure in github-actions run 42"}
+	if line := moltenCiJobLine(red, moltenCiJobTold(remote)); !strings.Contains(line, "failure (ran on github-actions run 42) https://github.example/o/r/actions/runs/42/job/7: the remote job Backend ended in failure") {
+		t.Errorf("red remote, with the remote log: %q", line)
+	}
+	back := moltenCiJob{Name: "gotest", Status: "queued", Place: "local", Why: "local: no remote run ran Backend on abc1234"}
+	if line := moltenCiJobLine(back, moltenCiJobTold(remote)); line != "  gotest       local: no remote run ran Backend on abc1234" {
+		t.Errorf("given back here: %q", line)
+	}
+	verdict := moltenCiVerdict{Sha: "abc", Status: "success", Jobs: map[string]moltenCiJobVerdict{
+		"lint":   {Status: "success", Place: "local"},
+		"gotest": {Status: "success", Place: "remote", Where: "github-actions run 42"},
+	}}
+	if lines := formatMoltenCiWhere(verdict); len(lines) != 1 || lines[0] != "  gotest       success, ran on github-actions run 42" {
+		t.Errorf("molten ci status names the jobs that ran remote: %q", lines)
+	}
+}
+
 // #2768: `molten ci run` inside `molten slot run` asks wavesrv to run its first lane in the wrapper's place.
 func TestMoltenCiRunRequestCarriesThePlaceItRunsIn(t *testing.T) {
 	t.Setenv(resources.SlotEnvVar, "")
