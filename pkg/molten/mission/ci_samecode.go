@@ -43,9 +43,10 @@ func (c *Ci) GreenOn(dir string, sha string) bool {
 	if len(jobs) == 0 || !firstTry(dir, "post@"+sha) {
 		return true
 	}
-	from := c.verdictsSha(filepath.Clean(dir), verdict.Tree)
+	// #2988: each status names the commit its own verdict was made on, or the tree alone.
 	for _, job := range jobs {
-		go c.publishStatus(filepath.Clean(dir), sha, job.Name, "success", carriedNoteOf(verdict.Jobs[job.Name], from, sha))
+		verdict := verdict.Jobs[job.Name]
+		go c.publishStatus(filepath.Clean(dir), sha, job.Name, "success", carriedNoteOf(verdict, verdict.Sha, sha))
 	}
 	return true
 }
@@ -93,7 +94,7 @@ func (c *Ci) FollowHead(dir string, sha string) string {
 	// Posted here and waited for, not in the background: carried is said only once GitHub took every status.
 	if verdict, err := c.statusFetched(dir, sha); err == nil && verdict.Status == CiStateSuccess {
 		target := ciTarget{sha: sha, tree: verdict.Tree}
-		carried := c.carryOver(filepath.Clean(dir), canonicalRunDir(dir), target, jobs, verdict.Jobs)
+		carried := c.carryOver(canonicalRunDir(dir), target, jobs, verdict.Jobs)
 		if len(carried.Unposted) > 0 {
 			log.Printf("molten: the local CI statuses %s were not posted on the rebased head %s: %s\n", strings.Join(carried.Unposted, ", "), shortSha(sha), carried.Error)
 			return CiFollowFailed

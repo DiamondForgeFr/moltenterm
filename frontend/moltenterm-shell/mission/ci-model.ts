@@ -21,6 +21,9 @@ export type CiJobRecord = {
     // Why a queued job has not started: its lane waits for a heavy-work slot (#2768).
     wait?: string;
     waittext?: ServerText;
+    // The job did not run: its green verdict on the same tree was kept (#2988), made on reusedfrom when known.
+    reused?: boolean;
+    reusedfrom?: string;
 };
 
 export type CiRunRecord = {

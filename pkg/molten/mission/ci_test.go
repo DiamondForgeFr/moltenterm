@@ -104,8 +104,9 @@ func TestSelectCiJobsAndLanes(t *testing.T) {
 		}
 		return rtn
 	}
-	if got := names(selectCiJobs(jobs, verdicts, false, nil)); !reflect.DeepEqual(got, []string{"e2e", "rust", "solo"}) {
-		t.Fatalf("only what is not green: %v", got)
+	// #2988: e2e runs on what check left in the lane's worktree, so the web lane runs whole.
+	if got := names(selectCiJobs(jobs, verdicts, false, nil)); !reflect.DeepEqual(got, []string{"check", "e2e", "rust", "solo"}) {
+		t.Fatalf("the lanes with a job not green: %v", got)
 	}
 	if got := names(selectCiJobs(jobs, verdicts, true, nil)); len(got) != 4 {
 		t.Fatalf("Run all again: %v", got)
@@ -113,8 +114,16 @@ func TestSelectCiJobsAndLanes(t *testing.T) {
 	if got := names(selectCiJobs(jobs, verdicts, false, []string{"check"})); len(got) != 0 {
 		t.Fatalf("a green job asked for is not redone: %v", got)
 	}
-	if got := names(selectCiJobs(jobs, verdicts, false, []string{"check", "e2e", "rust"})); !reflect.DeepEqual(got, []string{"e2e", "rust"}) {
-		t.Fatalf("only the jobs asked for that are not green: %v", got)
+	if got := names(selectCiJobs(jobs, verdicts, false, []string{"check", "e2e", "rust"})); !reflect.DeepEqual(got, []string{"check", "e2e", "rust"}) {
+		t.Fatalf("only the jobs asked for, their lanes whole when one is not green: %v", got)
+	}
+	// #2988: a job asked for alone still runs on its lane's earlier jobs, never on another tree's outputs.
+	if got := names(selectCiJobs(jobs, verdicts, false, []string{"e2e"})); !reflect.DeepEqual(got, []string{"check", "e2e"}) {
+		t.Fatalf("e2e alone runs after check: %v", got)
+	}
+	twoGreen := map[string]CiVerdict{"check": {Status: CiStateSuccess}, "e2e": {Status: CiStateSuccess}}
+	if got := names(selectCiJobs(jobs, twoGreen, false, nil)); !reflect.DeepEqual(got, []string{"rust", "solo"}) {
+		t.Fatalf("a lane green whole is reused: %v", got)
 	}
 	if got := names(selectCiJobs(jobs, verdicts, true, []string{"check"})); !reflect.DeepEqual(got, []string{"check"}) {
 		t.Fatalf("forced, a green job asked for runs again: %v", got)
@@ -229,8 +238,12 @@ func TestAJobWhoseCommandChangedRunsAgain(t *testing.T) {
 
 	change("echo two", `,"env":{"MODE":"strict"}`)
 	rec = startCi(t, c, dir, CiRunRequest{})
-	if runs() != 3 || !reflect.DeepEqual(jobStatuses(rec), map[string]string{"check": "success"}) {
+	if runs() != 3 || !reflect.DeepEqual(jobStatuses(rec), map[string]string{"check": "success", "other": "success"}) {
 		t.Fatalf("a changed environment runs again: %d %+v", runs(), rec)
+	}
+	// #2988: the job still green on this code is listed as reused, not run.
+	if rec.Jobs[0].Reused || rec.Jobs[1].Name != "other" || !rec.Jobs[1].Reused || rec.Jobs[1].ReusedFrom == "" {
+		t.Fatalf("other is reused, check ran: %+v", rec.Jobs)
 	}
 
 	// A verdict kept before the hash existed proves nothing about the command.

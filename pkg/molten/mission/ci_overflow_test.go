@@ -1081,7 +1081,7 @@ func TestRemoteJobsAreTrustedWithTheCommand(t *testing.T) {
 	job := molten.PipelineJob{Name: "gotest", PipelineCommand: molten.PipelineCommand{Run: "go test ./..."}}
 	withRemote := job
 	withRemote.RemoteJobs = []string{remoteJobName("Backend")}
-	if jobHash(job) == jobHash(withRemote) {
+	if jobHash(job, nil, "") == jobHash(withRemote, nil, "") {
 		t.Error("a verdict made by other remote jobs is not the job's")
 	}
 }
@@ -1093,7 +1093,7 @@ func TestACarriedRemoteVerdictStillSaysWhereItRan(t *testing.T) {
 	if got := carriedNoteOf(remote, "aaaaaaaa", "aaaaaaaa"); got != "ran on github-actions run 42" {
 		t.Errorf("same commit: %q", got)
 	}
-	if got := carriedNoteOf(remote, "aaaaaaaa", "bbbbbbbb"); got != "ran on github-actions run 42, carried over from aaaaaaa, same code" {
+	if got := carriedNoteOf(remote, "aaaaaaaa", "bbbbbbbb"); got != "ran on github-actions run 42, reused from aaaaaaa, same tree" {
 		t.Errorf("rebased: %q", got)
 	}
 	if got := carriedNoteOf(CiVerdict{Status: CiStateSuccess, Place: CiPlaceLocal}, "aaaaaaaa", "bbbbbbbb"); got != carriedNote("aaaaaaaa", "bbbbbbbb") {

@@ -63,6 +63,8 @@ export type CicdStep = {
     status: CicdStepStatus;
     // The job's own result when it says more than the status: cancelled, skipped, timed_out, interrupted.
     conclusion?: string;
+    // With the "reused" conclusion: the commit whose green verdict on the same tree a local CI job kept, when known (#2988).
+    reusedfrom?: string;
     lane?: string;
     startedat?: number;
     finishedat?: number;

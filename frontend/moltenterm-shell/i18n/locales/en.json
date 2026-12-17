@@ -5656,6 +5656,9 @@
                 },
                 "pickJob": "Jobs of the run",
                 "logOf": "Log of {job}",
+                "reused": "Not run again, same tree as {sha}: {jobs}",
+                "reusedSame": "Not run again, already green on this commit: {jobs}",
+                "reusedTree": "Not run again, green on the same tree: {jobs}",
                 "durationUnknown": "unknown",
                 "state": {
                     "running": "running",

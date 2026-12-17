@@ -53,6 +53,37 @@ func TestMoltenCiCarriedIsASuccess(t *testing.T) {
 	}
 }
 
+// #2988: a run that reuses green jobs of the same tree says so at its start and on each reused job, naming the commit.
+func TestMoltenCiRunSaysWhichJobsWereReused(t *testing.T) {
+	jobs := []moltenCiJob{{Name: "check", Status: "success", Reused: true, ReusedFrom: "aaaaaaaaaa"}, {Name: "unit", Status: "queued"}}
+	if got := moltenCiJobCount(jobs); got != "1 job(s) to run, 1 reused from the same tree" {
+		t.Errorf("count: %s", got)
+	}
+	if got := moltenCiJobCount(jobs[1:]); got != "1 job(s)" {
+		t.Errorf("count, nothing reused: %s", got)
+	}
+	if line := moltenCiJobLine(jobs[0], "", "bbbbbbbbbb"); !strings.Contains(line, "check") || !strings.Contains(line, "success (reused from aaaaaaa, same tree, not run again)") {
+		t.Errorf("reused job: %s", line)
+	}
+	if line := moltenCiJobLine(jobs[0], moltenCiJobTold(jobs[0]), "bbbbbbbbbb"); line != "" {
+		t.Errorf("told once: %s", line)
+	}
+	// A rerun on the same commit, and an older verdict that kept no commit, name no other commit.
+	if line := moltenCiJobLine(jobs[0], "", "aaaaaaaaaa"); !strings.Contains(line, "already green on this commit") || strings.Contains(line, "reused from") {
+		t.Errorf("same commit: %s", line)
+	}
+	if line := moltenCiJobLine(moltenCiJob{Name: "check", Status: "success", Reused: true}, "", "bbbbbbbbbb"); !strings.Contains(line, "green on the same tree, not run again") {
+		t.Errorf("no commit kept: %s", line)
+	}
+	run := moltenCiRun{Sha: "bbbbbbbbbb", Unposted: []string{"check"}, UnpostedError: "HTTP 422"}
+	if line := moltenCiUnpostedLine(run); !strings.Contains(line, "GitHub refused the statuses of the reused jobs check on bbbbbbb (HTTP 422)") {
+		t.Errorf("unposted: %s", line)
+	}
+	if moltenCiUnpostedLine(moltenCiRun{Sha: "b"}) != "" {
+		t.Errorf("nothing refused, nothing said")
+	}
+}
+
 // #2949: a run on a branch behind its remote one says it tests the remote head, and where the local branch is.
 func TestFormatMoltenCiTargetBehindItsRemote(t *testing.T) {
 	got := formatMoltenCiTarget(moltenCiRun{Branch: "fix/1-x", Remote: "origin/fix/1-x", LocalSha: "aaaaaaaaaa"})
@@ -176,23 +207,23 @@ func TestFormatMoltenCiTarget(t *testing.T) {
 // #2768: a queued job says why it has not started once its lane waits for a heavy-work place, and says it once.
 func TestMoltenCiJobLineSaysWhyAQueuedJobWaits(t *testing.T) {
 	queued := moltenCiJob{Name: "unit", Status: "queued"}
-	if line := moltenCiJobLine(queued, ""); line != "" {
+	if line := moltenCiJobLine(queued, "", ""); line != "" {
 		t.Errorf("a queued job whose lane has not asked yet says nothing: %q", line)
 	}
 	waiting := moltenCiJob{Name: "unit", Status: "queued", Wait: "waiting for a heavy-work slot: 1 of 1 in use (Hilda #2758 vitest), you are next"}
-	line := moltenCiJobLine(waiting, moltenCiJobTold(queued))
+	line := moltenCiJobLine(waiting, moltenCiJobTold(queued), "")
 	if !strings.Contains(line, "unit") || !strings.Contains(line, "waiting for a heavy-work slot: 1 of 1 in use (Hilda #2758 vitest)") {
 		t.Errorf("the reason is told: %q", line)
 	}
-	if again := moltenCiJobLine(waiting, moltenCiJobTold(waiting)); again != "" {
+	if again := moltenCiJobLine(waiting, moltenCiJobTold(waiting), ""); again != "" {
 		t.Errorf("and told once: %q", again)
 	}
 	moved := moltenCiJob{Name: "unit", Status: "queued", Wait: "waiting for a heavy-work slot: 1 of 1 in use (Hilda #2758 vitest), 1 ahead of you"}
-	if changed := moltenCiJobLine(moved, moltenCiJobTold(waiting)); changed == "" {
+	if changed := moltenCiJobLine(moved, moltenCiJobTold(waiting), ""); changed == "" {
 		t.Error("a change of place is told")
 	}
 	running := moltenCiJob{Name: "unit", Status: "running"}
-	if line := moltenCiJobLine(running, moltenCiJobTold(waiting)); !strings.Contains(line, "running") {
+	if line := moltenCiJobLine(running, moltenCiJobTold(waiting), ""); !strings.Contains(line, "running") {
 		t.Errorf("then the job's own states as before: %q", line)
 	}
 }
@@ -202,20 +233,20 @@ func TestMoltenCiJobLineSaysWhyAQueuedJobWaits(t *testing.T) {
 func TestMoltenCiJobLineSaysWhereAJobRuns(t *testing.T) {
 	queued := moltenCiJob{Name: "gotest", Status: "queued", Place: "remote", Why: "remote: computer loaded"}
 	remote := moltenCiJob{Name: "gotest", Status: "running", Place: "remote", Why: "remote: computer loaded", Wait: "waiting for github-actions run 42"}
-	if line := moltenCiJobLine(remote, moltenCiJobTold(queued)); line != "  gotest       running remote: computer loaded, waiting for github-actions run 42" {
+	if line := moltenCiJobLine(remote, moltenCiJobTold(queued), ""); line != "  gotest       running remote: computer loaded, waiting for github-actions run 42" {
 		t.Errorf("running remote: %q", line)
 	}
 	green := moltenCiJob{Name: "gotest", Status: "success", Place: "remote", Why: "remote: computer loaded", Where: "github-actions run 42"}
-	if line := moltenCiJobLine(green, moltenCiJobTold(remote)); line != "  gotest       success (ran on github-actions run 42)" {
+	if line := moltenCiJobLine(green, moltenCiJobTold(remote), ""); line != "  gotest       success (ran on github-actions run 42)" {
 		t.Errorf("green remote: %q", line)
 	}
 	red := moltenCiJob{Name: "gotest", Status: "failure", Place: "remote", Where: "github-actions run 42", Url: "https://github.example/o/r/actions/runs/42/job/7",
 		Why: "the remote job Backend ended in failure in github-actions run 42"}
-	if line := moltenCiJobLine(red, moltenCiJobTold(remote)); !strings.Contains(line, "failure (ran on github-actions run 42) https://github.example/o/r/actions/runs/42/job/7: the remote job Backend ended in failure") {
+	if line := moltenCiJobLine(red, moltenCiJobTold(remote), ""); !strings.Contains(line, "failure (ran on github-actions run 42) https://github.example/o/r/actions/runs/42/job/7: the remote job Backend ended in failure") {
 		t.Errorf("red remote, with the remote log: %q", line)
 	}
 	back := moltenCiJob{Name: "gotest", Status: "queued", Place: "local", Why: "local: no remote run ran Backend on abc1234"}
-	if line := moltenCiJobLine(back, moltenCiJobTold(remote)); line != "  gotest       local: no remote run ran Backend on abc1234" {
+	if line := moltenCiJobLine(back, moltenCiJobTold(remote), ""); line != "  gotest       local: no remote run ran Backend on abc1234" {
 		t.Errorf("given back here: %q", line)
 	}
 	verdict := moltenCiVerdict{Sha: "abc", Status: "success", Jobs: map[string]moltenCiJobVerdict{

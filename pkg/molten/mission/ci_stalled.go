@@ -165,7 +165,7 @@ func reconcileLocalCi(pr *ReviewPr, facts localCiFacts, now time.Time) {
 // ciRunJustStarted: the record a run publishes when it starts, before any job ran.
 func ciRunJustStarted(rec CiRunRecord) bool {
 	for _, job := range rec.Jobs {
-		if job.Status != CiStateQueued {
+		if job.Status != CiStateQueued && !job.Reused {
 			return false
 		}
 	}
