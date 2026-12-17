@@ -11,7 +11,7 @@
 import { t } from "../i18n/i18n";
 import { dayAge, duration, when } from "../time-format";
 import { BranchCiAnswer, BranchCiJob, BranchCiRun, jobElapsedMs, runElapsedMs } from "./branch-ci";
-import { CiPrepareJob, type CiJobRecord, type CiRunRecord, type CiState, type CiStatus } from "./ci-model";
+import { CiPrepareJob, shortSha, type CiJobRecord, type CiRunRecord, type CiState, type CiStatus } from "./ci-model";
 import type { CicdRun, CicdState, CicdStep } from "./cicd-live-client";
 import { cicdIsGoing, cicdIsRed } from "./cicd-live-model";
 import type { HistoryFilter } from "./cicd-tabs";
@@ -55,6 +55,10 @@ function ciJobStep(job: CiJobRecord): CicdStep {
             break;
         case "success":
             rtn.status = "done";
+            if (job.reused) {
+                rtn.conclusion = "reused";
+                rtn.reusedfrom = job.reusedfrom;
+            }
             break;
         case "failure":
             rtn.status = "failed";
@@ -97,6 +101,37 @@ export function ciHistoryRun(rec: CiRunRecord): HistoryRun {
             ? { step: steps.find((s) => s.status === "failed")?.name, detail: rec.error, detailtext: rec.errortext }
             : undefined,
     };
+}
+
+// The jobs of a local CI run that did not run because their tree had passed them already (#2988), grouped by the commit
+// whose verdict they kept ("" when an older verdict did not keep it), in the order the run lists them.
+export function reusedJobs(steps: CicdStep[]): { sha: string; jobs: string[] }[] {
+    const rtn: { sha: string; jobs: string[] }[] = [];
+    for (const step of steps ?? []) {
+        if (step.conclusion !== "reused") {
+            continue;
+        }
+        const sha = step.reusedfrom ?? "";
+        const group = rtn.find((g) => g.sha === sha);
+        if (group) {
+            group.jobs.push(step.name);
+            continue;
+        }
+        rtn.push({ sha, jobs: [step.name] });
+    }
+    return rtn;
+}
+
+// The words of a group of reused jobs: the commit they passed on, this very commit, or the tree alone.
+export function reusedText(group: { sha: string; jobs: string[] }, runSha: string): string {
+    const jobs = group.jobs.join(", ");
+    if (!group.sha) {
+        return t("mc.cicd.history.reusedTree", { jobs });
+    }
+    if (group.sha === runSha) {
+        return t("mc.cicd.history.reusedSame", { jobs });
+    }
+    return t("mc.cicd.history.reused", { sha: shortSha(group.sha), jobs });
 }
 
 const RunStates: Record<RunState, CicdState> = {

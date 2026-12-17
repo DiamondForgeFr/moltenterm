@@ -52,6 +52,9 @@ type moltenCiJob struct {
 	Why   string `json:"why,omitempty"`
 	Where string `json:"where,omitempty"`
 	Url   string `json:"url,omitempty"`
+	// The job did not run: its green verdict on the same tree was kept (#2988), made on ReusedFrom when known.
+	Reused     bool   `json:"reused,omitempty"`
+	ReusedFrom string `json:"reusedfrom,omitempty"`
 }
 
 // moltenCiJobVerdict is a job's verdict on a code, and where it was made (#2980).
@@ -77,6 +80,9 @@ type moltenCiRun struct {
 	Jobs     []moltenCiJob `json:"jobs"`
 	// Why a cancelled run was cancelled (#2989).
 	Reason string `json:"reason,omitempty"`
+	// The reused jobs whose status GitHub refused on Sha (#2988).
+	Unposted      []string `json:"unposted,omitempty"`
+	UnpostedError string   `json:"unpostederror,omitempty"`
 }
 
 // moltenCiRunGreen: the run ended green and every job of it did.
@@ -315,8 +321,9 @@ func moltenCiJobTold(job moltenCiJob) string {
 
 // moltenCiJobLine is the line to print for a job whose state or reason changed since it was last told, "" for none. A queued
 // job says nothing until its lane waits for a heavy-work place (#2768), or it was given back to this computer (#2980):
-// then it says why, once per change. A job that runs remote says so, and what it waits for.
-func moltenCiJobLine(job moltenCiJob, told string) string {
+// then it says why, once per change. A job that runs remote says so, and what it waits for. A job reused from the same
+// tree says where its verdict comes from (#2988); sha is the run's commit.
+func moltenCiJobLine(job moltenCiJob, told string, sha string) string {
 	if told == moltenCiJobTold(job) {
 		return ""
 	}
@@ -344,6 +351,9 @@ func moltenCiJobLine(job moltenCiJob, told string) string {
 		}
 		return line
 	}
+	if job.Reused {
+		return fmt.Sprintf("  %-12s %s (%s, not run again)", job.Name, job.Status, moltenCiReusedNote(job.ReusedFrom, sha))
+	}
 	return fmt.Sprintf("  %-12s %s", job.Name, job.Status)
 }
 
@@ -366,6 +376,41 @@ func formatMoltenCiWhere(v moltenCiVerdict) []string {
 		lines = append(lines, line)
 	}
 	return lines
+}
+
+// moltenCiReusedNote says where a reused verdict comes from (#2988): this commit, another one, or the tree alone when the
+// verdict did not keep its commit.
+func moltenCiReusedNote(from string, sha string) string {
+	switch from {
+	case "":
+		return "green on the same tree"
+	case sha:
+		return "already green on this commit"
+	}
+	return fmt.Sprintf("reused from %s, same tree", moltenCiShort(from))
+}
+
+// moltenCiUnpostedLine: the reused jobs whose status GitHub refused, so the commit still lacks them (#2988).
+func moltenCiUnpostedLine(run moltenCiRun) string {
+	if len(run.Unposted) == 0 {
+		return ""
+	}
+	return fmt.Sprintf("GitHub refused the statuses of the reused jobs %s on %s (%s): push the commit, then run this command again",
+		strings.Join(run.Unposted, ", "), moltenCiShort(run.Sha), run.UnpostedError)
+}
+
+// moltenCiJobCount: how many jobs a run has, and how many of them are reused from the same tree rather than run (#2988).
+func moltenCiJobCount(jobs []moltenCiJob) string {
+	reused := 0
+	for _, job := range jobs {
+		if job.Reused {
+			reused++
+		}
+	}
+	if reused == 0 {
+		return fmt.Sprintf("%d job(s)", len(jobs))
+	}
+	return fmt.Sprintf("%d job(s) to run, %d reused from the same tree", len(jobs)-reused, reused)
 }
 
 func formatMoltenCiCarried(carried moltenCiCarried) string {
@@ -443,7 +488,7 @@ func moltenCiRunRun(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf(moltenCiUntrustedMessage, dir)
 	}
 	if !moltenJson {
-		WriteStdout("local CI %s on %s @ %s: %d job(s)\n", started.Run.Id, formatMoltenCiTarget(*started.Run), moltenCiShort(started.Run.Sha), len(started.Run.Jobs))
+		WriteStdout("local CI %s on %s @ %s: %s\n", started.Run.Id, formatMoltenCiTarget(*started.Run), moltenCiShort(started.Run.Sha), moltenCiJobCount(started.Run.Jobs))
 	}
 	told := map[string]string{}
 	for {
@@ -464,15 +509,16 @@ func moltenCiRunRun(cmd *cobra.Command, args []string) error {
 		}
 		for _, job := range run.Jobs {
 			if !moltenJson {
-				if line := moltenCiJobLine(job, told[job.Name]); line != "" {
+				if line := moltenCiJobLine(job, told[job.Name], run.Sha); line != "" {
 					WriteStdout("%s\n", line)
 				}
 			}
 			told[job.Name] = moltenCiJobTold(job)
 		}
 		if run.Status != moltenCiStatusRunning {
-			// #2980: green only when every job is.
-			if !moltenCiRunGreen(*run) {
+			// #2980: green only when every job is. #2988: a reused status GitHub refused leaves the commit without it, as a
+			// refused carry-over does.
+			if !moltenCiRunGreen(*run) || len(run.Unposted) > 0 {
 				WshExitCode = 1
 			}
 			if moltenJson {
@@ -480,6 +526,9 @@ func moltenCiRunRun(cmd *cobra.Command, args []string) error {
 			}
 			if run.Error != "" {
 				WriteStdout("%s\n", run.Error)
+			}
+			if line := moltenCiUnpostedLine(*run); line != "" {
+				WriteStdout("%s\n", line)
 			}
 			WriteStdout("%s\n", formatMoltenCiEnd(*run))
 			return nil

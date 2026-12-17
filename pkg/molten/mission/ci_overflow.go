@@ -407,6 +407,8 @@ type ciRemoteFollow struct {
 	c        *Ci
 	progress *ciRunProgress
 	rec      CiRunRecord
+	// The pipeline's ci.prepare, which a job's verdict is hashed with (#2988).
+	prepare  *molten.PipelineCommand
 	statuses func(string) bool
 	runHere  func([]molten.PipelineJob)
 	timing   ciRemoteTiming
@@ -421,8 +423,9 @@ type ciRemoteFollow struct {
 // followRemote follows the jobs of a run that start remote until each one has a verdict, or runs here (runHere, by lane)
 // when its remote run cannot give one. It returns when none is left, or when the run is cancelled. A panic fails the
 // jobs it still followed: none is left running, and the run is not green.
-func (c *Ci) followRemote(progress *ciRunProgress, rec CiRunRecord, jobs []molten.PipelineJob, statuses func(string) bool, runHere func([]molten.PipelineJob)) {
-	f := &ciRemoteFollow{c: c, progress: progress, rec: rec, statuses: statuses, runHere: runHere, timing: c.remoteTiming(), started: c.now(),
+func (c *Ci) followRemote(progress *ciRunProgress, rec CiRunRecord, prepare *molten.PipelineCommand, jobs []molten.PipelineJob, statuses func(string) bool,
+	runHere func([]molten.PipelineJob)) {
+	f := &ciRemoteFollow{c: c, progress: progress, rec: rec, prepare: prepare, statuses: statuses, runHere: runHere, timing: c.remoteTiming(), started: c.now(),
 		pending: slices.Clone(jobs), last: map[string]remoteci.Coverage{}}
 	defer func() {
 		if err := panichandler.PanicHandler("molten:mission:ci:remote", recover()); err != nil {
@@ -741,8 +744,8 @@ func (f *ciRemoteFollow) finishWhere(job molten.PipelineJob, status string, wher
 	})
 	place := jobRecordOf(rec, job.Name)
 	verdict := CiVerdict{
-		Status: status, RunId: f.rec.Id, FinishedAt: finished.UnixMilli(), Hash: jobHash(job),
-		Place: CiPlaceRemote, Where: where, Url: url, Why: place.Why, WhyText: place.WhyText,
+		Status: status, RunId: f.rec.Id, FinishedAt: finished.UnixMilli(), Hash: jobHash(job, f.prepare, f.c.branchOf(f.rec)),
+		Sha: f.rec.Sha, Place: CiPlaceRemote, Where: where, Url: url, Why: place.Why, WhyText: place.WhyText,
 	}
 	if thisCommit {
 		verdict.OnlySha = f.rec.Sha
@@ -778,5 +781,5 @@ func carriedNoteOf(verdict CiVerdict, from string, sha string) string {
 	if from == "" || from == sha {
 		return ranOnNote(verdict.Where)
 	}
-	return fmt.Sprintf("%s, carried over from %s, same code", ranOnNote(verdict.Where), shortSha(from))
+	return fmt.Sprintf("%s, reused from %s, same tree", ranOnNote(verdict.Where), shortSha(from))
 }

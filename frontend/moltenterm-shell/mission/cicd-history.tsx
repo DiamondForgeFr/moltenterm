@@ -49,6 +49,8 @@ import {
     type HistoryRun,
     historyRunForSha,
     historyTimeText,
+    reusedJobs,
+    reusedText,
     type ScheduledLine,
     type TrunkBranch,
     trunkBranches,
@@ -180,6 +182,15 @@ function CiDetail({ run, now }: { run: HistoryRun; now: number }) {
                 {when(run.startedat, "dayClock")} · {duration((run.finishedat || now) - run.startedat)} ·{" "}
                 {t("mc.ciLocal.tree")} {shortSha(run.tree)} · {run.ref}
             </p>
+            {reusedJobs(run.steps).map((group) => (
+                <p
+                    key={group.sha}
+                    className={cn("mt-1 text-12 text-muted", RowInsetClass)}
+                    data-testid="cicd-history-reused"
+                >
+                    {reusedText(group, run.sha)}
+                </p>
+            ))}
             {run.error ? (
                 <div className={cn("mt-2", RowInsetClass)}>
                     <Callout tone="danger">{serverText(run.errortext, run.error)}</Callout>

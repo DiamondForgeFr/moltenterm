@@ -120,7 +120,7 @@ func TestCiRunCarriesTheGreenStatusesOverToARebasedHead(t *testing.T) {
 	posts := gh.on(rebased)
 	slices.Sort(posts)
 	if len(posts) != 2 || !strings.Contains(posts[0], "context=local-check") || !strings.Contains(posts[1], "context=local-unit") ||
-		!strings.Contains(posts[0], "state=success") || !strings.Contains(posts[0], "carried over from "+tested[:7]) {
+		!strings.Contains(posts[0], "state=success") || !strings.Contains(posts[0], "reused from "+tested[:7]+", same tree") {
 		t.Fatalf("posts on the rebased head: %v", posts)
 	}
 	if data, _ := os.ReadFile(mark); strings.Count(string(data), "\n") != 2 {

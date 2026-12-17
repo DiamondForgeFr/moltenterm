@@ -25,6 +25,8 @@ import {
     historyRuns,
     historyTimeText,
     localHistoryRun,
+    reusedJobs,
+    reusedText,
     runAt,
     scheduledLines,
     trunkBranches,
@@ -162,6 +164,43 @@ describe("a run of the local CI as a row of the live answer", () => {
             ["todo", undefined],
             ["running", undefined],
         ]);
+    });
+
+    // #2988: a job green already on the same tree is done without running, and says the commit it was reused from.
+    it("tells the jobs reused from the same tree, grouped by the commit they passed on", () => {
+        const run = ciHistoryRun(
+            ciRun("r6", {
+                status: "success",
+                sha: "ccccccc333",
+                jobs: [
+                    { name: "lint", status: "success", reused: true, reusedfrom: "aaaaaaa111" },
+                    { name: "go", title: "Go tests", status: "success" },
+                    { name: "unit", status: "success", reused: true, reusedfrom: "aaaaaaa111" },
+                    { name: "e2e", status: "success", reused: true },
+                    { name: "web", status: "success", reused: true, reusedfrom: "ccccccc333" },
+                ],
+            })
+        );
+        expect(run.steps.map((s) => [s.status, s.conclusion, s.reusedfrom])).toEqual([
+            ["done", "reused", "aaaaaaa111"],
+            ["done", undefined, undefined],
+            ["done", "reused", "aaaaaaa111"],
+            ["done", "reused", undefined],
+            ["done", "reused", "ccccccc333"],
+        ]);
+        const groups = reusedJobs(run.steps);
+        expect(groups).toEqual([
+            { sha: "aaaaaaa111", jobs: ["lint", "unit"] },
+            { sha: "", jobs: ["e2e"] },
+            { sha: "ccccccc333", jobs: ["web"] },
+        ]);
+        // Another commit is named; an older verdict that kept none names none; this very commit says so.
+        expect(groups.map((g) => reusedText(g, run.sha))).toEqual([
+            "Not run again, same tree as aaaaaaa: lint, unit",
+            "Not run again, green on the same tree: e2e",
+            "Not run again, already green on this commit: web",
+        ]);
+        expect(reusedJobs(ciHistoryRun(ciRun("r7", {})).steps)).toEqual([]);
     });
 
     it("names the branch a detached run is at when only one is", () => {

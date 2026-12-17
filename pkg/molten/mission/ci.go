@@ -71,6 +71,10 @@ type CiJobRecord struct {
 	// A job that runs remote: the run that runs it ("github-actions run 42") and its remote job's page.
 	Where string `json:"where,omitempty"`
 	Url   string `json:"url,omitempty"`
+	// Reused: the job did not run, its green verdict on the same tree was kept (#2988); ReusedFrom is the commit that
+	// verdict was made on, empty when an older verdict did not keep it.
+	Reused     bool   `json:"reused,omitempty"`
+	ReusedFrom string `json:"reusedfrom,omitempty"`
 }
 
 type CiRunRecord struct {
@@ -101,6 +105,9 @@ type CiRunRecord struct {
 	// Why a cancelled run was cancelled (#2989): its branch moved on, or the developer stopped it.
 	Reason     string      `json:"reason,omitempty"`
 	ReasonText *uimsg.Text `json:"reasontext,omitempty"`
+	// The reused jobs whose local-<job> status GitHub refused on Sha (#2988), with its last error.
+	Unposted      []string `json:"unposted,omitempty"`
+	UnpostedError string   `json:"unpostederror,omitempty"`
 }
 
 type CiVerdict struct {
@@ -120,12 +127,37 @@ type CiVerdict struct {
 	// OnlySha: the verdict holds for this commit only, never for another with the same code (#2980): a pull request's
 	// remote run tested the merge of the commit into its base, and a remote run past its limit said nothing of the code.
 	OnlySha string `json:"onlysha,omitempty"`
+	// The commit the job ran on (#2988); a verdict from before has none, and the tree's last commit stands for it.
+	Sha string `json:"sha,omitempty"`
 }
 
 // jobHash identifies a job as it runs: the same code under another command is another verification. The remote jobs
-// that stand for it are part of it: a verdict made by other remote jobs is not this job's.
-func jobHash(job molten.PipelineJob) string {
-	return CommandsHash([]TrustedCommand{{Kind: "ci", Id: job.Name, Run: job.Run, Cwd: job.Cwd, Env: job.Env, Remote: job.RemoteJobs}})
+// that stand for it are part of it: a verdict made by other remote jobs is not this job's. The command is hashed as it
+// runs, {branch} filled in, and ci.prepare with it, since a job runs on what the preparation left (#2988). A pipeline
+// with no ci.prepare and no {branch} hashes as before.
+func jobHash(job molten.PipelineJob, prepare *molten.PipelineCommand, branch string) string {
+	vars := CommandVars{Branch: branch}
+	run, err := expandCommand(job.Run, vars)
+	if err != nil {
+		run = job.Run
+	}
+	commands := []TrustedCommand{{Kind: "ci", Id: job.Name, Run: run, Cwd: job.Cwd, Env: job.Env, Remote: job.RemoteJobs}}
+	if prepare != nil {
+		prep, err := expandCommand(prepare.Run, vars)
+		if err != nil {
+			prep = prepare.Run
+		}
+		commands = append(commands, TrustedCommand{Kind: "ci", Id: ciPrepareLog, Run: prep, Cwd: prepare.Cwd, Env: prepare.Env})
+	}
+	return CommandsHash(commands)
+}
+
+// usesBranch tells whether a command of the pipeline's CI takes {branch}: only then does a verdict depend on the branch.
+func usesBranch(ci *molten.PipelineCi) bool {
+	if ci.Prepare != nil && strings.Contains(ci.Prepare.Run, "{branch}") {
+		return true
+	}
+	return slices.ContainsFunc(ci.Jobs, func(job molten.PipelineJob) bool { return strings.Contains(job.Run, "{branch}") })
 }
 
 type ciTreeVerdicts struct {
@@ -210,17 +242,6 @@ type CiCarried struct {
 	LocalSha string `json:"localsha,omitempty"`
 }
 
-func (carried *CiCarried) add(lock *sync.Mutex, job string, err error) {
-	lock.Lock()
-	defer lock.Unlock()
-	if err != nil {
-		carried.Unposted = append(carried.Unposted, job)
-		carried.Error = err.Error()
-		return
-	}
-	carried.Jobs = append(carried.Jobs, job)
-}
-
 type ciActive struct {
 	runId     string
 	cancelled bool
@@ -280,20 +301,31 @@ func (c *Ci) git(ctx context.Context, dir string, args ...string) (string, error
 
 // The jobs a run starts with, in pipeline order: those not green yet on that tree, or all of them when forced; limited to
 // the ones asked for when some are. A green verdict is never redone unless forced, whichever jobs are asked for (#2277).
+// A lane is reused whole or not at all (#2988): the jobs of a lane run in order in one worktree, a later one on what an
+// earlier one left, so a lane with a job to run runs from its first job to its last job asked for, those green included.
 func selectCiJobs(jobs []molten.PipelineJob, verdicts map[string]CiVerdict, force bool, only []string) []molten.PipelineJob {
-	var rtn []molten.PipelineJob
-	wanted := map[string]bool{}
-	for _, name := range only {
-		wanted[name] = true
+	selected := map[string]bool{}
+	for _, lane := range ciLanes(jobs) {
+		last, needs := -1, false
+		for i, job := range lane {
+			if len(only) > 0 && !slices.Contains(only, job.Name) {
+				continue
+			}
+			last = i
+			needs = needs || force || verdicts[job.Name].Status != CiStateSuccess
+		}
+		if !needs {
+			continue
+		}
+		for _, job := range lane[:last+1] {
+			selected[job.Name] = true
+		}
 	}
+	var rtn []molten.PipelineJob
 	for _, job := range jobs {
-		if len(only) > 0 && !wanted[job.Name] {
-			continue
+		if selected[job.Name] {
+			rtn = append(rtn, job)
 		}
-		if !force && verdicts[job.Name].Status == CiStateSuccess {
-			continue
-		}
-		rtn = append(rtn, job)
 	}
 	return rtn
 }
@@ -440,13 +472,14 @@ func (c *Ci) readVerdicts(dir string, tree string) map[string]CiVerdict {
 }
 
 // readVerdictsOf reads the verdicts kept for a code tree that belong to the jobs as the pipeline declares them now: a
-// job whose command, folder or environment changed since has none, so it runs again (#2277). A verdict kept for one
-// commit only (OnlySha, #2980) is not sha's when sha is another commit.
-func (c *Ci) readVerdictsOf(dir string, tree string, sha string, jobs []molten.PipelineJob) map[string]CiVerdict {
+// job whose command, folder or environment changed since has none, so it runs again (#2277), and so has one whose
+// ci.prepare or {branch} differs (#2988). A verdict kept for one commit only (OnlySha, #2980) is not sha's when sha is
+// another commit.
+func (c *Ci) readVerdictsOf(dir string, tree string, sha string, ci *molten.PipelineCi, branch string) map[string]CiVerdict {
 	kept := c.readVerdicts(dir, tree)
 	rtn := map[string]CiVerdict{}
-	for _, job := range jobs {
-		if verdict, ok := kept[job.Name]; ok && verdict.Hash == jobHash(job) && (verdict.OnlySha == "" || verdict.OnlySha == sha) {
+	for _, job := range ci.Jobs {
+		if verdict, ok := kept[job.Name]; ok && verdict.Hash == jobHash(job, ci.Prepare, branch) && (verdict.OnlySha == "" || verdict.OnlySha == sha) {
 			rtn[job.Name] = verdict
 		}
 	}
@@ -750,7 +783,11 @@ func (c *Ci) Status(dir string, rev string) (CiCodeVerdict, error) {
 	if err != nil {
 		return CiCodeVerdict{}, err
 	}
-	verdicts := c.readVerdictsOf(dir, tree, sha, pipeline.Ci.Jobs)
+	branch := ""
+	if usesBranch(pipeline.Ci) {
+		branch = c.revBranch(ctx, dir, rev, sha)
+	}
+	verdicts := c.readVerdictsOf(dir, tree, sha, pipeline.Ci, branch)
 	status, failed, missing := codeVerdict(pipeline.Ci.Jobs, verdicts)
 	if active := c.activeRun(dir); active != nil {
 		// #2762: a run whose record is over still holds the project while it gives back its places; it no longer runs.
@@ -759,6 +796,22 @@ func (c *Ci) Status(dir string, rev string) (CiCodeVerdict, error) {
 		}
 	}
 	return CiCodeVerdict{Sha: sha, Tree: tree, Status: status, Failed: failed, Missing: missing, Jobs: verdicts}, nil
+}
+
+// revBranch is the {branch} a run on rev would fill in, as branchOf does for a run: the branch rev names, else the one
+// branch whose tip is sha, else the project's checked-out branch for HEAD.
+func (c *Ci) revBranch(ctx context.Context, dir string, rev string, sha string) string {
+	if rev == "" || rev == "HEAD" {
+		return currentBranch(c.run, dir)
+	}
+	if _, err := c.git(ctx, dir, "show-ref", "--verify", "--quiet", "refs/heads/"+rev); err == nil {
+		return rev
+	}
+	out, err := c.git(ctx, dir, "for-each-ref", "--points-at", sha, "--format=%(refname:short)", "refs/heads")
+	if err != nil || out == "" || strings.Contains(out, "\n") {
+		return ""
+	}
+	return out
 }
 
 // State lists the runs and the local branches with the CI's say on their code.
@@ -794,7 +847,7 @@ func (c *Ci) State(dir string) (CiState, error) {
 		date, _ := strconv.ParseInt(parts[3], 10, 64)
 		branch := CiBranch{Name: parts[0], Sha: parts[1], Date: date * 1000, Verdict: CiVerdictMissing}
 		if pipeline != nil {
-			branch.Verdict, _, _ = codeVerdict(pipeline.Ci.Jobs, c.readVerdictsOf(dir, parts[2], parts[1], pipeline.Ci.Jobs))
+			branch.Verdict, _, _ = codeVerdict(pipeline.Ci.Jobs, c.readVerdictsOf(dir, parts[2], parts[1], pipeline.Ci, parts[0]))
 		}
 		if parts[2] == runningTree && branch.Verdict != CiStateFailure {
 			branch.Verdict = CiStateRunning
@@ -830,7 +883,11 @@ func (c *Ci) startAt(req CiRunRequest, project string) (CiRunResult, error) {
 	if err != nil {
 		return CiRunResult{}, err
 	}
-	verdicts := c.readVerdictsOf(dir, target.tree, target.sha, pipeline.Ci.Jobs)
+	branch := ""
+	if usesBranch(pipeline.Ci) {
+		branch = c.branchOf(CiRunRecord{project: project, Dir: dir, Branch: target.branch, Detached: target.detached, Heads: target.heads})
+	}
+	verdicts := c.readVerdictsOf(dir, target.tree, target.sha, pipeline.Ci, branch)
 	jobs := selectCiJobs(pipeline.Ci.Jobs, verdicts, req.Force, req.Only)
 	if len(jobs) == 0 {
 		if len(req.Only) > 0 && !declaresAnyJob(pipeline.Ci.Jobs, req.Only) {
@@ -841,7 +898,7 @@ func (c *Ci) startAt(req CiRunRequest, project string) (CiRunResult, error) {
 		// statuses on this commit, which a rebase that kept the code did not carry.
 		// #2980: the statuses a first run publishes, the manifest's required ones included.
 		if carried := publishingJobs(project, pipeline, onlyJobs(pipeline.Ci.Jobs, req.Only)); len(carried) > 0 {
-			return CiRunResult{Carried: c.carryOver(dir, project, target, carried, verdicts)}, nil
+			return CiRunResult{Carried: c.carryOver(project, target, carried, verdicts)}, nil
 		}
 		return CiRunResult{}, uimsg.Errorf(uimsg.Make("mission.ci.alreadyGreen"), "the local CI is already green on this code: choose Run all again to run it anyway")
 	}
@@ -870,9 +927,11 @@ func (c *Ci) startAt(req CiRunRequest, project string) (CiRunResult, error) {
 		Force:     req.Force,
 		Only:      req.Only,
 	}
-	for _, job := range jobs {
-		place := places[job.Name]
-		rec.Jobs = append(rec.Jobs, CiJobRecord{Name: job.Name, Title: job.Title, Lane: job.Lane, Status: CiStateQueued, Place: place.place, Why: place.why, WhyText: place.text})
+	rec.Jobs = runJobRecords(pipeline.Ci.Jobs, req.Only, jobs, verdicts)
+	for i := range rec.Jobs {
+		if place, ok := places[rec.Jobs[i].Name]; ok && !rec.Jobs[i].Reused {
+			rec.Jobs[i].Place, rec.Jobs[i].Why, rec.Jobs[i].WhyText = place.place, place.why, place.text
+		}
 	}
 	if err := c.claim(dir, rec.Id); err != nil {
 		// #2989: a run whose branch moved on gives the project to the run of the new head.
@@ -883,6 +942,11 @@ func (c *Ci) startAt(req CiRunRequest, project string) (CiRunResult, error) {
 			return CiRunResult{}, err
 		}
 	}
+	// Posted once the run holds the project, and waited for as carryOver does: the run's record tells what GitHub refused.
+	// #2980: only the jobs that publish their status, the manifest's required ones included.
+	if notes := reusedNotes(rec, publishingJobs(project, pipeline, pipeline.Ci.Jobs), verdicts); len(notes) > 0 {
+		_, rec.Unposted, rec.UnpostedError = c.postGreen(project, rec.Sha, notes)
+	}
 	if err := c.writeRecord(rec); err != nil {
 		c.release(dir, rec.Id)
 		return CiRunResult{}, err
@@ -891,6 +955,68 @@ func (c *Ci) startAt(req CiRunRequest, project string) (CiRunResult, error) {
 	c.emit(rec)
 	go c.execute(rec, pipeline, jobs, ask)
 	return CiRunResult{Run: &rec}, nil
+}
+
+// runJobRecords lists a run's jobs in pipeline order (#2988): those it runs, queued, and the jobs asked for that are green
+// already on its tree, done and reused, so the run's summary and the panel's history say what was not redone. A reused
+// job names the commit its verdict was made on when the verdict kept it.
+func runJobRecords(pipelineJobs []molten.PipelineJob, only []string, run []molten.PipelineJob, verdicts map[string]CiVerdict) []CiJobRecord {
+	var rtn []CiJobRecord
+	for _, job := range pipelineJobs {
+		record := CiJobRecord{Name: job.Name, Title: job.Title, Lane: job.Lane, Status: CiStateQueued}
+		if !slices.ContainsFunc(run, func(j molten.PipelineJob) bool { return j.Name == job.Name }) {
+			verdict := verdicts[job.Name]
+			if (len(only) > 0 && !slices.Contains(only, job.Name)) || verdict.Status != CiStateSuccess {
+				continue
+			}
+			record.Status, record.Reused, record.ReusedFrom = CiStateSuccess, true, verdict.Sha
+		}
+		rtn = append(rtn, record)
+	}
+	return rtn
+}
+
+// reusedNotes maps each reused job of a run that publishes its status to the description of that status: where its verdict
+// was made, and on which commit when the verdict kept it.
+func reusedNotes(rec CiRunRecord, publishing []molten.PipelineJob, verdicts map[string]CiVerdict) map[string]string {
+	rtn := map[string]string{}
+	for _, job := range rec.Jobs {
+		if job.Reused && slices.ContainsFunc(publishing, func(p molten.PipelineJob) bool { return p.Name == job.Name }) {
+			rtn[job.Name] = carriedNoteOf(verdicts[job.Name], job.ReusedFrom, rec.Sha)
+		}
+	}
+	return rtn
+}
+
+// postGreen posts success as the local-<job> status of each job on sha, in parallel, and waits for GitHub's answers: whoever
+// asked reads the statuses as there once it returns. notes maps each job to its status's description.
+func (c *Ci) postGreen(project string, sha string, notes map[string]string) ([]string, []string, string) {
+	posted, unposted := []string{}, []string(nil)
+	lastErr := ""
+	var lock sync.Mutex
+	var wg sync.WaitGroup
+	for name, note := range notes {
+		wg.Add(1)
+		go func(name string, note string) {
+			defer func() {
+				panichandler.PanicHandler("molten:mission:ci:carry", recover())
+			}()
+			defer wg.Done()
+			err := c.postStatus(project, sha, name, "success", note)
+			lock.Lock()
+			defer lock.Unlock()
+			if err != nil {
+				unposted = append(unposted, name)
+				lastErr = err.Error()
+				return
+			}
+			posted = append(posted, name)
+		}(name, note)
+	}
+	wg.Wait()
+	slices.Sort(posted)
+	slices.Sort(unposted)
+	return posted, unposted, lastErr
 }
 
 func (c *Ci) claim(dir string, runId string) error {
@@ -1110,8 +1236,11 @@ func (c *Ci) execute(rec CiRunRecord, pipeline *molten.Pipeline, jobs []molten.P
 				r.Error = err.Error()
 				r.ErrorText = uimsg.TextOf(err)
 				r.FinishedAt = c.now().UnixMilli()
+				// #2988: a reused job did not run here, so its verdict stands.
 				for i := range r.Jobs {
-					r.Jobs[i].Status = CiStateCancelled
+					if !r.Jobs[i].Reused {
+						r.Jobs[i].Status = CiStateCancelled
+					}
 				}
 			})
 			return
@@ -1164,7 +1293,7 @@ func (c *Ci) execute(rec CiRunRecord, pipeline *molten.Pipeline, jobs []molten.P
 				continue
 			}
 			gate.runs(job.Name)
-			status := c.runJob(progress, rec, dir, job, statuses(job.Name), place.run())
+			status := c.runJob(progress, rec, dir, job, pipeline.Ci.Prepare, statuses(job.Name), place.run())
 			stopped = status != CiStateSuccess
 		}
 	}
@@ -1190,7 +1319,7 @@ func (c *Ci) execute(rec CiRunRecord, pipeline *molten.Pipeline, jobs []molten.P
 			defer wg.Done()
 			// The jobs given back to this computer together run by lane: a lane's jobs still run in order and stop at the
 			// first that fails.
-			c.followRemote(progress, rec, remote, statuses, func(back []molten.PipelineJob) {
+			c.followRemote(progress, rec, pipeline.Ci.Prepare, remote, statuses, func(back []molten.PipelineJob) {
 				for _, lane := range ciLanes(back) {
 					startLane(lane)
 				}
@@ -1348,7 +1477,8 @@ func (c *Ci) runCommand(projectDir string, name string, cwd string, run string, 
 }
 
 // runJob reads the run's fixed fields from rec, never from the shared progress record the lanes write.
-func (c *Ci) runJob(progress *ciRunProgress, rec CiRunRecord, tree string, job molten.PipelineJob, statuses bool, in jobRun) string {
+func (c *Ci) runJob(progress *ciRunProgress, rec CiRunRecord, tree string, job molten.PipelineJob, prepare *molten.PipelineCommand, statuses bool, in jobRun) string {
+	branch := c.branchOf(rec)
 	started := c.now()
 	progress.setJob(job.Name, func(j *CiJobRecord) {
 		j.Status = CiStateRunning
@@ -1362,7 +1492,7 @@ func (c *Ci) runJob(progress *ciRunProgress, rec CiRunRecord, tree string, job m
 	logFile, err := os.OpenFile(filepath.Join(c.runDir(rec.Dir, rec.Id), job.Name+".log"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0600)
 	if err == nil {
 		exit := 1
-		command, runErr := expandCommand(job.Run, CommandVars{Branch: c.branchOf(rec)})
+		command, runErr := expandCommand(job.Run, CommandVars{Branch: branch})
 		if runErr == nil {
 			fmt.Fprintf(logFile, "$ %s\n", command)
 			exit, runErr = c.runCommand(rec.Dir, job.Name, filepath.Join(tree, job.Cwd), command, job.Env, logFile, in)
@@ -1387,8 +1517,8 @@ func (c *Ci) runJob(progress *ciRunProgress, rec CiRunRecord, tree string, job m
 	})
 	if status != CiStateCancelled {
 		done := jobRecordOf(after, job.Name)
-		c.writeVerdict(rec.Dir, rec.Sha, rec.Tree, job.Name, CiVerdict{Status: status, RunId: rec.Id, FinishedAt: finished.UnixMilli(), Hash: jobHash(job),
-			Place: CiPlaceLocal, Why: done.Why, WhyText: done.WhyText})
+		c.writeVerdict(rec.Dir, rec.Sha, rec.Tree, job.Name, CiVerdict{Status: status, RunId: rec.Id, FinishedAt: finished.UnixMilli(), Hash: jobHash(job, prepare, branch),
+			Sha: rec.Sha, Place: CiPlaceLocal, Why: done.Why, WhyText: done.WhyText})
 	}
 	// #2989: a cancelled run posts no status on its commit, not even for a job that ended green just as it stopped (its
 	// verdict is still kept for the code): its branch may have moved on, and nobody merges the old head.
@@ -1424,46 +1554,51 @@ func (c *Ci) postStatus(dir string, sha string, job string, state string, descri
 	return err
 }
 
-// verdictsSha: the commit the verdicts kept for a code tree were last made on.
-func (c *Ci) verdictsSha(dir string, tree string) string {
-	var tv ciTreeVerdicts
-	data, err := os.ReadFile(c.treeFile(dir, tree))
-	if err != nil || json.Unmarshal(data, &tv) != nil {
-		return ""
+// carriedNote is the description of a status carried over to sha from the commit the code passed on (#2988): that
+// commit when the verdict kept it, else the tree alone, never a commit that may be another job's.
+func carriedNote(from string, sha string) string {
+	switch from {
+	case "":
+		return "green on the same tree " + ciPublishScopeNote
+	case sha:
+		return "already green on this commit " + ciPublishScopeNote
 	}
-	return tv.Sha
+	return fmt.Sprintf("reused from %s, same tree, %s", shortSha(from), ciPublishScopeNote)
 }
 
-// carriedNote is the description of a status carried over to sha from the commit the code passed on.
-func carriedNote(from string, sha string) string {
-	if from == "" || from == sha {
-		return "passed on the same code " + ciPublishScopeNote
+// greenFrom maps each job green in verdicts to the commit its verdict was made on.
+func greenFrom(jobs []molten.PipelineJob, verdicts map[string]CiVerdict) map[string]string {
+	rtn := map[string]string{}
+	for _, job := range jobs {
+		if verdicts[job.Name].Status == CiStateSuccess {
+			rtn[job.Name] = verdicts[job.Name].Sha
+		}
 	}
-	return fmt.Sprintf("carried over from %s, same code, %s", shortSha(from), ciPublishScopeNote)
+	return rtn
+}
+
+// sameSource is the one commit every job's verdict was made on, "" when they differ or one is unknown.
+func sameSource(from map[string]string) string {
+	source, first := "", true
+	for _, sha := range from {
+		if sha == "" || (!first && sha != source) {
+			return ""
+		}
+		source, first = sha, false
+	}
+	return source
 }
 
 // carryOver publishes every job green on the target's code as its local-<job> status on the target's commit, and waits
 // for GitHub's answers: whoever asked (`molten ci run`, the merge queue) reads the statuses as there once it returns.
-func (c *Ci) carryOver(dir string, project string, target ciTarget, jobs []molten.PipelineJob, verdicts map[string]CiVerdict) *CiCarried {
-	carried := &CiCarried{Sha: target.sha, From: c.verdictsSha(dir, target.tree), Jobs: []string{}, Remote: target.remote, LocalSha: target.local}
-	var lock sync.Mutex
-	var wg sync.WaitGroup
-	for _, job := range jobs {
-		if verdicts[job.Name].Status != CiStateSuccess {
-			continue
-		}
-		wg.Add(1)
-		go func(name string, description string) {
-			defer func() {
-				panichandler.PanicHandler("molten:mission:ci:carry", recover())
-			}()
-			defer wg.Done()
-			carried.add(&lock, name, c.postStatus(project, target.sha, name, "success", description))
-		}(job.Name, carriedNoteOf(verdicts[job.Name], carried.From, target.sha))
+func (c *Ci) carryOver(project string, target ciTarget, jobs []molten.PipelineJob, verdicts map[string]CiVerdict) *CiCarried {
+	from := greenFrom(jobs, verdicts)
+	carried := &CiCarried{Sha: target.sha, From: sameSource(from), Remote: target.remote, LocalSha: target.local}
+	notes := map[string]string{}
+	for name, source := range from {
+		notes[name] = carriedNoteOf(verdicts[name], source, target.sha)
 	}
-	wg.Wait()
-	slices.Sort(carried.Jobs)
-	slices.Sort(carried.Unposted)
+	carried.Jobs, carried.Unposted, carried.Error = c.postGreen(project, target.sha, notes)
 	return carried
 }
 

@@ -5653,6 +5653,9 @@
                 },
                 "pickJob": "Jobs de l'exécution",
                 "logOf": "Journal de {job}",
+                "reused": "Non relancés, même arbre que {sha} : {jobs}",
+                "reusedSame": "Non relancés, déjà verts sur ce commit : {jobs}",
+                "reusedTree": "Non relancés, verts sur le même arbre : {jobs}",
                 "durationUnknown": "inconnue",
                 "state": {
                     "running": "en cours",

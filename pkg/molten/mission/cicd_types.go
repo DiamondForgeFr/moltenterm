@@ -47,6 +47,9 @@ const (
 	CicdStepDone    = "done"
 	CicdStepFailed  = "failed"
 
+	// A local CI job done without running: its green verdict on the same tree was reused (#2988).
+	CicdConclusionReused = "reused"
+
 	// The actions of the plan: their ids are these words, then ":" and the build's, step's or sync's own id (a workflow's
 	// file), and "ci" and "release" alone.
 	CicdActionCi      = "ci"
@@ -84,6 +87,8 @@ type CicdStep struct {
 	Status string `json:"status"`
 	// The job's own result when it says more than the status: cancelled, skipped, timed_out.
 	Conclusion string `json:"conclusion,omitempty"`
+	// With the reused conclusion, the commit whose verdict on the same tree was kept, when the verdict named it.
+	ReusedFrom string `json:"reusedfrom,omitempty"`
 	Lane       string `json:"lane,omitempty"`
 	StartedAt  int64  `json:"startedat,omitempty"`
 	FinishedAt int64  `json:"finishedat,omitempty"`
