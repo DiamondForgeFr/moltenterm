@@ -235,7 +235,8 @@ type lineEntry struct {
 
 // prFinder finds the pull request a commit of the line came by. GitHub names a pull request's merge commit, which is the
 // commit of the line only until the line is rewritten (#2962): then the commit that took its place is found by what the
-// commit says, its subject's number, its text and its ticket.
+// commit says, its subject's number, its text and its ticket. A pull request whose merge commit is still on the line is
+// claimed by that commit alone: a commit pushed straight to the line that says the same must not take its place.
 type prFinder struct {
 	byMerge  map[string]*carryPr
 	byNumber map[int]*carryPr
@@ -251,14 +252,18 @@ func textOf(subject string) string {
 	return strings.ToLower(strings.TrimSpace(trailingPrNumberRegex.ReplaceAllString(strings.TrimSpace(subject), "")))
 }
 
-func makePrFinder(p *Project, prs []carryPr) *prFinder {
+// makePrFinder indexes the pull requests merged into the line. onLine is the commits the line holds as it is now.
+func makePrFinder(p *Project, prs []carryPr, onLine map[string]bool) *prFinder {
 	f := &prFinder{byMerge: map[string]*carryPr{}, byNumber: map[int]*carryPr{}, byText: map[string][]*carryPr{}, used: map[int]bool{}, project: p}
 	for i := range prs {
 		pr := &prs[i]
-		f.byNumber[pr.Number] = pr
 		if pr.MergeCommit != nil && pr.MergeCommit.Oid != "" {
 			f.byMerge[pr.MergeCommit.Oid] = pr
+			if onLine[pr.MergeCommit.Oid] {
+				continue
+			}
 		}
+		f.byNumber[pr.Number] = pr
 		texts := map[string]bool{textOf(pr.Title): true}
 		if n := len(pr.Commits); n > 0 {
 			texts[textOf(pr.Commits[n-1].MessageHeadline)] = true
@@ -272,10 +277,14 @@ func makePrFinder(p *Project, prs []carryPr) *prFinder {
 	return f
 }
 
-// find is the pull request that wrote the commit of the line: the one whose merge commit it is, else the one its subject
-// names ("(#12)", "Merge pull request #12"), else the only one that says the same and is for the same ticket.
+// find is the pull request that wrote the commit of the line: the one whose merge commit it is, else, among the pull
+// requests whose merge commit left the line, the one its subject names ("(#12)", "Merge pull request #12"), else the only
+// one that says the same and is for the same ticket. A pull request is the answer once.
 func (f *prFinder) find(sha string, subject string) *carryPr {
 	if pr, ok := f.byMerge[sha]; ok {
+		if f.used[pr.Number] {
+			return nil
+		}
 		return pr
 	}
 	if n := prNumberOfSubject(subject); n > 0 {
@@ -283,21 +292,12 @@ func (f *prFinder) find(sha string, subject string) *carryPr {
 			return pr
 		}
 	}
+	tickets := commitTickets(subject)
 	var candidates []*carryPr
 	for _, pr := range f.byText[textOf(subject)] {
-		if !f.used[pr.Number] {
+		if !f.used[pr.Number] && slices.Contains(tickets, f.project.ticketOfPr(*pr)) {
 			candidates = append(candidates, pr)
 		}
-	}
-	if len(candidates) > 1 {
-		tickets := commitTickets(subject)
-		var same []*carryPr
-		for _, pr := range candidates {
-			if slices.Contains(tickets, f.project.ticketOfPr(*pr)) {
-				same = append(same, pr)
-			}
-		}
-		candidates = same
 	}
 	if len(candidates) == 1 {
 		return candidates[0]
@@ -316,10 +316,16 @@ func (e *Env) lineEntries(ctx context.Context, p *Project, line *ReleaseLine, fo
 	if err != nil || out == "" {
 		return nil, nil
 	}
-	finder := makePrFinder(p, prs)
+	logged := strings.Split(out, "\x1e")
+	onLine := map[string]bool{}
+	for _, record := range logged {
+		sha, _, _ := strings.Cut(strings.TrimLeft(record, "\n"), "\x1f")
+		onLine[sha] = true
+	}
+	finder := makePrFinder(p, prs, onLine)
 	covered := map[string]bool{}
 	var entries []lineEntry
-	for _, record := range strings.Split(out, "\x1e") {
+	for _, record := range logged {
 		fields := strings.SplitN(strings.TrimLeft(record, "\n"), "\x1f", 5)
 		if len(fields) < 5 || covered[fields[0]] || ReleaseTagOf(fields[2], fields[4]) != "" {
 			continue
