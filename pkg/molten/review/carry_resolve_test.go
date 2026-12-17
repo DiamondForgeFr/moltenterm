@@ -6,11 +6,13 @@ package review
 import (
 	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
+	"github.com/wavetermdev/waveterm/pkg/molten/release"
 	"github.com/wavetermdev/waveterm/pkg/waveobj"
 )
 
@@ -66,7 +68,7 @@ func TestAskCarryResolveStartsTheAgentInItsOwnCopyOfTheTarget(t *testing.T) {
 	outcome := strings.TrimSuffix(res.BriefPath, ".md") + ".outcome"
 	for _, part := range []string{"# Carry the fix of #50 from rc-1.1.0 to develop", "- Ticket: #2", "- Branch to make: fix/2-carry-to-develop",
 		"`app.txt`", "`lib/x.go`", "`" + carrySha + "`", "git cherry-pick -x -m 1", "git push -u origin fix/2-carry-to-develop",
-		"gh pr create --base develop --head fix/2-carry-to-develop --title \"fix(#2): carry to develop: the crash\" --body-file " + bodyPath,
+		"gh pr create --base develop --head fix/2-carry-to-develop --title 'fix(#2): carry to develop: the crash' --body-file '" + bodyPath + "'",
 		"Never push to develop, rc-1.1.0 or main, never force-push, never merge a pull request",
 		"never touch the project's main checkout", "write one line in the developer's language to " + outcome, "`needs you:`"} {
 		if !strings.Contains(strings.ToLower(brief), strings.ToLower(part)) {
@@ -223,5 +225,85 @@ func TestCarryFollowKeepsACopyWithWork(t *testing.T) {
 	f.r.followStep(context.Background(), follow, &followState{})
 	if !pathExists(filepath.Join(res.Worktree, "half.txt")) {
 		t.Error("a copy with work left in it must stay")
+	}
+}
+
+// The agent works on a carry from the click to its terminal's end: the watch must leave that carry alone meanwhile.
+func TestAskCarryResolveMarksTheCarryWhileTheAgentWorks(t *testing.T) {
+	t.Parallel()
+	f := makeRestartFixture(t)
+	key := release.CarrySourceKey(50)
+	if release.CarryHanded(f.dir, key) {
+		t.Fatalf("a carry nobody works on is marked")
+	}
+	f.installed = map[string]bool{}
+	if res, err := f.r.AskCarryResolve(context.Background(), f.carryRequest(AgentModeBackground)); err != nil || res.Status != RestartNoAgent || release.CarryHanded(f.dir, key) {
+		t.Fatalf("a carry no agent was started for is marked: %+v %v", res, err)
+	}
+	f.installed = map[string]bool{molten.AgentIdClaude: true, molten.AgentIdCodex: true}
+	res, err := f.r.AskCarryResolve(context.Background(), f.carryRequest(AgentModeBackground))
+	if err != nil || res.Status != RestartStarted {
+		t.Fatalf("result: %+v %v", res, err)
+	}
+	t.Cleanup(func() { release.UnmarkCarryHanded(f.dir, key) })
+	if !release.CarryHanded(f.dir, key) {
+		t.Fatalf("the carry is handed to a working agent and the watch does not know")
+	}
+	opened := len(f.opened)
+	if busy, err := f.r.AskCarryResolve(context.Background(), f.carryRequest(AgentModeBackground)); err != nil || busy.Status != RestartBusy || len(f.opened) != opened {
+		t.Fatalf("a second click while the agent works starts another one: %+v %v", busy, err)
+	}
+	follow := agentFollow{req: f.carryRequest(AgentModeBackground).restartRequest(), tree: res.Worktree, created: true, blockId: "new-block", tabId: "agent-tab",
+		agent: molten.AgentIdClaude, outcomePath: investigateOutcomePath(res.BriefPath),
+		origin: AgentOrigin{Kind: AgentOriginCarry, Number: 50, Branch: "fix/2-carry-to-develop", Base: "develop", From: "rc-1.1.0", Mode: AgentModeBackground}}
+	f.runs["new-block"] = molten.AgentRunInfo{Agent: molten.AgentIdClaude, Running: true, State: molten.AgentStateWorking}
+	st := &followState{}
+	f.r.followStep(context.Background(), follow, st)
+	f.runs["new-block"] = molten.AgentRunInfo{Agent: molten.AgentIdClaude, Running: true, State: molten.AgentStateIdle, StateSince: 2}
+	f.r.followStep(context.Background(), follow, st)
+	if !release.CarryHanded(f.dir, key) {
+		t.Fatalf("the carry is let go while the agent's terminal is open")
+	}
+	f.gone["new-block"] = true
+	if f.r.followStep(context.Background(), follow, st) {
+		t.Fatalf("the follow ends with the terminal")
+	}
+	if release.CarryHanded(f.dir, key) {
+		t.Fatalf("the carry stays handed after its agent is gone: the watch never carries it again")
+	}
+}
+
+// A pull request's title is what the carry's source says: it reaches a shell only through the agent pasting the brief's
+// line, and the shell must read it as one word, whatever it holds.
+func TestCarryBriefQuotesTheTitleForTheShell(t *testing.T) {
+	t.Parallel()
+	sh, err := exec.LookPath("sh")
+	if err != nil {
+		t.Skip("no sh to read the line with")
+	}
+	marker := filepath.Join(t.TempDir(), "ran")
+	title := "fix(#2): carry to develop: $(touch " + marker + ") `touch " + marker + "` it's \"quoted\" $HOME \\ end"
+	req := CarryResolveRequest{Dir: "/work/app", Ticket: 2, Pr: 50, From: "rc-1.1.0", To: "develop", Branch: "fix/2-carry-to-develop", PrTitle: title}
+	bodyPath := filepath.Join(t.TempDir(), "a body's path.md")
+	brief := renderCarryBrief(req, "/tree", bodyPath, "type(#N): description", "/outcome")
+
+	const open, closing = "`gh pr create ", "`. Do not edit"
+	start := strings.Index(brief, open)
+	end := strings.Index(brief, closing)
+	if start < 0 || end < start {
+		t.Fatalf("the brief has no line to open the pull request:\n%s", brief)
+	}
+	command := brief[start+1 : end]
+	script := "gh() { for a in \"$@\"; do printf '[%s]' \"$a\"; done; }\n" + command
+	out, err := exec.Command(sh, "-c", script).CombinedOutput()
+	if err != nil {
+		t.Fatalf("the line does not run as one command: %v\n%s\n%s", err, out, command)
+	}
+	want := "[pr][create][--base][develop][--head][fix/2-carry-to-develop][--title][" + title + "][--body-file][" + bodyPath + "]"
+	if string(out) != want {
+		t.Fatalf("the shell read\n%s\nwant\n%s", out, want)
+	}
+	if pathExists(marker) {
+		t.Fatalf("the title ran a command in the shell")
 	}
 }

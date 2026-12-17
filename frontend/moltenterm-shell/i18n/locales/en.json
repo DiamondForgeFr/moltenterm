@@ -12321,7 +12321,8 @@
                 "lineNoMilestone": "Milestone {version} is closed or has no title of that version: no ticket is offered to {line}.",
                 "lineChangeUnread": "Pull request #{pr} could not be read: {detail}",
                 "linePrsUnread": "{detail}: the line's changes are read as commits.",
-                "lineCarryUnseen": "{detail}: an open carry pull request is not seen."
+                "lineCarryUnseen": "{detail}: an open carry pull request is not seen.",
+                "linePrsWindow": "Only the latest {count} pull requests merged into {line} were read: an older change is read as a commit."
             },
             "branches": {
                 "noneToDelete": "No branch to delete.",

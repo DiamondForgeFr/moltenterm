@@ -12321,7 +12321,8 @@
                 "lineNoMilestone": "Le jalon {version} est fermé ou n'a pas de titre de cette version : aucun ticket n'est proposé à {line}.",
                 "lineChangeUnread": "La pull request #{pr} n'a pas pu être lue : {detail}",
                 "linePrsUnread": "{detail} : les changements de la branche sont lus comme des commits.",
-                "lineCarryUnseen": "{detail} : une pull request de report ouverte n'est pas vue."
+                "lineCarryUnseen": "{detail} : une pull request de report ouverte n'est pas vue.",
+                "linePrsWindow": "Seules les {count} dernières pull requests fusionnées dans {line} ont été lues : un changement plus ancien est lu comme un commit."
             },
             "branches": {
                 "noneToDelete": "Aucune branche à supprimer.",

@@ -166,6 +166,11 @@ func (e *Env) resolveCarry(ctx context.Context, p *Project, line *ReleaseLine, r
 			return carryChange{}, fmt.Errorf("--ticket %d needs --to %s or --to %s: the ticket's commits could be on either", ticket, p.Trunk, line.Name)
 		}
 		from, to := p.carryBranchesOf(side, line)
+		if side == CarryToLine {
+			if err := e.checkTicketForLine(ctx, p, line, ticket); err != nil {
+				return carryChange{}, err
+			}
+		}
 		records, err := e.loadCarryRecords(ctx, p, to)
 		if err != nil {
 			return carryChange{}, err
@@ -183,6 +188,36 @@ func (e *Env) resolveCarry(ctx context.Context, p *Project, line *ReleaseLine, r
 		return carryChange{}, fmt.Errorf("%q is neither a merged pull request (123, #123) nor a commit id (7 to 40 hexadecimal digits)", ref)
 	}
 	return e.resolveCarryCommit(ctx, p, line, ref, side)
+}
+
+// checkTicketForLine refuses to carry a ticket's commits to the release line unless the ticket is one the line is for: in
+// the frozen version's milestone and closed, the tickets the report offers. A ticket of another version, or one still
+// open, is work the frozen version must not take. Off GitHub the milestone cannot be read: the developer's word stands.
+func (e *Env) checkTicketForLine(ctx context.Context, p *Project, line *ReleaseLine, ticket int) error {
+	if !e.OnGithub(ctx, p.Root) {
+		return nil
+	}
+	m, err := e.milestoneOf(ctx, p.Root, line.Version, true)
+	if err != nil {
+		return fmt.Errorf("could not read the milestone of %s: %w", line.Version, err)
+	}
+	if m == nil {
+		return fmt.Errorf("milestone %s is closed or has no title of that version: no ticket is carried to %s", line.Version, line.Name)
+	}
+	issues, err := e.milestoneIssueStates(ctx, p, m)
+	if err != nil {
+		return fmt.Errorf("could not read the tickets of milestone %s: %w", m.Title, err)
+	}
+	for _, issue := range issues {
+		if issue.Number != ticket {
+			continue
+		}
+		if issue.open() {
+			return fmt.Errorf("#%d is not closed: only a closed ticket of milestone %s is carried to %s", ticket, m.Title, line.Name)
+		}
+		return nil
+	}
+	return fmt.Errorf("#%d is not in milestone %s, the one %s was frozen for: only a closed ticket of it is carried to %s", ticket, m.Title, line.Name, line.Name)
 }
 
 func prNumberOf(ref string) int {
@@ -207,6 +242,11 @@ func (e *Env) resolveCarryPr(ctx context.Context, p *Project, line *ReleaseLine,
 	}
 	if !strings.EqualFold(pr.State, prStateMerged) {
 		return carryChange{}, fmt.Errorf("pull request #%d is %s: only a merged pull request is carried", number, strings.ToLower(pr.State))
+	}
+	for _, mark := range readCarryMarks(pr.Body) {
+		if mark.To == pr.BaseRefName {
+			return carryChange{}, fmt.Errorf("pull request #%d is itself a carry into %s, of a change that came from %s: it is not carried back", number, pr.BaseRefName, mark.From)
+		}
 	}
 	var natural string
 	switch pr.BaseRefName {
@@ -307,8 +347,8 @@ func carryTitle(c carryChange) string {
 	if what != "" {
 		title += ": " + what
 	}
-	if len(title) > defaultMaxHeader {
-		title = strings.TrimSpace(title[:defaultMaxHeader-1]) + "…"
+	if runes := []rune(title); len(runes) > defaultMaxHeader {
+		title = strings.TrimSpace(string(runes[:defaultMaxHeader-1])) + "…"
 	}
 	return title
 }
@@ -341,8 +381,8 @@ func (e *Env) carryChange(ctx context.Context, p *Project, c carryChange) (*Carr
 		return nil, err
 	}
 	result.Branch = branch
-	start := targetRef
-	if open != nil || e.remoteHeadOf(ctx, root, branch) != "" {
+	start, resumed := targetRef, open != nil || e.remoteHeadOf(ctx, root, branch) != ""
+	if resumed {
 		start = "origin/" + branch
 	}
 	wt, err := e.carryTree(ctx, root, start)
@@ -355,9 +395,15 @@ func (e *Env) carryChange(ctx context.Context, p *Project, c carryChange) (*Carr
 		return nil, err
 	}
 	if picked == 0 {
-		e.printf("Every commit of %s is already on %s: nothing to carry.\n", c.describe(), c.To)
-		result.State = CarryStateCarried
-		return result, nil
+		// A branch a run left behind already holds the change: nothing is picked, and nothing is on the target either. What
+		// is left is its pull request.
+		if !resumed || e.isAncestor(ctx, root, e.revParse(ctx, wt, "HEAD"), targetRef) {
+			e.printf("Every commit of %s is already on %s: nothing to carry.\n", c.describe(), c.To)
+			result.State = CarryStateCarried
+			return result, nil
+		}
+		e.printf("%s already holds %s: its pull request is next.\n", branch, c.describe())
+		return e.carryPr(ctx, p, c, branch, open, records, result)
 	}
 	if _, err := e.gitNoHooks(ctx, wt, "push", "--quiet", "origin", "HEAD:refs/heads/"+branch); err != nil {
 		return nil, fmt.Errorf("could not push %s (it is never forced; if it moved on origin, run the carry again): %w", branch, err)
@@ -422,7 +468,10 @@ func (e *Env) carryPr(ctx context.Context, p *Project, c carryChange, branch str
 }
 
 // carryBranchFor is the branch a change is carried on: the one of the open carry pull request of its ticket, else a free
-// name (fix/12-carry-to-develop, then -2, -3 when an earlier one is merged or taken).
+// name (fix/12-carry-to-develop, then -2, -3 when an earlier one is merged or taken). A branch on origin that no pull
+// request ever had is one a run left behind before it could open it: this run goes on with it. One that had a pull request
+// is not built upon again, whatever became of it: it was merged (a squash leaves it looking unmerged) or closed unmerged,
+// and its commits are not this change's.
 func (e *Env) carryBranchFor(ctx context.Context, p *Project, c carryChange, records *carryRecords) (string, *CarryRecord, error) {
 	name := p.carryBranchName(c.Ticket, c.To, c.Commits[0].Sha)
 	if rec, ok := records.openByBranch[name]; ok {
@@ -440,8 +489,16 @@ func (e *Env) carryBranchFor(ctx context.Context, p *Project, c carryChange, rec
 		if head == "" {
 			return candidate, nil, nil
 		}
-		// A branch a run left behind, with its pull request not opened: this run goes on with it. One that is merged is not.
-		if !e.isAncestor(ctx, p.Root, head, "origin/"+c.To) {
+		if e.isAncestor(ctx, p.Root, head, "origin/"+c.To) {
+			continue
+		}
+		if err := e.loadBranchPrs(ctx, p, candidate, records); err != nil {
+			return "", nil, err
+		}
+		if rec, ok := records.openByBranch[candidate]; ok {
+			return candidate, &rec, nil
+		}
+		if records.headState[candidate] == "" {
 			return candidate, nil, nil
 		}
 	}

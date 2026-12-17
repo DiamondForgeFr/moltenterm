@@ -67,8 +67,11 @@ type Env struct {
 	Resolve       func(ctx context.Context, key string) error
 	// GoldCommit is the commit the installed gold was built from, "" when none is known.
 	GoldCommit func(dir string) string
-	Now        func() time.Time
-	Logf       func(format string, args ...any)
+	// Handed says that a coding agent works on the carry of a source (release.CarryHanded when nil): the watch leaves it to
+	// the agent, neither telling its conflict again nor opening a carry pull request of its own beside the agent's.
+	Handed func(dir string, key string) bool
+	Now    func() time.Time
+	Logf   func(format string, args ...any)
 }
 
 type projectState struct {
@@ -80,6 +83,9 @@ type projectState struct {
 	retryAt   time.Time
 	// The last error logged, so that a pass that fails the same way each time says it once.
 	lastError string
+	// The error each source failed with in the last pass, so that a carry that fails the same way at each retry says it
+	// once too.
+	failures map[string]string
 }
 
 // Watcher looks at the release lines of the projects.
@@ -95,6 +101,9 @@ func MakeWatcher(env Env) *Watcher {
 	}
 	if env.Logf == nil {
 		env.Logf = log.Printf
+	}
+	if env.Handed == nil {
+		env.Handed = release.CarryHanded
 	}
 	return &Watcher{env: env, states: map[string]*projectState{}}
 }
@@ -198,6 +207,9 @@ func (w *Watcher) Pass(ctx context.Context, project Project) {
 	asked := map[string]bool{}
 	run, err := carrier.CarryPending(ctx, release.PendingOptions{Skip: func(key string, trunk string, lineHead string) bool {
 		asked[key] = true
+		if w.env.Handed(project.Dir, key) {
+			return true
+		}
 		at, ok := st.conflicts[key]
 		return ok && at == trunk+"/"+lineHead
 	}})
@@ -231,13 +243,18 @@ func (w *Watcher) resolveAll(ctx context.Context, dir string) {
 
 // tellRun says what a pass did: a conflict on its ticket and to the developer, a carry that opened quietly.
 func (w *Watcher) tellRun(ctx context.Context, project Project, carrier Carrier, st *projectState, line *release.ReleaseLine, run *release.PendingRun, asked map[string]bool) {
+	failed := map[string]string{}
+	defer func() { st.failures = failed }()
 	for _, outcome := range run.Outcomes {
 		switch {
 		case len(outcome.Conflict) > 0:
 			st.conflicts[outcome.Key] = run.TrunkHead + "/" + line.Commit
 			w.tellConflict(ctx, project, carrier, line, run, outcome)
 		case outcome.Error != "":
-			w.env.Logf("release lines: %s: carrying #%d: %s\n", project.Dir, outcome.Pr, outcome.Error)
+			failed[outcome.Key] = outcome.Error
+			if st.failures[outcome.Key] != outcome.Error {
+				w.env.Logf("release lines: %s: carrying #%d: %s\n", project.Dir, outcome.Pr, outcome.Error)
+			}
 			st.retryAt = w.env.Now().Add(retryAfter)
 		case outcome.CarryPr > 0 && (outcome.State == release.CarryStateOpened || outcome.State == release.CarryStateUpdated):
 			delete(st.conflicts, outcome.Key)

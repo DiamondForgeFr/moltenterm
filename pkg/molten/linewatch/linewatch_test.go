@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -97,10 +98,34 @@ type fakeApp struct {
 	except   []map[string]bool
 	logs     []string
 	carrier  *fakeCarrier
+	handed   map[string]bool
+}
+
+func (a *fakeApp) hand(key string, handed bool) {
+	a.lock.Lock()
+	defer a.lock.Unlock()
+	a.handed[key] = handed
+}
+
+func (a *fakeApp) logsWith(text string) int {
+	a.lock.Lock()
+	defer a.lock.Unlock()
+	n := 0
+	for _, line := range a.logs {
+		if strings.Contains(line, text) {
+			n++
+		}
+	}
+	return n
 }
 
 func (a *fakeApp) env() Env {
 	return Env{
+		Handed: func(dir string, key string) bool {
+			a.lock.Lock()
+			defer a.lock.Unlock()
+			return dir == "/work/app" && a.handed[key]
+		},
 		Projects: func(ctx context.Context) ([]Project, error) {
 			return []Project{{Dir: "/work/app", WorkspaceId: "ws-1"}, {Dir: "/work/app", WorkspaceId: "ws-2"}}, nil
 		},
@@ -141,7 +166,7 @@ const (
 )
 
 func makeApp() (*fakeApp, *Watcher) {
-	a := &fakeApp{now: time.Date(2026, 12, 10, 10, 0, 0, 0, time.UTC),
+	a := &fakeApp{now: time.Date(2026, 12, 10, 10, 0, 0, 0, time.UTC), handed: map[string]bool{},
 		carrier: &fakeCarrier{heads: release.LineHeads{Trunk: "develop", TrunkHead: sha1, Line: &release.ReleaseLine{Name: "rc-1.1.0", Version: "1.1.0", Commit: sha1}}}}
 	return a, MakeWatcher(a.env())
 }
@@ -281,6 +306,78 @@ func TestAConflictIsNotTriedAgainBeforeSomethingMoves(t *testing.T) {
 	w.Tick(ctx)
 	if a.carrier.asked != 3 || len(a.carrier.commented) != 2 {
 		t.Fatalf("after the trunk moved: asked %d, commented %v", a.carrier.asked, a.carrier.commented)
+	}
+}
+
+// "Hand it to the agent" (#2912): while the agent works on a carry the watch tells its conflict no more and opens no carry
+// pull request of its own, which would be a second one beside the agent's.
+func TestACarryHandedToTheAgentIsLeftToIt(t *testing.T) {
+	t.Parallel()
+	a, w := makeApp()
+	a.carrier.pending = []fakePending{{key: "pr:50", pr: 50, ticket: 2, conflict: []string{"app.txt"}}}
+	ctx := context.Background()
+	w.Tick(ctx)
+	if len(a.noticesWith("conflict:pr:50")) != 1 || len(a.carrier.commented) != 1 {
+		t.Fatalf("the conflict is told once: %d notices, %v", len(a.noticesWith("conflict:pr:50")), a.carrier.commented)
+	}
+
+	// The developer clicks; the trunk moves while the agent works, and the carry still conflicts.
+	a.hand("pr:50", true)
+	a.moveTrunk(sha2)
+	w.Tick(ctx)
+	if len(a.noticesWith("conflict:pr:50")) != 1 || len(a.carrier.commented) != 1 {
+		t.Fatalf("the conflict was told again while the agent works: %d notices, %v", len(a.noticesWith("conflict:pr:50")), a.carrier.commented)
+	}
+	if last := a.except[len(a.except)-1]; !last[noticeKey("/work/app", "conflict:pr:50")] {
+		t.Fatalf("the conflict's notification must stay while the agent works: %v", last)
+	}
+
+	// The trunk moves again and the carry would go through now: it is the agent's to open, not the watch's.
+	a.carrier.pending = []fakePending{{key: "pr:50", pr: 50, ticket: 2, carryPr: 101}}
+	a.moveTrunk(sha3)
+	w.Tick(ctx)
+	if len(a.noticesWith("carried:")) != 0 || !slices.Contains(a.carrier.skipped, "pr:50") {
+		t.Fatalf("the watch carried a fix an agent works on: skipped %v, %+v", a.carrier.skipped, a.noticesWith("carried:"))
+	}
+
+	// The agent is gone: the carry is the watch's again.
+	a.hand("pr:50", false)
+	a.moveLine(sha2)
+	w.Tick(ctx)
+	if len(a.noticesWith("carried:pr:50:101")) != 1 {
+		t.Fatalf("a carry nobody works on is not carried: %+v", a.notices)
+	}
+}
+
+// A carry that fails the same way at each retry says so once, not every five minutes.
+func TestACarryThatFailsTheSameWayIsLoggedOnce(t *testing.T) {
+	t.Parallel()
+	a, w := makeApp()
+	a.carrier.pending = []fakePending{{key: "pr:51", pr: 51, ticket: 3, failure: "a pull request for branch already exists"}}
+	ctx := context.Background()
+	for range 3 {
+		w.Tick(ctx)
+		a.now = a.now.Add(retryAfter + time.Second)
+	}
+	if a.carrier.asked != 3 || a.logsWith("already exists") != 1 {
+		t.Fatalf("the same failure was logged %d times in %d passes: %v", a.logsWith("already exists"), a.carrier.asked, a.logs)
+	}
+
+	a.carrier.pending[0].failure = "the network is down"
+	w.Tick(ctx)
+	a.now = a.now.Add(retryAfter + time.Second)
+	if a.logsWith("the network is down") != 1 {
+		t.Fatalf("a different failure must be said: %v", a.logs)
+	}
+
+	a.carrier.pending[0] = fakePending{key: "pr:51", pr: 51, ticket: 3, carryPr: 102}
+	w.Tick(ctx)
+	a.now = a.now.Add(retryAfter + time.Second)
+	a.carrier.pending[0] = fakePending{key: "pr:51", pr: 51, ticket: 3, failure: "the network is down"}
+	a.moveTrunk(sha2)
+	w.Tick(ctx)
+	if a.logsWith("the network is down") != 2 {
+		t.Fatalf("a failure that comes back after a success must be said again: %v", a.logs)
 	}
 }
 

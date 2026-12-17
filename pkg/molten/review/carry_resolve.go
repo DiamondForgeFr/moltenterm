@@ -120,6 +120,12 @@ func oneLine(text string, limit int) string {
 	return strings.TrimSpace(text)
 }
 
+// shellQuote makes text one word a shell passes on as it is: in single quotes nothing is interpolated, so a pull request
+// title that holds $(…), backticks or a double quote cannot run anything when the agent pastes the line of the brief.
+func shellQuote(text string) string {
+	return "'" + strings.ReplaceAll(text, "'", `'\''`) + "'"
+}
+
 func (req CarryResolveRequest) clean() CarryResolveRequest {
 	req.Dir = filepath.Clean(req.Dir)
 	req.Title, req.PrTitle, req.Source = oneLine(req.Title, maxCarryText), oneLine(req.PrTitle, maxCarryText), oneLine(req.Source, 2*maxCarryText)
@@ -182,7 +188,7 @@ func renderCarryBrief(req CarryResolveRequest, tree string, bodyPath string, com
 	fmt.Fprintf(&b, "2. Carry the commits in order with `%s <commit>`: `-x` writes the original's id in the message, which is how MoltenTerm recognises the carry. Resolve each conflict, `git add`, `git cherry-pick --continue`.\n", pick)
 	fmt.Fprintf(&b, "3. Run the project's checks that cover the files you changed. A commit you write yourself follows the project's format `%s`.\n", commit)
 	fmt.Fprintf(&b, "4. Push the branch, plain: `git push -u origin %s`.\n", req.Branch)
-	fmt.Fprintf(&b, "5. Open the pull request into %s: `gh pr create --base %s --head %s --title %q --body-file %s`. Do not edit the body file: its marker line is how the watch knows this pull request carries the fix, so it never opens a second one.\n", req.To, req.To, req.Branch, req.PrTitle, bodyPath)
+	fmt.Fprintf(&b, "5. Open the pull request into %s: `gh pr create --base %s --head %s --title %s --body-file %s`. Do not edit the body file: its marker line is how the watch knows this pull request carries the fix, so it never opens a second one.\n", req.To, req.To, req.Branch, shellQuote(req.PrTitle), shellQuote(bodyPath))
 	fmt.Fprintf(&b, "6. Last, write one line in the developer's language to %s: what you did (\"carried #%d to %s: PR #<n>, merge it\"). When you stop for a decision, or give up, start the line with `needs you:` and say why. Then end your turn: MoltenTerm tells the developer.\n", outcomePath, req.Pr, req.To)
 	return b.String()
 }
@@ -229,6 +235,10 @@ func (r *Restarter) AskCarryResolve(ctx context.Context, req CarryResolveRequest
 			Message: "An agent is already being started for this carry."}, nil
 	}
 	defer r.release(key)
+	if release.CarryHanded(req.Dir, release.CarrySourceKey(req.Pr)) {
+		return RestartResult{Status: RestartBusy, Reason: RestartReasonInFlight, Branch: req.Branch,
+			Message: "An agent already works on this carry."}, nil
+	}
 	rreq := req.restartRequest()
 	result := RestartResult{Branch: req.Branch}
 	agent, choice := r.pickAgent(ctx, rreq)
@@ -295,6 +305,7 @@ func (r *Restarter) AskCarryResolve(ctx context.Context, req CarryResolveRequest
 		result.Message = fmt.Sprintf("The agent was not started (%v).", err)
 		return result, nil
 	}
+	release.MarkCarryHanded(req.Dir, release.CarrySourceKey(req.Pr))
 	r.startFollow(agentFollow{req: rreq, origin: origin, tree: tree, created: true, blockId: blockId, tabId: tabId,
 		agent: agent, outcomePath: investigateOutcomePath(briefPath)})
 	result.Status = RestartStarted
@@ -304,9 +315,11 @@ func (r *Restarter) AskCarryResolve(ctx context.Context, req CarryResolveRequest
 
 // followCarry follows a carry agent: once it stops, its outcome line goes to the developer by notification (a warning
 // when it needs them, or when it stopped out of sight without one); once its terminal is gone, the copy MoltenTerm made
-// goes when nothing is left in it. False when the follow ends.
+// goes when nothing is left in it, and the watch may carry the fix again (release.CarryHanded). False when the follow
+// ends.
 func (r *Restarter) followCarry(ctx context.Context, f agentFollow, st *followState) bool {
 	if r.env.BlockExists != nil && !r.env.BlockExists(ctx, f.blockId) {
+		release.UnmarkCarryHanded(f.req.Dir, release.CarrySourceKey(f.origin.Number))
 		r.removeCopy(ctx, f, "carry #"+strconv.Itoa(f.origin.Number))
 		return false
 	}
