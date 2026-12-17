@@ -6,6 +6,7 @@ package release
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -119,16 +120,9 @@ func (h *carryHub) answer(name string, args []string) ([]byte, error, bool) {
 	joined := strings.Join(args, " ")
 	switch {
 	case strings.HasPrefix(joined, "pr list"):
-		h.calls = append(h.calls, "pr list --base "+flagValue(args, "--base")+" --state "+flagValue(args, "--state"))
-		base, state := flagValue(args, "--base"), strings.ToUpper(flagValue(args, "--state"))
-		listed := []*hubPr{}
-		for _, pr := range h.prs {
-			if pr.BaseRefName == base && (state == "ALL" || pr.State == state) {
-				listed = append(listed, pr)
-			}
-		}
-		out, _ := json.Marshal(listed)
-		return out, nil, true
+		h.calls = append(h.calls, "pr list --base "+flagValue(args, "--base")+" --state "+flagValue(args, "--state")+" --head "+flagValue(args, "--head")+
+			" --search "+flagValue(args, "--search")+" --limit "+flagValue(args, "--limit"))
+		return h.listPrs(args), nil, true
 	case strings.HasPrefix(joined, "pr view "):
 		h.calls = append(h.calls, "pr view "+args[2])
 		n, _ := strconv.Atoi(args[2])
@@ -142,6 +136,11 @@ func (h *carryHub) answer(name string, args []string) ([]byte, error, bool) {
 		h.calls = append(h.calls, "pr create --base "+flagValue(args, "--base")+" --head "+flagValue(args, "--head"))
 		if h.createFails != nil {
 			return nil, h.createFails, true
+		}
+		for _, have := range h.prs {
+			if have.State == "OPEN" && have.HeadRefName == flagValue(args, "--head") && have.BaseRefName == flagValue(args, "--base") {
+				return nil, fmt.Errorf("a pull request for branch %q into branch %q already exists:\n%s", have.HeadRefName, have.BaseRefName, have.Url), true
+			}
 		}
 		h.next++
 		pr := &hubPr{Number: h.next, Title: flagValue(args, "--title"), Body: flagValue(args, "--body"), State: "OPEN",
@@ -186,6 +185,33 @@ func (h *carryHub) answer(name string, args []string) ([]byte, error, bool) {
 		return out, nil, true
 	}
 	return nil, nil, false
+}
+
+// listPrs is `gh pr list` as GitHub answers it: the newest first, cut at --limit (30 when none is given), filtered by the
+// base, the head, the state and a search for the carry marker, which is what the carries are searched by.
+func (h *carryHub) listPrs(args []string) []byte {
+	base, head, state := flagValue(args, "--base"), flagValue(args, "--head"), strings.ToUpper(flagValue(args, "--state"))
+	search := flagValue(args, "--search")
+	limit, _ := strconv.Atoi(flagValue(args, "--limit"))
+	if limit <= 0 {
+		limit = 30
+	}
+	sorted := slices.Clone(h.prs)
+	slices.SortStableFunc(sorted, func(a, b *hubPr) int { return b.Number - a.Number })
+	listed := []*hubPr{}
+	for _, pr := range sorted {
+		if (base != "" && pr.BaseRefName != base) || (head != "" && pr.HeadRefName != head) || (state != "ALL" && state != "" && pr.State != state) {
+			continue
+		}
+		if strings.Contains(search, carryMarkerName) && !strings.Contains(pr.Body, carryMarkerName) {
+			continue
+		}
+		if len(listed) < limit {
+			listed = append(listed, pr)
+		}
+	}
+	out, _ := json.Marshal(listed)
+	return out
 }
 
 func (h *carryHub) pageOfIssues(joined string) []hubIssue {

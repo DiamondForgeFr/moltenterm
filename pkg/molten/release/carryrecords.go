@@ -19,11 +19,14 @@ import (
 
 const (
 	carryMarkerName = "molten-carry"
-	// How many of the target's latest pull requests are read to find the carries among them.
-	maxCarryRecords = 100
+	// A branch's latest pull requests are read whatever they hold (a carry opened a moment ago is not searchable yet), and
+	// every carry however old is searched by its marker: neither window may hide an open carry, or a second one opens.
+	maxCarryRecent = 100
+	maxCarrySearch = 1000
 
 	prStateOpen   = "OPEN"
 	prStateMerged = "MERGED"
+	prStateClosed = "CLOSED"
 )
 
 var carryMarkerRegex = regexp.MustCompile(`<!-- ` + carryMarkerName + ` ([^>]*?) -->`)
@@ -94,6 +97,18 @@ type carryRecords struct {
 	openByBranch map[string]CarryRecord
 	// The body of each open one, to add a source to it.
 	openBody map[int]string
+	// What the merged carries brought to the branch: their merge commits (a squash's, a merge's) and their numbers, so
+	// that a commit that is a carry is never taken for a fix of its own and offered back.
+	mergedCarries map[string]int
+	carryNumbers  map[int]bool
+	// The state of the latest pull request of each head branch (OPEN, MERGED, CLOSED), a carry or not: a branch that had
+	// one is never built upon again.
+	headState map[string]string
+}
+
+func makeCarryRecords() *carryRecords {
+	return &carryRecords{bySource: map[string]CarryRecord{}, openByBranch: map[string]CarryRecord{}, openBody: map[int]string{},
+		mergedCarries: map[string]int{}, carryNumbers: map[int]bool{}, headState: map[string]string{}}
 }
 
 func (r *carryRecords) of(key string) (CarryRecord, bool) {
@@ -110,46 +125,148 @@ type recordedPr struct {
 	State       string `json:"state"`
 	Body        string `json:"body"`
 	HeadRefName string `json:"headRefName"`
+	MergeCommit *struct {
+		Oid string `json:"oid"`
+	} `json:"mergeCommit"`
 }
 
-// loadCarryRecords reads the latest pull requests into a target branch, every state, and keeps those that carry. Off
-// GitHub there are none to read.
+const recordedPrFields = "number,url,state,body,headRefName,mergeCommit"
+
+func stateRank(state string) int {
+	switch state {
+	case prStateOpen:
+		return 3
+	case prStateMerged:
+		return 2
+	case prStateClosed:
+		return 1
+	}
+	return 0
+}
+
+// addPr keeps what a pull request says: the state of its head branch, and, when it carries, the sources it carries.
+func (r *carryRecords) addPr(pr recordedPr) {
+	state := strings.ToUpper(pr.State)
+	if stateRank(state) > stateRank(r.headState[pr.HeadRefName]) {
+		r.headState[pr.HeadRefName] = state
+	}
+	marks := readCarryMarks(pr.Body)
+	if len(marks) == 0 || (state != prStateOpen && state != prStateMerged) {
+		return
+	}
+	rec := CarryRecord{Number: pr.Number, Url: pr.Url, State: state, Branch: pr.HeadRefName}
+	if state == prStateOpen {
+		r.openByBranch[pr.HeadRefName] = rec
+		r.openBody[pr.Number] = pr.Body
+	} else {
+		if have, ok := r.openByBranch[pr.HeadRefName]; ok && have.Number == pr.Number {
+			delete(r.openByBranch, pr.HeadRefName)
+			delete(r.openBody, pr.Number)
+		}
+		r.carryNumbers[pr.Number] = true
+		if pr.MergeCommit != nil && pr.MergeCommit.Oid != "" {
+			r.mergedCarries[pr.MergeCommit.Oid] = pr.Number
+		}
+	}
+	for _, mark := range marks {
+		// A merged carry stands before an open one (the change is on the target), a later one before an earlier.
+		if have, ok := r.bySource[mark.Source]; ok && !(rec.State == prStateMerged && have.State != prStateMerged) && !(rec.State == have.State && rec.Number > have.Number) {
+			continue
+		}
+		r.bySource[mark.Source] = rec
+	}
+}
+
+// bringsCarry tells that a commit of the branch is what a merged carry brought, not a fix of the branch's own: the merge
+// commit of a carry pull request, or a squash that names its number.
+func (r *carryRecords) bringsCarry(c carryCommit) bool {
+	if r == nil {
+		return false
+	}
+	if _, ok := r.mergedCarries[c.Sha]; ok {
+		return true
+	}
+	number := prNumberOfSubject(c.Subject)
+	return number > 0 && r.carryNumbers[number]
+}
+
+// loadCarryRecords reads the pull requests into a target branch, every state, and keeps those that carry: the latest
+// ones whatever they hold, and every carry that was ever opened by the marker its body holds. Off GitHub there are none
+// to read.
 func (e *Env) loadCarryRecords(ctx context.Context, p *Project, target string) (*carryRecords, error) {
-	rtn := &carryRecords{bySource: map[string]CarryRecord{}, openByBranch: map[string]CarryRecord{}, openBody: map[int]string{}}
+	rtn := makeCarryRecords()
 	if !e.OnGithub(ctx, p.Root) {
 		return rtn, nil
 	}
-	out, err := e.gh(ctx, p.Root, "pr", "list", "--base", target, "--state", "all", "--limit", strconv.Itoa(maxCarryRecords), "--json", "number,url,state,body,headRefName")
+	recent, err := e.listRecordedPrs(ctx, p, "--base", target, "--state", "all", "--limit", strconv.Itoa(maxCarryRecent))
 	if err != nil {
 		return nil, fmt.Errorf("could not read the pull requests into %s: %w", target, err)
+	}
+	found, err := e.listRecordedPrs(ctx, p, "--base", target, "--state", "all", "--search", `"`+carryMarkerName+`" in:body`, "--limit", strconv.Itoa(maxCarrySearch))
+	if err != nil {
+		return nil, fmt.Errorf("could not search the carry pull requests into %s: %w", target, err)
+	}
+	for _, pr := range slices.Concat(found, recent) {
+		rtn.addPr(pr)
+	}
+	return rtn, nil
+}
+
+// loadBranchPrs adds what origin says of the pull requests whose head is a branch, every state: how a leftover carry
+// branch stands, whatever the windows of loadCarryRecords held.
+func (e *Env) loadBranchPrs(ctx context.Context, p *Project, branch string, into *carryRecords) error {
+	if !e.OnGithub(ctx, p.Root) {
+		return nil
+	}
+	prs, err := e.listRecordedPrs(ctx, p, "--head", branch, "--state", "all", "--limit", "20")
+	if err != nil {
+		return fmt.Errorf("could not read the pull requests of %s: %w", branch, err)
+	}
+	for _, pr := range prs {
+		into.addPr(pr)
+	}
+	return nil
+}
+
+func (e *Env) listRecordedPrs(ctx context.Context, p *Project, filters ...string) ([]recordedPr, error) {
+	out, err := e.gh(ctx, p.Root, append([]string{"pr", "list"}, append(filters, "--json", recordedPrFields)...)...)
+	if err != nil {
+		return nil, err
 	}
 	var prs []recordedPr
 	if err := json.Unmarshal(out, &prs); err != nil {
 		return nil, fmt.Errorf("gh pr list: unreadable answer")
 	}
-	for _, pr := range prs {
-		marks := readCarryMarks(pr.Body)
-		if len(marks) == 0 {
-			continue
-		}
-		state := strings.ToUpper(pr.State)
-		if state != prStateOpen && state != prStateMerged {
-			continue
-		}
-		rec := CarryRecord{Number: pr.Number, Url: pr.Url, State: state, Branch: pr.HeadRefName}
-		if state == prStateOpen {
-			rtn.openByBranch[pr.HeadRefName] = rec
-			rtn.openBody[pr.Number] = pr.Body
-		}
-		for _, mark := range marks {
-			// A merged carry stands before an open one: the change is on the target.
-			if have, ok := rtn.bySource[mark.Source]; ok && have.State == prStateMerged {
-				continue
-			}
-			rtn.bySource[mark.Source] = rec
+	return prs, nil
+}
+
+// carriesTo tells that a pull request merged into base is itself a carry into it: its body names base as the side it
+// carries to. It is a carry, never a fix of base's own, whichever way it went.
+func carriesTo(body string, base string) bool {
+	for _, mark := range readCarryMarks(body) {
+		if mark.To == base {
+			return true
 		}
 	}
-	return rtn, nil
+	return false
+}
+
+var subjectPrRegex = regexp.MustCompile(`(?:\(#(\d+)\)\s*$|^Merge pull request #(\d+)\b)`)
+
+// prNumberOfSubject is the pull request a merge names in its subject: a squash's "Title (#12)", a merge commit's "Merge
+// pull request #12 from …". 0 when it names none.
+func prNumberOfSubject(subject string) int {
+	m := subjectPrRegex.FindStringSubmatch(strings.TrimSpace(subject))
+	if m == nil {
+		return 0
+	}
+	for _, digits := range m[1:] {
+		if digits != "" {
+			n, _ := strconv.Atoi(digits)
+			return n
+		}
+	}
+	return 0
 }
 
 // The body of a carry pull request: what it carries, and one marker per source. Rendered again from the union of what

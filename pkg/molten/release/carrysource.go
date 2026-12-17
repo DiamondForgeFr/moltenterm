@@ -174,11 +174,17 @@ func (e *Env) commitFacts(ctx context.Context, root string, sha string) (carryCo
 // changeOfPr is the change a merged pull request brought to its base: its merge commit (a merge commit's, or a squash's),
 // or the commits a rebase merge wrote, which are the last ones of the base with the pull request's headlines.
 func (e *Env) changeOfPr(ctx context.Context, p *Project, pr carryPr) (carryChange, error) {
-	root := p.Root
 	if pr.MergeCommit == nil || pr.MergeCommit.Oid == "" {
 		return carryChange{}, fmt.Errorf("pull request #%d is not merged: only a merged pull request is carried", pr.Number)
 	}
-	m := pr.MergeCommit.Oid
+	return e.changeOfPrAt(ctx, p, pr, pr.MergeCommit.Oid)
+}
+
+// changeOfPrAt is the change of a merged pull request whose last commit on its base is m. That is the merge commit GitHub
+// names, unless the base was rewritten since (#2962): then it is the commit that took its place, which the report finds by
+// what the commit says.
+func (e *Env) changeOfPrAt(ctx context.Context, p *Project, pr carryPr, m string) (carryChange, error) {
+	root := p.Root
 	base := "origin/" + pr.BaseRefName
 	if e.revParse(ctx, root, m) == "" {
 		return carryChange{}, fmt.Errorf("the merge commit %s of #%d is not in this repository, even after fetching origin: carry its commit by hand (molten release carry <commit>)", shortSha(m), pr.Number)
@@ -284,6 +290,9 @@ type carryIndex struct {
 	lackingList []carryCommit
 	picked      map[string]bool
 	authored    map[string]bool
+	// The source's own commits that are cherry-picks of a commit the target holds: what came from the target is never
+	// the source's to carry back.
+	fromTarget map[string]bool
 }
 
 func (e *Env) indexCarry(ctx context.Context, root string, sourceRef string, targetRef string) (*carryIndex, error) {
@@ -291,13 +300,23 @@ func (e *Env) indexCarry(ctx context.Context, root string, sourceRef string, tar
 	if err != nil || fork == "" {
 		return nil, fmt.Errorf("%s and %s share no history", sourceRef, targetRef)
 	}
-	ix := &carryIndex{root: root, targetRef: targetRef, fork: fork, sourceOnly: map[string]bool{}, lacking: map[string]bool{}, picked: map[string]bool{}, authored: map[string]bool{}}
-	all, err := e.gitLines(ctx, root, "log", "--no-merges", "--right-only", "-n", strconv.Itoa(maxShippedCommits), "--format=%H", targetRef+"..."+sourceRef)
+	ix := &carryIndex{root: root, targetRef: targetRef, fork: fork, sourceOnly: map[string]bool{}, lacking: map[string]bool{}, picked: map[string]bool{}, authored: map[string]bool{}, fromTarget: map[string]bool{}}
+	all, err := e.git(ctx, root, "log", "--no-merges", "--right-only", "-n", strconv.Itoa(maxShippedCommits), "--format=%H%x1f%b%x1e", targetRef+"..."+sourceRef)
 	if err != nil {
 		return nil, err
 	}
-	for _, sha := range all {
-		ix.sourceOnly[sha] = true
+	for _, record := range strings.Split(all, "\x1e") {
+		fields := strings.SplitN(strings.TrimLeft(record, "\n"), "\x1f", 2)
+		if len(fields) < 2 || fields[0] == "" {
+			continue
+		}
+		ix.sourceOnly[fields[0]] = true
+		for _, m := range cherryPickedRegex.FindAllStringSubmatch(fields[1], -1) {
+			if e.isAncestor(ctx, root, m[1], targetRef) {
+				ix.fromTarget[fields[0]] = true
+				break
+			}
+		}
 	}
 	lacking, err := e.git(ctx, root, "log", "--no-merges", "--topo-order", "--reverse", "--right-only", "--cherry-pick", "-n", strconv.Itoa(maxShippedCommits),
 		"--format=%H%x1f%at%x1f%s%x1f%b%x1e", targetRef+"..."+sourceRef)
@@ -338,6 +357,8 @@ func (ix *carryIndex) commitCarried(c carryCommit) string {
 	switch {
 	case ix.picked[c.Sha]:
 		return "cherry-picked from " + shortSha(c.Sha)
+	case ix.fromTarget[c.Sha]:
+		return "a cherry-pick of a commit of " + strings.TrimPrefix(ix.targetRef, "origin/")
 	case c.Mainline == 0 && ix.sourceOnly[c.Sha] && !ix.lacking[c.Sha]:
 		return "an equivalent patch"
 	case c.Mainline == 0 && c.At != "" && ix.authored[c.At+"\x1f"+c.Subject]:

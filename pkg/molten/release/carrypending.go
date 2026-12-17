@@ -77,7 +77,7 @@ func (e *Env) CarryPending(ctx context.Context, opts PendingOptions) (*PendingRu
 	}
 	run.Line, run.Trunk = line, p.Trunk
 	run.TrunkHead = e.revParse(ctx, p.Root, "origin/"+p.Trunk)
-	changes, entries, _, err := e.pendingLineChanges(ctx, p, line, true)
+	changes, entries, _, err := e.pendingLineChanges(ctx, p, line, true, nil)
 	if err != nil {
 		return nil, err
 	}

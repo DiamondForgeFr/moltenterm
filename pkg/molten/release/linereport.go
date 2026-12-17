@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -29,7 +30,10 @@ const (
 	LineSourcePr   = "pr"
 	LineSourcePush = "push"
 
-	maxLinePrs = 100
+	// How many pull requests merged into the line are read: at least minLinePrs, more when the line holds more commits, and
+	// never past what one listing gives.
+	minLinePrs = 100
+	maxLinePrs = 1000
 )
 
 // LineCommit is a commit of a change.
@@ -157,7 +161,13 @@ func (e *Env) lineReportOf(ctx context.Context, p *Project, line *ReleaseLine, w
 		return report, nil
 	}
 	github := e.OnGithub(ctx, p.Root)
-	changes, _, warn, err := e.pendingLineChanges(ctx, p, line, github)
+	var records *lineRecords
+	if github {
+		var warn []lineWarning
+		records, warn = e.readLineRecords(ctx, p, line)
+		report.addWarnings(warn...)
+	}
+	changes, _, warn, err := e.pendingLineChanges(ctx, p, line, github, records)
 	if err != nil {
 		return nil, err
 	}
@@ -167,7 +177,7 @@ func (e *Env) lineReportOf(ctx context.Context, p *Project, line *ReleaseLine, w
 		report.addWarnings(makeLineWarning(uimsg.Make("mission.release.lineOffGithub"), "origin is not on GitHub: the milestone's tickets are not read, so no ticket is offered to the line"))
 		return report, nil
 	}
-	offers, title, warn, err := e.trunkOffers(ctx, p, line)
+	offers, title, warn, err := e.trunkOffers(ctx, p, line, records)
 	if err != nil {
 		report.addWarnings(makeLineWarning(uimsg.Make("mission.release.lineOffersUnread", "line", line.Name, "detail", err.Error()), "the tickets offered to %s were not read: %v", line.Name, err))
 		return report, nil
@@ -177,9 +187,35 @@ func (e *Env) lineReportOf(ctx context.Context, p *Project, line *ReleaseLine, w
 	return report, nil
 }
 
-// mergedPrs lists the latest pull requests merged into a branch.
-func (e *Env) mergedPrs(ctx context.Context, p *Project, base string) ([]carryPr, error) {
-	out, err := e.gh(ctx, p.Root, "pr", "list", "--base", base, "--state", "merged", "--limit", strconv.Itoa(maxLinePrs), "--json", carryPrFields)
+// lineRecords are the carry pull requests into each side of the line: a carry into the trunk says which fix of the line it
+// carries, and a carry into the line is what the trunk sent there, never a fix of the line's own.
+type lineRecords struct {
+	toTrunk *carryRecords
+	toLine  *carryRecords
+}
+
+// readLineRecords reads both sides. A side that cannot be read is empty and said: the report holds what it could.
+func (e *Env) readLineRecords(ctx context.Context, p *Project, line *ReleaseLine) (*lineRecords, []lineWarning) {
+	records := &lineRecords{toTrunk: makeCarryRecords(), toLine: makeCarryRecords()}
+	var warnings []lineWarning
+	for _, side := range []struct {
+		branch string
+		into   **carryRecords
+	}{{p.Trunk, &records.toTrunk}, {line.Name, &records.toLine}} {
+		read, err := e.loadCarryRecords(ctx, p, side.branch)
+		if err != nil {
+			warnings = append(warnings, makeLineWarning(uimsg.Make("mission.release.lineCarryUnseen", "detail", err.Error()), "%v: an open carry pull request is not seen", err))
+			continue
+		}
+		*side.into = read
+	}
+	return records, warnings
+}
+
+// mergedPrs lists the latest pull requests merged into a branch: as many as the branch has commits of its own, since each
+// pull request wrote at least one, and never fewer than a hundred.
+func (e *Env) mergedPrs(ctx context.Context, p *Project, base string, limit int) ([]carryPr, error) {
+	out, err := e.gh(ctx, p.Root, "pr", "list", "--base", base, "--state", "merged", "--limit", strconv.Itoa(limit), "--json", carryPrFields)
 	if err != nil {
 		return nil, fmt.Errorf("could not read the pull requests merged into %s: %w", base, err)
 	}
@@ -197,22 +233,90 @@ type lineEntry struct {
 	direct bool
 }
 
+// prFinder finds the pull request a commit of the line came by. GitHub names a pull request's merge commit, which is the
+// commit of the line only until the line is rewritten (#2962): then the commit that took its place is found by what the
+// commit says, its subject's number, its text and its ticket.
+type prFinder struct {
+	byMerge  map[string]*carryPr
+	byNumber map[int]*carryPr
+	byText   map[string][]*carryPr
+	used     map[int]bool
+	project  *Project
+}
+
+var trailingPrNumberRegex = regexp.MustCompile(`\s*\(#\d+\)\s*$`)
+
+// textOf is what a title or a headline says, whatever number a squash merge added to its end.
+func textOf(subject string) string {
+	return strings.ToLower(strings.TrimSpace(trailingPrNumberRegex.ReplaceAllString(strings.TrimSpace(subject), "")))
+}
+
+func makePrFinder(p *Project, prs []carryPr) *prFinder {
+	f := &prFinder{byMerge: map[string]*carryPr{}, byNumber: map[int]*carryPr{}, byText: map[string][]*carryPr{}, used: map[int]bool{}, project: p}
+	for i := range prs {
+		pr := &prs[i]
+		f.byNumber[pr.Number] = pr
+		if pr.MergeCommit != nil && pr.MergeCommit.Oid != "" {
+			f.byMerge[pr.MergeCommit.Oid] = pr
+		}
+		texts := map[string]bool{textOf(pr.Title): true}
+		if n := len(pr.Commits); n > 0 {
+			texts[textOf(pr.Commits[n-1].MessageHeadline)] = true
+		}
+		for text := range texts {
+			if text != "" {
+				f.byText[text] = append(f.byText[text], pr)
+			}
+		}
+	}
+	return f
+}
+
+// find is the pull request that wrote the commit of the line: the one whose merge commit it is, else the one its subject
+// names ("(#12)", "Merge pull request #12"), else the only one that says the same and is for the same ticket.
+func (f *prFinder) find(sha string, subject string) *carryPr {
+	if pr, ok := f.byMerge[sha]; ok {
+		return pr
+	}
+	if n := prNumberOfSubject(subject); n > 0 {
+		if pr, ok := f.byNumber[n]; ok && !f.used[n] {
+			return pr
+		}
+	}
+	var candidates []*carryPr
+	for _, pr := range f.byText[textOf(subject)] {
+		if !f.used[pr.Number] {
+			candidates = append(candidates, pr)
+		}
+	}
+	if len(candidates) > 1 {
+		tickets := commitTickets(subject)
+		var same []*carryPr
+		for _, pr := range candidates {
+			if slices.Contains(tickets, f.project.ticketOfPr(*pr)) {
+				same = append(same, pr)
+			}
+		}
+		candidates = same
+	}
+	if len(candidates) == 1 {
+		return candidates[0]
+	}
+	return nil
+}
+
 // lineEntries reads the changes the line made since it left the trunk, oldest first: each merged pull request (a merge
 // commit, a squash, or the commits of a rebase merge), each commit pushed straight to it. The release's own commits are not
-// changes, and a merge of the trunk into the line brings nothing the trunk lacks.
-func (e *Env) lineEntries(ctx context.Context, p *Project, line *ReleaseLine, fork string, prs []carryPr) ([]lineEntry, []lineWarning) {
+// changes, and a merge of the trunk into the line brings nothing the trunk lacks. What the trunk sent to the line, a carry
+// pull request merged into it, is never a change of the line's own: carried back it would loop.
+func (e *Env) lineEntries(ctx context.Context, p *Project, line *ReleaseLine, fork string, prs []carryPr, carriesIn *carryRecords) ([]lineEntry, []lineWarning) {
 	var warnings []lineWarning
 	lineRef, trunkRef := "origin/"+line.Name, "origin/"+p.Trunk
 	out, err := e.git(ctx, p.Root, "log", "--first-parent", "-n", strconv.Itoa(maxShippedCommits), "--format=%H%x1f%at%x1f%s%x1f%P%x1f%b%x1e", fork+".."+lineRef)
 	if err != nil || out == "" {
 		return nil, nil
 	}
-	byMerge := map[string]*carryPr{}
-	for i := range prs {
-		if prs[i].MergeCommit != nil && prs[i].MergeCommit.Oid != "" {
-			byMerge[prs[i].MergeCommit.Oid] = &prs[i]
-		}
-	}
+	finder := makePrFinder(p, prs)
 	covered := map[string]bool{}
 	var entries []lineEntry
 	for _, record := range strings.Split(out, "\x1e") {
@@ -222,14 +326,21 @@ func (e *Env) lineEntries(ctx context.Context, p *Project, line *ReleaseLine, fo
 		}
 		sha, at, subject := fields[0], fields[1], fields[2]
 		parents := strings.Fields(fields[3])
-		if pr, ok := byMerge[sha]; ok {
-			change, err := e.changeOfPr(ctx, p, *pr)
+		if pr := finder.find(sha, subject); pr != nil {
+			finder.used[pr.Number] = true
+			change, err := e.changeOfPrAt(ctx, p, *pr, sha)
 			if err == nil {
-				change.From, change.To, change.ToKind = line.Name, p.Trunk, CarryToTrunk
 				for _, commit := range change.Commits {
 					covered[commit.Sha] = true
 				}
+				if carriesTo(pr.Body, line.Name) {
+					continue
+				}
+				change.From, change.To, change.ToKind = line.Name, p.Trunk, CarryToTrunk
 				entries = append(entries, lineEntry{change: change, pr: pr})
+				continue
+			}
+			if carriesTo(pr.Body, line.Name) {
 				continue
 			}
 			warnings = append(warnings, makeLineWarning(uimsg.Make("mission.release.lineChangeUnread", "pr", strconv.Itoa(pr.Number), "detail", err.Error()), "#%d: %v", pr.Number, err))
@@ -238,6 +349,9 @@ func (e *Env) lineEntries(ctx context.Context, p *Project, line *ReleaseLine, fo
 			continue
 		}
 		commit := carryCommit{Sha: sha, At: at, Subject: subject}
+		if carriesIn.bringsCarry(commit) {
+			continue
+		}
 		if len(parents) > 1 {
 			commit.Mainline = 1
 		}
@@ -252,8 +366,8 @@ func (e *Env) lineEntries(ctx context.Context, p *Project, line *ReleaseLine, fo
 }
 
 // pendingLineChanges are the line's changes the trunk has no equivalent of, as the report lists them and as the entries a
-// carry takes.
-func (e *Env) pendingLineChanges(ctx context.Context, p *Project, line *ReleaseLine, github bool) ([]LineChange, []lineEntry, []lineWarning, error) {
+// carry takes. records is what readLineRecords read, nil to read it here.
+func (e *Env) pendingLineChanges(ctx context.Context, p *Project, line *ReleaseLine, github bool, records *lineRecords) ([]LineChange, []lineEntry, []lineWarning, error) {
 	lineRef, trunkRef := "origin/"+line.Name, "origin/"+p.Trunk
 	ix, err := e.indexCarry(ctx, p.Root, lineRef, trunkRef)
 	if err != nil {
@@ -261,28 +375,47 @@ func (e *Env) pendingLineChanges(ctx context.Context, p *Project, line *ReleaseL
 	}
 	var warnings []lineWarning
 	var prs []carryPr
-	records := &carryRecords{}
-	if github {
-		if prs, err = e.mergedPrs(ctx, p, line.Name); err != nil {
-			warnings = append(warnings, makeLineWarning(uimsg.Make("mission.release.linePrsUnread", "detail", err.Error()), "%v: the line's changes are read as commits", err))
-		}
-		if records, err = e.loadCarryRecords(ctx, p, p.Trunk); err != nil {
-			warnings = append(warnings, makeLineWarning(uimsg.Make("mission.release.lineCarryUnseen", "detail", err.Error()), "%v: an open carry pull request is not seen", err))
-			records = &carryRecords{}
+	if records == nil {
+		records = &lineRecords{toTrunk: makeCarryRecords(), toLine: makeCarryRecords()}
+		if github {
+			var warn []lineWarning
+			records, warn = e.readLineRecords(ctx, p, line)
+			warnings = append(warnings, warn...)
 		}
 	}
-	entries, warn := e.lineEntries(ctx, p, line, ix.fork, prs)
+	if github {
+		limit := e.mergedPrsLimit(ctx, p.Root, ix.fork, lineRef)
+		if prs, err = e.mergedPrs(ctx, p, line.Name, limit); err != nil {
+			warnings = append(warnings, makeLineWarning(uimsg.Make("mission.release.linePrsUnread", "detail", err.Error()), "%v: the line's changes are read as commits", err))
+		} else if len(prs) >= limit {
+			warnings = append(warnings, makeLineWarning(uimsg.Make("mission.release.linePrsWindow", "count", strconv.Itoa(limit), "line", line.Name),
+				"only the latest %d pull requests merged into %s were read: an older change is read as a commit", limit, line.Name))
+		}
+	}
+	entries, warn := e.lineEntries(ctx, p, line, ix.fork, prs, records.toLine)
 	warnings = append(warnings, warn...)
 	changes := []LineChange{}
 	var pending []lineEntry
 	for _, entry := range entries {
-		if e.changeCarried(ctx, ix, entry.change, records) != "" {
+		if e.changeCarried(ctx, ix, entry.change, records.toTrunk) != "" {
 			continue
 		}
-		changes = append(changes, lineChangeOf(entry, records))
+		changes = append(changes, lineChangeOf(entry, records.toTrunk))
 		pending = append(pending, entry)
 	}
 	return changes, pending, warnings, nil
+}
+
+// mergedPrsLimit is how many merged pull requests of the line are read: each wrote at least one commit of the line, so
+// twice its commits is more than it can hold, within what GitHub lists in one go.
+func (e *Env) mergedPrsLimit(ctx context.Context, root string, fork string, lineRef string) int {
+	limit := minLinePrs
+	if out, err := e.git(ctx, root, "rev-list", "--first-parent", "--count", fork+".."+lineRef); err == nil {
+		if n, err := strconv.Atoi(strings.TrimSpace(out)); err == nil {
+			limit = max(limit, 2*n)
+		}
+	}
+	return min(limit, maxLinePrs)
 }
 
 func lineChangeOf(entry lineEntry, records *carryRecords) LineChange {
@@ -332,8 +465,9 @@ func (e *Env) milestoneIssueStates(ctx context.Context, p *Project, m *Milestone
 // trunkOffers are the tickets the trunk holds for the frozen milestone and the line lacks: closed after the freeze (the
 // commits are after the line's fork), named by the commits of the trunk, equivalent on the line neither by patch nor by a
 // cherry-pick's reference nor by a merged carry pull request. A ticket of another milestone, or a commit that names none,
-// is never offered.
-func (e *Env) trunkOffers(ctx context.Context, p *Project, line *ReleaseLine) ([]TrunkTicket, string, []lineWarning, error) {
+// is never offered, and neither is a commit that is itself a carry from the line: what a merged carry pull request into
+// the trunk brought (an agent resolved its conflicts, or it was squashed) came from the line.
+func (e *Env) trunkOffers(ctx context.Context, p *Project, line *ReleaseLine, read *lineRecords) ([]TrunkTicket, string, []lineWarning, error) {
 	m, err := e.milestoneOf(ctx, p.Root, line.Version, true)
 	if err != nil {
 		return nil, "", nil, err
@@ -355,10 +489,11 @@ func (e *Env) trunkOffers(ctx context.Context, p *Project, line *ReleaseLine) ([
 	if len(closed) == 0 {
 		return []TrunkTicket{}, m.Title, nil, nil
 	}
-	records, err := e.loadCarryRecords(ctx, p, line.Name)
-	if err != nil {
-		return nil, "", nil, err
+	var warnings []lineWarning
+	if read == nil {
+		read, warnings = e.readLineRecords(ctx, p, line)
 	}
+	records := read.toLine
 	ix, err := e.indexCarry(ctx, p.Root, "origin/"+p.Trunk, "origin/"+line.Name)
 	if err != nil {
 		return nil, "", nil, err
@@ -366,7 +501,7 @@ func (e *Env) trunkOffers(ctx context.Context, p *Project, line *ReleaseLine) ([
 	tickets := map[int]*TrunkTicket{}
 	var order []int
 	for _, commit := range ix.lackingList {
-		if ix.commitCarried(commit) != "" {
+		if ix.commitCarried(commit) != "" || read.toTrunk.bringsCarry(commit) {
 			continue
 		}
 		if rec, ok := records.of(carryCommitKey(commit.Sha)); ok && rec.State == prStateMerged {
@@ -393,7 +528,7 @@ func (e *Env) trunkOffers(ctx context.Context, p *Project, line *ReleaseLine) ([
 		t.State, t.Carry = openCarryOf(t.Commits, records)
 		offers = append(offers, *t)
 	}
-	return offers, m.Title, nil, nil
+	return offers, m.Title, warnings, nil
 }
 
 // openCarryOf is the open carry pull request that holds every commit of a ticket.
@@ -450,7 +585,7 @@ func (r *LineReport) Format() string {
 // a carry by squash holds the net change of several commits, which no commit of the line matches alone. False when it
 // cannot be told.
 func (e *Env) carriedAsAWhole(ctx context.Context, p *Project, line *ReleaseLine) bool {
-	changes, _, _, err := e.pendingLineChanges(ctx, p, line, e.OnGithub(ctx, p.Root))
+	changes, _, _, err := e.pendingLineChanges(ctx, p, line, e.OnGithub(ctx, p.Root), nil)
 	return err == nil && len(changes) == 0
 }
 
