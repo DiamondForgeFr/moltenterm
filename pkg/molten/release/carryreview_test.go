@@ -5,6 +5,7 @@ package release
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -428,5 +429,126 @@ func TestCarryTitleIsCutByCharactersNotBytes(t *testing.T) {
 	got := carryTitle(long)
 	if !utf8.ValidString(got) || utf8.RuneCountInString(got) != defaultMaxHeader || !strings.HasSuffix(got, "é…") {
 		t.Fatalf("a long title is cut to %d characters, none in two: %q (%d characters)", defaultMaxHeader, got, utf8.RuneCountInString(got))
+	}
+}
+
+// What the second review found: a commit pushed straight to the line that says what a pull request says took the pull
+// request's place (a squash merge's subject carries no more than a title and a number), and the pull request's own
+// merge commit then took it a second time. Both were `pr:50`: the pushed commit was carried as the pull request, and the
+// fix itself never was.
+func checkAPushedCommitIsNoPullRequest(t *testing.T, subject string) {
+	t.Helper()
+	f, h, e, _, _ := makeLineFixture(t)
+	merged := h.landSquash(t, hubLine, 50, 2, "fix(#2): the crash on start", "a.txt", "a\n")
+	pushed := h.landPush(t, hubLine, subject, "b.txt", "b\n")
+	ctx := context.Background()
+
+	report, err := e.LineReport(ctx)
+	mustRun(t, f, "line report", err)
+	var viaPr, viaPush *LineChange
+	for i := range report.NotOnTrunk {
+		switch c := &report.NotOnTrunk[i]; c.Source {
+		case LineSourcePr:
+			viaPr = c
+		case LineSourcePush:
+			viaPush = c
+		}
+	}
+	if len(report.NotOnTrunk) != 2 || viaPr == nil || viaPush == nil {
+		t.Fatalf("the pull request and the pushed commit are two changes of the line: %+v", report.NotOnTrunk)
+	}
+	if viaPr.Pr != 50 || len(viaPr.Commits) != 1 || viaPr.Commits[0].Sha != merged {
+		t.Fatalf("the pull request is not its own merge commit: %+v, want %s", viaPr, merged)
+	}
+	if len(viaPush.Commits) != 1 || viaPush.Commits[0].Sha != pushed {
+		t.Fatalf("the pushed commit is not listed as a push: %+v, want %s", viaPush, pushed)
+	}
+
+	run, err := e.CarryPending(ctx, PendingOptions{})
+	mustRun(t, f, "carry pending", err)
+	if len(run.Outcomes) != 1 || run.Outcomes[0].Key != "pr:50" || run.Outcomes[0].State != CarryStateOpened {
+		t.Fatalf("only the pull request is carried by itself: %+v", run.Outcomes)
+	}
+	branch := run.Outcomes[0].Branch
+	if got := f.originFile(t, branch, "a.txt"); got != "a" {
+		t.Fatalf("the carry does not hold the pull request's fix: a.txt is %q", got)
+	}
+	if files := gitIn(t, f.origin, "ls-tree", "--name-only", branch); strings.Contains(files, "b.txt") {
+		t.Fatalf("the carry holds the pushed commit: %s", files)
+	}
+}
+
+func TestACommitPushedToTheLineIsNotThePullRequestThatSaysTheSame(t *testing.T) {
+	t.Parallel()
+	checkAPushedCommitIsNoPullRequest(t, "fix(#2): the crash on start")
+}
+
+func TestACommitPushedToTheLineIsNotThePullRequestItNames(t *testing.T) {
+	t.Parallel()
+	checkAPushedCommitIsNoPullRequest(t, "chore: tidy what the crash on start left (#50)")
+}
+
+// After a rewrite the pull request's merge commit is gone, and a commit is matched by what it says: the same words are
+// not enough, the ticket must be the pull request's too.
+func TestARewrittenLineDoesNotGiveAPullRequestToACommitOfAnotherTicket(t *testing.T) {
+	t.Parallel()
+	f, h, e, _, s := makeLineFixture(t)
+	squashed := h.landSquash(t, hubLine, 50, 2, "fix: the crash on start", "a.txt", "a\n")
+	pushed := h.landPush(t, hubLine, "fix: the crash on start (#7)", "b.txt", "b\n")
+	h.rewriteLine(t, hubLine, s.third, squashed, pushed)
+
+	report, err := e.LineReport(context.Background())
+	mustRun(t, f, "line report", err)
+	var viaPr, viaPush *LineChange
+	for i := range report.NotOnTrunk {
+		switch c := &report.NotOnTrunk[i]; c.Source {
+		case LineSourcePr:
+			viaPr = c
+		case LineSourcePush:
+			viaPush = c
+		}
+	}
+	if len(report.NotOnTrunk) != 2 || viaPr == nil || viaPush == nil {
+		t.Fatalf("the pull request and the pushed commit are two changes of the line: %+v", report.NotOnTrunk)
+	}
+	if viaPr.Pr != 50 || len(viaPr.Commits) != 1 || viaPr.Commits[0].Subject != "fix: the crash on start (#50)" {
+		t.Fatalf("the pull request is not the commit that names it: %+v", viaPr)
+	}
+	if len(viaPush.Commits) != 1 || viaPush.Commits[0].Subject != "fix: the crash on start (#7)" {
+		t.Fatalf("the pushed commit is not listed as a push: %+v", viaPush)
+	}
+}
+
+// A pull request is the answer once, and only its merge commit answers while that commit is on the line.
+func TestAPullRequestIsFoundByItsMergeCommitAloneWhileItIsOnTheLine(t *testing.T) {
+	t.Parallel()
+	var prs []carryPr
+	if err := json.Unmarshal([]byte(`[{"number":50,"title":"fix: the crash on start","mergeCommit":{"oid":"merge50"},"closingIssuesReferences":[{"number":2}]}]`), &prs); err != nil {
+		t.Fatalf("the pull request: %v", err)
+	}
+	root := t.TempDir()
+	onLine := makePrFinder(&Project{Root: root}, prs, map[string]bool{"merge50": true})
+	for _, subject := range []string{"fix: the crash on start (#7)", "fix(#2): the crash on start", "a tidy-up (#50)", "fix: the crash on start"} {
+		if pr := onLine.find("other", subject); pr != nil {
+			t.Fatalf("a commit that is not the merge commit found #%d by %q", pr.Number, subject)
+		}
+	}
+	pr := onLine.find("merge50", "whatever the subject says")
+	if pr == nil || pr.Number != 50 {
+		t.Fatalf("the merge commit did not find its pull request: %+v", pr)
+	}
+	onLine.used[pr.Number] = true
+	if again := onLine.find("merge50", "whatever the subject says"); again != nil {
+		t.Fatalf("the pull request was found twice: #%d", again.Number)
+	}
+
+	rewritten := makePrFinder(&Project{Root: root}, prs, map[string]bool{})
+	for _, subject := range []string{"fix: the crash on start (#7)", "fix: the crash on start"} {
+		if pr := rewritten.find("other", subject); pr != nil {
+			t.Fatalf("the words alone gave #%d to %q: the ticket is not the pull request's", pr.Number, subject)
+		}
+	}
+	if pr := rewritten.find("other", "fix: the crash on start (#50)"); pr == nil || pr.Number != 50 {
+		t.Fatalf("a rewritten commit did not find the pull request it names: %+v", pr)
 	}
 }
