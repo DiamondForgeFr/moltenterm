@@ -146,6 +146,34 @@ func TestLineReportListsWhatIsNotOnTheTrunkYet(t *testing.T) {
 	}
 }
 
+// What the report could not read comes in English for `molten` and as a code for the panel, one for each, in the same order.
+func TestLineReportWordsWhatItCouldNotRead(t *testing.T) {
+	t.Parallel()
+	f, _, e, _, _ := makeLineFixture(t)
+	f.github = false
+
+	report, err := e.LineReport(context.Background())
+	mustRun(t, f, "line report off GitHub", err)
+	if report == nil || len(report.Warnings) == 0 || len(report.WarningsText) != len(report.Warnings) {
+		t.Fatalf("each warning has its code: %+v", report)
+	}
+	found := false
+	for i, text := range report.WarningsText {
+		if text == nil || !strings.HasPrefix(text.Code, "mission.release.line") {
+			t.Fatalf("warning %d %q has no code of the line report: %+v", i, report.Warnings[i], text)
+		}
+		if text.Code == "mission.release.lineOffGithub" && strings.Contains(report.Warnings[i], "origin is not on GitHub") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("off GitHub says so, in English and by code: %v", report.Warnings)
+	}
+	if !strings.Contains(report.Format(), "Warning: origin is not on GitHub") {
+		t.Fatalf("the terminal prints the English:\n%s", report.Format())
+	}
+}
+
 // A line that was rebased (#2962) holds every fix under a new commit id: they are recognised by their patch.
 func TestLineReportSurvivesARebasedLine(t *testing.T) {
 	t.Parallel()

@@ -12313,7 +12313,15 @@
                 "notesLanguage": "{language} is not a language of this project's release notes.",
                 "notesTooLarge": "{path} is too large to edit here.",
                 "notesLink": "{path} is not a regular file: release notes are not written through a link.",
-                "notesOutside": "{path} is outside the project: release notes are not written there."
+                "notesOutside": "{path} is outside the project: release notes are not written there.",
+                "lineFetch": "{detail}: the report is computed from the last fetch.",
+                "lineNotCompared": "{line} or {trunk} is not in this repository: nothing is compared.",
+                "lineOffGithub": "This project's origin is not on GitHub: the milestone's tickets are not read, so no ticket is offered to the line.",
+                "lineOffersUnread": "The tickets offered to {line} were not read: {detail}",
+                "lineNoMilestone": "Milestone {version} is closed or has no title of that version: no ticket is offered to {line}.",
+                "lineChangeUnread": "Pull request #{pr} could not be read: {detail}",
+                "linePrsUnread": "{detail}: the line's changes are read as commits.",
+                "lineCarryUnseen": "{detail}: an open carry pull request is not seen."
             },
             "branches": {
                 "noneToDelete": "No branch to delete.",

@@ -14,7 +14,8 @@ import (
 // Where a ticket is built from and where its pull request goes (FR-REL-008, DS-REL-007): a ticket of the frozen
 // milestone is built from its release line and its pull request targets the line; any other ticket is built from the
 // trunk and targets the branch the project's pull requests target. `molten release line --ticket N` prints it, so that
-// any coding agent can follow it, and the worktrees MoltenTerm opens for a ticket read it here.
+// any coding agent can follow it. Reason is that command's sentence for the agent that reads it: no window shows it, a
+// window that draws a ticket's base words it from From, Line, Milestone and Version.
 
 const (
 	// TicketFromLine and TicketFromTrunk say where a ticket is built from.
