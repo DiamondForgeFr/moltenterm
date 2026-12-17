@@ -156,6 +156,8 @@ var englishFields = map[string]string{
 	"keepawake.Approval.Detail":             "the request's command or path (data, not a sentence)",
 	"mcpbrowser.rpcError.Message":           "MCP error the agent reads (agent-facing)",
 	"agentparts.PartState.Reason":           "read only by `molten mod` output (cmd/wsh), which stays English",
+	"release.CarryOutcome.Error":            "git's or gh's own words on why a carry failed: logged by the line watch and printed by `molten release carry`, in no window, whose notifications carry codes (#2912)",
+	"release.TicketBase.Reason":             "`molten release line --ticket` output for the agent that builds the ticket; no window reads it, a panel words a ticket's base from From, Line, Milestone and Version (#2912)",
 }
 
 type textField struct {

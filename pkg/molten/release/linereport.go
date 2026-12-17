@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/wavetermdev/waveterm/pkg/molten/uimsg"
 )
 
 // What the release line and the trunk hold of each other (FR-REL-008, DS-REL-007): the fixes merged on the line that the
@@ -77,8 +79,27 @@ type LineReport struct {
 	NotOnTrunk []LineChange `json:"notontrunk"`
 	// Offered to the line: the trunk's tickets of the milestone, closed after the freeze, that the line lacks.
 	ToLine []TrunkTicket `json:"toline"`
-	// What could not be read, each as a sentence: the report holds what it could.
-	Warnings []string `json:"warnings,omitempty"`
+	// What could not be read, each as a sentence: the report holds what it could. `molten` prints the English; the panel
+	// words WarningsText, which has one entry for each of Warnings, in the same order.
+	Warnings     []string      `json:"warnings,omitempty"`
+	WarningsText []*uimsg.Text `json:"warningstext,omitempty"`
+}
+
+// lineWarning is one thing the report could not read: its English for `molten` and its code for the window.
+type lineWarning struct {
+	english string
+	text    *uimsg.Text
+}
+
+func makeLineWarning(text *uimsg.Text, format string, args ...any) lineWarning {
+	return lineWarning{english: fmt.Sprintf(format, args...), text: text}
+}
+
+func (r *LineReport) addWarnings(warnings ...lineWarning) {
+	for _, w := range warnings {
+		r.Warnings = append(r.Warnings, w.english)
+		r.WarningsText = append(r.WarningsText, w.text)
+	}
 }
 
 // Blocking is why the line cannot be closed (FR-REL-007): its changes the trunk has not got yet, each named. nil when it
@@ -116,9 +137,9 @@ func (e *Env) LineReport(ctx context.Context) (*LineReport, error) {
 	if err != nil {
 		return nil, err
 	}
-	var warnings []string
+	var warnings []lineWarning
 	if err := e.fetch(ctx, p.Root); err != nil {
-		warnings = append(warnings, fmt.Sprintf("%v: the report is computed from the last fetch", err))
+		warnings = append(warnings, makeLineWarning(uimsg.Make("mission.release.lineFetch", "detail", err.Error()), "%v: the report is computed from the last fetch", err))
 	}
 	line, err := e.OpenReleaseLine(ctx, p)
 	if err != nil || line == nil {
@@ -127,11 +148,12 @@ func (e *Env) LineReport(ctx context.Context) (*LineReport, error) {
 	return e.lineReportOf(ctx, p, line, warnings)
 }
 
-func (e *Env) lineReportOf(ctx context.Context, p *Project, line *ReleaseLine, warnings []string) (*LineReport, error) {
-	report := &LineReport{Version: line.Version, Line: line.Name, Trunk: p.Trunk, Commit: line.Commit, NotOnTrunk: []LineChange{}, ToLine: []TrunkTicket{}, Warnings: warnings}
+func (e *Env) lineReportOf(ctx context.Context, p *Project, line *ReleaseLine, warnings []lineWarning) (*LineReport, error) {
+	report := &LineReport{Version: line.Version, Line: line.Name, Trunk: p.Trunk, Commit: line.Commit, NotOnTrunk: []LineChange{}, ToLine: []TrunkTicket{}}
+	report.addWarnings(warnings...)
 	lineRef, trunkRef := "origin/"+line.Name, "origin/"+p.Trunk
 	if e.revParse(ctx, p.Root, lineRef) == "" || e.revParse(ctx, p.Root, trunkRef) == "" {
-		report.Warnings = append(report.Warnings, fmt.Sprintf("%s or %s is not in this repository: nothing is compared", lineRef, trunkRef))
+		report.addWarnings(makeLineWarning(uimsg.Make("mission.release.lineNotCompared", "line", lineRef, "trunk", trunkRef), "%s or %s is not in this repository: nothing is compared", lineRef, trunkRef))
 		return report, nil
 	}
 	github := e.OnGithub(ctx, p.Root)
@@ -140,18 +162,18 @@ func (e *Env) lineReportOf(ctx context.Context, p *Project, line *ReleaseLine, w
 		return nil, err
 	}
 	report.NotOnTrunk = changes
-	report.Warnings = append(report.Warnings, warn...)
+	report.addWarnings(warn...)
 	if !github {
-		report.Warnings = append(report.Warnings, "origin is not on GitHub: the milestone's tickets are not read, so no ticket is offered to the line")
+		report.addWarnings(makeLineWarning(uimsg.Make("mission.release.lineOffGithub"), "origin is not on GitHub: the milestone's tickets are not read, so no ticket is offered to the line"))
 		return report, nil
 	}
 	offers, title, warn, err := e.trunkOffers(ctx, p, line)
 	if err != nil {
-		report.Warnings = append(report.Warnings, fmt.Sprintf("the tickets offered to %s were not read: %v", line.Name, err))
+		report.addWarnings(makeLineWarning(uimsg.Make("mission.release.lineOffersUnread", "line", line.Name, "detail", err.Error()), "the tickets offered to %s were not read: %v", line.Name, err))
 		return report, nil
 	}
 	report.ToLine, report.Milestone = offers, title
-	report.Warnings = append(report.Warnings, warn...)
+	report.addWarnings(warn...)
 	return report, nil
 }
 
@@ -178,8 +200,8 @@ type lineEntry struct {
 // lineEntries reads the changes the line made since it left the trunk, oldest first: each merged pull request (a merge
 // commit, a squash, or the commits of a rebase merge), each commit pushed straight to it. The release's own commits are not
 // changes, and a merge of the trunk into the line brings nothing the trunk lacks.
-func (e *Env) lineEntries(ctx context.Context, p *Project, line *ReleaseLine, fork string, prs []carryPr) ([]lineEntry, []string) {
-	var warnings []string
+func (e *Env) lineEntries(ctx context.Context, p *Project, line *ReleaseLine, fork string, prs []carryPr) ([]lineEntry, []lineWarning) {
+	var warnings []lineWarning
 	lineRef, trunkRef := "origin/"+line.Name, "origin/"+p.Trunk
 	out, err := e.git(ctx, p.Root, "log", "--first-parent", "-n", strconv.Itoa(maxShippedCommits), "--format=%H%x1f%at%x1f%s%x1f%P%x1f%b%x1e", fork+".."+lineRef)
 	if err != nil || out == "" {
@@ -210,7 +232,7 @@ func (e *Env) lineEntries(ctx context.Context, p *Project, line *ReleaseLine, fo
 				entries = append(entries, lineEntry{change: change, pr: pr})
 				continue
 			}
-			warnings = append(warnings, fmt.Sprintf("#%d: %v", pr.Number, err))
+			warnings = append(warnings, makeLineWarning(uimsg.Make("mission.release.lineChangeUnread", "pr", strconv.Itoa(pr.Number), "detail", err.Error()), "#%d: %v", pr.Number, err))
 		}
 		if len(parents) > 1 && e.isAncestor(ctx, p.Root, parents[1], trunkRef) {
 			continue
@@ -231,21 +253,21 @@ func (e *Env) lineEntries(ctx context.Context, p *Project, line *ReleaseLine, fo
 
 // pendingLineChanges are the line's changes the trunk has no equivalent of, as the report lists them and as the entries a
 // carry takes.
-func (e *Env) pendingLineChanges(ctx context.Context, p *Project, line *ReleaseLine, github bool) ([]LineChange, []lineEntry, []string, error) {
+func (e *Env) pendingLineChanges(ctx context.Context, p *Project, line *ReleaseLine, github bool) ([]LineChange, []lineEntry, []lineWarning, error) {
 	lineRef, trunkRef := "origin/"+line.Name, "origin/"+p.Trunk
 	ix, err := e.indexCarry(ctx, p.Root, lineRef, trunkRef)
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	var warnings []string
+	var warnings []lineWarning
 	var prs []carryPr
 	records := &carryRecords{}
 	if github {
 		if prs, err = e.mergedPrs(ctx, p, line.Name); err != nil {
-			warnings = append(warnings, fmt.Sprintf("%v: the line's changes are read as commits", err))
+			warnings = append(warnings, makeLineWarning(uimsg.Make("mission.release.linePrsUnread", "detail", err.Error()), "%v: the line's changes are read as commits", err))
 		}
 		if records, err = e.loadCarryRecords(ctx, p, p.Trunk); err != nil {
-			warnings = append(warnings, fmt.Sprintf("%v: an open carry pull request is not seen", err))
+			warnings = append(warnings, makeLineWarning(uimsg.Make("mission.release.lineCarryUnseen", "detail", err.Error()), "%v: an open carry pull request is not seen", err))
 			records = &carryRecords{}
 		}
 	}
@@ -311,13 +333,14 @@ func (e *Env) milestoneIssueStates(ctx context.Context, p *Project, m *Milestone
 // commits are after the line's fork), named by the commits of the trunk, equivalent on the line neither by patch nor by a
 // cherry-pick's reference nor by a merged carry pull request. A ticket of another milestone, or a commit that names none,
 // is never offered.
-func (e *Env) trunkOffers(ctx context.Context, p *Project, line *ReleaseLine) ([]TrunkTicket, string, []string, error) {
+func (e *Env) trunkOffers(ctx context.Context, p *Project, line *ReleaseLine) ([]TrunkTicket, string, []lineWarning, error) {
 	m, err := e.milestoneOf(ctx, p.Root, line.Version, true)
 	if err != nil {
 		return nil, "", nil, err
 	}
 	if m == nil {
-		return nil, "", []string{fmt.Sprintf("milestone %s is closed or has no title of that version: no ticket is offered to %s", line.Version, line.Name)}, nil
+		return nil, "", []lineWarning{makeLineWarning(uimsg.Make("mission.release.lineNoMilestone", "version", line.Version, "line", line.Name),
+			"milestone %s is closed or has no title of that version: no ticket is offered to %s", line.Version, line.Name)}, nil
 	}
 	issues, err := e.milestoneIssueStates(ctx, p, m)
 	if err != nil {

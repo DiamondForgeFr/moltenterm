@@ -12313,7 +12313,15 @@
                 "notesLanguage": "{language} n'est pas une langue des notes de version de ce projet.",
                 "notesTooLarge": "{path} est trop volumineux pour être modifié ici.",
                 "notesLink": "{path} n'est pas un fichier ordinaire : les notes de version ne sont pas écrites à travers un lien.",
-                "notesOutside": "{path} est hors du projet : les notes de version n'y sont pas écrites."
+                "notesOutside": "{path} est hors du projet : les notes de version n'y sont pas écrites.",
+                "lineFetch": "{detail} : le rapport est calculé d'après la dernière récupération.",
+                "lineNotCompared": "{line} ou {trunk} n'est pas dans ce dépôt : rien n'est comparé.",
+                "lineOffGithub": "L'origine de ce projet n'est pas sur GitHub : les tickets du jalon ne sont pas lus, aucun ticket n'est donc proposé à la branche de release.",
+                "lineOffersUnread": "Les tickets proposés à {line} n'ont pas pu être lus : {detail}",
+                "lineNoMilestone": "Le jalon {version} est fermé ou n'a pas de titre de cette version : aucun ticket n'est proposé à {line}.",
+                "lineChangeUnread": "La pull request #{pr} n'a pas pu être lue : {detail}",
+                "linePrsUnread": "{detail} : les changements de la branche sont lus comme des commits.",
+                "lineCarryUnseen": "{detail} : une pull request de report ouverte n'est pas vue."
             },
             "branches": {
                 "noneToDelete": "Aucune branche à supprimer.",
