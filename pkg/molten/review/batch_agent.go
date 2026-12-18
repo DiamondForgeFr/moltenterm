@@ -31,6 +31,9 @@ const (
 	batchResultStopped = "stopped"
 	batchNoteMax       = 300
 
+	// A worktree add that a concurrent prune broke is tried again this many times in all (#3000).
+	batchTreeAddAttempts = 3
+
 	// What a straight line the agent pushed got wrong (BatchReasonLinearChanged's Names).
 	batchLinearMerges = "merges"
 	batchLinearTree   = "tree"
@@ -66,16 +69,43 @@ func (b *BatchRunner) makeTree(run BatchRun) (string, error) {
 	if err := os.MkdirAll(parent, 0700); err != nil {
 		return "", err
 	}
+	remote := "refs/remotes/origin/" + run.Base
+	// A fetch starts git's auto maintenance detached, and it can prune worktrees while the one below is added
+	// (#3000). A config key, not --no-auto-maintenance: a git that does not know it ignores it, and still fetches.
+	r.git(ctx, run.Dir, "-c", "maintenance.auto=false", "fetch", "--quiet", "origin", "+refs/heads/"+run.Base+":"+remote)
+	var err error
+	for attempt := 1; ; attempt++ {
+		tree := freeBatchTree(parent)
+		_, err = r.git(ctx, run.Dir, "worktree", "add", "--detach", "--quiet", tree, remote)
+		if err == nil {
+			return tree, nil
+		}
+		if attempt >= batchTreeAddAttempts || !prunedWhileAdded(err, tree) || pathExists(tree) || ctx.Err() != nil {
+			break
+		}
+		log.Printf("%s batch: the worktree %s was pruned while git added it, adding it again\n", logPrefix, tree)
+	}
+	return "", fmt.Errorf("the agent's worktree could not be created: %v", err)
+}
+
+// freeBatchTree: batch-merge, or batch-merge-N when an earlier queue's worktree still holds the name.
+func freeBatchTree(parent string) string {
 	tree := filepath.Join(parent, batchTreeName)
 	for i := 2; pathExists(tree); i++ {
 		tree = filepath.Join(parent, batchTreeName+"-"+strconv.Itoa(i))
 	}
-	remote := "refs/remotes/origin/" + run.Base
-	r.git(ctx, run.Dir, "fetch", "--quiet", "origin", "+refs/heads/"+run.Base+":"+remote)
-	if _, err := r.git(ctx, run.Dir, "worktree", "add", "--detach", "--quiet", tree, remote); err != nil {
-		return "", fmt.Errorf("the agent's worktree could not be created: %v", err)
-	}
-	return tree, nil
+	return tree
+}
+
+// prunedWhileAdded: git's worktree add lost its admin folder (.git/worktrees/<name>) before it could write the lock
+// that protects it. A `git worktree prune` that runs meanwhile in the repository (another of MoltenTerm's steps, git's
+// auto maintenance, the developer's own git) takes the half-made entry, which has no gitdir file yet, for a stale one
+// and deletes it (#3000). git cleans up what it made, so adding again is safe; a unique name would not help, since
+// the pruner deletes any half-made entry whatever its name.
+func prunedWhileAdded(err error, tree string) bool {
+	// git names the admin folder after the tree, with a number added when an entry of that name is still there.
+	admin := regexp.MustCompile(`worktrees/` + regexp.QuoteMeta(filepath.Base(tree)) + `[0-9]*/`)
+	return admin.MatchString(filepath.ToSlash(err.Error()))
 }
 
 // batchPromptLine holds the rules that must hold even if the brief is not read; it fits the guarded typing path's 600
