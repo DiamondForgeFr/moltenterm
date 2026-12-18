@@ -9,8 +9,16 @@
 
 import type { AgentStatesData } from "../agent-state-model";
 import { batchWorkItem, withBatchAgent } from "./reviews-batch-agent";
-import { batchActive, batchRowMark, groupHoldOf, type BatchRun } from "./reviews-batch-model";
-import { CardInput, CardState, cardState, CardStateKinds, CardTurn, openWaits } from "./reviews-card-model";
+import { batchActive, batchLaunchFailed, batchRowMark, groupHoldOf, type BatchRun } from "./reviews-batch-model";
+import {
+    CardInput,
+    CardState,
+    cardState,
+    CardStateKinds,
+    CardTurn,
+    launchTakenOver,
+    openWaits,
+} from "./reviews-card-model";
 import type { ReviewMergedPr } from "./reviews-merged-model";
 import { checksOf, RebaseAsk, ReviewPr } from "./reviews-model";
 import { headStillFails, PrTask, prTaskState, taskAgent, taskAgentLive } from "./reviews-task-model";
@@ -81,7 +89,7 @@ export function cardInputOf(pr: ReviewPr, ask: RebaseAsk, ctx: CardContext): Car
         boardTurn = agents.length === 0 ? turn : null;
         boardStatus = turn.status ? ctx.boardText(turn.status) : "";
     }
-    return {
+    const input: CardInput = {
         pr,
         agents,
         task,
@@ -103,6 +111,12 @@ export function cardInputOf(pr: ReviewPr, ask: RebaseAsk, ctx: CardContext): Car
         groupHold: groupHoldOf(run, pr.number),
         security: ctx.security?.[pr.number],
     };
+    // #3002: a failed launch belongs to its attempt; an agent at work on the PR since answers it.
+    if (input.batchStopped && batchLaunchFailed(batchRowMark(run, pr.number, pr)?.item) && launchTakenOver(input)) {
+        input.batchStopped = false;
+        input.batchTakenOver = true;
+    }
+    return input;
 }
 
 export function cardStates(

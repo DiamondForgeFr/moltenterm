@@ -157,6 +157,8 @@ export type CardState = {
     // The stop this card's agent made for a decision was settled by its lead or the developer (#1876): who and why,
     // for the muted "settled by …" line. by is "" for the developer.
     settled?: { by: string; note: string };
+    // The merge queue's failed launch on this PR was taken over by an agent at work on it (#3002): its row is not shown.
+    batchTakenOver?: boolean;
 };
 
 export type CardInput = {
@@ -194,6 +196,9 @@ export type CardInput = {
     now?: number;
     // The merge queue stopped on the PR and says what to do about it (#1871, batchStopHelp): the developer's move.
     batchStopped?: boolean;
+    // The queue's stop was a failed launch of its agent and an agent works on the branch since (#3002, launchTakenOver):
+    // the stop, its "Needs you" and its Try again are not shown.
+    batchTakenOver?: boolean;
     // What a running group merge holds of the PR (#2318, groupHoldOf): its Validate waits for the run.
     groupHold?: GroupHold;
     // What the answer's shared security blocks and fixes say of the PR (FR-REV-036, securityCardFacts).
@@ -376,6 +381,28 @@ function taskRunner(input: CardInput): AgentBarFacts {
         return null;
     }
     return owner;
+}
+
+// launchTakenOver (#3002): an agent runs the PR's work now, on evidence: a panel or a sub-agent of the branch at work or
+// waiting for the developer, or the terminal a task was handed to while that task runs. A background agent is a guess
+// from the worktree's activity, and a panel that only passes through, works elsewhere or whose turn ended is no
+// evidence. The merge queue's own agent does not count: its stop is the one being answered. Mirrors workingOnPr in
+// pkg/molten/review/batch_takeover.go, so the row hidden here is the one wavesrv clears in the stored queue.
+export function launchTakenOver(input: CardInput): boolean {
+    if (taskRunner(input) != null) {
+        return true;
+    }
+    return (input.agents ?? []).some(
+        (a) =>
+            !a.batch &&
+            (a.kind === "panel" || a.kind === "subagent") &&
+            (a.state === "working" || a.state === "waiting") &&
+            !a.leftover &&
+            !a.visiting &&
+            a.elsewhere == null &&
+            !a.superseded &&
+            !a.offBranch
+    );
 }
 
 // leftoverWorkOnly: no agent said to work on the branch works on the pull request itself, on evidence. Each is a
@@ -1225,5 +1252,6 @@ export function cardState(input: CardInput): CardState {
         facts: [...extra, ...cardFacts(input, kind, said)],
         history,
         tags: cardTags(input),
+        ...(input.batchTakenOver ? { batchTakenOver: true } : {}),
     };
 }

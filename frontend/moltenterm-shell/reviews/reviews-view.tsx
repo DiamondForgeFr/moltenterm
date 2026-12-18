@@ -451,6 +451,20 @@ function ReviewsList({
     const ranks = useMemo(() => (shown ? queueRanks(queue) : {}), [queue, shown]);
     // Hidden once ended, the queue keeps a pointer there while its agent's session is open (#1128).
     const batchPointer = batchPointerShown(batchRun, ctx.states);
+    // #3002: a failed launch an agent took over since is hidden here at once; reading the queue again lets wavesrv see
+    // the same agent in its index and clear the stop in the kept queue, so it does not come back after a restart.
+    const takenOver = listed
+        .filter((pr) => cards[pr.number]?.batchTakenOver)
+        .map((pr) => pr.number)
+        .join(",");
+    useEffect(() => {
+        if (!takenOver || !dir || !answer.target) {
+            return;
+        }
+        BatchRuns.getInstance()
+            .get(dir, answer.target)
+            .catch((e) => console.log("reviews: merge queue", e));
+    }, [takenOver, dir, answer.target]);
     // Leftovers whose owner was asked (#1143) join the section of whose turn it is, after its PRs.
     const upcoming = useUpcomingAnswer(dir);
     const leftoverAsks = useLeftoverAsks(dir);
@@ -741,7 +755,7 @@ function ReviewsList({
         groupMerge: shown ? queueChoice(queue, pr.number) : null,
         onGroupMerge: (inGroup: boolean) => model.setInGroupMerge(dir, pr.number, inGroup),
         queued: queuedAsks[rebaseAskKey(dir, pr.number)],
-        batchMark: batchRowMark(batchRun, pr.number, pr),
+        batchMark: cards[pr.number]?.batchTakenOver ? null : batchRowMark(batchRun, pr.number, pr),
         onBatchRetry: () => retryBatchItem(pr.number),
         onBatchLinear: () => retryBatchItem(pr.number, true),
         owner: ownerFacts(ownerOf(pr), edges),
