@@ -209,6 +209,9 @@ type CiRunRequest struct {
 	Nested string `json:"nested,omitempty"`
 	// Here: every job runs on this computer, none overflows to the remote CI (`molten ci run --here`, #2980).
 	Here bool `json:"here,omitempty"`
+	// WaitSameTree: when a run of the same branch on the same code tree is in progress, the caller waits for it and asks
+	// again, instead of being refused (#2988): CiRunResult.Wait names that run. `molten ci run` sets it.
+	WaitSameTree bool `json:"waitsametree,omitempty"`
 	// Developer: a window started the run. The route sets it, never the request: a terminal's run is an agent's.
 	Developer bool `json:"-"`
 	// carried is the place of the build that starts the run (builds.go): the first lane runs in it.
@@ -224,6 +227,17 @@ type CiRunResult struct {
 	Busy *SlotBusy `json:"busy,omitempty"`
 	// Carried: nothing to run, the code is green already; its verdicts were published on the commit asked for (#2949).
 	Carried *CiCarried `json:"carried,omitempty"`
+	// Wait: nothing started, a run of the same branch on the same code tree is in progress (#2988); once it ends, asking
+	// again reuses its green jobs.
+	Wait *CiWait `json:"wait,omitempty"`
+}
+
+// CiWait names the run in progress a start waits for, and says why in English (for `molten`) and coded (for a window).
+type CiWait struct {
+	RunId    string      `json:"runid"`
+	Sha      string      `json:"sha"`
+	Line     string      `json:"line"`
+	LineText *uimsg.Text `json:"linetext,omitempty"`
 }
 
 // CiCarried: the green verdicts kept for a code tree, published as the local-<job> statuses of a commit with that same
@@ -268,7 +282,8 @@ type Ci struct {
 	remote ciRemoteTiming
 	// headEvery: how often a run checks that its branch has not moved on (#2989).
 	headEvery time.Duration
-	// claimed: called once a starting run holds the project, before it reads its verdicts again (tests only, #2988).
+	// claimed: called once a starting run holds the project, before it reads its verdicts again (tests only, #2988). Read
+	// and set under lock, through claimedHook and setClaimedHook.
 	claimed func(runId string)
 }
 
@@ -894,14 +909,6 @@ func (c *Ci) startAt(req CiRunRequest, project string) (CiRunResult, error) {
 	if len(jobs) == 0 {
 		return c.nothingToRun(req, project, pipeline, target, verdicts)
 	}
-	ask := slotAsk{developer: req.Developer, ask: req.Ask, answer: req.Place, nested: req.Nested, carried: req.carried}
-	// #2980: a job that overflows while this computer is loaded waits for no place, so a run made only of them asks nothing.
-	places := c.placeJobs(ctx, ciPlaceAsk{project: project, overflow: overflow, sha: target.sha, ask: ask, here: req.Here, build: req.build}, jobs)
-	if countRemote(places) < len(jobs) {
-		if busy := askBusy(c.slots, ask); busy != nil {
-			return CiRunResult{Busy: busy}, nil
-		}
-	}
 	now := c.now()
 	rec := CiRunRecord{
 		project:   project,
@@ -920,6 +927,11 @@ func (c *Ci) startAt(req CiRunRequest, project string) (CiRunResult, error) {
 		Only:      req.Only,
 	}
 	if err := c.claim(dir, rec.Id); err != nil {
+		// #2988: a run of the same branch on the same code is not stale: whoever asks to wait waits for it, then asks again
+		// and reuses its verdicts.
+		if wait := c.sameTreeRun(dir, target); wait != nil && req.WaitSameTree {
+			return CiRunResult{Wait: wait}, nil
+		}
 		// #2989: a run whose branch moved on gives the project to the run of the new head.
 		if !c.cancelStale(ctx, dir) {
 			return CiRunResult{}, err
@@ -928,16 +940,25 @@ func (c *Ci) startAt(req CiRunRequest, project string) (CiRunResult, error) {
 			return CiRunResult{}, err
 		}
 	}
-	if c.claimed != nil {
-		c.claimed(rec.Id)
+	if hook := c.claimedHook(); hook != nil {
+		hook(rec.Id)
 	}
 	// #2988: read once the run holds the project, since the run it replaced or one that ended meanwhile may have left
-	// verdicts on this tree: what is green now is reused, not run again.
+	// verdicts on this tree: what is green now is reused, not run again. The places are chosen for that list.
 	verdicts = c.readVerdictsOf(dir, target.tree, target.sha, pipeline.Ci, branch)
 	jobs = selectCiJobs(pipeline.Ci.Jobs, verdicts, req.Force, req.Only)
 	if len(jobs) == 0 {
 		c.release(dir, rec.Id)
 		return c.nothingToRun(req, project, pipeline, target, verdicts)
+	}
+	ask := slotAsk{developer: req.Developer, ask: req.Ask, answer: req.Place, nested: req.Nested, carried: req.carried}
+	// #2980: a job that overflows while this computer is loaded waits for no place, so a run made only of them asks nothing.
+	places := c.placeJobs(ctx, ciPlaceAsk{project: project, overflow: overflow, sha: target.sha, ask: ask, here: req.Here, build: req.build}, jobs)
+	if countRemote(places) < len(jobs) {
+		if busy := askBusy(c.slots, ask); busy != nil {
+			c.release(dir, rec.Id)
+			return CiRunResult{Busy: busy}, nil
+		}
 	}
 	rec.Jobs = runJobRecords(pipeline.Ci.Jobs, req.Only, jobs, verdicts)
 	for i := range rec.Jobs {
@@ -959,6 +980,38 @@ func (c *Ci) startAt(req CiRunRequest, project string) (CiRunResult, error) {
 	c.emit(rec)
 	go c.execute(rec, pipeline, jobs, ask)
 	return CiRunResult{Run: &rec}, nil
+}
+
+func (c *Ci) claimedHook() func(string) {
+	c.lock.Lock()
+	defer c.lock.Unlock()
+	return c.claimed
+}
+
+func (c *Ci) setClaimedHook(hook func(string)) {
+	c.lock.Lock()
+	defer c.lock.Unlock()
+	c.claimed = hook
+}
+
+// sameTreeRun is the project's run in progress when it tests the target's branch on the target's code tree (#2988): a
+// rebase or a re-push that changed no file, which does not make that run stale. Nil otherwise.
+func (c *Ci) sameTreeRun(dir string, target ciTarget) *CiWait {
+	active := c.activeRun(dir)
+	if active == nil {
+		return nil
+	}
+	rec, err := c.readRecord(dir, active.runId)
+	// Whatever its record says: a run that ended still holds the project while it gives back its places.
+	if err != nil || rec.Tree != target.tree || rec.Detached || target.detached || rec.Branch == "" || rec.Branch != target.branch {
+		return nil
+	}
+	return &CiWait{
+		RunId:    rec.Id,
+		Sha:      rec.Sha,
+		Line:     fmt.Sprintf("waiting for local CI %s on %s, same tree: its green jobs will be reused", rec.Id, shortSha(rec.Sha)),
+		LineText: uimsg.Make("mission.ci.waitSameTree", "run", rec.Id, "commit", shortSha(rec.Sha)),
+	}
 }
 
 // nothingToRun answers a run whose jobs are all green on its code already.

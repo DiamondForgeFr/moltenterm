@@ -12281,7 +12281,8 @@
                     "followFailed": "The remote CI could not be followed: {detail}."
                 },
                 "cancelledByDeveloper": "Cancelled by the developer.",
-                "cancelledBranchMoved": "Cancelled: the branch moved to {commit}."
+                "cancelledBranchMoved": "Cancelled: the branch moved to {commit}.",
+                "waitSameTree": "Waiting for run {run} on {commit}, same code: its green jobs will be reused."
             },
             "cicd": {
                 "notInQueue": "This run is not in the project's queue.",

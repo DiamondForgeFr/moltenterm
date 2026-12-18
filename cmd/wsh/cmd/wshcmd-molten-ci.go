@@ -265,7 +265,8 @@ func formatMoltenCiVerdict(v moltenCiVerdict) string {
 
 // With no branch or revision named, wavesrv tests the HEAD of from, the caller's checkout, not of the project folder.
 func moltenCiRunRequest(dir string, from string, args []string) map[string]any {
-	req := map[string]any{"dir": dir, "force": moltenCiForce}
+	// #2988: a run of the same branch on the same code is waited for, then its green jobs are reused.
+	req := map[string]any{"dir": dir, "force": moltenCiForce, "waitsametree": true}
 	if len(args) == 1 {
 		req["branch"] = args[0]
 	} else {
@@ -467,18 +468,72 @@ func moltenCiStatusRun(cmd *cobra.Command, args []string) error {
 	return nil
 }
 
+type moltenCiStarted struct {
+	Run       *moltenCiRun     `json:"run"`
+	Untrusted any              `json:"untrusted"`
+	Carried   *moltenCiCarried `json:"carried"`
+	// Wait: a run of the same branch on the same code is in progress (#2988).
+	Wait *moltenCiWait `json:"wait"`
+}
+
+type moltenCiWait struct {
+	RunId string `json:"runid"`
+	Sha   string `json:"sha"`
+	Line  string `json:"line"`
+}
+
+// moltenCiStartWaiting starts the run; while a run of the same branch on the same code is in progress, it says so once,
+// waits for that run to end, then asks again, so the new head reuses its green jobs (#2988).
+func moltenCiStartWaiting(dir string, req map[string]any) (moltenCiStarted, error) {
+	told := ""
+	for {
+		var started moltenCiStarted
+		if err := moltenCiRequest(moltenCiRunCommand, req, &started); err != nil {
+			return started, err
+		}
+		if started.Wait == nil {
+			return started, nil
+		}
+		if started.Wait.RunId == told {
+			// The run is over but still gives back its places.
+			time.Sleep(moltenCiPollInterval)
+		} else if !moltenJson {
+			WriteStdout("  %s\n", started.Wait.Line)
+		}
+		told = started.Wait.RunId
+		if err := moltenCiWaitRunEnd(dir, started.Wait.RunId); err != nil {
+			return started, err
+		}
+	}
+}
+
+// moltenCiWaitRunEnd polls the project's runs until runId is no longer running (or is gone).
+func moltenCiWaitRunEnd(dir string, runId string) error {
+	for {
+		var state struct {
+			Runs []moltenCiRun `json:"runs"`
+		}
+		if err := moltenCiRequest(moltenCiStateCommand, map[string]any{"dir": dir}, &state); err != nil {
+			return err
+		}
+		running := false
+		for _, run := range state.Runs {
+			running = running || (run.Id == runId && run.Status == moltenCiStatusRunning)
+		}
+		if !running {
+			return nil
+		}
+		time.Sleep(moltenCiPollInterval)
+	}
+}
+
 func moltenCiRunRun(cmd *cobra.Command, args []string) error {
 	dir, from, err := moltenCiCwdCheckout()
 	if err != nil {
 		return err
 	}
-	req := moltenCiRunRequest(dir, from, args)
-	var started struct {
-		Run       *moltenCiRun     `json:"run"`
-		Untrusted any              `json:"untrusted"`
-		Carried   *moltenCiCarried `json:"carried"`
-	}
-	if err := moltenCiRequest(moltenCiRunCommand, req, &started); err != nil {
+	started, err := moltenCiStartWaiting(dir, moltenCiRunRequest(dir, from, args))
+	if err != nil {
 		return err
 	}
 	if started.Carried != nil && started.Untrusted == nil {

@@ -12,8 +12,9 @@ fetched from the remote, not the code in your worktree. While this computer is l
 project's remote CI (it says `running remote: computer loaded`, then `ran on github-actions run <id>`): the command still
 waits for the verdict, wherever it ran (`--here` keeps every job here). A run whose branch gets a new head (a push, a
 rebase) is cancelled and frees its heavy-work slot: run it again on the new head. A new head with the same code tree (a
-rebase or a re-push that changed no file) keeps the run, and the run on the new head then reuses its green jobs (`reused
-from <sha>, same tree`) instead of running them again. `molten ci cancel [branch|run-id]`
+rebase or a re-push that changed no file) keeps the run: `molten ci run` on the new head says `waiting for local CI <id>
+… same tree`, waits for that run to end, then reuses its green jobs (`reused from <sha>, same tree`) instead of running
+them again. `molten ci cancel [branch|run-id]`
 cancels one by hand (exit 0 cancelled, 1 nothing to cancel).
 Fall back to the declared commands only when `molten` is not available.
 
