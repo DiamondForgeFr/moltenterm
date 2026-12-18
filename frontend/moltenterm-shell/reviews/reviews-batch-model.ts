@@ -156,6 +156,9 @@ export type BatchItem = BatchPr & {
     // missing: while it waits for its checks, those its head does not show yet (#2949).
     missing?: string[];
     waiting?: boolean;
+    // superseded (#3002): its agent could not be started, and an agent took the PR's rebase over since; the stop
+    // belonged to that attempt and asks nothing any more.
+    superseded?: boolean;
     startedat?: number;
     endedat?: number;
 };
@@ -816,6 +819,15 @@ export function batchRefusal(detail: string): BatchRefusal {
     return Refusals.find((r) => r.re.test(detail))?.refusal ?? null;
 }
 
+// The stops that are a failed launch of the queue's agent (#3002): they belong to that attempt, so an agent at work on
+// the branch since answers them. Must match batchLaunchFailed in pkg/molten/review/batch_takeover.go.
+const LaunchFailureReasons = new Set<BatchReason>(["agentstart"]);
+
+// batchLaunchFailed: the queue stopped on the PR because its agent could not be started, and nothing took over since.
+export function batchLaunchFailed(item: BatchItem): boolean {
+    return item?.state === "stopped" && LaunchFailureReasons.has(item.reason) && !item.superseded;
+}
+
 // The stops whose cause may clear by itself (#2141): checks that did not finish in time, or failed and are rerun.
 const ClearingReasons = new Set<BatchReason>(["citimeout", "failing"]);
 
@@ -981,6 +993,9 @@ export function batchRowMark(run: BatchRun, number: number, pr?: ReviewPr): Batc
         return null;
     }
     const item = run.items[index];
+    if (item.superseded) {
+        return null;
+    }
     const current = index === run.current && batchActive(run);
     const title = batchStepText(run, item);
     const mark = (key: string, tone: Tone, vars: Record<string, string | number> = {}): BatchRowMark => ({

@@ -44,7 +44,12 @@ func (s *Service) AskRebase(ctx context.Context, req RebaseRequest) (RestartResu
 	if s.restarter == nil {
 		return RestartResult{}, rebaseUnavailableError()
 	}
-	return s.restarter.AskRebase(ctx, req)
+	res, err := s.restarter.AskRebase(ctx, req)
+	// #3002: a merge queue stopped on the PR because its agent could not start is answered by the agent now on it.
+	if err == nil && s.batch != nil && rebaseTookOver(res) {
+		s.batch.TakeOver(req.Dir, req.BaseRef, req.Number)
+	}
+	return res, err
 }
 
 func (s *Service) AskInvestigate(ctx context.Context, req InvestigateRequest) (RestartResult, error) {

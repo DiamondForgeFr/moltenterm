@@ -204,8 +204,11 @@ type BatchItem struct {
 	// Missing: while it waits for its checks, those its head does not show yet (#2949), so the wait says what it waits for.
 	Missing []string `json:"missing,omitempty"`
 	// Waiting: the agent waits for the developer's answer on this PR.
-	Waiting   bool  `json:"waiting,omitempty"`
-	StartedAt int64 `json:"startedat,omitempty"`
+	Waiting bool `json:"waiting,omitempty"`
+	// Superseded (#3002, batch_takeover.go): its agent could not be started, and an agent took the PR's rebase over
+	// since; the stop belonged to that attempt and no longer asks the developer anything.
+	Superseded bool  `json:"superseded,omitempty"`
+	StartedAt  int64 `json:"startedat,omitempty"`
 	EndedAt   int64 `json:"endedat,omitempty"`
 }
 
@@ -533,12 +536,16 @@ func (b *BatchRunner) Get(req BatchRequest) (*BatchRun, error) {
 	}
 	if ctl := b.ctlOf(req.Dir, req.Base); ctl != nil {
 		run := b.read(ctl)
+		if taken := b.takenOverOf(run); len(taken) > 0 {
+			run = b.change(ctl, func(run *BatchRun) { supersede(run, taken) })
+		}
 		return &run, nil
 	}
 	run, ok := b.load(req.Dir, req.Base)
 	if !ok {
 		return nil, nil
 	}
+	changed := false
 	if run.active() {
 		run.State = BatchInterrupted
 		run.EndedAt = b.env.Now().UnixMilli()
@@ -547,6 +554,12 @@ func (b *BatchRunner) Get(req BatchRequest) (*BatchRun, error) {
 				run.Items[i].State, run.Items[i].Reason = BatchItemSkipped, BatchReasonInterrupted
 			}
 		}
+		changed = true
+	}
+	if supersede(&run, b.takenOverOf(run)) {
+		changed = true
+	}
+	if changed {
 		b.save(run)
 	}
 	return &run, nil
