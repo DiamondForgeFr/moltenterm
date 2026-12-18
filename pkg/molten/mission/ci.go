@@ -268,6 +268,8 @@ type Ci struct {
 	remote ciRemoteTiming
 	// headEvery: how often a run checks that its branch has not moved on (#2989).
 	headEvery time.Duration
+	// claimed: called once a starting run holds the project, before it reads its verdicts again (tests only, #2988).
+	claimed func(runId string)
 }
 
 func MakeCi(baseDir string, trust *TrustStore, run Runner, publish func(CiRunRecord)) *Ci {
@@ -890,17 +892,7 @@ func (c *Ci) startAt(req CiRunRequest, project string) (CiRunResult, error) {
 	verdicts := c.readVerdictsOf(dir, target.tree, target.sha, pipeline.Ci, branch)
 	jobs := selectCiJobs(pipeline.Ci.Jobs, verdicts, req.Force, req.Only)
 	if len(jobs) == 0 {
-		if len(req.Only) > 0 && !declaresAnyJob(pipeline.Ci.Jobs, req.Only) {
-			only := strings.Join(req.Only, ", ")
-			return CiRunResult{}, uimsg.Errorf(uimsg.Make("mission.ci.noneOfJobs", "jobs", only), "the pipeline declares none of the jobs %s", only)
-		}
-		// #2949: the code is green, so there is nothing to run; what a pipeline that posts statuses lacks is the
-		// statuses on this commit, which a rebase that kept the code did not carry.
-		// #2980: the statuses a first run publishes, the manifest's required ones included.
-		if carried := publishingJobs(project, pipeline, onlyJobs(pipeline.Ci.Jobs, req.Only)); len(carried) > 0 {
-			return CiRunResult{Carried: c.carryOver(project, target, carried, verdicts)}, nil
-		}
-		return CiRunResult{}, uimsg.Errorf(uimsg.Make("mission.ci.alreadyGreen"), "the local CI is already green on this code: choose Run all again to run it anyway")
+		return c.nothingToRun(req, project, pipeline, target, verdicts)
 	}
 	ask := slotAsk{developer: req.Developer, ask: req.Ask, answer: req.Place, nested: req.Nested, carried: req.carried}
 	// #2980: a job that overflows while this computer is loaded waits for no place, so a run made only of them asks nothing.
@@ -927,12 +919,6 @@ func (c *Ci) startAt(req CiRunRequest, project string) (CiRunResult, error) {
 		Force:     req.Force,
 		Only:      req.Only,
 	}
-	rec.Jobs = runJobRecords(pipeline.Ci.Jobs, req.Only, jobs, verdicts)
-	for i := range rec.Jobs {
-		if place, ok := places[rec.Jobs[i].Name]; ok && !rec.Jobs[i].Reused {
-			rec.Jobs[i].Place, rec.Jobs[i].Why, rec.Jobs[i].WhyText = place.place, place.why, place.text
-		}
-	}
 	if err := c.claim(dir, rec.Id); err != nil {
 		// #2989: a run whose branch moved on gives the project to the run of the new head.
 		if !c.cancelStale(ctx, dir) {
@@ -942,9 +928,27 @@ func (c *Ci) startAt(req CiRunRequest, project string) (CiRunResult, error) {
 			return CiRunResult{}, err
 		}
 	}
+	if c.claimed != nil {
+		c.claimed(rec.Id)
+	}
+	// #2988: read once the run holds the project, since the run it replaced or one that ended meanwhile may have left
+	// verdicts on this tree: what is green now is reused, not run again.
+	verdicts = c.readVerdictsOf(dir, target.tree, target.sha, pipeline.Ci, branch)
+	jobs = selectCiJobs(pipeline.Ci.Jobs, verdicts, req.Force, req.Only)
+	if len(jobs) == 0 {
+		c.release(dir, rec.Id)
+		return c.nothingToRun(req, project, pipeline, target, verdicts)
+	}
+	rec.Jobs = runJobRecords(pipeline.Ci.Jobs, req.Only, jobs, verdicts)
+	for i := range rec.Jobs {
+		if place, ok := places[rec.Jobs[i].Name]; ok && !rec.Jobs[i].Reused {
+			rec.Jobs[i].Place, rec.Jobs[i].Why, rec.Jobs[i].WhyText = place.place, place.why, place.text
+		}
+	}
 	// Posted once the run holds the project, and waited for as carryOver does: the run's record tells what GitHub refused.
-	// #2980: only the jobs that publish their status, the manifest's required ones included.
-	if notes := reusedNotes(rec, publishingJobs(project, pipeline, pipeline.Ci.Jobs), verdicts); len(notes) > 0 {
+	// #2980: only the jobs that publish their status, the manifest's required ones included. #2988: none for a run that
+	// was cancelled before it started (its branch moved on, or the developer stopped it).
+	if notes := reusedNotes(rec, publishingJobs(project, pipeline, pipeline.Ci.Jobs), verdicts); len(notes) > 0 && !c.checkCancelled(dir) {
 		_, rec.Unposted, rec.UnpostedError = c.postGreen(project, rec.Sha, notes)
 	}
 	if err := c.writeRecord(rec); err != nil {
@@ -955,6 +959,21 @@ func (c *Ci) startAt(req CiRunRequest, project string) (CiRunResult, error) {
 	c.emit(rec)
 	go c.execute(rec, pipeline, jobs, ask)
 	return CiRunResult{Run: &rec}, nil
+}
+
+// nothingToRun answers a run whose jobs are all green on its code already.
+func (c *Ci) nothingToRun(req CiRunRequest, project string, pipeline *molten.Pipeline, target ciTarget, verdicts map[string]CiVerdict) (CiRunResult, error) {
+	if len(req.Only) > 0 && !declaresAnyJob(pipeline.Ci.Jobs, req.Only) {
+		only := strings.Join(req.Only, ", ")
+		return CiRunResult{}, uimsg.Errorf(uimsg.Make("mission.ci.noneOfJobs", "jobs", only), "the pipeline declares none of the jobs %s", only)
+	}
+	// #2949: the code is green, so there is nothing to run; what a pipeline that posts statuses lacks is the
+	// statuses on this commit, which a rebase that kept the code did not carry.
+	// #2980: the statuses a first run publishes, the manifest's required ones included.
+	if carried := publishingJobs(project, pipeline, onlyJobs(pipeline.Ci.Jobs, req.Only)); len(carried) > 0 {
+		return CiRunResult{Carried: c.carryOver(project, target, carried, verdicts)}, nil
+	}
+	return CiRunResult{}, uimsg.Errorf(uimsg.Make("mission.ci.alreadyGreen"), "the local CI is already green on this code: choose Run all again to run it anyway")
 }
 
 // runJobRecords lists a run's jobs in pipeline order (#2988): those it runs, queued, and the jobs asked for that are green
