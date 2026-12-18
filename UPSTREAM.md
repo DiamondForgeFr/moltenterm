@@ -312,12 +312,30 @@ Release candidates are `v1.0.0-N` until the first public release, `v1.0.0` (FR-R
 
 | Phase   | Step                                               | What happens                                                                                                                                                                                                 |
 | ------- | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| prepare | `molten release promote --workflow ci.yml`         | `develop` reaches `main` (fast-forward, else a merge commit) once CI is green on its commit. Refused while `main` holds a release commit `develop` lacks: merge the previous sync-back first.                |
+| prepare | `molten release promote --workflow ci.yml --tag <tag>` | `develop` reaches `main` (fast-forward, else a merge commit) once CI is green on its commit. Refused while `main` holds a release commit `develop` lacks: merge the previous sync-back first. A version frozen on its release line (FR-REL-007, "Releases from a release line" below) promotes the line instead. |
 | prepare | `molten release prepare <tag>`                     | In `../MoltenTerm-release` (a worktree on `origin/main`): `package.json` and `package-lock.json` bumped, `releases/<tag>.md`, its translations (`releases/<tag>.fr.md`) and `releases/<tag>.internal.md` written ("Release notes", below). Review the notes before the cut. |
 | cut     | `molten release finalize <tag>`                    | First the preflight (`release.preflight`, #2365): the dependency scan and the Electron freshness rule run in the release worktree, and a failed check refuses the release before anything is committed, tagged or pushed (`RELEASE.md`, "The preflight"). Then commit `chore(release): <tag> (rc\|public)`, tag, `git push --atomic origin main <tag>` (as a repository admin: the `main` ruleset accepts pull requests only). |
 | build   | `.github/workflows/release.yml`                    | On the tag: macOS arm64 and x64 (dmg, zip; public tags require Developer ID, notarization and final delivery verification) and Linux x64 and arm64 (AppImage, deb), checked to come from `main` and carry the tag's version. |
 | publish | release.yml, then `molten release close-milestone` | The GitHub release with every file, `SHA256SUMS.txt` and electron-builder's `latest*.yml`: a candidate is published as a prerelease, a public release waits as a draft. Its milestone closes once published. |
 | back    | `molten release sync-back <tag>`                   | The release commit cherry-picked onto `develop` in `chore/sync-back-<tag>`, with its pull request.                                                                                                           |
+
+**Releases from a release line (FR-REL-007, #2911).** A version frozen on `rc-X.Y.Z` (`molten release freeze`) ships from
+the line, with the same steps, which read the line from the tag: a released tree is the line's tree plus the release's own
+files, so a `develop` commit made after the freeze and not carried is in no candidate and no public release.
+
+- A candidate `X.Y.Z-N` is prepared from `origin/rc-X.Y.Z`, committed and tagged on the line, and the line and the tag are pushed
+  together (`--atomic`, the line with `--force-with-lease` on the head read, so a line that moved says to prepare again). `main`
+  and `develop` are untouched; its `promote` and `sync-back` steps have nothing to do.
+- The public release promotes the line onto `main` (`promote --tag`): fast-forward, else a merge commit with the line's tree, once
+  CI is green on the line's own head; refused, nothing pushed, when `main` holds a change the line lacks. `prepare` and
+  `finalize` then run on `main` as before. `prepare --pr` continues `rc-X.Y.Z` from its head on origin (never remade from
+  `develop`, never force-pushed over its commits), and a stable version is refused when the line moved past its last candidate.
+- Its sync-back brings the line back to `develop` by a merge commit (`sync-back --merge`), never a cherry-pick; a conflict stops
+  the step naming the files. Once the tag is in `develop`'s history the line is deleted on origin (tags stay); while a line commit
+  is not on `develop` it is kept and the commits are listed.
+- While a line is open a release of another version is refused naming the line, and `molten release plan` proposes the line's
+  version. CI (`.github/workflows/ci.yml`, and the CLA check) runs on pushes and pull requests to `rc-*` as to `develop`; the
+  local CI runs on a line only origin holds (`molten ci run --branch rc-X.Y.Z`).
 
 **Rehearsal (no tag, no release).** Before cutting a release candidate, build its files from `develop` and install
 them: Mission Control › CI/CD › CD › "Rehearse the release build", or from a terminal

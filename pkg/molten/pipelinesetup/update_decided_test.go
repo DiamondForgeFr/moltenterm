@@ -165,12 +165,14 @@ func TestUpdateRemembersTheStepsTheAgentKept(t *testing.T) {
 	}
 }
 
-// The record #1786 wrote, before #1843: the finalize steps neither the template's nor declined.
+// The record #1786 wrote, before #1843: the finalize steps neither the template's nor declined. Its promote steps take
+// the tag, as the template writes them since #2911 (testdata/moltenterm-1786.json does too): what these tests follow is the
+// choice about the finalize steps, and the offer of the tag has its own test (TestCheckOffersTheTagToThePromoteStepOfAnOlderSetup).
 func moltenTermRecord1786() Record {
-	return Record{Template: 2, Steps: map[string]string{
-		"public/close-milestone": "c3053b36148b", "public/prepare": "596855021326", "public/promote": "f9aeb729ec3c",
+	return Record{Template: 3, Steps: map[string]string{
+		"public/close-milestone": "c3053b36148b", "public/prepare": "596855021326", "public/promote": "be6ed847ac10",
 		"public/rewrite-notes": "5436867c2a4f", "public/sync-back": "59a826c0f381", "rc/prepare": "596855021326",
-		"rc/promote": "f9aeb729ec3c", "rc/rewrite-notes": "5436867c2a4f", "rc/sync-back": "59a826c0f381",
+		"rc/promote": "be6ed847ac10", "rc/rewrite-notes": "5436867c2a4f", "rc/sync-back": "59a826c0f381",
 	}}
 }
 

@@ -170,7 +170,7 @@ func TestDraftSaaSFoundryShapedRepository(t *testing.T) {
 	if got := strings.Join(stepIds(public), ","); got != "promote,prepare,changelog-en,changelog-fr,finalize,close-milestone,dispatch-deploy-docs,sync-back" {
 		t.Fatalf("public steps: %s", got)
 	}
-	if rc[0].Run != "molten release promote --workflow test.yml" {
+	if rc[0].Run != "molten release promote --workflow test.yml --tag {tag}" {
 		t.Fatalf("promote: %s", rc[0].Run)
 	}
 	finalize := public[4]

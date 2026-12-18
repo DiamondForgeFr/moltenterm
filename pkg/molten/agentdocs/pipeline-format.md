@@ -321,7 +321,7 @@ and the cut is prepared in a release worktree beside the main checkout (`../<rep
 
 | Command | Phase | What it does |
 | --- | --- | --- |
-| `molten release promote --workflow <file>` | `prepare` | Brings the trunk onto the release branch: a fast-forward, else a merge commit, refused when the result's tree differs from the trunk's (a release commit not carried back). The named GitHub workflows must be green on the trunk's commit: a missing run is started and waited for (up to 90 minutes), a red one stops the promotion. Pushed without force. `--dry-run` pushes and starts nothing. |
+| `molten release promote --workflow <file> [--tag {tag}]` | `prepare` | Brings the trunk onto the release branch: a fast-forward, else a merge commit, refused when the result's tree differs from the trunk's (a release commit not carried back). The named GitHub workflows must be green on the trunk's commit: a missing run is started and waited for (up to 90 minutes), a red one stops the promotion. Pushed without force. `--dry-run` pushes and starts nothing. `--tag {tag}` (a template step passes it, so a project's steps need no other change) makes the release read the version's release line (FR-REL-007, "Releasing from a release line" below): a release candidate of a version frozen on its line promotes nothing and says so, a public release promotes the line instead of the trunk, and another version's line open refuses the step. Without a line for the version nothing differs. |
 | `molten release ready {tag} [--pr]` | `prepare`, first | Checks, before anything is written, everything known to stop the release later, and lists it in one report (`ok`, `fixed`, `warning` or `problem` per line): the version files, origin, the tag and its number, the release branch and the release commits it has not given back to the trunk, the RC branch's trunk with `--pr`, then GitHub: it answers (`gh` is signed in), the version's milestone is there (open issues are a warning, a missing milestone is one too unless the commits name a ticket), and the release ticket, which it creates when the milestone holds none. It blocks only on what GitHub or the system would refuse anyway, and writes nothing but that ticket. Mission Control runs it as the first phase of the preparation of a release cut by `molten release prepare` (the card shows it as "Checking the release is ready"); `prepare` makes the same checks again before it writes, and `finalize`, `open-pr` and `tag --rc-branch` check the prepared tree and the ticket the same way, in one report, before they commit, whoever starts them. |
 | `molten release prepare {tag}` | `prepare` | Checks the tag (a release of the project, the next candidate number, above the last public release, not taken here or on origin, and everything `ready` lists), writes the version in every `versions.files` place (read back), writes the engineering record (`.internal.md`: the tickets the commits since the previous release claim, with their titles, the milestone's closed issues, the commits claiming no ticket) and the public notes, unless the release branch already has them (then it only stamps their `date`): written by `versions.notesagent` from the record and audited, else (no agent, two refused attempts, or `MOLTEN_RELEASE_NOTES_AI=off`) the conventional commit subjects (`feat` under New; `fix`, `perf`, `revert` under Fixed; no scope, no ticket number). Then, for each `versions.notelanguages` language, the agent translates the English notes into its file (`releases/{tag}.fr.md`), which is the English text marked `draft: true` when there is no agent or its translation is refused. Announces the English notes with `▶ notes:`. Commits nothing. |
 | `molten release notes {tag}` | none, `notes: true` | Rewrites the record and the public notes of the prepared release (`--plain`: from the commit subjects), then translates them into each `versions.notelanguages` language. `--translate` keeps the English notes as they are and translates them again. `--check` only audits the notes of every language as finalize does. In a terminal, it then offers accept, edit, redo, plain, translate again or quit. |
@@ -354,6 +354,34 @@ milestone with open issues is never proposed over the commits. `--version` alway
 closes a milestone. While a release line is open, `plan` also reports it (`line` in the JSON, as `molten release line` prints it): the changes
 of the line the trunk lacks, which block closing the line while one remains (FR-REL-007), and the tickets offered to it. Steps run by Mission
 Control find `molten` first on their PATH: it is the running app's own.
+
+### Releasing from a release line (FR-REL-007)
+
+A version frozen by `molten release freeze` (an open release line `rc-X.Y.Z` on origin) is released from the line, never from the trunk: the
+trunk's later commits are in no candidate and no public release unless a carry took them to the line. The steps are the same; they read the
+line from the tag. A line whose head is strictly behind a tag of its version (a candidate branch of the pull-request flow, finished) is spent:
+the version is released as without a line.
+
+- **Candidate** (`prepare`, `notes`, `finalize` of `X.Y.Z-N`): prepared in the release worktree from `origin/<line>`, committed and tagged on the
+  line, and the line and the tag pushed together (`--atomic`, the line by `--force-with-lease` on the head read at the preparation, so a line
+  that moved since says to prepare again). The release branch and the trunk are not touched. `promote` and `sync-back` of the candidate say
+  there is nothing to do and succeed; the next candidate goes on from the line. The release ticket moves to AI Testing.
+- **Public release**: `promote --tag X.Y.Z` brings the line onto the release branch (a fast-forward, else a merge commit whose tree is exactly the
+  line's) once the workflows are green on the line's own head (the line's branch carries the runs, one is dispatched on it when none
+  qualifies). Refused, nothing pushed, when the release branch holds a change the line lacks. `prepare`, `notes` and `finalize` then run on the
+  release branch as without a line, after checking that its tree is the line's (`promote` again when it is not). `promote` without `--tag`
+  refuses while a line is open: it would release the trunk.
+- **Pull-request flow** (`prepare --pr`): the RC branch is the line itself when origin has it: it is continued from its head, never made again
+  from the trunk, and the pushes (`open-pr`, `tag --rc-branch`) lease on the head read. The pull request `rc-X.Y.Z` into the release branch
+  carries the line and the release commit only. A stable version is refused when the line moved past its last candidate (the commits are
+  listed): cut another candidate first.
+- **Sync-back** of the public release brings the line back by a merge commit (the release branch at the tag merged into the trunk, as
+  `sync-back --merge`, whichever form the step takes), never a cherry-pick. A conflict stops the step naming the files and merges nothing.
+  Once the tag is in the trunk's history, and every commit of the line is there or has its equivalent, the line is deleted on origin (the tags
+  stay) and the log says so; while a commit of the line is not on the trunk the line is kept and the commits are listed. The release ticket
+  moves to Done once the public release is back on the trunk.
+- **Another version** is refused while a line is open (`promote`, `prepare`, `ready`), naming the line: release it, or abandon it with
+  `molten release unfreeze`. `molten release plan` proposes the line's version for both channels.
 
 ## Ids
 

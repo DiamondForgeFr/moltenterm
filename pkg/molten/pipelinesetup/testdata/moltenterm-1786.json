@@ -90,7 +90,7 @@
                 "id": "promote",
                 "title": "Promote develop onto main once its CI is green",
                 "phase": "prepare",
-                "run": "molten release promote --workflow ci.yml"
+                "run": "molten release promote --workflow ci.yml --tag {tag}"
             },
             {
                 "id": "prepare",
@@ -123,7 +123,7 @@
                 "id": "promote",
                 "title": "Promote develop onto main once its CI is green",
                 "phase": "prepare",
-                "run": "molten release promote --workflow ci.yml"
+                "run": "molten release promote --workflow ci.yml --tag {tag}"
             },
             {
                 "id": "prepare",
