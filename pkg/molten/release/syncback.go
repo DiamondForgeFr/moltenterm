@@ -7,7 +7,11 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
+
+	"github.com/wavetermdev/waveterm/pkg/molten/versions"
 )
 
 // SyncBack carries a release commit back to the trunk by pull request: without it the trunk keeps the previous
@@ -44,6 +48,21 @@ func (e *Env) SyncBack(ctx context.Context, tag string) error {
 	trunkRef := "origin/" + p.Trunk
 	if e.revParse(ctx, p.Root, trunkRef) == "" {
 		return fmt.Errorf("origin has no %s branch", p.Trunk)
+	}
+	// A version with a release line (FR-REL-007) comes back whole: the line's own history, by a merge commit, never a
+	// cherry-pick of one commit of it.
+	line, err := e.lineBranch(ctx, p, v)
+	if err != nil {
+		return err
+	}
+	if line != nil {
+		if v.IsRc() && e.tagOnLine(ctx, p, tag, line) {
+			e.printf("%s was cut on %s and never left it: nothing to carry back to %s.\n", tag, line.Name, p.Trunk)
+			return e.ticketShipped(ctx, p, tag, true, v.Base().String())
+		}
+		if !v.IsRc() {
+			return e.bringLineBack(ctx, p, v, tag)
+		}
 	}
 	if e.isAncestor(ctx, p.Root, e.revParse(ctx, p.Root, "refs/tags/"+tag), trunkRef) {
 		e.printf("%s already holds %s: nothing to carry back.\n", p.Trunk, tag)
@@ -189,6 +208,14 @@ func (e *Env) SyncBackMerge(ctx context.Context, tag string) error {
 		return err
 	}
 	defer unlock()
+	return e.bringLineBack(ctx, p, v, tag)
+}
+
+// bringLineBack is the merge of the release branch at the tag into the trunk (see SyncBackMerge), with what a release
+// line adds (FR-REL-007): a candidate cut on the line has nothing to bring back; a merge that would conflict stops
+// before any pull request is opened, naming the files; and once the public release is in the trunk's history the line
+// is closed (closeLine), the release ticket Done. It holds the release lock.
+func (e *Env) bringLineBack(ctx context.Context, p *Project, v versions.Version, tag string) error {
 	if err := e.fetch(ctx, p.Root); err != nil {
 		return err
 	}
@@ -207,9 +234,25 @@ func (e *Env) SyncBackMerge(ctx context.Context, tag string) error {
 		return p.releaseBranchMissing()
 	}
 	tagged := e.revParse(ctx, p.Root, "refs/tags/"+tag)
+	line, err := e.lineBranch(ctx, p, v)
+	if err != nil {
+		return err
+	}
+	if line != nil && v.IsRc() && e.tagOnLine(ctx, p, tag, line) {
+		e.printf("%s was cut on %s and never left it: nothing to bring back to %s.\n", tag, line.Name, p.Trunk)
+		return e.ticketShipped(ctx, p, tag, true, v.Base().String())
+	}
 	if e.isAncestor(ctx, p.Root, tagged, trunkRef) {
 		e.printf("%s already holds %s: nothing to bring back.\n", p.Trunk, tag)
+		if err := e.closeLine(ctx, p, v); err != nil {
+			return err
+		}
 		return e.ticketShipped(ctx, p, tag, v.IsRc(), v.Base().String())
+	}
+	if line != nil && !v.IsRc() {
+		if err := e.tryBringingBack(ctx, p, tag, tagged); err != nil {
+			return err
+		}
 	}
 	pr, err := e.openReleaseIntoTrunk(ctx, p, v.Base().String(), tag)
 	if err != nil || pr == nil {
@@ -223,5 +266,72 @@ func (e *Env) SyncBackMerge(ctx context.Context, tag string) error {
 		return err
 	}
 	e.printf("%s merged into %s with a merge commit: %s is now part of %s's history.\n", p.Release, p.Trunk, tag, p.Trunk)
+	if err := e.fetch(ctx, p.Root); err != nil {
+		e.printf("The line is not closed: %v.\n", err)
+		return e.ticketShipped(ctx, p, tag, v.IsRc(), v.Base().String())
+	}
+	if err := e.closeLine(ctx, p, v); err != nil {
+		return err
+	}
 	return e.ticketShipped(ctx, p, tag, v.IsRc(), v.Base().String())
+}
+
+// tryBringingBack merges the release at its tag into the trunk in a temporary worktree, to see whether the pull request
+// would merge: a conflict stops the step before anything is opened or merged, and names the files.
+func (e *Env) tryBringingBack(ctx context.Context, p *Project, tag string, tagged string) error {
+	tmp, err := os.MkdirTemp("", "molten-bringback-")
+	if err != nil {
+		return err
+	}
+	dir := filepath.Join(tmp, "wt")
+	defer func() {
+		e.git(ctx, p.Root, "worktree", "remove", "--force", dir)
+		os.RemoveAll(tmp)
+	}()
+	if _, err := e.git(ctx, p.Root, "worktree", "add", "--quiet", "--detach", dir, "origin/"+p.Trunk); err != nil {
+		return fmt.Errorf("could not create a temporary worktree: %w", err)
+	}
+	if _, err := e.git(ctx, dir, "merge", "--no-ff", "--no-commit", tagged); err != nil {
+		conflicts, _ := e.gitLines(ctx, dir, "diff", "--name-only", "--diff-filter=U")
+		e.git(ctx, dir, "merge", "--abort")
+		return fmt.Errorf("bringing %s back to %s conflicts in %s: nothing was merged; resolve it on %s by hand, with a merge commit, never squash or rebase", tag, p.Trunk, listCommits(conflicts), p.Trunk)
+	}
+	e.git(ctx, dir, "merge", "--abort")
+	return nil
+}
+
+// closeLine closes the release line of a public release once the release is in the trunk's history (FR-REL-007): the
+// branch is deleted on origin, at the commit that was read, and the tags cut on it stay. A line that holds a commit the
+// trunk has no equivalent of is kept, and the commits are listed: they would be lost with it.
+func (e *Env) closeLine(ctx context.Context, p *Project, v versions.Version) error {
+	if v.IsRc() {
+		return nil
+	}
+	line, err := e.lineBranch(ctx, p, v)
+	if err != nil || line == nil {
+		return err
+	}
+	trunkRef := "origin/" + p.Trunk
+	public := p.Rules.Tag(v.Base())
+	published := e.revParse(ctx, p.Root, "refs/tags/"+public)
+	if published == "" || !e.isAncestor(ctx, p.Root, published, trunkRef) {
+		e.printf("%s is kept: %s is not part of %s's history yet.\n", line.Name, public, p.Trunk)
+		return nil
+	}
+	lacking, err := e.lacksOnTrunk(ctx, p.Root, trunkRef, line.Commit)
+	if err != nil {
+		return fmt.Errorf("%s is kept: could not compare it with %s: %w", line.Name, p.Trunk, err)
+	}
+	if len(lacking) > 0 && e.carriedAsAWhole(ctx, p, line) {
+		lacking = nil
+	}
+	if len(lacking) > 0 {
+		e.printf("%s is kept: it holds %d commit(s) %s has no equivalent of yet (%s). Carry them to %s (molten release carry), then bring %s back again to close the line.\n", line.Name, len(lacking), p.Trunk, listCommits(lacking), p.Trunk, public)
+		return nil
+	}
+	if _, err := e.git(ctx, p.Root, "push", "--quiet", "--force-with-lease=refs/heads/"+line.Name+":"+line.Commit, "origin", ":refs/heads/"+line.Name); err != nil {
+		return fmt.Errorf("could not delete %s on origin (it moved since it was read?): %w", line.Name, err)
+	}
+	e.printf("The release line %s is closed: %s is part of %s's history and every commit of the line is on %s. %s is deleted on origin (it was at %s); its tags stay.\n", line.Name, public, p.Trunk, p.Trunk, line.Name, shortSha(line.Commit))
+	return nil
 }
