@@ -1,13 +1,13 @@
 {
-    "template": 2,
+    "template": 3,
     "steps": {
         "public/close-milestone": "c3053b36148b",
         "public/prepare": "596855021326",
-        "public/promote": "f9aeb729ec3c",
+        "public/promote": "be6ed847ac10",
         "public/rewrite-notes": "5436867c2a4f",
         "public/sync-back": "59a826c0f381",
         "rc/prepare": "596855021326",
-        "rc/promote": "f9aeb729ec3c",
+        "rc/promote": "be6ed847ac10",
         "rc/rewrite-notes": "5436867c2a4f",
         "rc/sync-back": "59a826c0f381"
     },

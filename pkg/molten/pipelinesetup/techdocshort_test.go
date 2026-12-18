@@ -145,7 +145,7 @@ func TestTechDocEveryStepShowsAPhase(t *testing.T) {
 func TestTechDocHistoryLinksThePullRequest(t *testing.T) {
 	t.Parallel()
 	in := sf1116DocInput(t)
-	if doc := BuildTechDoc(in); !strings.Contains(doc, "| Pipeline set up | Setup test | ["+"#1116]("+sf1116PrUrl+") | 2 |") {
+	if doc := BuildTechDoc(in); !strings.Contains(doc, "| Pipeline set up | Setup test | ["+"#1116]("+sf1116PrUrl+") | "+strconv.Itoa(TemplateVersion)+" |") {
 		t.Fatalf("history:\n%s", doc[strings.Index(doc, techDocHistoryStart):])
 	}
 	in.Change.PrUrl = ""
