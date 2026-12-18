@@ -91,6 +91,15 @@ func emptyCommit(t *testing.T, dir string) string {
 	return gitIn(t, dir, "rev-parse", "HEAD")
 }
 
+// codeCommit makes a commit that changes the code (a new file, name) and returns it.
+func codeCommit(t *testing.T, dir string, name string) string {
+	t.Helper()
+	writeFile(t, filepath.Join(dir, name), name+"\n")
+	gitIn(t, dir, "add", "-A")
+	gitIn(t, dir, "commit", "-q", "-m", "new code "+name)
+	return gitIn(t, dir, "rev-parse", "HEAD")
+}
+
 // AC1, AC3, AC4, L4: same tree, one job green and one red on the first commit.
 func TestCiRunReusesTheGreenJobsOfTheSameTree(t *testing.T) {
 	t.Parallel()
@@ -413,5 +422,81 @@ func TestCiReusedJobsInTheHistory(t *testing.T) {
 	}
 	if carriedNote("", "b") != "green on the same tree "+ciPublishScopeNote || carriedNote("b", "b") != "already green on this commit "+ciPublishScopeNote {
 		t.Fatalf("notes: %q %q", carriedNote("", "b"), carriedNote("b", "b"))
+	}
+}
+
+// M1a: a verdict left on the tree while the run waited for the project (the run it replaced, one that just ended) counts:
+// the jobs are chosen again once the run holds it, and a job green by then is not run.
+func TestCiRunChoosesItsJobsAgainOnceItHoldsTheProject(t *testing.T) {
+	t.Parallel()
+	c, dir, mark, ok, _ := reuseFixture(t)
+	writeFile(t, ok, "ok\n")
+	first := startCi(t, c, dir, CiRunRequest{Branch: "develop", Only: []string{"check"}})
+	pipeline, err := readCiPipeline(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	unit := pipeline.Ci.Jobs[slices.IndexFunc(pipeline.Ci.Jobs, func(j molten.PipelineJob) bool { return j.Name == "unit" })]
+	emptyCommit(t, dir)
+	c.claimed = func(string) {
+		c.writeVerdict(dir, first.Sha, first.Tree, "unit", CiVerdict{Status: CiStateSuccess, RunId: "other", Hash: jobHash(unit, nil, ""), Sha: first.Sha})
+	}
+	res, err := c.Start(CiRunRequest{Dir: dir, Branch: "develop"})
+	if err != nil || res.Run != nil || res.Carried == nil || !slices.Equal(res.Carried.Jobs, []string{"check", "unit"}) {
+		t.Fatalf("everything is green once the run holds the project: nothing runs, both are carried: %+v %v", res, err)
+	}
+	if markRuns(t, mark, "unit") != 0 || c.Busy(dir) {
+		t.Fatalf("unit did not run, and the project is free: %d %v", markRuns(t, mark, "unit"), c.Busy(dir))
+	}
+}
+
+// M1c: a run cancelled before it started posts no reused status on its commit.
+func TestCiRunCancelledBeforeItStartsPostsNoReusedStatus(t *testing.T) {
+	t.Parallel()
+	c, dir, _, ok, gh := reuseFixture(t)
+	writeFile(t, ok, "ok\n")
+	startCi(t, c, dir, CiRunRequest{Branch: "develop", Only: []string{"check"}})
+	rebased := emptyCommit(t, dir)
+	c.claimed = func(runId string) {
+		if err := c.Cancel(dir, runId); err != nil {
+			t.Errorf("cancel: %v", err)
+		}
+	}
+	res, err := c.Start(CiRunRequest{Dir: dir, Branch: "develop"})
+	if err != nil || res.Run == nil {
+		t.Fatalf("start: %+v %v", res, err)
+	}
+	if rec := waitCi(t, c, dir, res.Run.Id); rec.Status != CiStateCancelled {
+		t.Fatalf("the run is cancelled: %+v", rec)
+	}
+	if post := postOn(gh, rebased, "check"); post != "" {
+		t.Fatalf("no reused status for a cancelled run: %q", post)
+	}
+}
+
+// M1b: a branch that moves to a head with the same tree (a rebase that changed no file) keeps its run: the run ends, and
+// its verdicts serve the new head, which runs nothing.
+func TestARunWhoseBranchKeptItsTreeCarriesOn(t *testing.T) {
+	t.Parallel()
+	gates := t.TempDir()
+	c, dir := makeCiFixture(t, gatedJobs(gates, "a"))
+	counter := &countingRunner{ref: "refs/heads/develop^{commit}", next: c.run}
+	c.run = counter.run
+	c.headEvery = testPoll
+	res := startAs(t, c, CiRunRequest{Dir: dir, Branch: "develop"})
+	completionPoll(t, func() bool { return isReady(gates, "a") })
+
+	rebased := emptyCommit(t, dir)
+	seen := counter.count()
+	completionPoll(t, func() bool { return counter.count() >= seen+3 })
+	if _, err := c.Start(CiRunRequest{Dir: dir, Branch: "develop"}); err == nil || !strings.Contains(err.Error(), "in progress") {
+		t.Fatalf("a start on the same tree does not cancel the run: %v", err)
+	}
+	letGo(t, gates, "a")
+	if rec := waitCi(t, c, dir, res.Run.Id); rec.Status != CiStateSuccess || rec.Reason != "" {
+		t.Fatalf("the run on the old head of the same tree ran to its end: %+v", rec)
+	}
+	if status, err := c.Status(dir, rebased); err != nil || status.Status != CiStateSuccess {
+		t.Fatalf("its verdicts serve the new head: %+v %v", status, err)
 	}
 }

@@ -67,8 +67,8 @@ func TestARunWhoseBranchMovedStopsAndGivesItsPlaceToTheNewHead(t *testing.T) {
 	res := startAs(t, c, CiRunRequest{Dir: dir, Branch: "develop"})
 	completionPoll(t, func() bool { return isReady(marks, "slow") })
 
-	gitIn(t, dir, "commit", "-q", "--allow-empty", "-m", "pushed")
-	head := gitIn(t, dir, "rev-parse", "HEAD")
+	// #2988: new code; a head with the same tree keeps the run (TestARunWhoseBranchKeptItsTreeCarriesOn).
+	head := codeCommit(t, dir, "pushed.txt")
 	rec := waitCi(t, c, dir, res.Run.Id)
 	if rec.Status != CiStateCancelled || jobOf(rec, "slow").Status != CiStateCancelled {
 		t.Fatalf("the run on the old head is cancelled: %+v", rec)
@@ -109,7 +109,7 @@ func TestAQueuedRunOnAStaleHeadLeavesTheQueue(t *testing.T) {
 	res := startAs(t, c, CiRunRequest{Dir: dir, Branch: "develop"})
 	completionPoll(t, func() bool { return len(broker.Heavy().Queued) == 1 })
 
-	gitIn(t, dir, "commit", "-q", "--allow-empty", "-m", "rebased")
+	codeCommit(t, dir, "rebased.txt")
 	rec := waitCi(t, c, dir, res.Run.Id)
 	if rec.Status != CiStateCancelled || !strings.HasPrefix(rec.Reason, "cancelled: the branch moved to ") {
 		t.Fatalf("the queued run is cancelled, saying why: %+v", rec)
@@ -255,6 +255,10 @@ func TestHeadMovedFollowsTheHeadTheRunTested(t *testing.T) {
 	gitIn(t, dir, "update-ref", "refs/heads/develop", second)
 	check(CiRunRecord{Branch: "develop", Sha: first}, true, second)
 	check(CiRunRecord{Branch: "develop", Sha: second}, false, "")
+	// #2988: second has first's tree, so a run that knows its tree carries on; another tree is a move.
+	tree := gitIn(t, dir, "rev-parse", first+"^{tree}")
+	check(CiRunRecord{Branch: "develop", Sha: first, Tree: tree}, false, "")
+	check(CiRunRecord{Branch: "develop", Sha: first, Tree: gitIn(t, dir, "hash-object", "-t", "tree", "/dev/null")}, true, second)
 
 	// The local branch lags at second, the run tested the remote head third; a push to the remote moves it to fourth.
 	third := commit(second, "third")

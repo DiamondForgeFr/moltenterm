@@ -16,7 +16,8 @@ import (
 // A local CI run on a head nobody will merge stops (#2989). When the branch a run tests gets a new head (a push, a
 // rebase), the run on the old one is cancelled: its processes stop, its heavy-work places go back, a lane still queued for
 // one leaves the queue, and no local-<job> status is posted for the old head. A run on a head that is still its branch's
-// is never cancelled this way, nor a run on a bare commit or a detached HEAD, which no branch moves.
+// is never cancelled this way, nor a run on a bare commit or a detached HEAD, which no branch moves, nor one whose branch
+// moved to a head with the same code tree (#2988): its verdicts are that head's too.
 
 // ciHeadEvery: how often a running run checks its branch; reading two refs costs next to nothing.
 const ciHeadEvery = 5 * time.Second
@@ -74,13 +75,24 @@ func (c *Ci) headMoved(ctx context.Context, rec CiRunRecord) (bool, string) {
 	if local == rec.Sha || remote == rec.Sha {
 		return false, ""
 	}
-	if local != rec.LocalSha {
-		return true, local
+	head := local
+	if local == rec.LocalSha {
+		head = remote
 	}
-	if remote == "" {
+	if head == "" || c.sameTree(ctx, project, head, rec.Tree) {
 		return false, ""
 	}
-	return true, remote
+	return true, head
+}
+
+// sameTree: commit head has the code tree tree (#2988). A head that only rebased or re-pushed the tested code has the
+// run's tree: the run carries on, since its verdicts are kept for that tree and serve the new head as well.
+func (c *Ci) sameTree(ctx context.Context, project string, head string, tree string) bool {
+	if tree == "" {
+		return false
+	}
+	got, err := c.git(ctx, project, "rev-parse", "--verify", "--quiet", head+"^{tree}")
+	return err == nil && got == tree
 }
 
 // watchHead cancels the run once its branch moved on. The returned func stops the watch and waits for it, so the run
