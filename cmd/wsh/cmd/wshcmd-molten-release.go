@@ -33,6 +33,7 @@ var moltenReleasePublic bool
 var moltenReleaseVersion string
 var moltenReleaseWorkflows []string
 var moltenReleaseDryRun bool
+var moltenReleasePromoteTag string
 var moltenReleaseNotesPlain bool
 var moltenReleaseNotesCheck bool
 var moltenReleaseNotesTranslate bool
@@ -70,7 +71,7 @@ var moltenReleasePromoteCmd = &cobra.Command{
 	Short: "bring the trunk onto the release branch once its CI is green (fast-forward or merge commit)",
 	Args:  cobra.NoArgs,
 	RunE: moltenWrap(func(cmd *cobra.Command, args []string) error {
-		return moltenReleaseEnv().Promote(context.Background(), release.PromoteOptions{Workflows: moltenReleaseWorkflows, DryRun: moltenReleaseDryRun})
+		return moltenReleaseEnv().Promote(context.Background(), release.PromoteOptions{Workflows: moltenReleaseWorkflows, DryRun: moltenReleaseDryRun, Tag: moltenReleasePromoteTag})
 	}),
 }
 
@@ -305,6 +306,7 @@ func init() {
 	moltenReleasePlanCmd.Flags().BoolVar(&moltenJson, "json", false, "print the result as JSON")
 	moltenReleasePromoteCmd.Flags().StringArrayVar(&moltenReleaseWorkflows, "workflow", nil, "a GitHub workflow that must be green on the trunk's commit (repeatable)")
 	moltenReleasePromoteCmd.Flags().BoolVar(&moltenReleaseDryRun, "dry-run", false, "check everything, push nothing and start no workflow")
+	moltenReleasePromoteCmd.Flags().StringVar(&moltenReleasePromoteTag, "tag", "", "the tag the promotion is for: a version frozen on its release line promotes the line, never the trunk (the pipeline passes --tag {tag})")
 	moltenReleaseNotesCmd.Flags().BoolVar(&moltenReleaseNotesPlain, "plain", false, "write the public notes from the commit subjects, without the agent")
 	moltenReleaseNotesCmd.Flags().BoolVar(&moltenReleaseNotesCheck, "check", false, "only audit the notes of every language as they are, as finalize does")
 	moltenReleaseNotesCmd.Flags().BoolVar(&moltenReleaseNotesTranslate, "translate", false, "keep the English notes as they are and translate them again into the other languages (versions.notelanguages)")

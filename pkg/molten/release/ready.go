@@ -116,11 +116,12 @@ func (e *Env) checkPreparation(ctx context.Context, r *readiness, p *Project, ta
 	} else {
 		r.ok("%s is the next release of its channel", tag)
 	}
+	line := e.checkLine(ctx, r, p, tag, v)
 	if e.revParse(ctx, p.Root, "origin/"+p.Release) == "" {
 		r.problem("%v", p.releaseBranchMissing())
 	} else {
 		r.ok("origin has %s", p.Release)
-		if pending := e.releasesNotCarriedBack(ctx, p); len(pending) > 0 {
+		if pending := e.releasesNotCarriedBack(ctx, p, line); len(pending) > 0 {
 			r.problem("%s holds release commits %s lacks (%s): merge their sync-back pull request first, or run molten release sync-back", p.Release, p.Trunk, strings.Join(pending, ", "))
 		} else {
 			r.ok("%s holds no release commit %s lacks", p.Release, p.Trunk)
@@ -129,6 +130,9 @@ func (e *Env) checkPreparation(ctx context.Context, r *readiness, p *Project, ta
 	if pr {
 		if branch, err := p.RcBranch(v); err != nil {
 			r.problem("%v", err)
+		} else if line != nil {
+			r.ok("%s goes on from its head on origin (%s)", branch, shortSha(line.Commit))
+			e.checkStableAfterCandidate(ctx, r, p, v, line)
 		} else if e.revParse(ctx, p.Root, "origin/"+p.Trunk) == "" {
 			r.problem("origin has no %s branch", p.Trunk)
 		} else {
@@ -136,6 +140,41 @@ func (e *Env) checkPreparation(ctx context.Context, r *readiness, p *Project, ta
 		}
 	}
 	e.checkGithub(ctx, r, p, v)
+}
+
+// checkLine reads the release line the tag is cut on (FR-REL-007) and refuses a release of another version while one is
+// open. nil: the tag has no line, and every step is what it always was.
+func (e *Env) checkLine(ctx context.Context, r *readiness, p *Project, tag string, v versions.Version) *ReleaseLine {
+	if err := e.refuseOtherLine(ctx, p, tag, v); err != nil {
+		r.problem("%v", err)
+		return nil
+	}
+	line, err := e.liveLine(ctx, p, v)
+	if err != nil {
+		r.problem("%v", err)
+		return nil
+	}
+	if line != nil {
+		r.ok("%s is released from its line %s (%s), never from %s", tag, line.Name, shortSha(line.Commit), p.Trunk)
+	}
+	return line
+}
+
+// checkStableAfterCandidate refuses a public release by pull request when the line moved past its last candidate: what
+// ships must be what a candidate carried.
+func (e *Env) checkStableAfterCandidate(ctx context.Context, r *readiness, p *Project, v versions.Version, line *ReleaseLine) {
+	if v.IsRc() {
+		return
+	}
+	tag, after, err := e.movedPastLastCandidate(ctx, p, line)
+	switch {
+	case err != nil:
+		r.problem("%v", err)
+	case len(after) > 0:
+		r.problem("%s moved past its last candidate %s by %d commit(s) (%s): cut another release candidate first", line.Name, tag, len(after), listCommits(after))
+	case tag != "":
+		r.ok("%s is where its last candidate %s left it", line.Name, tag)
+	}
 }
 
 // checkGithub checks what a project on GitHub needs from it: gh answers (the milestone is read through it), the

@@ -47,6 +47,8 @@ type fakeGh struct {
 	ciEvent    string
 	ciRequired []string
 	ciJobs     string
+	// The branch the runs ciRuns lists ran on (default develop): a release line's CI runs on the line.
+	ciBranch string
 	// The jobs of a workflow's run (JSON), by workflow file; ciJobs answers the others. ciWorkflows numbers the workflows
 	// asked about, for their run ids.
 	ciJobsOf    map[string]string
@@ -147,10 +149,14 @@ func (f *fakeGh) answer(args []string) ([]byte, error) {
 		if f.ciWorkflows[workflow] == 0 {
 			f.ciWorkflows[workflow] = len(f.ciWorkflows) + 1
 		}
+		branch := f.ciBranch
+		if branch == "" {
+			branch = "develop"
+		}
 		run := func(state int, status string, conclusion string) string {
 			id := f.ciWorkflows[workflow]*10 + state
-			return fmt.Sprintf(`{"workflow_runs":[{"id":%d,"event":%q,"status":%q,"conclusion":%q,"head_sha":%q,"head_branch":"develop","html_url":"https://ci/%d","repository":{"full_name":"acme/app"},"head_repository":{"full_name":"acme/app"}}]}`,
-				id, event, status, conclusion, sha, id)
+			return fmt.Sprintf(`{"workflow_runs":[{"id":%d,"event":%q,"status":%q,"conclusion":%q,"head_sha":%q,"head_branch":%q,"html_url":"https://ci/%d","repository":{"full_name":"acme/app"},"head_repository":{"full_name":"acme/app"}}]}`,
+				id, event, status, conclusion, sha, branch, id)
 		}
 		switch f.ciRuns[workflow] {
 		case "green":
