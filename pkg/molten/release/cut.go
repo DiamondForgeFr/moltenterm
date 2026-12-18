@@ -79,6 +79,15 @@ func (e *Env) prepare(ctx context.Context, tag string, pr bool) error {
 	if err := e.readyToPrepare(ctx, p, tag, v, pr); err != nil {
 		return err
 	}
+	line, err := e.liveLine(ctx, p, v)
+	if err != nil {
+		return err
+	}
+	if line != nil && !pr && !v.IsRc() {
+		if err := e.requireLinePromoted(ctx, p, line, tag, "nothing was prepared"); err != nil {
+			return err
+		}
+	}
 	// Before anything is written: a workflow that refuses leaves nothing to undo, and the step is run again as it was.
 	if err := e.moveTicket(ctx, p, v.Base().String(), MomentPrepared); err != nil {
 		return err
@@ -90,6 +99,11 @@ func (e *Env) prepare(ctx context.Context, tag string, pr bool) error {
 			return err
 		}
 		start, onBranch = "origin/"+p.Trunk, rcBranch
+		if line != nil {
+			start = "origin/" + line.Name
+		}
+	} else if line != nil && v.IsRc() {
+		start, onBranch = "origin/"+line.Name, line.Name
 	}
 	wt, err := e.ReleaseWorktree(ctx, p.Root)
 	if err != nil {
@@ -98,12 +112,20 @@ func (e *Env) prepare(ctx context.Context, tag string, pr bool) error {
 	if err := e.resetWorktree(ctx, p.Root, wt, start); err != nil {
 		return err
 	}
-	if pr {
+	switch {
+	case pr && line != nil:
+		if _, err := e.git(ctx, wt, "checkout", "--quiet", "-B", rcBranch, start); err != nil {
+			return fmt.Errorf("could not continue %s from %s: %w", rcBranch, start, err)
+		}
+		e.printf("Preparing %s (%s) in %s, on %s, which goes on from its head on origin (%s).\n", tag, channel, wt, rcBranch, shortSha(line.Commit))
+	case pr:
 		if _, err := e.git(ctx, wt, "checkout", "--quiet", "-B", rcBranch, start); err != nil {
 			return fmt.Errorf("could not make %s from %s: %w", rcBranch, start, err)
 		}
 		e.printf("Preparing %s (%s) in %s, on %s made from %s.\n", tag, channel, wt, rcBranch, start)
-	} else {
+	case line != nil && v.IsRc():
+		e.printf("Preparing %s (%s) in %s, on %s, the release line (%s): %s is not in it.\n", tag, channel, wt, start, shortSha(line.Commit), p.Trunk)
+	default:
 		e.printf("Preparing %s (%s) in %s, on %s.\n", tag, channel, wt, start)
 	}
 	if err := e.installForHooks(ctx, p, wt); err != nil {
@@ -166,10 +188,15 @@ func insideDir(dir string, path string) bool {
 
 // releasesNotCarriedBack lists the release commits on the release branch whose change the trunk does not hold yet:
 // cutting another release before they are carried back would make its sync-back conflict, and its notes start from a
-// trunk that never saw the previous version.
-func (e *Env) releasesNotCarriedBack(ctx context.Context, p *Project) []string {
+// trunk that never saw the previous version. The commits of the release line are not pending: the promotion brought them
+// onto the release branch, and the sync-back of the public release brings them to the trunk with it (FR-REL-007).
+func (e *Env) releasesNotCarriedBack(ctx context.Context, p *Project, line *ReleaseLine) []string {
 	trunk := "origin/" + p.Trunk
-	out, err := e.git(ctx, p.Root, "log", "--no-merges", "--format=%H%x1f%s%x1f%b%x1e", trunk+"..origin/"+p.Release)
+	args := []string{"log", "--no-merges", "--format=%H%x1f%s%x1f%b%x1e", trunk + "..origin/" + p.Release}
+	if line != nil {
+		args = append(args, "^"+line.Commit)
+	}
+	out, err := e.git(ctx, p.Root, args...)
 	if err != nil {
 		return nil
 	}
@@ -264,12 +291,28 @@ func (e *Env) Finalize(ctx context.Context, tag string) error {
 	} else {
 		ready.ok("%s is not taken", tag)
 	}
+	line, err := e.liveLine(ctx, p, v)
+	if err != nil {
+		return err
+	}
+	// A candidate of a release line is cut on the line, and only on it: the release branch and the trunk are not touched.
+	target, onLine := p.Release, line != nil && v.IsRc()
+	if onLine {
+		target = line.Name
+	}
 	head := e.revParse(ctx, wt, "HEAD")
-	prepared := head != "" && head == e.revParse(ctx, p.Root, "origin/"+p.Release)
+	prepared := head != "" && head == e.revParse(ctx, p.Root, "origin/"+target)
 	if !prepared {
-		ready.problem("%s moved since the preparation (or nothing is prepared): prepare %s again", p.Release, tag)
+		ready.problem("%s moved since the preparation (or nothing is prepared): prepare %s again", target, tag)
 	} else {
-		ready.ok("%s is where the preparation left it", p.Release)
+		ready.ok("%s is where the preparation left it", target)
+	}
+	if prepared && line != nil && !onLine {
+		if err := e.requireLinePromoted(ctx, p, line, tag, "nothing was committed"); err != nil {
+			ready.problem("%v", err)
+		} else {
+			ready.ok("%s holds exactly %s", p.Release, line.Name)
+		}
 	}
 	e.formatRelease(ctx, p, wt, tag)
 	allowed, ticket := e.readyToCommit(ctx, ready, p, wt, tag, v)
@@ -290,13 +333,23 @@ func (e *Env) Finalize(ctx context.Context, tag string) error {
 	}
 	// --atomic: without it the two refs go independently, and a refused tag would leave the release branch carrying a
 	// release commit with no tag and no build.
-	if _, err := e.git(ctx, wt, "push", "--quiet", "--atomic", "origin", "HEAD:refs/heads/"+p.Release, "refs/tags/"+tag); err != nil {
+	push := []string{"push", "--quiet", "--atomic"}
+	if onLine {
+		// The line is only ever moved from the commit that was read: a fix merged on it meanwhile refuses this push.
+		push = append(push, "--force-with-lease=refs/heads/"+target+":"+head)
+	}
+	push = append(push, "origin", "HEAD:refs/heads/"+target, "refs/tags/"+tag)
+	if _, err := e.git(ctx, wt, push...); err != nil {
 		e.git(ctx, wt, "tag", "-d", tag)
 		e.git(ctx, wt, "reset", "--quiet", "--soft", "HEAD~1")
-		return fmt.Errorf("the push was refused, nothing reached origin and the prepared tree is back as it was (finalize again, or prepare again if %s moved): %w", p.Release, err)
+		return fmt.Errorf("the push was refused, nothing reached origin and the prepared tree is back as it was (finalize again, or prepare again if %s moved): %w", target, err)
 	}
 	commit := e.revParse(ctx, wt, "HEAD")
-	e.printf("%s committed (%s), tagged and pushed with %s.\n", tag, commit[:min(7, len(commit))], p.Release)
+	e.printf("%s committed (%s), tagged and pushed with %s.\n", tag, commit[:min(7, len(commit))], target)
+	if onLine {
+		e.printf("A release candidate cut on %s: the release workflow builds it as a prerelease. %s and %s are untouched, and there is nothing to carry back.\n", target, p.Release, p.Trunk)
+		return e.moveTicket(ctx, p, v.Base().String(), MomentPushed)
+	}
 	e.printTagged(p, tag, channel)
 	return nil
 }

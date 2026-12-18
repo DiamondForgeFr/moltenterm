@@ -14,8 +14,12 @@ import (
 
 const maxPlanCommits = 500
 
-// HowMilestone: the version is the one of a finished milestone the project declared (#416).
-const HowMilestone = "milestone"
+const (
+	// HowMilestone: the version is the one of a finished milestone the project declared (#416).
+	HowMilestone = "milestone"
+	// HowLine: the version is the one frozen on the open release line (FR-REL-007).
+	HowLine = "line"
+)
 
 type PlanReport struct {
 	versions.PlanResult
@@ -126,7 +130,10 @@ func (e *Env) Plan(ctx context.Context, channels []string, override string) ([]P
 	reports := []PlanReport{}
 	for _, channel := range channels {
 		r := PlanReport{PlanResult: p.Rules.Plan(tags, commits, channel, override), Line: line, LineError: lineError}
-		if finished != nil {
+		switch {
+		case line != nil:
+			r = planFromLine(p, tags, commits, channel, r, line, override)
+		case finished != nil:
 			r = planFromMilestone(p, tags, commits, channel, r, finished)
 		}
 		if r.Base != "" && github {
@@ -156,6 +163,28 @@ func (e *Env) planLine(ctx context.Context, p *Project) (*LineReport, string) {
 		return nil, fmt.Sprintf("the release line %s was not read: %v", line.Name, err)
 	}
 	return report, ""
+}
+
+// planFromLine proposes the open release line's version for both channels (FR-REL-007): the version frozen on the line is
+// the next release, whatever the trunk's commits since the freeze would call for, and a release of another version is
+// refused while the line is open. The numbers the commits suggest stay beside it, as for a milestone.
+func planFromLine(p *Project, tags []string, commits []versions.CommitInput, channel string, derived PlanReport, line *LineReport, override string) PlanReport {
+	if override != "" && override != line.Version {
+		refused := derived
+		refused.PlanResult = versions.PlanResult{Channel: channel, How: versions.HowRefused, LastPublic: derived.LastPublic,
+			Reason: fmt.Sprintf("The release line %s is open: release %s from it first, or abandon it (molten release unfreeze %s), before releasing %s.", line.Line, line.Version, line.Version, override)}
+		return refused
+	}
+	r := PlanReport{PlanResult: p.Rules.Plan(tags, commits, channel, line.Version), Line: derived.Line, LineError: derived.LineError}
+	if r.How == versions.HowRefused {
+		return derived
+	}
+	r.How = HowLine
+	if derived.Base != line.Version {
+		r.CommitsSuggest = derived.Base
+	}
+	r.Reason = fmt.Sprintf("Version %s is frozen on its release line %s: it is the next release, released from the line and never from %s.", line.Version, line.Line, line.Trunk)
+	return r
 }
 
 // planFromMilestone proposes the finished milestone's version instead of the commit-derived one, and reports what the
