@@ -241,7 +241,14 @@ func (e *Env) OpenPr(ctx context.Context, tag string) error {
 		}
 		return fmt.Errorf("%s does not hold %s, which its pull request must be up to date with: %s; nothing was pushed", branch, p.Release, upToDateHint(p, tag))
 	}
-	if _, err := e.git(ctx, wt, "push", "--quiet", "--force-with-lease=refs/heads/"+branch, "origin", "HEAD:refs/heads/"+branch); err != nil {
+	lease, err := e.rcPushLease(ctx, p, wt, branch, v)
+	if err != nil {
+		if committed {
+			e.git(ctx, wt, "reset", "--quiet", "HEAD~1")
+		}
+		return err
+	}
+	if _, err := e.git(ctx, wt, "push", "--quiet", lease, "origin", "HEAD:refs/heads/"+branch); err != nil {
 		return fmt.Errorf("could not push %s (the release commit stays on it; open-pr again): %w", branch, err)
 	}
 	head := e.revParse(ctx, wt, "HEAD")
@@ -315,10 +322,17 @@ func (e *Env) TagRcBranch(ctx context.Context, tag string) error {
 	if err != nil {
 		return err
 	}
+	lease, err := e.rcPushLease(ctx, p, wt, branch, v)
+	if err != nil {
+		if committed {
+			e.git(ctx, wt, "reset", "--quiet", "HEAD~1")
+		}
+		return err
+	}
 	if _, err := e.git(ctx, wt, "tag", tag); err != nil {
 		return fmt.Errorf("could not tag the release: %w", err)
 	}
-	if _, err := e.git(ctx, wt, "push", "--quiet", "--atomic", "--force-with-lease=refs/heads/"+branch, "origin", "HEAD:refs/heads/"+branch, "refs/tags/"+tag); err != nil {
+	if _, err := e.git(ctx, wt, "push", "--quiet", "--atomic", lease, "origin", "HEAD:refs/heads/"+branch, "refs/tags/"+tag); err != nil {
 		e.git(ctx, wt, "tag", "-d", tag)
 		if committed {
 			e.git(ctx, wt, "reset", "--quiet", "HEAD~1")
@@ -328,6 +342,25 @@ func (e *Env) TagRcBranch(ctx context.Context, tag string) error {
 	head := e.revParse(ctx, wt, "HEAD")
 	e.printf("%s committed on %s (%s), tagged and pushed with it. Nothing reaches %s or %s: the candidate lives on %s.\n", tag, branch, head[:min(7, len(head))], p.Release, p.Trunk, branch)
 	return e.moveTicket(ctx, p, v.Base().String(), MomentPushed)
+}
+
+// rcPushLease says how the RC branch is pushed. A branch that is a release line (FR-REL-007) is only ever moved forward,
+// from the commit that was read: what was prepared must hold every commit the line holds on origin, or the line moved
+// since the preparation and it is prepared again, and the push names that commit in its lease. Any other branch (none on
+// origin yet, or one the pull-request flow already spent) is replaced as the flow always did.
+func (e *Env) rcPushLease(ctx context.Context, p *Project, wt string, branch string, v versions.Version) (string, error) {
+	line, err := e.liveLine(ctx, p, v)
+	if err != nil {
+		return "", err
+	}
+	if line == nil {
+		return "--force-with-lease=refs/heads/" + branch, nil
+	}
+	if !e.isAncestor(ctx, wt, line.Commit, "HEAD") {
+		after, _ := e.gitLines(ctx, wt, "log", "--format=%h %s", "HEAD.."+line.Commit)
+		return "", fmt.Errorf("%s moved since the preparation, and the release does not hold %d of its commit(s) (%s): nothing was pushed, prepare it again", line.Name, len(after), listCommits(after))
+	}
+	return "--force-with-lease=refs/heads/" + branch + ":" + line.Commit, nil
 }
 
 // rcTagPushed tells whether the tag is on origin, on the very commit origin's RC branch ends at: what TagRcBranch leaves.
