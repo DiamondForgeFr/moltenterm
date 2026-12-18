@@ -2,9 +2,9 @@
     "schema": 1,
     "owner": "AGachet",
     "electronLifecycle": {
-        "version": "45.6.1",
-        "reviewedAt": "2026-12-03",
-        "reviewBy": "2027-03-03",
+        "version": "45.8.2",
+        "reviewedAt": "2026-12-18",
+        "reviewBy": "2027-03-18",
         "tentativeEndOfSupport": "2027-04-27",
         "source": "https://releases.electronjs.org/schedule",
         "releaseSource": "https://releases.electronjs.org/"
