@@ -13,7 +13,7 @@ name: CLA
 
 on:
     pull_request_target:
-        branches: [develop, main]
+        branches: [develop, main, "rc-*"]
         types: [opened, synchronize, reopened, ready_for_review]
 
 permissions:
