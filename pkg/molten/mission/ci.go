@@ -665,6 +665,9 @@ func (c *Ci) remoteOf(ctx context.Context, project string, branch string) string
 func (c *Ci) resolveBranch(ctx context.Context, project string, branch string) (ciTarget, error) {
 	sha, tree, err := c.resolveRev(ctx, project, branch)
 	if err != nil {
+		if target, ok := c.resolveRemoteOnly(ctx, project, branch); ok {
+			return target, nil
+		}
 		return ciTarget{}, err
 	}
 	target := ciTarget{sha: sha, tree: tree, branch: branch}
@@ -697,6 +700,32 @@ func (c *Ci) resolveBranch(ctx context.Context, project string, branch string) (
 		return ciTarget{}, err
 	}
 	return ciTarget{sha: remoteSha, tree: remoteTree, branch: branch, remote: shortRemote, local: sha}, nil
+}
+
+// remoteBranchRegex is a branch name a remote can hold: a revision expression (`HEAD~2`, `a..b`) or a commit id is not
+// worth a fetch.
+var remoteBranchRegex = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/-]*$`)
+
+// resolveRemoteOnly is a branch that only the remote holds, such as a release line (rc-X.Y.Z, FR-REL-007) nobody
+// checked out: its head on the remote is what a run tests, fetched first, since a line is cut and moved by pushes.
+func (c *Ci) resolveRemoteOnly(ctx context.Context, project string, branch string) (ciTarget, bool) {
+	if !remoteBranchRegex.MatchString(branch) || commitIdRegex.MatchString(branch) {
+		return ciTarget{}, false
+	}
+	remoteName := c.remoteOf(ctx, project, branch)
+	remoteRef := "refs/remotes/" + remoteName + "/" + branch
+	fetchCtx, cancel := context.WithTimeout(ctx, ciStatusesTimeout)
+	c.git(fetchCtx, project, "fetch", "--quiet", "--no-tags", remoteName, "+refs/heads/"+branch+":"+remoteRef)
+	cancel()
+	remote, err := c.git(ctx, project, "rev-parse", "--verify", "--quiet", remoteRef+"^{commit}")
+	if err != nil || remote == "" {
+		return ciTarget{}, false
+	}
+	sha, tree, err := c.resolveRev(ctx, project, remote)
+	if err != nil {
+		return ciTarget{}, false
+	}
+	return ciTarget{sha: sha, tree: tree, branch: branch}, true
 }
 
 func (c *Ci) gitCommonDir(ctx context.Context, dir string) string {

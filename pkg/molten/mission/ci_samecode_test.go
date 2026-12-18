@@ -319,6 +319,32 @@ func TestCiRunOnABranchTrackingDevelopTestsTheLocalBranch(t *testing.T) {
 	}
 }
 
+// FR-REL-007 (#2911): a release line is cut and moved by pushes, and nobody has it checked out: the local CI runs on its
+// head on the remote, fetched when the run starts.
+func TestCiRunOnAReleaseLineThatOnlyTheRemoteHolds(t *testing.T) {
+	t.Parallel()
+	c, dir := makeCiFixture(t, `{"jobs":[{"name":"check","run":"test -f line.txt"}]}`)
+	makeCiWithOrigin(t, dir)
+	queue := filepath.Join(t.TempDir(), "line-clone")
+	gitIn(t, dir, "clone", "-q", "-b", "develop", gitIn(t, dir, "remote", "get-url", "origin"), queue)
+	gitIn(t, queue, "checkout", "-q", "-b", "rc-1.2.0")
+	writeFile(t, filepath.Join(queue, "line.txt"), "line\n")
+	gitIn(t, queue, "add", "-A")
+	gitIn(t, queue, "commit", "-q", "-m", "fix(#5): on the line")
+	gitIn(t, queue, "push", "-q", "origin", "rc-1.2.0")
+	head := gitIn(t, queue, "rev-parse", "HEAD")
+	if out := gitIn(t, dir, "branch", "--list", "-a", "*rc-1.2.0"); out != "" {
+		t.Fatalf("the project knows the line before the run: %s", out)
+	}
+	rec := startCi(t, c, dir, CiRunRequest{Branch: "rc-1.2.0"})
+	if rec.Sha != head || rec.Branch != "rc-1.2.0" || rec.Remote != "" || rec.Status != CiStateSuccess {
+		t.Fatalf("the run tests the line's head on the remote: %+v", rec)
+	}
+	if _, err := c.Start(CiRunRequest{Dir: dir, Branch: "rc-9.9.9"}); err == nil || !strings.Contains(err.Error(), "not a commit") {
+		t.Fatalf("a branch nobody holds is still refused: %v", err)
+	}
+}
+
 // #2949 (review L1): with --only, only the jobs asked for are carried over and named.
 func TestCiCarryOverWithOnlyCarriesTheJobsAskedFor(t *testing.T) {
 	t.Parallel()
