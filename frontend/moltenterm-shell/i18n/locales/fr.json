@@ -12281,7 +12281,8 @@
                     "followFailed": "La CI distante n’a pas pu être suivie : {detail}."
                 },
                 "cancelledByDeveloper": "Annulée par le développeur.",
-                "cancelledBranchMoved": "Annulée, car la branche est passée à {commit}."
+                "cancelledBranchMoved": "Annulée, car la branche est passée à {commit}.",
+                "waitSameTree": "En attente de l’exécution {run} sur {commit}, même code : ses jobs au vert seront réutilisés."
             },
             "cicd": {
                 "notInQueue": "Cette exécution n'est pas dans la file du projet.",

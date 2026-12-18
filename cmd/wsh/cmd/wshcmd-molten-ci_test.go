@@ -268,4 +268,8 @@ func TestMoltenCiRunRequestCarriesThePlaceItRunsIn(t *testing.T) {
 	if req := moltenCiRunRequest("/p", "/p", nil); req["nested"] != "s3-abc" {
 		t.Errorf("inside a place the request names it: %v", req)
 	}
+	// #2988: the command waits for a run of the same branch on the same code, then reuses its verdicts.
+	if req := moltenCiRunRequest("/p", "/p", nil); req["waitsametree"] != true {
+		t.Errorf("the request asks to wait for a run on the same tree: %v", req)
+	}
 }
