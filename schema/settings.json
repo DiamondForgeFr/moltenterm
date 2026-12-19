@@ -19,6 +19,15 @@
         },
         "createdat": {
           "type": "integer"
+        },
+        "color": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "icon": {
+          "type": "string"
         }
       },
       "additionalProperties": false,

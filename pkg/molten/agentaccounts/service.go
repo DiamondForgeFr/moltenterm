@@ -334,6 +334,7 @@ func (s *Service) info(ctx context.Context, a Account, protected []string, users
 	return AccountInfo{
 		Id: a.Id, Agent: a.Agent, AgentName: agent.Name, Name: a.Name, Folder: a.Folder, Var: agent.Var,
 		DefaultFolder: a.Folder == "", CreatedAt: a.CreatedAt, State: state, Problem: problem, UsedBy: users,
+		Color: a.Color, Label: a.Label, Icon: a.Icon,
 	}
 }
 
@@ -354,6 +355,7 @@ func (s *Service) List(ctx context.Context) (ListResult, error) {
 		return rtn, nil
 	}
 	valid, ignored := Validate(entries, s.env())
+	valid = ResolveIdentities(valid)
 	rtn.Ignored = ignored
 	protected, _ := s.protectedFolders(ctx)
 	workspaces, wsErr := s.allWorkspaces(ctx)
@@ -409,6 +411,10 @@ func (s *Service) Add(ctx context.Context, req AddRequest) (AddResult, error) {
 	if err != nil {
 		return AddResult{}, uimsg.Errorf(uimsg.Make("accounts.badName"), "%w", err)
 	}
+	identity, err := requestedIdentity(req.Color, req.Label, req.Icon)
+	if err != nil {
+		return AddResult{}, err
+	}
 	entries, err := s.entries()
 	if err != nil {
 		return AddResult{}, uimsg.Errorf(uimsg.Make("accounts.unreadable"), "the accounts could not be read: %w", err)
@@ -421,7 +427,11 @@ func (s *Service) Add(ctx context.Context, req AddRequest) (AddResult, error) {
 		if err != nil {
 			return AddResult{}, uimsg.Errorf(uimsg.Make("accounts.badName"), "%w", err)
 		}
-		acc, err := s.makeAccount(agent, defaultName, "")
+		defaultIdentity, err := requestedIdentity(req.DefaultColor, req.DefaultLabel, req.DefaultIcon)
+		if err != nil {
+			return AddResult{}, err
+		}
+		acc, err := s.makeAccount(agent, defaultName, "", defaultIdentity)
 		if err != nil {
 			return AddResult{}, err
 		}
@@ -435,7 +445,7 @@ func (s *Service) Add(ctx context.Context, req AddRequest) (AddResult, error) {
 			return AddResult{}, err
 		}
 	}
-	account, err := s.makeAccount(agent, name, folder)
+	account, err := s.makeAccount(agent, name, folder, identity)
 	if err != nil {
 		return AddResult{}, err
 	}
@@ -452,12 +462,16 @@ func (s *Service) Add(ctx context.Context, req AddRequest) (AddResult, error) {
 			return AddResult{}, uimsg.Errorf(uimsg.Make("accounts.folderUnusable", "folder", folder), "the folder %s cannot be used: %w", folder, err)
 		}
 	}
+	// The colours given by default are written now, so none changes when another account is added or removed.
+	next = MaterializeIdentities(next, s.env(), agent.Id)
 	if err := s.Settings.Write(next); err != nil {
 		return AddResult{}, fmt.Errorf("the account could not be saved: %w", err)
 	}
+	account, _ = Find(next, account.Id)
 	protected, _ := s.protectedFolders(ctx)
 	rtn := AddResult{Account: s.info(ctx, account, protected, UsedBy{})}
 	if defaultAccount != nil {
+		*defaultAccount, _ = Find(next, defaultAccount.Id)
 		info := s.info(ctx, *defaultAccount, protected, UsedBy{})
 		rtn.Default = &info
 	}
@@ -469,7 +483,7 @@ func (s *Service) Add(ctx context.Context, req AddRequest) (AddResult, error) {
 	return rtn, nil
 }
 
-func (s *Service) makeAccount(agent Agent, name string, folder string) (Account, error) {
+func (s *Service) makeAccount(agent Agent, name string, folder string, identity Account) (Account, error) {
 	newId := s.NewId
 	if newId == nil {
 		newId = MakeId
@@ -478,7 +492,36 @@ func (s *Service) makeAccount(agent Agent, name string, folder string) (Account,
 	if err != nil {
 		return Account{}, err
 	}
-	return Account{Id: id, Agent: agent.Id, Name: name, Folder: folder, CreatedAt: s.now().UnixMilli()}, nil
+	return Account{
+		Id: id, Agent: agent.Id, Name: name, Folder: folder, CreatedAt: s.now().UnixMilli(),
+		Color: identity.Color, Label: identity.Label, Icon: identity.Icon,
+	}, nil
+}
+
+// requestedIdentity checks the identity a request names: a part left empty is the default's, and a part that is no colour
+// of the palette, no label of 1 to 3 characters and no icon of the list is refused (no free colour can be typed).
+func requestedIdentity(color string, label string, icon string) (Account, error) {
+	var rtn Account
+	if color != "" {
+		if !ValidColor(color) {
+			return rtn, uimsg.Errorf(uimsg.Make("accounts.badColor"), "%q is no colour of the account palette", color)
+		}
+		rtn.Color = color
+	}
+	if strings.TrimSpace(label) != "" {
+		clean, err := CleanLabel(label)
+		if err != nil {
+			return rtn, uimsg.Errorf(uimsg.Make("accounts.badLabel"), "%w", err)
+		}
+		rtn.Label = clean
+	}
+	if icon != "" {
+		if !ValidIcon(icon) {
+			return rtn, uimsg.Errorf(uimsg.Make("accounts.badIcon"), "%q is no icon of the list", icon)
+		}
+		rtn.Icon = icon
+	}
+	return rtn, nil
 }
 
 // chooseFolder is the folder of a new account: the one typed, or the proposed one, absolute and clean, not inside a
@@ -565,9 +608,50 @@ func (s *Service) Rename(ctx context.Context, req RenameRequest) (AccountInfo, e
 	if err := s.Settings.Write(next); err != nil {
 		return AccountInfo{}, fmt.Errorf("the account could not be saved: %w", err)
 	}
-	users, _ := s.usedBy(ctx, next[at].Agent, next[at].Id)
+	return s.infoOf(ctx, next, next[at].Id), nil
+}
+
+// infoOf is an account of a list as the window shows it, with its effective identity and what uses it.
+func (s *Service) infoOf(ctx context.Context, entries []Account, id string) AccountInfo {
+	valid, _ := Validate(entries, s.env())
+	account, _ := Find(ResolveIdentities(valid), id)
+	users, _ := s.usedBy(ctx, account.Agent, account.Id)
 	protected, _ := s.protectedFolders(ctx)
-	return s.info(ctx, next[at], protected, users), nil
+	return s.info(ctx, account, protected, users)
+}
+
+// SetIdentity changes an account's colour, label and icon (FR-ACCT-015); its id, so the bindings, stays. The colour is
+// one of the palette, the label has 1 to 3 characters and is kept while an icon replaces it, the icon is one of the list.
+func (s *Service) SetIdentity(ctx context.Context, req IdentityRequest) (AccountInfo, error) {
+	s.listLock.Lock()
+	defer s.listLock.Unlock()
+	ctx, cancel := withReadTimeout(ctx)
+	defer cancel()
+	if !ValidColor(req.Color) {
+		return AccountInfo{}, uimsg.Errorf(uimsg.Make("accounts.badColor"), "%q is no colour of the account palette", req.Color)
+	}
+	label, err := CleanLabel(req.Label)
+	if err != nil {
+		return AccountInfo{}, uimsg.Errorf(uimsg.Make("accounts.badLabel"), "%w", err)
+	}
+	if req.Icon != "" && !ValidIcon(req.Icon) {
+		return AccountInfo{}, uimsg.Errorf(uimsg.Make("accounts.badIcon"), "%q is no icon of the list", req.Icon)
+	}
+	entries, err := s.entries()
+	if err != nil {
+		return AccountInfo{}, uimsg.Errorf(uimsg.Make("accounts.unreadable"), "the accounts could not be read: %w", err)
+	}
+	at := slices.IndexFunc(entries, func(a Account) bool { return a.Id == req.Id })
+	if at < 0 {
+		return AccountInfo{}, uimsg.Errorf(uimsg.Make("accounts.notFound", "id", req.Id), "no account %q", req.Id)
+	}
+	// The other accounts of the agent keep the colour they show now, whichever one is picked here.
+	next := MaterializeIdentities(entries, s.env(), entries[at].Agent)
+	next[at].Color, next[at].Label, next[at].Icon = req.Color, label, req.Icon
+	if err := s.Settings.Write(next); err != nil {
+		return AccountInfo{}, fmt.Errorf("the account could not be saved: %w", err)
+	}
+	return s.infoOf(ctx, next, req.Id), nil
 }
 
 // Remove forgets an account. The folder stays on disk with what the agent keeps in it (FR-ACCT-001): MoltenTerm only
@@ -606,7 +690,9 @@ func (s *Service) Remove(ctx context.Context, req RemoveRequest) (RemoveResult, 
 			return RemoveResult{}, err
 		}
 	}
-	next := slices.Delete(slices.Clone(entries), at, at+1)
+	// The accounts that stay keep the colour they show now: a colour that was theirs by default is written before the
+	// account that came before them is gone.
+	next := slices.Delete(MaterializeIdentities(entries, s.env(), account.Agent), at, at+1)
 	if err := s.Settings.Write(next); err != nil {
 		return RemoveResult{}, fmt.Errorf("the account could not be removed: %w", err)
 	}
