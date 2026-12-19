@@ -22,6 +22,7 @@ import type { PopoverRequest } from "../../moltenterm-shell/browser/bookmark-pop
 import "../../moltenterm-shell/browser/bookmarks.css";
 import { I18nModel } from "../../moltenterm-shell/i18n/i18n";
 import { emptyDefaults, WorkflowMorphDesign } from "../../moltenterm-shell/learning/learning-model";
+import { MenuHost } from "../../moltenterm-shell/menu/menu-host";
 import type { PipelineReleaseStep } from "../../moltenterm-shell/mission/mission-model";
 import type { SetupDraft, SetupOptions } from "../../moltenterm-shell/mission/release-setup-model";
 import { PlainFlowScreen } from "../../moltenterm-shell/mission/release-setup-plain";
@@ -385,6 +386,7 @@ export function BlockSurfacesPreview() {
         default: {
             const screen = (
                 <div className="h-[880px] w-full">
+                    <MenuHost />
                     <SettingsScreen
                         blockId="preview-blocks"
                         files={[]}
