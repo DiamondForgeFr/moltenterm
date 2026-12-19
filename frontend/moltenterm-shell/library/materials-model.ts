@@ -46,6 +46,8 @@ export const MaterialSourceWork = "work";
 export const MaterialCopyKept = "kept";
 export const MaterialCopyTooLarge = "toolarge";
 export const MaterialCopyType = "type";
+// A file the secret detection refused: it is not indexed (FR-MAT-020 AC8) and has no keyword, about line or text.
+export const MaterialCopySecret = "secret";
 
 // Undo of a deleted copy (AC11).
 export const MaterialUndoMs = 10000;
@@ -93,6 +95,23 @@ export type Material = {
     blockid?: string;
     created: number;
     updated: number;
+    // The metadata index (FR-MAT-020, materials-metadata.ts): what an agent said, the keywords, the ticket's title, and
+    // what was read out of the copy. The text itself is read on demand.
+    about?: string;
+    tags?: string[];
+    tagsremoved?: string[];
+    tickettitle?: string;
+    index?: MaterialIndex;
+};
+
+// What was read out of a material's copy, on this computer (pkg/molten/agentmaterials.go, MaterialIndex).
+export type MaterialIndex = {
+    version: number;
+    hash?: string;
+    words?: number;
+    headings?: number;
+    pages?: number;
+    lead?: string;
 };
 
 export type MaterialsProject = { key: string; folder?: string; name?: string; count?: number };
@@ -190,7 +209,9 @@ export function groupMaterials(materials: Material[], now: number, locale: strin
     return groups;
 }
 
-// Every word in the title, the original name, the agent, the session's subject, the ticket (#1318) or the host (AC6).
+// Every word in the title, the original name, the agent, the session's subject, the ticket (#1318) or the host (AC6), and
+// what the metadata index adds (FR-MAT-020): the ticket's title, the about line and the keywords, none of which a file
+// refused for a possible secret has.
 export function materialSearchTexts(m: Material): string[] {
     return [
         m.title,
@@ -202,6 +223,7 @@ export function materialSearchTexts(m: Material): string[] {
         m.ticket ? `#${m.ticket}` : "",
         m.workfolder,
         linkHost(m.link),
+        ...(m.copy === MaterialCopySecret ? [] : [m.tickettitle, m.about, ...(m.tags ?? [])]),
     ];
 }
 

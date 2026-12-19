@@ -14358,6 +14358,69 @@
                 "document": "Document",
                 "other": "Fichier"
             },
+            "info": {
+                "toggle": "Informations",
+                "show": "Afficher les informations",
+                "hide": "Masquer les informations",
+                "find": {
+                    "title": "Pour le retrouver",
+                    "summary": "Ce que la recherche lit, en plus du titre."
+                },
+                "from": {
+                    "title": "D'où il vient",
+                    "summary": "Qui l'a gardé, quand, et où il vit maintenant."
+                },
+                "row": {
+                    "ticket": "Ticket",
+                    "about": "À propos",
+                    "keywords": "Mots-clés",
+                    "text": "Texte",
+                    "agent": "Agent",
+                    "origin": "Origine",
+                    "date": "Date",
+                    "file": "Fichier",
+                    "place": "Où il vit",
+                    "state": "État",
+                    "linked": "Fichiers liés"
+                },
+                "ticketSub": "titre lu dans le nom du dossier, puis par gh",
+                "aboutBy": "donné par {agent}",
+                "aboutNone": "Pas de ligne",
+                "published": "publié en ligne",
+                "publishedBy": "publié en ligne par {agent}",
+                "text": {
+                    "leadOnly": "« {lead} »",
+                    "withHeadings": {
+                        "one": "« {lead} » et {count} titre",
+                        "other": "« {lead} » et {count} titres"
+                    },
+                    "withPages": {
+                        "one": "« {lead} », {count} page",
+                        "other": "« {lead} », {count} pages"
+                    },
+                    "words": {
+                        "one": "{words} mot, extrait sur cet ordinateur",
+                        "other": "{words} mots, extraits sur cet ordinateur"
+                    },
+                    "see": "Voir le texte",
+                    "hide": "Masquer le texte",
+                    "loading": "Lecture…",
+                    "failed": "Impossible de lire le texte."
+                },
+                "private": "Indexé sur cet ordinateur seulement",
+                "keywords": {
+                    "add": "Ajouter",
+                    "placeholder": "Mot-clé",
+                    "input": "Nouveau mot-clé",
+                    "hint": "Entrée ajoute · Échap annule",
+                    "known": "Déjà dans ce projet",
+                    "remove": "Retirer",
+                    "removeNamed": "Retirer {keyword}",
+                    "full": "Un matériau a au plus {max} mots-clés",
+                    "addFailed": "Impossible d'ajouter le mot-clé",
+                    "removeFailed": "Impossible de retirer le mot-clé"
+                }
+            },
             "version": "v{n}",
             "linkedFiles": {
                 "one": "{count} fichier lié",
