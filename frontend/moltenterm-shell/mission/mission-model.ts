@@ -370,9 +370,51 @@ export type TrustedCommand = {
     env?: Record<string, string>;
     // #2980: the remote jobs whose verdict stands for a CI job when the local CI overflows.
     remote?: string[];
+    // #2981: where the job says it runs (the pipeline file's placement: local, remote or loaded), and whether it needs this
+    // computer; both are trusted with the command.
+    placement?: string;
+    pinned?: boolean;
 };
 
 export type UntrustedInfo = { hash: string; commands: TrustedCommand[] };
+
+// Where a CI job runs (#2981, FR-MC-050); must match PipelinePlacement* in pkg/molten/pipeline.go.
+export type CiPlacementWord = "local" | "remote" | "loaded";
+
+// must match CiPlacementJob in pkg/molten/mission/ci_placement.go: a job of the pipeline, the placement its file gives it
+// (none when the project's default decides), where it goes (effective), where that comes from (source) and why (note).
+export type CiPlacementJob = {
+    name: string;
+    title?: string;
+    placement?: CiPlacementWord;
+    needscomputer?: boolean;
+    remotejobs?: string[];
+    effective: CiPlacementWord;
+    source: "needscomputer" | "noremotejobs" | "placement" | "overflow" | "visibility" | "unavailable";
+    note: string;
+    notetext?: ServerText;
+};
+
+// must match CiPlacements in pkg/molten/mission/ci_placement.go
+export type CiPlacements = {
+    dir: string;
+    default: "saasfoundry" | "visibility";
+    visibility?: string;
+    overflow?: boolean;
+    jobs: CiPlacementJob[];
+};
+
+// must match CiPlacementResult in pkg/molten/mission/ci_placement.go: untrusted is set while the developer has not trusted
+// the commands as the file has them now.
+export type CiPlacementResult = {
+    dir: string;
+    job: string;
+    placement?: CiPlacementWord;
+    changed: boolean;
+    file: string;
+    warnings?: string[];
+    untrusted?: UntrustedInfo;
+};
 
 // must match ManualCheckFailure in pkg/molten/mission/release_manual.go: what a manual release step's check did not
 // find (#1095); nothing was recorded.

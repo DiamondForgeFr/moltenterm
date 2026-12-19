@@ -115,9 +115,15 @@ export function TrustPrompt({
                             {c.cwd ? `${c.cwd}$ ` : ""}
                             {c.run}
                         </code>
-                        {c.remote?.length ? (
+                        {c.pinned || c.placement === "local" ? (
+                            <div className="text-11 text-secondary" data-testid="mc-trust-placement">
+                                {t(c.pinned ? "mc.trust.pinned" : "mc.trust.placedHere")}
+                            </div>
+                        ) : c.remote?.length ? (
                             <div className="text-11 break-all text-secondary" data-testid="mc-trust-remote">
-                                {t("mc.trust.remoteJobs", { jobs: c.remote.join(", ") })}
+                                {t(c.placement === "remote" ? "mc.trust.remoteJobsAlways" : "mc.trust.remoteJobs", {
+                                    jobs: c.remote.join(", "),
+                                })}
                             </div>
                         ) : null}
                     </div>

@@ -60,6 +60,8 @@ const (
 	CiLogCommand            = "moltenmissioncilog"
 	CiCancelCommand         = "moltenmissioncicancel"
 	CiStatusCommand         = "moltenmissioncistatus"
+	CiPlacementsCommand     = "moltenmissionciplacements"
+	CiPlacementCommand      = "moltenmissionciplacement"
 	BuildsCommand           = "moltenmissionbuilds"
 	ReleaseCommand          = "moltenmissionrelease"
 	ReleaseStartCommand     = "moltenmissionreleasestart"

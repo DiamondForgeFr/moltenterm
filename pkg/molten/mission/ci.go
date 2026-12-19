@@ -280,6 +280,8 @@ type Ci struct {
 	slots resources.Places
 	// remote: the waits of a job that runs remote (ci_overflow.go); zero takes the defaults.
 	remote ciRemoteTiming
+	// visibility: the repositories' visibility as last read, by repository (ci_placement.go). Read and set under lock.
+	visibility map[string]ciVisibility
 	// headEvery: how often a run checks that its branch has not moved on (#2989).
 	headEvery time.Duration
 	// claimed: called once a starting run holds the project, before it reads its verdicts again (tests only, #2988). Read
@@ -890,7 +892,7 @@ func (c *Ci) startAt(req CiRunRequest, project string) (CiRunResult, error) {
 	if err != nil {
 		return CiRunResult{}, err
 	}
-	overflow := projectOverflow(pipeline, c.gitQuery(project))
+	overflow := projectOverflow(project, pipeline, c.gitQuery(project))
 	if untrusted := untrustedCommands(c.trust, dir, pipeline, overflow); untrusted != nil {
 		return CiRunResult{Untrusted: untrusted}, nil
 	}

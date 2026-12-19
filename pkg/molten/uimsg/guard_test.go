@@ -126,6 +126,7 @@ var englishFields = map[string]string{
 	"molten.PipelineReport.Errors":          "the project file validator's diagnostics, shared with `molten project validate` and the agents that fix the file",
 	"molten.PipelineReport.Warnings":        "the project file validator's diagnostics, shared with `molten project validate`",
 	"mission.CicdPlan.Errors":               "the project file validator's diagnostics, shared with `molten project validate` (#2695)",
+	"mission.CiPlacementResult.Warnings":    "the project file validator's warnings on the pipeline after the change, as `molten project validate` says them (#2981)",
 	"pipelinesetup.Source.Detail":           "data under Code (a branch, a version, an environment, a provider's own words), worded by mc.setup.source.* (#1030)",
 	"pipelinesetup.Protection.Error":        "gh's own words on why the release branch's protection could not be read, shown under mc.setup.protection.unread (#1046)",
 	"pipelinesetup.ProviderDraft.Warnings":  "a draft provider's own diagnostics (sf pipeline draft), shown as it said them (#1030)",

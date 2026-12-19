@@ -143,4 +143,25 @@ describe("trust approval (#1017)", () => {
         expect(html).toContain(".github/workflows/ci.yml / Backend");
         expect(html).toContain("github-actions, workflows of origin/develop");
     });
+
+    it("says where a job is placed, and that it needs this computer (#2981)", () => {
+        const info = {
+            hash: "h",
+            commands: [
+                { kind: "ci", id: "here", run: "a", placement: "local", remote: ["wf / HereJob"] },
+                { kind: "ci", id: "away", run: "b", placement: "remote", remote: ["wf / AwayJob"] },
+                { kind: "ci", id: "loaded", run: "c", placement: "loaded", remote: ["wf / LoadedJob"] },
+                { kind: "ci", id: "gold", run: "d", pinned: true, placement: "remote", remote: ["wf / GoldJob"] },
+            ],
+        };
+        const html = renderToStaticMarkup(
+            <TrustPrompt projectName="App" dir="/p/App" info={info} onTrust={() => {}} onCancel={() => {}} />
+        );
+        expect(html).toContain(en.mc.trust.placedHere);
+        expect(html).toContain(en.mc.trust.pinned);
+        expect(html).toContain(en.mc.trust.remoteJobsAlways.replace("{jobs}", "wf / AwayJob"));
+        expect(html).toContain(en.mc.trust.remoteJobs.replace("{jobs}", "wf / LoadedJob"));
+        expect(html).not.toContain("wf / HereJob");
+        expect(html).not.toContain("wf / GoldJob");
+    });
 });
