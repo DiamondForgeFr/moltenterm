@@ -94,23 +94,39 @@ type ciOverflow struct {
 	to    string
 	trunk string
 	err   error
+	// sf: a SaaSFoundryAI project, whose ci.overflow alone says whether its jobs may go remote and when (FR-MC-050, AC-3).
+	// In any other project the repository's visibility is the default, and a job's own placement is the only other say.
+	sf bool
 }
 
-// projectOverflow reads the switch for a pipeline: only a pipeline that declares remote jobs can overflow, and only when
-// the working branch on origin lets it (SaaSFoundryAI's ci.overflow, read there and never in the checkout). The other
-// projects get a placement of their own from FR-MC-050 (#2981), which plugs in here: until then they run every job here.
-func projectOverflow(p *molten.Pipeline, git molten.GitQuery) ciOverflow {
-	if p == nil || p.Ci == nil || !slices.ContainsFunc(p.Ci.Jobs, func(job molten.PipelineJob) bool { return len(job.RemoteJobs) > 0 }) {
+// mayMoveRemote: nothing about the job keeps it here, so a run may give it to the remote CI.
+func mayMoveRemote(job molten.PipelineJob) bool {
+	return len(job.RemoteJobs) > 0 && !job.NeedsComputer && job.Placement != molten.PipelinePlacementLocal
+}
+
+// projectOverflow reads the switch for a pipeline: only a pipeline with a job that may go remote can overflow. In a
+// SaaSFoundryAI project the working branch on origin lets it (ci.overflow, read there and never in the checkout); in any
+// other the repository's visibility and the jobs' own placements decide (ci_placement.go), and the project is trusted for
+// it as a whole.
+func projectOverflow(project string, p *molten.Pipeline, git molten.GitQuery) ciOverflow {
+	if p == nil || p.Ci == nil || !slices.ContainsFunc(p.Ci.Jobs, mayMoveRemote) {
 		return ciOverflow{}
 	}
-	overflow, trunk, err := molten.SaaSFoundryCiOverflowOnTrunk(git)
+	on, err := molten.SaaSFoundryCiOnTrunk(git)
+	sf := on.Manifest || molten.UsesSaaSFoundry(project)
 	if err != nil {
-		return ciOverflow{trunk: trunk, err: err}
+		return ciOverflow{trunk: on.Trunk, err: err, sf: sf}
 	}
-	if overflow.To != molten.SfCiOverflowGithub {
+	if sf {
+		if on.Overflow.To != molten.SfCiOverflowGithub {
+			return ciOverflow{sf: true, trunk: on.Trunk}
+		}
+		return ciOverflow{to: on.Overflow.To, trunk: on.Trunk, sf: true}
+	}
+	if on.Trunk == "" {
 		return ciOverflow{}
 	}
-	return ciOverflow{to: overflow.To, trunk: trunk}
+	return ciOverflow{to: molten.SfCiOverflowGithub, trunk: on.Trunk}
 }
 
 // gitQuery runs the CI's git queries through its runner, each within ciGitQueryTimeout.
@@ -126,12 +142,12 @@ func (c *Ci) gitQuery(dir string) molten.GitQuery {
 // ProjectCommands are the commands a project's pipeline declares, as the developer trusts them: with the overflow when the
 // project lets its local CI overflow, since it changes what counts as a run of a job.
 func ProjectCommands(project string, p *molten.Pipeline) []TrustedCommand {
-	return commandsWithOverflow(PipelineCommands(p), projectOverflow(p, molten.ExecGitQuery(project)))
+	return commandsWithOverflow(PipelineCommands(p), projectOverflow(project, p, molten.ExecGitQuery(project)))
 }
 
 // ProjectUntrusted is nil when the developer trusts the project's commands in dir, else the commands to review.
 func ProjectUntrusted(trust *TrustStore, dir string, project string, p *molten.Pipeline) *UntrustedInfo {
-	return untrustedCommands(trust, dir, p, projectOverflow(p, molten.ExecGitQuery(project)))
+	return untrustedCommands(trust, dir, p, projectOverflow(project, p, molten.ExecGitQuery(project)))
 }
 
 // untrustedCommands is nil when the developer trusts the pipeline's commands with the overflow as read, else what to
@@ -145,7 +161,7 @@ func untrustedCommands(trust *TrustStore, dir string, p *molten.Pipeline, overfl
 		return nil
 	}
 	if overflow.err != nil && overflow.trunk != "" {
-		on := commandsWithOverflow(base, ciOverflow{to: molten.SfCiOverflowGithub, trunk: overflow.trunk})
+		on := commandsWithOverflow(base, ciOverflow{to: molten.SfCiOverflowGithub, trunk: overflow.trunk, sf: overflow.sf})
 		if trust.IsTrusted(dir, CommandsHash(on)) {
 			return nil
 		}
@@ -153,27 +169,19 @@ func untrustedCommands(trust *TrustStore, dir string, p *molten.Pipeline, overfl
 	return &UntrustedInfo{Hash: hash, Commands: commands}
 }
 
+// commandsWithOverflow adds what lets a job go remote to the commands the developer trusts: in a SaaSFoundryAI project the
+// switch on its working branch, in any other the default by the repository's visibility (FR-MC-050). Trusting it is
+// trusting that a remote run of the job's remote jobs stands for its run.
 func commandsWithOverflow(commands []TrustedCommand, overflow ciOverflow) []TrustedCommand {
 	if overflow.to == "" {
 		return commands
 	}
+	if !overflow.sf {
+		return append(slices.Clone(commands), TrustedCommand{Kind: "cioverflow", Id: "overflow", Title: "Let the local CI run jobs on the remote CI by the repository's visibility",
+			Run: ciRemoteTarget + ", workflows of origin/" + overflow.trunk + ", by repository visibility"})
+	}
 	return append(slices.Clone(commands), TrustedCommand{Kind: "cioverflow", Id: "overflow", Title: "Let the local CI overflow to the remote CI when this computer is loaded",
 		Run: ciRemoteTarget + ", workflows of origin/" + overflow.trunk})
-}
-
-// ciPlacement is where a job may run: here only, or remote while this computer is loaded, towards to.
-type ciPlacement struct {
-	overflow bool
-	to       string
-}
-
-// jobPlacement is the one place that says where a job may run. A job with no remote job declared runs here, whatever the
-// project says: nothing else runs its commands.
-func jobPlacement(overflow ciOverflow, job molten.PipelineJob) ciPlacement {
-	if len(job.RemoteJobs) == 0 || overflow.to == "" {
-		return ciPlacement{}
-	}
-	return ciPlacement{overflow: true, to: overflow.to}
 }
 
 // computerLoaded: no heavy-work place is open for a new heavy run now (FR-SHELL-161), because every one is taken or the
@@ -193,6 +201,17 @@ type ciPlace struct {
 	text  *uimsg.Text
 }
 
+// remoteWhyOf is why a job of the run started remote, as its record says it ("remote: computer loaded"): what its log and
+// its pending status repeat.
+func remoteWhyOf(rec CiRunRecord, name string) string {
+	for _, job := range rec.Jobs {
+		if job.Name == name && strings.HasPrefix(job.Why, "remote: ") {
+			return job.Why
+		}
+	}
+	return "remote: computer loaded"
+}
+
 // ciPlaceAsk is what decides where the jobs of a run start: the switch, the commit, the developer's choice (here: `molten
 // ci run --here`), and whether a build's verification starts the run.
 type ciPlaceAsk struct {
@@ -204,41 +223,9 @@ type ciPlaceAsk struct {
 	build    bool
 }
 
-// placeJobs decides where each job of a run starts: remote for a job that may overflow while this computer is loaded,
-// here for every other one. A build's verification, a run that holds a heavy-work place already (`molten slot run --
-// molten ci run`) and a run the developer chose to run here never overflow; nor does a commit whose GitHub files are not
-// the working branch's, whose remote runs nobody trusted, nor a job whose workflow runs an action of the repository
-// outside them.
-func (c *Ci) placeJobs(ctx context.Context, req ciPlaceAsk, jobs []molten.PipelineJob) map[string]ciPlace {
-	rtn := map[string]ciPlace{}
-	var decided *ciPlace
-	for _, job := range jobs {
-		if len(job.RemoteJobs) > 0 && req.overflow.err != nil {
-			detail, trunk := req.overflow.err.Error(), req.overflow.trunk
-			rtn[job.Name] = ciPlace{place: CiPlaceLocal, why: fmt.Sprintf("local: whether origin/%s lets the local CI overflow could not be read (%s)", trunk, detail),
-				text: uimsg.Make("mission.ci.overflow.switchUnknown", "trunk", trunk, "detail", detail)}
-			continue
-		}
-		if !jobPlacement(req.overflow, job).overflow {
-			rtn[job.Name] = ciPlace{place: CiPlaceLocal}
-			continue
-		}
-		if decided == nil {
-			place := c.placeRun(ctx, req)
-			decided = &place
-		}
-		if decided.place == CiPlaceRemote {
-			if place, outside := c.actionsOutside(ctx, req, job); outside {
-				rtn[job.Name] = place
-				continue
-			}
-		}
-		rtn[job.Name] = *decided
-	}
-	return rtn
-}
-
-// placeRun is where the jobs of a run that may overflow start, the same for all of them.
+// placeRun is where the jobs of a run that go remote while this computer is loaded start, the same for all of them. A
+// build's verification, a run that holds a heavy-work place already (`molten slot run -- molten ci run`) and a run the
+// developer chose to run here never overflow.
 func (c *Ci) placeRun(ctx context.Context, req ciPlaceAsk) ciPlace {
 	switch {
 	case req.build:
@@ -250,6 +237,25 @@ func (c *Ci) placeRun(ctx context.Context, req ciPlaceAsk) ciPlace {
 	case !c.computerLoaded():
 		return ciPlace{place: CiPlaceLocal, why: "local: a heavy-work slot is open", text: uimsg.Make("mission.ci.overflow.slotOpen")}
 	}
+	return c.placeRemote(ctx, req, "remote: computer loaded", uimsg.Make("mission.ci.overflow.loaded"))
+}
+
+// placeAlways is where the jobs of a run that go remote whether or not this computer is loaded start: no slot, no place
+// held and no answer to the question of a place matters to them, but a build's verification and `--here` still keep a run
+// on this computer.
+func (c *Ci) placeAlways(ctx context.Context, req ciPlaceAsk, why string, text *uimsg.Text) ciPlace {
+	switch {
+	case req.build:
+		return ciPlace{place: CiPlaceLocal, why: "local: a build's verification runs on this computer", text: uimsg.Make("mission.ci.overflow.build")}
+	case req.here:
+		return ciPlace{place: CiPlaceLocal, why: "local: you chose to run here", text: uimsg.Make("mission.ci.overflow.chosenHere")}
+	}
+	return c.placeRemote(ctx, req, why, text)
+}
+
+// placeRemote gives a run to the remote CI unless its commit's GitHub files are not the working branch's, since the remote
+// runs of such a commit nobody trusted.
+func (c *Ci) placeRemote(ctx context.Context, req ciPlaceAsk, why string, text *uimsg.Text) ciPlace {
 	sha, trunk := shortSha(req.sha), req.overflow.trunk
 	// :(top): the repository's .github, also when the project is a subfolder of the repository.
 	changed, err := c.git(ctx, req.project, "diff", "--name-only", "refs/remotes/origin/"+trunk, req.sha, "--", ":(top)"+ciGithubDir)
@@ -261,7 +267,7 @@ func (c *Ci) placeRun(ctx context.Context, req ciPlaceAsk) ciPlace {
 		return ciPlace{place: CiPlaceLocal, why: fmt.Sprintf("local: the GitHub files of %s differ from origin/%s, so its remote runs do not count", sha, trunk),
 			text: uimsg.Make("mission.ci.overflow.workflowsChanged", "sha", sha, "trunk", trunk)}
 	}
-	return ciPlace{place: CiPlaceRemote, why: "remote: computer loaded", text: uimsg.Make("mission.ci.overflow.loaded")}
+	return ciPlace{place: CiPlaceRemote, why: why, text: text}
 }
 
 // actionsOutside: a workflow of the job's remote jobs runs an action of the repository (`uses: ./…`) outside .github, so
@@ -437,9 +443,11 @@ func (c *Ci) followRemote(progress *ciRunProgress, rec CiRunRecord, prepare *mol
 	repo := c.pinnedRepo(ctx, project)
 	gh := c.remoteGh(project, repo)
 	names := make([]string, 0, len(jobs))
+	whys := map[string]string{}
 	for _, job := range jobs {
 		names = append(names, job.Name)
-		f.say(job.Name, fmt.Sprintf("remote: computer loaded: %s on %s gives this job's verdict (%s)", strings.Join(job.RemoteJobs, ", "), shortSha(rec.Sha), ciRemoteTarget))
+		whys[job.Name] = remoteWhyOf(rec, job.Name)
+		f.say(job.Name, fmt.Sprintf("%s: %s on %s gives this job's verdict (%s)", whys[job.Name], strings.Join(job.RemoteJobs, ", "), shortSha(rec.Sha), ciRemoteTarget))
 	}
 	progress.setJobs(names, func(j *CiJobRecord) {
 		j.Status = CiStateRunning
@@ -448,7 +456,7 @@ func (c *Ci) followRemote(progress *ciRunProgress, rec CiRunRecord, prepare *mol
 	// Posted before the first read and waited for: a pending status never lands after the verdict's.
 	for _, job := range jobs {
 		if statuses(job.Name) {
-			c.postStatus(project, rec.Sha, job.Name, "pending", "computer loaded: waiting for the remote CI ("+ciRemoteTarget+")")
+			c.postStatus(project, rec.Sha, job.Name, "pending", strings.TrimPrefix(whys[job.Name], "remote: ")+": waiting for the remote CI ("+ciRemoteTarget+")")
 		}
 	}
 	for len(f.pending) > 0 {

@@ -24,7 +24,17 @@ import {
     productGroupOfWorkspace,
     ProjectGroup,
 } from "./group-model";
-import { LogChunk, MissionSnapshot, RunRecord, RunResult, UntrustedInfo, upsertRun } from "./mission-model";
+import {
+    CiPlacementResult,
+    CiPlacements,
+    CiPlacementWord,
+    LogChunk,
+    MissionSnapshot,
+    RunRecord,
+    RunResult,
+    UntrustedInfo,
+    upsertRun,
+} from "./mission-model";
 import { MissionRequests } from "./mission-requests";
 import { useMissionScope } from "./mission-scope";
 import { ReleaseChannel, ReleaseMilestone, ReleaseSession } from "./release-model";
@@ -50,6 +60,9 @@ export const MissionCiStateCommand = "moltenmissioncistate";
 export const MissionCiRunCommand = "moltenmissioncirun";
 export const MissionCiLogCommand = "moltenmissioncilog";
 export const MissionCiCancelCommand = "moltenmissioncicancel";
+// must match CiPlacementsCommand and CiPlacementCommand in pkg/molten/mission/collector.go
+export const MissionCiPlacementsCommand = "moltenmissionciplacements";
+export const MissionCiPlacementCommand = "moltenmissionciplacement";
 export const MissionCiEvent = "molten:mission:ci";
 export const MissionBuildsCommand = "moltenmissionbuilds";
 export const MissionReleaseCommand = "moltenmissionrelease";
@@ -386,6 +399,22 @@ export function ciLog(dir: string, runid: string, job: string, from: number): Pr
 
 export function ciCancel(dir: string, runid: string): Promise<void> {
     return missionCall(MissionCiCancelCommand, { dir, runid });
+}
+
+// Where each job of the project's pipeline goes, and why (#2981); from is the worktree whose pipeline file is read.
+export function ciPlacements(dir: string, from?: string): Promise<CiPlacements> {
+    return missionCall(MissionCiPlacementsCommand, { dir, from });
+}
+
+// Sets the placement of a job in the pipeline file of the checkout from (the project's own when empty); none takes it
+// away, so the project's default applies. The commands then wait for the developer's trust again.
+export function ciSetPlacement(
+    dir: string,
+    job: string,
+    placement?: CiPlacementWord,
+    from?: string
+): Promise<CiPlacementResult> {
+    return missionCall(MissionCiPlacementCommand, { dir, from, job, placement });
 }
 
 // The project's local CI: runs kept current by the runner's events; branches and their verdicts reread when a run

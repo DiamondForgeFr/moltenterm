@@ -48,6 +48,16 @@ type fakeRemoteGh struct {
 	failGit     func(args []string) bool
 	reads       int
 	statuses    []string
+	// visibility is what the repository's API says of it ("public", "private", "internal"); none, the call fails as gh
+	// does when it cannot answer. visibilityReads counts the calls (FR-MC-050).
+	visibility      string
+	visibilityReads int
+}
+
+func (g *fakeRemoteGh) visibilityReadCount() int {
+	g.lock.Lock()
+	defer g.lock.Unlock()
+	return g.visibilityReads
 }
 
 func (g *fakeRemoteGh) set(change func(g *fakeRemoteGh)) {
@@ -103,6 +113,12 @@ func (g *fakeRemoteGh) runner(ctx context.Context, dir string, name string, args
 	}
 	path := args[1]
 	switch {
+	case path == "repos/acme/app":
+		g.visibilityReads++
+		if g.visibility == "" {
+			return nil, errors.New("gh: could not resolve to a Repository (HTTP 404)")
+		}
+		return []byte(fmt.Sprintf(`{"visibility":%q,"private":%v}`, g.visibility, g.visibility != "public")), nil
 	case g.fail != nil:
 		g.failures++
 		return nil, g.fail
@@ -1007,7 +1023,7 @@ func TestARunInAPlaceOrChosenHereNeverOverflows(t *testing.T) {
 	f := makeOverflowFixture(t, overflowSf, "")
 	f.load(t)
 	defer f.unload()
-	overflow := projectOverflow(&molten.Pipeline{Ci: &molten.PipelineCi{Jobs: []molten.PipelineJob{{Name: "gotest", RemoteJobs: []string{remoteJobName("Backend")}}}}}, f.c.gitQuery(canonicalRunDir(f.dir)))
+	overflow := projectOverflow(canonicalRunDir(f.dir), &molten.Pipeline{Ci: &molten.PipelineCi{Jobs: []molten.PipelineJob{{Name: "gotest", RemoteJobs: []string{remoteJobName("Backend")}}}}}, f.c.gitQuery(canonicalRunDir(f.dir)))
 	if overflow.to != molten.SfCiOverflowGithub || overflow.trunk != "develop" {
 		t.Fatalf("the project overflows: %+v", overflow)
 	}

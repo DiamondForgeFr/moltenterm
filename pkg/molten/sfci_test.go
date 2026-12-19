@@ -133,6 +133,67 @@ func TestCiOverflowIsReadFromTheWorkingBranchOnOrigin(t *testing.T) {
 	})
 }
 
+// FR-MC-050 (AC-2, AC-3): whether a project is SaaSFoundryAI's is what the working branch on origin holds, apart from what
+// its switch says: with the manifest, ci.overflow decides and the repository's visibility never does.
+func TestTheWorkingBranchSaysWhetherTheProjectIsSaaSFoundrys(t *testing.T) {
+	t.Parallel()
+	const on = `{"workflow":{"workingBranch":"develop"},"ci":{"overflow":{"to":"github","when":"loaded"}}}`
+	const off = `{"workflow":{"workingBranch":"develop"}}`
+	cases := map[string]struct {
+		manifest string
+		held     bool
+		overflow bool
+	}{
+		"switch on":                   {manifest: on, held: true, overflow: true},
+		"switch off":                  {manifest: off, held: true},
+		"another working branch":      {manifest: `{"workflow":{"workingBranch":"main"},"ci":{"overflow":{"to":"github","when":"loaded"}}}`, held: true},
+		"a manifest that is not JSON": {manifest: `not json`, held: true},
+		"no manifest":                 {},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			gitIn(t, dir, "init", "-q", "-b", "develop")
+			if tc.manifest != "" {
+				if err := os.WriteFile(filepath.Join(dir, ProjectSaaSFoundryFile), []byte(tc.manifest), 0644); err != nil {
+					t.Fatal(err)
+				}
+				gitIn(t, dir, "add", "-A")
+			}
+			gitIn(t, dir, "commit", "-q", "--allow-empty", "-m", "init")
+			gitIn(t, dir, "update-ref", "refs/remotes/origin/develop", "HEAD")
+			got, err := SaaSFoundryCiOnTrunk(ExecGitQuery(dir))
+			if err != nil || got.Trunk != "develop" || got.Manifest != tc.held || (got.Overflow.To == SfCiOverflowGithub) != tc.overflow {
+				t.Fatalf("%+v %v", got, err)
+			}
+		})
+	}
+	t.Run("a manifest only in the checkout", func(t *testing.T) {
+		t.Parallel()
+		dir := t.TempDir()
+		gitIn(t, dir, "init", "-q", "-b", "develop")
+		gitIn(t, dir, "commit", "-q", "--allow-empty", "-m", "init")
+		gitIn(t, dir, "update-ref", "refs/remotes/origin/develop", "HEAD")
+		if err := os.WriteFile(filepath.Join(dir, ProjectSaaSFoundryFile), []byte(on), 0644); err != nil {
+			t.Fatal(err)
+		}
+		got, err := SaaSFoundryCiOnTrunk(ExecGitQuery(dir))
+		if err != nil || got.Manifest || got.Overflow.To != "" {
+			t.Fatalf("the checkout says nothing: %+v %v", got, err)
+		}
+	})
+	t.Run("no working branch on origin", func(t *testing.T) {
+		t.Parallel()
+		dir := t.TempDir()
+		gitIn(t, dir, "init", "-q", "-b", "develop")
+		gitIn(t, dir, "commit", "-q", "--allow-empty", "-m", "init")
+		if got, err := SaaSFoundryCiOnTrunk(ExecGitQuery(dir)); err != nil || got != (SfCiTrunk{}) {
+			t.Fatalf("%+v %v", got, err)
+		}
+	})
+}
+
 // #2980 (D1, L5): a remote job is pinned by its workflow file, and the list stays short and printable.
 func TestRemoteJobsArePinnedAndBounded(t *testing.T) {
 	pipeline := func(remote string) string {

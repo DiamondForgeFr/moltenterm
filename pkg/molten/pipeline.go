@@ -38,6 +38,16 @@ const (
 
 var remoteJobRe = regexp.MustCompile(`^(\.github/workflows/[A-Za-z0-9._-]+\.ya?ml) / (\S.*)$`)
 
+// Where a job of the local CI runs (FR-MC-050, DS-MC-033): here only, on the remote CI whether or not this computer is
+// loaded, or on the remote CI while this computer is loaded.
+const (
+	PipelinePlacementLocal  = "local"
+	PipelinePlacementRemote = "remote"
+	PipelinePlacementLoaded = "loaded"
+)
+
+var PipelinePlacements = []string{PipelinePlacementLocal, PipelinePlacementRemote, PipelinePlacementLoaded}
+
 type PipelineBranches struct {
 	Trunk   string `json:"trunk,omitempty"`
 	Release string `json:"release,omitempty"`
@@ -96,7 +106,20 @@ type PipelineJob struct {
 	// CI overflow, their result on the same commit stands for this job. A job without them always runs here, since nothing
 	// else runs its commands.
 	RemoteJobs []string `json:"remotejobs,omitempty"`
+	// Where the job runs (FR-MC-050): "local", "remote" (on its remote jobs, whether or not this computer is loaded) or
+	// "loaded" (on them while this computer is loaded). Left out, the project's default applies: ci.overflow in a
+	// SaaSFoundryAI project, the repository's visibility elsewhere. The default is resolved when a run starts and never
+	// written in the file.
+	Placement string `json:"placement,omitempty"`
+	// The job needs this computer (the gold, a check the remote CI cannot run): it runs here whatever its placement or the
+	// default says, and says so.
+	NeedsComputer bool `json:"needscomputer,omitempty"`
 	PipelineCommand
+}
+
+// MovesRemote: the job's own placement sends it to the remote CI.
+func (j PipelineJob) MovesRemote() bool {
+	return j.Placement == PipelinePlacementRemote || j.Placement == PipelinePlacementLoaded
 }
 
 type PipelineCi struct {
@@ -362,6 +385,8 @@ type pipelineChecker struct {
 	report *PipelineReport
 	// The file holds a `group` key, even an empty one: `"group": ""` is refused, not read as no group.
 	groupSet bool
+	// The repository's workflows, read once when a job names remote jobs (FR-MC-050).
+	workflows *workflowIndex
 }
 
 func (c *pipelineChecker) errorf(format string, args ...any) {
@@ -839,6 +864,7 @@ func (c *pipelineChecker) check(p *Pipeline) {
 			c.checkId(label, job.Name, seen)
 			c.checkCommand(label+" ("+job.Name+")", job.PipelineCommand)
 			c.checkRemoteJobs(label+" ("+job.Name+")", job.RemoteJobs)
+			c.checkPlacement(label+" ("+job.Name+")", job)
 		}
 		if p.Ci.Prepare != nil {
 			c.checkCommand("ci.prepare", *p.Ci.Prepare)
@@ -1105,6 +1131,14 @@ func ValidatePipeline(dir string) PipelineReport {
 func ValidatePipelineData(dir string, data []byte) PipelineReport {
 	report := PipelineReport{Path: filepath.Join(dir, ProjectPipelineFile), Present: true, Errors: []string{}, Warnings: []string{}}
 	return validatePipelineData(dir, data, report).Strict()
+}
+
+// ValidatePipelineBytes checks contents proposed for the project's `.molten/project.json` as ValidatePipeline checks the
+// file itself: a field this build does not know is a warning, not a refusal (FR-MC-050: `molten ci placement` changes one
+// member of a file another build may have written).
+func ValidatePipelineBytes(dir string, data []byte) PipelineReport {
+	report := PipelineReport{Path: filepath.Join(dir, ProjectPipelineFile), Present: true, Errors: []string{}, Warnings: []string{}}
+	return validatePipelineData(dir, data, report)
 }
 
 // An unknown field is ignored with a warning rather than refused (#2370): a field added by a newer MoltenTerm must not

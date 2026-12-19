@@ -39,7 +39,7 @@ func (c *Ci) commandsUntrusted(dir string, pipeline *molten.Pipeline) bool {
 		return false
 	}
 	project := canonicalRunDir(dir)
-	return untrustedCommands(c.trust, dir, pipeline, projectOverflow(pipeline, c.gitQuery(project))) != nil
+	return untrustedCommands(c.trust, dir, pipeline, projectOverflow(project, pipeline, c.gitQuery(project))) != nil
 }
 
 // explainNotRun tells why a code with no verdict has none: the commands wait for approval, or its last run was
