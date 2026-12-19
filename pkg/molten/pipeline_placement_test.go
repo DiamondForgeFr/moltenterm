@@ -282,6 +282,64 @@ func TestSettingAPlacementKeepsTheLayoutOfAnyFile(t *testing.T) {
 	}
 }
 
+// Review of #3014: the decoder keeps a key whatever its case, so an edit that looked for the exact spelling added a second
+// member and the runs went on reading the first. Every key the edit walks through, and the placement itself, is found as
+// the decoder finds it, and what the file then says is what was asked.
+func TestSettingAPlacementFindsMembersTheWayTheDecoderDoes(t *testing.T) {
+	t.Parallel()
+	const file = `{"CI":{"JOBS":[{"NAME":"go","run":"true","RemoteJobs":["x / y"],"Placement":"remote"}]}}`
+	for _, placement := range []string{PipelinePlacementLocal, PipelinePlacementLoaded, PipelinePlacementRemote} {
+		t.Run(placement, func(t *testing.T) {
+			t.Parallel()
+			edited, err := SetJobPlacement([]byte(file), "go", placement)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := jobsOf(t, edited)[0].Placement; got != placement {
+				t.Fatalf("the file now says %q, not %q:\n%s", got, placement, edited)
+			}
+			if strings.Count(strings.ToLower(string(edited)), `"placement"`) != 1 {
+				t.Fatalf("one placement member, not two:\n%s", edited)
+			}
+		})
+	}
+	cleared, err := SetJobPlacement([]byte(file), "go", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := `{"CI":{"JOBS":[{"NAME":"go","run":"true","RemoteJobs":["x / y"]}]}}`; string(cleared) != want {
+		t.Fatalf("the member is taken away whatever its case:\n%s", cleared)
+	}
+	if got := jobsOf(t, cleared)[0].Placement; got != "" {
+		t.Fatalf("the default applies again, not %q", got)
+	}
+	added, err := SetJobPlacement([]byte(`{"ci":{"jobs":[{"name":"go","REMOTEJOBS":["x / y"],"run":"true"}]}}`), "go", PipelinePlacementLocal)
+	if want := `{"ci":{"jobs":[{"name":"go","REMOTEJOBS":["x / y"],"placement":"local","run":"true"}]}}`; err != nil || string(added) != want {
+		t.Fatalf("the new member follows remotejobs whatever its case: %v\n%s", err, added)
+	}
+}
+
+// A member that is there twice is one the decoder keeps the last of: the edit refuses rather than change the other.
+func TestSettingAPlacementRefusesAMemberThatIsThereTwice(t *testing.T) {
+	t.Parallel()
+	cases := map[string]string{
+		"placement":                 `{"ci":{"jobs":[{"name":"go","placement":"remote","remotejobs":["x / y"],"placement":"local"}]}}`,
+		"placement in two cases":    `{"ci":{"jobs":[{"name":"go","remotejobs":["x / y"],"Placement":"remote","placement":"local"}]}}`,
+		"the job's name":            `{"ci":{"jobs":[{"name":"go","name":"lint","run":"true"}]}}`,
+		"jobs":                      `{"ci":{"jobs":[{"name":"go"}],"Jobs":[{"name":"lint"}]}}`,
+		"ci":                        `{"ci":{"jobs":[{"name":"go"}]},"CI":{"jobs":[{"name":"lint"}]}}`,
+		"a name of another job":     `{"ci":{"jobs":[{"name":"lint","name":"x"},{"name":"go"}]}}`,
+		"placement, taken away too": `{"ci":{"jobs":[{"name":"go","placement":"remote","Placement":"local"}]}}`,
+	}
+	for name, file := range cases {
+		for _, placement := range []string{PipelinePlacementLocal, ""} {
+			if _, err := SetJobPlacement([]byte(file), "go", placement); err == nil || !strings.Contains(err.Error(), "more than once") {
+				t.Errorf("%s, placement %q: %v", name, placement, err)
+			}
+		}
+	}
+}
+
 func TestSettingAPlacementRefusesWhatItCannotDo(t *testing.T) {
 	t.Parallel()
 	if _, err := SetJobPlacement([]byte(spacedPipeline), "nothing", PipelinePlacementLocal); err == nil || !strings.Contains(err.Error(), `no CI job "nothing"`) {

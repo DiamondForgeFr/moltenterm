@@ -15,6 +15,7 @@ import (
 	"sync"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
+	"github.com/wavetermdev/waveterm/pkg/molten/uimsg"
 	"github.com/wavetermdev/waveterm/pkg/util/utilfn"
 )
 
@@ -38,6 +39,11 @@ type TrustedCommand struct {
 	// decides. Pinned: the job needs this computer. Both change what counts as a run of the job, so both are trusted.
 	Placement string `json:"placement,omitempty"`
 	Pinned    bool   `json:"pinned,omitempty"`
+	// Where and WhereText tell the developer reviewing the commands where the job goes once they are trusted, and why
+	// (FR-MC-050): what the sheet shows. They are read from the others and the project's switch, never trusted themselves,
+	// so CommandsHash leaves them out.
+	Where     string      `json:"where,omitempty"`
+	WhereText *uimsg.Text `json:"wheretext,omitempty"`
 }
 
 type UntrustedInfo struct {
