@@ -112,6 +112,10 @@ export type MaterialIndex = {
     headings?: number;
     pages?: number;
     lead?: string;
+    // The first distinct words of the text, space apart: what the search reads of it (pkg/molten/agentmaterials.go).
+    terms?: string;
+    // The read of this version began and has not ended (a crash in the reader leaves it so): it has no text.
+    reading?: boolean;
 };
 
 export type MaterialsProject = { key: string; folder?: string; name?: string; count?: number };
@@ -210,8 +214,8 @@ export function groupMaterials(materials: Material[], now: number, locale: strin
 }
 
 // Every word in the title, the original name, the agent, the session's subject, the ticket (#1318) or the host (AC6), and
-// what the metadata index adds (FR-MAT-020): the ticket's title, the about line and the keywords, none of which a file
-// refused for a possible secret has.
+// what the metadata index adds (FR-MAT-020): the ticket's title, the about line, the keywords, and the words of the text
+// (the first distinct ones: the text itself is read on demand), none of which a file refused for a possible secret has.
 export function materialSearchTexts(m: Material): string[] {
     return [
         m.title,
@@ -223,7 +227,9 @@ export function materialSearchTexts(m: Material): string[] {
         m.ticket ? `#${m.ticket}` : "",
         m.workfolder,
         linkHost(m.link),
-        ...(m.copy === MaterialCopySecret ? [] : [m.tickettitle, m.about, ...(m.tags ?? [])]),
+        ...(m.copy === MaterialCopySecret
+            ? []
+            : [m.tickettitle, m.about, ...(m.tags ?? []), m.index?.lead, m.index?.terms]),
     ];
 }
 

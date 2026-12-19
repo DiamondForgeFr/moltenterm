@@ -6,9 +6,11 @@
 
 import { describe, expect, it } from "vitest";
 import {
+    answerOf,
     keywordKey,
     keywordRefusal,
     keywordSuggestions,
+    makeLatestCall,
     materialAbout,
     materialFileName,
     materialIndexed,
@@ -180,6 +182,69 @@ describe("why a keyword is not added", () => {
     });
 });
 
+// The column asks the registry for the keyword edit and the text, and the answer comes later: it is for the material that
+// asked, not for the one that is shown when it comes.
+describe("an answer that comes late", () => {
+    // A call that ends when the test says so.
+    function held<T>() {
+        let release: (value: T) => void;
+        let fail: (error: unknown) => void;
+        const promise = new Promise<T>((resolve, reject) => {
+            release = resolve;
+            fail = reject;
+        });
+        return { call: () => promise, release: (value: T) => release(value), fail: (error: unknown) => fail(error) };
+    }
+
+    it("is applied when nothing changed meanwhile", async () => {
+        const answer = await answerOf(makeLatestCall(), () => Promise.resolve(["audit"]));
+        expect(answer).toEqual({ late: false, ok: true, value: ["audit"] });
+    });
+
+    it("is late when another material is shown before it comes", async () => {
+        const latest = makeLatestCall();
+        const slow = held<string[]>();
+        const pending = answerOf(latest, slow.call);
+        latest.cancel();
+        slow.release(["the-first-materials-keyword"]);
+        expect((await pending).late).toBe(true);
+    });
+
+    it("is late when a later call began, which is the one that is applied", async () => {
+        const latest = makeLatestCall();
+        const first = held<string[]>();
+        const early = answerOf(latest, first.call);
+        const later = await answerOf(latest, () => Promise.resolve(["a", "b"]));
+        first.release(["a"]);
+        expect((await early).late).toBe(true);
+        expect(later).toEqual({ late: false, ok: true, value: ["a", "b"] });
+    });
+
+    it("is not late for a call begun after the material changed", async () => {
+        const latest = makeLatestCall();
+        latest.cancel();
+        const answer = await answerOf(latest, () => Promise.resolve("the second material's text"));
+        expect(answer).toEqual({ late: false, ok: true, value: "the second material's text" });
+    });
+
+    it("keeps a failure a failure, and tells whether it is late", async () => {
+        const latest = makeLatestCall();
+        const slow = held<string>();
+        const pending = answerOf(latest, slow.call);
+        slow.fail(new Error("not read"));
+        const failed = await pending;
+        expect(failed.ok).toBe(false);
+        expect(failed.late).toBe(false);
+        expect((failed.error as Error).message).toBe("not read");
+
+        const other = held<string>();
+        const lateOne = answerOf(latest, other.call);
+        latest.cancel();
+        other.fail(new Error("too late"));
+        expect(await lateOne).toMatchObject({ ok: false, late: true });
+    });
+});
+
 describe("the search reads the index", () => {
     const list = [
         material({ id: "a", title: "Plan A", tags: ["regrouping"], about: "The FRs that group the materials" }),
@@ -203,5 +268,47 @@ describe("the search reads the index", () => {
     it("reads nothing of a file refused for a possible secret", () => {
         expect(filterMaterials(list, "regrouping").map((m) => m.id)).not.toContain("c");
         expect(filterMaterials(list, "Zeta").map((m) => m.id)).toEqual(["c"]);
+    });
+
+    describe("the text read out of the copy (AC4)", () => {
+        const texts = [
+            material({
+                id: "t1",
+                title: "Report",
+                index: {
+                    version: 1,
+                    words: 40,
+                    lead: "Audit of the sign-in page",
+                    terms: "audit of the sign-in page the contrast of the badge is too low été",
+                },
+            }),
+            material({ id: "t2", title: "Report", index: { version: 1, words: 0 } }),
+            material({
+                id: "t3",
+                title: "Held back",
+                copy: "secret",
+                index: { version: 1, words: 9, terms: "contrast badge" },
+            }),
+        ];
+
+        it("finds a material that has no title word or keyword in common with the search by a word of its text", () => {
+            expect(filterMaterials(texts, "contrast").map((m) => m.id)).toEqual(["t1"]);
+            expect(filterMaterials(texts, "badge low").map((m) => m.id)).toEqual(["t1"]);
+            expect(filterMaterials(texts, "sign-in").map((m) => m.id)).toEqual(["t1"]);
+        });
+
+        it("finds it by a word whatever its case and accents", () => {
+            expect(filterMaterials(texts, "ETE").map((m) => m.id)).toEqual(["t1"]);
+            expect(filterMaterials(texts, "Contrast").map((m) => m.id)).toEqual(["t1"]);
+        });
+
+        it("finds nothing of a word the text does not hold, and nothing of a held-back file's text", () => {
+            expect(filterMaterials(texts, "colour")).toEqual([]);
+            expect(filterMaterials(texts, "contrast badge").map((m) => m.id)).toEqual(["t1"]);
+        });
+
+        it("still reads the other fields with the words of the text", () => {
+            expect(filterMaterials(texts, "report contrast").map((m) => m.id)).toEqual(["t1"]);
+        });
     });
 });

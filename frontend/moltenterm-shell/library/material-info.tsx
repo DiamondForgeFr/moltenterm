@@ -9,7 +9,7 @@
 // call is on this computer only.
 
 import { Box, Info, Lock, Search } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { type TFunction, useLocale, useT, useTCount } from "../i18n/i18n";
 import { formatNumber } from "../i18n/i18n-core";
 import { MoltenButton } from "../suite/button";
@@ -21,7 +21,9 @@ import { workspaceShownName } from "../workspace-default-name";
 import "./material-info.css";
 import { MaterialKeywords } from "./material-keywords";
 import {
+    answerOf,
     type KeywordCount,
+    makeLatestCall,
     materialAbout,
     materialFileName,
     materialIndexed,
@@ -191,13 +193,15 @@ function KeywordsEditor({
     // What the registry answered to an edit, shown until the list brings the same material again.
     const [answered, setAnswered] = useState<string[]>(null);
     useEffect(() => setAnswered(null), [material.id, signature]);
+    // The answer is for the material that asked it, and for the latest edit: one that ends after another material is shown,
+    // or after a later edit began, is not shown.
+    const latest = useMemo(() => makeLatestCall(), []);
+    useEffect(() => latest.cancel(), [material.id, latest]);
 
     async function edit(keyword: string, remove: boolean): Promise<boolean> {
-        try {
-            const next = await calls.editKeyword(material, keyword, remove);
-            setAnswered(next?.tags ?? []);
-            return true;
-        } catch (e) {
+        const answer = await answerOf(latest, () => calls.editKeyword(material, keyword, remove));
+        if (!answer.ok) {
+            const e = answer.error as Error;
             showToast({
                 kind: "error",
                 title: t(
@@ -209,6 +213,10 @@ function KeywordsEditor({
             });
             return false;
         }
+        if (!answer.late) {
+            setAnswered(answer.value?.tags ?? []);
+        }
+        return true;
     }
 
     return (
@@ -244,10 +252,13 @@ function TextRowView({ material, text, calls }: { material: Material; text: Text
     const locale = useLocale();
     const [shown, setShown] = useState<string>(null);
     const [state, setState] = useState<"idle" | "loading" | "failed">("idle");
+    // The text that comes is the one of the material that asked for it: another material shown meanwhile drops it.
+    const latest = useMemo(() => makeLatestCall(), []);
     useEffect(() => {
+        latest.cancel();
         setShown(null);
         setState("idle");
-    }, [material.id, text.words]);
+    }, [material.id, text.words, latest]);
 
     async function toggle() {
         if (shown != null) {
@@ -255,20 +266,24 @@ function TextRowView({ material, text, calls }: { material: Material; text: Text
             return;
         }
         setState("loading");
-        try {
-            setShown(await calls.readText(material));
+        const answer = await answerOf(latest, () => calls.readText(material));
+        if (answer.late) {
+            return;
+        }
+        if (answer.ok) {
+            setShown(answer.value);
             setState("idle");
-        } catch {
+        } else {
             setState("failed");
         }
     }
 
+    const words = tc("library.materials.info.text.words", text.words, { words: formatNumber(locale, text.words) });
     return (
         <Row label={t("library.materials.info.row.text")} testId="material-info-text">
             {textRowValue(t, tc, text)}
             <Sub>
-                {tc("library.materials.info.text.words", text.words, { words: formatNumber(locale, text.words) })}
-                {" · "}
+                {t("library.materials.info.text.andAction", { words })}{" "}
                 <MoltenButton
                     variant="link"
                     size="sm"
@@ -344,7 +359,9 @@ export function MaterialOriginBlock({
                     {t(place.key, place.vars)}
                 </Row>
                 <Row label={t("library.materials.info.row.state")} testId="material-info-state">
-                    <Tag tone={form.warn ? "warning" : "neutral"}>{size ? `${formWord} · ${size}` : formWord}</Tag>
+                    <Tag tone={form.warn ? "warning" : "neutral"}>
+                        {size ? t("library.materials.info.stateWithSize", { state: formWord, size }) : formWord}
+                    </Tag>
                 </Row>
                 {linked > 0 ? (
                     <Row label={t("library.materials.info.row.linked")}>

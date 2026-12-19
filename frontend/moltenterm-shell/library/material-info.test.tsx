@@ -5,6 +5,8 @@
 // control and their "Add" control, the rows that are not shown when there is nothing to show, and no first block for a
 // file refused for a possible secret.
 
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { I18nModel } from "../i18n/i18n";
@@ -173,12 +175,38 @@ describe("the keywords (AC5)", () => {
         expect(markup).not.toContain('data-testid="material-keyword-input"');
     });
 
+    it("draws the remove control with the kit's icon button, not a button of its own", () => {
+        const markup = html(["mockup", "grouping"]);
+        const controls = markup.match(/<button[^>]*aria-label="Remove [a-z]+"[^>]*>/g) ?? [];
+        expect(controls).toHaveLength(2);
+        for (const control of controls) {
+            expect(control).toMatch(/class="[^"]*molten-btn-icon[^"]*molten-btn-sm[^"]*mt-mat-kw-x/);
+        }
+    });
+
     it("turns the Add control off at the limit, and says why", () => {
         const markup = html(Array.from({ length: 20 }, (_, i) => `k${i}`));
         expect(markup).toMatch(
             /<button[^>]*disabled=""[^>]*data-testid="material-keyword-add"|<button[^>]*data-testid="material-keyword-add"[^>]*disabled=""/
         );
         expect(markup).toContain("A material has at most 20 keywords");
+    });
+});
+
+// The column writes no word of its own, the separator between two facts included: it is a key, which a language may write
+// otherwise. The file is read while the test file is collected, which has no timeout.
+const ColumnSource = readFileSync(fileURLToPath(new URL("./material-info.tsx", import.meta.url)), "utf8");
+
+describe("the separators of the column", () => {
+    it("are keys of the locale files, not literals of the component", () => {
+        expect(ColumnSource).not.toContain("·");
+    });
+
+    it("still read 'words · See the text' and 'state · size' in English", () => {
+        const text = render(material());
+        expect(text).toMatch(/4,812 words, read on this computer ·\s*<button/);
+        const withSize = render(material({ copy: "type", size: 38000 }));
+        expect(withSize).toContain("Not copied: type · 38");
     });
 });
 

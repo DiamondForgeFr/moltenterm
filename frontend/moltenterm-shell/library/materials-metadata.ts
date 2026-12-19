@@ -181,3 +181,35 @@ export function materialFileName(m: Material): string {
     const path = m.original || m.shown || m.copypath || "";
     return path ? pathBaseName(path) : "";
 }
+
+// What a column asks the registry for answers later, and by then another material may be shown, or a later call may have
+// begun: an answer is for the call that asked it. `start` begins a call and gives the check to make when it ends (false:
+// drop the answer); `cancel` ends every call in flight, as when the column shows another material.
+export type LatestCall = { start: () => () => boolean; cancel: () => void };
+
+export function makeLatestCall(): LatestCall {
+    let current = 0;
+    return {
+        start: () => {
+            const mine = ++current;
+            return () => mine === current;
+        },
+        cancel: () => {
+            current++;
+        },
+    };
+}
+
+// How a call ended, and whether it ended too late to be shown (another material is shown, or a later call began). A failure
+// is still a failure when it is late: the one who asked is told, but nothing of the old material is drawn in the new one.
+export type Answer<T> = { late: boolean; ok: boolean; value?: T; error?: unknown };
+
+export async function answerOf<T>(latest: LatestCall, call: () => Promise<T>): Promise<Answer<T>> {
+    const current = latest.start();
+    try {
+        const value = await call();
+        return { late: !current(), ok: true, value };
+    } catch (error) {
+        return { late: !current(), ok: false, error };
+    }
+}

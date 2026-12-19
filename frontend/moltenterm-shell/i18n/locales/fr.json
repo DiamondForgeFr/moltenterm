@@ -14330,11 +14330,13 @@
                         "one": "{words} mot, extrait sur cet ordinateur",
                         "other": "{words} mots, extraits sur cet ordinateur"
                     },
+                    "andAction": "{words} ·",
                     "see": "Voir le texte",
                     "hide": "Masquer le texte",
                     "loading": "Lecture…",
                     "failed": "Impossible de lire le texte."
                 },
+                "stateWithSize": "{state} · {size}",
                 "private": "Indexé sur cet ordinateur seulement",
                 "keywords": {
                     "add": "Ajouter",

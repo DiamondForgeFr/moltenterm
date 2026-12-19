@@ -90,28 +90,16 @@
     white-space: nowrap;
 }
 
+/* The remove control is the kit's icon button; only its metrics are the tag's, so that it fits the tag's line. */
 .mt-mat-kw-x {
-    display: inline-grid;
-    width: 12px;
-    height: 12px;
-    flex: none;
-    margin-right: -2px;
-    padding: 0;
-    place-items: center;
-    border-radius: var(--mt-radius-control);
-    color: var(--mt-text-3);
-    cursor: pointer;
+    width: 16px;
+    height: 16px;
+    margin-right: -4px;
 }
 
 .mt-mat-kw-x svg {
     width: 10px;
     height: 10px;
-}
-
-.mt-mat-kw-x:hover,
-.mt-mat-kw-x:focus-visible {
-    background: color-mix(in srgb, var(--mt-veil) 12%, transparent);
-    color: var(--mt-text-1);
 }
 
 .mt-mat-kw-add {

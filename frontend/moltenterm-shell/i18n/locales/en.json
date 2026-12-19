@@ -14330,11 +14330,13 @@
                         "one": "{words} word, read on this computer",
                         "other": "{words} words, read on this computer"
                     },
+                    "andAction": "{words} ·",
                     "see": "See the text",
                     "hide": "Hide the text",
                     "loading": "Reading…",
                     "failed": "The text could not be read."
                 },
+                "stateWithSize": "{state} · {size}",
                 "private": "Indexed on this computer only",
                 "keywords": {
                     "add": "Add",
