@@ -173,5 +173,16 @@ describe("Resume's answer (#2270)", () => {
         );
         expect(say({ status: "failed", reason: "nothingtoresume" })).toContain("No sub-agent can be continued");
         expect(say({ status: "failed", message: "boom" })).toBe("Resume did not go through: boom");
+        // #2962: a merged branch is to clean up, said as such, never as a failure of Resume.
+        expect(
+            say({
+                status: "failed",
+                reason: "branchmerged",
+                message: "english",
+                messagetext: { code: "review.resumemerged", vars: { pr: "52" } },
+            })
+        ).toBe(
+            "Pull request #52 of this branch is merged and the branch holds nothing after it: nothing was sent. Clean branches removes what is left of it."
+        );
     });
 });

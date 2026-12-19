@@ -11998,6 +11998,7 @@
             "readpr": "The pull request could not be read on GitHub: {detail}",
             "headnotcommit": "The head {head} is not a commit id.",
             "headmissing": "The pull request's head commit {head} is not in the project, even after fetching {branch}.",
+            "resumemerged": "Pull request #{pr} of this branch is merged and the branch holds nothing after it: nothing was sent. Clean branches removes what is left of it.",
             "queue": {
                 "merging": "#{number} is being merged already.",
                 "notqueued": "#{number} is not in the merge queue."

@@ -228,7 +228,8 @@ func TestUpcomingGet(t *testing.T) {
 		t.Fatalf("background agent: %+v", a)
 	}
 	again, _ := u.Get(UpcomingRequest{Dir: dir, Force: true})
-	if again.At != answer.At || ghCalls.Load() != 1 {
+	// The tickets' read and the head lookup of the candidates without a closed pull request (#2962), once each.
+	if again.At != answer.At || ghCalls.Load() != 2 {
 		t.Fatalf("a forced ask within %s is answered from the cache (gh calls %d)", upcomingForcedInterval, ghCalls.Load())
 	}
 }

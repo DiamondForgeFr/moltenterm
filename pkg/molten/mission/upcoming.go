@@ -221,6 +221,9 @@ type upcomingState struct {
 	// The commits each candidate has ahead of the target, by the two commits (aheadKey): the last answer's, so a branch
 	// nobody touched costs no git call (#2844).
 	ahead map[string]int
+	// The pull requests looked up by head for the candidates the snapshot names no closed one for, by branch and tip
+	// (#2962, upcoming_prlookup.go).
+	prLookups map[string]prLookup
 }
 
 type Upcoming struct {
@@ -413,28 +416,30 @@ func (u *Upcoming) compute(dir string, places []AgentPlace) UpcomingAnswer {
 	}
 	candidates := UpcomingCandidates(refs, heads, ticketRes, answer.Target, trees, agentBranches(answer.Agents))
 	ownerOf := lockOwners(places, answer.Agents, procs)
-	closed := closedPrsByBranch(snap)
+	shas := refShas(refs)
+	state := u.stateOf(dir)
+	closed := u.withLookedUpPrs(dir, snap, state, candidates, closedPrsByBranch(snap), shas)
+	locals := parseLocalBranches(g.lines("for-each-ref", "--format="+localBranchFormat, "refs/heads"))
+	gone := goneUpstreams(locals)
 	remotes := remoteBranches(refs)
 	prTickets := openPrTickets(snap, ticketRes)
 	branches := make([]UpcomingBranch, 0, len(candidates))
-	shas := refShas(refs)
 	targetSha := shas[targetRef]
 	if targetSha == "" {
 		targetSha = shas["refs/heads/"+targetRef]
 	}
-	state := u.stateOf(dir)
 	aheadNow := map[string]int{}
 	for _, c := range candidates {
-		ref := "refs/heads/" + c.Branch
-		if c.Remote {
-			ref = "refs/remotes/origin/" + c.Branch
-		}
+		ref := candidateRef(c)
 		done := classifyDone(g, closed, c, ref, targetRef)
 		if done.leftover {
 			leftover, shown := withTreeLock(LeftoverOf(c, done.pr, remotes, answer.Target), trees, ownerOf)
 			if shown {
 				answer.Leftovers = append(answer.Leftovers, leftover)
 			}
+			continue
+		}
+		if !done.found && goneMerged(g, c, gone, targetRef, ref) {
 			continue
 		}
 		c = withAfter(c, done)
@@ -458,7 +463,7 @@ func (u *Upcoming) compute(dir string, places []AgentPlace) UpcomingAnswer {
 		reviewTrees = realPath(u.env.ReviewTreesDir(dir))
 	}
 	answer.Leftovers = ExtraLeftovers(g, closed, answer.Leftovers, ExtraLeftoverFacts{
-		Trees: trees, Locals: parseLocalBranches(g.lines("for-each-ref", "--format="+localBranchFormat, "refs/heads")),
+		Trees: trees, Locals: locals,
 		Upcoming: upcomingNames(candidates), Target: answer.Target, TargetRef: targetRef, ReviewTrees: reviewTrees,
 	})
 	drafts := OpenDrafts(snap, refs, ticketRes)
