@@ -58,6 +58,60 @@ func TestGoldSourcesWithALineOpenAreTheLineAndTheTrunk(t *testing.T) {
 	}
 }
 
+func TestGoldSourcesCountTheTrunkFromTheCommitTheFreezeCutTheLineAt(t *testing.T) {
+	t.Parallel()
+	f, s := makeFreezeFixture(t)
+	e := f.env()
+	ctx := context.Background()
+	mustRun(t, f, "freeze", e.Freeze(ctx, "1.1.0", FreezeOptions{At: s.second}))
+
+	got, err := e.GoldSources(ctx, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Line == nil || got.Line.cut != s.second || got.TrunkChanges != 1 {
+		t.Fatalf("the line %+v and %d trunk changes, want the cut at %s and the one commit after it", got.Line, got.TrunkChanges, s.second)
+	}
+}
+
+func TestGoldSourcesTakeNoBranchForALineWithoutTheFreezesRecord(t *testing.T) {
+	t.Parallel()
+	f, s := makeFreezeFixture(t)
+	pushBranch(t, f, s.second, "rc-1.1.0")
+	e := f.env()
+
+	got, err := e.GoldSources(context.Background(), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Line != nil || got.TrunkChanges != 0 {
+		t.Fatalf("a branch the pull-request flow left is no release line, the chain reads freezes only: %+v", got.Line)
+	}
+	if got.Next == nil || got.Next.Version != "1.1.0" {
+		t.Fatalf("the milestone is still the next release to freeze: %+v", got.Next)
+	}
+
+	gitIn(t, f.checkout, "push", "--quiet", "origin", s.second+":refs/molten/freeze/1.1.0")
+	got, err = e.GoldSources(context.Background(), true)
+	if err != nil || got.Line == nil || got.Line.Name != "rc-1.1.0" || got.Next != nil {
+		t.Fatalf("once the freeze is recorded the branch is the line: %+v %+v %v", got.Line, got.Next, err)
+	}
+}
+
+func TestGoldSourcesTakeNoLineOfAReleasedVersion(t *testing.T) {
+	t.Parallel()
+	f, s := makeFreezeFixture(t)
+	e := f.env()
+	ctx := context.Background()
+	mustRun(t, f, "freeze", e.Freeze(ctx, "1.1.0", FreezeOptions{}))
+	pushTag(t, f, "v1.1.0", s.third)
+
+	got, err := e.GoldSources(ctx, true)
+	if err != nil || got.Line != nil {
+		t.Fatalf("a line whose release is out holds nothing more: %+v %v", got.Line, err)
+	}
+}
+
 func TestGoldSourcesWithNoLineOfferTheLowestOpenMilestoneToCome(t *testing.T) {
 	t.Parallel()
 	f, s := makeFreezeFixture(t)
@@ -273,7 +327,10 @@ func TestFreezeLineReturnsTheLineItCut(t *testing.T) {
 	f, s := makeFreezeFixture(t)
 	line, err := f.env().FreezeLine(context.Background(), "1.1.0", FreezeOptions{At: s.second})
 	mustRun(t, f, "freeze", err)
-	if line == nil || line.Name != "rc-1.1.0" || line.Version != "1.1.0" || line.Commit != s.second {
-		t.Fatalf("the line the freeze cut: %+v, want rc-1.1.0 at %s", line, s.second)
+	if line == nil || line.Name != "rc-1.1.0" || line.Version != "1.1.0" || line.Commit != s.second || line.cut != s.second {
+		t.Fatalf("the line the freeze cut: %+v, want rc-1.1.0 cut at %s", line, s.second)
+	}
+	if got := f.originRef(t, "refs/molten/freeze/1.1.0"); got != s.second {
+		t.Fatalf("the freeze's record is at %q, want %s: the gold reads the line by it", got, s.second)
 	}
 }

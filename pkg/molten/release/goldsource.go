@@ -15,7 +15,8 @@ import (
 // What the gold can be built from (FR-REL-009, DS-REL-008): while a release line is open it is the line, so the developer
 // tests what will ship, and the trunk stays a choice; with no line open, a gold built for the next milestone freezes it at
 // the commit the build verified (FR-REL-006). The Builds menu and the Project panel read the sources here, the build run
-// reads the same line when it starts, so both say the same thing.
+// reads the same line when it starts, so both say the same thing. A line is the one a freeze recorded on origin
+// (frozenLines): an rc-X.Y.Z branch the pull-request flow left is no line, and a gold is never built from it.
 
 const (
 	// The tickets a freeze lists and the fixes a gold marker names are capped: a window shows a few and counts the rest.
@@ -38,9 +39,11 @@ type GoldSources struct {
 	Trunk string `json:"trunk"`
 	// Where the trunk points on origin; "" when origin has no such branch.
 	TrunkHead string `json:"trunkhead,omitempty"`
-	// The open release line; nil when none is open.
+	// The open release line: the line of a freeze recorded on origin whose version has no public release yet; nil when
+	// none is open.
 	Line *ReleaseLine `json:"line,omitempty"`
-	// The trunk's own commits since the line was cut (merges not counted); -1 when git could not count them.
+	// The trunk's own commits since the commit the freeze cut the line at (merges not counted); -1 when git could not
+	// count them.
 	TrunkChanges int `json:"trunkchanges,omitempty"`
 	// With no line open: what a gold for a release would freeze. nil when there is none to offer (off GitHub, no open
 	// milestone naming a version to come).
@@ -68,7 +71,7 @@ func (e *Env) GoldSources(ctx context.Context, fetch bool) (*GoldSources, error)
 			rtn.TrunkHead = h.Sha
 		}
 	}
-	lines, err := e.openLinesAmong(ctx, p, heads)
+	lines, err := e.frozenLines(ctx, p)
 	if err != nil {
 		return rtn, err
 	}
@@ -94,17 +97,14 @@ func (e *Env) GoldSources(ctx context.Context, fetch bool) (*GoldSources, error)
 	return rtn, nil
 }
 
-// trunkChangesSince counts the trunk's commits since the line left it.
+// trunkChangesSince counts the trunk's commits since the commit its line was cut at, which the freeze's record holds: the
+// cut is read where the freeze wrote it, not inferred from the history the line and the trunk have grown since.
 func (e *Env) trunkChangesSince(ctx context.Context, p *Project, line *ReleaseLine) int {
 	trunkRef := "origin/" + p.Trunk
-	if e.revParse(ctx, p.Root, line.Commit) == "" || e.revParse(ctx, p.Root, trunkRef) == "" {
+	if line.cut == "" || e.revParse(ctx, p.Root, line.cut) == "" || e.revParse(ctx, p.Root, trunkRef) == "" {
 		return -1
 	}
-	fork, err := e.git(ctx, p.Root, "merge-base", line.Commit, trunkRef)
-	if err != nil || fork == "" {
-		return -1
-	}
-	out, err := e.git(ctx, p.Root, "rev-list", "--count", "--no-merges", fork+".."+trunkRef)
+	out, err := e.git(ctx, p.Root, "rev-list", "--count", "--no-merges", line.cut+".."+trunkRef)
 	if err != nil {
 		return -1
 	}
