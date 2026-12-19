@@ -131,6 +131,68 @@ describe("the app's own page and the navigation guards (#2847)", () => {
         expect(Mocks.openLinkInApp).not.toHaveBeenCalled();
     });
 
+    it("cancels whatever a page managed to put in its frame, whatever that frame is called (#3004)", () => {
+        const held = `http://127.0.0.1:12345/wave/preview-resource/${"b".repeat(64)}`;
+        const page = { name: "materialpage", url: held, parent: {} };
+        const elsewhere = [
+            "https://attacker.test/?d=secret",
+            "http://localhost:3000/some/path",
+            "http://127.0.0.1:12345/wave/stream-local-file?path=/Users/me/secret.txt",
+            "http://127.0.0.1:12345/wave/stream-file?path=a.pdf",
+            "http://127.0.0.1:12345/wave/stream-file/a.pdf",
+            "file:///Users/me/a.html",
+            "data:text/html,<p>x</p>",
+            AppDocumentUrl,
+        ];
+        for (const childUrl of ["about:srcdoc", "about:blank", ""]) {
+            for (const name of ["webview", "tsunami:3000:x", "pdfview", "materialpage", "somewhere", ""]) {
+                for (const url of elsewhere) {
+                    const event = frameNavigation(url, { name, url: childUrl, parent: page });
+                    expect(
+                        event.preventDefault,
+                        `${childUrl || "no document"} ${name} -> ${url}`
+                    ).toHaveBeenCalledOnce();
+                }
+            }
+        }
+        const deeper = { name: "webview", url: "about:srcdoc", parent: page };
+        expect(
+            frameNavigation("https://attacker.test/", { name: "webview", parent: deeper }).preventDefault
+        ).toHaveBeenCalledOnce();
+        expect(Mocks.openLinkInApp).not.toHaveBeenCalled();
+    });
+
+    it("lets the PDF viewer's own frames go to its extension, its blob and a capability, and nowhere else", () => {
+        const held = `http://127.0.0.1:12345/wave/preview-resource/${"b".repeat(64)}`;
+        const next = `http://127.0.0.1:12345/wave/preview-resource/${"c".repeat(64)}`;
+        const outer = { name: "pdfview", url: held, parent: {} };
+        const viewer = [
+            "chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/index.html",
+            `${AppBlobPrefix}3b6c1d6e-0000-4000-8000-000000000000`,
+            next,
+        ];
+        for (const frame of [
+            { name: "", parent: outer },
+            { name: "", url: held, parent: outer },
+            { name: "", url: "chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/index.html", parent: outer },
+        ]) {
+            for (const url of viewer) {
+                expect(
+                    frameNavigation(url, frame).preventDefault,
+                    `${frame.url ?? "no document"} -> ${url}`
+                ).not.toHaveBeenCalled();
+            }
+            for (const url of [
+                "https://example.test/",
+                "blob:https://example.test/3b6c1d6e",
+                "blob:file:///3b6c1d6e",
+            ]) {
+                expect(frameNavigation(url, frame).preventDefault, url).toHaveBeenCalledOnce();
+            }
+        }
+        expect(Mocks.openLinkInApp).not.toHaveBeenCalled();
+    });
+
     it("lets no other frame navigate to the app's page, nor to a blob of it", () => {
         for (const url of [AppDocumentUrl, `${AppBlobPrefix}3b6c1d6e`]) {
             expect(frameNavigation(url, { name: "somewhere" }).preventDefault, url).toHaveBeenCalledOnce();

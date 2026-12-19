@@ -8,6 +8,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strings"
 	"sync"
@@ -44,6 +45,7 @@ const previewPagePermissions = "accelerometer=(), camera=(), clipboard-read=(), 
 
 type previewResource struct {
 	path    string
+	local   string
 	kind    string
 	expires time.Time
 }
@@ -59,13 +61,26 @@ type previewCapabilities struct {
 	stat      func(context.Context, string) (*wshrpc.FileInfo, error)
 	stream    func(http.ResponseWriter, *http.Request, string, string) error
 	authorize func(*http.Request) error
+	// vet judges the local file of a page each time a capability is minted and each time it is read: a file is named by
+	// its path and typed by its extension, so one that was a page when it was kept may have become a link to a secret.
+	// With no vet no page is served.
+	vet func(path string) error
 }
 
-func newPreviewCapabilities(stat func(context.Context, string) (*wshrpc.FileInfo, error), stream func(http.ResponseWriter, *http.Request, string, string) error, authorize func(*http.Request) error) *previewCapabilities {
+func newPreviewCapabilities(stat func(context.Context, string) (*wshrpc.FileInfo, error), stream func(http.ResponseWriter, *http.Request, string, string) error, authorize func(*http.Request) error, vet func(path string) error) *previewCapabilities {
 	return &previewCapabilities{
 		resources: make(map[string]previewResource), now: time.Now, limit: previewResourceLimit,
-		stat: stat, stream: stream, authorize: authorize,
+		stat: stat, stream: stream, authorize: authorize, vet: vet,
 	}
+}
+
+// vetPage tells whether the page at a local path may be served. A page of another connection than this computer never is
+// (issue refuses it): no rule here can judge a file that is not on this computer.
+func (p *previewCapabilities) vetPage(local string) error {
+	if p.vet == nil {
+		return errors.New("no rule to serve a page by")
+	}
+	return p.vet(local)
 }
 
 func previewHeaders(w http.ResponseWriter) {
@@ -124,6 +139,14 @@ func (p *previewCapabilities) issue(w http.ResponseWriter, r *http.Request) {
 	}
 	// Freeze the resolved connection and cleaned file path; later requests cannot supply another path/host.
 	conn.Path = info.Path
+	local := ""
+	if request.Kind == previewKindPage {
+		if conn.Host != wshrpc.LocalConnName || p.vetPage(conn.Path) != nil {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		local = conn.Path
+	}
 	var random [32]byte
 	if _, err := rand.Read(random[:]); err != nil {
 		w.WriteHeader(http.StatusInternalServerError)
@@ -143,7 +166,7 @@ func (p *previewCapabilities) issue(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	expires := now.Add(previewResourceTTL)
-	p.resources[token] = previewResource{path: conn.GetFullURI(), kind: request.Kind, expires: expires}
+	p.resources[token] = previewResource{path: conn.GetFullURI(), local: local, kind: request.Kind, expires: expires}
 	p.mu.Unlock()
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]any{"token": token, "expiresat": expires.UnixMilli()})
@@ -197,6 +220,11 @@ func (p *previewCapabilities) resource(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if resource.kind == previewKindPage {
+		// Again at every read: the file may have been replaced since the capability was minted.
+		if p.vetPage(resource.local) != nil {
+			http.Error(w, "Preview unavailable", http.StatusForbidden)
+			return
+		}
 		previewPageHeaders(w)
 	}
 	// The streaming function enforces the kind's MIME before sending headers/body, including after file changes.
