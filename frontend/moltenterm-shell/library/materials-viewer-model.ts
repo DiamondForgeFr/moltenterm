@@ -450,29 +450,7 @@ export function neighborId(order: string[], current: string, dir: 1 | -1): strin
 
 // ---------- The side column ----------
 
-// What the side column states about where a material lives and where it comes from, from what the registry has. The
-// extracted text, the keywords and the about line are #3005's (the metadata index): they come through `MaterialFindFacts`,
-// which is empty until the index exists.
-export type MaterialFindFacts = {
-    about?: string;
-    aboutBy?: string;
-    keywords?: string[];
-    // The first words of the file's extracted text, and how many words it holds.
-    excerpt?: string;
-    words?: number;
-    // The index is built on this computer only: the block says so when it is true.
-    indexed?: boolean;
-    // The page count of a PDF, which turns "Page N" into "Page N of M".
-    pages?: number;
-};
-
-export const EmptyFindFacts: MaterialFindFacts = {};
-
-export function hasFindFacts(f: MaterialFindFacts): boolean {
-    return !!(f?.about || (f?.keywords?.length ?? 0) > 0 || f?.excerpt || (f?.words ?? 0) > 0);
-}
-
-// "2969-work-folder" is the folder of ticket 2969, titled "work folder"; a folder with no number or another number
+// What the side column says before the metadata index (#3005) has its own rows: "2969-work-folder" is the folder of ticket 2969, titled "work folder"; a folder with no number or another number
 // says nothing about its ticket, and neither does a date ("2026-12-15"): a title has letters.
 export function ticketTitleFromFolder(folder: string, ticket: number): string {
     const m = /^(\d+)[-_ ]+(.+)$/.exec(pathBase(folder));

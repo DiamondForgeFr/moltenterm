@@ -37,7 +37,6 @@ import { DominoLoader } from "../suite/suite";
 import { useTabIdentity } from "../tab-identity-ui";
 import { when } from "../time-format";
 import { showToast } from "../toast-store";
-import { workspaceShownName } from "../workspace-default-name";
 import { logoUrl, pathBaseName, readWorkspaceProject } from "../workspace-project";
 import { readProjectFacts } from "../workspace-project-store";
 import { libraryAddAsk } from "./library-model";
@@ -65,7 +64,6 @@ import {
     materialOriginKey,
     MaterialPinCommand,
     MaterialPlace,
-    materialPlaceText,
     materialProjectName,
     MaterialRenameCommand,
     MaterialRestoreCommand,
@@ -91,16 +89,11 @@ import {
     ScopeProject,
     validScope,
 } from "./materials-model";
-import {
-    kindIconOf,
-    MaterialFormTag,
-    MaterialViewer,
-    QuickLook,
-    ViewerActions,
-    ViewerClosed,
-} from "./materials-viewer";
+import { kindIconOf, MaterialViewer, QuickLook, ViewerActions, ViewerClosed } from "./materials-viewer";
 import { MaterialsViewerMinWidth, neighborId, viewerKeyAction } from "./materials-viewer-model";
+import { type KeywordCount, knownKeywords, MaterialInfo } from "./materials-viewer-seam";
 import type { ImageZoom } from "./materials-viewer-stages";
+import { MaterialFormTag } from "./materials-viewer-tags";
 import { useMaterialsProjects, useMaterialsScope } from "./use-materials-all";
 
 const CallTimeoutMs = 5000;
@@ -598,30 +591,37 @@ function OpenInPill({ m, tabId }: { m: Material; tabId: string }) {
     );
 }
 
-function PlaceText({ m, live }: { m: Material; live: { workspace: string; view: string } }) {
-    const t = useT();
+// The side column of the viewer (the seam's MaterialInfo) with where the material lives now: while a panel of the workspace
+// shows it, the view it is open in, named as the sidebar names it (#1546).
+function MaterialInfoHost({ m, known, open }: { m: Material; known: KeywordCount[]; open: ShownPanel }) {
     const workspaceId = useAtomValue(atoms.workspaceId);
-    const place = materialPlaceText(m, live, workspaceId, (name) => (name ? workspaceShownName(name, t) : ""));
-    return (
-        <span className="mt-vw-place" data-testid="library-material-place" data-place={place.key.split(".").pop()}>
-            {place.live ? <StateMark kind="ready" /> : null}
-            <span className="min-w-0 truncate">{t(place.key, place.vars)}</span>
-        </span>
-    );
+    if (open != null) {
+        return <LiveMaterialInfo m={m} known={known} tabId={open.tabId} workspaceId={workspaceId} />;
+    }
+    return <MaterialInfo material={m} known={known} currentWorkspaceId={workspaceId} />;
 }
 
-function LivePlaceText({ m, tabId }: { m: Material; tabId: string }) {
+function LiveMaterialInfo({
+    m,
+    known,
+    tabId,
+    workspaceId,
+}: {
+    m: Material;
+    known: KeywordCount[];
+    tabId: string;
+    workspaceId: string;
+}) {
     const t = useT();
     const live = useLivePlace(m, tabId);
-    return <PlaceText m={m} live={{ workspace: live.workspace, view: live.view || t("library.panels.thisView") }} />;
-}
-
-// Where the material lives, as the viewer's side column says it (#1546).
-function MaterialPlaceLine({ m, open }: { m: Material; open: ShownPanel }) {
-    if (open != null) {
-        return <LivePlaceText m={m} tabId={open.tabId} />;
-    }
-    return <PlaceText m={m} live={null} />;
+    return (
+        <MaterialInfo
+            material={m}
+            known={known}
+            currentWorkspaceId={workspaceId}
+            live={{ workspace: live.workspace, view: live.view || t("library.panels.thisView") }}
+        />
+    );
 }
 
 // What a row says under its title: the kind in its colour, then where it comes from and when.
@@ -1185,6 +1185,7 @@ export function MaterialsSection({ view, failed, query }: { view: MaterialsView;
     // Side by side the viewer follows the selection until it is closed; in a narrow section it covers the list once a row
     // is chosen.
     const viewerShown = current != null && (wide ? !closed : paneOpen);
+    const known = useMemo(() => knownKeywords(scoped, current?.project), [scoped, current?.project]);
     const hasCurrent = current != null;
     useEffect(() => {
         if (!hasCurrent) {
@@ -1558,8 +1559,16 @@ export function MaterialsSection({ view, failed, query }: { view: MaterialsView;
                                         shownTitle(t, current)
                                     )
                                 }
-                                place={<MaterialPlaceLine m={current} open={findOpenPanel(current) as ShownPanel} />}
-                                projectName={projectLabelOf(current)}
+                                barExtra={
+                                    projectLabel(current) != null ? <ProjectChip name={projectLabel(current)} /> : null
+                                }
+                                info={
+                                    <MaterialInfoHost
+                                        m={current}
+                                        known={known}
+                                        open={findOpenPanel(current) as ShownPanel}
+                                    />
+                                }
                                 asks={asking?.id === current.id || deleting === current.id ? asksFor(current) : null}
                                 infoOpen={infoOpen}
                                 pane={!wide}

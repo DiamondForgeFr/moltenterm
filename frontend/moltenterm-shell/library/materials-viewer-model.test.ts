@@ -10,7 +10,6 @@ import {
     dataFormat,
     fileExtension,
     fitScale,
-    hasFindFacts,
     isSensitiveFile,
     materialShownName,
     neighborId,
@@ -21,8 +20,8 @@ import {
     textRangeHeader,
     textRead,
     ticketTitleFromFolder,
-    ViewerKeyContext,
     viewerKeyAction,
+    ViewerKeyContext,
     ViewerMaxLineChars,
     ViewerMaxLines,
     viewerOpenAction,
@@ -50,7 +49,10 @@ const inPlace = (original: string, over: Partial<Material> = {}) => mat({ origin
 
 describe("what a material is shown as", () => {
     it("shows a page in the sandboxed frame, from its kept copy", () => {
-        expect(viewerPlan(kept("/d/items/m1/v1/index.html"))).toEqual({ kind: "page", path: "/d/items/m1/v1/index.html" });
+        expect(viewerPlan(kept("/d/items/m1/v1/index.html"))).toEqual({
+            kind: "page",
+            path: "/d/items/m1/v1/index.html",
+        });
         expect(viewerPlan(kept("/d/items/m1/v1/INDEX.HTM")).kind).toBe("page");
     });
 
@@ -76,7 +78,11 @@ describe("what a material is shown as", () => {
     it("renders Markdown and reads a data file where it is, with its format", () => {
         expect(viewerPlan(kept("/d/notes.md", { kind: "text" })).kind).toBe("markdown");
         expect(viewerPlan(kept("/d/notes.MARKDOWN", { kind: "text" })).kind).toBe("markdown");
-        expect(viewerPlan(kept("/d/a.txt", { kind: "text" }))).toEqual({ kind: "data", path: "/d/a.txt", format: "plain" });
+        expect(viewerPlan(kept("/d/a.txt", { kind: "text" }))).toEqual({
+            kind: "data",
+            path: "/d/a.txt",
+            format: "plain",
+        });
         expect(viewerPlan(inPlace("/w/2969/fixtures.json", { kind: "other" }))).toEqual({
             kind: "data",
             path: "/w/2969/fixtures.json",
@@ -246,7 +252,7 @@ describe("a data file, coloured by its structure", () => {
         dataDoc(text, "json").lines[line].tokens.map((t) => `${t.kind}:${t.text}`);
 
     it("colours a JSON key, a string, a number and the punctuation", () => {
-        expect(kinds('  "title": "Maquette",')).toEqual(["x:  ", "k:\"title\"", "p::", "x: ", 's:"Maquette"', "p:,"]);
+        expect(kinds('  "title": "Maquette",')).toEqual(["x:  ", 'k:"title"', "p::", "x: ", 's:"Maquette"', "p:,"]);
         expect(kinds('{ "ticket": 2969, "ok": true, "none": null }')).toEqual([
             "p:{",
             "x: ",
@@ -281,7 +287,13 @@ describe("a data file, coloured by its structure", () => {
 
     it("reads a header row and its cells in a CSV, quotes kept whole", () => {
         const doc = dataDoc('title,"a, b",n\nx,"y, z",3', "csv");
-        expect(doc.lines[0].tokens.map((t) => `${t.kind}:${t.text}`)).toEqual(["k:title", "p:,", 'k:"a, b"', "p:,", "k:n"]);
+        expect(doc.lines[0].tokens.map((t) => `${t.kind}:${t.text}`)).toEqual([
+            "k:title",
+            "p:,",
+            'k:"a, b"',
+            "p:,",
+            "k:n",
+        ]);
         expect(doc.lines[1].tokens.map((t) => `${t.kind}:${t.text}`)).toEqual(["x:x", "p:,", 'x:"y, z"', "p:,", "x:3"]);
         expect(dataDoc("a\tb", "csv").lines[0].tokens.map((t) => t.kind)).toEqual(["k", "p", "k"]);
     });
@@ -306,8 +318,17 @@ describe("a data file, coloured by its structure", () => {
 });
 
 describe("the keys", () => {
-    const base: ViewerKeyContext = { quickLook: false, paneOpen: false, typing: false, activating: false, zoomable: false };
-    const key = (k: string, mods: Partial<{ metaKey: boolean; ctrlKey: boolean; altKey: boolean; shiftKey: boolean }> = {}) => ({
+    const base: ViewerKeyContext = {
+        quickLook: false,
+        paneOpen: false,
+        typing: false,
+        activating: false,
+        zoomable: false,
+    };
+    const key = (
+        k: string,
+        mods: Partial<{ metaKey: boolean; ctrlKey: boolean; altKey: boolean; shiftKey: boolean }> = {}
+    ) => ({
         key: k,
         metaKey: false,
         ctrlKey: false,
@@ -379,15 +400,5 @@ describe("the side column", () => {
         expect(ticketTitleFromFolder("misc/2026-12-15", 0)).toBe("");
         expect(ticketTitleFromFolder("", 2969)).toBe("");
         expect(ticketTitleFromFolder("misc", 0)).toBe("");
-    });
-
-    it("has nothing to find it by until the index brings something", () => {
-        expect(hasFindFacts({})).toBe(false);
-        expect(hasFindFacts(null)).toBe(false);
-        expect(hasFindFacts({ indexed: true })).toBe(false);
-        expect(hasFindFacts({ keywords: [] })).toBe(false);
-        expect(hasFindFacts({ keywords: ["a"] })).toBe(true);
-        expect(hasFindFacts({ about: "x" })).toBe(true);
-        expect(hasFindFacts({ words: 12 })).toBe(true);
     });
 });

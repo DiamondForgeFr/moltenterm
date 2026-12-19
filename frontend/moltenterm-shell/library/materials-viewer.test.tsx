@@ -7,7 +7,8 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { Material } from "./materials-model";
-import { InfoColumn, MaterialViewer, MaterialViewerProps, ViewerActions } from "./materials-viewer";
+import { MaterialViewer, MaterialViewerProps, ViewerActions } from "./materials-viewer";
+import { knownKeywords, MaterialInfo, materialPages } from "./materials-viewer-seam";
 
 const Actions: ViewerActions = {
     onBack: () => {},
@@ -52,9 +53,8 @@ function viewer(m: Material, over: Partial<MaterialViewerProps> = {}): string {
             m={m}
             panelOpen={false}
             title={m.title}
-            place={<span>Never opened</span>}
-            projectName="example-project"
             asks={null}
+            info={<MaterialInfo material={m} known={[]} />}
             infoOpen={false}
             pane={false}
             zoomRef={{ current: null }}
@@ -110,12 +110,15 @@ describe("the viewer's bar", () => {
         expect(html).toContain('data-kind="file"');
         expect(html).not.toContain("<pre");
     });
+
+    it("puts what the section adds to the bar after the title", () => {
+        const html = viewer(page, { barExtra: <span data-testid="extra">example-project</span> });
+        expect(html.indexOf('data-testid="library-viewer-title"')).toBeLessThan(html.indexOf('data-testid="extra"'));
+    });
 });
 
 describe("the side column", () => {
-    const html = renderToStaticMarkup(
-        <InfoColumn m={page} place={<span>Never opened</span>} projectName="example-project" />
-    );
+    const html = renderToStaticMarkup(<MaterialInfo material={page} known={[]} currentWorkspaceId="w1" />);
 
     it("has the two blocks, in the order a developer looks for a thing", () => {
         const find = html.indexOf('data-testid="library-viewer-find"');
@@ -136,12 +139,21 @@ describe("the side column", () => {
         for (const id of ["about", "keywords", "text"]) {
             expect(html).not.toContain(`data-testid="library-viewer-fact-${id}"`);
         }
-        for (const id of ["agent", "origin", "date", "file", "project", "place", "state"]) {
+        for (const id of ["agent", "origin", "date", "file", "place", "state"]) {
             expect(html).toContain(`data-testid="library-viewer-fact-${id}"`);
         }
         expect(html).toContain("Arthur");
-        expect(html).toContain("example-project");
         expect(html).toContain("Never opened");
+    });
+
+    it("says where it lives now when a view shows it", () => {
+        const live = { workspace: "Cadrage", view: "Maquette" };
+        const out = renderToStaticMarkup(
+            <MaterialInfo material={page} known={[]} currentWorkspaceId="w1" live={live} />
+        );
+        expect(out).toContain("Cadrage");
+        expect(out).toContain("Maquette");
+        expect(out).not.toContain("Never opened");
     });
 
     it("gives the address of a link, with its host", () => {
@@ -151,20 +163,36 @@ describe("the side column", () => {
             agent: "Basile",
             source: "named",
         });
-        const out = renderToStaticMarkup(<InfoColumn m={link} place={null} projectName="" />);
+        const out = renderToStaticMarkup(<MaterialInfo material={link} known={[]} />);
         expect(out).toContain("https://claude.example/artifacts/plan");
         expect(out).toContain("claude.example");
-        expect(out).not.toContain('data-testid="library-viewer-fact-project"');
     });
 
     it("says there is nothing more to find a material by when it has no ticket, name or subject", () => {
         const bare = mat({ source: "brought" });
-        const out = renderToStaticMarkup(<InfoColumn m={bare} place={null} projectName="" />);
+        const out = renderToStaticMarkup(<MaterialInfo material={bare} known={[]} />);
         expect(out).toContain("Nothing but the title to find it by");
     });
 
-    it("names no machine and no raw colour: it is the suite's blocks and rows", () => {
+    it("draws nothing when it is folded, as the index's column does", () => {
+        expect(renderToStaticMarkup(<MaterialInfo material={page} known={[]} open={false} />)).toBe("");
+        expect(renderToStaticMarkup(<MaterialInfo material={null} known={[]} />)).toBe("");
+    });
+
+    it("names no raw colour: it is the suite's blocks and rows", () => {
         expect(html).toContain("df-tile-room");
         expect(html).not.toMatch(/style="[^"]*(#[0-9a-f]{3,6}|rgb)/i);
+    });
+});
+
+describe("the seam of the metadata index", () => {
+    it("proposes no keyword and knows no page count until the index exists", () => {
+        expect(knownKeywords([page], "p")).toEqual([]);
+        expect(materialPages(page)).toBe(0);
+    });
+
+    it("reads the page count of a PDF where the index puts it", () => {
+        expect(materialPages({ ...page, index: { version: 1, pages: 6 } } as Material)).toBe(6);
+        expect(materialPages(null)).toBe(0);
     });
 });

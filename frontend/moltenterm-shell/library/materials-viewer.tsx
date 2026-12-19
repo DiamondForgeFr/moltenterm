@@ -9,8 +9,6 @@
 import { cn } from "@/util/util";
 import {
     ArrowLeft,
-    Box,
-    Cloud,
     Copy,
     Ellipsis,
     File,
@@ -19,27 +17,23 @@ import {
     Film,
     FolderOpen,
     Image,
-    Info,
     Link2,
     Lock,
     PanelRight,
     PanelsTopLeft,
     Pin,
     PinOff,
-    Search,
     X,
 } from "lucide-react";
 import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { TFunction, useLocale, useT, useTCount } from "../i18n/i18n";
+import { useLocale, useT } from "../i18n/i18n";
 import { BarTool } from "../suite/bar-tool";
 import { MoltenButton } from "../suite/button";
-import { Callout, Tag } from "../suite/labels";
-import { BlockRows, SectionBlock, SuiteIcon } from "../suite/suite";
-import { when } from "../time-format";
+import { Tag } from "../suite/labels";
+import { SuiteIcon } from "../suite/suite";
 import {
     linkHost,
     Material,
-    materialAt,
     materialFolderPath,
     materialForm,
     MaterialKindDocument,
@@ -49,25 +43,23 @@ import {
     MaterialKindPdf,
     MaterialKindText,
     MaterialKindVideo,
-    materialOriginKey,
     materialSizeText,
     materialVersion,
 } from "./materials-model";
 import { useLocalText } from "./materials-viewer-hooks";
 import {
-    EmptyFindFacts,
     materialShownName,
     MaterialsViewerInfoMinWidth,
     pathBase,
     readInPlace,
-    ticketTitleFromFolder,
     viewerIsPage,
     ViewerOpenAction,
     viewerOpenAction,
     viewerPlan,
 } from "./materials-viewer-model";
-import { useMaterialFindFacts } from "./materials-viewer-seam";
+import { MaterialInfoToggle, materialPages } from "./materials-viewer-seam";
 import { ImageZoom, useImageZoom, ViewerFootControls, ViewerStage } from "./materials-viewer-stages";
+import { MaterialFormTag } from "./materials-viewer-tags";
 import "./materials-viewer.css";
 
 const KindIcons: Record<string, SuiteIcon> = {
@@ -103,36 +95,19 @@ export type ViewerActions = {
     onRename: () => void;
 };
 
-// The form of a material as a tag ("Copy", "Not copied · 38 KB"): a warning tint when no copy is kept.
-export function MaterialFormTag({ m, testId }: { m: Material; testId?: string }) {
-    const t = useT();
-    const locale = useLocale();
-    const form = materialForm(m);
-    const word = t(`library.materials.form.${form.key}`);
-    const size = form.warn && m.size ? materialSizeText(m.size, locale) : "";
-    return (
-        <Tag
-            tone={form.warn ? "warning" : "neutral"}
-            icon={form.key === "linkCopy" ? Cloud : undefined}
-            data-testid={testId}
-        >
-            {size ? `${word} · ${size}` : word}
-        </Tag>
-    );
-}
-
 export type MaterialViewerProps = {
     m: Material;
     // A panel of the workspace shows it already: the one way out says "Show it".
     panelOpen: boolean;
     // The title, or the field that renames it.
     title: ReactNode;
-    // Where it lives, as the section draws it (live: it follows the view it is open in).
-    place: ReactNode;
-    // The project it was produced in.
-    projectName: string;
+    // What the bar says after the title: the project, in a scope that holds several.
+    barExtra?: ReactNode;
     // The questions open for it (where to open, delete).
     asks: ReactNode;
+    // The side column (MaterialInfo of the seam), built by the section: it needs the app's state (the workspace, the view
+    // the material is open in). The viewer places it, beside the stage or in its place, and folds it with the (i) button.
+    info: ReactNode;
     infoOpen: boolean;
     // The viewer is the only pane of a narrow section: the bar offers the way back to the list.
     pane: boolean;
@@ -150,189 +125,6 @@ export function useStageState(m: Material) {
     const [mdMode, setMdMode] = useState<"rendered" | "source">("rendered");
     const text = useLocalText(plan.kind === "markdown" || plan.kind === "data" ? plan.path : "");
     return { plan, zoom, page, setPage, mdMode, setMdMode, text };
-}
-
-// ---------- The side column ----------
-
-function Fact({ label, children, sub, id }: { label: string; children: ReactNode; sub?: ReactNode; id?: string }) {
-    return (
-        <div className="mt-vw-fact" data-testid={id ? `library-viewer-fact-${id}` : undefined}>
-            <span className="mt-vw-fact-label">{label}</span>
-            <span className="mt-vw-fact-value">
-                {children}
-                {sub ? <span className="mt-vw-fact-sub">{sub}</span> : null}
-            </span>
-        </div>
-    );
-}
-
-function originText(t: TFunction, m: Material): string {
-    const key = materialOriginKey(m);
-    return key ? t(`library.materials.origin.${key}`, { agent: m.agent ?? "" }) : "";
-}
-
-function FindBlock({ m }: { m: Material }) {
-    const t = useT();
-    const tc = useTCount();
-    const facts = useMaterialFindFacts(m) ?? EmptyFindFacts;
-    const ticketTitle = m.ticket ? ticketTitleFromFolder(m.workfolder ?? "", m.ticket) : "";
-    const original = m.originalname && m.originalname !== m.title ? m.originalname : "";
-    const rows: ReactNode[] = [];
-    if (m.ticket) {
-        rows.push(
-            <Fact
-                key="ticket"
-                id="ticket"
-                label={t("library.materials.viewer.find.ticket")}
-                sub={ticketTitle ? t("library.materials.viewer.find.ticketFrom") : null}
-            >
-                <span className="mt-vw-tk">#{m.ticket}</span>
-                {ticketTitle ? ` ${ticketTitle}` : ""}
-            </Fact>
-        );
-    }
-    if (facts.about) {
-        rows.push(
-            <Fact
-                key="about"
-                id="about"
-                label={t("library.materials.viewer.find.about")}
-                sub={facts.aboutBy ? t("library.materials.viewer.find.aboutBy", { name: facts.aboutBy }) : null}
-            >
-                {facts.about}
-            </Fact>
-        );
-    }
-    if ((facts.keywords?.length ?? 0) > 0) {
-        rows.push(
-            <Fact key="keywords" id="keywords" label={t("library.materials.viewer.find.keywords")}>
-                <span className="mt-vw-tags">
-                    {facts.keywords.map((word) => (
-                        <Tag key={word}>{word}</Tag>
-                    ))}
-                </span>
-            </Fact>
-        );
-    }
-    if (facts.excerpt || (facts.words ?? 0) > 0) {
-        rows.push(
-            <Fact
-                key="text"
-                id="text"
-                label={t("library.materials.viewer.find.text")}
-                sub={facts.words ? tc("library.materials.viewer.find.textWords", facts.words) : null}
-            >
-                {facts.excerpt ?? ""}
-            </Fact>
-        );
-    }
-    if (original) {
-        rows.push(
-            <Fact key="original" id="original" label={t("library.materials.viewer.find.original")}>
-                {original}
-            </Fact>
-        );
-    }
-    if (m.subject) {
-        rows.push(
-            <Fact key="subject" id="subject" label={t("library.materials.viewer.find.subject")}>
-                {m.subject}
-            </Fact>
-        );
-    }
-    return (
-        <SectionBlock
-            icon={Search}
-            title={t("library.materials.viewer.find.title")}
-            summary={t("library.materials.viewer.find.summary")}
-            data-testid="library-viewer-find"
-        >
-            <BlockRows>
-                {rows.length > 0 ? (
-                    rows
-                ) : (
-                    <Callout tone="info" compact>
-                        {t("library.materials.viewer.find.nothing")}
-                    </Callout>
-                )}
-                {facts.indexed ? (
-                    <Callout tone="info" compact icon={Lock}>
-                        {t("library.materials.viewer.find.indexed")}
-                    </Callout>
-                ) : null}
-            </BlockRows>
-        </SectionBlock>
-    );
-}
-
-function FromBlock({ m, place, projectName }: Pick<MaterialViewerProps, "m" | "place" | "projectName">) {
-    const t = useT();
-    const locale = useLocale();
-    const at = materialAt(m);
-    const origin = originText(t, m);
-    const version = materialVersion(m);
-    const size = materialSizeText(m.size, locale);
-    const fileName = materialShownName(m);
-    return (
-        <SectionBlock icon={Box} title={t("library.materials.viewer.from.title")} data-testid="library-viewer-from">
-            <BlockRows>
-                {m.agent ? (
-                    <Fact id="agent" label={t("library.materials.viewer.from.agent")}>
-                        {m.agent}
-                    </Fact>
-                ) : null}
-                {origin ? (
-                    <Fact id="origin" label={t("library.materials.viewer.from.origin")}>
-                        {origin}
-                    </Fact>
-                ) : null}
-                {at ? (
-                    <Fact id="date" label={t("library.materials.viewer.from.date")}>
-                        {when(at, "moment", { locale })}
-                    </Fact>
-                ) : null}
-                {m.link ? (
-                    <Fact id="link" label={t("library.materials.viewer.from.address")} sub={linkHost(m.link) || null}>
-                        {m.link}
-                    </Fact>
-                ) : null}
-                {fileName ? (
-                    <Fact
-                        id="file"
-                        label={t("library.materials.viewer.from.file")}
-                        sub={version > 1 ? t("library.materials.version", { n: version }) : null}
-                    >
-                        {size ? `${fileName} · ${size}` : fileName}
-                    </Fact>
-                ) : null}
-                {projectName ? (
-                    <Fact id="project" label={t("library.materials.viewer.from.project")}>
-                        {projectName}
-                    </Fact>
-                ) : null}
-                <Fact id="place" label={t("library.materials.viewer.from.place")}>
-                    {place}
-                </Fact>
-                <Fact id="state" label={t("library.materials.viewer.from.state")}>
-                    <MaterialFormTag m={m} />
-                </Fact>
-            </BlockRows>
-        </SectionBlock>
-    );
-}
-
-export function InfoColumn(props: Pick<MaterialViewerProps, "m" | "place" | "projectName">) {
-    const t = useT();
-    return (
-        <aside
-            className="mt-vw-info df-tile-room"
-            aria-label={t("library.materials.viewer.infoLabel")}
-            data-testid="library-viewer-info"
-        >
-            <FindBlock m={props.m} />
-            <FromBlock {...props} />
-        </aside>
-    );
 }
 
 // ---------- The viewer ----------
@@ -357,7 +149,7 @@ function parentName(path: string): string {
 }
 
 export function MaterialViewer(props: MaterialViewerProps) {
-    const { m, panelOpen, title, place, projectName, asks, infoOpen, pane, zoomRef, actions } = props;
+    const { m, panelOpen, title, barExtra, asks, info, infoOpen, pane, zoomRef, actions } = props;
     const t = useT();
     const locale = useLocale();
     const stage = useStageState(m);
@@ -370,7 +162,6 @@ export function MaterialViewer(props: MaterialViewerProps) {
             zoomRef.current = null;
         };
     });
-    const facts = useMaterialFindFacts(m) ?? EmptyFindFacts;
     const [rootEl, setRootEl] = useState<HTMLElement>(null);
     const width = useBodyWidth(rootEl);
     // Too narrow for the side column beside the stage, the column takes the stage's place when the developer asks for it.
@@ -453,6 +244,7 @@ export function MaterialViewer(props: MaterialViewerProps) {
                 ) : materialForm(m).warn ? (
                     <MaterialFormTag m={m} testId="library-viewer-form" />
                 ) : null}
+                {barExtra}
                 <span className="mt-vw-sp" />
                 <BarTool
                     icon={m.pinned ? PinOff : Pin}
@@ -477,12 +269,9 @@ export function MaterialViewer(props: MaterialViewerProps) {
                         onClick={actions.onShowInFolder}
                     />
                 ) : null}
-                <BarTool
-                    icon={Info}
-                    pressed={infoShown}
-                    label={t(infoShown ? "library.materials.viewer.infoHide" : "library.materials.viewer.info")}
-                    testId="library-viewer-info-toggle"
-                    onClick={() => (room ? actions.onInfoToggle() : setOver((v) => !v))}
+                <MaterialInfoToggle
+                    open={infoShown}
+                    onToggle={() => (room ? actions.onInfoToggle() : setOver((v) => !v))}
                 />
                 <BarTool
                     icon={Ellipsis}
@@ -534,7 +323,7 @@ export function MaterialViewer(props: MaterialViewerProps) {
                                 text={stage.text}
                                 zoom={stage.zoom}
                                 page={stage.page}
-                                pages={facts.pages}
+                                pages={materialPages(m)}
                                 mdMode={stage.mdMode}
                                 onPage={stage.setPage}
                                 onMdMode={stage.setMdMode}
@@ -544,7 +333,7 @@ export function MaterialViewer(props: MaterialViewerProps) {
                         </div>
                     </div>
                 )}
-                {side || instead ? <InfoColumn m={m} place={place} projectName={projectName} /> : null}
+                {side || instead ? <div className="mt-vw-info">{info}</div> : null}
             </div>
         </section>
     );

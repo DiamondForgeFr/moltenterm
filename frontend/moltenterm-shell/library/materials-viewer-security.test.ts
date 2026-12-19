@@ -20,6 +20,8 @@ const ViewerFiles = [
     "materials-viewer-model.ts",
     "materials-viewer-hooks.ts",
     "materials-viewer-seam.ts",
+    "materials-viewer-info.tsx",
+    "materials-viewer-tags.tsx",
 ];
 
 const Sources: Record<string, string> = Object.fromEntries(
