@@ -39,7 +39,8 @@ import { EmptyQueue, QueueLaunch } from "../agent-queue/agent-queue-model";
 import { AgentQueue } from "../agent-queue/agent-queue-store";
 import { DurableSession } from "../sessions/sessions-model";
 import { DurableSessions } from "../sessions/sessions-store";
-import { AgentsPanel, SessionsPanel } from "./brokk-rows-panels";
+import { AgentsPanel } from "./brokk-agents-panel";
+import { SessionsPanel } from "./brokk-rows-panels";
 import type { BrokkActions } from "./use-brokk-actions";
 
 const sessionsAtom = DurableSessions.getInstance().dataAtom as any;

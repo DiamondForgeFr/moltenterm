@@ -50,6 +50,7 @@ import { keepAwakeActive } from "../keepawake-model";
 import { KeepAwakeModel } from "../keepawake-store";
 import { modalIsOpen } from "../modal-open";
 import { MoltentermNotifications } from "../notifications-store";
+import { DominoLoader } from "../suite/suite";
 import { TabActivity, whileShown } from "../tab-activity";
 import { Tether } from "../tether/tether";
 import { RopePx, tetherLine } from "../tether/tether-model";
@@ -112,8 +113,8 @@ import type { Slide } from "./brokk-mooring-model";
 import { buildNotes, consultedIds, noteFacts, NoteRow } from "./brokk-notes-model";
 import { notesOwnContextFirst } from "./brokk-notes-order";
 import { NotificationsPanel } from "./brokk-notes-panel";
-import { PanelContentAttr, PanelHeadAttr } from "./brokk-panel-frame";
-import { AgentsPanel, DownloadsPanel, SessionsPanel } from "./brokk-rows-panels";
+import { PanelContentAttr, PanelFrame, PanelHeadAttr } from "./brokk-panel-frame";
+import { DownloadsPanel, SessionsPanel } from "./brokk-rows-panels";
 import { BrokkSession } from "./brokk-session";
 import { BrokkTalk } from "./brokk-talk";
 import { talkWaits } from "./brokk-talk-model";
@@ -134,6 +135,10 @@ const UseTickMs = 60000;
 const BrainstormPanel = lazy(() =>
     import("../brainstorm/brainstorm-panel").then((mod) => ({ default: mod.BrainstormPanel }))
 );
+
+// The Agents panel and the agent queue it lists (FR-MC-056, #2995) load the first time the panel opens, outside the
+// JavaScript every view loads up front (NFR-PERF-003, bundle.initialJsMB).
+const AgentsPanel = lazy(() => import("./brokk-agents-panel").then((mod) => ({ default: mod.AgentsPanel })));
 
 // The usage block under the square (the week grid and the providers not used lately, brokk-usage-block.tsx) loads on
 // demand, outside the JavaScript every view loads up front (NFR-PERF-003, bundle.initialJsMB, #2341). The host asks for it
@@ -755,7 +760,20 @@ export function BrokkGroup({ frame, shown }: { frame: GroupFrame; shown: boolean
                     />
                 );
             case "agents":
-                return <AgentsPanel now={now} workspaces={workspaces} actions={actions} onClose={closePanel} />;
+                return (
+                    <Suspense
+                        fallback={
+                            <PanelFrame id="agents" title={t("boss.group.panels.agents")} onClose={closePanel}>
+                                <div className="flex items-center gap-2 py-3 text-12 text-secondary">
+                                    <DominoLoader />
+                                    {t("sessions.view.loading")}
+                                </div>
+                            </PanelFrame>
+                        }
+                    >
+                        <AgentsPanel now={now} workspaces={workspaces} actions={actions} onClose={closePanel} />
+                    </Suspense>
+                );
             case "sessions":
                 return (
                     <SessionsPanel
