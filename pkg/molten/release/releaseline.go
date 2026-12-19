@@ -120,6 +120,7 @@ func (e *Env) OpenReleaseLine(ctx context.Context, p *Project) (*ReleaseLine, er
 	return onlyLine(lines)
 }
 
+// onlyLine is the one line of a list, nil for none, and an error for several: a project has one open release line.
 func onlyLine(lines []ReleaseLine) (*ReleaseLine, error) {
 	switch len(lines) {
 	case 0:
@@ -139,11 +140,6 @@ func (e *Env) openReleaseLines(ctx context.Context, p *Project) ([]ReleaseLine, 
 	if err != nil {
 		return nil, fmt.Errorf("could not list the branches of origin: %w", err)
 	}
-	return e.openLinesAmong(ctx, p, heads)
-}
-
-// openLinesAmong keeps, of the branches of origin, the open release lines (see OpenReleaseLine).
-func (e *Env) openLinesAmong(ctx context.Context, p *Project, heads []remoteHead) ([]ReleaseLine, error) {
 	type candidate struct {
 		line    ReleaseLine
 		version versions.Version

@@ -83,7 +83,7 @@ func (e *Env) FreezeLine(ctx context.Context, version string, opts FreezeOptions
 	}
 	e.printf("Frozen: %s is on origin at %s.\n", line, e.describeCommit(ctx, p.Root, cut.Sha))
 	e.printf("%s goes on with the next milestone; a fix for %s goes to %s by pull request, and %s is released from it.\n", p.Trunk, v, line, v)
-	return &ReleaseLine{Name: line, Version: v.String(), Commit: cut.Sha}, nil
+	return &ReleaseLine{Name: line, Version: v.String(), Commit: cut.Sha, cut: cut.Sha}, nil
 }
 
 // checkFreeze runs everything that can refuse the freeze, and the release ticket's move, in the order that leaves

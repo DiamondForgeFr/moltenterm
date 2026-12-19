@@ -82,12 +82,13 @@ func (l *lineBuild) commitOn(t *testing.T, branch string, file string, subject s
 	return sha
 }
 
-// openLine cuts rc-1.2.0 on origin at the trunk's head, as a freeze does, then adds one fix to it.
+// openLine cuts rc-1.2.0 on origin at the trunk's head, as a freeze does, with the record of the freeze that makes the branch
+// a release line (refs/molten/freeze/1.2.0, pushed with it), then adds one fix to it.
 func (l *lineBuild) openLine(t *testing.T) (cut string, head string) {
 	t.Helper()
 	gitIn(t, l.dir, "fetch", "-q", "origin")
 	cut = gitIn(t, l.dir, "rev-parse", "origin/develop")
-	gitIn(t, l.dir, "push", "-q", "origin", cut+":refs/heads/rc-1.2.0")
+	gitIn(t, l.dir, "push", "-q", "--atomic", "origin", cut+":refs/heads/rc-1.2.0", "+"+cut+":refs/molten/freeze/1.2.0")
 	head = l.commitOn(t, "rc-1.2.0", "fix.txt", "fix(#31): a crash on the line")
 	return cut, head
 }
@@ -250,6 +251,24 @@ func TestBuildFromTheLineRefusesALineThatIsNotOnOrigin(t *testing.T) {
 	}
 }
 
+// A branch named like a line that no freeze recorded is the pull-request flow's own: the gold is never built from it, and
+// with nothing else to build from it builds the trunk (FR-REL-007's record, #3008).
+func TestBuildTakesABranchWithNoFreezeRecordForNoLine(t *testing.T) {
+	t.Parallel()
+	l := makeLineBuild(t)
+	trunk := l.commitOn(t, "develop", "a.txt", "feat(#2): a feature")
+	gitIn(t, l.dir, "push", "-q", "origin", trunk+":refs/heads/rc-1.2.0")
+
+	failed := l.start(t, RunRequest{Source: BuildSourceLine})
+	if failed.State != RunStateFailure || !strings.Contains(failed.Stopped, "no release line is on origin") {
+		t.Fatalf("a branch no freeze recorded is no line to build from: %+v", failed)
+	}
+	built := l.start(t, RunRequest{})
+	if built.State != RunStateSuccess || built.Branch != "develop" || built.Commit != trunk {
+		t.Fatalf("with no recorded line the build starts from develop's head %s: %+v", trunk, built)
+	}
+}
+
 func TestBuildOptionsAreChecked(t *testing.T) {
 	t.Parallel()
 	l := makeLineBuild(t)
@@ -303,6 +322,9 @@ func TestGoldForReleaseFreezesAtTheConfirmedCommitThenBuildsIt(t *testing.T) {
 	}
 	if got := l.originRef(t, "rc-1.2.0"); got != confirmed {
 		t.Fatalf("rc-1.2.0 is at %q on origin, want the confirmed commit %s", got, confirmed)
+	}
+	if got := gitIn(t, l.origin, "for-each-ref", "--format=%(objectname)", "refs/molten/freeze/1.2.0"); got != confirmed {
+		t.Fatalf("the freeze's record is at %q on origin, want the confirmed commit %s: it is what makes rc-1.2.0 a release line", got, confirmed)
 	}
 	if !strings.Contains(log, "freezing 1.2.0 at "+confirmed[:7]) || !strings.Contains(log, "building rc-1.2.0 @ "+confirmed[:7]) {
 		t.Fatalf("the log says what was frozen and what is built:\n%s", log)
