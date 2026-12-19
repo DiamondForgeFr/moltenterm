@@ -14241,9 +14241,91 @@
             "scopeEmptyTitle": "Rien dans cette sélection",
             "scopeEmpty": "Aucun matériau de cette sélection ne correspond. Choisissez Tous les projets pour les voir tous.",
             "projectChip": "Produit dans {name}",
-            "detail": {
-                "label": "Matériau sélectionné",
-                "close": "Fermer l'aperçu"
+            "viewer": {
+                "label": "Visionneuse du matériau",
+                "infoLabel": "Informations sur le matériau",
+                "back": "Retour à la liste",
+                "info": "Afficher les informations",
+                "infoHide": "Masquer les informations",
+                "copyPath": "Copier le chemin",
+                "closed": "Choisissez un matériau, ou appuyez sur une flèche, pour le voir ici.",
+                "noNetwork": "Sans réseau",
+                "noNetworkTip": "La page s'affiche dans un cadre isolé, sans accès au réseau ni à l'app",
+                "openInPanel": "Ouvrir dans un panneau",
+                "showInPanel": "L'afficher dans un panneau",
+                "openFile": "Ouvrir le fichier",
+                "loading": "Chargement…",
+                "pageFailed": "La page n'a pas pu être affichée.",
+                "pdfFailed": "Le PDF n'a pas pu être affiché.",
+                "imageFailed": "L'image n'a pas pu être affichée.",
+                "readFailed": "Le fichier n'a pas pu être lu.",
+                "empty": "Le fichier est vide.",
+                "moreLines": "Les {lines} premières lignes sont affichées.",
+                "moreFile": "Le début du fichier est affiché.",
+                "link": "Un lien : le visualiseur ne va pas sur le réseau. Affichez-le dans un panneau pour le lire.",
+                "card": {
+                    "held": "Ce fichier peut contenir un secret : le visualiseur ne le lit pas.",
+                    "gone": "Le fichier n'existe plus et aucune copie n'est gardée.",
+                    "type": "Le visualiseur ne sait pas afficher ce type de fichier."
+                },
+                "zoom": "Zoom",
+                "fit": "Ajuster",
+                "actual": "100 %",
+                "zoomOut": "Zoom arrière",
+                "zoomIn": "Zoom avant",
+                "size": "{width} × {height}",
+                "pagePrevious": "Page précédente",
+                "pageNext": "Page suivante",
+                "pageOf": "Page {page} sur {pages}",
+                "pageN": "Page {page}",
+                "view": "Affichage",
+                "rendered": "Rendu",
+                "source": "Source",
+                "words": {
+                    "one": "{count} mot",
+                    "other": "{count} mots"
+                },
+                "readIn": "lu dans {where}",
+                "keys": {
+                    "browse": "parcourir",
+                    "space": "Espace",
+                    "quickLook": "aperçu rapide"
+                },
+                "quick": {
+                    "label": "Aperçu rapide",
+                    "next": "suivant",
+                    "close": "fermer",
+                    "closeLabel": "Fermer l'aperçu rapide"
+                },
+                "find": {
+                    "title": "Pour le retrouver",
+                    "summary": "Ce que la recherche lit, en plus du titre.",
+                    "ticket": "Ticket",
+                    "ticketFrom": "titre lu dans le nom du dossier de travail",
+                    "about": "À propos",
+                    "aboutBy": "donné par {name}",
+                    "keywords": "Mots-clés",
+                    "text": "Texte",
+                    "textWords": {
+                        "one": "{count} mot, lu sur cet ordinateur",
+                        "other": "{count} mots, lus sur cet ordinateur"
+                    },
+                    "original": "Nom d'origine",
+                    "subject": "Sujet",
+                    "nothing": "Rien d'autre que le titre pour le retrouver, pour l'instant.",
+                    "indexed": "Indexé sur cet ordinateur seulement"
+                },
+                "from": {
+                    "title": "D'où il vient",
+                    "agent": "Agent",
+                    "origin": "Origine",
+                    "date": "Date",
+                    "address": "Adresse",
+                    "file": "Fichier",
+                    "project": "Projet",
+                    "place": "Où il vit",
+                    "state": "État"
+                }
             },
             "emptyTitle": "Aucun matériau pour l'instant",
             "empty": "Ce qu'un agent produit hors du dépôt et vous montre (une page publiée, un document, une image, un lien qu'il nomme) est gardé ici, par projet.",
@@ -14318,7 +14400,6 @@
                 "lastOpen": "Ouvert en dernier dans {place}",
                 "never": "Jamais ouvert"
             },
-            "openInView": "Ouvrir dans une vue",
             "showIt": "L'afficher",
             "actions": "Actions",
             "where": "Où l'ouvrir ?",
