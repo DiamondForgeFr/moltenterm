@@ -14525,6 +14525,34 @@
                 "failed": "The search of past sessions failed.",
                 "dismiss": "Hide"
             },
+            "search": {
+                "label": "Search the materials",
+                "placeholder": "Search · text, #ticket, agent:, type:",
+                "removeLabel": "Remove the filter",
+                "removeLabelNamed": "Remove {label}",
+                "suggestions": "Suggestions",
+                "summary": {
+                    "one": "{count} material",
+                    "other": "{count} materials"
+                },
+                "countOf": "{shown} of {total}",
+                "noMatch": "No match for «{query}»",
+                "quoteOpen": "«",
+                "quoteClose": "»",
+                "place": {
+                    "title": "title",
+                    "formerTitle": "former title",
+                    "ticketTitle": "ticket title",
+                    "ticket": "ticket",
+                    "keyword": "keyword",
+                    "about": "about",
+                    "subject": "subject",
+                    "agent": "agent",
+                    "fileName": "file name",
+                    "address": "address",
+                    "text": "in the text"
+                }
+            },
             "day": {
                 "pinned": "Pinned",
                 "today": "Today",

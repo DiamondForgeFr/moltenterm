@@ -14525,6 +14525,34 @@
                 "failed": "La recherche dans les sessions passées a échoué.",
                 "dismiss": "Masquer"
             },
+            "search": {
+                "label": "Rechercher dans les matériaux",
+                "placeholder": "Rechercher · texte, #ticket, agent:, type:",
+                "removeLabel": "Retirer le filtre",
+                "removeLabelNamed": "Retirer {label}",
+                "suggestions": "Suggestions",
+                "summary": {
+                    "one": "{count} matériau",
+                    "other": "{count} matériaux"
+                },
+                "countOf": "{shown} sur {total}",
+                "noMatch": "Rien ne correspond à « {query} »",
+                "quoteOpen": "« ",
+                "quoteClose": " »",
+                "place": {
+                    "title": "titre",
+                    "formerTitle": "ancien titre",
+                    "ticketTitle": "titre du ticket",
+                    "ticket": "ticket",
+                    "keyword": "mot-clé",
+                    "about": "à propos",
+                    "subject": "sujet",
+                    "agent": "agent",
+                    "fileName": "nom du fichier",
+                    "address": "adresse",
+                    "text": "dans le texte"
+                }
+            },
             "day": {
                 "pinned": "Épinglés",
                 "today": "Aujourd'hui",

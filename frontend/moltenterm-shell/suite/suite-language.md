@@ -132,7 +132,10 @@ Unset, the kit falls back to `--df-accent`, as Notulia does. The terminal stays 
   caller draws the menu (MoltenTerm's is the app menu, `MenuSelect` in `../menu/menu-select.tsx`). A field shows its focus
   by its frame's accent border only: `fields.css` drops the app's keyboard ring on the bare field, outside the layer, because
   an unlayered ring outranks the layer (#2752, `build/field-focus-ring.test.ts`). The kit has no date field: a date is a
-  `TextField type="date"`, the native picker in the text field's frame, its parts in the text slots.
+  `TextField type="date"`, the native picker in the text field's frame, its parts in the text slots. A `SearchField` that
+  reads typed filters holds them as labels in its own frame (#3003): `before` takes the labels (a `Tag` with a remove
+  button each, as the Materials search draws them), which stand between the magnifier and the input and wrap to a second
+  line when they do not fit one; `filled` says the field holds a query although its input is empty, so the clear button shows.
 - Icons: `suiteIcon("language")` and the other concepts in `suite-icons.ts`. Use named imports from `lucide-react`
   only.
 - Time (`time-format.ts`, #2643): `ago(env, at, now, style)`, `when(env, at, style)`, `duration(env, ms, style)`, `unit` and

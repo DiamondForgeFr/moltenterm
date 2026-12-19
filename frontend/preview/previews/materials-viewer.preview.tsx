@@ -6,9 +6,11 @@
 // shims: `fetch` answers the file reads and the preview capabilities from the table below, and the addresses a frame or a
 // picture is given become inline documents. ?frame=page|image|pdf|markdown|data|link|card picks the material that stands
 // first (and so selected), ?width= the section's width in px, ?height= its height, ?lang=fr French, ?theme=light the
-// light theme.
+// light theme. ?search=1 draws the library's header with the search field of FR-MAT-018 (#3003), and ?steps= drives it
+// (see driveSearch).
 
-import { I18nModel } from "../../moltenterm-shell/i18n/i18n";
+import { useEffect, useState } from "react";
+import { I18nModel, t } from "../../moltenterm-shell/i18n/i18n";
 import type { Material, MaterialsView } from "../../moltenterm-shell/library/materials-model";
 import { MaterialsSection } from "../../moltenterm-shell/library/materials-section";
 
@@ -110,6 +112,12 @@ const Files: Record<string, Fixture> = {
 const Now = Date.now();
 const Minute = 60 * 1000;
 
+const TicketTitles: Record<number, string> = {
+    2969: "Work folder of the agents in Materials",
+    2964: "SRS draft: the agents' work folder",
+    2952: "Cost badge per view",
+};
+
 function material(over: Partial<Material> & Pick<Material, "id" | "title" | "kind">, minutesAgo: number): Material {
     const at = Now - minutesAgo * Minute;
     return {
@@ -138,6 +146,7 @@ const Materials: Record<string, Material> = {
             kind: "page",
             agent: "Arthur",
             ticket: 2969,
+            tickettitle: TicketTitles[2969],
             workfolder: "2969-work-folder-in-materials",
             original: `${WorkFolder}/mockup.html`,
             originalname: "mockup.html",
@@ -153,6 +162,7 @@ const Materials: Record<string, Material> = {
             source: "published",
             agent: "Arthur",
             ticket: 2969,
+            tickettitle: TicketTitles[2969],
             workfolder: "2969-work-folder-in-materials",
             ...kept("capture.png", "image", 214_000, 25),
         },
@@ -166,6 +176,7 @@ const Materials: Record<string, Material> = {
             source: "named",
             agent: "Basile",
             ticket: 2952,
+            tickettitle: TicketTitles[2952],
             workfolder: "2952-cost-badge",
             originalname: "report.pdf",
             ...kept("report.pdf", "pdf", 219_136, 41),
@@ -179,6 +190,8 @@ const Materials: Record<string, Material> = {
             kind: "text",
             agent: "Margot",
             ticket: 2964,
+            tickettitle: TicketTitles[2964],
+            tags: ["group by ticket", "work folder"],
             workfolder: "2964-srs-draft",
             originalname: "srs-draft.md",
             ...kept("srs-draft.md", "notes", 4_100, 55),
@@ -192,6 +205,12 @@ const Materials: Record<string, Material> = {
             kind: "text",
             agent: "Arthur",
             ticket: 2969,
+            tickettitle: TicketTitles[2969],
+            index: {
+                version: 1,
+                lead: "Fixtures of the work folder: materials grouped by ticket, then by day.",
+                terms: "fixtures work folder materials grouped ticket day",
+            },
             workfolder: "2969-work-folder-in-materials",
             original: `${WorkFolder}/fixtures.json`,
             originalname: "fixtures.json",
@@ -329,10 +348,49 @@ function installBackendShims() {
 
 installBackendShims();
 
+const nextFrames = () => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())));
+
+// ?steps=t:agent:|k:Enter|t:group drives the search field as a person would (FR-MAT-018): `t:` types the whole text of the
+// field, `k:` presses a key, `b` leaves the field. With ?search=1 the library's header, and the field in it, is drawn.
+async function driveSearch(steps: string) {
+    const field = () => document.querySelector<HTMLInputElement>('[data-testid="library-search"]');
+    for (let i = 0; i < 100 && field() == null; i++) {
+        await nextFrames();
+    }
+    const input = field();
+    if (input == null) {
+        return;
+    }
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
+    for (const step of steps.split("|").filter(Boolean)) {
+        const live = field() ?? input;
+        if (step === "b") {
+            live.blur();
+        } else if (step.startsWith("t:")) {
+            live.focus();
+            set.call(live, step.slice(2));
+            live.dispatchEvent(new Event("input", { bubbles: true }));
+        } else if (step.startsWith("k:")) {
+            live.focus();
+            live.dispatchEvent(new KeyboardEvent("keydown", { key: step.slice(2), bubbles: true, cancelable: true }));
+        }
+        await nextFrames();
+    }
+    document.documentElement.dataset.searchDriven = "done";
+}
+
 export function MaterialsViewerPreview() {
     const frame = params.get("frame") ?? "page";
     const width = Number(params.get("width") ?? 1180);
     const height = Number(params.get("height") ?? 640);
+    const withSearch = params.get("search") === "1";
+    const steps = params.get("steps") ?? "";
+    const [slot, setSlot] = useState<HTMLElement>(null);
+    useEffect(() => {
+        if (withSearch && steps) {
+            void driveSearch(steps);
+        }
+    }, [withSearch, steps]);
     return (
         <div
             className="relative"
@@ -340,8 +398,17 @@ export function MaterialsViewerPreview() {
             data-testid="materials-viewer-preview"
         >
             <section className="mt-lib-cont h-full" style={{ background: "var(--mt-surface-0)" }}>
+                {withSearch ? (
+                    <div className="mt-lib-head">
+                        <div className="min-w-0">
+                            <h3>{t("library.sections.materials.title")}</h3>
+                            <p>{t("library.sections.materials.sub")}</p>
+                        </div>
+                        <div ref={setSlot} className="mt-mat-search-slot" />
+                    </div>
+                ) : null}
                 <div className="mt-lib-body">
-                    <MaterialsSection view={view(frame)} failed={false} query="" />
+                    <MaterialsSection view={view(frame)} failed={false} searchSlot={slot} />
                 </div>
             </section>
         </div>
