@@ -33,6 +33,7 @@ vi.mock("./boss-card-actions", () => ({
     startTerminal: vi.fn(),
 }));
 vi.mock("../downloads/downloads-view", () => ({ DownloadsList: () => <div data-testid="mock-downloads" /> }));
+vi.mock("../agent-state-reads", () => ({ useSharedAgents: () => ({}) }));
 
 import { globalStore } from "@/app/store/jotaiStore";
 import { EmptyQueue, QueueLaunch } from "../agent-queue/agent-queue-model";
@@ -126,8 +127,8 @@ const count = (html: string, testId: string) => html.split(`data-testid="${testI
 const countOf = (html: string) =>
     text(html.match(/data-testid="brokk-panel-count-agents"[^>]*>(.*?)<\/span>/)?.[1] ?? "");
 const groupOf = (html: string, id: string) => {
-    const start = html.indexOf(`data-group="${id}"`);
-    const next = html.indexOf("<section", start + 1);
+    const start = html.lastIndexOf("<", html.indexOf(`data-group="${id}"`));
+    const next = html.indexOf('data-testid="brokk-agents-ws"', start + 1);
     return html.slice(start, next === -1 ? undefined : next);
 };
 
@@ -178,20 +179,29 @@ describe("the launches in line, under the agents (AC-2)", () => {
         expect(html).toContain("In line · 4 of 4");
     });
 
-    it("says, in a group's head, how many agents and how many launches it holds", () => {
+    it("says, in a group's head, how many launches it holds in line, beside its agents' states", () => {
         load(session("zoe", { workspaceid: "wsB" }), session("jo"));
         look(...InLine);
-        const alpha = text(groupOf(agents(), "wsA"));
-        expect(alpha).toContain("1 · 2 waiting");
+        const alpha = groupOf(agents(), "wsA");
+        expect(text(alpha.slice(0, alpha.indexOf("brokk-agents-queue")))).toContain("2 in line");
+        expect(alpha).toContain('data-testid="brokk-agents-ws-count-working"');
     });
 
-    it("makes a group for a workspace that has launches and no agent, with the count of what waits", () => {
+    it("makes a group for a workspace that has launches and no agent, open, with the count of what waits", () => {
         load(session("jo"));
         look(launch("idle1", { dir: "/p/idle", position: 1, projectposition: 1, ticket: 440 }));
         const html = agents();
         const gamma = groupOf(html, "wsC");
         expect(gamma).toContain("Title of idle1");
-        expect(text(gamma)).toContain("1 waiting");
+        expect(text(gamma)).toContain("1 in line");
+        expect(gamma).toContain('data-active=""');
+    });
+
+    it("opens a workspace whose agents all rest while a launch is in line, so that the launch is seen (AC122)", () => {
+        load(session("jo", { agentstate: "idle" }));
+        look(InLine[0]);
+        const html = agents();
+        expect(groupOf(html, "wsA")).toContain('data-testid="brokk-launch-row"');
     });
 
     it("keeps the launches of a project no workspace carries last, in a group that says how to link one", () => {
@@ -228,7 +238,6 @@ describe("a launch in line is not an agent (AC-3)", () => {
         expect(row).toContain('data-seat="waiting"');
         expect(row).not.toContain('data-testid="agent-mini"');
         expect(row).not.toContain('data-testid="boss-card-state"');
-        expect(row).not.toContain('data-testid="brokk-agent-mark"');
     });
 
     it("has the move, remove and start now controls of the engine's queue (AC-4)", () => {

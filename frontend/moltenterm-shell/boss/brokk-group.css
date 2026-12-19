@@ -1138,6 +1138,22 @@
     overflow: auto;
 }
 
+/* The Agents panel (#2091): a bar under the header that does not scroll, and rows that run to the panel's edges. The header
+   and the bar are measured together (data-panel-head), so the head inside gives up its own margin. */
+.mt-brokk-gp-top {
+    flex: none;
+    margin: 0 -12px;
+}
+
+.mt-brokk-gp-top > .mt-brokk-gp-head {
+    margin: 0;
+}
+
+.mt-brokk-gp-scroll[data-bleed] {
+    margin: 0 -12px;
+    padding: 0 12px;
+}
+
 /* The rows of every panel: a marker line, a title, a detail line, then the actions. */
 .mt-brokk-row {
     padding: 9px 0;
@@ -1434,23 +1450,6 @@
     border-radius: var(--mt-radius-control);
     outline: 1px solid var(--mt-focus-ring);
     outline-offset: 2px;
-}
-
-/* The state mark of an agent row: a dot, or the suite's dominoes while it works (the app's one working sign). Both stand
-   in the same 16 by 8 px slot, so the state words line up from one row to the next; the dominoes are the inline loader
-   (32 by 14 px) at half size, about as high as the dot. */
-.mt-brokk-sd {
-    display: inline-flex;
-    flex: none;
-    align-items: center;
-    justify-content: center;
-    width: 16px;
-    height: 8px;
-}
-
-.mt-brokk-dom {
-    zoom: 0.5;
-    color: var(--mt-state-running);
 }
 
 /* Reduced motion (the system's or MoltenTerm's own setting): short fades only, no slide, no stretch, no scanlines. */

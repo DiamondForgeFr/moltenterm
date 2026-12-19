@@ -11,9 +11,25 @@ import "../sidebar/sidebar-agents.css";
 import type { StatusDotState } from "../suite/labels";
 import { ArrivalSeat } from "./waiting-launch";
 
-export function AgentMini({ name, mark, arrival }: { name: string; mark: StatusDotState; arrival?: boolean }) {
+export function AgentMini({
+    name,
+    mark,
+    arrival,
+    heat,
+}: {
+    name: string;
+    mark: StatusDotState;
+    arrival?: boolean;
+    // The portrait takes this state of the heat scale instead of the brass: a failed agent's is blocked (#2091).
+    heat?: "blocked";
+}) {
     return (
-        <span className="mt-q-slot" data-arrived={arrival ? "" : undefined} data-testid="agent-mini">
+        <span
+            className="mt-q-slot"
+            data-arrived={arrival ? "" : undefined}
+            data-tile-heat={heat}
+            data-testid="agent-mini"
+        >
             {arrival ? <ArrivalSeat /> : null}
             <PersonPortrait initial={initialOf(name)} mark={mark} />
         </span>

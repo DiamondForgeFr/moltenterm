@@ -4681,6 +4681,62 @@
                 "other": "{count} téléchargements en cours"
             }
         },
+        "agents": {
+            "treeLabel": "Agents par espace de travail",
+            "searchPlaceholder": "Chercher un agent ou un espace de travail",
+            "searchLabel": "Chercher parmi les agents",
+            "filtersLabel": "Filtrer par état",
+            "filter": {
+                "working": "Au travail",
+                "waiting": "En attente",
+                "failed": "En échec",
+                "idle": "Au repos",
+                "idleTip": "Les agents au repos et ceux qui ont terminé"
+            },
+            "filterWord": {
+                "working": "au travail",
+                "waiting": "en attente",
+                "failed": "en échec",
+                "idle": "au repos"
+            },
+            "clear": "Effacer",
+            "clearAll": "Effacer la recherche et les filtres",
+            "thisWorkspace": "cet espace de travail",
+            "idleCount": "{count} au repos",
+            "inLine": "{count} dans la file",
+            "count": "{shown} sur {total}",
+            "state": {
+                "working": "Au travail",
+                "waiting": "Vous attend",
+                "failed": "En échec",
+                "idle": "Au repos",
+                "done": "Terminé"
+            },
+            "subs": {
+                "one": "{count} sous-agent",
+                "other": "{count} sous-agents"
+            },
+            "subsFailed": {
+                "one": "{count} sous-agent en échec",
+                "other": "{count} sous-agents en échec"
+            },
+            "subsWaiting": {
+                "one": "{count} sous-agent vous attend",
+                "other": "{count} sous-agents vous attendent"
+            },
+            "showSubs": "Afficher les sous-agents de {name}",
+            "hideSubs": "Masquer les sous-agents de {name}",
+            "subUnnamed": "Un sous-agent au travail",
+            "failedGeneric": "Son dernier tour a échoué.",
+            "noMatch": {
+                "search": "Aucun agent ne correspond à « {query} ».",
+                "filter": "Aucun agent n'est {states}.",
+                "both": "Aucun agent ne correspond à « {query} » parmi ceux qui sont {states}."
+            },
+            "noMatchHint": "La recherche porte sur les prénoms, les espaces de travail, les agents et les tickets.",
+            "goToFirst": "Aller à ↵",
+            "subTipOf": "{task}, sous-agent de {name}"
+        },
         "group": {
             "ariaLabel": "{name} : notifications, téléchargements, garder éveillé, agents et sessions",
             "close": "Fermer {name}",

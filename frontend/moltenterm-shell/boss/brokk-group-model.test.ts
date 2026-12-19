@@ -43,6 +43,7 @@ import {
     HoverOpenMs,
     InitialPanels,
     inZone,
+    keepsEscape,
     LinkPx,
     neighbourPanel,
     openingPanel,
@@ -983,5 +984,21 @@ describe("the tether of the open panel's icon (FR-BOSS-009, AC65 to AC68, #2196)
         expect(icon.y + icon.h / 2).toBeGreaterThan(120);
         const line = plinkLine(g, "sessions", 120);
         expect(line.top + RopePx / 2).toBe(120 - AttachMarginPx);
+    });
+});
+
+describe("the control that keeps the first Escape (FR-BOSS-009, AC126, #2091)", () => {
+    const within = (marked: boolean) => ({
+        closest: (selector: string) => (marked && selector === "[data-keeps-escape]" ? {} : null),
+    });
+
+    it("keeps it inside an element that carries the attribute, and lets the panel close otherwise", () => {
+        expect(keepsEscape(within(true))).toBe(true);
+        expect(keepsEscape(within(false))).toBe(false);
+    });
+
+    it("keeps nothing for an element that cannot be searched upwards, or for none", () => {
+        expect(keepsEscape({})).toBe(false);
+        expect(keepsEscape(null)).toBe(false);
     });
 });

@@ -295,9 +295,10 @@ describe("no component draws its own icon tile", () => {
     });
 });
 
-describe("a block's heat is the band's alone (#2613)", () => {
+describe("a block's heat is the band's alone, and the portrait of a failed agent has it too (#2613, #2091)", () => {
     // file → why it may carry data-tile-heat.
     const HeatOwners: Record<string, string> = {
+        "frontend/moltenterm-shell/agent-queue/agent-mini.tsx": "a failed agent's portrait in Brokk's Agents panel takes the blocked state (#2091)",
         "frontend/moltenterm-shell/project/running-band-view.tsx": "the Project's In progress band takes its hottest row's state",
     };
 

@@ -26,6 +26,7 @@ vi.mock("./boss-card-actions", () => ({
     startTerminal: vi.fn(),
 }));
 vi.mock("../downloads/downloads-view", () => ({ DownloadsList: () => <div data-testid="mock-downloads" /> }));
+vi.mock("../agent-state-reads", () => ({ useSharedAgents: () => ({}) }));
 
 import { globalStore } from "@/app/store/jotaiStore";
 import { DurableSession } from "../sessions/sessions-model";
@@ -137,17 +138,18 @@ describe("the Agents panel (FR-BOSS-009, AC19)", () => {
         expect(html.match(/data-testid="brokk-agent-row"/g)).toHaveLength(2);
         expect(html).not.toContain('data-testid="brokk-session-row"');
         expect(html.indexOf('data-group="wsB"')).toBeLessThan(html.indexOf('data-group="wsA"'));
-        expect(html).toContain("This workspace");
+        expect(html).toContain("· this workspace");
     });
 
-    it("gives each row its first name, agent, model, ticket, branch, state and Aller à", () => {
+    it("gives each row its first name, tool, ticket, state and Go to, and the model and branch in its tip (AC124)", () => {
         Everything();
         const html = agents();
-        expect(html).toMatch(/data-testid="boss-card-name">Zoé<span[^>]*> · Claude Code<\/span>/);
-        expect(html).toContain("Opus 5.5");
-        expect(html).toMatch(/data-testid="boss-card-project">#2024</);
-        expect(html).toContain("feature/2024-x");
-        expect(html).toMatch(/data-state="waiting"/);
+        expect(html).toMatch(/data-testid="boss-card-name">Zoé</);
+        expect(html).toMatch(/data-testid="brokk-agent-cli">Claude Code</);
+        expect(html).toMatch(/data-testid="boss-card-project"><b>#2024</);
+        expect(html).toMatch(/data-testid="boss-card-state">Waiting for you</);
+        expect(html).toMatch(/data-bucket="waiting"[^>]*data-state="waiting"/);
+        expect(html).toMatch(/data-tip="Claude Code · Opus 5\.5 · feature\/2024-x/);
         expect(html).toContain('aria-label="Go to Zoé"');
     });
 
@@ -156,37 +158,22 @@ describe("the Agents panel (FR-BOSS-009, AC19)", () => {
         return html.slice(start, html.indexOf("</li>", start));
     };
 
-    it("shows the suite's dominoes, not a bare arc, for an agent that works, in the slot of the other state dots", () => {
+    it("shows the state of each agent in words and on the edge of its portrait, never the dominoes of the old row", () => {
         Everything();
         const html = agents();
         const working = rowOf(html, "jo");
-        expect(working).toMatch(/data-testid="brokk-agent-mark"[^>]*><span class="df-domino-loader mt-brokk-dom"/);
-        expect(working.match(/<span><\/span>/g)).toHaveLength(8);
-        expect(working).not.toContain("border-2");
-        expect(working).not.toContain("rounded-full");
-        const waiting = rowOf(html, "zoe");
-        expect(waiting).toMatch(
-            /data-testid="brokk-agent-mark"[^>]*><span class="df-status-dot"[^>]*data-state="waiting"/
-        );
-        expect(waiting).not.toContain("df-domino-loader");
-    });
-
-    it("keeps the dominoes in the 16 by 8 px slot at half size, so that the state words line up", () => {
-        const css = readFileSync(join(__dirname, "brokk-group.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
-        const slot = /\.mt-brokk-sd \{([^}]*)\}/.exec(css)?.[1] ?? "";
-        expect(slot).toMatch(/width: 16px/);
-        expect(slot).toMatch(/height: 8px/);
-        const dom = /\.mt-brokk-dom \{([^}]*)\}/.exec(css)?.[1] ?? "";
-        expect(dom).toMatch(/zoom: 0\.5/);
-        expect(dom).toMatch(/color: var\(--mt-state-running\)/);
+        expect(working).toMatch(/data-testid="boss-card-state">Working</);
+        expect(working).toContain('data-testid="agent-mini"');
+        expect(working).not.toContain("df-domino-loader");
+        expect(rowOf(html, "zoe")).toMatch(/data-testid="boss-card-state">Waiting for you</);
     });
 
     it("counts the agents next to its title and names the workspace of each group", () => {
         Everything();
         const html = agents();
-        expect(html).toMatch(/data-testid="brokk-panel-count-agents"[^>]*>2</);
-        expect(html).toContain('data-testid="workspace-name">Beta<');
-        expect(html).toContain('data-testid="workspace-name">Alpha<');
+        expect(html).toMatch(/data-testid="brokk-panel-count-agents"[^>]*>(?:<b[^>]*>)?2</);
+        expect(html).toMatch(/data-testid="workspace-name"[^>]*><span class="truncate">Beta</);
+        expect(html).toMatch(/data-testid="workspace-name"[^>]*><span class="truncate">Alpha</);
     });
 });
 
