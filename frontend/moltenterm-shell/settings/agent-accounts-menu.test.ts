@@ -10,9 +10,9 @@ import {
     accountRowHint,
     accountRowItem,
     newTerminalAccountItems,
-    paneAccountMenuItems,
 } from "./agent-accounts-menu";
 import { AccountAgent, AccountDefault, AccountInfo, AccountsList, LikeContext } from "./agent-accounts-model";
+import { paneAccountMenuItems } from "./agent-accounts-pane-menu";
 
 const Home = "/Users/me";
 const claude: AccountAgent = {

@@ -8,7 +8,7 @@ import { readFileSync } from "fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { AccountColors, AccountIconNames } from "./account-palette";
-import { accountIconGlyph, AccountNamed, AccountOffMark, AccountSwatch, AccountTag } from "./labels";
+import { accountIconGlyph, AccountNamed, AccountOffMark, AccountSwatch, AccountTag } from "./account-tag";
 
 const Css = readFileSync(new URL("./labels.css", import.meta.url), "utf8");
 

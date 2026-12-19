@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 // The menus of the agent accounts (#2688), one builder for every surface: the choice of the workspace sheet and of Manage
-// contexts, the + menu's "New terminal with the account…", and the menu of a pane's header. Each is a list of context
+// contexts, the + menu's "New terminal with the account…", and the menu of a pane's header (agent-accounts-pane-menu.ts,
+// which loads with the header's account part). Each is a list of context
 // menu items, shown by the app's menu like every MoltenTerm menu. A row is an account: its sign-in as a mark, its folder or
 // its state as a hint, and "Sign in" at its end when it is not signed in (a click on the row does it). Every label names
 // the agent, and no account is called default.
@@ -51,7 +52,7 @@ export function accountRowHint(
 }
 
 // The tag of an account in a menu row (FR-ACCT-015): the identity the menu surface draws, and the tag's accessible name.
-function menuTag(account: AccountInfo, t: TFunction): ContextMenuItem["account"] {
+export function menuTag(account: AccountInfo, t: TFunction): ContextMenuItem["account"] {
     const props = accountTagProps(account, t);
     return { color: props.color, label: props.label, icon: props.icon, tag: props["aria-label"] };
 }
@@ -84,7 +85,7 @@ export function accountRowItem(
     };
 }
 
-function addItem(agent: AccountAgent, t: TFunction, actions: Pick<AccountMenuActions, "add">): ContextMenuItem {
+export function addItem(agent: AccountAgent, t: TFunction, actions: Pick<AccountMenuActions, "add">): ContextMenuItem {
     return {
         label: t("accounts.add.menu", { agent: agentShortName(agent.name) }),
         icon: "plus",
@@ -205,76 +206,4 @@ export function newTerminalAccountItems(input: {
             t,
         }),
     }));
-}
-
-// The menu of a pane's header: what its space chose, the pane reopened on another account, a new terminal on an account,
-// the space's own choice, and a new account.
-export function paneAccountMenuItems(input: {
-    list: AccountsList;
-    agent: AccountAgent;
-    // The pane's account id ("" when its folder matches none) and the one its space names.
-    paneAccountId: string;
-    spaceAccountId: string;
-    spaceName: string;
-    // The account the space names, for its tag: undefined when no account names the agent's own folder.
-    spaceAccount?: AccountInfo;
-    reopen: (account: AccountInfo) => void;
-    open: (account: AccountInfo) => void;
-    changeSpace: () => void;
-    actions: Pick<AccountMenuActions, "signIn" | "add">;
-    t: TFunction;
-}): ContextMenuItem[] {
-    const { list, agent, actions, t } = input;
-    const note: ContextMenuItem = input.spaceAccount
-        ? {
-              label: t("accounts.header.infoLead", { agent: agent.name }),
-              icon: "circle-info",
-              enabled: false,
-              note: true,
-              account: { ...menuTag(input.spaceAccount, t), name: input.spaceName },
-          }
-        : {
-              label: t("accounts.header.info", { agent: agent.name, name: input.spaceName }),
-              icon: "circle-info",
-              enabled: false,
-              note: true,
-          };
-    return [
-        note,
-        { type: "separator" },
-        {
-            label: t("accounts.header.reopen"),
-            icon: "rotate-left",
-            type: "submenu",
-            submenu: accountPickItems({
-                list,
-                agent,
-                spaceAccountId: input.spaceAccountId,
-                except: input.paneAccountId,
-                pick: input.reopen,
-                actions,
-                t,
-            }),
-        },
-        {
-            label: t("accounts.plus.newTerminal", { agent: agent.name }),
-            icon: "terminal",
-            type: "submenu",
-            submenu: accountPickItems({
-                list,
-                agent,
-                spaceAccountId: input.spaceAccountId,
-                pick: input.open,
-                actions,
-                t,
-            }),
-        },
-        {
-            label: t("accounts.header.changeSpace", { agent: agent.name }),
-            icon: "layer-group",
-            click: input.changeSpace,
-        },
-        { type: "separator" },
-        addItem(agent, t, actions),
-    ];
 }

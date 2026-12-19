@@ -423,7 +423,7 @@ surface's stylesheet: `build/companion-suite-block.test.ts` fails when one does.
 ### The account tag (#2906)
 
 - An account has an identity (FR-ACCT-015): one colour of the palette's eight, a label of 1 to 3 characters (by default the
-  first letter of its name) or one of eight icons. It is drawn by `AccountTag` (`labels.tsx` over `labels.css`), a key tag:
+  first letter of its name) or one of eight icons. It is drawn by `AccountTag` (`account-tag.tsx` over `labels.css`), a key tag:
   a rounded body whose leading edge is cut to a point and punched with a hole (a `clip-path` and a mask, so the fill is
   one colour with nothing drawn over it), in the colour's own text (`--df-acct-N-fg`). Two sizes: `sm` (16 px, in headers,
   cards, menus and fields) and `md` (20 px, in Settings and its editor). No other mark has that shape: the workspace keeps
@@ -432,7 +432,10 @@ surface's stylesheet: `build/companion-suite-block.test.ts` fails when one does.
   `.mt-light`, and the dark values again in the island the light theme keeps for the surfaces that stay dark; the kit reads
   them as `--df-acct-N` slots. It holds no orange and none of the heat scale's colours, its text reads on its fill at 4.5:1
   in each theme, and no free colour can be typed: the data holds the key ("1" to "8"), never a colour.
-- The pieces, all in `labels.tsx`: `AccountTag` (the label or the icon; its `aria-label`, "Account: Work", is required, so
+- The pieces, all in `account-tag.tsx` (a file of its own, not `labels.tsx`: the tag shows only while an agent has two
+  accounts, so the startup JavaScript does not carry it, and the surfaces in the entry reach it through
+  `settings/agent-accounts-lazy.tsx`, which loads it once and draws the surface's own words until it has arrived):
+  `AccountTag` (the label or the icon; its `aria-label`, "Account: Work", is required, so
   the colour is never the only signal), `AccountNamed` (the tag, then the name in the secondary text, then the off mark;
   a narrow host hides `.df-acct-name` and keeps the tag and the mark), `AccountOffMark` (a triangle in the warning tone:
   the agent is not on the account its workspace names) and `AccountSwatch` (a colour of the palette in the editor, a radio;

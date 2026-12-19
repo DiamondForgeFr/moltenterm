@@ -22,10 +22,7 @@ vi.mock("@/app/store/services", () => ({ BlockService: {}, ObjectService: {} }))
 import { AccountColors, AccountIconNames, accountColorKey } from "../suite/account-palette";
 import { AccountIdentityEditor, AccountIdentityFields } from "./agent-accounts-identity";
 import {
-    AccountInfo,
-    AccountsList,
     accountLabelLength,
-    accountTagProps,
     addFormIdentities,
     applyIdentity,
     defaultAccountColor,
@@ -34,7 +31,8 @@ import {
     resolveDraft,
     usedAccountColors,
     validAccountLabel,
-} from "./agent-accounts-model";
+} from "./agent-accounts-identity-model";
+import { AccountInfo, AccountsList, accountTagProps } from "./agent-accounts-model";
 
 const account = (id: string, name: string, over: Partial<AccountInfo> = {}): AccountInfo => ({
     id,

@@ -154,7 +154,7 @@
 
     /* The account palette (FR-ACCT-015, #2906): eight muted enamel tones, one per colour an account of an agent may take,
        each with the text colour of its tag. They are apart from the workspaces' colours, the heat scale and the action
-       orange, so an account tag never reads as a place, a state or an action. Only AccountTag (suite/labels.tsx) reads
+       orange, so an account tag never reads as a place, a state or an action. Only AccountTag (suite/account-tag.tsx) reads
        them (build/account-tag.test.ts); no free colour can be typed. */
     --mt-acct-1: #4aa39a;
     --mt-acct-1-fg: #08201d;
@@ -613,7 +613,7 @@
     --df-accent-wash: var(--mt-action-wash);
     --df-badge-ring: var(--mt-surface-0);
 
-    /* The account tag (AccountTag in suite/labels.tsx, #2906) reads these eight fills and their text colours: the account
+    /* The account tag (AccountTag in suite/account-tag.tsx, #2906) reads these eight fills and their text colours: the account
        palette above, in both themes. */
     --df-acct-1: var(--mt-acct-1);
     --df-acct-1-fg: var(--mt-acct-1-fg);

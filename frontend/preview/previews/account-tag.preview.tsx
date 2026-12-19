@@ -18,7 +18,7 @@ import { AgentStates } from "../../moltenterm-shell/agent-state-store";
 import { I18nModel } from "../../moltenterm-shell/i18n/i18n";
 import { AgentsSection } from "../../moltenterm-shell/sidebar/sidebar-agents";
 import { AccountColors, AccountIconNames } from "../../moltenterm-shell/suite/account-palette";
-import { AccountNamed, AccountSwatch, AccountTag } from "../../moltenterm-shell/suite/labels";
+import { AccountNamed, AccountSwatch, AccountTag } from "../../moltenterm-shell/suite/account-tag";
 import { installAgentAccountsMock } from "../mock/agent-accounts-mock";
 import { installPreviewRpc } from "../mock/preview-rpc";
 
