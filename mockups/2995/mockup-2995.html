@@ -1,0 +1,605 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Maquette #2995 — Lancements en attente à côté des vrais agents (FR-MC-056)</title>
+<style>
+/* Tokens copied from frontend/moltenterm-shell/tokens.css (dark :root, then :root.mt-light), with the suite slots
+   (--df-*) MoltenTerm maps on them and the brass tile recipe (--df-tile-*). */
+.mt {
+    --mt-text-11: 11px; --mt-text-12: 12px; --mt-text-13: 13px; --mt-text-15: 15px;
+    --mt-weight-regular: 400; --mt-weight-medium: 500; --mt-weight-semibold: 600;
+    --mt-radius-control: 4px; --mt-radius-panel: 6px;
+    --mt-surface-0: #141210; --mt-surface-1: #1a1815; --mt-surface-2: #23201c; --mt-surface-3: #2b2723;
+    --mt-text-1: #f2ede6; --mt-text-2: #c3bbb1; --mt-text-3: #a0968b;
+    --mt-state-blocked: #ee4f6b; --mt-state-blocked-text: #ff8a9a; --mt-state-running: #ffb547;
+    --mt-state-ready: #4cc38a; --mt-state-draft: #8e8780; --mt-state-waiting: #b59cf5;
+    --mt-state-warning: #e8d46a; --mt-state-info: #7faee6;
+    --mt-line-1: rgba(242, 237, 230, 0.08); --mt-line-2: rgba(242, 237, 230, 0.14); --mt-line-control: #857b70;
+    --mt-veil: #ffffff; --mt-sink: #000000; --mt-shade: #000000;
+    --mt-action: #ff7c0d; --mt-action-fg: #1c0f04; --mt-action-text: #ff9442; --mt-action-wash: rgba(255, 124, 13, 0.14);
+    --mt-focus: #ffa45c;
+    --mt-shadow-highlight: inset 0 1px 0 rgb(255 255 255 / 0.04);
+    --mt-shadow-command: var(--mt-shadow-highlight), 0 16px 40px rgb(0 0 0 / 0.5);
+    --mt-shadow-e2: var(--mt-shadow-highlight), 0 6px 20px -4px rgb(0 0 0 / 0.5);
+    --mt-duration-base: 180ms; --mt-duration-slow: 240ms; --mt-ease: cubic-bezier(0.2, 0, 0, 1);
+    --df-line: var(--mt-line-2); --df-surface: var(--mt-surface-2); --df-ground: var(--mt-surface-1);
+    --df-line-fill: var(--mt-surface-1);
+    --df-tile-heat: var(--mt-state-running);
+    --df-tile-edge: color-mix(in srgb, var(--df-tile-heat) 45%, transparent);
+    --df-tile-from: color-mix(in srgb, var(--df-tile-heat) 26%, var(--mt-surface-3));
+    --df-tile-to: color-mix(in srgb, var(--df-tile-heat) 12%, var(--mt-surface-2));
+    --df-tile-fg: color-mix(in srgb, var(--df-tile-heat) 80%, var(--mt-text-1));
+    --mono: ui-monospace, "SF Mono", Menlo, monospace;
+    color: var(--mt-text-1);
+    font-family: Inter, -apple-system, "Segoe UI", system-ui, sans-serif;
+    font-size: var(--mt-text-13);
+}
+.mt.mt-light {
+    --mt-surface-0: #efeae3; --mt-surface-1: #f8f5f0; --mt-surface-2: #ffffff; --mt-surface-3: #ffffff;
+    --mt-text-1: #1f1a15; --mt-text-2: #4d453d; --mt-text-3: #6b6158;
+    --mt-line-1: rgba(31, 26, 21, 0.09); --mt-line-2: rgba(31, 26, 21, 0.16); --mt-line-control: #8c8278;
+    --mt-action-text: #a84a00; --mt-focus: #c25600;
+    --mt-state-blocked: #b42e4a; --mt-state-blocked-text: #b42e4a; --mt-state-running: #b86e00;
+    --mt-state-ready: #1e7f52; --mt-state-draft: #77706a; --mt-state-waiting: #6e52c8;
+    --mt-state-warning: #765a00; --mt-state-info: #2f66b0;
+    --mt-veil: #1f1a15; --mt-sink: #b5aca2; --mt-shade: rgb(31 26 21 / 0.4);
+    --mt-shadow-highlight: inset 0 1px 0 rgb(255 255 255 / 0.6);
+    --mt-shadow-command: var(--mt-shadow-highlight), 0 16px 40px rgb(31 26 21 / 0.2);
+    --mt-shadow-e2: var(--mt-shadow-highlight), 0 6px 20px -4px rgb(31 26 21 / 0.18);
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; background: #0b0a09; }
+svg.i { width: 1em; height: 1em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+
+/* ---------- The mockup document (not the app) ---------- */
+.doc { width: 1480px; padding: 40px 40px 60px; color: #e9e3da; font-family: Inter, -apple-system, system-ui, sans-serif; }
+.doc h1 { margin: 0 0 6px; font-size: 24px; font-weight: 600; }
+.doc .lead { margin: 0 0 4px; color: #b9b0a5; font-size: 14px; line-height: 1.55; max-width: 1240px; }
+.lead code, .cap code, .decisions code, .annot code { font-family: var(--mono, ui-monospace, monospace); font-size: 12px; color: #e0d6c8; }
+.frame { margin-top: 46px; }
+.frame > h2 { display: flex; align-items: baseline; gap: 12px; margin: 0 0 6px; font-size: 18px; font-weight: 600; }
+.frame > h2 .n { color: #8e8780; font-variant-numeric: tabular-nums; }
+.frame > p.cap { margin: 0 0 16px; color: #b9b0a5; font-size: 13px; line-height: 1.55; max-width: 1280px; }
+.row { display: flex; gap: 28px; align-items: flex-start; }
+.col { display: flex; flex-direction: column; gap: 8px; }
+.lab { color: #8e8780; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
+.lab .new { margin-left: 6px; padding: 1px 6px; border-radius: 4px; background: rgba(127,174,230,.14); color: #7faee6; letter-spacing: 0; text-transform: none; font-weight: 500; }
+.annot { max-width: 420px; color: #b9b0a5; font-size: 12px; line-height: 1.5; }
+.annot b { color: #f2ede6; font-weight: 600; }
+.decisions { margin-top: 48px; padding: 18px 22px; border-radius: 8px; background: #151311; box-shadow: inset 0 0 0 1px #2e2a26; }
+.decisions h2 { margin: 0 0 4px; font-size: 18px; }
+.decisions > p { margin: 0 0 12px; color: #b9b0a5; font-size: 13px; }
+.decisions ol { margin: 0; padding-left: 22px; color: #cfc7bc; font-size: 13px; line-height: 1.6; columns: 2; column-gap: 40px; }
+.decisions li { margin-bottom: 8px; break-inside: avoid; }
+.decisions b { color: #f2ede6; }
+.decisions .alt { color: #8e8780; }
+.words { margin-top: 18px; padding-top: 14px; border-top: 1px solid #2e2a26; color: #b9b0a5; font-size: 12px; line-height: 1.6; columns: 2; column-gap: 40px; }
+.words code { color: #e0d6c8; font-family: var(--mono); font-size: 11.5px; }
+
+/* ---------- App grounds ---------- */
+.ground { padding: 22px 22px 20px; border-radius: 8px; background: var(--df-ground); box-shadow: 0 0 0 1px #2a2622; }
+.mt-light.ground { box-shadow: 0 0 0 1px #d8d0c5; }
+
+/* ---------- SectionBlock (suite/suite.css .df-block, tile, chip, line) ---------- */
+.blk { position: relative; width: 380px; padding: 40px 20px 20px; border: 1px solid var(--df-line); border-top-color: transparent; border-radius: 4px; background: var(--df-surface); }
+.tile { position: absolute; top: -14px; left: -14px; display: flex; align-items: center; justify-content: center; width: 30px; height: 30px; border: 1px solid var(--df-tile-edge); border-radius: var(--mt-radius-panel); background: linear-gradient(to bottom right, var(--df-tile-from), var(--df-tile-to)); color: var(--df-tile-fg); font-size: 15px; z-index: 2; }
+.pocket { position: absolute; top: -13px; left: -1px; right: -1px; display: flex; align-items: center; gap: 4px; height: 24px; }
+.pocket .gap0 { width: 20px; flex: none; }
+.pocket .seg { height: 1px; background: var(--df-line); flex: none; }
+.pocket .seg.f { flex: 1; }
+.chip { display: inline-flex; align-items: center; height: 24px; padding: 0 10px; border: 1px solid color-mix(in srgb, color-mix(in srgb, var(--mt-text-1) 16%, var(--mt-surface-2)) 60%, transparent); border-radius: 4px; background: color-mix(in srgb, var(--mt-text-1) 16%, var(--mt-surface-2)); color: var(--mt-text-1); font-size: 11px; font-weight: var(--mt-weight-semibold); letter-spacing: .06em; text-transform: uppercase; line-height: 1; }
+
+/* ---------- The Now card's lines (overview-cards.tsx) ---------- */
+.body { display: flex; flex-direction: column; gap: 12px; }
+.lines { display: flex; flex-direction: column; gap: 8px; }
+.sl { display: flex; align-items: center; gap: 10px; font-size: 13px; }
+.sl .nm { flex: 1; min-width: 0; color: var(--mt-text-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sl .st { font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ok { color: var(--mt-state-ready); } .mut { color: var(--mt-text-3); } .run { color: var(--mt-state-running); }
+.lnk { color: var(--mt-action-text); font-size: 12px; white-space: nowrap; }
+.hr { height: 1px; background: var(--mt-line-1); background: var(--df-line); }
+.agents { display: flex; flex-direction: column; gap: 6px; }
+.sub-h { display: flex; align-items: baseline; gap: 8px; font-size: 12px; color: var(--mt-text-3); }
+.sub-h .cnt { margin-left: auto; font-variant-numeric: tabular-nums; }
+.sub-h .cnt b { color: var(--mt-text-2); font-weight: var(--mt-weight-medium); }
+.list { display: flex; flex-direction: column; }
+
+/* An agent's line: today a state mark; with #2995 its small portrait (sidebar's PersonPortrait, 20 px). */
+.al { position: relative; display: flex; flex-direction: column; margin: 0 -4px; padding: 3px 4px; border-radius: 6px; font-size: 13px; }
+.al .l1 { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.al.p .l1 { gap: 8px; }
+.al .who { flex: 1; min-width: 0; color: var(--mt-text-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.al .st { max-width: 55%; flex: none; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.al .l2 { min-width: 0; padding-left: 18px; color: var(--mt-text-2); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.al.p .l2 { padding-left: 28px; }
+.al .l2 .tk { color: var(--mt-text-1); }
+.al.hov { background: color-mix(in srgb, var(--mt-veil) 6%, transparent); }
+
+/* A launch in line: the empty seat (dashed, no portrait), a muted ground, its place instead of an activity. */
+.al.q { background: color-mix(in srgb, var(--mt-sink) 22%, transparent); }
+.mt-light .al.q { background: color-mix(in srgb, var(--mt-sink) 22%, transparent); }
+.al.q + .al.q { margin-top: 2px; }
+.al.q .who { color: var(--mt-text-2); }
+.al.q .who .tn { color: var(--mt-text-1); font-variant-numeric: tabular-nums; }
+.al.q .pl { flex: none; color: var(--mt-text-3); font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.al.q .l2 { color: var(--mt-text-3); }
+.al.q.hov { background: color-mix(in srgb, var(--mt-veil) 6%, color-mix(in srgb, var(--mt-sink) 22%, transparent)); }
+.al.q.held .l2 { color: var(--mt-state-blocked-text); white-space: normal; line-height: 1.4; }
+.al .acts { display: inline-flex; align-items: center; gap: 2px; flex: none; }
+.al .l3 { display: flex; align-items: center; gap: 12px; padding: 4px 0 2px 28px; }
+.more { padding-top: 4px; color: var(--mt-text-3); font-size: 11px; }
+.more .lnk { font-size: 11px; margin-left: 6px; }
+.gap-q { height: 6px; }
+
+/* Seat and portrait (sidebar-agents.css .mt-sb-mini) */
+.seat { position: relative; display: inline-flex; flex: none; align-items: center; justify-content: center; width: 20px; height: 20px; border: 1px dashed var(--mt-line-control); border-radius: 9999px; color: var(--mt-text-3); font-size: 11px; font-weight: var(--mt-weight-semibold); font-variant-numeric: tabular-nums; line-height: 1; }
+.seat.held { border-color: color-mix(in srgb, var(--mt-state-blocked) 70%, transparent); color: var(--mt-state-blocked-text); }
+.seat.half { border-style: solid; border-color: var(--df-tile-edge); background: linear-gradient(to bottom right, color-mix(in srgb, var(--df-tile-from) 55%, transparent), color-mix(in srgb, var(--df-tile-to) 55%, transparent)); color: transparent; }
+.mini { position: relative; isolation: isolate; display: inline-flex; flex: none; align-items: center; justify-content: center; width: 20px; height: 20px; color: var(--df-tile-fg); font-size: 11px; font-weight: var(--mt-weight-semibold); line-height: 1; }
+.mini::before { content: ""; position: absolute; z-index: -1; inset: 0; border: 1px solid var(--df-tile-edge); border-radius: 9999px; background: linear-gradient(to bottom right, var(--df-tile-from), var(--df-tile-to)); mask: radial-gradient(circle at 18px 18px, transparent 5.5px, #000 6px); }
+.mini .ms { position: absolute; right: -2px; bottom: -2px; display: flex; line-height: 0; }
+.mini.fade { opacity: .55; }
+
+/* Status dot (suite/labels.css .df-status-dot) */
+.sd { display: inline-block; flex: none; width: 8px; height: 8px; border-radius: 9999px; }
+.sd.running { border: 2px solid var(--mt-state-running); border-right-color: color-mix(in srgb, var(--mt-state-running) 25%, transparent); }
+.sd.ready { background: var(--mt-state-ready); }
+.sd.draft { border: 1.5px solid var(--mt-state-draft); }
+.sd.waiting { background: var(--mt-state-waiting); box-shadow: 0 0 0 2px color-mix(in srgb, var(--mt-state-waiting) 30%, transparent); }
+.sd.blocked { border-radius: 0; transform: rotate(45deg) scale(.82); background: var(--mt-state-blocked); }
+
+/* Dominoes, the still frame (suite.css .df-domino-loader under reduced motion) */
+.dom { position: relative; display: inline-block; flex: none; width: 24px; height: 10px; color: var(--mt-state-running); vertical-align: middle; }
+.dom > span { position: absolute; top: calc(50% - 1px); width: 6px; height: 2px; background: currentColor; }
+.dom > span:nth-child(1) { left: 0; } .dom > span:nth-child(2) { left: 2.3px; transform: rotate(13deg); } .dom > span:nth-child(3) { left: 4.6px; transform: rotate(26deg); } .dom > span:nth-child(4) { left: 6.9px; transform: rotate(39deg); } .dom > span:nth-child(5) { left: 9.2px; transform: rotate(51deg); } .dom > span:nth-child(6) { left: 11.5px; transform: rotate(64deg); } .dom > span:nth-child(7) { left: 13.8px; transform: rotate(77deg); } .dom > span:nth-child(8) { left: 16.1px; transform: rotate(90deg); }
+.dom.mut { color: var(--mt-text-3); }
+
+/* MoltenButton (suite/button.css): icon, link, ghost, secondary, primary */
+.bi { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: var(--mt-radius-control); color: var(--mt-text-2); font-size: 13px; }
+.bi.dis { color: color-mix(in srgb, var(--mt-text-3) 45%, transparent); }
+.bi.hov { background: color-mix(in srgb, var(--mt-veil) 10%, transparent); color: var(--mt-text-1); }
+.bl { display: inline-flex; align-items: center; gap: 4px; color: var(--mt-text-2); font-size: 12px; white-space: nowrap; }
+.bl.acc { color: var(--mt-action-text); }
+.bl svg.i { font-size: 11px; }
+.bg { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 8px; border-radius: var(--mt-radius-control); color: var(--mt-action-text); font-size: 12px; font-weight: var(--mt-weight-medium); white-space: nowrap; }
+.bg.neutral { color: var(--mt-text-2); }
+.bg svg.i { font-size: 11px; }
+.bs { display: inline-flex; align-items: center; height: 26px; padding: 0 10px; border-radius: var(--mt-radius-panel); box-shadow: inset 0 0 0 1px var(--mt-line-control); color: var(--mt-text-1); font-size: 12px; white-space: nowrap; }
+.bp { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 12px; border-radius: var(--mt-radius-panel); background: var(--mt-action); color: var(--mt-action-fg); font-size: 12px; font-weight: var(--mt-weight-medium); white-space: nowrap; }
+.bp svg.i { font-size: 11px; }
+
+/* Tag (suite/labels.css .df-tag) */
+.tag { display: inline-flex; flex: none; align-items: center; gap: 4px; height: 18px; padding: 0 6px; border: 1px solid var(--df-line); border-radius: 4px; color: var(--mt-text-2); font-size: 11px; font-weight: var(--mt-weight-medium); line-height: 1; white-space: nowrap; }
+.tag.warn { border-color: color-mix(in srgb, var(--mt-state-warning) 45%, transparent); background: color-mix(in srgb, var(--mt-state-warning) 10%, transparent); color: var(--mt-state-warning); }
+
+/* Popover and the flat callout inside it (suite popover, labels.css rail) */
+.pop { position: absolute; z-index: 5; width: 316px; padding: 12px; border-radius: var(--mt-radius-panel); background: var(--mt-surface-3); box-shadow: var(--mt-shadow-command), inset 0 0 0 1px var(--mt-line-2); font-size: 12px; color: var(--mt-text-2); line-height: 1.45; }
+.pop h4 { margin: 0 0 6px; color: var(--mt-text-1); font-size: 13px; font-weight: var(--mt-weight-semibold); }
+.pop p { margin: 0 0 10px; }
+.callout { position: relative; display: flex; gap: 8px; padding: 6px 0 6px 12px; color: var(--mt-text-2); font-size: 12px; line-height: 16px; }
+.callout::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 3px; background: var(--mt-state-warning); }
+.callout svg.i { flex: none; margin-top: 1px; font-size: 14px; color: var(--mt-state-warning); }
+.callout.danger::before { background: var(--mt-state-blocked); }
+.callout.danger svg.i { color: var(--mt-state-blocked); }
+.pop .btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+.inl { display: flex; align-items: center; gap: 8px; padding: 2px 0 0 28px; color: var(--mt-text-2); font-size: 12px; }
+.inl .sp { flex: 1; }
+
+/* ---------- Brokk's group panel (boss/brokk-group.css) ---------- */
+.gp { position: relative; display: flex; flex-direction: column; width: 420px; padding: 0 12px 12px; overflow: hidden; background: var(--mt-surface-1); border: 1px solid color-mix(in srgb, var(--mt-action) 60%, transparent); border-radius: var(--mt-radius-panel); box-shadow: var(--mt-shadow-command); }
+.gp-head { display: flex; align-items: center; gap: 8px; min-height: 40px; margin: 0 -12px 6px; padding: 0 8px 0 12px; border-bottom: 1px solid var(--mt-line-1); }
+.gp-title { margin: 0; color: var(--mt-text-1); font-size: 13px; font-weight: var(--mt-weight-semibold); }
+.gp-count { color: var(--mt-text-3); font-size: 11px; font-variant-numeric: tabular-nums; }
+.gp-count b { color: var(--mt-text-2); font-weight: var(--mt-weight-medium); }
+.gp-head .sp { flex: 1; }
+.gp-scroll { position: relative; max-height: 600px; overflow: hidden; }
+.gp-scroll.fade::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 40px; background: linear-gradient(to bottom, transparent, var(--mt-surface-1)); }
+.gh { display: flex; align-items: center; gap: 8px; padding: 10px 0 2px; color: var(--mt-text-3); font-size: 11px; font-weight: var(--mt-weight-semibold); letter-spacing: .06em; text-transform: uppercase; }
+.gh .wsc { display: inline-flex; align-items: center; gap: 6px; color: var(--mt-text-1); letter-spacing: 0; text-transform: none; font-weight: var(--mt-weight-medium); font-size: 12px; }
+.gh .wsd { width: 8px; height: 8px; border-radius: 50%; }
+.gh .n { font-variant-numeric: tabular-nums; letter-spacing: 0; }
+.gh .cur { margin-left: auto; letter-spacing: 0; text-transform: none; font-weight: var(--mt-weight-regular); }
+.br { padding: 9px 0; border-bottom: 1px solid var(--mt-line-1); list-style: none; }
+.br:last-child { border-bottom: 0; }
+.br.p { display: grid; grid-template-columns: 20px minmax(0, 1fr); column-gap: 10px; }
+.br.p > .mini, .br.p > .seat { margin-top: 1px; }
+.br .rh { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.br .state { font-size: 11px; font-weight: var(--mt-weight-semibold); }
+.br .state.working { color: var(--mt-state-running); }
+.br .state.waiting { color: var(--mt-state-waiting); }
+.br .state.line { color: var(--mt-text-3); }
+.br .state.held { color: var(--mt-state-blocked-text); }
+.br .when { margin-left: auto; color: var(--mt-text-3); font-size: 11px; white-space: nowrap; }
+.br .rt { margin-top: 3px; color: var(--mt-text-1); font-size: 12px; font-weight: var(--mt-weight-medium); line-height: 17px; }
+.br .rt .an { color: var(--mt-text-2); font-weight: var(--mt-weight-regular); }
+.br .rs { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; color: var(--mt-text-3); font-size: 11px; line-height: 15px; }
+.br .rs .bn { display: inline-flex; align-items: center; gap: 4px; font-family: var(--mono); }
+.br .rs svg.i { font-size: 10px; }
+.br .ra { display: flex; align-items: center; gap: 6px; margin-top: 7px; }
+.br .ra .end { display: inline-flex; align-items: center; gap: 2px; margin-left: auto; }
+.br.q { margin: 0 -6px; padding: 9px 6px; border-bottom-color: transparent; background: color-mix(in srgb, var(--mt-sink) 22%, transparent); }
+.br.q + .br.q { margin-top: 3px; }
+.br.q .rt { color: var(--mt-text-2); }
+.br.q .rt .tn { color: var(--mt-text-1); }
+.br.q.held .rs { color: var(--mt-state-blocked-text); line-height: 16px; }
+.br.qfirst { margin-top: 6px; }
+.br.qlast { margin-bottom: 6px; }
+
+/* ---------- The transition strip ---------- */
+.steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+.step { padding: 12px 14px 14px; border-radius: 8px; background: var(--df-surface); box-shadow: 0 0 0 1px #2a2622; }
+.step .t { margin-bottom: 8px; color: #8e8780; font-size: 11px; font-weight: 600; letter-spacing: .04em; font-variant-numeric: tabular-nums; }
+.step .t b { color: #e9e3da; }
+.step .c { margin-top: 10px; color: #b9b0a5; font-size: 12px; line-height: 1.45; }
+.al.q.fill { background: color-mix(in srgb, var(--mt-sink) 10%, transparent); }
+.arrow { color: #8e8780; }
+.rm { margin-top: 14px; display: grid; grid-template-columns: 1fr 40px 1fr 1fr; gap: 14px; align-items: center; }
+.rm .tx { color: #b9b0a5; font-size: 12px; line-height: 1.5; }
+</style>
+</head>
+<body>
+<div class="doc">
+  <h1>#2995 — Les lancements en attente à côté des vrais agents (FR-MC-056)</h1>
+  <p class="lead">Les lancements de la file d'agents (FR-MC-054, <code>molten agent queue</code>, PR #2987) s'affichent dans le bloc « Now » de la vue Projet et dans le panneau Agents de Brokk, après les vrais agents. Un lancement en attente n'est pas un agent : pas de portrait (une place vide en pointillé), pas d'état vivant, un fond éteint, sa place dans la file au lieu d'une activité. Quand il démarre, sa ligne devient celle de l'agent, sur place. Données synthétiques : prénoms de la liste des agents, tickets fictifs, projets « atelier » et « billing ».</p>
+  <p class="lead">Chaque cadre montre l'existant tel qu'il est aujourd'hui (à gauche) puis ce que le ticket ajoute ; les choix que la FR ne tranche pas sont listés en bas, dans « Choix à confirmer ».</p>
+
+  <!-- ===================================================== Frame 1: Project view ============================== -->
+  <section class="frame">
+    <h2><span class="n">1</span> Vue Projet — carte « Now », agents et lancements en attente (AC1, AC3)</h2>
+    <p class="cap">À gauche, la carte « Now » d'aujourd'hui (CI, build local, release, puis « Agents »). À droite, avec le ticket : le compte « 2 at work · 5 waiting » à côté du sous-titre, les deux agents avec leur petit portrait (la recette laiton des cartes d'agent du panneau latéral, FR-SHELL-163), puis les cinq lancements du projet dans l'ordre où ils démarreront : place vide en pointillé avec leur numéro, fond éteint, ticket et titre, et pourquoi ils attendent. Rien de violet : le violet est « waiting for you » d'un vrai agent.</p>
+    <div class="row">
+      <div class="col">
+        <span class="lab">Aujourd'hui</span>
+        <div class="mt ground">
+          <section class="blk">
+            <span class="tile"><svg class="i" viewBox="0 0 24 24"><path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/></svg></span>
+            <div class="pocket"><span class="gap0"></span><span class="seg" style="width:8px"></span><span class="chip">Now</span><span class="seg f"></span></div>
+            <div class="body">
+              <div class="lines">
+                <div class="sl"><span class="sd ready"></span><span class="nm">CI on develop</span><span class="st ok">passed</span></div>
+                <div class="sl"><span class="sd ready"></span><span class="nm">Commit 9f3c2e1</span><span class="st ok">built 2 h ago</span><span class="lnk">Rebuild</span></div>
+                <div class="sl"><span class="sd ready"></span><span class="nm">Release v1.4.2</span><span class="st mut">published 3 days ago</span></div>
+              </div>
+              <div class="hr"></div>
+              <div class="agents">
+                <span class="sub-h">Agents</span>
+                <div class="list">
+                  <div class="al"><div class="l1"><span class="sd running"></span><span class="who">Clara · Claude Code</span><span class="st run">working <span class="mut">· feature/412-release-line</span></span></div><div class="l2">#412 Release line in the Project panel</div></div>
+                  <div class="al"><div class="l1"><span class="sd waiting"></span><span class="who">Basile · Codex</span><span class="st" style="color:var(--mt-state-waiting)">waiting for you</span></div><div class="l2">#415 Retry the upload of a large file</div></div>
+                </div>
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+
+      <div class="col">
+        <span class="lab">Avec #2995 <span class="new">nouveau</span></span>
+        <div class="mt ground">
+          <section class="blk">
+            <span class="tile"><svg class="i" viewBox="0 0 24 24"><path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/></svg></span>
+            <div class="pocket"><span class="gap0"></span><span class="seg" style="width:8px"></span><span class="chip">Now</span><span class="seg f"></span></div>
+            <div class="body">
+              <div class="lines">
+                <div class="sl"><span class="sd ready"></span><span class="nm">CI on develop</span><span class="st ok">passed</span></div>
+                <div class="sl"><span class="sd ready"></span><span class="nm">Commit 9f3c2e1</span><span class="st ok">built 2 h ago</span><span class="lnk">Rebuild</span></div>
+                <div class="sl"><span class="sd ready"></span><span class="nm">Release v1.4.2</span><span class="st mut">published 3 days ago</span></div>
+              </div>
+              <div class="hr"></div>
+              <div class="agents">
+                <span class="sub-h">Agents <span class="cnt"><b>2</b> at work · <b>5</b> waiting</span></span>
+                <div class="list">
+                  <div class="al p"><div class="l1"><span class="mini">C<span class="ms"><span class="sd running"></span></span></span><span class="who">Clara · Claude Code</span><span class="st run">working <span class="mut">· feature/412-release-line</span></span></div><div class="l2"><span class="tk">#412</span> Release line in the Project panel</div></div>
+                  <div class="al p"><div class="l1"><span class="mini">B<span class="ms"><span class="sd waiting"></span></span></span><span class="who">Basile · Codex</span><span class="st" style="color:var(--mt-state-waiting)">waiting for you</span></div><div class="l2"><span class="tk">#415</span> Retry the upload of a large file</div></div>
+                  <div class="gap-q"></div>
+                  <div class="al p q"><div class="l1"><span class="seat">1</span><span class="who"><span class="tn">#418</span> Export the usage as CSV</span><span class="pl">1 of 5 in line</span></div><div class="l2">Starts when this computer has room</div></div>
+                  <div class="al p q"><div class="l1"><span class="seat">2</span><span class="who"><span class="tn">#419</span> Sort the materials by date</span><span class="tag warn">High</span><span class="pl">2 of 5</span></div><div class="l2">Starts when memory frees up</div></div>
+                  <div class="al p q"><div class="l1"><span class="seat">3</span><span class="who"><span class="tn">#421</span> Rename a workspace from its dot</span><span class="pl">3 of 5</span></div><div class="l2">Starts after <span style="color:var(--mt-text-2)">#412</span> is merged</div></div>
+                  <div class="al p q"><div class="l1"><span class="seat">4</span><span class="who"><span class="tn">#423</span> Keyboard order of the side panel</span><span class="pl">4 of 5</span></div><div class="l2">Other launches start first</div></div>
+                  <div class="al p q"><div class="l1"><span class="seat">5</span><span class="who"><span class="tn">#424</span> Fold the release notes by default</span><span class="pl">5 of 5</span></div><div class="l2">Starts when an agent's place frees up</div></div>
+                </div>
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+
+      <div class="col" style="padding-top:26px">
+        <div class="annot"><b>La ligne d'un lancement</b> : la place vide (pointillés, son numéro dans l'ordre du projet), « #ticket titre » qui ouvre le ticket comme le lien d'une carte d'agent, sa place à droite (« 1 of 5 in line », puis « 2 of 5 »), et en dessous pourquoi il attend : <code>loaded</code> « this computer has room », <code>memory</code> « memory frees up », <code>agentlimit</code> « an agent's place frees up », <code>after</code> « after #n is merged », <code>queue</code> « Other launches start first », <code>ticket</code> « Starts once its ticket is read on GitHub ».</div>
+        <div class="annot"><b>Priorité</b> : « High » / « Low » en Tag neutre-jaune ; rien pour la priorité normale.</div>
+        <div class="annot"><b>Le compte</b> n'apparaît que lorsqu'un lancement attend : sans file, la carte reste celle d'aujourd'hui.</div>
+        <div class="annot"><b>Plus de 5 en attente</b> : « and 3 more waiting · Show all », qui déplie sur place (cadre 4).</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================== Frame 2: the developer's hand in the Project view ===== -->
+  <section class="frame">
+    <h2><span class="n">2</span> Vue Projet — monter, descendre, retirer, démarrer maintenant (AC4)</h2>
+    <p class="cap">Au survol ou au focus clavier d'une ligne en attente, sa place laisse la main aux boutons : monter, descendre (grisé en tête / en queue), retirer, et « Start now », la seule action orange. Retirer demande une confirmation dans la ligne. « Start now » démarre tout de suite s'il y a de la place ; sinon une confirmation dit pourquoi l'ordinateur n'en a pas (le moteur répond <code>confirm</code> avec sa raison) et ne lance qu'avec « Start anyway ».</p>
+    <div class="row">
+      <div class="col">
+        <span class="lab">Survol d'une ligne</span>
+        <div class="mt ground" style="width:424px">
+          <div class="list" style="padding:4px 2px">
+            <div class="al p q"><div class="l1"><span class="seat">1</span><span class="who"><span class="tn">#418</span> Export the usage as CSV</span><span class="pl">1 of 5 in line</span></div><div class="l2">Starts when this computer has room</div></div>
+            <div class="al p q hov"><div class="l1"><span class="seat">2</span><span class="who"><span class="tn">#419</span> Sort the materials by date</span>
+              <span class="acts"><span class="bi" data-tip="Move up"><svg class="i" viewBox="0 0 24 24"><path d="m18 15-6-6-6 6"/></svg></span><span class="bi hov"><svg class="i" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></span><span class="bi"><svg class="i" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span><span class="bl acc" style="margin-left:6px"><svg class="i" viewBox="0 0 24 24" style="fill:currentColor;stroke:none"><polygon points="6 3 20 12 6 21 6 3"/></svg>Start now</span></span></div><div class="l2">Starts when memory frees up</div></div>
+            <div class="al p q"><div class="l1"><span class="seat">3</span><span class="who"><span class="tn">#421</span> Rename a workspace from its dot</span><span class="pl">3 of 5</span></div><div class="l2">Starts after #412 is merged</div></div>
+          </div>
+        </div>
+        <div class="annot">Infobulles (<code>data-tip</code>) et <code>aria-label</code> : « Move up », « Move down », « Remove from the line ». En tête : « Move up » grisé ; en queue : « Move down » grisé.</div>
+      </div>
+
+      <div class="col">
+        <span class="lab">« Start now » sans place : la confirmation</span>
+        <div class="mt ground" style="width:424px; height:262px; position:relative">
+          <div class="list" style="padding:4px 2px">
+            <div class="al p q hov"><div class="l1"><span class="seat">2</span><span class="who"><span class="tn">#419</span> Sort the materials by date</span>
+              <span class="acts"><span class="bi"><svg class="i" viewBox="0 0 24 24"><path d="m18 15-6-6-6 6"/></svg></span><span class="bi"><svg class="i" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></span><span class="bi"><svg class="i" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span><span class="bl acc" style="margin-left:6px"><svg class="i" viewBox="0 0 24 24" style="fill:currentColor;stroke:none"><polygon points="6 3 20 12 6 21 6 3"/></svg>Start now</span></span></div><div class="l2">Starts when memory frees up</div></div>
+          </div>
+          <div class="pop" style="top:58px; right:14px">
+            <h4>Start #419 now?</h4>
+            <div class="callout"><svg class="i" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg><span>This computer is short of memory: one more agent goes above what it can take, and every agent, your own work included, may slow down. Nothing is stopped.</span></div>
+            <div class="btns"><span class="bs">Keep it in line</span><span class="bp">Start anyway</span></div>
+          </div>
+        </div>
+        <div class="annot">Selon la raison du moteur : « This computer is loaded (2.4 per core): … », « This computer is short of memory: … », « Its agents fill their places (6 of 6): … ».</div>
+      </div>
+
+      <div class="col">
+        <span class="lab">Retirer : confirmation dans la ligne</span>
+        <div class="mt ground" style="width:424px">
+          <div class="list" style="padding:4px 2px">
+            <div class="al p q hov"><div class="l1"><span class="seat">3</span><span class="who"><span class="tn">#421</span> Rename a workspace from its dot</span><span class="pl">3 of 5</span></div>
+              <div class="inl">Remove it from the line? Its brief goes with it.<span class="sp"></span><span class="bs" style="height:22px">Keep</span><span class="bs" style="height:22px; color:var(--mt-state-blocked-text); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mt-state-blocked) 55%, transparent)">Remove</span></div></div>
+          </div>
+        </div>
+        <div class="annot">Le moteur supprime la copie du brief : la confirmation le dit. Le bouton « Remove » prend la ligne calme du danger du kit (pas d'orange : ce n'est pas l'action qui pousse).</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================== Frame 3: Brokk's Agents panel ========================== -->
+  <section class="frame">
+    <h2><span class="n">3</span> Panneau Agents de Brokk — « 14 · 5 waiting », par espace de travail (AC2, AC3, AC4)</h2>
+    <p class="cap">À gauche, le panneau d'aujourd'hui (groupes par espace de travail, l'actuel d'abord). À droite, avec le ticket : chaque ligne d'agent prend son petit portrait dans une colonne à gauche, et les lancements en attente d'un projet suivent les agents de l'espace de travail qui le porte, dans le même dessin que la vue Projet. Ici le numéro est l'ordre sur cet ordinateur (tous projets), puisque le panneau les liste tous. Les actions sont toujours visibles, sur la ligne d'actions comme « Go to ».</p>
+    <div class="row">
+      <div class="col">
+        <span class="lab">Aujourd'hui</span>
+        <div class="mt">
+          <div class="gp">
+            <div class="gp-head"><h2 class="gp-title">Agents</h2><span class="gp-count">14</span><span class="sp"></span><span class="bi"><svg class="i" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span></div>
+            <div class="gp-scroll fade" style="max-height:540px">
+              <div class="gh"><span class="wsc"><span class="wsd" style="background:#d9822b"></span>Atelier</span><span class="n">3</span><span class="cur">This workspace</span></div>
+              <ul style="margin:0;padding:0">
+                <li class="br"><div class="rh"><span class="dom"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></span><span class="state working">Working</span><span class="when">opus 5.5</span></div><div class="rt">Claude Code <span class="an">· Clara</span></div><div class="rs"><span>#412</span><span class="bn"><svg class="i" viewBox="0 0 24 24"><line x1="6" x2="6" y1="3" y2="15"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg>feature/412-release-line</span><span>up 14 min</span></div><div class="ra"><span class="bg">Go to</span></div></li>
+                <li class="br"><div class="rh"><span class="sd waiting"></span><span class="state waiting">Waiting for you</span><span class="when">gpt-5.5</span></div><div class="rt">Codex <span class="an">· Basile</span></div><div class="rs"><span>#415</span><span class="bn"><svg class="i" viewBox="0 0 24 24"><line x1="6" x2="6" y1="3" y2="15"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg>fix/415-upload-retry</span><span>up 41 min</span></div><div class="ra"><span class="bg">Go to</span></div></li>
+                <li class="br"><div class="rh"><span class="dom"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></span><span class="state working">Working</span><span class="when">sonnet 5.5</span></div><div class="rt">Claude Code <span class="an">· Inès</span></div><div class="rs"><span>#407</span><span class="bn"><svg class="i" viewBox="0 0 24 24"><line x1="6" x2="6" y1="3" y2="15"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg>feature/407-invoice-pdf</span><span>up 1 h</span></div><div class="ra"><span class="bg">Go to</span></div></li>
+              </ul>
+              <div class="gh"><span class="wsc"><span class="wsd" style="background:#4c8fd9"></span>Billing</span><span class="n">4</span></div>
+              <ul style="margin:0;padding:0">
+                <li class="br"><div class="rh"><span class="dom"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></span><span class="state working">Working</span><span class="when">opus 5.5</span></div><div class="rt">Claude Code <span class="an">· Hugo</span></div><div class="rs"><span>#88</span><span class="bn"><svg class="i" viewBox="0 0 24 24"><line x1="6" x2="6" y1="3" y2="15"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg>fix/88-vat-rounding</span><span>up 22 min</span></div><div class="ra"><span class="bg">Go to</span></div></li>
+                <li class="br"><div class="rh"><span class="sd ready"></span><span class="state" style="color:var(--mt-state-ready)">Done</span><span class="when">gpt-5.5</span></div><div class="rt">Codex <span class="an">· Léonie</span></div><div class="rs"><span>#91</span><span>up 2 h</span></div><div class="ra"><span class="bg">Go to</span></div></li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="col">
+        <span class="lab">Avec #2995 <span class="new">nouveau</span></span>
+        <div class="mt">
+          <div class="gp">
+            <div class="gp-head"><h2 class="gp-title">Agents</h2><span class="gp-count"><b>14</b> · <b>5</b> waiting</span><span class="sp"></span><span class="bi"><svg class="i" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span></div>
+            <div class="gp-scroll" style="max-height:1200px">
+              <div class="gh"><span class="wsc"><span class="wsd" style="background:#d9822b"></span>Atelier</span><span class="n">3 · 3 waiting</span><span class="cur">This workspace</span></div>
+              <ul style="margin:0;padding:0">
+                <li class="br p"><span class="mini">C<span class="ms"><span class="sd running"></span></span></span><div><div class="rh"><span class="dom"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></span><span class="state working">Working</span><span class="when">opus 5.5</span></div><div class="rt">Claude Code <span class="an">· Clara</span></div><div class="rs"><span>#412</span><span class="bn"><svg class="i" viewBox="0 0 24 24"><line x1="6" x2="6" y1="3" y2="15"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg>feature/412-release-line</span><span>up 14 min</span></div><div class="ra"><span class="bg">Go to</span></div></div></li>
+                <li class="br p"><span class="mini">B<span class="ms"><span class="sd waiting"></span></span></span><div><div class="rh"><span class="sd waiting"></span><span class="state waiting">Waiting for you</span><span class="when">gpt-5.5</span></div><div class="rt">Codex <span class="an">· Basile</span></div><div class="rs"><span>#415</span><span class="bn"><svg class="i" viewBox="0 0 24 24"><line x1="6" x2="6" y1="3" y2="15"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg>fix/415-upload-retry</span><span>up 41 min</span></div><div class="ra"><span class="bg">Go to</span></div></div></li>
+                <li class="br p"><span class="mini">I<span class="ms"><span class="sd running"></span></span></span><div><div class="rh"><span class="dom"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></span><span class="state working">Working</span><span class="when">sonnet 5.5</span></div><div class="rt">Claude Code <span class="an">· Inès</span></div><div class="rs"><span>#407</span><span class="bn"><svg class="i" viewBox="0 0 24 24"><line x1="6" x2="6" y1="3" y2="15"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg>feature/407-invoice-pdf</span><span>up 1 h</span></div><div class="ra"><span class="bg">Go to</span></div></div></li>
+                <li class="br p q qfirst"><span class="seat">1</span><div><div class="rh"><span class="state line">In line · 1 of 5</span><span class="when">Claude Code</span></div><div class="rt"><span class="tn">#418</span> Export the usage as CSV</div><div class="rs"><span>atelier</span><span>Starts when this computer has room</span></div><div class="ra"><span class="bg"><svg class="i" viewBox="0 0 24 24" style="fill:currentColor;stroke:none"><polygon points="6 3 20 12 6 21 6 3"/></svg>Start now</span><span class="end"><span class="bi dis"><svg class="i" viewBox="0 0 24 24"><path d="m18 15-6-6-6 6"/></svg></span><span class="bi"><svg class="i" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></span><span class="bi"><svg class="i" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span></span></div></div></li>
+                <li class="br p q"><span class="seat">3</span><div><div class="rh"><span class="state line">In line · 3 of 5</span><span class="tag warn">High</span><span class="when">Codex</span></div><div class="rt"><span class="tn">#419</span> Sort the materials by date</div><div class="rs"><span>atelier</span><span>Starts when memory frees up</span></div><div class="ra"><span class="bg"><svg class="i" viewBox="0 0 24 24" style="fill:currentColor;stroke:none"><polygon points="6 3 20 12 6 21 6 3"/></svg>Start now</span><span class="end"><span class="bi"><svg class="i" viewBox="0 0 24 24"><path d="m18 15-6-6-6 6"/></svg></span><span class="bi"><svg class="i" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></span><span class="bi"><svg class="i" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span></span></div></div></li>
+                <li class="br p q qlast held"><span class="seat held">!</span><div><div class="rh"><span class="sd blocked"></span><span class="state held">Could not start</span><span class="when">Claude Code</span></div><div class="rt"><span class="tn">#421</span> Rename a workspace from its dot</div><div class="rs"><span>Its branch fix/421-rename-workspace is left from an earlier try. Delete it in Clean branches, then try again.</span></div><div class="ra"><span class="bg"><svg class="i" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg>Try again</span><span class="bg neutral">Clean branches</span><span class="end"><span class="bi"><svg class="i" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span></span></div></div></li>
+              </ul>
+              <div class="gh"><span class="wsc"><span class="wsd" style="background:#4c8fd9"></span>Billing</span><span class="n">4 · 2 waiting</span></div>
+              <ul style="margin:0;padding:0">
+                <li class="br p"><span class="mini">H<span class="ms"><span class="sd running"></span></span></span><div><div class="rh"><span class="dom"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></span><span class="state working">Working</span><span class="when">opus 5.5</span></div><div class="rt">Claude Code <span class="an">· Hugo</span></div><div class="rs"><span>#88</span><span class="bn"><svg class="i" viewBox="0 0 24 24"><line x1="6" x2="6" y1="3" y2="15"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg>fix/88-vat-rounding</span><span>up 22 min</span></div><div class="ra"><span class="bg">Go to</span></div></div></li>
+                <li class="br p"><span class="mini">L<span class="ms"><span class="sd ready"></span></span></span><div><div class="rh"><span class="sd ready"></span><span class="state" style="color:var(--mt-state-ready)">Done</span><span class="when">gpt-5.5</span></div><div class="rt">Codex <span class="an">· Léonie</span></div><div class="rs"><span>#91</span><span>up 2 h</span></div><div class="ra"><span class="bg">Go to</span></div></div></li>
+                <li class="br p"><span class="mini">…</span><div class="rs" style="align-self:center">2 more agents</div></li>
+                <li class="br p q qfirst"><span class="seat">2</span><div><div class="rh"><span class="state line">In line · 2 of 5</span><span class="when">Claude Code</span></div><div class="rt"><span class="tn">#93</span> Credit notes in the export</div><div class="rs"><span>billing</span><span>Starts when this computer has room</span></div><div class="ra"><span class="bg"><svg class="i" viewBox="0 0 24 24" style="fill:currentColor;stroke:none"><polygon points="6 3 20 12 6 21 6 3"/></svg>Start now</span><span class="end"><span class="bi"><svg class="i" viewBox="0 0 24 24"><path d="m18 15-6-6-6 6"/></svg></span><span class="bi"><svg class="i" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></span><span class="bi"><svg class="i" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span></span></div></div></li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="col" style="padding-top:26px">
+        <div class="annot"><b>Le compte de l'en-tête</b> : « 14 » aujourd'hui, « 14 · 5 waiting » dès qu'un lancement attend. Le compte d'un groupe suit : « 3 · 3 waiting ».</div>
+        <div class="annot"><b>La tête de ligne</b> d'un lancement dit « In line · 3 of 5 » en gris neutre, là où un agent dit son état vivant (dominos, violet) ; à droite, l'agent qui sera lancé (Claude Code, Codex) au lieu du modèle.</div>
+        <div class="annot"><b>La ligne du détail</b> donne le projet (un espace de travail peut en porter plusieurs) et pourquoi il attend.</div>
+        <div class="annot"><b>Un lancement dont le projet n'a pas d'espace de travail ouvert</b> va dans le groupe « Not in a workspace » (le groupe <code>unplaced</code> existant, son icône lien barré), avec « Link a workspace to this project: it starts by itself then. »</div>
+        <div class="annot"><b>Le démarrage manuel au-dessus du budget</b> passe par la même confirmation que la vue Projet (cadre 2), ancrée sur « Start now ».</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================== Frame 4: the transition =============================== -->
+  <section class="frame">
+    <h2><span class="n">4</span> Quand il démarre : la ligne devient l'agent, sur place (AC3)</h2>
+    <p class="cap">Le lancement en tête de file démarre : le lanceur prend la main (« Starting »), puis, dès que le terminal de l'agent est là, le contour de la place se remplit (laiton plein, le fond s'allume) et le portrait apparaît avec son initiale et son état, tandis que la ligne prend le prénom de l'agent ; le ticket passe à la ligne du travail, comme pour tout agent. Même dessin dans le panneau de Brokk. Avec la réduction des animations (réglage de MoltenTerm ou du système), on passe directement de la première à la dernière image.</p>
+    <div class="mt">
+      <div class="steps">
+        <div class="step"><div class="t"><b>0</b> · en attente</div>
+          <div class="al p q"><div class="l1"><span class="seat">1</span><span class="who"><span class="tn">#418</span> Export the usage as CSV</span><span class="pl">1 of 5 in line</span></div><div class="l2">Starts when this computer has room</div></div>
+          <div class="c">Place vide en pointillé, fond éteint, sa place dans la file.</div></div>
+        <div class="step"><div class="t"><b>1</b> · le lanceur s'en occupe (<code>starting</code>)</div>
+          <div class="al p q"><div class="l1"><span class="seat"><span class="dom mut" style="width:14px;zoom:.8"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></span></span><span class="who"><span class="tn">#418</span> Export the usage as CSV</span><span class="pl">Starting</span></div><div class="l2">Opening its worktree and its terminal</div></div>
+          <div class="c">Les dominos gris dans la place : le travail de MoltenTerm, pas encore celui d'un agent.</div></div>
+        <div class="step"><div class="t"><b>2</b> · 0 → 240 ms · le contour se remplit</div>
+          <div class="al p q fill"><div class="l1"><span class="seat half"></span><span class="who" style="color:var(--mt-text-1)">Hugo · Claude Code</span><span class="st run" style="opacity:.6">working</span></div><div class="l2"><span class="tk">#418</span> Export the usage as CSV</div></div>
+          <div class="c">Les pointillés deviennent le trait laiton plein, le dégradé monte, le fond éteint s'efface (<code>--mt-duration-slow</code>, <code>--mt-ease</code>).</div></div>
+        <div class="step"><div class="t"><b>3</b> · 240 → 420 ms · le portrait apparaît</div>
+          <div class="al p"><div class="l1"><span class="mini">H<span class="ms"><span class="sd running"></span></span></span><span class="who">Hugo · Claude Code</span><span class="st run">working <span class="mut">· feature/418-usage-csv</span></span></div><div class="l2"><span class="tk">#418</span> Export the usage as CSV</div></div>
+          <div class="c">L'initiale et la marque d'état entrent en fondu (<code>--mt-duration-base</code>). La ligne est désormais celle d'un agent : clic = aller à son volet. Le compte passe à « 3 at work · 4 waiting ».</div></div>
+      </div>
+      <div class="rm">
+        <div class="step"><div class="t"><b>Réduction des animations</b> · avant</div>
+          <div class="al p q"><div class="l1"><span class="seat">1</span><span class="who"><span class="tn">#418</span> Export the usage as CSV</span><span class="pl">1 of 5 in line</span></div><div class="l2">Starts when this computer has room</div></div></div>
+        <div class="arrow" style="text-align:center;font-size:20px">→</div>
+        <div class="step"><div class="t"><b>Réduction des animations</b> · après, sans transition</div>
+          <div class="al p"><div class="l1"><span class="mini">H<span class="ms"><span class="sd running"></span></span></span><span class="who">Hugo · Claude Code</span><span class="st run">working <span class="mut">· feature/418-usage-csv</span></span></div><div class="l2"><span class="tk">#418</span> Export the usage as CSV</div></div></div>
+        <div class="tx"><b style="color:#f2ede6">Un lancement qui n'était pas en tête</b> (« Start now » sur le 3ᵉ) se transforme sur place, puis glisse à la suite des agents (240 ms ; sans animation : il y saute). Les autres remontent d'un cran. <b style="color:#f2ede6">Si le terminal ne se montre pas</b> dans les 30 s qui suivent <code>started</code>, la ligne dit « Started · its terminal has not shown yet » avec « Go to » vers son espace de travail.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================== Frame 5: states ========================================= -->
+  <section class="frame">
+    <h2><span class="n">5</span> États — vide, beaucoup, échec au démarrage (AC1, AC5)</h2>
+    <p class="cap">Sans lancement en attente, rien ne change. Au-delà de cinq, la carte en montre cinq et déplie le reste sur place. Un lancement qui n'a pas pu démarrer (<code>held</code> après trois essais, ou en attente d'un nouvel essai, <code>retry</code>) dit en une phrase traduite ce qui a échoué et quoi faire, jamais l'erreur brute du lanceur.</p>
+    <div class="row">
+      <div class="col">
+        <span class="lab">Vide : comme aujourd'hui</span>
+        <div class="mt ground" style="width:380px">
+          <div class="agents">
+            <span class="sub-h">Agents</span>
+            <div class="list">
+              <div class="al p"><div class="l1"><span class="mini">C<span class="ms"><span class="sd running"></span></span></span><span class="who">Clara · Claude Code</span><span class="st run">working</span></div><div class="l2"><span class="tk">#412</span> Release line in the Project panel</div></div>
+              <div class="al p"><div class="l1"><span class="mini">B<span class="ms"><span class="sd waiting"></span></span></span><span class="who">Basile · Codex</span><span class="st" style="color:var(--mt-state-waiting)">waiting for you</span></div><div class="l2"><span class="tk">#415</span> Retry the upload of a large file</div></div>
+            </div>
+          </div>
+        </div>
+        <span class="lab" style="margin-top:14px">Aucun agent, deux en attente</span>
+        <div class="mt ground" style="width:380px">
+          <div class="agents">
+            <span class="sub-h">Agents <span class="cnt"><b>0</b> at work · <b>2</b> waiting</span></span>
+            <div class="list">
+              <div class="al p q"><div class="l1"><span class="seat">1</span><span class="who"><span class="tn">#418</span> Export the usage as CSV</span><span class="pl">1 of 2 in line</span></div><div class="l2">Starts when this computer has room</div></div>
+              <div class="al p q"><div class="l1"><span class="seat">2</span><span class="who"><span class="tn">#419</span> Sort the materials by date</span><span class="pl">2 of 2</span></div><div class="l2">Other launches start first</div></div>
+            </div>
+          </div>
+        </div>
+        <div class="annot">La phrase d'aujourd'hui « No coding agent in this workspace. Start one from the palette (⌘K). » ne s'affiche que s'il n'y a ni agent ni lancement.</div>
+      </div>
+
+      <div class="col">
+        <span class="lab">Beaucoup : 5 visibles, le reste déplié sur place</span>
+        <div class="mt ground" style="width:380px">
+          <div class="agents">
+            <span class="sub-h">Agents <span class="cnt"><b>2</b> at work · <b>8</b> waiting</span></span>
+            <div class="list">
+              <div class="al p"><div class="l1"><span class="mini">C<span class="ms"><span class="sd running"></span></span></span><span class="who">Clara · Claude Code</span><span class="st run">working</span></div><div class="l2"><span class="tk">#412</span> Release line in the Project panel</div></div>
+              <div class="al p"><div class="l1"><span class="mini">B<span class="ms"><span class="sd waiting"></span></span></span><span class="who">Basile · Codex</span><span class="st" style="color:var(--mt-state-waiting)">waiting for you</span></div><div class="l2"><span class="tk">#415</span> Retry the upload of a large file</div></div>
+              <div class="gap-q"></div>
+              <div class="al p q"><div class="l1"><span class="seat">1</span><span class="who"><span class="tn">#418</span> Export the usage as CSV</span><span class="pl">1 of 8 in line</span></div><div class="l2">Starts when this computer has room</div></div>
+              <div class="al p q"><div class="l1"><span class="seat">2</span><span class="who"><span class="tn">#419</span> Sort the materials by date</span><span class="pl">2 of 8</span></div><div class="l2">Other launches start first</div></div>
+              <div class="al p q"><div class="l1"><span class="seat">3</span><span class="who"><span class="tn">#421</span> Rename a workspace from its dot</span><span class="pl">3 of 8</span></div><div class="l2">Starts after #412 is merged</div></div>
+              <div class="al p q"><div class="l1"><span class="seat">4</span><span class="who"><span class="tn">#423</span> Keyboard order of the side panel</span><span class="pl">4 of 8</span></div><div class="l2">Other launches start first</div></div>
+              <div class="al p q"><div class="l1"><span class="seat">5</span><span class="who"><span class="tn">#424</span> Fold the release notes by default</span><span class="pl">5 of 8</span></div><div class="l2">Other launches start first</div></div>
+              <div class="more">and 3 more waiting<span class="lnk">Show all</span></div>
+            </div>
+          </div>
+        </div>
+        <div class="annot">Le plafond actuel des agents (5, puis « and N more ») ne change pas ; celui des lancements est à part, avec « Show all » / « Show fewer » (le bouton lien du kit).</div>
+      </div>
+
+      <div class="col">
+        <span class="lab">Échec au démarrage : phrases traduites</span>
+        <div class="mt ground" style="width:424px">
+          <div class="list">
+            <div class="al p q held"><div class="l1"><span class="seat held">!</span><span class="who"><span class="tn">#421</span> Rename a workspace from its dot</span><span class="pl" style="color:var(--mt-state-blocked-text)">Could not start</span></div><div class="l2">Its branch fix/421-rename-workspace is left from an earlier try. Delete it in Clean branches, then try again.</div><div class="l3"><span class="bl acc"><svg class="i" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg>Try again</span><span class="bl">Clean branches</span><span class="bl">Remove</span></div></div>
+            <div class="gap-q"></div>
+            <div class="al p q held"><div class="l1"><span class="seat held">!</span><span class="who"><span class="tn">#425</span> Dark tooltip on the light theme</span><span class="pl" style="color:var(--mt-state-blocked-text)">Could not start</span></div><div class="l2">Codex is not installed on this computer. Install it, or remove this launch.</div><div class="l3"><span class="bl">Remove</span></div></div>
+            <div class="gap-q"></div>
+            <div class="al p q"><div class="l1"><span class="seat">2</span><span class="who"><span class="tn">#426</span> Group the downloads by day</span><span class="pl">2 of 5</span></div><div class="l2">Its last start failed: it tries again in 4 min.</div></div>
+            <div class="gap-q"></div>
+            <div class="al p q"><div class="l1"><span class="seat">3</span><span class="who"><span class="tn">#427</span> Faster search in the materials</span><span class="pl">3 of 5</span></div><div class="l2">No workspace is linked to this project. Link one: it starts by itself then.</div></div>
+            <div class="gap-q"></div>
+            <div class="al p q held"><div class="l1"><span class="seat held">!</span><span class="who"><span class="tn">#428</span> Pin a view from the palette</span><span class="pl" style="color:var(--mt-state-blocked-text)">Could not start</span></div><div class="l2">Its worktree could not be made. MoltenTerm's log has the detail.</div><div class="l3"><span class="bl acc"><svg class="i" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg>Try again</span><span class="bl">Copy the detail</span><span class="bl">Remove</span></div></div>
+          </div>
+        </div>
+        <div class="annot">Une erreur d'environnement (pas d'espace de travail, agent non installé) n'est pas comptée dans les trois essais : la ligne reste « en file » avec la phrase, sauf si l'agent manque (rien ne le fera venir seul). « Try again » appelle <code>start-now</code> (fenêtre seulement), qui demande la confirmation du cadre 2 si l'ordinateur est chargé.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================== Frame 6: light theme =================================== -->
+  <section class="frame">
+    <h2><span class="n">6</span> Thème clair — la place vide, le fond éteint, l'échec</h2>
+    <p class="cap">Le fond éteint est le <code>sink</code> du thème (il se retourne en clair), les pointillés le trait de contrôle, le portrait la recette laiton sur les surfaces claires. Aucune couleur brute.</p>
+    <div class="row">
+      <div class="col">
+        <span class="lab">Vue Projet · Now</span>
+        <div class="mt mt-light ground">
+          <section class="blk">
+            <span class="tile"><svg class="i" viewBox="0 0 24 24"><path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/></svg></span>
+            <div class="pocket"><span class="gap0"></span><span class="seg" style="width:8px"></span><span class="chip">Now</span><span class="seg f"></span></div>
+            <div class="body">
+              <div class="lines">
+                <div class="sl"><span class="sd ready"></span><span class="nm">CI on develop</span><span class="st ok">passed</span></div>
+                <div class="sl"><span class="sd ready"></span><span class="nm">Release v1.4.2</span><span class="st mut">published 3 days ago</span></div>
+              </div>
+              <div class="hr"></div>
+              <div class="agents">
+                <span class="sub-h">Agents <span class="cnt"><b>2</b> at work · <b>3</b> waiting</span></span>
+                <div class="list">
+                  <div class="al p"><div class="l1"><span class="mini">C<span class="ms"><span class="sd running"></span></span></span><span class="who">Clara · Claude Code</span><span class="st run">working</span></div><div class="l2"><span class="tk">#412</span> Release line in the Project panel</div></div>
+                  <div class="al p"><div class="l1"><span class="mini">B<span class="ms"><span class="sd waiting"></span></span></span><span class="who">Basile · Codex</span><span class="st" style="color:var(--mt-state-waiting)">waiting for you</span></div><div class="l2"><span class="tk">#415</span> Retry the upload of a large file</div></div>
+                  <div class="gap-q"></div>
+                  <div class="al p q"><div class="l1"><span class="seat">1</span><span class="who"><span class="tn">#418</span> Export the usage as CSV</span><span class="pl">1 of 3 in line</span></div><div class="l2">Starts when this computer has room</div></div>
+                  <div class="al p q hov"><div class="l1"><span class="seat">2</span><span class="who"><span class="tn">#419</span> Sort the materials by date</span><span class="acts"><span class="bi"><svg class="i" viewBox="0 0 24 24"><path d="m18 15-6-6-6 6"/></svg></span><span class="bi"><svg class="i" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></span><span class="bi"><svg class="i" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span><span class="bl acc" style="margin-left:6px"><svg class="i" viewBox="0 0 24 24" style="fill:currentColor;stroke:none"><polygon points="6 3 20 12 6 21 6 3"/></svg>Start now</span></span></div><div class="l2">Starts when memory frees up</div></div>
+                  <div class="al p q held"><div class="l1"><span class="seat held">!</span><span class="who"><span class="tn">#421</span> Rename a workspace from its dot</span><span class="pl" style="color:var(--mt-state-blocked-text)">Could not start</span></div><div class="l2">Its branch fix/421-rename-workspace is left from an earlier try. Delete it in Clean branches, then try again.</div><div class="l3"><span class="bl acc"><svg class="i" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg>Try again</span><span class="bl">Clean branches</span><span class="bl">Remove</span></div></div>
+                </div>
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+      <div class="col">
+        <span class="lab">Panneau Agents de Brokk</span>
+        <div class="mt mt-light">
+          <div class="gp">
+            <div class="gp-head"><h2 class="gp-title">Agents</h2><span class="gp-count"><b>14</b> · <b>5</b> waiting</span><span class="sp"></span><span class="bi"><svg class="i" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span></div>
+            <div class="gh"><span class="wsc"><span class="wsd" style="background:#d9822b"></span>Atelier</span><span class="n">3 · 3 waiting</span><span class="cur">This workspace</span></div>
+            <ul style="margin:0;padding:0">
+              <li class="br p"><span class="mini">I<span class="ms"><span class="sd running"></span></span></span><div><div class="rh"><span class="dom"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></span><span class="state working">Working</span><span class="when">sonnet 5.5</span></div><div class="rt">Claude Code <span class="an">· Inès</span></div><div class="rs"><span>#407</span><span class="bn"><svg class="i" viewBox="0 0 24 24"><line x1="6" x2="6" y1="3" y2="15"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg>feature/407-invoice-pdf</span><span>up 1 h</span></div><div class="ra"><span class="bg">Go to</span></div></div></li>
+              <li class="br p q qfirst"><span class="seat">1</span><div><div class="rh"><span class="state line">In line · 1 of 5</span><span class="when">Claude Code</span></div><div class="rt"><span class="tn">#418</span> Export the usage as CSV</div><div class="rs"><span>atelier</span><span>Starts when this computer has room</span></div><div class="ra"><span class="bg"><svg class="i" viewBox="0 0 24 24" style="fill:currentColor;stroke:none"><polygon points="6 3 20 12 6 21 6 3"/></svg>Start now</span><span class="end"><span class="bi dis"><svg class="i" viewBox="0 0 24 24"><path d="m18 15-6-6-6 6"/></svg></span><span class="bi"><svg class="i" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></span><span class="bi"><svg class="i" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span></span></div></div></li>
+              <li class="br p q qlast held"><span class="seat held">!</span><div><div class="rh"><span class="sd blocked"></span><span class="state held">Could not start</span><span class="when">Claude Code</span></div><div class="rt"><span class="tn">#421</span> Rename a workspace from its dot</div><div class="rs"><span>Its branch fix/421-rename-workspace is left from an earlier try. Delete it in Clean branches, then try again.</span></div><div class="ra"><span class="bg"><svg class="i" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg>Try again</span><span class="bg neutral">Clean branches</span><span class="end"><span class="bi"><svg class="i" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span></span></div></div></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================== Choices to confirm ===================================== -->
+  <section class="decisions">
+    <h2>Choix à confirmer (Choices to confirm)</h2>
+    <p>La FR ne tranche pas ces points ; j'ai pris l'option la plus sûre et la note ici. Un mot par numéro suffit (« 1 ok, 4 B… »).</p>
+    <ol>
+      <li><b>Les vrais agents prennent un petit portrait</b> dans les deux surfaces (le médaillon laiton de 20 px du panneau latéral, FR-SHELL-163, à la place de la marque d'état en tête de ligne ; l'état reste écrit et sa marque passe sur le bord du portrait). Sans cela, « le portrait apparaît » (AC3) n'aurait rien à montrer. <span class="alt">Alternative : garder les lignes d'aujourd'hui, et la place vide devient la marque d'état.</span></li>
+      <li><b>Le pointillé est celui de la place vide</b>, pas un cadre autour de la ligne : un cadre pointillé dans le bloc « Now » ou dans le panneau serait un cadre dans un cadre (#2753, <code>no-frame-in-frame.test.ts</code>). Le fond éteint est le <code>sink</code> à 22 %. <span class="alt">Alternative : un rail pointillé sur le bord gauche de la ligne.</span></li>
+      <li><b>Gris neutre, jamais violet</b> pour un lancement : le violet est « waiting for you » d'un vrai agent. Le mot est « in line » ; « waiting » reste dans le compte, comme le dit l'AC.</li>
+      <li><b>Le numéro</b> : dans la vue Projet, l'ordre du projet (1 à 5, <code>projectposition</code>) ; dans le panneau de Brokk, l'ordre sur cet ordinateur (<code>position</code>), puisqu'il liste tous les projets. L'infobulle donne les deux (« 2nd of this project, 4th on this computer »).</li>
+      <li><b>Le compte</b> s'écrit à droite du sous-titre « Agents » de la carte Now, qui garde son nom (pas de renommage en « Agents at work ») ; il n'apparaît que si un lancement attend. Dans Brokk, « 14 » devient « 14 · 5 waiting », et chaque groupe « 3 · 3 waiting ».</li>
+      <li><b>Les actions</b> : vue Projet au survol et au focus clavier (la place laisse la main à ↑ ↓ ✕ et « Start now ») ; Brokk toujours visibles sur la ligne d'actions, comme « Go to ». ↑ grisé en tête, ↓ en queue. Un déplacement suit l'ordre unique de l'ordinateur (<code>move up|down</code>).</li>
+      <li><b>Retirer</b> demande une confirmation dans la ligne (le brief part avec). <span class="alt">Alternative : retrait immédiat avec « Undo » pendant 10 s.</span></li>
+      <li><b>« Start now »</b> démarre sans question s'il y a de la place ; sinon la confirmation nomme la raison (chargé, mémoire, places d'agents pleines) et ne lance qu'avec « Start anyway ». « Try again » d'un échec passe par le même chemin.</li>
+      <li><b>Plafond</b> : 5 lancements visibles dans la carte Now, puis « and N more waiting · Show all » qui déplie sur place ; le panneau de Brokk les liste tous (il défile).</li>
+      <li><b>Clic sur un lancement</b> : ouvre son ticket (dans le panneau navigateur de MoltenTerm, comme le lien de ticket d'un agent), puisqu'il n'a pas encore de volet où aller.</li>
+      <li><b>Les phrases d'échec</b> demandent au moteur un code d'erreur à côté de <code>Launch.Error</code> (aujourd'hui du texte anglais brut) : <code>branchleft</code>, <code>noworkspace</code>, <code>noagent</code>, <code>worktree</code>, <code>ticket</code>, <code>other</code>. Petit changement Go dans ce ticket ; <code>other</code> dit « MoltenTerm's log has the detail » avec « Copy the detail ».</li>
+      <li><b>Le fichier de file illisible</b> (suite de la revue de #2987) : une notification de Brokk « The agent queue's file could not be read: 3 launches were set aside in … » avec « Show in folder ». Dans ce ticket, ou plus tard ?</li>
+      <li><b>La transition</b> : 240 ms pour le contour qui se remplit, 180 ms pour le portrait ; un lancement qui n'était pas en tête se transforme sur place puis glisse à la suite des agents. Si son terminal tarde plus de 30 s après <code>started</code>, la ligne le dit et propose « Go to » son espace de travail.</li>
+      <li><b>Groupe sans espace de travail</b> : un lancement dont le projet n'a aucun espace ouvert va dans le groupe « Not in a workspace » de Brokk, avec la phrase pour en lier un ; la vue Projet, elle, est toujours celle de son projet.</li>
+    </ol>
+    <div class="words">
+      <b style="color:#f2ede6">Clés proposées (en.json, fr.json en miroir)</b><br>
+      <code>project.agents.count</code> « {working} at work · {waiting} waiting » · <code>boss.group.agentsCount</code> « {count} · {waiting} waiting » · <code>agentQueue.place</code> « {position} of {count} in line » / <code>agentQueue.placeShort</code> « {position} of {count} » · <code>agentQueue.inLine</code> « In line · {position} of {count} » · <code>agentQueue.why.loaded</code> « Starts when this computer has room » · <code>.memory</code> « Starts when memory frees up » · <code>.agentlimit</code> « Starts when an agent's place frees up » · <code>.after</code> « Starts after #{ticket} is merged » · <code>.queue</code> « Other launches start first » · <code>.ticket</code> « Starts once its ticket is read on GitHub » · <code>.retry</code> « Its last start failed: it tries again in {duration}. » · <code>agentQueue.starting</code> « Starting » / « Opening its worktree and its terminal » · <code>agentQueue.moveUp</code>, <code>.moveDown</code>, <code>.remove</code> « Remove from the line », <code>.startNow</code> « Start now », <code>.tryAgain</code> « Try again » · <code>agentQueue.confirm.title</code> « Start #{ticket} now? », <code>.loaded</code>, <code>.memory</code>, <code>.agentlimit</code>, <code>.keep</code> « Keep it in line », <code>.go</code> « Start anyway » · <code>agentQueue.removeAsk</code> « Remove it from the line? Its brief goes with it. » · <code>agentQueue.failed.title</code> « Could not start » + <code>.branchleft</code>, <code>.noworkspace</code>, <code>.noagent</code>, <code>.worktree</code>, <code>.other</code> · <code>agentQueue.moreWaiting</code> « and {count} more waiting » · <code>agentQueue.priority.high</code> « High », <code>.low</code> « Low ». Aucun nom de système (« this computer », « Clean branches »).
+    </div>
+  </section>
+</div>
+</body>
+</html>
