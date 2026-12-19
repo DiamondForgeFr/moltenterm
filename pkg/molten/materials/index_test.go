@@ -151,8 +151,9 @@ func TestTheTextIsKeptWithTheMaterialAndNotInTheDrawersIndex(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if bytes.Contains(index, []byte("sentence of the document")) {
-		t.Errorf("the text is in the drawer's index, which every list reads")
+	// The index of the list holds the words of the text, once each (the search reads them), never the text.
+	if n := bytes.Count(index, []byte("sentence")); n != 1 {
+		t.Errorf("the text is in the drawer's index, which every list reads: the word comes %d times", n)
 	}
 
 	trashId, err := h.r.store.DeleteCopy(h.key(), m.Id)
@@ -699,5 +700,242 @@ func TestTheKeywordAndTextCommands(t *testing.T) {
 	}
 	if got := h.get(brought.(molten.Material).Id); got.About != "" || len(got.Tags) != 0 {
 		t.Errorf("what the developer brings carries no declaration: %+v", got)
+	}
+}
+
+// AC4: the search reads the words of the text, in the list, with no more than a bounded part of it.
+func TestTheIndexKeepsTheFirstDistinctWordsOfTheTextForTheSearch(t *testing.T) {
+	t.Parallel()
+	got := termsOf("The contrast of the button; THE Contrast again, in the sign-in page: a UI of 3 colours, été.")
+	if want := "the contrast of button again in sign-in page ui colours été"; got != want {
+		t.Errorf("terms = %q, want %q", got, want)
+	}
+	var text strings.Builder
+	for i := 0; i < molten.MaxTerms*2; i++ {
+		fmt.Fprintf(&text, "word%d ", i)
+	}
+	text.WriteString(strings.Repeat("x", maxTermRunes+1))
+	words := strings.Fields(termsOf(text.String()))
+	if len(words) != molten.MaxTerms || words[0] != "word0" || words[len(words)-1] != fmt.Sprintf("word%d", molten.MaxTerms-1) {
+		t.Errorf("%d terms, from %q to %q", len(words), words[0], words[len(words)-1])
+	}
+	if long := termsOf(strings.Repeat("x", maxTermRunes+1) + " kept"); long != "kept" {
+		t.Errorf("a word that is not one is kept: %q", long)
+	}
+}
+
+func TestTheWordsOfTheTextAreInTheIndexOfTheList(t *testing.T) {
+	t.Parallel()
+	h := makeHarness(t)
+	m := h.declare("body.md", "# Plain title\n\nThe contrast of the badge is too low on the sign-in page.\n", "")
+	if m.Index == nil || !strings.Contains(" "+m.Index.Terms+" ", " contrast ") || !strings.Contains(" "+m.Index.Terms+" ", " sign-in ") {
+		t.Errorf("index = %+v", m.Index)
+	}
+	none := h.declare("keys.pdf", smallPDF("deploy with token ghp_abcdefghijklmnopqrstuvwxyz0123456789 on friday"), "")
+	if none.Index == nil || none.Index.Terms != "" {
+		t.Errorf("the words of a text that holds a secret are in the list: %+v", none.Index)
+	}
+}
+
+// ── The read of a copy: in the background, one at a time, marked before the reader runs ─────────────────────────────────
+
+// holdReads keeps the reads a capture asks for, instead of running them where they are asked: it is what the app does,
+// with a goroutine, and the test chooses when they run.
+func (h *harness) holdReads() *[]func() {
+	held := &[]func(){}
+	h.r.spawnIndex = func(fn func()) { *held = append(*held, fn) }
+	return held
+}
+
+// runHeld runs the one read a capture asked for.
+func runHeld(t *testing.T, held *[]func()) {
+	t.Helper()
+	if len(*held) != 1 {
+		t.Fatalf("%d reads were asked for, one is expected", len(*held))
+	}
+	(*held)[0]()
+}
+
+// A capture does not wait for a reader (a PDF may take seconds, and a hostile one the process down).
+func TestACaptureDoesNotWaitForTheReaderOfTheCopy(t *testing.T) {
+	t.Parallel()
+	h := makeHarness(t)
+	held := h.holdReads()
+	var ran int
+	h.r.indexExtract = func(ex extractor, data []byte) extracted { ran++; return ex.fn(data) }
+	m := h.declare("later.md", "# Later\n\nwords read in the background\n", "")
+	if ran != 0 || m.Index != nil || len(*held) != 1 {
+		t.Fatalf("the capture read the copy itself: %d reads, index %+v, %d held", ran, m.Index, len(*held))
+	}
+	runHeld(t, held)
+	if got := h.get(m.Id); ran != 1 || got.Index == nil || got.Index.Reading || got.Index.Words == 0 {
+		t.Errorf("after the background read: %d reads, index %+v", ran, got.Index)
+	}
+}
+
+func TestOnlyOneCopyIsReadAtATime(t *testing.T) {
+	t.Parallel()
+	h := makeHarness(t)
+	var inside, probed int
+	h.r.indexExtract = func(ex extractor, data []byte) extracted {
+		inside++
+		select {
+		case h.r.indexSlots <- struct{}{}:
+			t.Error("a second copy could be read while one was")
+			<-h.r.indexSlots
+		default:
+			probed++
+		}
+		return ex.fn(data)
+	}
+	h.declare("one.md", "# One\n\nfirst words\n", "")
+	h.declare("two.md", "# Two\n\nsecond words\n", "")
+	if inside != 2 || probed != 2 {
+		t.Errorf("%d reads, %d saw the slot taken", inside, probed)
+	}
+	if len(h.r.indexSlots) != 0 {
+		t.Errorf("a read kept its slot")
+	}
+}
+
+// The version is marked, and the mark saved, before the reader runs: a crash in the reader leaves the mark behind.
+func TestTheReadIsMarkedBeforeTheReaderRuns(t *testing.T) {
+	t.Parallel()
+	h := makeHarness(t)
+	var seen *molten.MaterialIndex
+	h.r.indexExtract = func(ex extractor, data []byte) extracted {
+		list, err := h.r.store.List(h.key())
+		if err != nil || len(list) != 1 {
+			t.Errorf("list: %v %v", list, err)
+			return ex.fn(data)
+		}
+		seen = list[0].Index
+		return ex.fn(data)
+	}
+	m := h.declare("marked.md", "# Marked\n\nwords\n", "")
+	if seen == nil || !seen.Reading || seen.Hash != m.Versions[0].Hash || seen.Version != textIndexVersion {
+		t.Errorf("index while the reader ran: %+v", seen)
+	}
+	if m.Index == nil || m.Index.Reading || m.Index.Words == 0 {
+		t.Errorf("index after: %+v", m.Index)
+	}
+}
+
+func TestACopyThatTookTheProcessDownIsNotReadAgainAtStart(t *testing.T) {
+	t.Parallel()
+	h := makeHarness(t)
+	held := h.holdReads()
+	h.r.indexExtract = func(extractor, []byte) extracted { panic("out of memory, as far as the test can tell") }
+	m := h.declare("hostile.md", "# Hostile\n\nwords\n", "")
+	if len(*held) != 1 {
+		t.Fatalf("%d reads were asked for, one is expected", len(*held))
+	}
+	func() {
+		defer func() { recover() }()
+		(*held)[0]()
+	}()
+	if len(h.r.indexSlots) != 0 {
+		t.Fatalf("a read that failed kept its slot")
+	}
+	if got := h.get(m.Id); got.Index == nil || !got.Index.Reading || got.Index.Words != 0 {
+		t.Fatalf("the mark was not left behind: %+v", got.Index)
+	}
+
+	// The next start: a new registry over the same folder.
+	var again int
+	next := MakeRegistry(MakeStore(h.root), h.home, nil)
+	next.spawnIndex = func(fn func()) { fn() }
+	next.indexExtract = func(ex extractor, data []byte) extracted { again++; return ex.fn(data) }
+	next.IndexAll()
+	if again != 0 {
+		t.Errorf("the copy that took the process down was read again at start: %d reads", again)
+	}
+	if text, err := next.store.Text(h.key(), m.Id); err != nil || text != "" {
+		t.Errorf("text %q, %v", text, err)
+	}
+
+	// A new version of the file is a new copy, read as any other.
+	h.r.indexExtract = nil
+	h.r.spawnIndex = func(fn func()) { fn() }
+	h.write("hostile.md", "# Hostile, rewritten\n\nsafe words\n")
+	if _, err := h.r.AddDeclared("block-1", "", filepath.Join(h.dir, "hostile.md"), "", "", false, molten.MaterialSourceDeclared, "", nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := h.get(m.Id); got.Index == nil || got.Index.Reading || got.Index.Words == 0 || !strings.Contains(h.text(m.Id), "safe words") {
+		t.Errorf("the new version was not read: %+v", got.Index)
+	}
+}
+
+// A PDF too big to be read whole is no PDF: it is kept with no text, once, not read again at every start.
+func TestAPDFTooBigToBeReadIsNotReadAgainAtStart(t *testing.T) {
+	t.Parallel()
+	h := makeHarness(t)
+	var reads int
+	h.r.indexRead = func(path string, max int64) ([]byte, bool, error) {
+		reads++
+		data, _, err := readUpTo(path, max)
+		return data, true, err
+	}
+	m := h.declare("huge.pdf", smallPDF("words that are never read"), "")
+	if m.Index == nil || m.Index.Words != 0 || m.Index.Hash != m.Versions[0].Hash {
+		t.Fatalf("index = %+v", m.Index)
+	}
+	h.r.IndexAll()
+	if reads != 1 {
+		t.Errorf("the file was read %d times", reads)
+	}
+}
+
+// A read of an earlier version that ends after a later one does not put its text in the later one's place.
+func TestASlowReadOfAnEarlierVersionDoesNotReplaceTheLaterText(t *testing.T) {
+	t.Parallel()
+	h := makeHarness(t)
+	path := h.write("moving.md", "# Moving\n\nfirst words\n")
+	first, err := h.r.AddDeclared("block-1", "", path, "", "", false, molten.MaterialSourceDeclared, "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldHash := h.get(first.Id).Versions[0].Hash
+	h.write("moving.md", "# Moving\n\nsecond words\n")
+	if _, err := h.r.AddDeclared("block-1", "", path, "", "", false, molten.MaterialSourceDeclared, "", nil); err != nil {
+		t.Fatal(err)
+	}
+	now := h.get(first.Id)
+	if len(now.Versions) != 2 || !strings.Contains(h.text(first.Id), "second words") {
+		t.Fatalf("setup: %+v", now.Versions)
+	}
+
+	h.r.store.setIndex(h.key(), first.Id, oldHash, extracted{text: "stale text of the first version", lead: "stale"})
+
+	if text := h.text(first.Id); !strings.Contains(text, "second words") || strings.Contains(text, "stale") {
+		t.Errorf("text = %q", text)
+	}
+	if got := h.get(first.Id); got.Index == nil || got.Index.Hash != now.Versions[1].Hash || got.Index.Lead == "stale" {
+		t.Errorf("index = %+v", got.Index)
+	}
+}
+
+// The text could not be kept: the mark is taken off, so that the next start reads the copy again.
+func TestACopyWhoseTextCouldNotBeKeptIsReadAgainAtStart(t *testing.T) {
+	t.Parallel()
+	if os.Geteuid() == 0 {
+		t.Skip("a folder that cannot be written is written by root")
+	}
+	h := makeHarness(t)
+	held := h.holdReads()
+	m := h.declare("full-disk.md", "# Disk\n\nwords\n", "")
+	item := filepath.Join(h.root, h.key(), itemsDir, m.Id)
+	if err := os.Chmod(item, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(item, 0o755) })
+	runHeld(t, held)
+	if got := h.get(m.Id); got.Index != nil {
+		t.Fatalf("an index for a text that was not kept: %+v", got.Index)
+	}
+	os.Chmod(item, 0o755)
+	h.r.IndexAll()
+	if got := h.get(m.Id); got.Index == nil || got.Index.Words == 0 {
+		t.Errorf("not read again: %+v", got.Index)
 	}
 }

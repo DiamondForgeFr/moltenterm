@@ -57,6 +57,7 @@ func makeHarness(t *testing.T) *harness {
 	// A pass over a work folder runs where it is asked, and no test reads a ticket's title from the network.
 	h.r.spawn = func(fn func()) { fn() }
 	h.r.spawnTitle = func(fn func()) { fn() }
+	h.r.spawnIndex = func(fn func()) { fn() }
 	h.r.ticketTitle = func(string, int) string { return "" }
 	h.r.notify = h.collectNotice
 	return h

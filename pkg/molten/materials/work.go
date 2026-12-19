@@ -366,6 +366,15 @@ func spawnScan(fn func()) {
 	}()
 }
 
+func spawnIndexRead(fn func()) {
+	go func() {
+		defer func() {
+			panichandler.PanicHandler("molten:materials:read", recover())
+		}()
+		fn()
+	}()
+}
+
 func spawnTitleLookup(fn func()) {
 	go func() {
 		defer func() {
