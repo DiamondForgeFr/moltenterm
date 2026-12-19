@@ -33,6 +33,7 @@ import (
 	"github.com/wavetermdev/waveterm/pkg/molten/milestones"
 	"github.com/wavetermdev/waveterm/pkg/molten/perfcounters"
 	"github.com/wavetermdev/waveterm/pkg/molten/railorder"
+	"github.com/wavetermdev/waveterm/pkg/molten/release"
 	"github.com/wavetermdev/waveterm/pkg/molten/resources"
 	"github.com/wavetermdev/waveterm/pkg/molten/secfix"
 	"github.com/wavetermdev/waveterm/pkg/molten/termupdate"
@@ -65,6 +66,9 @@ const (
 	BuildsCommand           = "moltenmissionbuilds"
 	BuildSourceCommand      = "moltenmissionbuildsource"
 	FreezePreviewCommand    = "moltenmissionfreezepreview"
+	FreezeLineCommand       = "moltenmissionfreezeline"
+	UnfreezeLineCommand     = "moltenmissionunfreezeline"
+	CarryLineCommand        = "moltenmissioncarryline"
 	ReleaseCommand          = "moltenmissionrelease"
 	ReleaseStartCommand     = "moltenmissionreleasestart"
 	ReleaseEndCommand       = "moltenmissionreleaseend"
@@ -153,6 +157,9 @@ type Snapshot struct {
 	Github     *GithubSnapshot `json:"github,omitempty"`
 	GithubAt   int64           `json:"githubat,omitempty"`
 	Refreshing bool            `json:"refreshing,omitempty"`
+	// The open release line (FR-REL-010): when it was frozen, its fixes and the state of each one's carry, what waits on
+	// the trunk since it forked. Absent when none is open.
+	Line *release.LineFacts `json:"line,omitempty"`
 	// Read and validated on every request (FR-MC-008): the agent writing the file sees the panels follow at once.
 	Pipeline *molten.PipelineReport `json:"pipeline,omitempty"`
 	// The branch pull requests target when the project declares one (FR-REV-001), read with the pipeline.
@@ -191,6 +198,8 @@ type projectState struct {
 	broadcastDigest string
 	// A window asked while a refresh ran, so it shows the project as refreshing until it is told the refresh ended.
 	sawRefreshing bool
+	// What the open release line was last read from (collector_line.go).
+	line lineMemo
 }
 
 type Collector struct {
@@ -654,6 +663,9 @@ func (c *Collector) refresh(dir string, plan refreshPlan) {
 		githubSnap = CollectGithub(ctx, c.run, dir)
 	}
 	snap := c.applyRefresh(dir, plan, gitSnap, gitErr, githubSnap)
+	if plan.git || plan.github {
+		snap.Line = c.refreshLine(ctx, dir, snap)
+	}
 	report := molten.ValidatePipeline(dir)
 	snap.Pipeline = &report
 	snap.PrTarget = molten.PrTargetBranch(dir)

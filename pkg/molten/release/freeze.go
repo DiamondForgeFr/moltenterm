@@ -41,10 +41,22 @@ type FreezeOptions struct {
 	AllowOpen bool
 }
 
+// Where the commit a line is cut at was taken from, for the panel that shows the choice (FR-REL-010): the commit the
+// installed gold was built from, the last public release of a patch version, the commit the developer named, or the
+// trunk's head.
+const (
+	FreezeKindGold    = "gold"
+	FreezeKindRelease = "release"
+	FreezeKindNamed   = "named"
+	FreezeKindHead    = "head"
+)
+
 // freezeCut is the commit a line is cut at and where it was taken from, for the log.
 type freezeCut struct {
 	Sha  string
 	From string
+	// FreezeKindGold, FreezeKindRelease, FreezeKindNamed or FreezeKindHead.
+	Kind string
 }
 
 // Freeze cuts the release line of a public version (X.Y.Z) and pushes it to origin. Every refusal comes before the
@@ -165,20 +177,20 @@ func (e *Env) freezeCommit(ctx context.Context, p *Project, v versions.Version, 
 		if base := p.patchBase(v, tags); v.Patch > 0 && base != "" && !e.afterRelease(ctx, root, sha, base) {
 			return freezeCut{}, fmt.Errorf("commit %s is not after %s, the last public release of %d.%d: a patch version is cut from it or from a later trunk commit", opts.At, base, v.Major, v.Minor)
 		}
-		return freezeCut{Sha: sha, From: fmt.Sprintf("--at, a commit of origin's %s", p.Trunk)}, nil
+		return freezeCut{Sha: sha, From: fmt.Sprintf("--at, a commit of origin's %s", p.Trunk), Kind: FreezeKindNamed}, nil
 	}
 	if v.Patch > 0 {
 		base := p.patchBase(v, tags)
 		if base == "" {
 			return freezeCut{}, fmt.Errorf("%s is a patch version and no public release of %d.%d exists to patch: name a commit of origin's %s with --at", v, v.Major, v.Minor, p.Trunk)
 		}
-		return freezeCut{Sha: e.revParse(ctx, root, "refs/tags/"+base), From: fmt.Sprintf("%s, the last public release of %d.%d: a patch version holds fixes only", base, v.Major, v.Minor)}, nil
+		return freezeCut{Sha: e.revParse(ctx, root, "refs/tags/"+base), From: fmt.Sprintf("%s, the last public release of %d.%d: a patch version holds fixes only", base, v.Major, v.Minor), Kind: FreezeKindRelease}, nil
 	}
 	head := e.revParse(ctx, root, trunkRef)
 	installed := installedGold(root)
 	gold, manifest := installed.Commit, installed.Path
 	headCut := func(why string) freezeCut {
-		return freezeCut{Sha: head, From: fmt.Sprintf("the head of origin's %s: %s", p.Trunk, why)}
+		return freezeCut{Sha: head, From: fmt.Sprintf("the head of origin's %s: %s", p.Trunk, why), Kind: FreezeKindHead}
 	}
 	switch {
 	case gold == "":
@@ -192,7 +204,7 @@ func (e *Env) freezeCommit(ctx context.Context, p *Project, v versions.Version, 
 	case !e.afterRelease(ctx, root, gold, lastPublic):
 		return headCut(fmt.Sprintf("the gold's commit %s is not after %s, the last public release", gold[:7], lastPublic)), nil
 	}
-	return freezeCut{Sha: e.revParse(ctx, root, gold), From: fmt.Sprintf("the commit the installed gold was built from, read in its manifest %s", manifest)}, nil
+	return freezeCut{Sha: e.revParse(ctx, root, gold), From: fmt.Sprintf("the commit the installed gold was built from, read in its manifest %s", manifest), Kind: FreezeKindGold}, nil
 }
 
 // patchBase is the last public release of the line a patch version belongs to (v1.1.0 for 1.1.1, v1.1.1 for 1.1.2),

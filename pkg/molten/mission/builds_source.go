@@ -258,10 +258,5 @@ func (r *Runs) goldMarkerOf(ctx context.Context, dir string, line *release.Relea
 // GoldFreezePreview is what the confirmation of a gold for a release says: the version, the trunk's commit, the tickets,
 // what blocks it. nil: there is no milestone to freeze.
 func (r *Runs) GoldFreezePreview(dir string) (*release.FreezePreview, error) {
-	if err := checkDir(dir); err != nil {
-		return nil, err
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), ciCommandTimeout)
-	defer cancel()
-	return r.releaseEnv(filepath.Clean(dir), nil).FreezePreview(ctx, true)
+	return r.FreezePreviewOf(FreezePreviewRequest{Dir: dir})
 }
