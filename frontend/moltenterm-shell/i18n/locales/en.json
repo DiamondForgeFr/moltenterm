@@ -14286,6 +14286,69 @@
                 "document": "Document",
                 "other": "File"
             },
+            "info": {
+                "toggle": "Information",
+                "show": "Show the information",
+                "hide": "Hide the information",
+                "find": {
+                    "title": "To find it again",
+                    "summary": "What the search reads, besides the title."
+                },
+                "from": {
+                    "title": "Where it comes from",
+                    "summary": "Who kept it, when, and where it lives now."
+                },
+                "row": {
+                    "ticket": "Ticket",
+                    "about": "About",
+                    "keywords": "Keywords",
+                    "text": "Text",
+                    "agent": "Agent",
+                    "origin": "Origin",
+                    "date": "Date",
+                    "file": "File",
+                    "place": "Where it lives",
+                    "state": "State",
+                    "linked": "Linked files"
+                },
+                "ticketSub": "title read from the folder's name, then by gh",
+                "aboutBy": "given by {agent}",
+                "aboutNone": "No line",
+                "published": "published online",
+                "publishedBy": "published online by {agent}",
+                "text": {
+                    "leadOnly": "“{lead}”",
+                    "withHeadings": {
+                        "one": "“{lead}” and {count} heading",
+                        "other": "“{lead}” and {count} headings"
+                    },
+                    "withPages": {
+                        "one": "“{lead}”, {count} page",
+                        "other": "“{lead}”, {count} pages"
+                    },
+                    "words": {
+                        "one": "{words} word, read on this computer",
+                        "other": "{words} words, read on this computer"
+                    },
+                    "see": "See the text",
+                    "hide": "Hide the text",
+                    "loading": "Reading…",
+                    "failed": "The text could not be read."
+                },
+                "private": "Indexed on this computer only",
+                "keywords": {
+                    "add": "Add",
+                    "placeholder": "Keyword",
+                    "input": "New keyword",
+                    "hint": "Enter adds · Esc cancels",
+                    "known": "Already in this project",
+                    "remove": "Remove",
+                    "removeNamed": "Remove {keyword}",
+                    "full": "A material has at most {max} keywords",
+                    "addFailed": "Could not add the keyword",
+                    "removeFailed": "Could not remove the keyword"
+                }
+            },
             "version": "v{n}",
             "linkedFiles": {
                 "one": "{count} linked file",
