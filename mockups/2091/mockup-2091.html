@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Maquette #2091 — Panneau Agents de Brokk par espace de travail</title>
+<style>
+/* Tokens copied from frontend/moltenterm-shell/tokens.css (dark :root, then :root.mt-light), as in the validated mockup #2995. */
+.mt {
+    --mt-text-11: 11px; --mt-text-12: 12px; --mt-text-13: 13px;
+    --mt-weight-regular: 400; --mt-weight-medium: 500; --mt-weight-semibold: 600;
+    --mt-radius-control: 4px; --mt-radius-panel: 6px;
+    --mt-surface-0: #141210; --mt-surface-1: #1a1815; --mt-surface-2: #23201c; --mt-surface-3: #2b2723;
+    --mt-text-1: #f2ede6; --mt-text-2: #c3bbb1; --mt-text-3: #a0968b;
+    --mt-state-blocked: #ee4f6b; --mt-state-blocked-text: #ff8a9a; --mt-state-running: #ffb547;
+    --mt-state-ready: #4cc38a; --mt-state-draft: #8e8780; --mt-state-waiting: #b59cf5;
+    --mt-state-warning: #e8d46a;
+    --mt-line-1: rgba(242, 237, 230, 0.08); --mt-line-2: rgba(242, 237, 230, 0.14); --mt-line-control: #857b70;
+    --mt-veil: #ffffff; --mt-sink: #000000;
+    --mt-action: #ff7c0d; --mt-action-fg: #1c0f04; --mt-action-text: #ff9442;
+    --mt-focus: #ffa45c;
+    --mt-shadow-highlight: inset 0 1px 0 rgb(255 255 255 / 0.04);
+    --mt-shadow-command: var(--mt-shadow-highlight), 0 16px 40px rgb(0 0 0 / 0.5);
+    --df-line: var(--mt-line-2);
+    --df-tile-heat: var(--mt-state-running);
+    --df-tile-edge: color-mix(in srgb, var(--df-tile-heat) 45%, transparent);
+    --df-tile-from: color-mix(in srgb, var(--df-tile-heat) 26%, var(--mt-surface-3));
+    --df-tile-to: color-mix(in srgb, var(--df-tile-heat) 12%, var(--mt-surface-2));
+    --df-tile-fg: color-mix(in srgb, var(--df-tile-heat) 80%, var(--mt-text-1));
+    --mono: ui-monospace, "SF Mono", Menlo, monospace;
+    color: var(--mt-text-1);
+    font-family: Inter, -apple-system, "Segoe UI", system-ui, sans-serif;
+    font-size: var(--mt-text-13);
+}
+.mt.mt-light {
+    --mt-surface-0: #efeae3; --mt-surface-1: #f8f5f0; --mt-surface-2: #ffffff; --mt-surface-3: #ffffff;
+    --mt-text-1: #1f1a15; --mt-text-2: #4d453d; --mt-text-3: #6b6158;
+    --mt-line-1: rgba(31, 26, 21, 0.09); --mt-line-2: rgba(31, 26, 21, 0.16); --mt-line-control: #8c8278;
+    --mt-action-text: #a84a00; --mt-focus: #c25600;
+    --mt-state-blocked: #b42e4a; --mt-state-blocked-text: #b42e4a; --mt-state-running: #b86e00;
+    --mt-state-ready: #1e7f52; --mt-state-draft: #77706a; --mt-state-waiting: #6e52c8; --mt-state-warning: #765a00;
+    --mt-veil: #1f1a15; --mt-sink: #b5aca2;
+    --mt-shadow-highlight: inset 0 1px 0 rgb(255 255 255 / 0.6);
+    --mt-shadow-command: var(--mt-shadow-highlight), 0 16px 40px rgb(31 26 21 / 0.2);
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: #0b0a09; }
+svg.i { width: 1em; height: 1em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+
+/* ---------- Mockup document ---------- */
+.doc { width: 1500px; padding: 40px 40px 60px; color: #e9e3da; font-family: Inter, -apple-system, system-ui, sans-serif; }
+.doc h1 { margin: 0 0 6px; font-size: 24px; font-weight: 600; }
+.doc .lead { margin: 0 0 4px; color: #b9b0a5; font-size: 14px; line-height: 1.55; max-width: 1260px; }
+code { font-family: var(--mono, ui-monospace, monospace); font-size: 12px; color: #e0d6c8; }
+.frame { margin-top: 46px; }
+.frame > h2 { display: flex; align-items: baseline; gap: 12px; margin: 0 0 6px; font-size: 18px; font-weight: 600; }
+.frame > h2 .n { color: #8e8780; }
+.frame > p.cap { margin: 0 0 16px; color: #b9b0a5; font-size: 13px; line-height: 1.55; max-width: 1300px; }
+.row { display: flex; gap: 28px; align-items: flex-start; }
+.col { display: flex; flex-direction: column; gap: 8px; }
+.lab { color: #8e8780; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
+.annot { max-width: 380px; color: #b9b0a5; font-size: 12px; line-height: 1.5; }
+.annot b { color: #f2ede6; font-weight: 600; }
+.decisions { margin-top: 48px; padding: 18px 22px; border-radius: 8px; background: #151311; box-shadow: inset 0 0 0 1px #2e2a26; }
+.decisions h2 { margin: 0 0 10px; font-size: 18px; }
+.decisions ol { margin: 0; padding-left: 22px; color: #cfc7bc; font-size: 13px; line-height: 1.6; columns: 2; column-gap: 40px; }
+.decisions li { margin-bottom: 8px; break-inside: avoid; }
+.decisions b { color: #f2ede6; }
+
+/* ---------- Brokk's group panel (boss/brokk-group.css) ---------- */
+.gp { position: relative; display: flex; flex-direction: column; width: 420px; padding: 0 12px 12px; overflow: hidden; background: var(--mt-surface-1); border: 1px solid color-mix(in srgb, var(--mt-action) 60%, transparent); border-radius: var(--mt-radius-panel); box-shadow: var(--mt-shadow-command); }
+.gp-head { display: flex; align-items: center; gap: 8px; min-height: 40px; margin: 0 -12px 0; padding: 0 8px 0 12px; border-bottom: 1px solid var(--mt-line-1); }
+.gp-title { margin: 0; color: var(--mt-text-1); font-size: 13px; font-weight: var(--mt-weight-semibold); }
+.gp-count { color: var(--mt-text-3); font-size: 11px; font-variant-numeric: tabular-nums; }
+.gp-count b { color: var(--mt-text-2); font-weight: var(--mt-weight-medium); }
+.gp-head .sp { flex: 1; }
+
+/* Search and state filter (new) */
+.tools { display: flex; flex-direction: column; gap: 8px; margin: 0 -12px; padding: 10px 12px; border-bottom: 1px solid var(--mt-line-1); }
+.search { display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 8px; border-radius: var(--mt-radius-control); background: color-mix(in srgb, var(--mt-sink) 25%, transparent); box-shadow: inset 0 0 0 1px var(--mt-line-2); color: var(--mt-text-3); font-size: 12px; }
+.mt-light .search { background: var(--mt-surface-2); }
+.search.focus { box-shadow: inset 0 0 0 1px var(--mt-focus); color: var(--mt-text-1); }
+.search .ph { flex: 1; }
+.search .kbd { padding: 1px 5px; border-radius: 3px; box-shadow: inset 0 0 0 1px var(--mt-line-2); color: var(--mt-text-3); font-size: 10.5px; font-family: var(--mono); }
+.search .clear { color: var(--mt-text-2); }
+.caret { display: inline-block; width: 1px; height: 14px; margin-left: 1px; background: var(--mt-text-1); vertical-align: -2px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.fc { display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 8px; border-radius: 9999px; box-shadow: inset 0 0 0 1px var(--mt-line-2); color: var(--mt-text-2); font-size: 11.5px; white-space: nowrap; }
+.fc .c { color: var(--mt-text-3); font-variant-numeric: tabular-nums; }
+.fc.on { background: color-mix(in srgb, var(--mt-veil) 10%, transparent); box-shadow: inset 0 0 0 1px var(--mt-text-3); color: var(--mt-text-1); }
+.fc.on .c { color: var(--mt-text-2); }
+.fc.reset { box-shadow: none; color: var(--mt-action-text); padding: 0 4px; }
+
+/* Workspace header (fold) */
+.list { margin: 0; padding: 0; list-style: none; }
+.ws { margin: 0 -12px; border-bottom: 1px solid var(--mt-line-1); }
+.ws:last-child { border-bottom: 0; }
+.wsh { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 12px 0 8px; color: var(--mt-text-1); font-size: 12px; font-weight: var(--mt-weight-medium); }
+.wsh.hov { background: color-mix(in srgb, var(--mt-veil) 5%, transparent); }
+.chev { display: inline-grid; place-items: center; width: 16px; height: 16px; color: var(--mt-text-3); font-size: 12px; }
+.wsd { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.wsh .cur { color: var(--mt-text-3); font-size: 11px; font-weight: var(--mt-weight-regular); }
+.wsh .sp { flex: 1; }
+.cnts { display: inline-flex; align-items: center; gap: 10px; color: var(--mt-text-3); font-size: 11px; font-weight: var(--mt-weight-regular); font-variant-numeric: tabular-nums; }
+.cnts > span { display: inline-flex; align-items: center; gap: 4px; }
+.wsh.idle { color: var(--mt-text-2); }
+.wsb { padding: 0 12px 6px 12px; }
+
+/* Main agent row */
+.ag { display: grid; grid-template-columns: 16px 20px minmax(0, 1fr); column-gap: 8px; align-items: start; margin: 0 -6px; padding: 7px 6px; border-radius: var(--mt-radius-control); }
+.ag + .ag, .ag + .subs + .ag, .subs + .ag { margin-top: 2px; }
+.ag.hov { background: color-mix(in srgb, var(--mt-veil) 6%, transparent); }
+.ag.hit { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mt-focus) 55%, transparent); }
+.ag .chev { margin-top: 2px; }
+.ag .chev.none { visibility: hidden; }
+.ag .l1 { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.ag .nm { color: var(--mt-text-1); font-size: 12.5px; font-weight: var(--mt-weight-medium); white-space: nowrap; }
+.ag .cli { color: var(--mt-text-3); font-size: 11.5px; white-space: nowrap; }
+.ag .state { margin-left: auto; font-size: 11px; font-weight: var(--mt-weight-semibold); white-space: nowrap; }
+.state.working { color: var(--mt-state-running); }
+.state.waiting { color: var(--mt-state-waiting); }
+.state.failed { color: var(--mt-state-blocked-text); }
+.state.idle { color: var(--mt-text-3); font-weight: var(--mt-weight-medium); }
+.ag .l2 { display: flex; align-items: center; gap: 8px; min-width: 0; margin-top: 2px; color: var(--mt-text-2); font-size: 12px; }
+.ag .l2 .tk { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ag .l2 .tk b { color: var(--mt-text-1); font-weight: var(--mt-weight-regular); }
+.ag .l2 .subn { flex: none; color: var(--mt-text-3); font-size: 11px; }
+.ag .l2 .go { flex: none; color: var(--mt-action-text); font-size: 11.5px; font-weight: var(--mt-weight-medium); }
+.ag .why { margin-top: 3px; color: var(--mt-state-blocked-text); font-size: 11.5px; line-height: 1.4; }
+.mark { background: color-mix(in srgb, var(--mt-focus) 28%, transparent); color: inherit; border-radius: 2px; }
+
+/* Sub-agents (second level) */
+.subs { position: relative; margin: 0 0 4px 30px; padding-left: 12px; }
+.subs::before { content: ""; position: absolute; left: 0; top: 2px; bottom: 6px; width: 1px; background: var(--mt-line-2); }
+.sa { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 4px 0; font-size: 12px; }
+.sa .nm { flex: 1; min-width: 0; color: var(--mt-text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sa .nm b { color: var(--mt-text-1); font-weight: var(--mt-weight-regular); }
+.sa .state { font-size: 11px; font-weight: var(--mt-weight-semibold); white-space: nowrap; }
+
+/* Portrait (sidebar-agents.css .mt-sb-mini) and the empty seat of a waiting launch */
+.mini { position: relative; isolation: isolate; display: inline-flex; flex: none; align-items: center; justify-content: center; width: 20px; height: 20px; color: var(--df-tile-fg); font-size: 11px; font-weight: var(--mt-weight-semibold); line-height: 1; }
+.mini::before { content: ""; position: absolute; z-index: -1; inset: 0; border: 1px solid var(--df-tile-edge); border-radius: 9999px; background: linear-gradient(to bottom right, var(--df-tile-from), var(--df-tile-to)); mask: radial-gradient(circle at 18px 18px, transparent 5.5px, #000 6px); }
+.mini .ms { position: absolute; right: -2px; bottom: -2px; display: flex; line-height: 0; }
+.mini.fade { opacity: .55; }
+.seat { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 20px; height: 20px; border: 1px dashed var(--mt-line-control); border-radius: 9999px; color: var(--mt-text-3); font-size: 11px; font-weight: var(--mt-weight-semibold); }
+.ag.q { background: color-mix(in srgb, var(--mt-sink) 22%, transparent); }
+.ag.q .nm { color: var(--mt-text-2); font-weight: var(--mt-weight-regular); }
+.ag.q .nm b { color: var(--mt-text-1); font-weight: var(--mt-weight-regular); }
+.ag.q .state { color: var(--mt-text-3); font-weight: var(--mt-weight-medium); }
+
+/* Status dot (suite/labels.css) */
+.sd { display: inline-block; flex: none; width: 8px; height: 8px; border-radius: 9999px; }
+.sd.running { border: 2px solid var(--mt-state-running); border-right-color: color-mix(in srgb, var(--mt-state-running) 25%, transparent); }
+.sd.ready { background: var(--mt-state-ready); }
+.sd.draft { border: 1.5px solid var(--mt-state-draft); }
+.sd.waiting { background: var(--mt-state-waiting); box-shadow: 0 0 0 2px color-mix(in srgb, var(--mt-state-waiting) 30%, transparent); }
+.sd.blocked { border-radius: 0; transform: rotate(45deg) scale(.82); background: var(--mt-state-blocked); }
+
+.bi { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: var(--mt-radius-control); color: var(--mt-text-2); font-size: 13px; }
+.empty { padding: 26px 8px 18px; color: var(--mt-text-3); font-size: 12px; text-align: center; line-height: 1.5; }
+.empty b { color: var(--mt-text-1); font-weight: var(--mt-weight-medium); }
+.empty .lnk { color: var(--mt-action-text); }
+</style>
+</head>
+<body>
+<div class="doc">
+  <h1>#2091 — Le panneau Agents de Brokk, rangé par espace de travail</h1>
+  <p class="lead">Le panneau d'aujourd'hui liste à plat tous les agents de chaque espace de travail, sous-agents compris, chacun sur une carte de quatre lignes : à 14 agents, il faut faire défiler pour trouver celui qui attend. Avec ce ticket : une recherche et un filtre d'état en haut, les espaces de travail en dossiers (les inactifs repliés), une ligne de deux lignes par agent principal avec son état, et ses sous-agents repliés sous lui. Les lancements en attente (#2995, validé) restent sous leur espace de travail, après ses agents. Données synthétiques.</p>
+
+  <!-- ============================== Frame 1 ============================== -->
+  <section class="frame">
+    <h2><span class="n">1</span> Par défaut : les espaces actifs ouverts, les inactifs repliés, les sous-agents repliés</h2>
+    <p class="cap">L'espace de travail courant vient en premier, puis les autres actifs, puis les inactifs (seulement des agents au repos ou terminés), repliés sur leur en-tête. Dans un espace, l'ordre est : en attente de vous, en échec, au travail, au repos. Le chevron d'un agent principal ouvre ses sous-agents (« 3 sub-agents ») ; un clic ailleurs sur la ligne, ou « Go to » au survol, va à sa vue comme aujourd'hui.</p>
+    <div class="row">
+      <div class="col">
+        <span class="lab">Thème sombre</span>
+        <div class="mt">
+          <div class="gp">
+            <div class="gp-head"><h2 class="gp-title">Agents</h2><span class="gp-count"><b>14</b> · <b>5</b> waiting</span><span class="sp"></span><span class="bi"><svg class="i" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span></div>
+            <div class="tools">
+              <div class="search"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><span class="ph">Search an agent or a workspace</span><span class="kbd">/</span></div>
+              <div class="chips">
+                <span class="fc"><span class="sd running"></span>Working <span class="c">5</span></span>
+                <span class="fc"><span class="sd waiting"></span>Waiting <span class="c">2</span></span>
+                <span class="fc"><span class="sd blocked"></span>Failed <span class="c">1</span></span>
+                <span class="fc"><span class="sd draft"></span>Idle <span class="c">6</span></span>
+              </div>
+            </div>
+            <ul class="list">
+              <li class="ws">
+                <div class="wsh"><span class="chev"><svg class="i" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></span><span class="wsd" style="background:#d9822b"></span>Atelier<span class="cur">· this workspace</span><span class="sp"></span><span class="cnts"><span><span class="sd waiting"></span>1</span><span><span class="sd running"></span>2</span></span></div>
+                <div class="wsb">
+                  <div class="ag"><span class="chev"><svg class="i" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg></span><span class="mini">B<span class="ms"><span class="sd waiting"></span></span></span><div><div class="l1"><span class="nm">Basile</span><span class="cli">Codex</span><span class="state waiting">Waiting for you</span></div><div class="l2"><span class="tk"><b>#415</b> Retry the upload of a large file</span><span class="subn">1 sub-agent</span></div></div></div>
+                  <div class="ag hov"><span class="chev"><svg class="i" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg></span><span class="mini">C<span class="ms"><span class="sd running"></span></span></span><div><div class="l1"><span class="nm">Clara</span><span class="cli">Claude Code</span><span class="state working">Working</span></div><div class="l2"><span class="tk"><b>#412</b> Release line in the Project panel</span><span class="subn">3 sub-agents</span><span class="go">Go to</span></div></div></div>
+                  <div class="ag"><span class="chev none"></span><span class="mini">I<span class="ms"><span class="sd running"></span></span></span><div><div class="l1"><span class="nm">Inès</span><span class="cli">Claude Code</span><span class="state working">Working</span></div><div class="l2"><span class="tk"><b>#407</b> Invoice as a PDF</span></div></div></div>
+                  <div class="ag q"><span class="chev none"></span><span class="seat">1</span><div><div class="l1"><span class="nm"><b>#418</b> Export the usage as CSV</span><span class="state">1 of 5 in line</span></div><div class="l2"><span class="tk">Starts when this computer has room</span></div></div></div>
+                </div>
+              </li>
+              <li class="ws">
+                <div class="wsh"><span class="chev"><svg class="i" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></span><span class="wsd" style="background:#4c8fd9"></span>Billing<span class="sp"></span><span class="cnts"><span><span class="sd waiting"></span>1</span><span><span class="sd blocked"></span>1</span><span><span class="sd running"></span>1</span></span></div>
+                <div class="wsb">
+                  <div class="ag"><span class="chev none"></span><span class="mini">L<span class="ms"><span class="sd waiting"></span></span></span><div><div class="l1"><span class="nm">Léonie</span><span class="cli">Codex</span><span class="state waiting">Waiting for you</span></div><div class="l2"><span class="tk"><b>#91</b> Credit notes in the export</span></div></div></div>
+                  <div class="ag"><span class="chev"><svg class="i" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg></span><span class="mini" style="--df-tile-heat: var(--mt-state-blocked)">H<span class="ms"><span class="sd blocked"></span></span></span><div><div class="l1"><span class="nm">Hugo</span><span class="cli">Claude Code</span><span class="state failed">Failed</span></div><div class="l2"><span class="tk"><b>#88</b> VAT rounding on small amounts</span><span class="subn">2 sub-agents</span></div><div class="why">Local CI failed: 2 tests in pkg/vat</div></div></div>
+                  <div class="ag"><span class="chev none"></span><span class="mini">M<span class="ms"><span class="sd running"></span></span></span><div><div class="l1"><span class="nm">Maël</span><span class="cli">Kimi Code</span><span class="state working">Working</span></div><div class="l2"><span class="tk"><b>#93</b> Monthly statement e-mail</span></div></div></div>
+                </div>
+              </li>
+              <li class="ws"><div class="wsh idle"><span class="chev"><svg class="i" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg></span><span class="wsd" style="background:#5fae6e"></span>Site<span class="sp"></span><span class="cnts"><span><span class="sd draft"></span>4 idle</span></span></div></li>
+              <li class="ws"><div class="wsh idle"><span class="chev"><svg class="i" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg></span><span class="wsd" style="background:#a77bd4"></span>Notes<span class="sp"></span><span class="cnts"><span><span class="sd draft"></span>2 idle</span></span></div></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+      <div class="col" style="padding-top:22px">
+        <div class="annot"><b>En-tête d'espace</b> : chevron, pastille de couleur de l'espace (la couleur est le lieu), nom, « · this workspace » pour le courant, et à droite les comptes par état avec la pastille du kit (<code>StatusDot</code>) : rien pour un état à zéro. Un clic sur l'en-tête plie ou déplie ; le choix est retenu par espace.</div>
+        <div class="annot"><b>Actif ou inactif</b> : un espace est actif s'il a au moins un agent au travail, en attente ou en échec. Un espace inactif s'ouvre replié et dit « 4 idle ». Un espace qui redevient actif s'ouvre de lui-même, sauf si le développeur l'a plié à la main.</div>
+        <div class="annot"><b>Ligne d'agent principal</b> (deux lignes au lieu de quatre) : portrait avec la pastille d'état, prénom, CLI en gris, état en clair à droite ; dessous, le ticket et son titre, le nombre de sous-agents, et « Go to » au survol ou au focus. Le modèle, la branche et la durée passent dans l'infobulle de la ligne.</div>
+        <div class="annot"><b>En échec</b> : la ligne dit en une phrase traduite ce qui a échoué (le portrait prend la teinte « blocked » du barème de chaleur).</div>
+        <div class="annot"><b>Les filtres</b> portent le nombre d'agents dans chaque état, sous-agents compris.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================== Frame 2 ============================== -->
+  <section class="frame">
+    <h2><span class="n">2</span> Un agent principal déplié : ses sous-agents</h2>
+    <p class="cap">Le chevron de Clara ouvre ses trois sous-agents sous elle, en retrait sur un filet (pas de cadre dans le cadre). Chaque sous-agent tient sur une ligne : sa pastille d'état, sa tâche, son état. Un clic sur un sous-agent va à la vue de son agent principal, comme aujourd'hui. Les sous-agents sont repliés par défaut ; l'ouverture n'est pas retenue (elle se replie à la fermeture du panneau).</p>
+    <div class="row">
+      <div class="col">
+        <div class="mt">
+          <div class="gp">
+            <div class="gp-head"><h2 class="gp-title">Agents</h2><span class="gp-count"><b>14</b> · <b>5</b> waiting</span><span class="sp"></span><span class="bi"><svg class="i" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span></div>
+            <ul class="list">
+              <li class="ws">
+                <div class="wsh"><span class="chev"><svg class="i" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></span><span class="wsd" style="background:#d9822b"></span>Atelier<span class="cur">· this workspace</span><span class="sp"></span><span class="cnts"><span><span class="sd waiting"></span>1</span><span><span class="sd running"></span>2</span></span></div>
+                <div class="wsb">
+                  <div class="ag"><span class="chev"><svg class="i" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg></span><span class="mini">B<span class="ms"><span class="sd waiting"></span></span></span><div><div class="l1"><span class="nm">Basile</span><span class="cli">Codex</span><span class="state waiting">Waiting for you</span></div><div class="l2"><span class="tk"><b>#415</b> Retry the upload of a large file</span><span class="subn">1 sub-agent</span></div></div></div>
+                  <div class="ag"><span class="chev"><svg class="i" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></span><span class="mini">C<span class="ms"><span class="sd running"></span></span></span><div><div class="l1"><span class="nm">Clara</span><span class="cli">Claude Code</span><span class="state working">Working</span></div><div class="l2"><span class="tk"><b>#412</b> Release line in the Project panel</span><span class="subn">3 sub-agents</span></div></div></div>
+                  <div class="subs">
+                    <div class="sa"><span class="sd running"></span><span class="nm"><b>#412</b> plan the freeze record</span><span class="state working">Working</span></div>
+                    <div class="sa"><span class="sd running"></span><span class="nm"><b>#412</b> review of the line sync</span><span class="state working">Working</span></div>
+                    <div class="sa"><span class="sd ready"></span><span class="nm"><b>#412</b> mockup of the release card</span><span class="state idle">Done</span></div>
+                  </div>
+                  <div class="ag"><span class="chev none"></span><span class="mini">I<span class="ms"><span class="sd running"></span></span></span><div><div class="l1"><span class="nm">Inès</span><span class="cli">Claude Code</span><span class="state working">Working</span></div><div class="l2"><span class="tk"><b>#407</b> Invoice as a PDF</span></div></div></div>
+                </div>
+              </li>
+            </ul>
+          </div>
+        </div>
+      </div>
+      <div class="col" style="padding-top:4px">
+        <div class="annot"><b>Les états d'un agent principal</b> ne mélangent pas ceux de ses sous-agents : Clara « Working » reste « Working » même si un sous-agent a fini. Mais <b>un sous-agent en échec ou qui attend</b> remonte sur la ligne de son principal (« 1 sub-agent failed » en rouge à la place du compte), pour qu'on ne le rate pas replié.</div>
+        <div class="annot"><b>Clavier</b> : ↑/↓ parcourent les lignes visibles, → ouvre (espace ou agent), ← replie ou remonte au parent, Entrée va à la vue.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================== Frame 3 ============================== -->
+  <section class="frame">
+    <h2><span class="n">3</span> Recherche et filtre d'état</h2>
+    <p class="cap">La recherche porte sur le prénom, le nom de l'espace, le CLI (Claude Code, Codex…) et le ticket (numéro ou titre), sous-agents compris. Un résultat ouvre son espace et son agent principal, quel que soit leur état replié, et le texte trouvé est surligné. Les filtres d'état se combinent (plusieurs choix possibles ; aucun = tous) et s'ajoutent à la recherche. Les espaces sans résultat disparaissent. Entrée va au premier résultat ; Échap vide la recherche.</p>
+    <div class="row">
+      <div class="col">
+        <span class="lab">« bil » + Waiting et Failed</span>
+        <div class="mt">
+          <div class="gp">
+            <div class="gp-head"><h2 class="gp-title">Agents</h2><span class="gp-count"><b>2</b> of 14</span><span class="sp"></span><span class="bi"><svg class="i" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span></div>
+            <div class="tools">
+              <div class="search focus"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><span class="ph">bil<span class="caret"></span></span><span class="clear"><svg class="i" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span></div>
+              <div class="chips">
+                <span class="fc"><span class="sd running"></span>Working <span class="c">5</span></span>
+                <span class="fc on"><span class="sd waiting"></span>Waiting <span class="c">2</span></span>
+                <span class="fc on"><span class="sd blocked"></span>Failed <span class="c">1</span></span>
+                <span class="fc"><span class="sd draft"></span>Idle <span class="c">6</span></span>
+                <span class="fc reset">Clear</span>
+              </div>
+            </div>
+            <ul class="list">
+              <li class="ws">
+                <div class="wsh"><span class="chev"><svg class="i" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></span><span class="wsd" style="background:#4c8fd9"></span><span><span class="mark">Bil</span>ling</span><span class="sp"></span><span class="cnts"><span><span class="sd waiting"></span>1</span><span><span class="sd blocked"></span>1</span></span></div>
+                <div class="wsb">
+                  <div class="ag hit"><span class="chev none"></span><span class="mini">L<span class="ms"><span class="sd waiting"></span></span></span><div><div class="l1"><span class="nm">Léonie</span><span class="cli">Codex</span><span class="state waiting">Waiting for you</span></div><div class="l2"><span class="tk"><b>#91</b> Credit notes in the export</span><span class="go">Go to ↵</span></div></div></div>
+                  <div class="ag"><span class="chev"><svg class="i" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg></span><span class="mini" style="--df-tile-heat: var(--mt-state-blocked)">H<span class="ms"><span class="sd blocked"></span></span></span><div><div class="l1"><span class="nm">Hugo</span><span class="cli">Claude Code</span><span class="state failed">Failed</span></div><div class="l2"><span class="tk"><b>#88</b> VAT rounding on small amounts</span><span class="subn">2 sub-agents</span></div><div class="why">Local CI failed: 2 tests in pkg/vat</div></div></div>
+                </div>
+              </li>
+            </ul>
+          </div>
+        </div>
+      </div>
+      <div class="col">
+        <span class="lab">« vat » : trouvé aussi dans les sous-agents</span>
+        <div class="mt">
+          <div class="gp">
+            <div class="gp-head"><h2 class="gp-title">Agents</h2><span class="gp-count"><b>1</b> of 14</span><span class="sp"></span><span class="bi"><svg class="i" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span></div>
+            <div class="tools">
+              <div class="search focus"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><span class="ph">vat<span class="caret"></span></span><span class="clear"><svg class="i" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span></div>
+              <div class="chips">
+                <span class="fc"><span class="sd running"></span>Working <span class="c">5</span></span>
+                <span class="fc"><span class="sd waiting"></span>Waiting <span class="c">2</span></span>
+                <span class="fc"><span class="sd blocked"></span>Failed <span class="c">1</span></span>
+                <span class="fc"><span class="sd draft"></span>Idle <span class="c">6</span></span>
+              </div>
+            </div>
+            <ul class="list">
+              <li class="ws">
+                <div class="wsh"><span class="chev"><svg class="i" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></span><span class="wsd" style="background:#4c8fd9"></span>Billing<span class="sp"></span><span class="cnts"><span><span class="sd blocked"></span>1</span></span></div>
+                <div class="wsb">
+                  <div class="ag hit"><span class="chev"><svg class="i" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></span><span class="mini" style="--df-tile-heat: var(--mt-state-blocked)">H<span class="ms"><span class="sd blocked"></span></span></span><div><div class="l1"><span class="nm">Hugo</span><span class="cli">Claude Code</span><span class="state failed">Failed</span></div><div class="l2"><span class="tk"><b>#88</b> <span class="mark">VAT</span> rounding on small amounts</span><span class="go">Go to ↵</span></div></div></div>
+                  <div class="subs">
+                    <div class="sa"><span class="sd blocked"></span><span class="nm"><b>#88</b> fix the <span class="mark">vat</span> tests</span><span class="state failed">Failed</span></div>
+                    <div class="sa"><span class="sd ready"></span><span class="nm"><b>#88</b> review of the <span class="mark">VAT</span> change</span><span class="state idle">Done</span></div>
+                  </div>
+                </div>
+              </li>
+            </ul>
+          </div>
+        </div>
+      </div>
+      <div class="col">
+        <span class="lab">Rien ne correspond</span>
+        <div class="mt">
+          <div class="gp">
+            <div class="gp-head"><h2 class="gp-title">Agents</h2><span class="gp-count"><b>0</b> of 14</span><span class="sp"></span><span class="bi"><svg class="i" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span></div>
+            <div class="tools">
+              <div class="search focus"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><span class="ph">gemini<span class="caret"></span></span><span class="clear"><svg class="i" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span></div>
+              <div class="chips">
+                <span class="fc"><span class="sd running"></span>Working <span class="c">5</span></span>
+                <span class="fc on"><span class="sd waiting"></span>Waiting <span class="c">2</span></span>
+                <span class="fc"><span class="sd blocked"></span>Failed <span class="c">1</span></span>
+                <span class="fc"><span class="sd draft"></span>Idle <span class="c">6</span></span>
+                <span class="fc reset">Clear</span>
+              </div>
+            </div>
+            <div class="empty"><b>No agent matches “gemini” while waiting.</b><br>Search covers first names, workspaces, agents and tickets. <span class="lnk">Clear the search and filters</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================== Frame 4: light ============================== -->
+  <section class="frame">
+    <h2><span class="n">4</span> Thème clair</h2>
+    <div class="row">
+      <div class="col">
+        <div class="mt mt-light" style="padding:20px; background:#efeae3; border-radius:8px">
+          <div class="gp">
+            <div class="gp-head"><h2 class="gp-title">Agents</h2><span class="gp-count"><b>14</b> · <b>5</b> waiting</span><span class="sp"></span><span class="bi"><svg class="i" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span></div>
+            <div class="tools">
+              <div class="search"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><span class="ph">Search an agent or a workspace</span><span class="kbd">/</span></div>
+              <div class="chips">
+                <span class="fc"><span class="sd running"></span>Working <span class="c">5</span></span>
+                <span class="fc"><span class="sd waiting"></span>Waiting <span class="c">2</span></span>
+                <span class="fc"><span class="sd blocked"></span>Failed <span class="c">1</span></span>
+                <span class="fc"><span class="sd draft"></span>Idle <span class="c">6</span></span>
+              </div>
+            </div>
+            <ul class="list">
+              <li class="ws">
+                <div class="wsh"><span class="chev"><svg class="i" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></span><span class="wsd" style="background:#d9822b"></span>Atelier<span class="cur">· this workspace</span><span class="sp"></span><span class="cnts"><span><span class="sd waiting"></span>1</span><span><span class="sd running"></span>2</span></span></div>
+                <div class="wsb">
+                  <div class="ag"><span class="chev"><svg class="i" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg></span><span class="mini">B<span class="ms"><span class="sd waiting"></span></span></span><div><div class="l1"><span class="nm">Basile</span><span class="cli">Codex</span><span class="state waiting">Waiting for you</span></div><div class="l2"><span class="tk"><b>#415</b> Retry the upload of a large file</span><span class="subn">1 sub-agent</span></div></div></div>
+                  <div class="ag"><span class="chev"><svg class="i" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg></span><span class="mini">C<span class="ms"><span class="sd running"></span></span></span><div><div class="l1"><span class="nm">Clara</span><span class="cli">Claude Code</span><span class="state working">Working</span></div><div class="l2"><span class="tk"><b>#412</b> Release line in the Project panel</span><span class="subn">3 sub-agents</span></div></div></div>
+                  <div class="ag q"><span class="chev none"></span><span class="seat">1</span><div><div class="l1"><span class="nm"><b>#418</b> Export the usage as CSV</span><span class="state">1 of 5 in line</span></div><div class="l2"><span class="tk">Starts when this computer has room</span></div></div></div>
+                </div>
+              </li>
+              <li class="ws"><div class="wsh idle"><span class="chev"><svg class="i" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg></span><span class="wsd" style="background:#5fae6e"></span>Site<span class="sp"></span><span class="cnts"><span><span class="sd draft"></span>4 idle</span></span></div></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="decisions">
+    <h2>Choix à confirmer</h2>
+    <ol>
+      <li><b>Regroupement par espace de travail</b> (et non plus par projet comme le prévoyait #2091) ; l'espace courant en premier, puis les actifs, puis les inactifs.</li>
+      <li><b>Actif</b> = au moins un agent au travail, en attente ou en échec. Un espace inactif s'ouvre replié ; il se rouvre seul s'il redevient actif, sauf si vous l'avez plié à la main. Le choix plié/déplié est retenu par espace.</li>
+      <li><b>Ordre dans un espace</b> : en attente de vous, en échec, au travail, au repos ; puis les lancements en attente de la file (#2995).</li>
+      <li><b>Ligne d'agent sur deux lignes</b> (au lieu de la carte de quatre) : le modèle, la branche et la durée passent dans l'infobulle. « Go to » apparaît au survol et au focus ; un clic sur la ligne y va aussi.</li>
+      <li><b>Sous-agents repliés</b>, ouverts par le chevron ; leur ouverture n'est pas retenue. Un sous-agent en échec ou en attente remonte sur la ligne de son principal (« 1 sub-agent failed »).</li>
+      <li><b>Quatre filtres</b> : Working, Waiting, Failed, Idle — « Idle » couvre aussi les agents terminés. Multi-choix, aucun = tous, avec leur compte. Les filtres ne sont pas retenus à la fermeture du panneau.</li>
+      <li><b>La recherche</b> porte sur prénom, espace, CLI et ticket (numéro ou titre), sous-agents compris ; « / » y met le focus quand le panneau est ouvert ; Entrée va au premier résultat ; Échap vide.</li>
+      <li><b>Le compte de l'en-tête</b> devient « 2 of 14 » quand une recherche ou un filtre est actif.</li>
+      <li><b>Le panneau Terminaux</b> garde sa forme actuelle ; il pourra recevoir la même recherche plus tard (ticket à part).</li>
+      <li><b>Construit après #2995</b> (même fichier) : ses lignes de lancement en attente sont reprises telles quelles sous leur espace.</li>
+    </ol>
+  </div>
+</div>
+</body>
+</html>
