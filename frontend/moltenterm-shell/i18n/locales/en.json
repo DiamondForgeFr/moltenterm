@@ -14241,9 +14241,91 @@
             "scopeEmptyTitle": "Nothing in this selection",
             "scopeEmpty": "No material of this selection matches. Choose All projects to see every one.",
             "projectChip": "Produced in {name}",
-            "detail": {
-                "label": "Selected material",
-                "close": "Close the preview"
+            "viewer": {
+                "label": "Material viewer",
+                "infoLabel": "Information about the material",
+                "back": "Back to the list",
+                "info": "Show the information",
+                "infoHide": "Hide the information",
+                "copyPath": "Copy the path",
+                "closed": "Choose a material, or press an arrow key, to see it here.",
+                "noNetwork": "No network",
+                "noNetworkTip": "The page is shown in an isolated frame, with no access to the network or to the app",
+                "openInPanel": "Open in a panel",
+                "showInPanel": "Show it in a panel",
+                "openFile": "Open the file",
+                "loading": "Loading…",
+                "pageFailed": "The page could not be shown.",
+                "pdfFailed": "The PDF could not be shown.",
+                "imageFailed": "The picture could not be shown.",
+                "readFailed": "The file could not be read.",
+                "empty": "The file is empty.",
+                "moreLines": "The first {lines} lines are shown.",
+                "moreFile": "The start of the file is shown.",
+                "link": "A link: the viewer does not go on the network. Show it in a panel to read it.",
+                "card": {
+                    "held": "This file may hold a secret: the viewer does not read it.",
+                    "gone": "The file is gone, and no copy is kept.",
+                    "type": "The viewer cannot show this type of file."
+                },
+                "zoom": "Zoom",
+                "fit": "Fit",
+                "actual": "100%",
+                "zoomOut": "Zoom out",
+                "zoomIn": "Zoom in",
+                "size": "{width} × {height}",
+                "pagePrevious": "Previous page",
+                "pageNext": "Next page",
+                "pageOf": "Page {page} of {pages}",
+                "pageN": "Page {page}",
+                "view": "View",
+                "rendered": "Rendered",
+                "source": "Source",
+                "words": {
+                    "one": "{count} word",
+                    "other": "{count} words"
+                },
+                "readIn": "read in {where}",
+                "keys": {
+                    "browse": "browse",
+                    "space": "Space",
+                    "quickLook": "quick look"
+                },
+                "quick": {
+                    "label": "Quick look",
+                    "next": "next",
+                    "close": "close",
+                    "closeLabel": "Close the quick look"
+                },
+                "find": {
+                    "title": "To find it again",
+                    "summary": "What the search reads, besides the title.",
+                    "ticket": "Ticket",
+                    "ticketFrom": "title read from the work folder's name",
+                    "about": "About",
+                    "aboutBy": "given by {name}",
+                    "keywords": "Keywords",
+                    "text": "Text",
+                    "textWords": {
+                        "one": "{count} word, read on this computer",
+                        "other": "{count} words, read on this computer"
+                    },
+                    "original": "Original name",
+                    "subject": "Subject",
+                    "nothing": "Nothing but the title to find it by, for now.",
+                    "indexed": "Indexed on this computer only"
+                },
+                "from": {
+                    "title": "Where it comes from",
+                    "agent": "Agent",
+                    "origin": "Origin",
+                    "date": "Date",
+                    "address": "Address",
+                    "file": "File",
+                    "project": "Project",
+                    "place": "Where it lives",
+                    "state": "State"
+                }
             },
             "emptyTitle": "No materials yet",
             "empty": "What an agent produces outside the repository and shows you (a published page, a document, an image, a link it names) is kept here, per project.",
@@ -14318,7 +14400,6 @@
                 "lastOpen": "Last open in {place}",
                 "never": "Never opened"
             },
-            "openInView": "Open in a view",
             "showIt": "Show it",
             "actions": "Actions",
             "where": "Where should it open?",

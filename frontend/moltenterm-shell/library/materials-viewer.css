@@ -1,0 +1,638 @@
+/* Copyright 2026, DiamondForge */
+/* SPDX-License-Identifier: AGPL-3.0-only */
+
+/* The Materials viewer (FR-MAT-019, #3004): a bar, the stage of the material's kind, a foot, and the side column in two
+   blocks. Tokens only: the veil and the sink for every wash, the elevation tokens for every shadow, the weights as tokens.
+   Nothing is drawn as a card inside a frame: the stage is a ground, the side column holds blocks, the foot is a line. The
+   one orange of the viewer is the MoltenButton of a link it cannot show. */
+
+.mt-vw {
+    --df-bar-btn-height: 26px;
+    display: flex;
+    min-width: 0;
+    min-height: 0;
+    height: 100%;
+    flex-direction: column;
+    color: var(--mt-text-2);
+}
+
+.mt-vw-bar {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 4px;
+    height: 38px;
+    padding: 0 8px 0 10px;
+    box-shadow: inset 0 -1px 0 var(--mt-line-1);
+}
+
+.mt-vw-sp {
+    flex: 1;
+}
+
+.mt-vw-title {
+    min-width: 0;
+    margin: 0 4px;
+    overflow: hidden;
+    color: var(--mt-text-1);
+    font-size: var(--mt-text-13);
+    font-weight: var(--mt-weight-semibold);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.mt-vw-title .mt-lib-mat-rename {
+    width: min(100%, 360px);
+}
+
+.mt-vw .mt-lib-mat-ask {
+    margin: 6px 10px;
+}
+
+.mt-vw-open {
+    margin-left: 4px;
+}
+
+.mt-vw-open > svg {
+    width: 14px;
+    height: 14px;
+}
+
+/* A kind is a word with its icon in the kind's colour: a state colour, never the action orange. */
+.mt-kind {
+    --k: var(--mt-state-draft);
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 5px;
+    color: var(--k);
+    font-size: var(--mt-text-11);
+    font-weight: var(--mt-weight-semibold);
+    white-space: nowrap;
+}
+
+.mt-kind > svg {
+    width: 14px;
+    height: 14px;
+}
+
+.mt-kind.is-page {
+    --k: var(--mt-state-info);
+}
+
+.mt-kind.is-link {
+    --k: var(--mt-state-waiting);
+}
+
+.mt-kind.is-image {
+    --k: var(--mt-state-ready);
+}
+
+.mt-kind.is-video {
+    --k: var(--mt-state-warning);
+}
+
+.mt-kind.is-pdf {
+    --k: var(--mt-state-blocked);
+}
+
+/* ---------- The body: the stage and its foot, then the side column ---------- */
+
+.mt-vw-body {
+    display: grid;
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    grid-template-columns: minmax(0, 1fr);
+}
+
+.mt-vw[data-info="side"] .mt-vw-body {
+    grid-template-columns: minmax(0, 1fr) 306px;
+}
+
+.mt-vw-main {
+    display: flex;
+    min-width: 0;
+    min-height: 0;
+    flex-direction: column;
+}
+
+.mt-vw-stage {
+    position: relative;
+    display: grid;
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    place-items: center;
+    overflow: hidden;
+    background: color-mix(in srgb, var(--mt-sink) 22%, var(--mt-surface-0));
+}
+
+.mt-vw-stage.is-page,
+.mt-vw-stage.is-pdf {
+    padding: 12px;
+}
+
+.mt-vw-stage.is-markdown,
+.mt-vw-stage.is-data {
+    place-items: stretch;
+    padding: 0;
+}
+
+.mt-vw-note {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    max-width: 80%;
+    color: var(--mt-text-3);
+    font-size: var(--mt-text-12);
+    text-align: center;
+}
+
+.mt-vw-closed {
+    display: grid;
+    height: 100%;
+    place-items: center;
+}
+
+.mt-vw-note > svg {
+    flex: none;
+    width: 16px;
+    height: 16px;
+}
+
+/* The page's frame and the PDF's: a sheet laid on the ground. The border is off (the frame draws no edge of its own),
+   the elevation lifts it. */
+.mt-vw-frame {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border: 0;
+    border-radius: var(--mt-radius-control);
+    background: var(--mt-white);
+    box-shadow: var(--mt-shadow-e2);
+}
+
+.mt-vw-pdf {
+    position: relative;
+    width: 100%;
+    height: 100%;
+}
+
+/* Over the PDF's frame: the native viewer would scroll to the next page, which is the foot's job. */
+.mt-vw-shield {
+    position: absolute;
+    inset: 0;
+    cursor: default;
+}
+
+.mt-vw-image {
+    display: grid;
+    place-items: center;
+    width: 100%;
+    height: 100%;
+    overflow: auto;
+}
+
+.mt-vw-image[data-mode="fit"] {
+    overflow: hidden;
+}
+
+.mt-vw-image > img {
+    display: block;
+    flex: none;
+    max-width: none;
+    border-radius: var(--mt-radius-control);
+    box-shadow: var(--mt-shadow-e2);
+    user-select: none;
+}
+
+/* ---------- Text, Markdown and data: read where they are ---------- */
+
+.mt-vw-doc {
+    display: flex;
+    min-width: 0;
+    min-height: 0;
+    flex-direction: column;
+    overflow: auto;
+    background: var(--mt-surface-1);
+    color: var(--mt-text-1);
+    font-size: var(--mt-text-12);
+}
+
+.mt-vw-doc > pre {
+    margin: 0;
+    padding: 12px 16px;
+    font-family: var(--fixed-font, monospace);
+    font-size: var(--mt-text-11);
+    line-height: 1.55;
+    tab-size: 4;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.mt-vw-doc.is-data > pre {
+    padding-left: 0;
+    white-space: pre;
+    overflow-wrap: normal;
+}
+
+.mt-vw-line {
+    display: flex;
+    gap: 12px;
+    min-width: max-content;
+}
+
+.mt-vw-ln {
+    position: sticky;
+    left: 0;
+    flex: none;
+    width: 44px;
+    padding-right: 8px;
+    background: var(--mt-surface-1);
+    color: var(--mt-text-3);
+    text-align: right;
+    user-select: none;
+}
+
+.mt-vw-doc .is-key {
+    color: var(--mt-state-info);
+}
+
+.mt-vw-doc .is-string {
+    color: var(--mt-state-ready);
+}
+
+.mt-vw-doc .is-number {
+    color: var(--mt-state-waiting);
+}
+
+.mt-vw-doc .is-punct {
+    color: var(--mt-text-3);
+}
+
+.mt-vw-more {
+    flex: none;
+    padding: 8px 16px;
+    box-shadow: inset 0 1px 0 var(--mt-line-1);
+    color: var(--mt-text-3);
+    font-size: var(--mt-text-11);
+}
+
+/* The rendered Markdown: headings, lists, tables and code in the reading size. Links and pictures are inert: the viewer
+   fetches nothing, so a link shows its address and a picture its alternative text. */
+.mt-vw-doc.is-md {
+    padding: 16px 22px 20px;
+    font-size: var(--mt-text-13);
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+}
+
+.mt-vw-doc.is-md :is(h1, h2, h3, h4, h5, h6) {
+    margin: 1.1em 0 0.4em;
+    color: var(--mt-text-1);
+    font-weight: var(--mt-weight-semibold);
+    line-height: 1.3;
+}
+
+.mt-vw-doc.is-md h1 {
+    font-size: var(--mt-text-15);
+}
+
+.mt-vw-doc.is-md > :first-child {
+    margin-top: 0;
+}
+
+.mt-vw-doc.is-md :is(p, ul, ol, blockquote, table, pre) {
+    margin: 0 0 0.8em;
+}
+
+.mt-vw-doc.is-md :is(ul, ol) {
+    padding-left: 1.4em;
+}
+
+.mt-vw-doc.is-md ul {
+    list-style: disc;
+}
+
+.mt-vw-doc.is-md ol {
+    list-style: decimal;
+}
+
+.mt-vw-doc.is-md blockquote {
+    padding-left: 12px;
+    box-shadow: inset 2px 0 0 var(--mt-line-2);
+    color: var(--mt-text-2);
+}
+
+.mt-vw-doc.is-md :is(code, pre) {
+    font-family: var(--fixed-font, monospace);
+    font-size: 0.92em;
+}
+
+.mt-vw-doc.is-md code {
+    padding: 1px 4px;
+    border-radius: var(--mt-radius-control);
+    background: color-mix(in srgb, var(--mt-veil) 8%, transparent);
+}
+
+.mt-vw-doc.is-md pre {
+    padding: 10px 12px;
+    overflow-x: auto;
+    border-radius: var(--mt-radius-control);
+    background: color-mix(in srgb, var(--mt-sink) 30%, transparent);
+    white-space: pre;
+}
+
+.mt-vw-doc.is-md pre code {
+    padding: 0;
+    background: none;
+}
+
+.mt-vw-doc.is-md table {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+    border-collapse: collapse;
+}
+
+.mt-vw-doc.is-md :is(th, td) {
+    padding: 4px 10px;
+    box-shadow: inset 0 -1px 0 var(--mt-line-1);
+    text-align: left;
+}
+
+.mt-vw-doc.is-md th {
+    color: var(--mt-text-1);
+    font-weight: var(--mt-weight-semibold);
+}
+
+.mt-vw-doc.is-md hr {
+    margin: 1em 0;
+    border: 0;
+    box-shadow: inset 0 1px 0 var(--mt-line-1);
+}
+
+.mt-vw-md-link {
+    color: var(--mt-text-1);
+    text-decoration: underline;
+    text-decoration-color: var(--mt-line-2);
+    text-underline-offset: 2px;
+}
+
+.mt-vw-md-href {
+    margin-left: 4px;
+    color: var(--mt-text-3);
+    font-size: var(--mt-text-11);
+}
+
+.mt-vw-md-img {
+    color: var(--mt-text-3);
+    font-style: italic;
+}
+
+/* ---------- A link, or a file with no viewer: its card and what to do ---------- */
+
+.mt-vw-card {
+    display: flex;
+    max-width: min(440px, 80%);
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    color: var(--mt-text-3);
+    font-size: var(--mt-text-12);
+    text-align: center;
+}
+
+.mt-vw-card > svg {
+    width: 28px;
+    height: 28px;
+}
+
+.mt-vw-card > b {
+    max-width: 100%;
+    overflow: hidden;
+    color: var(--mt-text-1);
+    font-size: var(--mt-text-13);
+    font-weight: var(--mt-weight-semibold);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.mt-vw-card-address {
+    max-width: 100%;
+    overflow: hidden;
+    font-size: var(--mt-text-11);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.mt-vw-card-acts {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+    margin-top: 10px;
+}
+
+/* ---------- The foot: the keys, then the controls of the kind ---------- */
+
+.mt-vw-foot {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 6px;
+    height: 32px;
+    padding: 0 10px;
+    box-shadow: inset 0 1px 0 var(--mt-line-1);
+    color: var(--mt-text-3);
+    font-size: var(--mt-text-11);
+    white-space: nowrap;
+}
+
+.mt-vw-foot kbd,
+.mt-ql-hint kbd {
+    display: inline-grid;
+    place-items: center;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 4px;
+    border: 1px solid var(--mt-line-2);
+    border-radius: var(--mt-radius-control);
+    background: color-mix(in srgb, var(--mt-veil) 6%, transparent);
+    color: var(--mt-text-2);
+    font-family: inherit;
+    font-size: var(--mt-text-11);
+}
+
+.mt-vw-foot kbd.is-word,
+.mt-ql-hint kbd.is-word {
+    margin-left: 6px;
+    padding: 0 6px;
+}
+
+.mt-vw-foot-btn {
+    display: inline-grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--mt-radius-control);
+    background: transparent;
+    color: var(--mt-text-2);
+    cursor: pointer;
+}
+
+.mt-vw-foot-btn:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--mt-veil) 10%, transparent);
+    color: var(--mt-text-1);
+}
+
+.mt-vw-foot-btn:disabled {
+    cursor: default;
+    opacity: 0.4;
+}
+
+.mt-vw-foot-btn > svg {
+    width: 14px;
+    height: 14px;
+}
+
+.mt-vw-foot-fact {
+    padding: 0 4px;
+    font-variant-numeric: tabular-nums;
+}
+
+/* ---------- The side column ---------- */
+
+.mt-vw-info {
+    display: flex;
+    min-width: 0;
+    min-height: 0;
+    flex-direction: column;
+    gap: 30px;
+    overflow: auto;
+    padding-top: 26px;
+    padding-bottom: 14px;
+    box-shadow: inset 1px 0 0 var(--mt-line-1);
+}
+
+.mt-vw[data-info="instead"] .mt-vw-info {
+    box-shadow: none;
+}
+
+.mt-vw-fact {
+    display: grid;
+    grid-template-columns: 74px minmax(0, 1fr);
+    gap: 8px;
+    padding: 7px 12px;
+    font-size: var(--mt-text-12);
+    line-height: 1.4;
+}
+
+.mt-vw-fact-label {
+    padding-top: 1px;
+    color: var(--mt-text-3);
+    font-size: var(--mt-text-11);
+}
+
+.mt-vw-fact-value {
+    min-width: 0;
+    color: var(--mt-text-1);
+    overflow-wrap: anywhere;
+}
+
+.mt-vw-fact-sub {
+    display: block;
+    color: var(--mt-text-3);
+    font-size: var(--mt-text-11);
+}
+
+.mt-vw-tk {
+    color: var(--mt-text-2);
+    font-family: var(--fixed-font, monospace);
+    font-size: var(--mt-text-11);
+}
+
+.mt-vw-place {
+    display: inline-flex;
+    min-width: 0;
+    align-items: center;
+    gap: 6px;
+}
+
+.mt-vw-tags {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+}
+
+/* ---------- The quick look ---------- */
+
+.mt-ql {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    display: grid;
+    place-items: center;
+    padding: 28px;
+}
+
+.mt-ql-scrim {
+    position: absolute;
+    inset: 0;
+    background: color-mix(in srgb, var(--mt-sink) 55%, transparent);
+}
+
+.mt-ql-card {
+    position: relative;
+    display: flex;
+    width: min(100%, 980px);
+    height: min(100%, 720px);
+    flex-direction: column;
+    overflow: hidden;
+    border: 1px solid var(--mt-line-2);
+    border-radius: var(--mt-radius-panel);
+    background: var(--mt-surface-1);
+    box-shadow: var(--mt-shadow-e3);
+    outline: none;
+}
+
+.mt-ql-head {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 8px;
+    height: 38px;
+    padding: 0 8px 0 12px;
+    box-shadow: inset 0 -1px 0 var(--mt-line-1);
+    color: var(--mt-text-2);
+}
+
+.mt-ql-head > svg {
+    flex: none;
+    width: 16px;
+    height: 16px;
+}
+
+.mt-ql-title {
+    min-width: 0;
+    overflow: hidden;
+    color: var(--mt-text-1);
+    font-size: var(--mt-text-13);
+    font-weight: var(--mt-weight-semibold);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.mt-ql-hint {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 4px;
+    color: var(--mt-text-3);
+    font-size: var(--mt-text-11);
+    white-space: nowrap;
+}
