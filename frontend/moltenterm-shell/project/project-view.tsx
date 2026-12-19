@@ -298,7 +298,7 @@ function ProjectContent({
         release,
         reloadRelease,
         releaseFollow,
-        startBuild: (id) => startAsync("build", id),
+        startBuild: (id, build) => startAsync("build", id, build),
         startStep: (id) => start("step", id),
         runCi,
         showRuns,

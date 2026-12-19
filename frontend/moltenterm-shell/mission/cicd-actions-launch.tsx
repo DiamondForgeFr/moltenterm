@@ -20,6 +20,7 @@ import { SelectField } from "../suite/fields";
 import { Callout } from "../suite/labels";
 import { CheckRow, DominoLoader } from "../suite/suite";
 import { BuildLocalMenu } from "./build-local-menu";
+import type { BuildStart } from "./builds-model";
 import { branchCi, branchMark } from "./ci-model";
 import type { ActionTriggerProps } from "./cicd-actions";
 import {
@@ -212,7 +213,7 @@ export type CicdLaunch = {
     open: (url: string) => void;
     // A launch of the action started: the answer is read again and the run's row is shown once it names it.
     started: (view: CicdActionView) => void;
-    startBuild: (id: string) => Promise<string>;
+    startBuild: (id: string, build?: BuildStart) => Promise<string>;
     // The adapter step or deploy runs (asking first when it must), the sync starts.
     deploy: (view: CicdActionView) => void;
     sync: (view: CicdActionView) => void;
@@ -466,7 +467,7 @@ export function useCicdLaunch({
             }),
         [dir, fail]
     );
-    const startBuild = useCallback((id: string) => startAsync("build", id), [startAsync]);
+    const startBuild = useCallback((id: string, build?: BuildStart) => startAsync("build", id, build), [startAsync]);
     const launch = useMemo<CicdLaunch>(
         () => ({
             dir,

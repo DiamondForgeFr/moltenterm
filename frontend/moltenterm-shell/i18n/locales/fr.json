@@ -6022,6 +6022,8 @@
         },
         "builds": {
             "neverBuilt": "Jamais compilé",
+            "lastOn": "Dernier : {branch} · {commit}",
+            "lastAgeOn": "Dernier : {age} · {branch} · {commit}",
             "last": "Dernier : {commit}",
             "lastAge": "Dernier : {age} · {commit}",
             "theTrunk": "le tronc",
@@ -6030,6 +6032,8 @@
             "ciRunning": "La CI locale tourne sur {trunk}.",
             "ciFirst": "La CI locale passera d'abord sur {trunk}.",
             "ciFirstGithub": "La CI passera d'abord sur {trunk}, celle de GitHub si elle a déjà vérifié ce commit en entier, sinon la locale.",
+            "ciFirstLine": "La CI de {line} vérifie d'abord sa tête, celle de GitHub si elle a déjà vérifié ce commit en entier, sinon la locale.",
+            "ciFirstLineLocal": "La CI locale passera d'abord sur {line}.",
             "theBuild": "le build",
             "delivered": "Livré : {product} {version}, commit {commit}, {count} commit(s) depuis le précédent.",
             "built": "Compilé.",
@@ -6047,7 +6051,63 @@
             "showBuildInFolder": "Afficher {build} dans son dossier",
             "builtFrom": "Compilé depuis {trunk} tel qu'il est sur GitHub, dans un worktree séparé, puis livré dans le dossier des builds locaux.",
             "buildOne": "Compiler {title}",
+            "builtFromLine": "Compilé depuis {line} tel qu'elle est sur GitHub, dans un worktree séparé, puis livré dans le dossier des builds locaux.",
+            "buildFromLine": "Compiler {title} depuis {line}",
             "choose": "Choisir un build",
+            "sourcesUnread": "La RC ouverte n'a pas pu être lue : les builds partent de {trunk}.",
+            "source": {
+                "from": "Compiler depuis",
+                "line": "RC {version}",
+                "default": "par défaut",
+                "chosen": "choisi",
+                "kept": "Ce choix est gardé pour {project}.",
+                "ahead": {
+                    "one": "1 changement de plus",
+                    "other": "{count} changements de plus"
+                }
+            },
+            "goldForRelease": "Gold pour la release {version}",
+            "goldForReleaseHint": "Fige {version} à la tête vérifiée de {trunk}, puis compile ce commit dans le worktree de MoltenTerm.",
+            "goldForReleaseGo": "Gold pour la release {version}…",
+            "freeze": {
+                "title": "Gold pour la release {version}",
+                "titleReading": "Gold pour la prochaine release",
+                "subtitle": "Fige le jalon, puis compile le commit auquel il a été figé.",
+                "reading": "Lecture du jalon et des commits…",
+                "none": "Aucun jalon ouvert ne porte une version à venir : il n'y a rien à figer.",
+                "note": "La RC {line} garde le jalon tel qu'il est au commit ci-dessous. Ensuite seuls des correctifs y entrent, par pull request, chacun reporté sur {trunk}. {trunk} continue avec la version suivante.",
+                "commit": "Commit",
+                "commitMeta": "La tête de {trunk} sur GitHub. Elle est vérifiée d'abord, par la CI de GitHub ou la CI locale, puis {line} est coupée à ce commit et compilée.",
+                "holds": "Ce que contient {line}",
+                "tickets": {
+                    "one": "1 ticket",
+                    "other": "{count} tickets"
+                },
+                "since": "Depuis {tag}, jusqu'à {sha}.",
+                "sinceStart": "Depuis le début de l'historique, jusqu'à {sha}.",
+                "noTicket": "Aucun commit ne nomme de ticket depuis la dernière release.",
+                "more": {
+                    "one": "et 1 autre ticket",
+                    "other": "et {count} autres tickets"
+                },
+                "type": {
+                    "feat": "fonctionnalité",
+                    "fix": "correctif"
+                },
+                "open": "Tickets ouverts du jalon {milestone}",
+                "openSummary": "Ce qui empêche de figer, ticket par ticket.",
+                "blocked": {
+                    "one": "{version} ne peut pas être figée tant que ce ticket est ouvert. Déplacez-le vers un autre jalon, annulez-le ou terminez-le, puis réessayez.",
+                    "other": "{version} ne peut pas être figée tant que ces {count} tickets sont ouverts. Déplacez chacun vers un autre jalon, annulez-le ou terminez-le, puis réessayez."
+                },
+                "blockedTip": {
+                    "one": "1 ticket ouvert d'abord",
+                    "other": "{count} tickets ouverts d'abord"
+                },
+                "nothingBefore": "Rien n'est créé avant votre clic.",
+                "go": "Figer {version} et compiler",
+                "goReading": "Figer et compiler"
+            },
             "fetchFailed": "Échec de la récupération : compilation du dernier tronc récupéré.",
             "phasesLabel": "Phases du build local",
             "noLocalBuild": "Aucun build local pour l'instant : lancez-en un depuis Projet › Build local.",
@@ -8499,6 +8559,25 @@
             "noPipeline": "Les étapes propres au projet s'affichent ici une fois le pipeline connecté.",
             "add": "Ajouter des étapes",
             "comesBack": "La carte revient d'elle-même quand il y en a."
+        },
+        "gold": {
+            "eyebrow": "Gold",
+            "title": "Le gold installé face à {line}",
+            "current": "À jour avec {line}",
+            "unknown": "Où il en est face à {line} n'a pas pu être lu",
+            "other": "Pas compilé depuis {line}",
+            "behind": {
+                "one": "1 correctif depuis ce gold",
+                "other": "{count} correctifs depuis ce gold"
+            },
+            "behindTickets": {
+                "one": "1 correctif depuis ce gold : {tickets}",
+                "other": "{count} correctifs depuis ce gold : {tickets}"
+            },
+            "build": "Compiler un nouveau gold",
+            "buildTip": "Compile la tête de {line} dans le worktree de MoltenTerm. Rien ne compile avant votre clic.",
+            "building": "compile {line} · {sha}",
+            "followed": "suivi dans « En cours »"
         },
         "station": {
             "heading": "Prochaine station",
@@ -12215,6 +12294,9 @@
                 "prepareTimeout": "Arrêté : la commande de préparation du build a pris plus de {minutes} minutes.",
                 "cancelled": "Annulé par vous.",
                 "notWaiting": "{title} n'attend pas la CI de GitHub.",
+                "lineUnread": "Arrêté : la RC ouverte n'a pas pu être lue ({detail}). Compilez le tronc, ou réessayez.",
+                "noLine": "Arrêté : aucune RC n'est sur GitHub. Figez d'abord le jalon, ou compilez {trunk}.",
+                "freezeFailed": "Arrêté : {version} n'a pas pu être figée ({detail}). Rien n'a été compilé.",
                 "github": {
                     "badSha": "le commit n'est pas un identifiant complet",
                     "noRepo": "origin n'est pas un dépôt GitHub",

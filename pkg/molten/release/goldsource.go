@@ -1,0 +1,272 @@
+// Copyright 2026, DiamondForge
+// SPDX-License-Identifier: AGPL-3.0-only
+
+package release
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"strconv"
+
+	"github.com/wavetermdev/waveterm/pkg/molten/versions"
+)
+
+// What the gold can be built from (FR-REL-009, DS-REL-008): while a release line is open it is the line, so the developer
+// tests what will ship, and the trunk stays a choice; with no line open, a gold built for the next milestone freezes it at
+// the commit the build verified (FR-REL-006). The Builds menu and the Project panel read the sources here, the build run
+// reads the same line when it starts, so both say the same thing.
+
+const (
+	// The tickets a freeze lists and the fixes a gold marker names are capped: a window shows a few and counts the rest.
+	maxFrozenTickets = 200
+	maxMarkedFixes   = 20
+)
+
+// NextRelease is the milestone a gold built "for a release" would freeze: the next open one that names a public version
+// above the last public release, the lowest version first (#2976).
+type NextRelease struct {
+	Version   string `json:"version"`
+	Milestone string `json:"milestone"`
+	Url       string `json:"url,omitempty"`
+	// GitHub's count of open issues in it, which block the freeze.
+	OpenCount int `json:"opencount"`
+}
+
+// GoldSources are the sources a gold can be built from, as origin has them.
+type GoldSources struct {
+	Trunk string `json:"trunk"`
+	// Where the trunk points on origin; "" when origin has no such branch.
+	TrunkHead string `json:"trunkhead,omitempty"`
+	// The open release line; nil when none is open.
+	Line *ReleaseLine `json:"line,omitempty"`
+	// The trunk's own commits since the line was cut (merges not counted); -1 when git could not count them.
+	TrunkChanges int `json:"trunkchanges,omitempty"`
+	// With no line open: what a gold for a release would freeze. nil when there is none to offer (off GitHub, no open
+	// milestone naming a version to come).
+	Next *NextRelease `json:"next,omitempty"`
+}
+
+// GoldSources reads the sources of a gold. fetch updates the refs from origin first, so that the counts are those of what
+// origin holds; a fetch that fails leaves the answer to the last fetch. The sources read so far come back with the error
+// of what could not be read.
+func (e *Env) GoldSources(ctx context.Context, fetch bool) (*GoldSources, error) {
+	p, err := e.LoadProject(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rtn := &GoldSources{Trunk: p.Trunk}
+	if fetch {
+		_ = e.fetch(ctx, p.Root)
+	}
+	heads, err := e.remoteHeads(ctx, p.Root)
+	if err != nil {
+		return rtn, fmt.Errorf("could not list the branches of origin: %w", err)
+	}
+	for _, h := range heads {
+		if h.Name == p.Trunk {
+			rtn.TrunkHead = h.Sha
+		}
+	}
+	lines, err := e.openLinesAmong(ctx, p, heads)
+	if err != nil {
+		return rtn, err
+	}
+	line, err := onlyLine(lines)
+	if err != nil {
+		return rtn, err
+	}
+	if line != nil {
+		rtn.Line = line
+		rtn.TrunkChanges = e.trunkChangesSince(ctx, p, line)
+		return rtn, nil
+	}
+	if !e.OnGithub(ctx, p.Root) {
+		return rtn, nil
+	}
+	list, err := e.openMilestones(ctx, p.Root)
+	if err != nil {
+		return rtn, fmt.Errorf("could not read the milestones: %w", err)
+	}
+	if m, v := nextOpenMilestone(list, p.Rules, e.releaseTags(ctx, p.Root, p)); m != nil {
+		rtn.Next = &NextRelease{Version: v.String(), Milestone: m.Title, Url: m.HtmlUrl, OpenCount: m.OpenIssues}
+	}
+	return rtn, nil
+}
+
+// trunkChangesSince counts the trunk's commits since the line left it.
+func (e *Env) trunkChangesSince(ctx context.Context, p *Project, line *ReleaseLine) int {
+	trunkRef := "origin/" + p.Trunk
+	if e.revParse(ctx, p.Root, line.Commit) == "" || e.revParse(ctx, p.Root, trunkRef) == "" {
+		return -1
+	}
+	fork, err := e.git(ctx, p.Root, "merge-base", line.Commit, trunkRef)
+	if err != nil || fork == "" {
+		return -1
+	}
+	out, err := e.git(ctx, p.Root, "rev-list", "--count", "--no-merges", fork+".."+trunkRef)
+	if err != nil {
+		return -1
+	}
+	count, err := strconv.Atoi(out)
+	if err != nil {
+		return -1
+	}
+	return count
+}
+
+// nextOpenMilestone is the open milestone a release freezes next: one that names a public version above the last public
+// release and not tagged yet, the lowest version first. Its open issues do not matter here: they block the freeze, which
+// says so.
+func nextOpenMilestone(list []githubMilestone, rules versions.Rules, tags []string) (*githubMilestone, versions.Version) {
+	var last versions.Version
+	lastOk := false
+	if lastPublic := rules.LastPublic(tags); lastPublic != "" {
+		last, lastOk = rules.ReleaseOf(lastPublic)
+	}
+	var best *githubMilestone
+	var bestVersion versions.Version
+	for i := range list {
+		m := &list[i]
+		v, err := versions.ParseBase(MilestoneKey(m.Title))
+		if err != nil {
+			continue
+		}
+		if lastOk && versions.Compare(v, last) <= 0 {
+			continue
+		}
+		if slices.Contains(tags, rules.Tag(v)) {
+			continue
+		}
+		if best == nil || versions.Compare(v, bestVersion) < 0 {
+			best, bestVersion = m, v
+		}
+	}
+	return best, bestVersion
+}
+
+// FrozenTicket is a ticket a freeze holds.
+type FrozenTicket struct {
+	Number int    `json:"number"`
+	Title  string `json:"title,omitempty"`
+	// The conventional types of its commits (feat, fix…).
+	Types []string `json:"types,omitempty"`
+}
+
+// FreezePreview is what the confirmation of a gold for a release says before anything is created: the version, the
+// commit the freeze would cut the line at, the tickets it holds, and what blocks it.
+type FreezePreview struct {
+	Version   string `json:"version"`
+	Line      string `json:"line"`
+	Milestone string `json:"milestone"`
+	Url       string `json:"url,omitempty"`
+	// The trunk's head on origin: the commit the gold is built from and the line is cut at, in full, and its subject.
+	Commit  string `json:"commit"`
+	Subject string `json:"subject,omitempty"`
+	// The last public release the tickets are counted from; empty before the first one.
+	Since string `json:"since,omitempty"`
+	// The tickets the commits since then claim, newest first, and how many more there were than listed.
+	Tickets     []FrozenTicket `json:"tickets"`
+	MoreTickets int            `json:"moretickets,omitempty"`
+	// The milestone's open issues, pull requests not counted: while any is open the freeze is refused (FR-REL-006).
+	Open      []MilestoneIssue `json:"open"`
+	OpenCount int              `json:"opencount"`
+}
+
+// FreezePreview reads what freezing the next milestone at the trunk's head would hold. nil, nil: there is no milestone to
+// freeze (off GitHub, or none open names a version to come). fetch updates the refs from origin first.
+func (e *Env) FreezePreview(ctx context.Context, fetch bool) (*FreezePreview, error) {
+	p, err := e.LoadProject(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if !e.OnGithub(ctx, p.Root) {
+		return nil, nil
+	}
+	if fetch {
+		_ = e.fetch(ctx, p.Root)
+	}
+	list, err := e.openMilestones(ctx, p.Root)
+	if err != nil {
+		return nil, fmt.Errorf("could not read the milestones: %w", err)
+	}
+	tags := e.releaseTags(ctx, p.Root, p)
+	next, v := nextOpenMilestone(list, p.Rules, tags)
+	if next == nil {
+		return nil, nil
+	}
+	_, line, err := p.lineOf(v.String())
+	if err != nil {
+		return nil, err
+	}
+	head := e.revParse(ctx, p.Root, "origin/"+p.Trunk)
+	if head == "" {
+		return nil, fmt.Errorf("origin has no %s branch, the trunk the line is cut from", p.Trunk)
+	}
+	rtn := &FreezePreview{Version: v.String(), Line: line, Milestone: next.Title, Url: next.HtmlUrl, Commit: head,
+		Since: p.Rules.LastPublic(tags), Tickets: []FrozenTicket{}, Open: []MilestoneIssue{}}
+	rtn.Subject, _ = e.git(ctx, p.Root, "log", "-1", "--format=%s", head)
+	if m, err := e.milestoneOf(ctx, p.Root, v.String(), true); err == nil && m != nil {
+		rtn.Open, rtn.OpenCount = m.Issues, len(m.Issues)
+	} else if err != nil {
+		return nil, fmt.Errorf("could not read the issues of milestone %s: %w", next.Title, err)
+	}
+	commits, err := e.rangeCommits(ctx, p.Root, rtn.Since, head)
+	if err != nil {
+		return nil, fmt.Errorf("could not read the tickets since %s: %w", rtn.Since, err)
+	}
+	subjects := make([]string, 0, len(commits))
+	for _, c := range commits {
+		subjects = append(subjects, c.Subject)
+	}
+	tickets, _ := readRange(subjects)
+	for _, t := range tickets {
+		if len(rtn.Tickets) >= maxFrozenTickets {
+			rtn.MoreTickets++
+			continue
+		}
+		title := ""
+		if len(t.Descriptions) > 0 {
+			title = t.Descriptions[0]
+		}
+		rtn.Tickets = append(rtn.Tickets, FrozenTicket{Number: t.Number, Title: title, Types: t.Types})
+	}
+	return rtn, nil
+}
+
+// FixesSince is what a release line holds that the installed gold was not built from.
+type FixesSince struct {
+	// Known: git could tell. False when a commit is not in this repository (the refs were not fetched).
+	Known bool `json:"known"`
+	// OnLine: the gold's commit is in the line's history. A gold built from the trunk after the line was cut, or from
+	// another line, is not.
+	OnLine bool `json:"online"`
+	// The fixes (pull requests merged into the line, or commits pushed to it) since the gold's commit.
+	Count int `json:"count"`
+	// The tickets they claim, the first ones only.
+	Tickets []int `json:"tickets,omitempty"`
+}
+
+// FixesSince counts what the line holds past the gold's commit, along the line's own history (first parent): a pull
+// request merged into the line, squashed or not, is one fix.
+func (e *Env) FixesSince(ctx context.Context, root string, lineCommit string, gold string) FixesSince {
+	if gold == "" || lineCommit == "" || e.revParse(ctx, root, gold) == "" || e.revParse(ctx, root, lineCommit) == "" {
+		return FixesSince{}
+	}
+	if !e.isAncestor(ctx, root, gold, lineCommit) {
+		return FixesSince{Known: true}
+	}
+	subjects, err := e.gitLines(ctx, root, "log", "--first-parent", "--format=%s", gold+".."+lineCommit)
+	if err != nil {
+		return FixesSince{}
+	}
+	rtn := FixesSince{Known: true, OnLine: true, Count: len(subjects)}
+	for _, subject := range subjects {
+		for _, n := range commitTickets(subject) {
+			if len(rtn.Tickets) < maxMarkedFixes && !slices.Contains(rtn.Tickets, n) {
+				rtn.Tickets = append(rtn.Tickets, n)
+			}
+		}
+	}
+	return rtn
+}

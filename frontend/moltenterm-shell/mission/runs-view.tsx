@@ -18,7 +18,7 @@ import { DominoLoader } from "../suite/suite";
 import { whileShown } from "../tab-activity";
 import { everyInPanel, usePanelBlockId } from "../view360/offcarpet-model";
 import { pathParent } from "../workspace-project";
-import { BuildManifest } from "./builds-model";
+import { BuildManifest, BuildStart } from "./builds-model";
 import { missionBuilds, missionLog, missionRun, missionTrust } from "./mission-client";
 import { RunRecord, RunState, RunStateLabels, UntrustedInfo } from "./mission-model";
 import { SlotAsk } from "./slot-ask";
@@ -127,10 +127,10 @@ export function TrustPrompt({
     );
 }
 
-type PendingRun = { kind: string; id: string; info: UntrustedInfo };
+type PendingRun = { kind: string; id: string; info: UntrustedInfo; build?: BuildStart };
 
 // A build the developer started while every heavy-work slot is taken (#2768): it waits for the answer.
-type AskedRun = { kind: string; id: string; busy: SlotBusy };
+type AskedRun = { kind: string; id: string; busy: SlotBusy; build?: BuildStart };
 
 export type StartRunOptions = {
     // A build asks the developer before it waits for a heavy-work slot, and the question is the returned ask: the host draws
@@ -148,32 +148,33 @@ export function useStartRun(dir: string, projectName: string, options?: StartRun
     const [error, setError] = useState<string>(null);
     const asks = options?.asks === true;
     // Whether the command started: an untrusted one opens the trust prompt and a build that would wait asks first.
-    const runCommand = async (kind: string, id: string, place?: SlotAnswer): Promise<boolean> => {
+    // build: what a build is made from (FR-REL-009); the trust prompt and the slot question start it again with the same.
+    const runCommand = async (kind: string, id: string, place?: SlotAnswer, build?: BuildStart): Promise<boolean> => {
         const asking = asks && kind === "build" ? { ask: true, place } : undefined;
-        const result = await missionRun(dir, kind, id, undefined, asking);
+        const result = await missionRun(dir, kind, id, undefined, asking, build);
         if (result?.untrusted) {
-            setPending({ kind, id, info: result.untrusted });
+            setPending({ kind, id, info: result.untrusted, build });
             return false;
         }
         if (result?.busy) {
-            setAsked({ kind, id, busy: result.busy });
+            setAsked({ kind, id, busy: result.busy, build });
             return false;
         }
         return true;
     };
     // Resolves to the error, if any.
-    const startAsync = async (kind: string, id: string): Promise<string> => {
+    const startAsync = async (kind: string, id: string, build?: BuildStart): Promise<string> => {
         setError(null);
         try {
-            await runCommand(kind, id);
+            await runCommand(kind, id, undefined, build);
             return "";
         } catch (e) {
             return serverErrorText(e);
         }
     };
-    const start = (kind: string, id: string) =>
+    const start = (kind: string, id: string, build?: BuildStart) =>
         fireAndForget(async () => {
-            const failure = await startAsync(kind, id);
+            const failure = await startAsync(kind, id, build);
             if (failure) {
                 setError(failure);
             }
@@ -184,7 +185,7 @@ export function useStartRun(dir: string, projectName: string, options?: StartRun
             setPending(null);
             try {
                 await missionTrust(dir, run.info.hash);
-                await runCommand(run.kind, run.id);
+                await runCommand(run.kind, run.id, undefined, run.build);
             } catch (e) {
                 setError(serverErrorText(e));
             }
@@ -195,7 +196,7 @@ export function useStartRun(dir: string, projectName: string, options?: StartRun
             setStarting(true);
             setError(null);
             try {
-                if (await runCommand(run.kind, run.id, place)) {
+                if (await runCommand(run.kind, run.id, place, run.build)) {
                     setAsked(null);
                     options?.onAnswered?.(run.kind, run.id);
                 }

@@ -12,7 +12,7 @@ import { serverErrorText, ServerText } from "../i18n/server-text";
 import { whileShown } from "../tab-activity";
 import { everyInPanel, usePanelBlockId } from "../view360/offcarpet-model";
 import type { WorktreeTerminal } from "../worktree-model";
-import { BuildsFacts } from "./builds-model";
+import type { BuildsFacts, BuildSource, BuildStart, GoldFreezePreview } from "./builds-model";
 import { CiRunRecord, CiState, upsertCiRun } from "./ci-model";
 import {
     DependencyState,
@@ -65,6 +65,8 @@ export const MissionCiPlacementsCommand = "moltenmissionciplacements";
 export const MissionCiPlacementCommand = "moltenmissionciplacement";
 export const MissionCiEvent = "molten:mission:ci";
 export const MissionBuildsCommand = "moltenmissionbuilds";
+export const MissionBuildSourceCommand = "moltenmissionbuildsource";
+export const MissionFreezePreviewCommand = "moltenmissionfreezepreview";
 export const MissionReleaseCommand = "moltenmissionrelease";
 export const MissionReleaseStartCommand = "moltenmissionreleasestart";
 export const MissionReleaseEndCommand = "moltenmissionreleaseend";
@@ -286,9 +288,20 @@ export function missionRun(
     kind: string,
     id: string,
     version?: string,
-    asking?: SlotAsking
+    asking?: SlotAsking,
+    build?: BuildStart
 ): Promise<RunResult> {
-    return missionCall(MissionRunCommand, { dir, kind, id, version, ask: asking?.ask, place: asking?.place });
+    return missionCall(MissionRunCommand, {
+        dir,
+        kind,
+        id,
+        version,
+        ask: asking?.ask,
+        place: asking?.place,
+        source: build?.source,
+        freeze: build?.freeze,
+        commit: build?.commit,
+    });
 }
 
 export function missionLog(dir: string, runid: string, from: number): Promise<LogChunk> {
@@ -489,6 +502,17 @@ export function useCiState(dir: string): { state: CiState; reload: () => void } 
 
 export function missionBuilds(dir: string, fresh: boolean): Promise<BuildsFacts> {
     return TabRpcClient.wshRpcCall(MissionBuildsCommand, { dir, fresh }, { route: MissionRouteId, timeout: 60000 });
+}
+
+// Keeps what the project's builds start from (FR-REL-009): its open release line or the trunk.
+export function missionBuildSource(dir: string, source: BuildSource): Promise<void> {
+    return missionCall(MissionBuildSourceCommand, { dir, source });
+}
+
+// What a gold for the next release would freeze, read from GitHub and origin when the confirmation opens; null when
+// there is no milestone to freeze.
+export function missionFreezePreview(dir: string): Promise<GoldFreezePreview> {
+    return TabRpcClient.wshRpcCall(MissionFreezePreviewCommand, { dir }, { route: MissionRouteId, timeout: 60000 });
 }
 
 // must match PipelineDrift in pkg/molten/mission/release_drift.go: the checkout's pipeline is not the one the release

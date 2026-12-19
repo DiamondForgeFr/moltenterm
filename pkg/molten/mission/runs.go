@@ -112,6 +112,13 @@ type RunRequest struct {
 	// it; Place is the answer (SlotFirst or SlotAnyway).
 	Ask   bool   `json:"ask,omitempty"`
 	Place string `json:"place,omitempty"`
+	// A build's source (FR-REL-009): BuildSourceLine, BuildSourceTrunk, or empty for the one kept for the project (the line
+	// while one is open).
+	Source string `json:"source,omitempty"`
+	// A gold for a release: the version (X.Y.Z) whose milestone is frozen at the commit the build verified, and builds from
+	// the line the freeze creates; Commit is the trunk's head the developer confirmed. The route refuses it from a terminal.
+	Freeze string `json:"freeze,omitempty"`
+	Commit string `json:"commit,omitempty"`
 	// Developer: a window started the run. The route sets it, never the request: a terminal's build is an agent's.
 	Developer bool `json:"-"`
 }
@@ -171,6 +178,9 @@ type Runs struct {
 	// run id, from the first heavy step of its verify to its end.
 	slots  resources.Places
 	places map[string]*buildPlace
+	// The sources of a project's builds as last read (FR-REL-009), by folder: the panels ask often, origin is not asked
+	// again within lineFactsTTL.
+	linesSeen map[string]lineSeen
 	// The cursor that follows each running command's log, by run id (#819), and the log bytes they read.
 	logCursors sync.Map
 	logRead    atomic.Int64
@@ -415,11 +425,18 @@ func (r *Runs) Start(req RunRequest) (RunResult, error) {
 		return RunResult{}, errAlreadyRunning(running.Title)
 	}
 	if req.Kind == RunKindBuild {
+		opts := buildOptions{Source: req.Source, Freeze: req.Freeze, Commit: req.Commit}
+		if err := checkBuildOptions(findBuild(report.Pipeline, req.Id), opts); err != nil {
+			return RunResult{}, err
+		}
+		if opts.Freeze != "" && !req.Developer {
+			return RunResult{}, fmt.Errorf("a milestone is frozen from a MoltenTerm window, by the developer's click")
+		}
 		ask := slotAsk{developer: req.Developer, ask: req.Ask, answer: req.Place}
 		if busy := askBusy(r.slots, ask); busy != nil {
 			return RunResult{Busy: busy}, nil
 		}
-		rec, err := r.startBuildAt(dir, project, findBuild(report.Pipeline, req.Id), req.Version, ask)
+		rec, err := r.startBuildAt(dir, project, findBuild(report.Pipeline, req.Id), req.Version, ask, opts)
 		if err != nil {
 			return RunResult{}, err
 		}

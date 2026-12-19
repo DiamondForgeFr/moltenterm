@@ -126,8 +126,9 @@ func (b *buildLog) waitingForGithub(answer remoteci.Answer, announced bool) {
 	b.say("  %s", answer.Url)
 }
 
-// githubTarget is the project's GitHub repository, as origin says, and the branches whose runs count.
-func (r *Runs) githubTarget(ctx context.Context, dir string) (string, []string) {
+// githubTarget is the project's GitHub repository, as origin says, and the branches whose runs count: the trunk and the
+// release branch, and the branch the build is made from, a release line included (FR-REL-009).
+func (r *Runs) githubTarget(ctx context.Context, dir string, built string) (string, []string) {
 	out, err := r.buildGit(ctx, dir, "remote", "get-url", "origin")
 	repo := ""
 	if err == nil {
@@ -135,7 +136,7 @@ func (r *Runs) githubTarget(ctx context.Context, dir string) (string, []string) 
 	}
 	trunk, _ := r.buildTrunk(ctx, dir)
 	branches := []string{}
-	for _, name := range []string{trunk, molten.ResolvedBranches(dir).Release} {
+	for _, name := range []string{trunk, molten.ResolvedBranches(dir).Release, built} {
 		if name != "" && !containsString(branches, name) {
 			branches = append(branches, name)
 		}
@@ -190,7 +191,7 @@ func (r *Runs) pauseForGithub(ctx context.Context, b *buildLog) (cancelled bool,
 // the build was cancelled meanwhile. When neither, the local CI verifies.
 func (r *Runs) verifyByGithub(ctx context.Context, b *buildLog) (used bool, stopped bool) {
 	dir := b.rec.storageProject()
-	repo, branches := r.githubTarget(ctx, dir)
+	repo, branches := r.githubTarget(ctx, dir, b.rec.Branch)
 	client := r.githubClient(dir, repo)
 	check := func() remoteci.Answer {
 		return remoteci.Check(ctx, client, remoteci.Query{Repo: repo, Sha: b.rec.Commit, Branches: branches, Platform: r.buildPlatform()})

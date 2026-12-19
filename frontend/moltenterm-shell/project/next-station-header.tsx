@@ -22,6 +22,7 @@ import { Tag, type TagTone } from "../suite/labels";
 import { DominoLoader } from "../suite/suite";
 import { WorkspaceIcon } from "../workspace-icon";
 import { WorkspaceIconSource, workspaceIconSource } from "../workspace-icon-model";
+import { GoldMarker } from "./gold-marker";
 import {
     countsLine,
     NextStation,
@@ -231,6 +232,15 @@ export function NextStationHeader({
                         {countsLine(counts)}
                     </span>
                 </button>
+                {pipeline ? (
+                    <GoldMarker
+                        dir={project.dir}
+                        gitAt={snapshot?.gitat}
+                        runs={runs}
+                        startBuild={startBuild}
+                        heading={<Eyebrow>{t("project.gold.eyebrow")}</Eyebrow>}
+                    />
+                ) : null}
                 <div
                     className="flex w-full flex-wrap gap-2 @min-[64rem]:ml-auto @min-[64rem]:w-auto @min-[64rem]:max-w-[520px] @min-[64rem]:justify-end"
                     data-testid="project-actions"

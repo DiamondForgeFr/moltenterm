@@ -6024,12 +6024,16 @@
             "neverBuilt": "Never built",
             "last": "Last: {commit}",
             "lastAge": "Last: {age} · {commit}",
+            "lastOn": "Last: {branch} · {commit}",
+            "lastAgeOn": "Last: {age} · {branch} · {commit}",
             "theTrunk": "the trunk",
             "ciGreen": "CI green on {trunk}.",
             "ciRed": "CI red on {trunk} ({jobs}): it runs again first, and the build stops if it fails.",
             "ciRunning": "The local CI is running on {trunk}.",
             "ciFirst": "The local CI will run first on {trunk}.",
             "ciFirstGithub": "The CI will run first on {trunk}: GitHub's if it already checked this commit in full, else the local one.",
+            "ciFirstLine": "The CI of {line} verifies its head first: GitHub's if it already checked this commit in full, else the local one.",
+            "ciFirstLineLocal": "The local CI will run first on {line}.",
             "theBuild": "the build",
             "delivered": "Delivered: {product} {version}, commit {commit}, {count} commit(s) since the previous one.",
             "built": "Built.",
@@ -6046,9 +6050,65 @@
             "showInFolder": "Show in folder",
             "showBuildInFolder": "Show {build} in its folder",
             "builtFrom": "Built from {trunk} as it is on GitHub, in a separate worktree, then delivered to the local builds folder.",
+            "builtFromLine": "Built from {line} as it is on GitHub, in a separate worktree, then delivered to the local builds folder.",
             "buildOne": "Build {title}",
+            "buildFromLine": "Build {title} from {line}",
             "choose": "Choose a build",
             "fetchFailed": "Fetching failed: building the last fetched trunk.",
+            "sourcesUnread": "The release line could not be read: builds start from {trunk}.",
+            "source": {
+                "from": "Build from",
+                "line": "RC {version}",
+                "default": "default",
+                "chosen": "chosen",
+                "kept": "This choice is kept for {project}.",
+                "ahead": {
+                    "one": "1 more change",
+                    "other": "{count} more changes"
+                }
+            },
+            "goldForRelease": "Gold for release {version}",
+            "goldForReleaseHint": "Freezes {version} at the verified head of {trunk}, then builds that commit in MoltenTerm's own worktree.",
+            "goldForReleaseGo": "Gold for release {version}…",
+            "freeze": {
+                "title": "Gold for release {version}",
+                "titleReading": "Gold for the next release",
+                "subtitle": "Freezes the milestone, then builds the commit it was frozen at.",
+                "reading": "Reading the milestone and the commits…",
+                "none": "No open milestone names a version to come, so there is nothing to freeze.",
+                "note": "The release line {line} keeps the milestone as it is at the commit below. Then only fixes enter it, by pull request, each carried onto {trunk}. {trunk} goes on with the next version.",
+                "commit": "Commit",
+                "commitMeta": "The head of {trunk} on GitHub. It is verified first, with GitHub's CI or the local one, then {line} is cut at it and built.",
+                "holds": "What {line} holds",
+                "tickets": {
+                    "one": "1 ticket",
+                    "other": "{count} tickets"
+                },
+                "since": "Since {tag}, up to {sha}.",
+                "sinceStart": "From the start of the history, up to {sha}.",
+                "noTicket": "No commit names a ticket since the last release.",
+                "more": {
+                    "one": "and 1 more ticket",
+                    "other": "and {count} more tickets"
+                },
+                "type": {
+                    "feat": "feature",
+                    "fix": "fix"
+                },
+                "open": "Open tickets of {milestone}",
+                "openSummary": "What keeps it from being frozen, ticket by ticket.",
+                "blocked": {
+                    "one": "{version} cannot be frozen while this ticket is open. Move it to another milestone, cancel it or finish it, then ask again.",
+                    "other": "{version} cannot be frozen while these {count} tickets are open. Move each to another milestone, cancel it or finish it, then ask again."
+                },
+                "blockedTip": {
+                    "one": "1 open ticket first",
+                    "other": "{count} open tickets first"
+                },
+                "nothingBefore": "Nothing is created before your click.",
+                "go": "Freeze {version} and build",
+                "goReading": "Freeze and build"
+            },
             "phasesLabel": "Phases of the local build",
             "noLocalBuild": "No local build yet: start one from Project › Build local.",
             "verify": {
@@ -8499,6 +8559,25 @@
             "noPipeline": "The project's own steps show here once the pipeline is connected.",
             "add": "Add steps",
             "comesBack": "The card comes back by itself once there are some."
+        },
+        "gold": {
+            "eyebrow": "Gold",
+            "title": "The installed gold against {line}",
+            "current": "Up to date with {line}",
+            "unknown": "Where it stands against {line} could not be read",
+            "other": "Not built from {line}",
+            "behind": {
+                "one": "1 fix since this gold",
+                "other": "{count} fixes since this gold"
+            },
+            "behindTickets": {
+                "one": "1 fix since this gold: {tickets}",
+                "other": "{count} fixes since this gold: {tickets}"
+            },
+            "build": "Build a new gold",
+            "buildTip": "Builds the head of {line} in MoltenTerm's own worktree. Nothing builds before your click.",
+            "building": "building {line} · {sha}",
+            "followed": "followed in “Running”"
         },
         "station": {
             "heading": "Next station",
@@ -12216,6 +12295,9 @@
                 "prepareTimeout": "Stopped: the build's prepare command took longer than {minutes} minutes.",
                 "cancelled": "Cancelled by you.",
                 "notWaiting": "{title} is not waiting for GitHub's CI.",
+                "lineUnread": "Stopped: the release line could not be read ({detail}). Build the trunk, or try again.",
+                "noLine": "Stopped: no release line is on GitHub. Freeze the milestone first, or build {trunk}.",
+                "freezeFailed": "Stopped: {version} could not be frozen ({detail}). Nothing was built.",
                 "github": {
                     "badSha": "the commit is not a full commit id",
                     "noRepo": "origin is not a GitHub repository",
