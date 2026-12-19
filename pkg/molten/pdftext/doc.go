@@ -33,10 +33,13 @@ type doc struct {
 	// The work the file may make the readers do: the objects (and the object streams they hold), the trailers, and the
 	// fonts' maps each have their own, so a file that spends one keeps the others.
 	work, trailerWork, mapWork budget
+	// What the fonts' maps may keep, a range of codes counting for one entry: the work above bounds what is read, this
+	// bounds what is held.
+	mapEntries budget
 }
 
 func readDoc(data []byte, limits Limits) (*doc, error) {
-	d := &doc{objects: map[int]any{}, limits: limits, fonts: map[int]*font{}, work: limits.work(), trailerWork: limits.work(), mapWork: limits.work()}
+	d := &doc{objects: map[int]any{}, limits: limits, fonts: map[int]*font{}, work: limits.work(), trailerWork: limits.work(), mapWork: limits.work(), mapEntries: budget{left: maxMapEntries}}
 	if !bytes.Contains(data[:min(len(data), 1024)], []byte("%PDF-")) {
 		return nil, errors.New("not a PDF file")
 	}

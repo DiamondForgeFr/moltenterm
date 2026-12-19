@@ -4,6 +4,7 @@
 package pdftext
 
 import (
+	"sort"
 	"strconv"
 	"strings"
 	"unicode/utf16"
@@ -15,12 +16,43 @@ import (
 type font struct {
 	composite bool
 	codeLen   int
-	toUni     map[uint32]string
-	base      *[256]rune
-	diff      map[byte]rune
+	// toUni holds the bfchar entries, one per code, and ranges the bfrange ones, disjoint and sorted by their first code
+	// once the map is read. A range is kept as the range it is and resolved when a code is shown: a map of ranges that each
+	// cover the whole code space would otherwise be a table of billions of codes.
+	toUni  map[uint32]string
+	ranges []cmapRange
+	base   *[256]rune
+	diff   map[byte]rune
+}
+
+// cmapRange is a bfrange: the codes first to last. Its destination is either one string whose last unit grows with the
+// code (units), or a list of one string for each code from the first (listed).
+type cmapRange struct {
+	first, last uint32
+	units       []uint16
+	list        []string
+	listed      bool
+}
+
+// at is what a code of the range stands for; false for a code the list does not reach.
+func (r *cmapRange) at(code uint32) (string, bool) {
+	if r.listed {
+		i := uint64(code - r.first)
+		if i >= uint64(len(r.list)) || r.list[i] == "" {
+			return "", false
+		}
+		return r.list[i], true
+	}
+	shifted := append([]uint16(nil), r.units...)
+	shifted[len(shifted)-1] += uint16(code - r.first)
+	return string(utf16.Decode(shifted)), true
 }
 
 const maxCMapRange = 1 << 16
+
+// maxMapEntries is how many entries the font maps of a file may hold together, a range counting for one: what a map
+// keeps grows with the file, never with the codes its ranges cover.
+const maxMapEntries = 1 << 20
 
 func (d *doc) fontNamed(res dict, fontName name) *font {
 	fonts := d.dict(res["Font"])
@@ -58,7 +90,7 @@ func (d *doc) loadFont(fd dict) *font {
 	}
 	if st, ok := d.resolve(fd["ToUnicode"]).(*stream); ok {
 		if data, ok := d.decode(st); ok {
-			f.readCMap(data, &d.mapWork)
+			f.readCMap(data, &d.mapWork, &d.mapEntries)
 		}
 	}
 	return f
@@ -122,7 +154,7 @@ func (f *font) decode(b []byte) string {
 			for _, c := range b[i : i+f.codeLen] {
 				code = code<<8 | uint32(c)
 			}
-			if s, ok := f.toUni[code]; ok {
+			if s, ok := f.lookup(code); ok {
 				out.WriteString(s)
 				continue
 			}
@@ -136,6 +168,18 @@ func (f *font) decode(b []byte) string {
 		out.WriteRune(f.simpleRune(c))
 	}
 	return out.String()
+}
+
+// lookup is what a code of the map stands for: its own entry, else the range that holds it.
+func (f *font) lookup(code uint32) (string, bool) {
+	if s, ok := f.toUni[code]; ok {
+		return s, true
+	}
+	i := sort.Search(len(f.ranges), func(i int) bool { return f.ranges[i].first > code }) - 1
+	if i < 0 || code > f.ranges[i].last {
+		return "", false
+	}
+	return f.ranges[i].at(code)
 }
 
 func (f *font) simpleRune(c byte) rune {
@@ -153,9 +197,11 @@ func latinText(b []byte, table *[256]rune) []rune {
 	return out
 }
 
-// readCMap reads the bfchar and bfrange entries of a ToUnicode map and its code space.
-func (f *font) readCMap(data []byte, bud *budget) {
+// readCMap reads the bfchar and bfrange entries of a ToUnicode map and its code space. bud is the work its values may cost,
+// entries what the maps of the file may hold together.
+func (f *font) readCMap(data []byte, bud *budget, entries *budget) {
 	f.toUni = map[uint32]string{}
+	defer f.settleRanges()
 	p := newParser(data, 0, bud)
 	for {
 		p.skipSpace()
@@ -170,9 +216,9 @@ func (f *font) readCMap(data []byte, bud *budget) {
 		case keyword("begincodespacerange"):
 			f.codeSpace(p)
 		case keyword("beginbfchar"):
-			f.bfChars(p)
+			f.bfChars(p, entries)
 		case keyword("beginbfrange"):
-			f.bfRanges(p)
+			f.bfRanges(p, entries)
 		}
 	}
 }
@@ -218,7 +264,7 @@ func unicodeOf(s str) []uint16 {
 	return out
 }
 
-func (f *font) bfChars(p *parser) {
+func (f *font) bfChars(p *parser, entries *budget) {
 	for n := 0; n < maxCMapRange; n++ {
 		v, err := p.value()
 		if err != nil {
@@ -240,13 +286,17 @@ func (f *font) bfChars(p *parser) {
 		}
 		if d, ok := dst.(str); ok {
 			if code, ok := codeOf(src); ok {
+				entries.spend(1)
+				if entries.spent() {
+					return
+				}
 				f.toUni[code] = string(utf16.Decode(unicodeOf(d)))
 			}
 		}
 	}
 }
 
-func (f *font) bfRanges(p *parser) {
+func (f *font) bfRanges(p *parser, entries *budget) {
 	for n := 0; n < maxCMapRange; n++ {
 		v, err := p.value()
 		if err != nil {
@@ -273,32 +323,49 @@ func (f *font) bfRanges(p *parser) {
 		if !ok1 || !ok2 || last < first || last-first >= maxCMapRange {
 			continue
 		}
-		// A map of many ranges that each cover the whole code space would fill the same codes again and again.
-		p.bud.spend(int(last-first) + 1)
-		if p.bud.spent() {
-			return
-		}
+		rng := cmapRange{first: first, last: last}
 		switch t := dst.(type) {
 		case str:
-			units := unicodeOf(t)
-			if len(units) == 0 {
+			rng.units = unicodeOf(t)
+			if len(rng.units) == 0 {
 				continue
 			}
-			for code := first; code <= last; code++ {
-				shifted := append([]uint16(nil), units...)
-				shifted[len(shifted)-1] += uint16(code - first)
-				f.toUni[code] = string(utf16.Decode(shifted))
-			}
 		case array:
-			for i, e := range t {
-				if code := first + uint32(i); code <= last {
-					if s, ok := e.(str); ok {
-						f.toUni[code] = string(utf16.Decode(unicodeOf(s)))
-					}
-				}
+			rng.listed = true
+			room := min(uint64(len(t)), uint64(last-first)+1)
+			entries.spend(int(room))
+			if entries.spent() {
+				return
 			}
+			rng.list = make([]string, 0, room)
+			for _, e := range t[:room] {
+				s, _ := e.(str)
+				rng.list = append(rng.list, string(utf16.Decode(unicodeOf(s))))
+			}
+		default:
+			continue
 		}
+		entries.spend(1)
+		if entries.spent() {
+			return
+		}
+		f.ranges = append(f.ranges, rng)
 	}
+}
+
+// settleRanges makes the ranges what lookup needs: sorted by their first code and disjoint. The ranges of a map do not
+// overlap; one that does is not a range of this map (the one that starts first is kept), which keeps a lookup to a binary
+// search whatever the file makes of it.
+func (f *font) settleRanges() {
+	sort.SliceStable(f.ranges, func(i, j int) bool { return f.ranges[i].first < f.ranges[j].first })
+	kept := f.ranges[:0]
+	for _, r := range f.ranges {
+		if len(kept) > 0 && r.first <= kept[len(kept)-1].last {
+			continue
+		}
+		kept = append(kept, r)
+	}
+	f.ranges = kept
 }
 
 // winAnsi is Windows-1252, macRoman the Mac OS Roman set: the first 128 codes are ASCII in both. The codes a table does not

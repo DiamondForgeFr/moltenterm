@@ -199,26 +199,171 @@ func TestTheBudgetOfAFileIsTheSameForEveryObjectStream(t *testing.T) {
 	}
 }
 
-// A map of ranges that each cover most of the code space would be filled again and again.
-func TestAFontMapOfWideRangesIsBudgeted(t *testing.T) {
+// bombRanges is the size of the map the independent review sent: about 2 KB of ranges that each cover 65,536 codes of four
+// bytes, which filled a table of 65 million codes (3.7 GB) when each code was an entry of its own.
+const bombRanges = 1000
+
+func bombCMap(ranges int) string {
+	var cm strings.Builder
+	cm.WriteString("begincmap\n1 begincodespacerange\n<00000000> <FFFFFFFF>\nendcodespacerange\n")
+	fmt.Fprintf(&cm, "%d beginbfrange\n", ranges)
+	for j := 0; j < ranges; j++ {
+		fmt.Fprintf(&cm, "<%04X0000> <%04XFFFF> <0041>\n", j, j)
+	}
+	cm.WriteString("endbfrange\nendcmap\n")
+	return cm.String()
+}
+
+// What a map holds grows with the file, never with the codes its ranges cover: a range is a range, resolved when a code is
+// shown, and counts for one entry.
+func TestARangeOfAFontMapIsKeptAsARangeNotAsItsCodes(t *testing.T) {
+	t.Parallel()
+	work, entries := DefaultLimits().work(), budget{left: maxMapEntries}
+	f := &font{codeLen: 1}
+	f.readCMap([]byte(bombCMap(bombRanges)), &work, &entries)
+	if len(f.toUni) != 0 {
+		t.Errorf("%d codes kept one by one, the ranges are expected to stay ranges", len(f.toUni))
+	}
+	if len(f.ranges) != bombRanges {
+		t.Errorf("%d ranges kept, %d expected", len(f.ranges), bombRanges)
+	}
+	if held := maxMapEntries - entries.left; held != bombRanges {
+		t.Errorf("the map holds %d entries, %d expected: a range counts for one", held, bombRanges)
+	}
+	if f.codeLen != 4 {
+		t.Errorf("code length %d, 4 expected", f.codeLen)
+	}
+	for _, c := range []struct {
+		code uint32
+		want string
+		ok   bool
+	}{
+		{0x00000000, "A", true},
+		{0x00030005, "F", true},
+		{0x03E70001, "B", true},
+		{0x03E8_0000, "", false},
+	} {
+		if got, ok := f.lookup(c.code); got != c.want || ok != c.ok {
+			t.Errorf("code %08X is %q (found %v), %q (found %v) expected", c.code, got, ok, c.want, c.ok)
+		}
+	}
+}
+
+func TestAFileOfWideRangesStillShowsTheCodesItUses(t *testing.T) {
+	t.Parallel()
+	b := newBuilder()
+	b.obj(1, "<< /Type /Catalog /Pages 2 0 R >>")
+	b.obj(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+	b.obj(3, "<< /Type /Page /Parent 2 0 R /Resources << /Font << /F2 5 0 R >> >> /Contents 4 0 R >>")
+	b.stream(4, "", []byte("BT /F2 12 Tf <0003000500000000> Tj ET"))
+	b.obj(5, "<< /Type /Font /Subtype /Type0 /BaseFont /Sample /Encoding /Identity-H /ToUnicode 6 0 R >>")
+	b.stream(6, "/Filter /FlateDecode", deflate(t, bombCMap(bombRanges)))
+	if res := extract(t, b.finish(1)); res.Text != "FA" {
+		t.Fatalf("text = %q", res.Text)
+	}
+}
+
+// The count of what a file's maps may hold is for the whole file, and it is a bound on what is kept, not on the time spent.
+func TestTheEntriesOfAFontMapAreBounded(t *testing.T) {
+	t.Parallel()
+	t.Run("codes", func(t *testing.T) {
+		t.Parallel()
+		var cm strings.Builder
+		cm.WriteString("300 beginbfchar\n")
+		for j := 0; j < 300; j++ {
+			fmt.Fprintf(&cm, "<%04X> <0041>\n", j)
+		}
+		cm.WriteString("endbfchar\n")
+		work, entries := DefaultLimits().work(), budget{left: 100}
+		f := &font{codeLen: 2}
+		f.readCMap([]byte(cm.String()), &work, &entries)
+		if len(f.toUni) != 100 {
+			t.Errorf("%d codes kept, 100 allowed", len(f.toUni))
+		}
+	})
+	t.Run("ranges", func(t *testing.T) {
+		t.Parallel()
+		work, entries := DefaultLimits().work(), budget{left: 5}
+		f := &font{codeLen: 4}
+		f.readCMap([]byte(bombCMap(20)), &work, &entries)
+		if len(f.ranges) != 5 {
+			t.Errorf("%d ranges kept, 5 allowed", len(f.ranges))
+		}
+	})
+	t.Run("listed", func(t *testing.T) {
+		t.Parallel()
+		var cm strings.Builder
+		cm.WriteString("1 beginbfrange\n<0000> <FFFF> [")
+		cm.WriteString(strings.Repeat("<0041> ", 500))
+		cm.WriteString("]\nendbfrange\n")
+		work, entries := DefaultLimits().work(), budget{left: 100}
+		f := &font{codeLen: 2}
+		f.readCMap([]byte(cm.String()), &work, &entries)
+		if len(f.ranges) != 0 {
+			t.Errorf("a range of %d strings kept, 100 entries allowed", len(f.ranges[0].list))
+		}
+	})
+}
+
+// The work of reading a map still counts each value, so a map of a million small ranges is cut short too.
+func TestAFontMapOfManyRangesIsReadWithinItsBudget(t *testing.T) {
 	t.Parallel()
 	var cmap strings.Builder
-	cmap.WriteString("10 beginbfrange\n")
-	for j := 0; j < 10; j++ {
-		fmt.Fprintf(&cmap, "<%08X> <%08X> <0041>\n", j*100_000, j*100_000+60_000)
+	cmap.WriteString("1000 beginbfrange\n")
+	for j := 0; j < 1000; j++ {
+		fmt.Fprintf(&cmap, "<%04X> <%04X> <0041>\n", 2*j, 2*j+1)
 	}
 	cmap.WriteString("endbfrange\n")
-	f := &font{codeLen: 1}
-	bud := &budget{left: 100_000}
-	f.readCMap([]byte(cmap.String()), bud)
-	if _, ok := f.toUni[0]; !ok {
-		t.Errorf("the first range was not read")
+	f := &font{codeLen: 2}
+	work, entries := budget{left: 300 * valueCost}, budget{left: maxMapEntries}
+	f.readCMap([]byte(cmap.String()), &work, &entries)
+	if len(f.ranges) == 0 || len(f.ranges) >= 1000 {
+		t.Errorf("%d ranges read of 1000: some are read and the rest are left", len(f.ranges))
 	}
-	if _, ok := f.toUni[900_000]; ok {
-		t.Errorf("the last range was read past the budget")
+	if !work.spent() {
+		t.Errorf("the budget was not spent: %d left", work.left)
 	}
-	if !bud.spent() {
-		t.Errorf("the budget was not spent: %d left", bud.left)
+}
+
+// A code is looked for in the entries first, then in the ranges, whatever the order the file wrote them in; a range that
+// starts inside another one is not kept, so a search finds the one range a code belongs to.
+func TestTheRangesOfAFontMapAnswerInAnyOrder(t *testing.T) {
+	t.Parallel()
+	cmap := `1 begincodespacerange <0000> <FFFF> endcodespacerange
+4 beginbfrange
+<0200> <0210> <0061>
+<0100> <0110> <0041>
+<0108> <0120> <0078>
+<0150> <0151> [<00E9>]
+endbfrange
+1 beginbfchar <0105> <005A> endbfchar`
+	work, entries := DefaultLimits().work(), budget{left: maxMapEntries}
+	f := &font{codeLen: 2}
+	f.readCMap([]byte(cmap), &work, &entries)
+	for i := 1; i < len(f.ranges); i++ {
+		if f.ranges[i].first <= f.ranges[i-1].last {
+			t.Errorf("range %d (%04X) starts inside the one before (%04X-%04X)", i, f.ranges[i].first, f.ranges[i-1].first, f.ranges[i-1].last)
+		}
+	}
+	for _, c := range []struct {
+		code uint32
+		want string
+		ok   bool
+	}{
+		{0x0102, "C", true},
+		{0x0105, "Z", true},
+		{0x0108, "I", true},
+		{0x0115, "", false},
+		{0x0150, "é", true},
+		{0x0151, "", false},
+		{0x0205, "f", true},
+		{0x0211, "", false},
+		{0x00FF, "", false},
+		{0x0300, "", false},
+	} {
+		if got, ok := f.lookup(c.code); got != c.want || ok != c.ok {
+			t.Errorf("code %04X is %q (found %v), %q (found %v) expected", c.code, got, ok, c.want, c.ok)
+		}
 	}
 }
 
