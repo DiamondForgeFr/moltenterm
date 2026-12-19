@@ -49,7 +49,7 @@ const Surfaces: Record<string, string> = {
     [`${Shell}/contexts/context-accounts.tsx`]: "Manage contexts",
     [`${Shell}/sidebar/sidebar-footer-buttons.tsx`]: "the + menu",
     [`${Shell}/header/header-account.tsx`]: "a pane's header",
-    [`${Shell}/sidebar/sidebar-agent-card.tsx`]: "an agent's card",
+    [`${Shell}/sidebar/sidebar-agent-account.tsx`]: "an agent's card",
     [`${Shell}/companion/companion-hero.tsx`]: "the companion",
 };
 
@@ -73,7 +73,7 @@ describe("one builder for every account menu", () => {
         [`${Shell}/header/header-account.tsx`, "paneAccountMenuItems"],
     ])("%s takes its menu from %s", (path, builder) => {
         expect(Sources[path]).toContain(builder);
-        expect(Sources[path]).toMatch(/from "(?:\.\.?\/)+(?:settings\/)?agent-accounts-menu"/);
+        expect(Sources[path]).toMatch(/from "(?:\.\.?\/)+(?:settings\/)?agent-accounts-(?:pane-)?menu"/);
     });
 
     it("writes the menu's labels nowhere else: the account keys are asked by the pieces of the accounts and their surfaces", () => {

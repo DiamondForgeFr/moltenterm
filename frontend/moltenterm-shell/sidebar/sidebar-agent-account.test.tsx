@@ -13,14 +13,17 @@ import { Provider } from "jotai";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AgentStateInfo } from "../agent-state-model";
+import { loadAccountSurfaces } from "../settings/agent-accounts-lazy";
 import type { AccountInfo, AccountsList } from "../settings/agent-accounts-model";
 import { AgentAccounts } from "../settings/agent-accounts-store";
 import { AgentsSection } from "./sidebar-agents";
 
 vi.mock("@/util/fetchutil", () => ({ fetch: () => new Promise(() => {}) }));
 
-beforeAll(() => {
+// The account parts of the card load on demand: a render waits for them, as the window does once the chunk has arrived.
+beforeAll(async () => {
     initGlobalAtoms({ tabId: "tab-a", windowId: "win-a", clientId: "c", platform: "darwin" } as any);
+    await loadAccountSurfaces();
 });
 
 const claude = {

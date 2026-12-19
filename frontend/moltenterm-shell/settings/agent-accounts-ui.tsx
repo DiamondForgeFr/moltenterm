@@ -14,29 +14,32 @@ import { useT } from "../i18n/i18n";
 import { serverErrorText } from "../i18n/server-text";
 import { MenuSelect } from "../menu/menu-select";
 import { StateMark } from "../state-mark";
+import { AccountTag } from "../suite/account-tag";
 import { MoltenButton } from "../suite/button";
 import { TextField } from "../suite/fields";
-import { AccountTag, Callout } from "../suite/labels";
+import { Callout } from "../suite/labels";
 import { DominoLoader } from "../suite/suite";
 import { chooseMoltentermPath } from "../workspace-project-store";
 import { AccountsDialogs, closeAddAccount } from "./agent-accounts-actions";
 import { AccountIdentityFields } from "./agent-accounts-identity";
 import {
+    AccountIdentity,
+    addFormIdentities,
+    applyIdentity,
+    defaultAccountLabel,
+    IdentityDraft,
+    validAccountLabel,
+} from "./agent-accounts-identity-model";
+import {
     AccountAddRequest,
     AccountAgent,
-    AccountIdentity,
     AccountInfo,
     accountMarkKind,
     AccountsList,
     accountsOf,
-    addFormIdentities,
     agentOf,
-    applyIdentity,
-    defaultAccountLabel,
-    IdentityDraft,
     proposedFolder,
     shortFolder,
-    validAccountLabel,
 } from "./agent-accounts-model";
 import { AccountSignIn } from "./agent-accounts-signin";
 import { AgentAccounts, useAgentAccounts } from "./agent-accounts-store";

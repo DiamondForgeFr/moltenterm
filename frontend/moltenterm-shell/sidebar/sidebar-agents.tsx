@@ -22,7 +22,7 @@ import { AgentInfoModel } from "../agent-info/agent-info-store";
 import { AgentNameLockMark } from "../agent-name-lock-mark";
 import { agentStateLabel, agentStateMark, agentStateMessage, type AgentStateInfo } from "../agent-state-model";
 import { t, useT, useTCount } from "../i18n/i18n";
-import { AgentAccountScope } from "../settings/agent-accounts-view";
+import { AgentAccountScope } from "../settings/agent-accounts-lazy";
 import { MoltenButton } from "../suite/button";
 import { CountBadge } from "../suite/labels";
 import { noteKey } from "./agent-note-model";

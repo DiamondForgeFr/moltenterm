@@ -17,12 +17,12 @@ import { useT } from "../i18n/i18n";
 import { anchoredMenuEvent, buttonMenuAnchor } from "../menu/menu-anchor";
 import { currentNewViewChoices } from "../newview/new-view";
 import { openAddAccount, openTerminalOnAccount, reopenOnAccount } from "../settings/agent-accounts-actions";
-import { paneAccountMenuItems } from "../settings/agent-accounts-menu";
 import { accountTagProps, agentOf, PaneAccountView } from "../settings/agent-accounts-model";
+import { paneAccountMenuItems } from "../settings/agent-accounts-pane-menu";
 import { AccountSignIn } from "../settings/agent-accounts-signin";
 import { useAgentAccounts } from "../settings/agent-accounts-store";
 import { agentCommandOf } from "../sidebar/plus-menu-model";
-import { AccountOffMark, AccountTag } from "../suite/labels";
+import { AccountOffMark, AccountTag } from "../suite/account-tag";
 import { openWorkspaceEditor } from "../workspace-edit";
 
 export function HeaderAccount({ blockId, account }: { blockId: string; account: PaneAccountView }) {

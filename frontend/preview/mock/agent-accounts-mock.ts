@@ -10,6 +10,10 @@
 
 import { atom } from "jotai";
 import {
+    defaultAccountColor,
+    defaultAccountLabel,
+} from "../../moltenterm-shell/settings/agent-accounts-identity-model";
+import {
     AccountAddCommand,
     AccountBindCommand,
     AccountIdentityCommand,
@@ -22,8 +26,6 @@ import {
     AccountsList,
     AccountsListCommand,
     AccountTerminalCommand,
-    defaultAccountColor,
-    defaultAccountLabel,
     type AccountInfo,
 } from "../../moltenterm-shell/settings/agent-accounts-model";
 import { AgentAccounts, setAccountsTransport } from "../../moltenterm-shell/settings/agent-accounts-store";

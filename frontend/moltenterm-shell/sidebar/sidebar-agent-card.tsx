@@ -9,7 +9,7 @@
 
 import { cn, fireAndForget } from "@/util/util";
 import { useAtomValue } from "jotai";
-import { ArrowRight, Plug, RotateCcw, SquareTerminal } from "lucide-react";
+import { ArrowRight, Plug, SquareTerminal } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
 import {
     goToAgent,
@@ -33,13 +33,11 @@ import { useT, useTCount } from "../i18n/i18n";
 import { useNow } from "../project/use-now";
 import { ProviderMark } from "../provider-marks/provider-mark";
 import { markOf } from "../provider-marks/provider-marks";
-import { reopenOnAccount } from "../settings/agent-accounts-actions";
-import { accountTagProps } from "../settings/agent-accounts-model";
-import { useScopedAccount } from "../settings/agent-accounts-view";
+import { AgentAccountSlot, AgentReopenLink } from "../settings/agent-accounts-lazy";
 import { StateMark } from "../state-mark";
 import { MoltenButton } from "../suite/button";
 import { GroupHeader } from "../suite/group-header";
-import { AccountNamed, AccountOffMark, AccountTag, type StatusDotState } from "../suite/labels";
+import type { StatusDotState } from "../suite/labels";
 import { DominoLoader } from "../suite/suite";
 import { noteKey } from "./agent-note-model";
 import {
@@ -148,79 +146,9 @@ export function PersonPortrait({
     );
 }
 
-// Where the account of the agent goes (FR-ACCT-015, #2906), read from the scope the card sits in (AgentAccountScope, which
-// reads nothing while no agent has two accounts): the tag after its first name on the head ("tag", with the warning mark
-// when the agent is not on its workspace's account), and its own row, "Account", among the facts of the unfolded card
-// ("row"). An agent with fewer than two accounts has neither.
-export function AgentAccountSlot({ place, name }: { place: "tag" | "row"; name: string }) {
-    const t = useT();
-    const view = useScopedAccount();
-    if (view == null) {
-        return null;
-    }
-    if (place === "row") {
-        return (
-            <dl className="mt-sb-acard-facts" data-testid="sidebar-agent-account">
-                <dt>{t("accounts.card.account")}</dt>
-                <dd>
-                    {view.account ? <AccountNamed name={view.name} {...accountTagProps(view.account, t)} /> : view.name}
-                </dd>
-            </dl>
-        );
-    }
-    return (
-        <>
-            {view.account ? (
-                <AccountTag
-                    {...accountTagProps(view.account, t)}
-                    data-tip={t("accounts.card.tip", { name, agent: view.agentName, account: view.name })}
-                    data-testid="sidebar-agent-account-tag"
-                />
-            ) : null}
-            {view.framed ? <AccountOffMark aria-label={t("accounts.tag.off")} /> : null}
-        </>
-    );
-}
-
-// The card's state line (FR-ACCT-015, AC-7): the sentence of what the agent does, and, when the agent runs on another account
-// than its workspace names, the words that say so, in the warning tone.
-export function AgentStateLine({ sentence }: { sentence: string }) {
-    const t = useT();
-    const view = useScopedAccount();
-    const off = view?.framed === true;
-    return (
-        <span className="mt-sb-acard-ss mt-sb-agent-ss" data-tone={off ? "warning" : undefined}>
-            {off ? t("accounts.card.on", { name: view.name, space: view.spaceName }) : sentence}
-        </span>
-    );
-}
-
-// "Reopen on Personal", in the unfolded card's actions: the one way out of a mismatch, never done unasked.
-function AgentReopenLink({ info }: { info: AgentStateInfo }) {
-    const t = useT();
-    const view = useScopedAccount();
-    if (view?.framed !== true) {
-        return null;
-    }
-    return (
-        <MoltenButton
-            variant="link"
-            size="md"
-            className="inline-flex items-center gap-1"
-            data-testid="sidebar-agent-reopen"
-            onClick={() =>
-                reopenOnAccount(
-                    info.blockid,
-                    { id: view.agent, name: view.agentName },
-                    { id: view.spaceAccountId, name: view.spaceName }
-                )
-            }
-        >
-            <RotateCcw className="h-3 w-3" aria-hidden="true" />
-            {t("accounts.mismatch.reopen", { name: view.spaceName })}
-        </MoltenButton>
-    );
-}
+// The account of the agent on its card (FR-ACCT-015, #2906) is drawn by sidebar-agent-account.tsx, which loads with the
+// first agent that has two accounts: the card reaches it through these shims.
+export { AgentAccountSlot, AgentStateLine } from "../settings/agent-accounts-lazy";
 
 // One group of the unfolded card: its small-caps head, which folds the group (kept on the agent's block, #1763), with the
 // group's name and what it counts. The head is the suite's GroupHeader; the chevron shows on hover and focus.

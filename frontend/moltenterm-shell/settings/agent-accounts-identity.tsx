@@ -11,20 +11,19 @@ import { useId, useState } from "react";
 import { useT } from "../i18n/i18n";
 import { serverErrorText } from "../i18n/server-text";
 import { AccountColors, AccountIconNames } from "../suite/account-palette";
+import { accountIconGlyph, AccountNamed, AccountSwatch, AccountTag } from "../suite/account-tag";
 import { MoltenButton } from "../suite/button";
 import { TextField } from "../suite/fields";
 import { GroupHeader } from "../suite/group-header";
-import { accountIconGlyph, AccountNamed, AccountSwatch, AccountTag } from "../suite/labels";
 import {
     AccountIdentity,
-    AccountInfo,
-    AccountsList,
     defaultAccountLabel,
     identityOf,
     MaxLabelChars,
     usedAccountColors,
     validAccountLabel,
-} from "./agent-accounts-model";
+} from "./agent-accounts-identity-model";
+import { AccountInfo, AccountsList } from "./agent-accounts-model";
 import { AgentAccounts } from "./agent-accounts-store";
 import "./agent-accounts.css";
 

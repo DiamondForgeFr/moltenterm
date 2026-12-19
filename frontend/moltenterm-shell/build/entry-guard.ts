@@ -56,6 +56,14 @@ export const HeavySources = [
     "app/view/vdom/vdom.tsx",
     "moltenterm-onboarding/onboarding-view.tsx",
     "moltenterm-shell/browser/browser-view.tsx",
+    // The account surfaces (FR-ACCT-015, #2906): the tag, the card's account parts, the pane header's account and the view
+    // that reads it, drawn only while an agent has two accounts. The entry reaches them through the one dynamic import of
+    // settings/agent-accounts-lazy.tsx.
+    "moltenterm-shell/header/header-account.tsx",
+    "moltenterm-shell/settings/agent-accounts-surfaces.tsx",
+    "moltenterm-shell/settings/agent-accounts-view.tsx",
+    "moltenterm-shell/sidebar/sidebar-agent-account.tsx",
+    "moltenterm-shell/suite/account-tag.tsx",
     "moltenterm-shell/companion/companion-view.tsx",
     "moltenterm-shell/mission/cicd-view.tsx",
     "moltenterm-shell/mission/line-map-view.tsx",

@@ -2,10 +2,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 // The account tag (FR-ACCT-015, #2906, AC-3 and AC-4): the identity of an account is eight palette colours written once in
-// tokens.css, in both themes, and one component, AccountTag (suite/labels.tsx), drawn by every surface. The guard reads the
-// sources: a surface that draws an account mark by hand, a stylesheet that recolours the tag, and a raw colour on it all fail,
-// and so does a palette that holds the action's orange, a state colour of the heat scale or a text that cannot be read on its
-// fill. An exception goes in the allow-lists below with its reason.
+// tokens.css, in both themes, and one component, AccountTag (suite/account-tag.tsx), drawn by every surface. The guard reads
+// the sources: a surface that draws an account mark by hand, a stylesheet that recolours the tag, and a raw colour on it all
+// fail, and so does a palette that holds the action's orange, a state colour of the heat scale or a text that cannot be read
+// on its fill, and so does a startup chunk that carries the tag (it loads through settings/agent-accounts-lazy.tsx). An
+// exception goes in the allow-lists below with its reason.
 
 import { generate, parse, walk } from "css-tree";
 import { readdirSync, readFileSync } from "fs";
@@ -18,7 +19,8 @@ const Root = resolve(__dirname, "../../..");
 const Shell = "frontend/moltenterm-shell";
 const TokensCss = `${Shell}/tokens.css`;
 const LabelsCss = `${Shell}/suite/labels.css`;
-const LabelsTsx = `${Shell}/suite/labels.tsx`;
+const TagTsx = `${Shell}/suite/account-tag.tsx`;
+const LazyTsx = `${Shell}/settings/agent-accounts-lazy.tsx`;
 
 // Where each theme writes the palette: dark in the root, light on the root with .mt-light, and the dark island that the light
 // theme keeps for the surfaces that stay dark.
@@ -192,7 +194,7 @@ describe("the palette is eight colours, written once, in both themes (AC-3)", ()
     it("lets no free colour be typed: the palette's keys are the only ones the model accepts", () => {
         expect(AccountColors).toEqual(["1", "2", "3", "4", "5", "6", "7", "8"]);
         const typed = Object.entries(Sources)
-            .filter(([path]) => path.startsWith(`${Shell}/settings/agent-accounts`) || path === LabelsTsx)
+            .filter(([path]) => path.startsWith(`${Shell}/settings/agent-accounts`) || path === TagTsx)
             .filter(([, text]) => /type="color"|input\[type=color\]/.test(text))
             .map(([path]) => path);
         expect(typed).toEqual([]);
@@ -200,18 +202,18 @@ describe("the palette is eight colours, written once, in both themes (AC-3)", ()
 });
 
 describe("the tag is one component, drawn by every surface (AC-4)", () => {
-    it("is written in suite/labels.tsx: the tag, the off mark, the name and the swatch", () => {
-        const labels = Sources[LabelsTsx];
+    it("is written in suite/account-tag.tsx: the tag, the off mark, the name and the swatch", () => {
+        const kit = Sources[TagTsx];
         for (const name of ["AccountTag", "AccountOffMark", "AccountNamed", "AccountSwatch"]) {
-            expect(labels, name).toMatch(new RegExp(`export function ${name}\\b`));
+            expect(kit, name).toMatch(new RegExp(`export function ${name}\\b`));
         }
-        expect(labels).toContain('"df-acct-tag"');
-        expect(labels).toContain("data-acct={");
+        expect(kit).toContain('"df-acct-tag"');
+        expect(kit).toContain("data-acct={");
     });
 
     it.each([...MarkClasses, "data-acct"])("%s is named by no source of a surface", (name) => {
         const offenders = Object.entries(Sources)
-            .filter(([path, text]) => path !== LabelsTsx && MarkupAllowed[path] == null && text.includes(name))
+            .filter(([path, text]) => path !== TagTsx && MarkupAllowed[path] == null && text.includes(name))
             .filter(([path]) => !/\.test\.tsx?$/.test(path))
             .map(([path]) => path);
         expect(offenders).toEqual([]);
@@ -219,14 +221,14 @@ describe("the tag is one component, drawn by every surface (AC-4)", () => {
 
     it("lets no surface write a colour slot of the palette: the tag reads them, nothing else does", () => {
         const offenders = Object.entries(Sources)
-            .filter(([path, text]) => path !== LabelsTsx && /--(?:mt|df)-acct-|--acct(?:-fg)?\b/.test(text))
+            .filter(([path, text]) => path !== TagTsx && /--(?:mt|df)-acct-|--acct(?:-fg)?\b/.test(text))
             .map(([path]) => path);
         expect(offenders).toEqual([]);
     });
 
     it("lets no surface take a palette colour into a class or a style of its own", () => {
         const offenders = Object.entries(Sources)
-            .filter(([path]) => path !== LabelsTsx && /\.tsx$/.test(path))
+            .filter(([path]) => path !== TagTsx && /\.tsx$/.test(path))
             .filter(([, text]) =>
                 /(?:className|style)=\{[^}\n]*\b(?:account|acct|ident)\w*\.(?:color|colour)\b/i.test(text) ||
                 /\b(?:bg|text|border|fill|stroke|ring)-(?:acct|account)\b/.test(text)
@@ -241,24 +243,65 @@ describe("the tag is one component, drawn by every surface (AC-4)", () => {
         [`${Shell}/settings/agent-accounts-ui.tsx`, "AccountTag", "the add form and the field's value"],
         [`${Shell}/settings/agent-accounts-identity.tsx`, "AccountSwatch", "the editor's swatches"],
         [`${Shell}/header/header-account.tsx`, "AccountTag", "a pane's header"],
-        [`${Shell}/sidebar/sidebar-agent-card.tsx`, "AccountTag", "the agent's card"],
+        [`${Shell}/sidebar/sidebar-agent-account.tsx`, "AccountTag", "the agent's card"],
         [`${Shell}/companion/companion-hero.tsx`, "AccountNamed", "the companion's main agent"],
-        [`${Shell}/menu/menu-surface.tsx`, "AccountNamed", "the menus' rows"],
     ])("%s draws %s, for %s", (path, component) => {
         expect(Sources[path]).toMatch(new RegExp(`\\b${component}\\b`));
-        expect(Sources[path]).toMatch(/from "(?:\.\.?\/)+(?:suite\/)?labels"/);
+        expect(Sources[path]).toMatch(/from "(?:\.\.?\/)+(?:suite\/)?account-tag"/);
+    });
+
+    it("draws the menus' rows through the lazy shim, which is the kit's AccountNamed once loaded", () => {
+        const menu = Sources[`${Shell}/menu/menu-surface.tsx`];
+        expect(menu).toMatch(/\bAccountNamed\b/);
+        expect(menu).toMatch(/import \{ AccountNamed \} from "\.\.\/settings\/agent-accounts-lazy"/);
+        expect(Sources[LazyTsx]).toMatch(/<surfaces\.AccountNamed \{\.\.\.props\} \/>/);
     });
 
     it("hands an account's identity to the tag through accountTagProps, with its name for assistive technology", () => {
         const model = Sources[`${Shell}/settings/agent-accounts-model.ts`];
         expect(model).toMatch(/"aria-label": t\("accounts\.tag\.label", \{ name: account\.name \}\)/);
-        const labels = Sources[LabelsTsx];
-        expect(labels).toMatch(/role="img"/);
+        const kit = Sources[TagTsx];
+        expect(kit).toMatch(/role="img"/);
     });
 
     it("never leaves a tag without a name: the tag's aria-label is required by its props", () => {
-        const labels = read(LabelsTsx);
-        expect(labels).toMatch(/AccountTagProps = [\s\S]*?"aria-label": string/);
+        const kit = read(TagTsx);
+        expect(kit).toMatch(/AccountTagProps = [\s\S]*?"aria-label": string/);
+    });
+});
+
+describe("the tag stays off the startup JavaScript (FR-PERF-007)", () => {
+    const importersOf = (needle: RegExp) =>
+        Object.entries(Sources)
+            .filter(([, text]) => needle.test(text))
+            .map(([path]) => path)
+            .sort();
+
+    it("loads as one chunk, which only agent-accounts-lazy.tsx imports, and dynamically", () => {
+        expect(importersOf(/agent-accounts-surfaces"/)).toEqual([LazyTsx]);
+        expect(Sources[LazyTsx]).toMatch(/import\("\.\/agent-accounts-surfaces"\)/);
+        expect(Sources[LazyTsx]).not.toMatch(/^import [^\n]* from "\.\/agent-accounts-surfaces"/m);
+    });
+
+    it("is imported by the surfaces of the chunk and by the lazy views, never by a file the entry loads", () => {
+        const lazyViews = [
+            `${Shell}/companion/companion-hero.tsx`,
+            `${Shell}/header/header-account.tsx`,
+            `${Shell}/settings/agent-accounts-identity.tsx`,
+            `${Shell}/settings/agent-accounts-surfaces.tsx`,
+            `${Shell}/settings/agent-accounts-ui.tsx`,
+            `${Shell}/settings/settings-accounts.tsx`,
+            `${Shell}/sidebar/sidebar-agent-account.tsx`,
+        ];
+        const importers = importersOf(/\/account-tag"/).filter(
+            (path) => !path.startsWith("frontend/preview/") && path !== LazyTsx
+        );
+        expect(importers).toEqual([...lazyViews].sort());
+    });
+
+    it("lets the lazy shims know the tag's props as a type only, which the build erases", () => {
+        expect(Sources[LazyTsx]).toMatch(/import type \{ AccountNamedProps \} from "\.\.\/suite\/account-tag"/);
+        expect(Sources[LazyTsx].match(/\/account-tag"/g)).toHaveLength(1);
     });
 });
 

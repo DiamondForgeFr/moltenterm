@@ -7,7 +7,7 @@
 import { readFileSync } from "fs";
 import { join, resolve } from "path";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 
 vi.mock("@floating-ui/react", async (importOriginal) => {
     const real = await importOriginal<typeof import("@floating-ui/react")>();
@@ -19,9 +19,15 @@ vi.mock("@floating-ui/react", async (importOriginal) => {
     };
 });
 
+import { loadAccountSurfaces } from "../settings/agent-accounts-lazy";
 import { MenuSurface } from "./menu-surface";
 
 const Root = resolve(__dirname, "../../..");
+
+// The tag of a row loads on demand: a render waits for it, as a menu does once the chunk has arrived.
+beforeAll(async () => {
+    await loadAccountSurfaces();
+});
 
 function draw(items: ContextMenuItem[]): string {
     return renderToStaticMarkup(<MenuSurface items={items} onSelect={() => {}} onCancel={() => {}} />);
