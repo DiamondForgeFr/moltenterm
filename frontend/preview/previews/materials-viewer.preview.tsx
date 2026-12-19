@@ -287,27 +287,44 @@ function installBackendShims() {
         }
         return nativeFetch(input, init);
     };
+    // React sets an image's address twice: as an attribute when it builds the element, then as the `src` property when
+    // it mounts it, so both are answered.
+    const frameSource = (value: string): string => {
+        const token = /preview-resource\/([a-f0-9]{64})/.exec(value)?.[1];
+        const lease = token ? Tokens.get(token) : null;
+        if (lease == null) {
+            return value;
+        }
+        const page = Number(/page=(\d+)/.exec(value)?.[1] ?? "1");
+        const html = lease.kind === "page" ? Files[lease.path]?.html : pdfPage(page);
+        return `data:text/html;charset=utf-8,${encodeURIComponent(html ?? "")}`;
+    };
+    const imageSource = (value: string): string => {
+        if (!value.includes("/wave/stream-local-file")) {
+            return value;
+        }
+        const path = new URL(value, globalThis.location.href).searchParams.get("path") ?? "";
+        const svg = Files[path]?.svg;
+        return svg != null ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}` : value;
+    };
     const setAttribute = Element.prototype.setAttribute;
     Element.prototype.setAttribute = function (name: string, value: string) {
         if (name === "src" && typeof value === "string") {
             if (this instanceof HTMLIFrameElement) {
-                const token = /preview-resource\/([a-f0-9]{64})/.exec(value)?.[1];
-                const lease = token ? Tokens.get(token) : null;
-                if (lease != null) {
-                    const page = Number(/page=(\d+)/.exec(value)?.[1] ?? "1");
-                    const html = lease.kind === "page" ? Files[lease.path]?.html : pdfPage(page);
-                    value = `data:text/html;charset=utf-8,${encodeURIComponent(html ?? "")}`;
-                }
-            } else if (this instanceof HTMLImageElement && value.includes("/wave/stream-local-file")) {
-                const path = new URL(value, globalThis.location.href).searchParams.get("path") ?? "";
-                const svg = Files[path]?.svg;
-                if (svg != null) {
-                    value = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
-                }
+                value = frameSource(value);
+            } else if (this instanceof HTMLImageElement) {
+                value = imageSource(value);
             }
         }
         return setAttribute.call(this, name, value);
     };
+    const imageSrc = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, "src");
+    Object.defineProperty(HTMLImageElement.prototype, "src", {
+        ...imageSrc,
+        set(value: string) {
+            imageSrc.set.call(this, imageSource(String(value)));
+        },
+    });
 }
 
 installBackendShims();
@@ -319,7 +336,7 @@ export function MaterialsViewerPreview() {
     return (
         <div
             className="relative"
-            style={{ width, height, ["--mt-lib-fg-3" as string]: "var(--mt-text-3)" }}
+            style={{ width, height, transform: "translateZ(0)", ["--mt-lib-fg-3" as string]: "var(--mt-text-3)" }}
             data-testid="materials-viewer-preview"
         >
             <section className="mt-lib-cont h-full" style={{ background: "var(--mt-surface-0)" }}>

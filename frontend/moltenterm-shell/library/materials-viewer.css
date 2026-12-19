@@ -50,7 +50,12 @@
 }
 
 .mt-vw-open {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 6px;
     margin-left: 4px;
+    white-space: nowrap;
 }
 
 .mt-vw-open > svg {
@@ -241,6 +246,10 @@
     display: flex;
     gap: 12px;
     min-width: max-content;
+}
+
+.mt-vw-code {
+    white-space: pre;
 }
 
 .mt-vw-ln {

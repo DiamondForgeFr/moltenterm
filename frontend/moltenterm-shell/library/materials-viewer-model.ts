@@ -212,6 +212,19 @@ export function zoomText(scale: number, locale: string): string {
     return new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 0 }).format(scale);
 }
 
+// A pinch on a trackpad reaches the page as a run of small wheel events with the control key down (spreading the fingers
+// is a negative delta). One step of the scale takes this much of them, so a pinch goes a step at a time instead of
+// racing through the scale.
+export const PinchStepDelta = 24;
+
+export function pinchStep(carry: number, deltaY: number): { dir: 1 | -1 | 0; carry: number } {
+    const total = (Number.isFinite(carry) ? carry : 0) + (Number.isFinite(deltaY) ? deltaY : 0);
+    if (Math.abs(total) < PinchStepDelta) {
+        return { dir: 0, carry: total };
+    }
+    return { dir: total < 0 ? 1 : -1, carry: 0 };
+}
+
 // ---------- PDF page by page ----------
 
 export function clampPage(page: number, pages?: number): number {

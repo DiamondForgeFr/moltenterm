@@ -15,6 +15,8 @@ import {
     neighborId,
     nextZoom,
     pdfPageUrl,
+    pinchStep,
+    PinchStepDelta,
     readInPlace,
     stripFrontMatter,
     textRangeHeader,
@@ -194,6 +196,23 @@ describe("the zoom of an image", () => {
     it("says a scale as a percentage in the language", () => {
         expect(zoomText(1, "en").replace(/\s/g, "")).toBe("100%");
         expect(zoomText(0.5, "fr").replace(/\s/g, "")).toBe("50%");
+    });
+
+    it("takes a pinch a step at a time: spreading zooms in, pinching zooms out", () => {
+        let carry = 0;
+        const steps: number[] = [];
+        for (let i = 0; i < 6; i++) {
+            const next = pinchStep(carry, -PinchStepDelta / 3);
+            carry = next.carry;
+            steps.push(next.dir);
+        }
+        expect(steps).toEqual([0, 0, 1, 0, 0, 1]);
+        expect(pinchStep(0, PinchStepDelta)).toEqual({ dir: -1, carry: 0 });
+    });
+
+    it("keeps what a small wheel event adds, and ignores a value that is not a number", () => {
+        expect(pinchStep(5, 6)).toEqual({ dir: 0, carry: 11 });
+        expect(pinchStep(NaN, NaN)).toEqual({ dir: 0, carry: 0 });
     });
 });
 
