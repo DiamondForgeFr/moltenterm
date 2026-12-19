@@ -16,7 +16,6 @@ import { globalWS, WSPingMs } from "@/app/store/ws"; // MOLTENTERM-PATCH (#223, 
 import { RpcApi } from "@/app/store/wshclientapi";
 import { makeBuilderRouteId, makeTabRouteId } from "@/app/store/wshrouter";
 import { initWshrpc, TabRpcClient } from "@/app/store/wshrpcutil";
-import { BuilderApp } from "@/builder/builder-app";
 import { getLayoutModelForStaticTab } from "@/layout/index";
 import { countersClear, countersPrint } from "@/store/counters";
 import {
@@ -34,7 +33,6 @@ import { loadFonts } from "@/util/fontutil";
 import { setKeyUtilPlatform } from "@/util/keyutil";
 import { isMacOS, setMacOSVersion } from "@/util/platformutil";
 import { MoltentermWindowTitle } from "@/util/moltenterm-identity"; // MOLTENTERM-PATCH (#4)
-import { startMoltenHost } from "./molten/molten-start"; // MOLTENTERM-PATCH (#18)
 import "./moltenterm-shell/moltenterm-shell.css"; // MOLTENTERM-PATCH (#48)
 import "./moltenterm-shell/suite/button.css"; // MOLTENTERM-PATCH (#145, #2639): molten call-to-action buttons (the suite kit's), after the shell
 import "./moltenterm-shell/molten-button.css"; // MOLTENTERM-PATCH (#145): Wave's Button on the molten family
@@ -253,7 +251,14 @@ async function initWave(initOpts: WaveInitOpts) {
     await firstRenderPromise;
     console.log("Wave First Render Done");
     getApi().setWindowInitStatus("wave-ready");
-    startMoltenHost(); // MOLTENTERM-PATCH (#18): load the user's mods once the workspace is on screen
+    // MOLTENTERM-PATCH (#18, #3022): load the user's mods once the workspace is on screen. The host is fetched then, not
+    // awaited: the window is shown when this function returns, and its code stays out of the entry every tab view evaluates.
+    import("./molten/molten-start")
+        .then((m) => m.startMoltenHost())
+        .catch((e) => {
+            getApi().sendLog("Error in startMoltenHost " + e.message + "\n" + e.stack);
+            console.error("Error in startMoltenHost", e);
+        });
 }
 
 async function initBuilderWrap(initOpts: BuilderInitOpts) {
@@ -271,6 +276,9 @@ async function initBuilderWrap(initOpts: BuilderInitOpts) {
 
 async function initBuilder(initOpts: BuilderInitOpts) {
     getApi().sendLog("Init Builder " + JSON.stringify(initOpts));
+    // MOLTENTERM-PATCH (#3022): the app builder is the code of its own window; fetched while its RPC reads run, it stays
+    // out of the entry every tab view evaluates
+    const builderAppLoad = import("@/builder/builder-app");
     const globalInitOpts: GlobalInitOptions = {
         clientId: initOpts.clientId,
         windowId: initOpts.windowId,
@@ -320,6 +328,7 @@ async function initBuilder(initOpts: BuilderInitOpts) {
     const firstRenderPromise = new Promise<void>((resolve) => {
         firstRenderResolveFn = resolve;
     });
+    const { BuilderApp } = await builderAppLoad; // MOLTENTERM-PATCH (#3022)
     const reactElem = createElement(BuilderApp, { initOpts, onFirstRender: firstRenderResolveFn }, null);
     const elem = document.getElementById("main");
     const root = createRoot(elem);

@@ -3,7 +3,6 @@
 
 import { getSettingsKeyAtom } from "@/app/store/global";
 import clsx from "clsx";
-import { toPng } from "html-to-image";
 import { Atom, useAtomValue, useSetAtom } from "jotai";
 import React, {
     CSSProperties,
@@ -282,12 +281,16 @@ const DisplayNode = ({ layoutModel, node }: DisplayNodeProps) => {
             dragPreview(previewImage, { offsetY, offsetX });
         } else if (previewRef.current) {
             setPreviewImageGeneration(previewElementGeneration);
-            toPng(previewRef.current).then((url) => {
-                const img = new Image();
-                img.src = url;
-                setPreviewImage(img);
-                dragPreview(img, { offsetY, offsetX });
-            });
+            // MOLTENTERM-PATCH (#3022): the image library loads with the first drag, not with the entry
+            const previewTarget = previewRef.current;
+            import("html-to-image")
+                .then(({ toPng }) => toPng(previewTarget))
+                .then((url) => {
+                    const img = new Image();
+                    img.src = url;
+                    setPreviewImage(img);
+                    dragPreview(img, { offsetY, offsetX });
+                });
         }
     }, [
         dragPreview,

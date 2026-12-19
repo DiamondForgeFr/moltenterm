@@ -6,7 +6,6 @@ import { globalStore } from "@/app/store/jotaiStore";
 import type { TabModel } from "@/app/store/tab-model";
 import { makeORef } from "@/app/store/wos";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
-import { SecretsContent } from "@/app/view/waveconfig/secretscontent";
 import type { WaveConfigEnv } from "@/app/view/waveconfig/waveconfigenv";
 import { MoltentermNoAI } from "@/util/moltenterm-noai"; // MOLTENTERM-PATCH (#25)
 import { base64ToString, stringToBase64 } from "@/util/util";
@@ -15,7 +14,8 @@ import type * as MonacoTypes from "monaco-editor";
 import * as React from "react";
 import { I18nModel } from "../../../moltenterm-shell/i18n/i18n"; // MOLTENTERM-PATCH (#623)
 import { translate, type I18nVars } from "../../../moltenterm-shell/i18n/i18n-core"; // MOLTENTERM-PATCH (#623, #813)
-import { MoltentermSettingsView } from "../../../moltenterm-shell/settings/settings-view"; // MOLTENTERM-PATCH (#404)
+import { onDemandComponent } from "../../../moltenterm-shell/lazy/component-lazy"; // MOLTENTERM-PATCH (#3022)
+import { lazyViewComponent } from "../../../moltenterm-shell/lazy/view-lazy"; // MOLTENTERM-PATCH (#3022)
 
 type ValidationResult = { success: true } | { error: string };
 type ConfigValidator = (parsed: any) => ValidationResult;
@@ -37,6 +37,14 @@ export type ConfigFile = {
 };
 
 export const SecretNameRegex = /^[A-Za-z][A-Za-z0-9_]*$/;
+
+// MOLTENTERM-PATCH (#3022): the screen and the secrets list are drawn when a settings block opens, not with the entry.
+const LazySettingsView = lazyViewComponent(() =>
+    import("../../../moltenterm-shell/settings/settings-view").then((m) => m.MoltentermSettingsView)
+);
+const LazySecretsContent = onDemandComponent<{ model: WaveConfigViewModel }>(() =>
+    import("@/app/view/waveconfig/secretscontent").then((m) => m.SecretsContent)
+);
 
 function validateAiJson(parsed: any): ValidationResult {
     const keys = Object.keys(parsed);
@@ -103,7 +111,7 @@ export function makeConfigFiles(isWindows: boolean): ConfigFile[] {
             path: "secrets",
             isSecrets: true,
             hasJsonView: false,
-            visualComponent: SecretsContent,
+            visualComponent: LazySecretsContent, // MOLTENTERM-PATCH (#3022)
         },
     ].filter((file) => !MoltentermNoAI || file.path !== "waveai.json"); // MOLTENTERM-PATCH (#25): no AI modes file
 }
@@ -131,7 +139,7 @@ export class WaveConfigViewModel implements ViewModel {
     viewType = "waveconfig";
     viewIcon = atom("gear");
     viewName = atom((get) => translate(get(I18nModel.getInstance().localeAtom), "settings.title")); // MOLTENTERM-PATCH (#404, #623): no screen is titled Wave Config; in the interface language
-    viewComponent = MoltentermSettingsView; // MOLTENTERM-PATCH (#404): the settings screen, Wave's editor under Advanced
+    viewComponent = LazySettingsView; // MOLTENTERM-PATCH (#404, #3022): the settings screen, Wave's editor under Advanced; loads with the first settings block
     noPadding = atom(true);
     nodeModel: BlockNodeModel;
     tabModel: TabModel;

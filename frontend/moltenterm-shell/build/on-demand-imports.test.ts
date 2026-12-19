@@ -92,10 +92,38 @@ describe("on-demand modules stay out of the entry chunk (#2200)", () => {
         ["../sessions/sessions-view-model.ts", "./sessions-view"],
         ["../tips/tips-view-model.ts", "./tips-view"],
         ["../../moltenterm-onboarding/onboarding-view-model.ts", "./onboarding-view"],
+        // What the first paint does not draw (#3022). The mod host starts once the workspace is on screen, and the app
+        // builder is the code of its own window.
+        ["../../wave.ts", "./molten/molten-start"],
+        ["../../wave.ts", "@/builder/builder-app"],
+        // Wave's onboarding and the builder's dialogs load when their modal is first drawn.
+        ["../../app/modals/modalregistry.tsx", "@/app/onboarding/onboarding"],
+        ["../../app/modals/modalregistry.tsx", "@/builder/builder-apppanel"],
+        ["../../app/modals/modalregistry.tsx", "@/builder/tabs/builder-secrettab"],
+        // The settings screen and its secrets list load with the first settings block.
+        ["../../app/view/waveconfig/waveconfig-model.ts", "../../../moltenterm-shell/settings/settings-view"],
+        ["../../app/view/waveconfig/waveconfig-model.ts", "@/app/view/waveconfig/secretscontent"],
+        // The connections menu loads with the first click on the header's icon.
+        ["../agent-links/agent-links-button.tsx", "./agent-links-menu"],
+        // The image of a dragged panel loads with the first drag.
+        ["../../layout/lib/TileLayout.tsx", "html-to-image"],
     ])("%s imports %s on demand only", (file, mod) => {
         const text = source(file);
         expect(staticImports(text)).not.toContain(mod);
         expect(text).toContain(`import("${mod}")`);
+    });
+
+    // The registry holds the on-demand modals under the name each component sets as its displayName, which is what
+    // `modalsModel.pushModal` pushes: the component is not loaded to read it (#3022).
+    it.each([
+        ["NewInstallOnboardingModal", "../../app/onboarding/onboarding.tsx"],
+        ["PublishAppModal", "../../builder/builder-apppanel.tsx"],
+        ["RenameFileModal", "../../builder/tabs/builder-filestab.tsx"],
+        ["DeleteFileModal", "../../builder/tabs/builder-filestab.tsx"],
+        ["SetSecretDialog", "../../builder/tabs/builder-secrettab.tsx"],
+    ])("the modal registry key %s is the displayName its component sets", (key, file) => {
+        expect(source(file)).toContain(`${key}.displayName = "${key}";`);
+        expect(source("../../app/modals/modalregistry.tsx")).toContain(`${key}: onDemandComponent(`);
     });
 
     // The Wave modules that drew them take them through those wrappers only (#2616).
@@ -153,6 +181,24 @@ describe("on-demand modules stay out of the entry chunk (#2200)", () => {
 
     it("css-tree is imported by no module: it comes through lazy/css-tree-lazy.ts", () => {
         expect(frontendOwnersOf((mod) => mod === "css-tree")).toEqual([]);
+    });
+
+    // What loads on demand reaches the page through a dynamic import alone (#3022): the builder's window, the mod host,
+    // the settings screen and the image library of a dragged panel.
+    it.each([
+        ["the app builder's window", /(^|\/)builder-app$/],
+        ["the mod host's start", /(^|\/)molten-start$/],
+        ["the settings screen", /(^|\/)settings-view$/],
+        ["the image library", /^html-to-image$/],
+    ])("%s is imported statically by no module", (_name, isMod) => {
+        expect(frontendOwnersOf((mod) => isMod.test(mod))).toEqual([]);
+    });
+
+    // The connections menu is a chunk of the header's icon; the agent window, which loads on demand itself, shows it too.
+    it("the connections menu is imported statically by the agent window alone", () => {
+        expect(frontendOwnersOf((mod) => /(^|\/)agent-links-menu$/.test(mod))).toEqual([
+            "moltenterm-shell/agent-info/agent-info-window.tsx",
+        ]);
     });
 });
 
