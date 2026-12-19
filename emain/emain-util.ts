@@ -10,6 +10,7 @@ import { openLinkInApp } from "./moltenterm-external-links"; // MOLTENTERM-PATCH
 export const WaveAppPathVarName = "WAVETERM_APP_PATH";
 export const WaveAppResourcesPathVarName = "WAVETERM_RESOURCES_PATH";
 export const WaveAppElectronExecPath = "WAVETERM_ELECTRONEXECPATH";
+const PDFViewerExtensionPrefix = "chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/"; // MOLTENTERM-PATCH (#3004)
 
 const MinZoomLevel = 0.4;
 const MaxZoomLevel = 2.6;
@@ -176,21 +177,24 @@ function frameHoldsPreviewDocument(frame: Electron.WebFrameMain): boolean {
     return typeof frame.url === "string" && isPDFPreviewDestination(frame.url, getWebServerEndpoint());
 }
 
-// MOLTENTERM-PATCH (#3004): the outermost frame that holds a capability document, the one the app made for a page or a
-// PDF. A page's script may change its frame's name (`window.name`), never the document the frame holds, so this is what
-// decides, not the name. A frame inside it (the PDF viewer's own) is not one.
-function isOutermostPreviewFrame(frame: Electron.WebFrameMain): boolean {
-    if (!frameHoldsPreviewDocument(frame)) {
-        return false;
-    }
+// MOLTENTERM-PATCH (#3004): a frame inside one that holds a capability document: the PDF viewer's own frames, and whatever
+// a page managed to put in its frame (the policy of a page closes `frame-src`, this does not rely on it). A page's script
+// may change its frame's name (`window.name`), never the document the frame holds, so these decide, not the name.
+function hasPreviewAncestor(frame: Electron.WebFrameMain): boolean {
     let cur: Electron.WebFrameMain = frame.parent;
     while (cur != null) {
         if (frameHoldsPreviewDocument(cur)) {
-            return false;
+            return true;
         }
         cur = cur.parent;
     }
-    return true;
+    return false;
+}
+
+// What the PDF viewer's own frames may go to besides a capability address: its extension, and a blob of the page's own
+// origin.
+function isPDFViewerDestination(url: string): boolean {
+    return url.startsWith(AppBlobPrefix) || url.startsWith(PDFViewerExtensionPrefix);
 }
 
 export function shFrameNavHandler(
@@ -204,11 +208,17 @@ export function shFrameNavHandler(
     const url = event.url;
     const previewResource = isPDFPreviewDestination(url, getWebServerEndpoint());
     console.log(`frame-navigation url=${previewResource ? "[PDF resource]" : url} frame=${event.frame.name}`);
-    if (!previewResource && isOutermostPreviewFrame(event.frame)) {
-        // Only before the name branches below: a page that renames its frame "webview" or "tsunami:…" must not reach
-        // the browser panel or a local port, and one that calls itself "pdfview" must not reach a local file.
+    const underPreview = hasPreviewAncestor(event.frame);
+    if (!previewResource && (underPreview || frameHoldsPreviewDocument(event.frame))) {
+        // Before the name branches below: a page that renames its frame "webview" or "tsunami:…" must not reach the
+        // browser panel or a local port, and one that calls itself "pdfview" must not reach a local file. The frame that
+        // holds the document goes nowhere but to a capability; the PDF viewer's frames inside it go to their extension
+        // and their blob as well.
+        if (underPreview && isPDFViewerDestination(url)) {
+            return;
+        }
         event.preventDefault();
-        console.log("frame navigation canceled, the frame holds a preview document", event.frame.name);
+        console.log("frame navigation canceled, under a preview document", event.frame.name);
         return;
     }
     if (previewResource) {
@@ -226,7 +236,7 @@ export function shFrameNavHandler(
     if (
         frameOrAncestorHasName(event.frame, "pdfview") &&
         (url.startsWith(AppBlobPrefix) || // MOLTENTERM-PATCH (#2847): a blob of the page's own origin, which was blob:file:/// for a file page
-            url.startsWith("chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/") ||
+            url.startsWith(PDFViewerExtensionPrefix) ||
             url.startsWith(getWebServerEndpoint() + "/wave/stream-file?") ||
             url.startsWith(getWebServerEndpoint() + "/wave/stream-file/") ||
             url.startsWith(getWebServerEndpoint() + "/wave/stream-local-file?"))

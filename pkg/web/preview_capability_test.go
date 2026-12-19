@@ -9,10 +9,13 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/wavetermdev/waveterm/pkg/molten/materials"
 	"github.com/wavetermdev/waveterm/pkg/wshrpc"
 )
 
@@ -39,6 +42,7 @@ func previewFixture() (*previewCapabilities, *time.Time, *[]string) {
 			}
 			return nil
 		},
+		nil,
 	)
 	p.now = func() time.Time { return now }
 	return p, &now, &reads
@@ -210,6 +214,7 @@ func pageFixture() (*previewCapabilities, *[]string) {
 			}
 			return nil
 		},
+		func(string) error { return nil },
 	)
 	return p, &mimes
 }
@@ -331,5 +336,142 @@ func TestPreviewCapabilityPageKeepsTheCapabilityRules(t *testing.T) {
 	p.resource(w, httptest.NewRequest("GET", previewResourcePrefix+token, nil))
 	if w.Code != http.StatusNotFound || strings.Contains(w.Body.String(), "<script>") {
 		t.Fatal("an expired page still loads")
+	}
+}
+
+// servedFiles is a page capability over real files: a page of the drawer, a secret beside the materials, and the check
+// the backend serves pages by.
+type servedFiles struct {
+	p       *previewCapabilities
+	page    string
+	secret  string
+	streams int
+	vets    int
+}
+
+func makeServedFiles(t *testing.T) *servedFiles {
+	t.Helper()
+	base := t.TempDir()
+	data := filepath.Join(base, "data")
+	drawer := filepath.Join(data, "molten", "materials")
+	f := &servedFiles{
+		page:   filepath.Join(drawer, "items", "m1", "v1", "page.html"),
+		secret: filepath.Join(base, "work", ".env"),
+	}
+	for path, text := range map[string]string{f.page: pageFixtureHTML, f.secret: "TOKEN=hunter2"} {
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := materials.MakeServedCheck(filepath.Join(base, "home"), []string{data}, drawer)
+	f.p = newPreviewCapabilities(
+		func(context.Context, string) (*wshrpc.FileInfo, error) {
+			return &wshrpc.FileInfo{Path: f.page, MimeType: "text/html"}, nil
+		},
+		func(w http.ResponseWriter, r *http.Request, path string, mime string) error {
+			f.streams++
+			content, err := os.ReadFile(f.page)
+			if err != nil {
+				return err
+			}
+			w.Header().Set("Content-Type", mime)
+			http.ServeContent(w, r, "page", time.Time{}, strings.NewReader(string(content)))
+			return nil
+		},
+		func(r *http.Request) error {
+			if r.Header.Get("Fixture-App") != "trusted-main-frame" {
+				return errors.New("untrusted")
+			}
+			return nil
+		},
+		func(path string) error {
+			f.vets++
+			return check(path)
+		},
+	)
+	return f
+}
+
+func (f *servedFiles) replacePageWithALinkToTheSecret(t *testing.T) {
+	t.Helper()
+	if err := os.Remove(f.page); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(f.secret, f.page); err != nil {
+		t.Skipf("symbolic links are not available here: %v", err)
+	}
+}
+
+func (f *servedFiles) read(token string) *httptest.ResponseRecorder {
+	w := httptest.NewRecorder()
+	f.p.resource(w, httptest.NewRequest("GET", previewResourcePrefix+token, nil))
+	return w
+}
+
+func TestPreviewCapabilityServesAPageOfTheDrawerThroughTheCheck(t *testing.T) {
+	f := makeServedFiles(t)
+	code, token := issueKind(t, f.p, "wsh://local/page.html", "page")
+	if code != http.StatusOK {
+		t.Fatalf("a page of the drawer was refused: %d", code)
+	}
+	w := f.read(token)
+	if w.Code != http.StatusOK || w.Body.String() != pageFixtureHTML || f.streams != 1 {
+		t.Fatalf("page not served: %d %q streams=%d", w.Code, w.Body.String(), f.streams)
+	}
+	if f.vets != 2 {
+		t.Fatalf("the check ran %d times, want once at the mint and once at the read", f.vets)
+	}
+}
+
+func TestPreviewCapabilityRefusesAPageReplacedByALinkToASecretAfterTheMint(t *testing.T) {
+	f := makeServedFiles(t)
+	_, token := issueKind(t, f.p, "wsh://local/page.html", "page")
+	if w := f.read(token); w.Code != http.StatusOK {
+		t.Fatalf("page refused before it was replaced: %d", w.Code)
+	}
+	f.replacePageWithALinkToTheSecret(t)
+	w := f.read(token)
+	if w.Code != http.StatusForbidden || strings.Contains(w.Body.String(), "hunter2") || w.Header().Get("Content-Security-Policy") != "" {
+		t.Fatalf("a link to a secret was served: %d %q", w.Code, w.Body.String())
+	}
+	if f.streams != 1 {
+		t.Fatalf("the replaced file was opened: %d streams", f.streams)
+	}
+}
+
+func TestPreviewCapabilityRefusesAPageThatIsALinkToASecretAtTheMint(t *testing.T) {
+	f := makeServedFiles(t)
+	f.replacePageWithALinkToTheSecret(t)
+	code, token := issueKind(t, f.p, "wsh://local/page.html", "page")
+	if code != http.StatusForbidden || token != "" || len(f.p.resources) != 0 {
+		t.Fatalf("a capability was minted for a link to a secret: %d %q", code, token)
+	}
+}
+
+func TestPreviewCapabilityServesNoPageItCannotJudge(t *testing.T) {
+	f := makeServedFiles(t)
+	if code, _ := issueKind(t, f.p, "wsh://devbox/page.html", "page"); code == http.StatusOK {
+		t.Fatal("a page of another connection was minted")
+	}
+	if f.vets != 0 || len(f.p.resources) != 0 {
+		t.Fatalf("a page of another connection reached the check or the table: vets=%d", f.vets)
+	}
+	f.p.vet = nil
+	if code, _ := issueKind(t, f.p, "wsh://local/page.html", "page"); code != http.StatusForbidden {
+		t.Fatalf("a page was minted with no rule to judge it by: %d", code)
+	}
+}
+
+func TestPreviewCapabilityKeepsPDFsOutOfThePageCheck(t *testing.T) {
+	f := makeServedFiles(t)
+	f.p.vet = func(string) error { return errors.New("never") }
+	f.p.stat = func(context.Context, string) (*wshrpc.FileInfo, error) {
+		return &wshrpc.FileInfo{Path: "/fixture.pdf", MimeType: "application/pdf"}, nil
+	}
+	if code, _ := issueKind(t, f.p, "wsh://local/fixture.pdf", "pdf"); code != http.StatusOK {
+		t.Fatalf("a PDF went through the page check: %d", code)
 	}
 }
