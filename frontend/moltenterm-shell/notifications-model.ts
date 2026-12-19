@@ -35,7 +35,10 @@ export type MoltentermNotificationSource =
     | "logwatch"
     // A new file in a project's work folder (FR-MAT-001, #2969): quiet, stored read, so never a toast; tied to no subject.
     // must match NoticeSource in pkg/molten/materials/work.go.
-    | "materials";
+    | "materials"
+    // The agent queue's own words (#2985, FR-MC-057): a launch it started, and the file it could not read, set aside.
+    // Tied to no subject. must match queueNoticeSource in pkg/molten/review/queuelaunch.go.
+    | "agentqueue";
 export type MoltentermNotificationKind = "info" | "success" | "warning" | "error";
 
 // "open" goes where it points (a workspace, a tab, a block, or a view opened in the active tab); "gesture" runs a

@@ -8230,7 +8230,8 @@
             "pr": "pull request",
             "handoff": "passage de relais",
             "logwatch": "veille des journaux",
-            "materials": "Matériaux"
+            "materials": "Matériaux",
+            "agentqueue": "file d'agents"
         },
         "goToTerminal": "Aller au terminal",
         "action": {
@@ -12616,7 +12617,15 @@
             },
             "agentqueue": {
                 "startedTitle": "{name} a commencé le ticket #{ticket} depuis la file d'agents",
-                "started": "Cet ordinateur avait de la place : MoltenTerm a lancé l'agent en file en arrière-plan, sur {branch}. Il ne fusionne jamais."
+                "started": "Cet ordinateur avait de la place : MoltenTerm a lancé l'agent en file en arrière-plan, sur {branch}. Il ne fusionne jamais.",
+                "asideTitle": "Le fichier de la file d'agents n'a pas pu être lu",
+                "aside": {
+                    "one": "1 lancement a été mis de côté dans `{path}` : il ne démarrera pas. Remettez-le en file si vous en avez encore besoin.",
+                    "other": "{count} lancements ont été mis de côté dans `{path}` : ils ne démarreront pas. Remettez-les en file si vous en avez encore besoin.",
+                    "atLeast": "{count} lancements ou plus ont été mis de côté dans `{path}` : ils ne démarreront pas, et le fichier s'arrête en cours de route, donc le reste n'a pas pu être compté. Remettez-les en file si vous en avez encore besoin.",
+                    "unknown": "Les lancements qu'il contenait n'ont pas pu être comptés : ils ont été mis de côté dans `{path}` et ne démarreront pas. Remettez-les en file si vous en avez encore besoin."
+                },
+                "showInFolder": "Afficher dans le dossier"
             },
             "secfix": {
                 "stop": "Arrêter",

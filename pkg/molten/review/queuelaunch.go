@@ -340,6 +340,48 @@ func (r *Restarter) NotifyQueued(ctx context.Context, l agentqueue.Launch) {
 	r.notify(ctx, input)
 }
 
+const queueRevealGesture = "path:reveal"
+
+// queueAsideNotice is Brokk's card for a queue file that could not be read (FR-MC-057): how many launches were set aside
+// and where, with the way to the folder. It is a card of the notification flow like any other, with no surface of its
+// own; an error, since the launches it held do not start, but never a warning, which opens the panel unasked.
+func queueAsideNotice(a agentqueue.Aside) molten.NotificationInput {
+	count := strconv.Itoa(a.Count)
+	var message string
+	var messageText *uimsg.Text
+	switch {
+	case a.Count == 0:
+		message = fmt.Sprintf("The launches it held could not be counted: they were set aside in `%s` and will not start. Queue them again if you still need them.", a.File)
+		messageText = uimsg.Make("notif.agentqueue.aside.unknown", "path", a.File)
+	case a.Partial:
+		message = fmt.Sprintf("%s or more launches were set aside in `%s`: they will not start, and the file was cut short, so the rest could not be counted. Queue them again if you still need them.", count, a.File)
+		messageText = uimsg.Make("notif.agentqueue.aside.atLeast", "count", count, "path", a.File)
+	case a.Count == 1:
+		message = fmt.Sprintf("1 launch was set aside in `%s`: it will not start. Queue it again if you still need it.", a.File)
+		messageText = uimsg.Make("notif.agentqueue.aside.one", "path", a.File)
+	default:
+		message = fmt.Sprintf("%s launches were set aside in `%s`: they will not start. Queue them again if you still need them.", count, a.File)
+		messageText = uimsg.Make("notif.agentqueue.aside.other", "count", count, "path", a.File)
+	}
+	return molten.NotificationInput{
+		Key:         queueNoticeSource + ":aside:" + filepath.Base(a.File),
+		Source:      queueNoticeSource,
+		Kind:        "error",
+		Title:       "The agent queue's file could not be read",
+		TitleText:   uimsg.Make("notif.agentqueue.asideTitle"),
+		Message:     message,
+		MessageText: messageText,
+		Actions: []molten.NotificationAction{{Id: "reveal", Label: "Show in folder", Kind: "gesture", Gesture: queueRevealGesture,
+			Args: map[string]any{"path": filepath.Clean(a.File)}, Lasting: true, LabelText: uimsg.Make("notif.agentqueue.showInFolder")}},
+	}
+}
+
+// NotifyAside tells the developer, once, that the queue's file could not be read: wavesrv raises it when the queue sets the
+// launches aside, never an agent.
+func (r *Restarter) NotifyAside(ctx context.Context, a agentqueue.Aside) {
+	r.notify(ctx, queueAsideNotice(a))
+}
+
 // QueueRepo is the project's own GitHub repository, read from origin: gh is always told it, since it would read a remote
 // named upstream before origin.
 func (r *Restarter) QueueRepo(ctx context.Context, dir string) (string, error) {

@@ -8230,7 +8230,8 @@
             "pr": "pull request",
             "handoff": "hand-off",
             "logwatch": "log watch",
-            "materials": "Materials"
+            "materials": "Materials",
+            "agentqueue": "agent queue"
         },
         "goToTerminal": "Go to the terminal",
         "action": {
@@ -12616,7 +12617,15 @@
             },
             "agentqueue": {
                 "startedTitle": "{name} started on ticket #{ticket} from the agent queue",
-                "started": "This computer had room, so MoltenTerm started the queued launch in the background, on {branch}. It never merges."
+                "started": "This computer had room, so MoltenTerm started the queued launch in the background, on {branch}. It never merges.",
+                "asideTitle": "The agent queue's file could not be read",
+                "aside": {
+                    "one": "1 launch was set aside in `{path}`: it will not start. Queue it again if you still need it.",
+                    "other": "{count} launches were set aside in `{path}`: they will not start. Queue them again if you still need them.",
+                    "atLeast": "{count} or more launches were set aside in `{path}`: they will not start, and the file was cut short, so the rest could not be counted. Queue them again if you still need them.",
+                    "unknown": "The launches it held could not be counted: they were set aside in `{path}` and will not start. Queue them again if you still need them."
+                },
+                "showInFolder": "Show in folder"
             },
             "secfix": {
                 "stop": "Stop",
