@@ -128,21 +128,41 @@ func (w *textWriter) String() string {
 	return text
 }
 
+// room is how much text more the writer takes.
+func (w *textWriter) room() int {
+	return max(w.max-w.b.Len(), 0)
+}
+
+// put keeps no more than the room that is left, so the buffer never holds more than max: what a string says is a file's,
+// and a string a font turned into a book must not make the buffer one.
 func (w *textWriter) put(s string) {
 	if s == "" || w.full() {
 		return
 	}
+	gap := ""
 	if w.b.Len() > 0 {
 		switch w.gap {
 		case gapSpace:
-			w.b.WriteByte(' ')
+			gap = " "
 		case gapLine:
-			w.b.WriteByte('\n')
+			gap = "\n"
 		case gapParagraph:
-			w.b.WriteString("\n\n")
+			gap = "\n\n"
 		}
 	}
+	room := w.room() - len(gap)
+	if len(s) > room {
+		n := max(room, 0)
+		for n > 0 && !utf8.RuneStart(s[n]) {
+			n--
+		}
+		s = s[:n]
+	}
+	if s == "" {
+		return
+	}
 	w.gap = 0
+	w.b.WriteString(gap)
 	w.b.WriteString(s)
 }
 
@@ -154,12 +174,18 @@ func (w *textWriter) space()     { w.hold(gapSpace) }
 func (w *textWriter) line()      { w.hold(gapLine) }
 func (w *textWriter) paragraph() { w.hold(gapParagraph) }
 
+// maxPageFonts is how many fonts a page's choices are remembered for.
+const maxPageFonts = 256
+
 // showPage reads one page's content stream.
 func (d *doc) showPage(pg page, out *textWriter) {
 	content := d.contents(pg)
 	p := &parser{b: content}
 	var operands []any
 	var current *font
+	// A font of a page's resources that is not an object of its own is read again each time it is chosen: a page that
+	// chooses one a million times would read its map a million times.
+	fonts := map[name]*font{}
 	var tmX, tmY float64
 	haveTm := false
 	for !out.full() {
@@ -189,24 +215,34 @@ func (d *doc) showPage(pg page, out *textWriter) {
 		case "Tf":
 			if len(operands) >= 2 {
 				if n, ok := operands[len(operands)-2].(name); ok {
-					current = d.fontNamed(pg.res, n)
+					f, seen := fonts[n]
+					if !seen {
+						f = d.fontNamed(pg.res, n)
+						if len(fonts) < maxPageFonts {
+							fonts[n] = f
+						}
+					}
+					current = f
 				}
 			}
 		case "Tj":
 			if s, ok := lastOperand(operands).(str); ok {
-				out.put(current.decode(s))
+				out.put(current.decode(s, out.room()))
 			}
 		case "'", "\"":
 			out.line()
 			if s, ok := lastOperand(operands).(str); ok {
-				out.put(current.decode(s))
+				out.put(current.decode(s, out.room()))
 			}
 		case "TJ":
 			if list, ok := lastOperand(operands).(array); ok {
 				for _, e := range list {
+					if out.full() {
+						break
+					}
 					switch t := e.(type) {
 					case str:
-						out.put(current.decode(t))
+						out.put(current.decode(t, out.room()))
 					case float64:
 						if t < -180 {
 							out.space()

@@ -4,9 +4,11 @@
 package pdftext
 
 import (
+	"bytes"
 	"fmt"
 	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 // A file is read by whoever wrote it. These files are made to cost the reader far more than they weigh: they must be
@@ -404,5 +406,185 @@ func TestAPageNamesNoMoreStreamsThanItsLimit(t *testing.T) {
 	content := d.contents(page{dict: dict{"Contents": parts}})
 	if want := 2 * maxContentParts; len(content) != want {
 		t.Errorf("content of %d bytes, %d expected", len(content), want)
+	}
+}
+
+// What a file makes the reader write is the file's size times the length of what each code stands for. The length of a
+// destination is cut where the map is read, and a string shown is decoded only as far as the writer has room, so the text
+// held is bounded by the limit, whatever the map says and however often a code is shown. The checks are on lengths.
+
+func longDestination(units int) string {
+	return "<" + strings.Repeat("0041", units) + ">"
+}
+
+func TestADestinationOfAMapIsCutWhereItIsRead(t *testing.T) {
+	t.Parallel()
+	long := longDestination(8 * maxDestUnits)
+	cmap := "1 begincodespacerange <0000> <FFFF> endcodespacerange\n" +
+		"1 beginbfchar <0001> " + long + " endbfchar\n" +
+		"2 beginbfrange <0010> <001F> " + long + " <0020> <0021> [" + long + " <0041>] endbfrange\n"
+	work, entries := DefaultLimits().work(), budget{left: maxMapEntries}
+	f := &font{codeLen: 2}
+	f.readCMap([]byte(cmap), &work, &entries)
+	if got := len(f.toUni[1]); got != maxDestUnits {
+		t.Errorf("a code of a bfchar stands for %d characters, %d expected", got, maxDestUnits)
+	}
+	if len(f.ranges) != 2 {
+		t.Fatalf("%d ranges kept, 2 expected", len(f.ranges))
+	}
+	if got := len(f.ranges[0].units); got != maxDestUnits {
+		t.Errorf("the base of a range is %d units, %d expected", got, maxDestUnits)
+	}
+	if got := len(f.ranges[1].list[0]); got != maxDestUnits {
+		t.Errorf("a string of a list is %d characters, %d expected", got, maxDestUnits)
+	}
+	if s, _ := f.lookup(0x15); len(s) != maxDestUnits {
+		t.Errorf("a code of a range stands for %d characters, %d expected", len(s), maxDestUnits)
+	}
+	if s, _ := f.lookup(0x21); s != "A" {
+		t.Errorf("a short string of a list is %q, \"A\" expected", s)
+	}
+}
+
+func TestAStringIsDecodedOnlyAsFarAsTheRoomItIsGiven(t *testing.T) {
+	t.Parallel()
+	cmap := "1 begincodespacerange <0000> <FFFF> endcodespacerange\n1 beginbfchar <0001> " + longDestination(maxDestUnits) + " endbfchar\n"
+	work, entries := DefaultLimits().work(), budget{left: maxMapEntries}
+	mapped := &font{codeLen: 2}
+	mapped.readCMap([]byte(cmap), &work, &entries)
+	const room = 1000
+	for _, c := range []struct {
+		name  string
+		f     *font
+		shown []byte
+	}{
+		{"a code of a map", mapped, bytes.Repeat([]byte{0, 1}, 100_000)},
+		{"no font", nil, bytes.Repeat([]byte{0xE9}, 100_000)},
+		{"a simple font", &font{codeLen: 1, base: &winAnsi}, bytes.Repeat([]byte{0xE9}, 100_000)},
+	} {
+		got := len(c.f.decode(c.shown, room))
+		if got < room || got > room+3*maxDestUnits {
+			t.Errorf("%s: %d bytes of text for a room of %d", c.name, got, room)
+		}
+		if got := len(c.f.decode(c.shown, 0)); got != 0 {
+			t.Errorf("%s: %d bytes of text for no room", c.name, got)
+		}
+	}
+}
+
+func TestTheWriterNeverHoldsMoreThanItsLimit(t *testing.T) {
+	t.Parallel()
+	w := textWriter{max: 100}
+	w.put(strings.Repeat("é", 1000))
+	if w.b.Len() > 100 || !utf8.ValidString(w.b.String()) {
+		t.Errorf("%d bytes held for a limit of 100, valid %v", w.b.Len(), utf8.ValidString(w.b.String()))
+	}
+	small := textWriter{max: 10}
+	small.put("abcdefghi")
+	small.line()
+	small.put("xyz")
+	if small.b.Len() > 10 {
+		t.Errorf("%d bytes held for a limit of 10", small.b.Len())
+	}
+}
+
+// showWithin shows the pages of a file into a writer of the given limit and tells how much the writer holds.
+func showWithin(t *testing.T, data []byte, limit int) int {
+	t.Helper()
+	limits := DefaultLimits()
+	d := readObjects(t, data, limits)
+	out := textWriter{max: limit}
+	for _, pg := range d.pages(limits.MaxPages) {
+		d.showPage(pg, &out)
+	}
+	return out.b.Len()
+}
+
+func contentFile(t *testing.T, content string, font string, cmap string) []byte {
+	t.Helper()
+	b := newBuilder()
+	b.obj(1, "<< /Type /Catalog /Pages 2 0 R >>")
+	b.obj(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+	b.obj(3, "<< /Type /Page /Parent 2 0 R /Resources << /Font << /F2 5 0 R >> >> /Contents 4 0 R >>")
+	b.stream(4, "/Filter /FlateDecode", deflate(t, content))
+	b.obj(5, font)
+	if cmap != "" {
+		b.stream(6, "/Filter /FlateDecode", deflate(t, cmap))
+	}
+	return b.finish(1)
+}
+
+// The files the independent review measured: one entry of 512K units shown 200 times took 346 MB at its peak.
+func TestAMapThatMakesLongTextForACodeIsShownOnlyUpToTheLimit(t *testing.T) {
+	t.Parallel()
+	const limit = 4096
+	cmap := "1 begincodespacerange <0000> <FFFF> endcodespacerange\n"
+	font := "<< /Type /Font /Subtype /Type0 /Encoding /Identity-H /ToUnicode 6 0 R >>"
+	shown := "BT /F2 12 Tf <" + strings.Repeat("0001", 4000) + "> Tj ET"
+	for _, c := range []struct{ name, cmap string }{
+		{"bfchar", cmap + "1 beginbfchar <0001> " + longDestination(512<<10) + " endbfchar\n"},
+		{"bfrange", cmap + "1 beginbfrange <0000> <00FF> " + longDestination(512<<10) + " endbfrange\n"},
+	} {
+		if got := showWithin(t, contentFile(t, shown, font, c.cmap), limit); got == 0 || got > limit {
+			t.Errorf("%s: %d bytes held for a limit of %d", c.name, got, limit)
+		}
+	}
+}
+
+func TestAHugeStringOrArrayIsShownOnlyUpToTheLimit(t *testing.T) {
+	t.Parallel()
+	const limit = 4096
+	font := "<< /Type /Font /Subtype /Type1 /BaseFont /Sample >>"
+	for _, c := range []struct{ name, content string }{
+		{"Tj", "BT /F2 12 Tf (" + strings.Repeat("é", 1<<20) + ") Tj ET"},
+		{"Tj, no font", "BT (" + strings.Repeat("a", 1<<20) + ") Tj ET"},
+		{"quote", "BT /F2 12 Tf (" + strings.Repeat("a", 1<<20) + ") ' ET"},
+		{"TJ", "BT /F2 12 Tf [" + strings.Repeat("(abc) -300 ", 100_000) + "] TJ ET"},
+	} {
+		if got := showWithin(t, contentFile(t, c.content, font, ""), limit); got == 0 || got > limit {
+			t.Errorf("%s: %d bytes held for a limit of %d", c.name, got, limit)
+		}
+	}
+}
+
+// A font that is not an object of its own is read each time a page chooses it: a page that chooses it again and again
+// would read its map again and again, and the streams it asks for use up what the file may inflate.
+func TestAFontChosenManyTimesByAPageIsReadOnce(t *testing.T) {
+	t.Parallel()
+	cmap := "1 begincodespacerange <0000> <FFFF> endcodespacerange\n1 beginbfchar <0001> <0041> endbfchar\n"
+	content := "BT " + strings.Repeat("/F2 12 Tf ", 2000) + "<0001> Tj ET"
+	b := newBuilder()
+	b.obj(1, "<< /Type /Catalog /Pages 2 0 R >>")
+	b.obj(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+	b.obj(3, "<< /Type /Page /Parent 2 0 R /Resources << /Font << /F2 << /Type /Font /Subtype /Type0 /ToUnicode 6 0 R >> >> >> /Contents 4 0 R >>")
+	b.stream(4, "", []byte(content))
+	b.stream(6, "", []byte(cmap))
+	d := readObjects(t, b.finish(1), DefaultLimits())
+	pages := d.pages(DefaultLimits().MaxPages)
+	if len(pages) != 1 {
+		t.Fatalf("%d pages", len(pages))
+	}
+	out := textWriter{max: 100}
+	d.showPage(pages[0], &out)
+	if got := out.b.String(); got != "A" {
+		t.Errorf("text = %q", got)
+	}
+	if want := len(content) + len(cmap); d.decoded > want {
+		t.Errorf("%d bytes read for a page of %d and a map of %d: the map was read again", d.decoded, len(content), len(cmap))
+	}
+}
+
+func TestAnEncodingListIsReadOnlyAsFarAsItsLimit(t *testing.T) {
+	t.Parallel()
+	d := &doc{objects: map[int]any{}}
+	list := array{}
+	for i := 0; i < maxDifferences; i++ {
+		list = append(list, float64(65))
+	}
+	if got := d.differences(append(list, name("B"))); len(got) != 0 {
+		t.Errorf("%d codes named past the limit of the list", len(got))
+	}
+	if got := d.differences(array{float64(65), name("B")}); got[65] != 'B' {
+		t.Errorf("code 65 is %q, \"B\" expected", got[65])
 	}
 }
