@@ -8,6 +8,7 @@
 
 import { cn, makeIconClass } from "@/util/util";
 import { ReactNode } from "react";
+import { NumberedText } from "../agent-queue/numbered-text";
 import { useT } from "../i18n/i18n";
 import { MoltenButton } from "../suite/button";
 
@@ -53,6 +54,7 @@ export function PanelFrame({
     id,
     title,
     count,
+    waiting,
     beside,
     actions,
     onClose,
@@ -62,6 +64,8 @@ export function PanelFrame({
     title: string;
     // The number of rows the panel lists, when it counts any.
     count?: number;
+    // How many launches wait in the agent queue (#2995): the count then reads "14 · 5 waiting".
+    waiting?: number;
     // What sits next to the title (the Notifications panel's switch to the archive).
     beside?: ReactNode;
     // The compact icon buttons, before the close control.
@@ -78,7 +82,7 @@ export function PanelFrame({
                 </h2>
                 {count != null ? (
                     <span className="mt-brokk-gp-count" data-testid={`brokk-panel-count-${id}`}>
-                        {count}
+                        {waiting > 0 ? <NumberedText text={t("boss.group.agentsCount", { count, waiting })} /> : count}
                     </span>
                 ) : null}
                 {beside}
