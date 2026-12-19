@@ -41,6 +41,8 @@ export const HeavyPackages = [
     // The CSS parser that checks the URLs of a background and a vdom style (#2846): about 0.3 MB, loaded with the first
     // background that names a URL, and with the vdom view (lazy/css-tree-lazy.ts).
     "css-tree",
+    // The image of a dragged panel (#3022): about 26 KB, made when the first drag starts (layout/lib/TileLayout.tsx).
+    "html-to-image",
 ];
 
 // The repository's own modules that load on demand (#2846): the components of the views, which a block mounts when its
@@ -67,6 +69,17 @@ export const HeavySources = [
     "moltenterm-shell/reviews/reviews-view.tsx",
     "moltenterm-shell/sessions/sessions-view.tsx",
     "moltenterm-shell/tips/tips-view.tsx",
+    // What the first paint does not draw (#3022). The settings screen and the secrets list load with the first settings
+    // block; Wave's onboarding and the app builder are drawn by a modal and by the builder's own window; the connections
+    // menu opens with a click on the header's icon; the mod host starts once the workspace is on screen.
+    "app/onboarding/onboarding.tsx",
+    "app/view/waveconfig/secretscontent.tsx",
+    "builder/builder-app.tsx",
+    "builder/builder-apppanel.tsx",
+    "builder/tabs/builder-secrettab.tsx",
+    "molten/molten-start.ts",
+    "moltenterm-shell/agent-links/agent-links-menu.tsx",
+    "moltenterm-shell/settings/settings-view.tsx",
 ];
 
 const HeavyChunkNameRegex = /^(monaco|shiki|mermaid|katex|cytoscape|streamdown|markdown|css-tree)[-._]/;
