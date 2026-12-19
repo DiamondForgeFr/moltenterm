@@ -87,6 +87,9 @@ declare global {
         name: string;
         folder: string;
         createdat?: number;
+        color?: string;
+        label?: string;
+        icon?: string;
     };
 
     // wshrpc.AiMessageData
