@@ -41,6 +41,8 @@ const (
 	maxTextRead  = 4 << 20
 	maxPdfRead   = 32 << 20
 	leadRunes    = 120
+	// A word the search keeps of the text: at most this long (see termsOf).
+	maxTermRunes = 40
 	// A ticket whose title could not be read is not asked for again this soon.
 	titleRetry = 10 * time.Minute
 	// Front matter is read from the first lines of a file only.
@@ -91,6 +93,29 @@ func cutText(text string, max int) string {
 		text = text[:len(text)-1]
 	}
 	return text
+}
+
+// termsOf is what the search reads of a text in the list: its first distinct words in the order they come, as many as
+// maxTerms of them, lower case. A word is letters and digits, with the hyphens and underscores inside it (`sign-in` is one),
+// two to maxTermRunes long. The rest of the text is found by opening it: it is read on demand.
+func termsOf(text string) string {
+	seen := map[string]bool{}
+	var terms []string
+	words := strings.FieldsFunc(strings.ToLower(text), func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsDigit(r) && r != '-' && r != '_'
+	})
+	for _, w := range words {
+		w = strings.Trim(w, "-_")
+		if n := utf8.RuneCountInString(w); n < 2 || n > maxTermRunes || seen[w] {
+			continue
+		}
+		seen[w] = true
+		terms = append(terms, w)
+		if len(terms) == molten.MaxTerms {
+			break
+		}
+	}
+	return strings.Join(terms, " ")
 }
 
 func firstLine(text string) string {
@@ -290,64 +315,136 @@ func readUpTo(path string, max int64) ([]byte, bool, error) {
 
 // ── The index of a material ──────────────────────────────────────────────────────────────────────────────────────────
 
-// indexMaterial builds a material's index from its current copy: the text, the front matter of a Markdown file, and the
-// ticket's title. It is cheap when nothing changed (the copy's version was read already). A material refused for a secret
-// is not read, not even to be looked at.
+// indexMaterial is what a capture does for a material's index: the ticket's title is looked for at once (a folder's name,
+// or gh in the background), and the copy is read in the background, so that a capture never waits for a reader and a
+// reader that takes a long time, or the process down, is none of the capture's. A copy whose version was read already
+// costs a comparison. A material refused for a secret is not read, not even to be looked at.
 func (r *Registry) indexMaterial(m molten.Material) {
 	if m.Id == "" || !molten.MaterialIndexed(m) {
 		return
 	}
 	r.indexTicket(m)
-	if m.Copy != molten.MaterialCopyKept || len(m.Versions) == 0 {
+	if _, _, ok := readPlan(m); !ok {
 		return
+	}
+	if r.spawnIndex == nil {
+		r.readCopy(m)
+		return
+	}
+	r.spawnIndex(func() { r.readCopy(m) })
+}
+
+// readPlan tells whether a material has a copy to read for the index: the kept copy of a kind that has a text, whose
+// version was not read, nor begun to be read (Reading), already.
+func readPlan(m molten.Material) (molten.MaterialVersion, extractor, bool) {
+	if m.Copy != molten.MaterialCopyKept || len(m.Versions) == 0 {
+		return molten.MaterialVersion{}, extractor{}, false
 	}
 	v := m.Versions[len(m.Versions)-1]
 	ex, ok := extractors[strings.ToLower(filepath.Ext(v.Main))]
 	if !ok {
-		return
+		return v, ex, false
 	}
 	if m.Index != nil && m.Index.Version == textIndexVersion && m.Index.Hash == v.Hash {
+		return v, ex, false
+	}
+	return v, ex, true
+}
+
+// readCopy reads a material's current copy for the index, one copy at a time. The reader is the one step of the app that
+// handles bytes someone else made, and a file can make a reader take more memory than the process has, which no recover
+// catches: so the version is marked as being read, and saved, before the reader runs. A start that finds the mark leaves
+// the version as it is instead of reading it again, and a crash happens once.
+func (r *Registry) readCopy(m molten.Material) {
+	r.indexSlots <- struct{}{}
+	defer func() { <-r.indexSlots }()
+	// What the material is now, not when the read was asked for: it may have been read, held back or replaced since.
+	cur, err := r.store.Get(m.Project, m.Id)
+	if err != nil || !molten.MaterialIndexed(cur) {
 		return
 	}
-	path := filepath.Join(r.store.drawerDir(m.Project), itemsDir, m.Id, v.Dir, v.Main)
+	v, ex, ok := readPlan(cur)
+	if !ok {
+		return
+	}
+	path := filepath.Join(r.store.drawerDir(cur.Project), itemsDir, cur.Id, v.Dir, v.Main)
 	read := r.indexRead
 	if read == nil {
 		read = readUpTo
 	}
 	data, truncated, err := read(path, ex.limit)
-	if err != nil || (truncated && ex.whole) {
-		if err != nil && !errors.Is(err, fs.ErrNotExist) {
-			log.Printf("molten: material %s not indexed: %v\n", m.Id, err)
+	if err != nil {
+		if !errors.Is(err, fs.ErrNotExist) {
+			log.Printf("molten: material %s not indexed: %v\n", cur.Id, err)
 		}
 		return
 	}
-	got := ex.fn(data)
+	got := extracted{}
+	// A PDF cut short is no PDF: it is kept as a file with no text, not read again at each start.
+	if !(truncated && ex.whole) {
+		if !r.store.markReading(cur.Project, cur.Id, v.Hash) {
+			return
+		}
+		extract := r.indexExtract
+		if extract == nil {
+			extract = func(ex extractor, data []byte) extracted { return ex.fn(data) }
+		}
+		got = extract(ex, data)
+	}
 	// The text is the copy's own, already checked for a secret when it was a text file; a PDF is not, and its text is
 	// looked at before it is kept.
 	if got.text != "" && hasSecret(got.text) {
 		got.text, got.lead, got.headings = "", "", 0
 	}
-	r.store.setIndex(m.Project, m.Id, v.Hash, got)
+	r.store.setIndex(cur.Project, cur.Id, v.Hash, got)
 }
 
-// setIndex keeps a material's index: the text in the item's own file, the figures in the drawer's index.
-func (s *Store) setIndex(key string, id string, hash string, ex extracted) {
-	path := filepath.Join(s.drawerDir(key), itemsDir, id, textFile)
-	if ex.text == "" {
-		os.Remove(path)
-	} else if err := s.writeAtomic(path, []byte(ex.text)); err != nil {
-		if !errors.Is(err, fs.ErrNotExist) {
-			log.Printf("molten: text of material %s not kept: %v\n", id, err)
-		}
-		return
-	}
-	words := len(strings.Fields(ex.text))
+// markReading saves that the read of a version of the copy began; false when it did not (the material is gone or
+// changed, or the mark could not be saved: then nothing is read).
+func (s *Store) markReading(key string, id string, hash string) bool {
+	marked := false
 	_, err := s.updateWith(key, id, false, func(m *molten.Material) bool {
 		if !molten.MaterialIndexed(*m) || len(m.Versions) == 0 || m.Versions[len(m.Versions)-1].Hash != hash {
 			return false
 		}
+		m.Index = &molten.MaterialIndex{Version: textIndexVersion, Hash: hash, Reading: true}
+		marked = true
+		return true
+	})
+	if err != nil {
+		if !strings.Contains(err.Error(), "no such material") {
+			log.Printf("molten: read of material %s not marked: %v\n", id, err)
+		}
+		return false
+	}
+	return marked
+}
+
+// setIndex keeps a material's index: the text in the item's own file, the figures in the drawer's index. The text is
+// written once the index is known to be for the material's current version, and under the store's lock: a slow read of
+// an earlier version that ends after a later one must not replace the later one's text.
+func (s *Store) setIndex(key string, id string, hash string, ex extracted) {
+	words := len(strings.Fields(ex.text))
+	path := filepath.Join(s.drawerDir(key), itemsDir, id, textFile)
+	_, err := s.updateWith(key, id, false, func(m *molten.Material) bool {
+		if !molten.MaterialIndexed(*m) || len(m.Versions) == 0 || m.Versions[len(m.Versions)-1].Hash != hash {
+			return false
+		}
+		if ex.text == "" {
+			os.Remove(path)
+		} else if err := s.writeAtomic(path, []byte(ex.text)); err != nil {
+			if !errors.Is(err, fs.ErrNotExist) {
+				log.Printf("molten: text of material %s not kept: %v\n", id, err)
+			}
+			// The read is over without a result: the mark is taken off so that the next start reads the copy again.
+			if m.Index != nil && m.Index.Reading && m.Index.Hash == hash {
+				m.Index = nil
+				return true
+			}
+			return false
+		}
 		changed := mergeDeclared(m, ex.about, ex.tags, false)
-		idx := &molten.MaterialIndex{Version: textIndexVersion, Hash: hash, Words: words, Headings: ex.headings, Pages: ex.pages, Lead: ex.lead}
+		idx := &molten.MaterialIndex{Version: textIndexVersion, Hash: hash, Words: words, Headings: ex.headings, Pages: ex.pages, Lead: ex.lead, Terms: termsOf(ex.text)}
 		if m.Index == nil || *m.Index != *idx {
 			m.Index = idx
 			changed = true
@@ -484,7 +581,7 @@ func (s *Store) setTicketTitle(key string, ticket int, title string) {
 }
 
 // IndexAll reads again the copies that were never indexed (the registry of an earlier version), in the background at
-// start. A copy whose version was read already costs a comparison.
+// start, one after the other. A copy whose version was read, or whose read began and never ended, costs a comparison.
 func (r *Registry) IndexAll() {
 	for _, p := range r.store.Projects() {
 		list, err := r.store.List(p.Key)
@@ -492,7 +589,13 @@ func (r *Registry) IndexAll() {
 			continue
 		}
 		for _, m := range list {
-			r.indexMaterial(m)
+			if m.Id == "" || !molten.MaterialIndexed(m) {
+				continue
+			}
+			r.indexTicket(m)
+			if _, _, ok := readPlan(m); ok {
+				r.readCopy(m)
+			}
 		}
 	}
 }

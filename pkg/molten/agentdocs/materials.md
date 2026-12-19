@@ -48,7 +48,9 @@ molten material add /tmp/audit/report.html --title "UI audit" --about "Contrast 
 - **The developer's keywords win.** They add and remove keywords in the library. A keyword they removed is never
   brought back by a later declaration of the same file, and one they added is kept.
 - Without any of this, the material is still found by its title, its ticket's title, and the text read out of it: the
-  text of a `.md` file, the title and headings of an HTML page, the text of a PDF. Other kinds have no text.
+  text of a `.md` file, the title and headings of an HTML page, the text of a PDF. Other kinds have no text. The search
+  reads the first 300 distinct words of that text, so what matters goes first: a title, then a line that says what the
+  file is; the viewer shows all of it.
 - Everything is read and stored on this computer, never sent anywhere; a file held back for a possible secret is never
   read for the index and has no about line or keywords.
 

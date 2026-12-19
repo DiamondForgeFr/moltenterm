@@ -198,19 +198,28 @@ type Material struct {
 	Index *MaterialIndex `json:"index,omitempty"`
 }
 
+// MaxTerms is how many distinct words of a text the search keeps in the list (MaterialIndex.Terms).
+const MaxTerms = 300
+
 // MaterialIndex says what was read out of a material's copy, on this computer, for the search and the viewer's "To find
 // it again" block (FR-MAT-020). Words is 0 for a kind that has no text (an image, a video, a document): its row is not shown.
 type MaterialIndex struct {
 	// Version: the format of the index, so a better reader can read the copies again.
 	Version int `json:"version"`
 	// Hash: the copy's version that was read; a new version is read again.
-	Hash  string `json:"hash,omitempty"`
-	Words int    `json:"words,omitempty"`
+	Hash string `json:"hash,omitempty"`
+	// Reading: the read of this version began and has not ended. It is saved before the reader runs, so that a file that
+	// takes the process down is not read again at each start: a version found so is left as it is, with no text.
+	Reading bool `json:"reading,omitempty"`
+	Words   int  `json:"words,omitempty"`
 	// Headings: the headings of a Markdown file or an HTML page; Pages: the pages of a PDF.
 	Headings int `json:"headings,omitempty"`
 	Pages    int `json:"pages,omitempty"`
 	// Lead: the first line of the text, for the row.
 	Lead string `json:"lead,omitempty"`
+	// Terms: the first distinct words of the text, space apart, which the search reads in the list (the text itself is
+	// read on demand, and is too big for the list). Bounded: MaxTerms words.
+	Terms string `json:"terms,omitempty"`
 }
 
 // MaterialText is the answer of MaterialTextCommand.

@@ -106,6 +106,12 @@ type Registry struct {
 	scanLimit int
 	// indexRead reads a copy for the index (readUpTo when nil); tests replace it to see which files are read.
 	indexRead func(path string, max int64) ([]byte, bool, error)
+	// indexSlots lets one copy at a time be read for the index (index.go): a reader may take a lot of memory, and two
+	// at once would double it. spawnIndex runs the read in the background, as spawnTitle does for a title.
+	indexSlots chan struct{}
+	spawnIndex func(fn func())
+	// indexExtract runs the reader of a kind of file (ex.fn when nil); tests replace it to see when it runs.
+	indexExtract func(ex extractor, data []byte) extracted
 	// titleTried: when the title of each ticket was last asked for (index.go), guarded by lock.
 	titleTried map[string]time.Time
 	// spawnTitle runs the lookup of a ticket's title in the background. It is not spawn, which a test replaces to hold the
@@ -129,6 +135,8 @@ func MakeRegistry(store *Store, home string, own []string) *Registry {
 		tracked:     gitTracked,
 		spawn:       spawnScan,
 		spawnTitle:  spawnTitleLookup,
+		spawnIndex:  spawnIndexRead,
+		indexSlots:  make(chan struct{}, 1),
 		ticketTitle: workfolder.TicketTitle,
 		now:         time.Now,
 	}
