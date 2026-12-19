@@ -8,7 +8,7 @@
 //   ?surface=contexts         Manage contexts, the AI accounts block beside the folder's
 //   ?surface=plus             the + menu with "New terminal … with the account…"
 //   ?surface=dialog           the form that adds an account, as the dialog the + menu and a pane's header open
-//   ?surface=header           the account in a pane's header: unchanged, on the space's account, on another one
+//   ?surface=header           the account in a pane's header: unchanged, on the space's account, on another one (&w= its width)
 // &state=none|single|multi|signing picks the accounts (multi: Claude Code has three), &auto=menu|add|submenu opens what
 // the mockup shows open, &theme=light and &lang=fr as everywhere. Nothing is saved: there is no backend here.
 
@@ -20,7 +20,7 @@ import "../../app/block/block.scss";
 import { MoltentermBrowserView } from "../../moltenterm-shell/browser/browser-model";
 import { ManageContextsDialog } from "../../moltenterm-shell/contexts/manage-contexts";
 import { MoltenHeaderLead, type MoltenHeaderState } from "../../moltenterm-shell/header/panel-header";
-import { I18nModel, t } from "../../moltenterm-shell/i18n/i18n";
+import { I18nModel, t, useT } from "../../moltenterm-shell/i18n/i18n";
 import { anchoredMenuEvent, buttonMenuAnchor } from "../../moltenterm-shell/menu/menu-anchor";
 import { MenuHost } from "../../moltenterm-shell/menu/menu-host";
 import "../../moltenterm-shell/molten-button.css";
@@ -52,6 +52,7 @@ if (query.get("theme") === "light") {
 const Surface = query.get("surface") ?? "sheet";
 const Scenario = (query.get("state") ?? "multi") as AccountsScenario;
 const Auto = query.get("auto") ?? "";
+const HeaderWidth = Number(query.get("w")) || 780;
 
 installAgentAccountsMock(Scenario);
 
@@ -184,7 +185,10 @@ function DialogSurface() {
 // give an agent two accounts, so it asks for the list as an accounts screen does.
 function PlusSurface() {
     const list = useAgentAccounts({ refresh: true });
-    return list.accounts.length === 0 ? null : <PlusMenuButton list={list} />;
+    const text = useT();
+    // The menu is built when its button is clicked, which the page does as soon as the button shows: after the words are loaded.
+    const loaded = text("sidebar.plus.label") !== "sidebar.plus.label";
+    return list.accounts.length === 0 || !loaded ? null : <PlusMenuButton list={list} />;
 }
 
 function PlusMenuButton({ list }: { list: AccountsList }) {
@@ -265,7 +269,7 @@ function PaneHeader({ title, state }: { title: string; state: Partial<MoltenHead
     };
     return (
         // Focused, so the header shows its context as the mockup does; an unfocused panel fades it, and keeps the account.
-        <div className="block block-frame-default block-focused" style={{ width: 780, height: 66 }}>
+        <div className="block block-frame-default block-focused" style={{ width: HeaderWidth, height: 66 }}>
             <div className="block-frame-default-inner">
                 <div className="block-frame-default-header">
                     <MoltenHeaderLead

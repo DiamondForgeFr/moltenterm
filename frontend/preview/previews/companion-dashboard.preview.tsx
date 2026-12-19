@@ -16,9 +16,11 @@
 // hidden and ?without=milestone,task,usage the blocks that have nothing to show (#2467: their ghosts, while arranging),
 // ?files=29 the session's changed files, ?answer=long a long latest answer and ?unfold=files the blocks the layout starts
 // with unfolded (#2477), ?resources=busy|loaded|calm|unknown the reading the Resources block draws (#2769; ?hide=resources
-// leaves the block out).
+// leaves the block out), ?account=ok|mismatch the agent's account tag, and the warning when it is not the workspace's
+// (#2906).
 
 import { globalStore } from "@/app/store/jotaiStore";
+import { mockObjectForPreview } from "@/app/store/wos";
 import { useEffect, useRef, useState } from "react";
 import type { AgentStateInfo, ResourcesView } from "../../moltenterm-shell/agent-state-model";
 import {
@@ -61,6 +63,7 @@ import { setUsageRowHidden } from "../../moltenterm-shell/companion/companion-us
 import { I18nModel, useT } from "../../moltenterm-shell/i18n/i18n";
 import { EmptyKeepAwakeState } from "../../moltenterm-shell/keepawake-model";
 import { KeepAwakeModel } from "../../moltenterm-shell/keepawake-store";
+import { installAgentAccountsMock } from "../mock/agent-accounts-mock";
 
 import "../../moltenterm-shell/molten-button.css";
 import "../../moltenterm-shell/moltenterm-shell.css";
@@ -633,6 +636,31 @@ function seedPermit() {
 
 if (PermitFixture || AutonomyFixture) {
     seedPermit();
+}
+
+// ?account=ok|mismatch (#2906): Claude Code has three accounts and the workspace names Pro; the agent runs on Pro (ok) or on
+// Perso (mismatch), which adds the warning and its "Reopen on Pro" button under the line of the agent.
+const AccountFixture = query.get("account") ?? "";
+
+function seedAccounts() {
+    installAgentAccountsMock("multi", {
+        "preview-terminal": { agent: "claude", accountid: AccountFixture === "mismatch" ? "perso" : "pro" },
+    });
+    mockObjectForPreview<Workspace>(`workspace:${ThisWorkspace}`, {
+        otype: "workspace",
+        oid: ThisWorkspace,
+        version: 1,
+        name: "Lantern",
+        icon: "briefcase",
+        color: "#5b8def",
+        tabids: [],
+        activetabid: "",
+        meta: { "molten:accounts": { claude: "pro" } } as MetaType,
+    });
+}
+
+if (AccountFixture) {
+    seedAccounts();
 }
 
 // ?images=1: the messages the companion shows name pasted images.
