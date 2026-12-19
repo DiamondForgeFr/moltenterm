@@ -158,6 +158,12 @@ func (e *Env) promoteOnLine(ctx context.Context, p *Project, opts PromoteOptions
 		e.printf("%s is a release candidate of %s: it is cut on %s, nothing is promoted.\n", opts.Tag, line.Version, line.Name)
 		return true, nil
 	}
+	// The public release ships what a candidate was cut from and tested as: a fix merged on the line since its last
+	// candidate is cut into another candidate first, before the line reaches the release branch (the pull-request flow
+	// refuses it at its readiness check, and the direct flow has no earlier step than this one).
+	if err := e.refuseStableAfterCandidate(ctx, p, line); err != nil {
+		return true, fmt.Errorf("%w; nothing was pushed", err)
+	}
 	rel := e.revParse(ctx, root, "origin/"+p.Release)
 	if rel == "" {
 		return true, p.releaseBranchMissing()

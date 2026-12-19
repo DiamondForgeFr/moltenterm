@@ -12244,6 +12244,7 @@
                 "notACommit": "{rev} n'est pas un commit de ce projet.",
                 "branchDiverged": "La branche locale {branch} ({local}) et {remote} ({head}) ont divergé : lancez la CI sur {remote} pour la tête poussée, ou mettez la branche locale à jour.",
                 "foreignCheckout": "{folder} n'est pas une copie de ce projet : lancez la commande depuis le projet ou l'un de ses worktrees.",
+                "remoteBranchNotFetched": "{branch} n'a pas pu être récupérée depuis {remote} (supprimée là-bas, ou {remote} est injoignable) : la dernière tête connue de cet ordinateur, {head}, n'est pas testée.",
                 "noHead": "{folder} n'a encore aucun commit extrait.",
                 "noneOfJobs": "Le pipeline ne déclare aucun des jobs {jobs}.",
                 "alreadyGreen": "La CI locale est déjà verte sur ce code : choisissez Tout relancer pour la lancer quand même.",

@@ -19,8 +19,10 @@ import (
 
 // `molten release freeze` and `unfreeze` (FR-REL-006, DS-REL-006): the developer freezes the milestone they test. The
 // freeze cuts the version's release line from one commit of the trunk as origin has it, and pushes it, creating a
-// branch and nothing else: it never moves the trunk or the release branch, and never forces. The checkout is never
-// touched: the commit is resolved on origin after a fetch, and the push sends a commit, not a branch of the checkout.
+// branch and the record of the freeze (freezeRef) and nothing else: it never moves the trunk or the release branch, and
+// never forces the branch. The record alone is pushed with a force, to replace one a deleted line left behind. The
+// checkout is never touched: the commit is resolved on origin after a fetch, and the push sends a commit, not a branch of
+// the checkout.
 
 const (
 	goldManifestName     = "manifest.json"

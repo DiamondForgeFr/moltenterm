@@ -138,6 +138,8 @@ func (e *Env) checkPreparation(ctx context.Context, r *readiness, p *Project, ta
 		} else {
 			r.ok("%s will be made from %s", branch, p.Trunk)
 		}
+	} else if line != nil {
+		e.checkStableAfterCandidate(ctx, r, p, v, line)
 	}
 	e.checkGithub(ctx, r, p, v)
 }
@@ -156,12 +158,14 @@ func (e *Env) checkLine(ctx context.Context, r *readiness, p *Project, tag strin
 	}
 	if line != nil {
 		r.ok("%s is released from its line %s (%s), never from %s", tag, line.Name, shortSha(line.Commit), p.Trunk)
+	} else {
+		e.warnLinePredatesRecord(ctx, r, p, v)
 	}
 	return line
 }
 
-// checkStableAfterCandidate refuses a public release by pull request when the line moved past its last candidate: what
-// ships must be what a candidate carried.
+// checkStableAfterCandidate refuses a public release, by pull request or directly, when the line moved past its last
+// candidate: what ships must be what a candidate carried.
 func (e *Env) checkStableAfterCandidate(ctx context.Context, r *readiness, p *Project, v versions.Version, line *ReleaseLine) {
 	if v.IsRc() {
 		return
@@ -171,7 +175,7 @@ func (e *Env) checkStableAfterCandidate(ctx context.Context, r *readiness, p *Pr
 	case err != nil:
 		r.problem("%v", err)
 	case len(after) > 0:
-		r.problem("%s moved past its last candidate %s by %d commit(s) (%s): cut another release candidate first", line.Name, tag, len(after), listCommits(after))
+		r.problem("%s", movedPastMessage(line, tag, after))
 	case tag != "":
 		r.ok("%s is where its last candidate %s left it", line.Name, tag)
 	}
