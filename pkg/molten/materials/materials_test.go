@@ -56,6 +56,7 @@ func makeHarness(t *testing.T) *harness {
 	}
 	// A pass over a work folder runs where it is asked, and no test reads a ticket's title from the network.
 	h.r.spawn = func(fn func()) { fn() }
+	h.r.spawnTitle = func(fn func()) { fn() }
 	h.r.ticketTitle = func(string, int) string { return "" }
 	h.r.notify = h.collectNotice
 	return h
@@ -672,8 +673,15 @@ func TestEndOfTurnRecopy(t *testing.T) {
 	if len(got.Versions) != 1 || got.Files != 1 || got.Versions[0].Dir == firstDir {
 		t.Fatalf("recopy: %+v", got)
 	}
-	if entries, _ := os.ReadDir(filepath.Join(h.root, h.key(), itemsDir, got.Id)); len(entries) != 1 {
-		t.Errorf("the replaced version's folder stayed: %d entries", len(entries))
+	versionFolders := 0
+	entries, _ := os.ReadDir(filepath.Join(h.root, h.key(), itemsDir, got.Id))
+	for _, entry := range entries {
+		if entry.IsDir() {
+			versionFolders++
+		}
+	}
+	if versionFolders != 1 {
+		t.Errorf("the replaced version's folder stayed: %d folders", versionFolders)
 	}
 	if _, err := os.Stat(filepath.Join(filepath.Dir(got.CopyPath), "cap.png")); err != nil {
 		t.Errorf("the recopy lacks the capture")

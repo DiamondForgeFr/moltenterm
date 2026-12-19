@@ -104,6 +104,13 @@ type Registry struct {
 	// scanLimit: how many entries a pass over a work folder looks at, folders and skipped files included (maxWorkScan
 	// when 0).
 	scanLimit int
+	// indexRead reads a copy for the index (readUpTo when nil); tests replace it to see which files are read.
+	indexRead func(path string, max int64) ([]byte, bool, error)
+	// titleTried: when the title of each ticket was last asked for (index.go), guarded by lock.
+	titleTried map[string]time.Time
+	// spawnTitle runs the lookup of a ticket's title in the background. It is not spawn, which a test replaces to hold the
+	// passes over a work folder back: a title lookup is none of them.
+	spawnTitle func(fn func())
 }
 
 // MakeRegistry is a registry over a store; own lists MoltenTerm's own folders (never copied).
@@ -121,6 +128,7 @@ func MakeRegistry(store *Store, home string, own []string) *Registry {
 		outside:     gitOutside,
 		tracked:     gitTracked,
 		spawn:       spawnScan,
+		spawnTitle:  spawnTitleLookup,
 		ticketTitle: workfolder.TicketTitle,
 		now:         time.Now,
 	}
@@ -482,6 +490,12 @@ func (s *Store) dropWorkFileLocked(d *drawer, path string) bool {
 // Add declares a material from `molten material add` (signal 5) or keeps one for the developer: a copy for a file, a
 // link for an address.
 func (r *Registry) Add(blockId string, workspaceId string, target string, cwd string, title string, requested bool, source string) (molten.Material, error) {
+	return r.AddDeclared(blockId, workspaceId, target, cwd, title, requested, source, "", nil)
+}
+
+// AddDeclared is Add with what the agent says of the material: an about line and keywords (FR-MAT-020 AC4). Both are
+// optional, and only a declaration of an agent carries them.
+func (r *Registry) AddDeclared(blockId string, workspaceId string, target string, cwd string, title string, requested bool, source string, about string, tags []string) (molten.Material, error) {
 	var c Capture
 	if blockId != "" {
 		bc := r.context(blockId)
@@ -508,6 +522,9 @@ func (r *Registry) Add(blockId string, workspaceId string, target string, cwd st
 		c.WorkspaceId = workspaceId
 	}
 	c.Source, c.ToolTitle, c.Requested = source, title, requested
+	if source == molten.MaterialSourceDeclared {
+		c.About, c.Tags = about, tags
+	}
 	target = strings.TrimSpace(target)
 	switch {
 	case strings.HasPrefix(target, "https://") || strings.HasPrefix(target, "http://"):
