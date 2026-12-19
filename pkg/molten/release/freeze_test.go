@@ -165,8 +165,13 @@ func TestFreezeCutsTheLineAtTheTrunkHead(t *testing.T) {
 		t.Fatalf("the checkout was touched:\n%s\n--- after ---\n%s", before, after)
 	}
 	pushes := git.with("push")
-	if len(pushes) != 1 || pushes[0] != "push --quiet origin "+s.third+":refs/heads/rc-1.1.0" {
-		t.Fatalf("the freeze pushed %v, want one plain push of a new branch (no force, no deletion)", pushes)
+	// The freeze's record travels with the line in the same atomic push (the chain reads a line by it), and is forced
+	// alone: a record left by a line that is gone must not stop a new freeze. The branch itself is never forced.
+	if len(pushes) != 1 || pushes[0] != "push --quiet --atomic origin "+s.third+":refs/heads/rc-1.1.0 +"+s.third+":refs/molten/freeze/1.1.0" {
+		t.Fatalf("the freeze pushed %v, want one atomic push of a new branch and the record of the freeze (no force on the branch, no deletion)", pushes)
+	}
+	if got := gitIn(t, f.origin, "rev-parse", "refs/molten/freeze/1.1.0"); got != s.third {
+		t.Fatalf("the freeze's record is at %q, want the cut %s", got, s.third)
 	}
 	wantOutput(t, f,
 		"Freezing 1.1.0 on its release line rc-1.1.0.",
@@ -641,8 +646,12 @@ func TestUnfreezeDeletesTheLine(t *testing.T) {
 	if !f.tagOnOrigin(t, "v1.1.0-1") {
 		t.Fatalf("a tag cut on the line did not stay")
 	}
-	if deletes := git.with("push --quiet origin --delete"); len(deletes) != 1 || deletes[0] != "push --quiet origin --delete refs/heads/rc-1.1.0" {
+	// The line goes with the record of its freeze, in one atomic push; no force, nothing else deleted.
+	if deletes := git.with("push --quiet --atomic origin --delete"); len(deletes) != 1 || deletes[0] != "push --quiet --atomic origin --delete refs/heads/rc-1.1.0 refs/molten/freeze/1.1.0" {
 		t.Fatalf("the deletion: %v", deletes)
+	}
+	if got := gitIn(t, f.origin, "for-each-ref", "refs/molten/freeze"); got != "" {
+		t.Fatalf("the unfreeze left the record of the freeze: %q", got)
 	}
 	wantOutput(t, f, "Abandoned: rc-1.1.0", "The tags cut on it stay.")
 	mustFail(t, f, "unfreeze again", e.Unfreeze(ctx, "1.1.0"), "origin has no release line rc-1.1.0 for 1.1.0")

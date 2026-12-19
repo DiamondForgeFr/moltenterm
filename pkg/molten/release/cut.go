@@ -307,6 +307,11 @@ func (e *Env) Finalize(ctx context.Context, tag string) error {
 	} else {
 		ready.ok("%s is where the preparation left it", target)
 	}
+	if prepared && onLine {
+		if err := e.requireLineVerified(ctx, p.Root, tag, line.Name, head); err != nil {
+			ready.problem("%v", err)
+		}
+	}
 	if prepared && line != nil && !onLine {
 		if err := e.requireLinePromoted(ctx, p, line, tag, "nothing was committed"); err != nil {
 			ready.problem("%v", err)

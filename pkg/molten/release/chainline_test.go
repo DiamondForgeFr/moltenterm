@@ -181,7 +181,7 @@ func TestTheLineShipsInsteadOfTheTrunk(t *testing.T) {
 
 	// The sync-back brings the release back to the trunk by a merge commit, and closes the line.
 	f.out.Reset()
-	mustRun(t, f, "sync-back of the public release", e.SyncBack(ctx, "v1.1.0"))
+	mustRun(t, f, "sync-back of the public release", e.SyncBackMerge(ctx, "v1.1.0"))
 	if len(pr.merges) != 1 || !strings.HasPrefix(strings.Join(pr.merges[0], " "), "pr merge 10 --merge") {
 		t.Fatalf("the sync-back must merge once, with a merge commit: %v", pr.merges)
 	}
@@ -473,7 +473,7 @@ func TestTheLineIsKeptWhileACommitIsNotOnTheTrunk(t *testing.T) {
 	late := f.commitOnBranch(t, lineName, "late.txt", "late\n", "fix(#16): a fix merged on the line after the release")
 
 	f.out.Reset()
-	mustRun(t, f, "sync-back", e.SyncBack(ctx, "v1.1.0"))
+	mustRun(t, f, "sync-back", e.SyncBackMerge(ctx, "v1.1.0"))
 	if got := branchOnOrigin(t, f, lineName); got != late {
 		t.Fatalf("the line is at %q, want it kept at %s", got, late)
 	}
@@ -520,7 +520,7 @@ func TestTheReleaseTicketFollowsTheLine(t *testing.T) {
 	if got := w.at(releaseTicketNumber); got != "AI Testing" {
 		t.Fatalf("the ticket is in %q before the public release is back on the trunk", got)
 	}
-	mustRun(t, f, "sync-back of the public release", e.SyncBack(ctx, "v1.1.0"))
+	mustRun(t, f, "sync-back of the public release", e.SyncBackMerge(ctx, "v1.1.0"))
 	if got := w.at(releaseTicketNumber); got != "Done" {
 		t.Fatalf("the ticket of a public release back on the trunk is in %q, want Done", got)
 	}
@@ -626,8 +626,8 @@ func TestThePullRequestFlowNeverPushesOverTheLine(t *testing.T) {
 	}
 }
 
-// A branch the pull-request flow already spent (its release was merged into the release branch) is made again from the
-// trunk for the next candidate, as that flow always did: it is no line (AC-9).
+// The branch the pull-request flow left (its release was merged into the release branch) is made again from the trunk for
+// the next candidate, as that flow always did: it is no line, since no freeze recorded one (AC-9).
 func TestASpentRcBranchIsRemadeFromTheTrunk(t *testing.T) {
 	t.Parallel()
 	f := makeFixture(t)

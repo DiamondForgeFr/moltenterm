@@ -318,6 +318,15 @@ func (e *Env) TagRcBranch(ctx context.Context, tag string) error {
 	if err := e.preflight(ctx, p, wt, tag, v); err != nil {
 		return err
 	}
+	line, err := e.liveLine(ctx, p, v)
+	if err != nil {
+		return err
+	}
+	if line != nil {
+		if err := e.requireLineVerified(ctx, p.Root, tag, line.Name, line.Commit); err != nil {
+			return err
+		}
+	}
 	committed, err := e.commitPrepared(ctx, p, wt, tag, v, channel)
 	if err != nil {
 		return err
@@ -347,7 +356,7 @@ func (e *Env) TagRcBranch(ctx context.Context, tag string) error {
 // rcPushLease says how the RC branch is pushed. A branch that is a release line (FR-REL-007) is only ever moved forward,
 // from the commit that was read: what was prepared must hold every commit the line holds on origin, or the line moved
 // since the preparation and it is prepared again, and the push names that commit in its lease. Any other branch (none on
-// origin yet, or one the pull-request flow already spent) is replaced as the flow always did.
+// origin yet, or the one the pull-request flow of a version that was never frozen made) is replaced as the flow always did.
 func (e *Env) rcPushLease(ctx context.Context, p *Project, wt string, branch string, v versions.Version) (string, error) {
 	line, err := e.liveLine(ctx, p, v)
 	if err != nil {

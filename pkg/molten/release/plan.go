@@ -127,11 +127,20 @@ func (e *Env) Plan(ctx context.Context, channels []string, override string) ([]P
 		}
 	}
 	line, lineError := e.planLine(ctx, p)
+	// The line is the next release only for a version a freeze recorded: a branch the pull-request flow left is not one.
+	frozen := false
+	if line != nil {
+		cuts, err := e.frozenCuts(ctx, p.Root)
+		_, frozen = cuts[line.Version]
+		if err != nil {
+			frozen = false
+		}
+	}
 	reports := []PlanReport{}
 	for _, channel := range channels {
 		r := PlanReport{PlanResult: p.Rules.Plan(tags, commits, channel, override), Line: line, LineError: lineError}
 		switch {
-		case line != nil:
+		case line != nil && frozen:
 			r = planFromLine(p, tags, commits, channel, r, line, override)
 		case finished != nil:
 			r = planFromMilestone(p, tags, commits, channel, r, finished)

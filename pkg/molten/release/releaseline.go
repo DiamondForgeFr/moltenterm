@@ -24,6 +24,9 @@ type ReleaseLine struct {
 	Version string `json:"version"`
 	// Where it points on origin.
 	Commit string `json:"commit"`
+	// The commit of the trunk the freeze cut it at, read from the freeze's record on origin; only a line the chain reads
+	// as frozen (frozenLine) has it.
+	cut string
 }
 
 type remoteHead struct {
