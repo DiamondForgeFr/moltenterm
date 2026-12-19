@@ -44,6 +44,8 @@ type githubMilestone struct {
 	Title      string `json:"title"`
 	HtmlUrl    string `json:"html_url"`
 	OpenIssues int    `json:"open_issues"`
+	// ISO 8601, "" when the milestone has no due date.
+	DueOn string `json:"due_on"`
 }
 
 // MilestoneKey is the version a milestone's title names ("Milestone v1.2.0" → "1.2.0"), or its title lower-cased when

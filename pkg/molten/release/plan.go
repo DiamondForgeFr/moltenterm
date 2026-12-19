@@ -34,10 +34,22 @@ type PlanReport struct {
 	LineError string      `json:"lineerror,omitempty"`
 }
 
-// finishedMilestone is the release the project already declared and completed (#416): an open milestone naming a
-// public version above the last public release, with no open issue, not tagged yet. With several, the lowest comes
-// first: it is the next one.
-func finishedMilestone(list []githubMilestone, rules versions.Rules, tags []string) *githubMilestone {
+// declaredMilestone is the release the project already declared (#416, #2971): an open milestone naming a public
+// version above the last public release, not tagged yet. The next version up (the Next station's milestone,
+// next-station-model.ts nextVersionMilestone) wins when it is dated, a due date being the developer's commitment to
+// that version, or finished (no open issue). Otherwise the lowest finished milestone does, as before #2971, and an open
+// milestone without a due date declares nothing: the commits keep the number.
+func declaredMilestone(list []githubMilestone, rules versions.Rules, tags []string) *githubMilestone {
+	next := lowestMilestone(list, rules, tags, func(m *githubMilestone) bool { return true })
+	if next != nil && (next.DueOn != "" || next.OpenIssues == 0) {
+		return next
+	}
+	return lowestMilestone(list, rules, tags, func(m *githubMilestone) bool { return m.OpenIssues == 0 })
+}
+
+// lowestMilestone is the kept open milestone that names the lowest public version above the last public release, not
+// tagged yet; nil when there is none.
+func lowestMilestone(list []githubMilestone, rules versions.Rules, tags []string, keep func(*githubMilestone) bool) *githubMilestone {
 	var last versions.Version
 	lastOk := false
 	if lastPublic := rules.LastPublic(tags); lastPublic != "" {
@@ -47,7 +59,7 @@ func finishedMilestone(list []githubMilestone, rules versions.Rules, tags []stri
 	var bestVersion versions.Version
 	for i := range list {
 		m := &list[i]
-		if m.OpenIssues != 0 {
+		if !keep(m) {
 			continue
 		}
 		v, err := versions.ParseBase(MilestoneKey(m.Title))
@@ -92,8 +104,8 @@ func (e *Env) openMilestones(ctx context.Context, dir string) ([]githubMilestone
 }
 
 // Plan says what the next release of each asked channel would be, as the Release menu computes it (FR-REL-001), and
-// the milestone it ships with its open issues. A finished, untagged milestone comes first (#416): its version is
-// proposed, and the version the commits suggest is shown beside it, with any mismatch, never in its place.
+// the milestone it ships with its open issues. A finished or dated, untagged milestone comes first (#416, #2971): its
+// version is proposed, and the version the commits suggest is shown beside it, with any mismatch, never in its place.
 func (e *Env) Plan(ctx context.Context, channels []string, override string) ([]PlanReport, error) {
 	p, err := e.LoadProject(ctx)
 	if err != nil {
@@ -120,10 +132,10 @@ func (e *Env) Plan(ctx context.Context, channels []string, override string) ([]P
 		commits = commits[:maxPlanCommits]
 	}
 	github := e.OnGithub(ctx, p.Root)
-	var finished *githubMilestone
+	var declared *githubMilestone
 	if github && override == "" {
 		if list, err := e.openMilestones(ctx, p.Root); err == nil {
-			finished = finishedMilestone(list, p.Rules, tags)
+			declared = declaredMilestone(list, p.Rules, tags)
 		}
 	}
 	line, lineError := e.planLine(ctx, p)
@@ -142,8 +154,8 @@ func (e *Env) Plan(ctx context.Context, channels []string, override string) ([]P
 		switch {
 		case line != nil && frozen:
 			r = planFromLine(p, tags, commits, channel, r, line, override)
-		case finished != nil:
-			r = planFromMilestone(p, tags, commits, channel, r, finished)
+		case declared != nil:
+			r = planFromMilestone(p, tags, commits, channel, r, declared)
 		}
 		if r.Base != "" && github {
 			m, err := e.MilestoneOf(ctx, p.Root, r.Base)
@@ -196,27 +208,52 @@ func planFromLine(p *Project, tags []string, commits []versions.CommitInput, cha
 	return r
 }
 
-// planFromMilestone proposes the finished milestone's version instead of the commit-derived one, and reports what the
-// commits suggest: a feat since the last release suggests a minor version, a milestone may declare a patch.
+// planFromMilestone proposes the declared milestone's version instead of the commit-derived one, and reports what the
+// commits suggest: a feat since the last release suggests a minor version, a milestone may declare a patch. When the
+// commits call for more than the milestone (a breaking change under a patch or minor milestone), the mismatch says
+// both numbers and how to take the bigger one: the plan never drops either silently (#2971).
 func planFromMilestone(p *Project, tags []string, commits []versions.CommitInput, channel string, derived PlanReport, m *githubMilestone) PlanReport {
 	version := MilestoneKey(m.Title)
 	if derived.Base == version {
 		return derived
 	}
-	r := PlanReport{PlanResult: p.Rules.Plan(tags, commits, channel, version)}
+	r := PlanReport{PlanResult: p.Rules.Plan(tags, commits, channel, version), Line: derived.Line, LineError: derived.LineError}
 	if r.How == versions.HowRefused {
 		return derived
 	}
 	r.How = HowMilestone
 	r.CommitsSuggest = derived.Base
-	switch {
-	case derived.Base == "":
-		r.Reason = fmt.Sprintf("Milestone %s is finished and not tagged yet (the commits alone justify no release).", m.Title)
-	default:
-		r.Reason = fmt.Sprintf("Milestone %s is finished and not tagged yet.", m.Title)
-		r.Mismatch = fmt.Sprintf("the commits since %s suggest %s%s; milestone %s declares %s", lastOr(derived.LastPublic, "the start"), derived.Base, levelNote(derived.Level), m.Title, version)
+	state := "is finished and not tagged yet"
+	if m.OpenIssues != 0 {
+		state = fmt.Sprintf("is open and due %s (%d open issue(s))", dueDay(m.DueOn), m.OpenIssues)
+	}
+	if derived.Base == "" {
+		r.Reason = fmt.Sprintf("Milestone %s %s (the commits alone justify no release).", m.Title, state)
+		return r
+	}
+	r.Reason = fmt.Sprintf("Milestone %s %s.", m.Title, state)
+	since := lastOr(derived.LastPublic, "the start")
+	r.Mismatch = fmt.Sprintf("the commits since %s suggest %s%s; milestone %s declares %s", since, derived.Base, levelNote(derived.Level), m.Title, version)
+	if bigger(derived.Base, version) {
+		r.Mismatch += fmt.Sprintf(", which understates the changes: release with --version %s to follow the commits", derived.Base)
 	}
 	return r
+}
+
+// bigger: the commits' version is above the milestone's, so releasing under the milestone's number would understate
+// the changes.
+func bigger(derived string, declared string) bool {
+	d, errD := versions.ParseBase(derived)
+	m, errM := versions.ParseBase(declared)
+	return errD == nil && errM == nil && versions.Compare(d, m) > 0
+}
+
+// The day of a GitHub due date ("2026-12-31T08:00:00Z" → "2026-12-31").
+func dueDay(dueOn string) string {
+	if len(dueOn) >= 10 {
+		return dueOn[:10]
+	}
+	return dueOn
 }
 
 // " (a minor version)" for a derived bump, nothing for a choice.
