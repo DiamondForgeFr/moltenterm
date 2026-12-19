@@ -47,15 +47,16 @@ export function MaterialKeywords({ keywords, known, onAdd, onRemove }: MaterialK
             {(keywords ?? []).map((keyword) => (
                 <Tag key={keyword} className="mt-mat-kw-tag" data-testid="material-keyword">
                     <span className="mt-mat-kw-text">{keyword}</span>
-                    <button
-                        type="button"
+                    <MoltenButton
+                        variant="icon"
+                        size="sm"
                         className="mt-mat-kw-x"
                         data-tip={t("library.materials.info.keywords.remove")}
                         aria-label={t("library.materials.info.keywords.removeNamed", { keyword })}
                         onClick={() => void onRemove(keyword)}
                     >
                         <X aria-hidden />
-                    </button>
+                    </MoltenButton>
                 </Tag>
             ))}
             {adding ? (
