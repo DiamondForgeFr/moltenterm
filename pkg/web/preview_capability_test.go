@@ -23,7 +23,10 @@ func previewFixture() (*previewCapabilities, *time.Time, *[]string) {
 		func(context.Context, string) (*wshrpc.FileInfo, error) {
 			return &wshrpc.FileInfo{Path: "/fixture.pdf", MimeType: "application/pdf"}, nil
 		},
-		func(w http.ResponseWriter, r *http.Request, path string) error {
+		func(w http.ResponseWriter, r *http.Request, path string, mime string) error {
+			if mime != "application/pdf" {
+				return errors.New("unexpected kind")
+			}
 			reads = append(reads, path)
 			w.Header().Set("Content-Type", "application/pdf")
 			// Generated harmless fixture, served with actual standard HTTP Range and HEAD semantics.
@@ -180,5 +183,153 @@ func TestPreviewCapabilityRejectsNonPDFAndAmbiguousConnections(t *testing.T) {
 	p.issue(w, r)
 	if w.Code != http.StatusUnsupportedMediaType {
 		t.Fatal("non-PDF content accepted")
+	}
+}
+
+const pageFixtureHTML = "<!doctype html><title>Fixture</title><script>document.title='ran'</script>"
+
+// pageFixture is a capability whose file is an HTML page, and which records the MIME each stream asked for.
+func pageFixture() (*previewCapabilities, *[]string) {
+	mimes := []string{}
+	p := newPreviewCapabilities(
+		func(_ context.Context, uri string) (*wshrpc.FileInfo, error) {
+			if strings.HasSuffix(uri, ".pdf") {
+				return &wshrpc.FileInfo{Path: "/fixture.pdf", MimeType: "application/pdf"}, nil
+			}
+			return &wshrpc.FileInfo{Path: "/fixture.html", MimeType: "text/html"}, nil
+		},
+		func(w http.ResponseWriter, r *http.Request, path string, mime string) error {
+			mimes = append(mimes, mime)
+			w.Header().Set("Content-Type", mime)
+			http.ServeContent(w, r, "fixture", time.Time{}, strings.NewReader(pageFixtureHTML))
+			return nil
+		},
+		func(r *http.Request) error {
+			if r.Header.Get("Fixture-App") != "trusted-main-frame" {
+				return errors.New("untrusted")
+			}
+			return nil
+		},
+	)
+	return p, &mimes
+}
+
+func issueKind(t *testing.T, p *previewCapabilities, path string, kind string) (int, string) {
+	t.Helper()
+	body, _ := json.Marshal(map[string]string{"path": path, "kind": kind})
+	r := httptest.NewRequest("POST", "/wave/preview-resource", strings.NewReader(string(body)))
+	r.Header.Set("Fixture-App", "trusted-main-frame")
+	w := httptest.NewRecorder()
+	p.issue(w, r)
+	var result struct{ Token string }
+	_ = json.Unmarshal(w.Body.Bytes(), &result)
+	return w.Code, result.Token
+}
+
+func TestPreviewCapabilityServesAMaterialPageUnderItsOwnPolicy(t *testing.T) {
+	p, mimes := pageFixture()
+	code, token := issueKind(t, p, "wsh://local/fixture.html", "page")
+	if code != http.StatusOK || len(token) != 64 {
+		t.Fatalf("page capability refused: %d", code)
+	}
+	w := httptest.NewRecorder()
+	p.resource(w, httptest.NewRequest("GET", previewResourcePrefix+token, nil))
+	if w.Code != http.StatusOK || w.Body.String() != pageFixtureHTML {
+		t.Fatalf("page not served: %d %q", w.Code, w.Body.String())
+	}
+	if len(*mimes) != 1 || (*mimes)[0] != "text/html" {
+		t.Fatalf("page streamed as %v", *mimes)
+	}
+	policy := w.Header().Get("Content-Security-Policy")
+	for _, want := range []string{
+		"sandbox allow-scripts;", "default-src 'none'", "connect-src 'none'", "frame-src 'none'", "object-src 'none'",
+		"worker-src 'none'", "form-action 'none'", "base-uri 'none'", "img-src data: blob:", "font-src data:",
+	} {
+		if !strings.Contains(policy, want) {
+			t.Errorf("policy lacks %q: %s", want, policy)
+		}
+	}
+	// The page is an opaque origin: allow-same-origin would hand it the origin of the backend, and with it every
+	// request the application makes; a network source in any fetch directive would let it send what it reads.
+	for _, banned := range []string{"allow-same-origin", "allow-top-navigation", "allow-popups", "allow-forms", "http:", "https:", "ws:", "wss:", " *"} {
+		if strings.Contains(policy, banned) {
+			t.Errorf("policy allows %q: %s", banned, policy)
+		}
+	}
+	if w.Header().Get("Referrer-Policy") != "no-referrer" || w.Header().Get("Cache-Control") != "no-store" || w.Header().Get("X-Content-Type-Options") != "nosniff" {
+		t.Fatal("capability protections missing on a page")
+	}
+	permissions := w.Header().Get("Permissions-Policy")
+	for _, feature := range []string{"camera=()", "microphone=()", "geolocation=()", "clipboard-read=()", "clipboard-write=()", "usb=()"} {
+		if !strings.Contains(permissions, feature) {
+			t.Errorf("permissions policy lacks %q: %s", feature, permissions)
+		}
+	}
+}
+
+func TestPreviewCapabilityPolicyBelongsToPagesOnly(t *testing.T) {
+	p, _ := pageFixture()
+	_, token := issueKind(t, p, "wsh://local/fixture.pdf", "")
+	w := httptest.NewRecorder()
+	p.resource(w, httptest.NewRequest("GET", previewResourcePrefix+token, nil))
+	if w.Code != http.StatusOK || w.Header().Get("Content-Security-Policy") != "" {
+		t.Fatalf("a PDF carries the page policy: %d %q", w.Code, w.Header().Get("Content-Security-Policy"))
+	}
+	_, token = issueKind(t, p, "wsh://local/fixture.pdf", "pdf")
+	w = httptest.NewRecorder()
+	p.resource(w, httptest.NewRequest("GET", previewResourcePrefix+token, nil))
+	if w.Code != http.StatusOK || w.Header().Get("Content-Security-Policy") != "" {
+		t.Fatal("an explicit PDF kind carries the page policy")
+	}
+}
+
+func TestPreviewCapabilityKindMustMatchTheFile(t *testing.T) {
+	p, _ := pageFixture()
+	if code, _ := issueKind(t, p, "wsh://local/fixture.pdf", "page"); code != http.StatusUnsupportedMediaType {
+		t.Fatalf("a PDF was minted as a page: %d", code)
+	}
+	if code, _ := issueKind(t, p, "wsh://local/fixture.html", "pdf"); code != http.StatusUnsupportedMediaType {
+		t.Fatalf("a page was minted as a PDF: %d", code)
+	}
+	if code, _ := issueKind(t, p, "wsh://local/fixture.html", ""); code != http.StatusUnsupportedMediaType {
+		t.Fatalf("a page was minted with no kind: %d", code)
+	}
+	for _, kind := range []string{"script", "HTML", "text/html", "Page", "page "} {
+		if code, _ := issueKind(t, p, "wsh://local/fixture.html", kind); code != http.StatusBadRequest {
+			t.Errorf("unknown kind %q accepted: %d", kind, code)
+		}
+	}
+}
+
+func TestPreviewCapabilityPageKeepsTheCapabilityRules(t *testing.T) {
+	p, _ := pageFixture()
+	p.limit = 1
+	now := time.Unix(100, 0)
+	p.now = func() time.Time { return now }
+	_, token := issueKind(t, p, "wsh://local/fixture.html", "page")
+	for _, method := range []string{http.MethodPost, http.MethodDelete} {
+		w := httptest.NewRecorder()
+		p.resource(w, httptest.NewRequest(method, previewResourcePrefix+token, nil))
+		if w.Code != http.StatusUnauthorized {
+			t.Fatalf("a page token alone authorized %s", method)
+		}
+	}
+	if code, _ := issueKind(t, p, "wsh://local/fixture.html", "page"); code != http.StatusTooManyRequests {
+		t.Fatal("pages escaped the capability bound")
+	}
+	r := httptest.NewRequest("DELETE", previewResourcePrefix+token, nil)
+	r.Header.Set("Fixture-App", "trusted-main-frame")
+	p.resource(httptest.NewRecorder(), r)
+	w := httptest.NewRecorder()
+	p.resource(w, httptest.NewRequest("GET", previewResourcePrefix+token, nil))
+	if w.Code != http.StatusNotFound {
+		t.Fatal("a revoked page still loads")
+	}
+	_, token = issueKind(t, p, "wsh://local/fixture.html", "page")
+	now = now.Add(previewResourceTTL)
+	w = httptest.NewRecorder()
+	p.resource(w, httptest.NewRequest("GET", previewResourcePrefix+token, nil))
+	if w.Code != http.StatusNotFound || strings.Contains(w.Body.String(), "<script>") {
+		t.Fatal("an expired page still loads")
 	}
 }

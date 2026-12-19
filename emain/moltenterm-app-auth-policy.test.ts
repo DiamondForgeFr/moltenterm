@@ -6,7 +6,9 @@ import {
     callerProof,
     isBackendDestination,
     isPDFPreviewDestination,
+    isPreviewFrameName,
     permitsCredentialResource,
+    PreviewFrameNames,
     stripBackendCredentials,
     TrustedAppCallers,
 } from "./moltenterm-app-auth-policy";
@@ -116,6 +118,15 @@ describe("backend credential policy", () => {
             endpoint + "/wave/service",
         ]) {
             expect(isPDFPreviewDestination(bad, endpoint)).toBe(false);
+        }
+    });
+
+    it("names the two frames that may load a capability resource (#3004)", () => {
+        expect(PreviewFrameNames).toEqual(["pdfview", "materialpage"]);
+        expect(isPreviewFrameName("pdfview")).toBe(true);
+        expect(isPreviewFrameName("materialpage")).toBe(true);
+        for (const name of ["", "webview", "MaterialPage", "materialpage ", "tsunami:1:b", null, undefined]) {
+            expect(isPreviewFrameName(name), String(name)).toBe(false);
         }
     });
 

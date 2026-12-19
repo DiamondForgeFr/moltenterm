@@ -69,6 +69,28 @@ describe("the app's own page and the navigation guards (#2847)", () => {
         }
     });
 
+    it("lets the frame of a material's page load its capability resource and nothing else (#3004)", () => {
+        const resource = `http://127.0.0.1:12345/wave/preview-resource/${"a".repeat(64)}`;
+        expect(frameNavigation(resource, { name: "materialpage" }).preventDefault).not.toHaveBeenCalled();
+        expect(frameNavigation(resource, { name: "pdfview" }).preventDefault).not.toHaveBeenCalled();
+        expect(frameNavigation(resource, { name: "somewhere" }).preventDefault).toHaveBeenCalledOnce();
+        expect(frameNavigation(resource, { name: "" }).preventDefault).toHaveBeenCalledOnce();
+        for (const url of [
+            "https://example.test/",
+            "http://127.0.0.1:12345/wave/stream-local-file?path=/a.html",
+            "http://127.0.0.1:12345/wave/stream-file?path=a.pdf",
+            "http://127.0.0.1:12345/wave/service",
+            `${resource}?path=wsh://local/other`,
+            `${AppBlobPrefix}3b6c1d6e-0000-4000-8000-000000000000`,
+            AppDocumentUrl,
+            "file:///Users/me/a.html",
+            "data:text/html,<p>x</p>",
+        ]) {
+            expect(frameNavigation(url, { name: "materialpage" }).preventDefault, url).toHaveBeenCalledOnce();
+        }
+        expect(Mocks.openLinkInApp).not.toHaveBeenCalled();
+    });
+
     it("lets no other frame navigate to the app's page, nor to a blob of it", () => {
         for (const url of [AppDocumentUrl, `${AppBlobPrefix}3b6c1d6e`]) {
             expect(frameNavigation(url, { name: "somewhere" }).preventDefault, url).toHaveBeenCalledOnce();

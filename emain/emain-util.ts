@@ -3,7 +3,7 @@
 
 import * as electron from "electron";
 import { getWebServerEndpoint } from "../frontend/util/endpoints";
-import { isPDFPreviewDestination } from "./moltenterm-app-auth-policy"; // MOLTENTERM-PATCH (#805)
+import { isPDFPreviewDestination, isPreviewFrameName } from "./moltenterm-app-auth-policy"; // MOLTENTERM-PATCH (#805, #3004)
 import { AppBlobPrefix } from "./moltenterm-app-scheme"; // MOLTENTERM-PATCH (#2847)
 import { openLinkInApp } from "./moltenterm-external-links"; // MOLTENTERM-PATCH (#663, #2176)
 
@@ -160,6 +160,18 @@ function frameOrAncestorHasName(frame: Electron.WebFrameMain, name: string): boo
     return false;
 }
 
+// MOLTENTERM-PATCH (#3004): a material's page frame loads its capability resource like the PDF viewer's frame does.
+function frameOrAncestorIsPreview(frame: Electron.WebFrameMain): boolean {
+    let cur: Electron.WebFrameMain = frame;
+    while (cur != null) {
+        if (isPreviewFrameName(cur.name)) {
+            return true;
+        }
+        cur = cur.parent;
+    }
+    return false;
+}
+
 export function shFrameNavHandler(
     event: Electron.Event<Electron.WebContentsWillFrameNavigateEventParams>,
     host?: Electron.WebContents // MOLTENTERM-PATCH (#2176)
@@ -172,7 +184,7 @@ export function shFrameNavHandler(
     const previewResource = isPDFPreviewDestination(url, getWebServerEndpoint());
     console.log(`frame-navigation url=${previewResource ? "[PDF resource]" : url} frame=${event.frame.name}`);
     if (previewResource) {
-        if (!frameOrAncestorHasName(event.frame, "pdfview")) event.preventDefault();
+        if (!frameOrAncestorIsPreview(event.frame)) event.preventDefault();
         return;
     }
     if (event.frame.name == "webview") {
