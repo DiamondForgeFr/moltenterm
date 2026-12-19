@@ -50,6 +50,9 @@ func (r *cmapRange) at(code uint32) (string, bool) {
 
 const maxCMapRange = 1 << 16
 
+// maxDestUnits is the longest destination a map keeps, in UTF-16 units.
+const maxDestUnits = 256
+
 // maxMapEntries is how many entries the font maps of a file may hold together, a range counting for one: what a map
 // keeps grows with the file, never with the codes its ranges cover.
 const maxMapEntries = 1 << 20
@@ -106,11 +109,15 @@ func baseEncoding(n name, fallback *[256]rune) *[256]rune {
 	return fallback
 }
 
+// maxDifferences is how many entries of an encoding's list are read: it names at most 256 codes.
+const maxDifferences = 1024
+
 // differences reads [code /name /name code /name ...] of an encoding.
 func (d *doc) differences(list array) map[byte]rune {
 	if len(list) == 0 {
 		return nil
 	}
+	list = list[:min(len(list), maxDifferences)]
 	out := map[byte]rune{}
 	code := 0
 	for _, e := range list {
@@ -136,20 +143,28 @@ func glyphRune(glyph string) (rune, bool) {
 			return rune(n), true
 		}
 	}
-	if r := []rune(glyph); len(r) == 1 && r[0] < 128 {
-		return r[0], true
+	if len(glyph) == 1 && glyph[0] < 128 {
+		return rune(glyph[0]), true
 	}
 	return 0, false
 }
 
-// decode turns a shown string into text.
-func (f *font) decode(b []byte) string {
-	if f == nil {
-		return string(latinText(b, &winAnsi))
-	}
+// decode turns a shown string into text, and stops once it has made room bytes of it (one destination more at most): the
+// string and the map are a file's, and a string of a million codes that each stand for a long text would make far more than
+// the writer can take.
+func (f *font) decode(b []byte, room int) string {
 	var out strings.Builder
+	if f == nil {
+		for _, c := range b {
+			if out.Len() >= room {
+				break
+			}
+			out.WriteRune(winAnsi[c])
+		}
+		return out.String()
+	}
 	if f.toUni != nil || f.composite {
-		for i := 0; i+f.codeLen <= len(b); i += f.codeLen {
+		for i := 0; i+f.codeLen <= len(b) && out.Len() < room; i += f.codeLen {
 			var code uint32
 			for _, c := range b[i : i+f.codeLen] {
 				code = code<<8 | uint32(c)
@@ -165,6 +180,9 @@ func (f *font) decode(b []byte) string {
 		return out.String()
 	}
 	for _, c := range b {
+		if out.Len() >= room {
+			break
+		}
 		out.WriteRune(f.simpleRune(c))
 	}
 	return out.String()
@@ -187,14 +205,6 @@ func (f *font) simpleRune(c byte) rune {
 		return r
 	}
 	return f.base[c]
-}
-
-func latinText(b []byte, table *[256]rune) []rune {
-	out := make([]rune, 0, len(b))
-	for _, c := range b {
-		out = append(out, table[c])
-	}
-	return out
 }
 
 // readCMap reads the bfchar and bfrange entries of a ToUnicode map and its code space. bud is the work its values may cost,
@@ -252,10 +262,15 @@ func codeOf(s str) (uint32, bool) {
 	return code, true
 }
 
-// unicodeOf is a destination of the map: UTF-16 big endian.
+// unicodeOf is a destination of the map: UTF-16 big endian, cut at maxDestUnits units (a destination is at most 512 bytes
+// in a PDF): a code stands for a few characters, and a file that makes it stand for a book would have each show of it
+// cost the reader the book.
 func unicodeOf(s str) []uint16 {
 	if len(s) == 1 {
 		return []uint16{uint16(s[0])}
+	}
+	if len(s) > 2*maxDestUnits {
+		s = s[:2*maxDestUnits]
 	}
 	out := make([]uint16, 0, len(s)/2)
 	for i := 0; i+1 < len(s); i += 2 {
