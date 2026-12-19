@@ -226,6 +226,102 @@ func TestFreezePreviewHasNothingWithoutAMilestoneToFreeze(t *testing.T) {
 	}
 }
 
+// The confirmation of a freeze from the Release menu (FR-REL-010 AC-3) offers the commit a freeze takes by default and the
+// trunk's head, and reads the tickets of the commit that is chosen.
+func TestFreezeChoiceOffersTheGoldsCommitAndTheTrunksHead(t *testing.T) {
+	t.Parallel()
+	f, s := makeFreezeFixture(t)
+	declareGold(t, f, writeGoldManifestFrom(t, f.base, s.second, "develop"))
+	before := checkoutState(t, f)
+
+	got, err := f.env().FreezeChoice(context.Background(), true, "")
+	if err != nil || got == nil {
+		t.Fatalf("choice: %+v %v", got, err)
+	}
+	if got.DefaultKind != FreezeKindGold || got.DefaultCommit != s.second || got.DefaultSubject != "feat(#2): a second feature" {
+		t.Fatalf("the default is the commit of the gold: %q %q %q", got.DefaultKind, got.DefaultCommit, got.DefaultSubject)
+	}
+	if got.Head != s.third || got.HeadSubject != "fix(#3): a crash on start" || got.HeadAhead != 1 {
+		t.Fatalf("the head is offered too, one commit ahead: %q %q %d", got.Head, got.HeadSubject, got.HeadAhead)
+	}
+	if got.Commit != s.second {
+		t.Fatalf("the tickets are read at the default commit %s, not at %s", s.second, got.Commit)
+	}
+	numbers := []int{}
+	for _, ticket := range got.Tickets {
+		numbers = append(numbers, ticket.Number)
+	}
+	if !slices.Equal(numbers, []int{2}) {
+		t.Fatalf("the tickets the gold's commit holds: %v, want [2]", numbers)
+	}
+	if line := branchOnOrigin(t, f, "rc-1.1.0"); line != "" {
+		t.Fatalf("reading the choice created rc-1.1.0 at %s", line)
+	}
+	if after := checkoutState(t, f); after != before {
+		t.Fatalf("the checkout was touched:\n%s\n--- after ---\n%s", before, after)
+	}
+}
+
+func TestFreezeChoiceReadsTheTicketsOfTheCommitPickedAndKeepsTheDefaultOffered(t *testing.T) {
+	t.Parallel()
+	f, s := makeFreezeFixture(t)
+	declareGold(t, f, writeGoldManifestFrom(t, f.base, s.second, "develop"))
+
+	got, err := f.env().FreezeChoice(context.Background(), false, s.third)
+	if err != nil || got == nil {
+		t.Fatalf("choice: %+v %v", got, err)
+	}
+	if got.Commit != s.third || got.Subject != "fix(#3): a crash on start" {
+		t.Fatalf("the commit picked: %q %q, want %s", got.Commit, got.Subject, s.third)
+	}
+	if got.DefaultCommit != s.second || got.DefaultKind != FreezeKindGold {
+		t.Fatalf("the default stays the gold's whichever is picked: %q %q", got.DefaultKind, got.DefaultCommit)
+	}
+	numbers := []int{}
+	for _, ticket := range got.Tickets {
+		numbers = append(numbers, ticket.Number)
+	}
+	if !slices.Equal(numbers, []int{3, 2}) {
+		t.Fatalf("the tickets of the picked commit, newest first: %v, want [3 2]", numbers)
+	}
+}
+
+func TestFreezeChoiceTakesTheHeadAloneWhenNoGoldIsInstalled(t *testing.T) {
+	t.Parallel()
+	f, s := makeFreezeFixture(t)
+
+	got, err := f.env().FreezeChoice(context.Background(), false, "")
+	if err != nil || got == nil {
+		t.Fatalf("choice: %+v %v", got, err)
+	}
+	if got.DefaultKind != FreezeKindHead || got.DefaultCommit != s.third || got.Commit != s.third {
+		t.Fatalf("with no gold the default is the head: %q %q at %q", got.DefaultKind, got.DefaultCommit, got.Commit)
+	}
+	if got.Head != "" || got.HeadAhead != 0 {
+		t.Fatalf("the head is not offered twice: %q (%d ahead)", got.Head, got.HeadAhead)
+	}
+}
+
+func TestFreezeChoiceRefusesACommitThatIsNotOnTheTrunk(t *testing.T) {
+	t.Parallel()
+	f, _ := makeFreezeFixture(t)
+	side := sideCommit(t, f)
+
+	got, err := f.env().FreezeChoice(context.Background(), false, side)
+	if err == nil || got != nil {
+		t.Fatalf("a commit that develop does not hold cannot be frozen: %+v %v", got, err)
+	}
+}
+
+func TestFreezeChoiceHasNothingWithoutAMilestoneToFreeze(t *testing.T) {
+	t.Parallel()
+	f, _ := makeFreezeFixture(t)
+	f.gh.milestones = `[{"number":9,"title":"Later","html_url":"https://m/9","open_issues":1}]`
+	if got, err := f.env().FreezeChoice(context.Background(), false, ""); got != nil || err != nil {
+		t.Fatalf("no milestone names a version to come: %+v %v", got, err)
+	}
+}
+
 func TestFixesSinceCountsWhatTheLineTookAfterTheGold(t *testing.T) {
 	t.Parallel()
 	f, s := makeFreezeFixture(t)

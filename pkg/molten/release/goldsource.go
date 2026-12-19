@@ -171,11 +171,30 @@ type FreezePreview struct {
 	// The milestone's open issues, pull requests not counted: while any is open the freeze is refused (FR-REL-006).
 	Open      []MilestoneIssue `json:"open"`
 	OpenCount int              `json:"opencount"`
+	// What a freeze asks for (FreezeChoice, FR-REL-010): the commit a freeze takes when none is named (FR-REL-006) and
+	// where it comes from (FreezeKindGold, FreezeKindRelease, FreezeKindHead), the trunk's head when it is another commit
+	// and how many commits it holds past the default one. Commit is the one the tickets were read for.
+	DefaultCommit  string `json:"defaultcommit,omitempty"`
+	DefaultSubject string `json:"defaultsubject,omitempty"`
+	DefaultKind    string `json:"defaultkind,omitempty"`
+	Head           string `json:"head,omitempty"`
+	HeadSubject    string `json:"headsubject,omitempty"`
+	HeadAhead      int    `json:"headahead,omitempty"`
 }
 
 // FreezePreview reads what freezing the next milestone at the trunk's head would hold. nil, nil: there is no milestone to
 // freeze (off GitHub, or none open names a version to come). fetch updates the refs from origin first.
 func (e *Env) FreezePreview(ctx context.Context, fetch bool) (*FreezePreview, error) {
+	return e.freezePreviewAt(ctx, fetch, "", false)
+}
+
+// FreezeChoice reads what a freeze of the next milestone would hold at the commit it takes by default (FR-REL-006), or at
+// the commit of the trunk named by at, with the choice the confirmation offers: the default commit and the trunk's head.
+func (e *Env) FreezeChoice(ctx context.Context, fetch bool, at string) (*FreezePreview, error) {
+	return e.freezePreviewAt(ctx, fetch, at, true)
+}
+
+func (e *Env) freezePreviewAt(ctx context.Context, fetch bool, at string, choice bool) (*FreezePreview, error) {
 	p, err := e.LoadProject(ctx)
 	if err != nil {
 		return nil, err
@@ -203,15 +222,40 @@ func (e *Env) FreezePreview(ctx context.Context, fetch bool) (*FreezePreview, er
 	if head == "" {
 		return nil, fmt.Errorf("origin has no %s branch, the trunk the line is cut from", p.Trunk)
 	}
-	rtn := &FreezePreview{Version: v.String(), Line: line, Milestone: next.Title, Url: next.HtmlUrl, Commit: head,
+	commit := head
+	rtn := &FreezePreview{Version: v.String(), Line: line, Milestone: next.Title, Url: next.HtmlUrl,
 		Since: p.Rules.LastPublic(tags), Tickets: []FrozenTicket{}, Open: []MilestoneIssue{}}
-	rtn.Subject, _ = e.git(ctx, p.Root, "log", "-1", "--format=%s", head)
+	if choice {
+		cut, err := e.freezeCommit(ctx, p, v, FreezeOptions{At: at}, tags)
+		if err != nil {
+			return nil, err
+		}
+		commit = cut.Sha
+		if at != "" {
+			// The default commit is still the one the confirmation offers first, whichever one the developer picked.
+			if def, err := e.freezeCommit(ctx, p, v, FreezeOptions{}, tags); err == nil {
+				rtn.DefaultCommit, rtn.DefaultKind = def.Sha, def.Kind
+			}
+		} else {
+			rtn.DefaultCommit, rtn.DefaultKind = cut.Sha, cut.Kind
+		}
+		rtn.DefaultSubject, _ = e.git(ctx, p.Root, "log", "-1", "--format=%s", rtn.DefaultCommit)
+		if rtn.DefaultCommit != head {
+			rtn.Head = head
+			rtn.HeadSubject, _ = e.git(ctx, p.Root, "log", "-1", "--format=%s", head)
+			if count, err := e.git(ctx, p.Root, "rev-list", "--count", "--no-merges", rtn.DefaultCommit+".."+head); err == nil {
+				rtn.HeadAhead, _ = strconv.Atoi(count)
+			}
+		}
+	}
+	rtn.Commit = commit
+	rtn.Subject, _ = e.git(ctx, p.Root, "log", "-1", "--format=%s", commit)
 	if m, err := e.milestoneOf(ctx, p.Root, v.String(), true); err == nil && m != nil {
 		rtn.Open, rtn.OpenCount = m.Issues, len(m.Issues)
 	} else if err != nil {
 		return nil, fmt.Errorf("could not read the issues of milestone %s: %w", next.Title, err)
 	}
-	commits, err := e.rangeCommits(ctx, p.Root, rtn.Since, head)
+	commits, err := e.rangeCommits(ctx, p.Root, rtn.Since, commit)
 	if err != nil {
 		return nil, fmt.Errorf("could not read the tickets since %s: %w", rtn.Since, err)
 	}

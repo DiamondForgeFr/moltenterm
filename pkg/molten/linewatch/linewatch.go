@@ -123,6 +123,7 @@ func (w *Watcher) forget(dir string) {
 	w.lock.Lock()
 	defer w.lock.Unlock()
 	delete(w.states, dir)
+	release.ForgetCarryConflicts(dir)
 }
 
 // Run looks every interval until the context ends.
@@ -195,6 +196,7 @@ func (w *Watcher) Pass(ctx context.Context, project Project) {
 	line := heads.Line
 	if st.line != line.Name {
 		*st = projectState{line: line.Name, conflicts: map[string]string{}}
+		release.ForgetCarryConflicts(project.Dir)
 	}
 	first := st.lineHead == ""
 	moved := !first && st.lineHead != line.Commit
@@ -249,6 +251,7 @@ func (w *Watcher) tellRun(ctx context.Context, project Project, carrier Carrier,
 		switch {
 		case len(outcome.Conflict) > 0:
 			st.conflicts[outcome.Key] = run.TrunkHead + "/" + line.Commit
+			release.NoteCarryConflict(project.Dir, outcome.Key, conflictFactsOf(outcome))
 			w.tellConflict(ctx, project, carrier, line, run, outcome)
 		case outcome.Error != "":
 			failed[outcome.Key] = outcome.Error
@@ -258,9 +261,11 @@ func (w *Watcher) tellRun(ctx context.Context, project Project, carrier Carrier,
 			st.retryAt = w.env.Now().Add(retryAfter)
 		case outcome.CarryPr > 0 && (outcome.State == release.CarryStateOpened || outcome.State == release.CarryStateUpdated):
 			delete(st.conflicts, outcome.Key)
+			release.NoteCarryConflict(project.Dir, outcome.Key, nil)
 			w.tellCarried(ctx, project, run, outcome)
 		default:
 			delete(st.conflicts, outcome.Key)
+			release.NoteCarryConflict(project.Dir, outcome.Key, nil)
 		}
 	}
 	// A source that conflicted and is no longer pending (the agent opened its carry, someone merged it) is over; one the
@@ -269,6 +274,7 @@ func (w *Watcher) tellRun(ctx context.Context, project Project, carrier Carrier,
 	for key := range st.conflicts {
 		if !asked[key] {
 			delete(st.conflicts, key)
+			release.NoteCarryConflict(project.Dir, key, nil)
 			continue
 		}
 		keep[noticeKey(project.Dir, "conflict:"+key)] = true
@@ -279,6 +285,15 @@ func (w *Watcher) tellRun(ctx context.Context, project Project, carrier Carrier,
 	if err := w.env.ResolveExcept(ctx, conflictPrefix(project.Dir), keep); err != nil {
 		w.env.Logf("release lines: %s: the notifications could not be resolved: %v\n", project.Dir, err)
 	}
+}
+
+// conflictFactsOf is what the Project panel needs of a conflict to hand it to the agent as the notification does.
+func conflictFactsOf(outcome release.CarryOutcome) *release.CarryConflictFacts {
+	facts := &release.CarryConflictFacts{Files: outcome.Conflict, Branch: outcome.Branch}
+	if c := outcome.ConflictOf; c != nil {
+		facts.Commits, facts.Mainline, facts.PrTitle, facts.Source = c.Commits, c.Mainline, c.PrTitle, c.SourceLine
+	}
+	return facts
 }
 
 func (w *Watcher) tellConflict(ctx context.Context, project Project, carrier Carrier, line *release.ReleaseLine, run *release.PendingRun, outcome release.CarryOutcome) {

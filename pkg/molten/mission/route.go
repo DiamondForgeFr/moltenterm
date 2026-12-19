@@ -165,11 +165,35 @@ func (l *routeLink) handleRun(command string, data any) (any, error) {
 		}
 		return nil, l.runs.SetBuildSource(req.Dir, req.Source)
 	case FreezePreviewCommand:
-		var req GetRequest
+		var req FreezePreviewRequest
 		if err := utilfn.ReUnmarshal(&req, data); err != nil {
 			return nil, err
 		}
-		return l.runs.GoldFreezePreview(req.Dir)
+		return l.runs.FreezePreviewOf(req)
+	case FreezeLineCommand:
+		var req LineFreezeRequest
+		if err := utilfn.ReUnmarshal(&req, data); err != nil {
+			return nil, err
+		}
+		result, err := l.runs.FreezeLine(req)
+		l.collector.Invalidate(req.Dir)
+		return result, err
+	case UnfreezeLineCommand:
+		var req LineUnfreezeRequest
+		if err := utilfn.ReUnmarshal(&req, data); err != nil {
+			return nil, err
+		}
+		err := l.runs.UnfreezeLine(req)
+		l.collector.Invalidate(req.Dir)
+		return nil, err
+	case CarryLineCommand:
+		var req LineCarryRequest
+		if err := utilfn.ReUnmarshal(&req, data); err != nil {
+			return nil, err
+		}
+		result, err := l.runs.CarryToLine(req)
+		l.collector.Invalidate(req.Dir)
+		return result, err
 	case ReleaseCommand, ReleaseEndCommand:
 		var req ReleaseNotesRequest
 		if err := utilfn.ReUnmarshal(&req, data); err != nil {
@@ -614,6 +638,9 @@ var windowCommands = map[string]string{
 	ReleaseSaveCommand:     "release notes are saved from a MoltenTerm window",
 	VerifyHereCommand:      "a build is verified here instead of by GitHub's CI from a MoltenTerm window",
 	BuildSourceCommand:     "what a gold is built from is chosen from a MoltenTerm window",
+	FreezeLineCommand:      "a milestone is frozen from a MoltenTerm window, an agent runs molten release freeze",
+	UnfreezeLineCommand:    "a release line is abandoned from a MoltenTerm window, an agent runs molten release unfreeze",
+	CarryLineCommand:       "a fix is carried to the release line from a MoltenTerm window, an agent runs molten release carry",
 	CicdDismissCommand:     "a red run is dismissed from the CI/CD queue from a MoltenTerm window",
 	// The release setup writes in the project and starts a coding agent (FR-MC-036): the developer's click only.
 	SetupRefineCommand: "a release setup is refined from a MoltenTerm window",

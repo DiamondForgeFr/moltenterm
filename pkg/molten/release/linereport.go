@@ -231,6 +231,10 @@ type lineEntry struct {
 	change carryChange
 	pr     *carryPr
 	direct bool
+	// The commit of the line that brought the change (the line's first-parent history) and its author time in seconds,
+	// for the panel that dates each fix (#2914).
+	sha string
+	at  string
 }
 
 // prFinder finds the pull request a commit of the line came by. GitHub names a pull request's merge commit, which is the
@@ -343,7 +347,7 @@ func (e *Env) lineEntries(ctx context.Context, p *Project, line *ReleaseLine, fo
 					continue
 				}
 				change.From, change.To, change.ToKind = line.Name, p.Trunk, CarryToTrunk
-				entries = append(entries, lineEntry{change: change, pr: pr})
+				entries = append(entries, lineEntry{change: change, pr: pr, sha: sha, at: at})
 				continue
 			}
 			if carriesTo(pr.Body, line.Name) {
@@ -365,7 +369,7 @@ func (e *Env) lineEntries(ctx context.Context, p *Project, line *ReleaseLine, fo
 		if refs := commitTickets(subject); len(refs) > 0 {
 			change.Ticket = refs[0]
 		}
-		entries = append(entries, lineEntry{change: change, direct: true})
+		entries = append(entries, lineEntry{change: change, direct: true, sha: sha, at: at})
 	}
 	slices.Reverse(entries)
 	return entries, warnings
@@ -374,10 +378,42 @@ func (e *Env) lineEntries(ctx context.Context, p *Project, line *ReleaseLine, fo
 // pendingLineChanges are the line's changes the trunk has no equivalent of, as the report lists them and as the entries a
 // carry takes. records is what readLineRecords read, nil to read it here.
 func (e *Env) pendingLineChanges(ctx context.Context, p *Project, line *ReleaseLine, github bool, records *lineRecords) ([]LineChange, []lineEntry, []lineWarning, error) {
+	read, warnings, err := e.readLineChanges(ctx, p, line, github, records)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	changes := []LineChange{}
+	var pending []lineEntry
+	for _, c := range read.changes {
+		if c.carried != "" {
+			continue
+		}
+		changes = append(changes, lineChangeOf(c.entry, read.records.toTrunk))
+		pending = append(pending, c.entry)
+	}
+	return changes, pending, warnings, nil
+}
+
+// readChange is a change of the line with the way the trunk holds it: "" when it does not.
+type readChange struct {
+	entry   lineEntry
+	carried string
+}
+
+// readChanges is every change the line made since it left the trunk, oldest first, and the carry pull requests read on
+// the way.
+type readChanges struct {
+	changes []readChange
+	records *lineRecords
+}
+
+// readLineChanges reads each change of the line since it left the trunk and how the trunk holds it. The report keeps those
+// the trunk lacks (pendingLineChanges); the Project panel draws them all (LineFacts).
+func (e *Env) readLineChanges(ctx context.Context, p *Project, line *ReleaseLine, github bool, records *lineRecords) (*readChanges, []lineWarning, error) {
 	lineRef, trunkRef := "origin/"+line.Name, "origin/"+p.Trunk
 	ix, err := e.indexCarry(ctx, p.Root, lineRef, trunkRef)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, err
 	}
 	var warnings []lineWarning
 	var prs []carryPr
@@ -400,16 +436,11 @@ func (e *Env) pendingLineChanges(ctx context.Context, p *Project, line *ReleaseL
 	}
 	entries, warn := e.lineEntries(ctx, p, line, ix.fork, prs, records.toLine)
 	warnings = append(warnings, warn...)
-	changes := []LineChange{}
-	var pending []lineEntry
+	rtn := &readChanges{records: records}
 	for _, entry := range entries {
-		if e.changeCarried(ctx, ix, entry.change, records.toTrunk) != "" {
-			continue
-		}
-		changes = append(changes, lineChangeOf(entry, records.toTrunk))
-		pending = append(pending, entry)
+		rtn.changes = append(rtn.changes, readChange{entry: entry, carried: e.changeCarried(ctx, ix, entry.change, records.toTrunk)})
 	}
-	return changes, pending, warnings, nil
+	return rtn, warnings, nil
 }
 
 // mergedPrsLimit is how many merged pull requests of the line are read: each wrote at least one commit of the line, so
