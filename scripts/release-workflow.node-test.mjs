@@ -2,7 +2,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import fsSync from "node:fs";
 import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
 import test from "node:test";
 import { URL } from "node:url";
 import { parse } from "yaml";
@@ -59,4 +63,84 @@ test("pull requests execute portable delivery, policy, inventory and publication
     assert.match(named("meta", "Test release admission and publication").run, /scripts\/release-\*\.node-test\.mjs/);
     assert.match(named("meta", "Test the macOS signing orchestration").run, /delivery\.node-test\.mjs/);
     assert.equal(workflow.jobs.macos.environment, "${{ needs.meta.outputs.mode == 'release' && 'release' || '' }}");
+});
+
+// The "Read the tag" step run for real, in a throwaway repository whose origin refs are made by hand: which commits a tag
+// may be on (FR-REL-007). A candidate of a version frozen on its release line is cut on the line, which main only takes at
+// the public release; a public tag is always on main.
+function readTheTag({ tag, version, onLine, onMain }) {
+    const dir = fsSync.mkdtempSync(path.join(os.tmpdir(), "release-tag-"));
+    try {
+        const git = (...args) => {
+            const result = spawnSync("git", args, {
+                cwd: dir,
+                encoding: "utf8",
+                env: {
+                    ...process.env,
+                    GIT_AUTHOR_NAME: "t",
+                    GIT_AUTHOR_EMAIL: "t@example.com",
+                    GIT_COMMITTER_NAME: "t",
+                    GIT_COMMITTER_EMAIL: "t@example.com",
+                },
+            });
+            assert.equal(result.status, 0, result.stderr);
+            return result.stdout.trim();
+        };
+        const write = (relative, text) => {
+            fsSync.mkdirSync(path.dirname(path.join(dir, relative)), { recursive: true });
+            fsSync.writeFileSync(path.join(dir, relative), text);
+        };
+        git("init", "--quiet", "-b", "main");
+        write("scripts/moltenterm-release-notes-body.mjs", "process.exit(0);\n");
+        write("package.json", `{"version":"1.0.0"}\n`);
+        git("add", "-A");
+        git("commit", "--quiet", "-m", "chore: main");
+        git("update-ref", "refs/remotes/origin/main", "HEAD");
+        let sha = git("rev-parse", "HEAD");
+        if (!onMain) {
+            git("checkout", "--quiet", "-b", "rc-1.1.0");
+            write("package.json", `{"version":"${version}"}\n`);
+            write(`releases/${tag}.md`, "notes\n");
+            git("add", "-A");
+            git("commit", "--quiet", "-m", "chore: on the line");
+            sha = git("rev-parse", "HEAD");
+            if (onLine) git("update-ref", "refs/remotes/origin/rc-1.1.0", sha);
+        } else {
+            write("package.json", `{"version":"${version}"}\n`);
+            write(`releases/${tag}.md`, "notes\n");
+            git("add", "-A");
+            git("commit", "--quiet", "-m", "chore: release on main");
+            sha = git("rev-parse", "HEAD");
+            git("update-ref", "refs/remotes/origin/main", sha);
+        }
+        const output = path.join(dir, "github-output");
+        fsSync.writeFileSync(output, "");
+        const result = spawnSync("bash", ["-e", "-c", named("meta", "Read the tag").run], {
+            cwd: dir,
+            encoding: "utf8",
+            env: { ...process.env, TAG: tag, EVENT: "push", INPUT_CHANNEL: "", GITHUB_SHA: sha, GITHUB_OUTPUT: output },
+        });
+        return { status: result.status, text: `${result.stdout}${result.stderr}`, outputs: fsSync.readFileSync(output, "utf8") };
+    } finally {
+        fsSync.rmSync(dir, { recursive: true, force: true });
+    }
+}
+
+test("a release candidate cut on its release line is admitted, a public tag is admitted on main only", () => {
+    const candidate = readTheTag({ tag: "v1.1.0-1", version: "1.1.0-1", onLine: true, onMain: false });
+    assert.equal(candidate.status, 0, candidate.text);
+    assert.match(candidate.outputs, /channel=rc/);
+    assert.match(candidate.outputs, /mode=release/);
+
+    const strayCandidate = readTheTag({ tag: "v1.1.0-1", version: "1.1.0-1", onLine: false, onMain: false });
+    assert.notEqual(strayCandidate.status, 0, "a candidate on no branch the release is cut from is refused");
+    assert.match(strayCandidate.text, /is not on main or on its release line/);
+
+    const publicOnLine = readTheTag({ tag: "v1.1.0", version: "1.1.0", onLine: true, onMain: false });
+    assert.notEqual(publicOnLine.status, 0, "a public tag is never admitted on the line alone");
+    assert.match(publicOnLine.text, /is not on main or on its release line/);
+
+    const publicOnMain = readTheTag({ tag: "v1.1.0", version: "1.1.0", onLine: false, onMain: true });
+    assert.equal(publicOnMain.status, 0, publicOnMain.text);
+    assert.match(publicOnMain.outputs, /channel=public/);
 });
