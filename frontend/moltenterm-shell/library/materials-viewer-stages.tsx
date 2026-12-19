@@ -473,11 +473,11 @@ export function ViewerFootControls({ plan, text, zoom, page, pages, mdMode, onPa
                         disabled={page <= 1}
                         onClick={() => onPage(clampPage(page - 1, pages))}
                     />
-                    <span className="mt-vw-foot-fact" data-testid="library-viewer-page-number">
-                        {pages != null && pages > 0
-                            ? t("library.materials.viewer.pageOf", { page, pages })
-                            : t("library.materials.viewer.pageN", { page })}
-                    </span>
+                    {pages != null && pages > 0 ? (
+                        <span className="mt-vw-foot-fact" data-testid="library-viewer-page-number">
+                            {t("library.materials.viewer.pageOf", { page: clampPage(page, pages), pages })}
+                        </span>
+                    ) : null}
                     <PagerButton
                         dir={1}
                         label={t("library.materials.viewer.pageNext")}

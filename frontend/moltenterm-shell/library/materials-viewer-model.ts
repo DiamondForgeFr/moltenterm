@@ -58,10 +58,25 @@ const TextExtensions = new Set([
 
 // A file that is probably a credential: the viewer never reads it, whatever its kind says. The registry's own secret
 // detection holds a copy back (`copy: "secret"`), and the original it points to is held back here too.
-const SensitiveExtensions = new Set(["pem", "key", "p12", "pfx", "p8", "ppk", "jks", "keystore", "kdbx", "asc", "gpg"]);
-const SensitiveNames = new Set([
-    ...[".npmrc", ".netrc", ".pgpass", ".git-credentials", "credentials", "id_rsa", "id_dsa", "id_ecdsa", "id_ed25519"],
+//
+// The rule is the one the capture of a material keeps (`forbidden` in pkg/molten/materials/guard.go: the extensions, the
+// names, the `id_` and `.env` prefixes), which this file mirrors because the viewer reads in the browser;
+// materials-viewer-secrets.test.ts reads the Go file and fails when the capture's rule grows past the viewer's.
+// The viewer holds back more than the capture refuses to keep, since a card costs one click and a shown secret cannot be
+// taken back: the other key and keystore formats, the files the handoff brief never quotes (pkg/molten/agenthandoff),
+// and the names that say it (`prod.env`, `secrets.yaml`).
+const SensitiveExtensions = new Set([
+    ...["pem", "key", "p12", "pfx", "p8", "ppk", "jks", "keystore", "pkcs12", "keychain", "kdbx", "asc", "gpg"],
+    ...["env", "tfvars", "tfstate", "kubeconfig"],
 ]);
+const SensitiveNames = new Set([
+    ...[".npmrc", ".netrc", ".pgpass", ".pypirc", ".git-credentials", ".htpasswd", "credentials", "kubeconfig"],
+    ...["known_hosts", "authorized_keys"],
+]);
+const SensitivePrefixes = [".env", "id_"];
+// A file whose name, before its extension, ends with the word: `secrets.yaml`, `prod-secrets.json`, `.secrets`; not a note
+// that is about secrets (`secrets-policy.md`).
+const SecretStem = /(^|[._-])secrets?$/;
 
 export function pathBase(path: string): string {
     const clean = (path ?? "").replace(/[\\/]+$/, "");
@@ -80,10 +95,14 @@ export function isSensitiveFile(path: string): boolean {
     if (!base) {
         return false;
     }
-    if (base === ".env" || base.startsWith(".env.") || SensitiveNames.has(base)) {
+    if (SensitivePrefixes.some((prefix) => base.startsWith(prefix)) || SensitiveNames.has(base)) {
         return true;
     }
-    return SensitiveExtensions.has(fileExtension(base));
+    const ext = fileExtension(base);
+    if (SensitiveExtensions.has(ext)) {
+        return true;
+    }
+    return SecretStem.test(ext ? base.slice(0, -(ext.length + 1)) : base);
 }
 
 // The file the viewer reads: the kept copy, else the original while it exists.

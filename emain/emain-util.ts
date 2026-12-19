@@ -172,6 +172,27 @@ function frameOrAncestorIsPreview(frame: Electron.WebFrameMain): boolean {
     return false;
 }
 
+function frameHoldsPreviewDocument(frame: Electron.WebFrameMain): boolean {
+    return typeof frame.url === "string" && isPDFPreviewDestination(frame.url, getWebServerEndpoint());
+}
+
+// MOLTENTERM-PATCH (#3004): the outermost frame that holds a capability document, the one the app made for a page or a
+// PDF. A page's script may change its frame's name (`window.name`), never the document the frame holds, so this is what
+// decides, not the name. A frame inside it (the PDF viewer's own) is not one.
+function isOutermostPreviewFrame(frame: Electron.WebFrameMain): boolean {
+    if (!frameHoldsPreviewDocument(frame)) {
+        return false;
+    }
+    let cur: Electron.WebFrameMain = frame.parent;
+    while (cur != null) {
+        if (frameHoldsPreviewDocument(cur)) {
+            return false;
+        }
+        cur = cur.parent;
+    }
+    return true;
+}
+
 export function shFrameNavHandler(
     event: Electron.Event<Electron.WebContentsWillFrameNavigateEventParams>,
     host?: Electron.WebContents // MOLTENTERM-PATCH (#2176)
@@ -183,6 +204,13 @@ export function shFrameNavHandler(
     const url = event.url;
     const previewResource = isPDFPreviewDestination(url, getWebServerEndpoint());
     console.log(`frame-navigation url=${previewResource ? "[PDF resource]" : url} frame=${event.frame.name}`);
+    if (!previewResource && isOutermostPreviewFrame(event.frame)) {
+        // Only before the name branches below: a page that renames its frame "webview" or "tsunami:…" must not reach
+        // the browser panel or a local port, and one that calls itself "pdfview" must not reach a local file.
+        event.preventDefault();
+        console.log("frame navigation canceled, the frame holds a preview document", event.frame.name);
+        return;
+    }
     if (previewResource) {
         if (!frameOrAncestorIsPreview(event.frame)) event.preventDefault();
         return;
