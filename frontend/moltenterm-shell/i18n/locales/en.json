@@ -4681,6 +4681,62 @@
                 "other": "{count} downloads running"
             }
         },
+        "agents": {
+            "treeLabel": "Agents by workspace",
+            "searchPlaceholder": "Search an agent or a workspace",
+            "searchLabel": "Search the agents",
+            "filtersLabel": "Filter by state",
+            "filter": {
+                "working": "Working",
+                "waiting": "Waiting",
+                "failed": "Failed",
+                "idle": "Idle",
+                "idleTip": "Idle agents and finished ones"
+            },
+            "filterWord": {
+                "working": "working",
+                "waiting": "waiting",
+                "failed": "failed",
+                "idle": "idle"
+            },
+            "clear": "Clear",
+            "clearAll": "Clear the search and filters",
+            "thisWorkspace": "this workspace",
+            "idleCount": "{count} idle",
+            "inLine": "{count} in line",
+            "count": "{shown} of {total}",
+            "state": {
+                "working": "Working",
+                "waiting": "Waiting for you",
+                "failed": "Failed",
+                "idle": "Idle",
+                "done": "Done"
+            },
+            "subs": {
+                "one": "{count} sub-agent",
+                "other": "{count} sub-agents"
+            },
+            "subsFailed": {
+                "one": "{count} sub-agent failed",
+                "other": "{count} sub-agents failed"
+            },
+            "subsWaiting": {
+                "one": "{count} sub-agent waiting for you",
+                "other": "{count} sub-agents waiting for you"
+            },
+            "showSubs": "Show the sub-agents of {name}",
+            "hideSubs": "Hide the sub-agents of {name}",
+            "subUnnamed": "A sub-agent at work",
+            "failedGeneric": "Its last turn failed.",
+            "noMatch": {
+                "search": "No agent matches “{query}”.",
+                "filter": "No agent is {states}.",
+                "both": "No agent matches “{query}” while {states}."
+            },
+            "noMatchHint": "Search covers first names, workspaces, agents and tickets.",
+            "goToFirst": "Go to ↵",
+            "subTipOf": "{task}, a sub-agent of {name}"
+        },
         "group": {
             "ariaLabel": "{name}: notifications, downloads, keep-awake, agents and sessions",
             "close": "Close {name}",

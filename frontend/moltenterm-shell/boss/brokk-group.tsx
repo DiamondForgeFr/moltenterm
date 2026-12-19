@@ -84,6 +84,7 @@ import {
     holdsHover,
     HoverIntent,
     InitialPanels,
+    keepsEscape,
     neighbourPanel,
     panelHeight,
     PanelId,
@@ -672,6 +673,7 @@ export function BrokkGroup({ frame, shown }: { frame: GroupFrame; shown: boolean
             const action = cardKeyAction(input);
             if (
                 !action.hide ||
+                keepsEscape(document.activeElement) ||
                 !closesCardIn(brainstormingRef.current, "escape", typingTarget(document.activeElement))
             ) {
                 return;

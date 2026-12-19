@@ -201,6 +201,14 @@ export function closesCardIn(brainstorming: boolean, event: "outside" | "escape"
     return event === "escape" && !typing;
 }
 
+// A control that has something to take back on Escape (the Agents panel's search, while it holds text or a filter is on,
+// #2091) carries this attribute: the first Escape is its own, and the next one closes the panel as before.
+export const KeepsEscapeAttr = "data-keeps-escape";
+
+export function keepsEscape(element: { closest?: (selector: string) => unknown }): boolean {
+    return element?.closest?.(`[${KeepsEscapeAttr}]`) != null;
+}
+
 // The element takes typed text: Escape there belongs to it.
 export function typingTarget(element: { tagName?: string; isContentEditable?: boolean }): boolean {
     if (element == null) {

@@ -1,92 +1,80 @@
 // Copyright 2026, DiamondForge
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// Brokk's Agents panel (FR-BOSS-009, AC19; the launches in line of FR-MC-056, #2995): the agents grouped by workspace,
-// the current one first, and under each group's agents the launches of its projects that wait for this computer to have
-// room. It loads the first time the panel opens (brokk-group.tsx), outside the JavaScript every view loads up front
-// (NFR-PERF-003, bundle.initialJsMB): the queue's rows, controls and store come with it.
+// Brokk's Agents panel (FR-BOSS-009, AC19, AC121 to AC130, #2091; the launches in line of FR-MC-056, #2995): the agents by
+// workspace, the window's own first, then the ones with something to look at, then the ones at rest, folded. Each main
+// agent is two lines with its sub-agents folded under it, a search and a state filter stand above, and under each
+// workspace's agents come the launches of its projects that wait for this computer to have room. It loads the first time the
+// panel opens (brokk-group.tsx), outside the JavaScript every view loads up front (NFR-PERF-003, bundle.initialJsMB): the
+// queue's rows, controls and store come with it, and so does everything of this ticket.
 
 import { atoms } from "@/app/store/global";
 import { globalStore } from "@/app/store/jotaiStore";
-import { cn, makeIconClass } from "@/util/util";
 import { useAtomValue } from "jotai";
-import { useMemo, useRef } from "react";
-import { AgentMini } from "../agent-queue/agent-mini";
-import {
-    groupWaiting,
-    launchesByGroup,
-    NoWorkspaceGroupId,
-    totalWaiting,
-    withLaunches,
-} from "../agent-queue/agent-queue-groups";
-import { useArrival, useQueueClock, useQueueLaunches } from "../agent-queue/agent-queue-hooks";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyEvent } from "react";
+import { launchesByGroup, NoWorkspaceGroupId, totalWaiting, withLaunches } from "../agent-queue/agent-queue-groups";
+import { useQueueClock, useQueueLaunches } from "../agent-queue/agent-queue-hooks";
 import { lineOf, PendingKeepMs, pendingStarts, startedByBlock } from "../agent-queue/agent-queue-model";
 import { NumberedText } from "../agent-queue/numbered-text";
 import { WaitingCard } from "../agent-queue/waiting-launch";
-import { agentStateMark } from "../agent-state-model";
+import { useSharedAgents } from "../agent-state-reads";
 import { useT } from "../i18n/i18n";
 import { useFlipMove } from "../molten-motion";
-import { StateMark } from "../state-mark";
+import { MoltenButton } from "../suite/button";
 import { Callout } from "../suite/labels";
 import { DominoLoader } from "../suite/suite";
-import { CardRow } from "./boss-card-model";
+import { AgentsFoldModel, choiceOf, isOpen } from "./brokk-agents-fold";
+import { agentKey, opensSearch, treeMove, wsKey } from "./brokk-agents-keys";
+import {
+    applyView,
+    buildEntries,
+    countText,
+    isSearching,
+    noMatchText,
+    toggleBucket,
+    totalOf,
+    visibleItems,
+    type Bucket,
+    type ShownMain,
+    type WorkspaceEntry,
+} from "./brokk-agents-model";
+import { CanShowAttr, GoAttr, ItemKeyAttr, MainRow, WorkspaceHead, type RowsCtx } from "./brokk-agents-rows";
+import { AgentsTools } from "./brokk-agents-tools";
+import "./brokk-agents.css";
+import { typingTarget } from "./brokk-group-model";
 import { EmptyLine, PanelFrame } from "./brokk-panel-frame";
-import { agentGroups, rowCount, taskOf } from "./brokk-rows-model";
-import { GoTo, Groups, HostChip, useSessionGroups } from "./brokk-rows-panels";
-import { BrokkActions } from "./use-brokk-actions";
+import { agentGroups } from "./brokk-rows-model";
+import { useSessionGroups } from "./brokk-rows-panels";
+import type { BrokkActions } from "./use-brokk-actions";
 
-// launchId: the queued launch this agent was started from (#2995): its row was the launch's a moment ago.
-function AgentRowView({ row, actions, launchId }: { row: CardRow; actions: BrokkActions; launchId?: string }) {
+// What a test or a preview starts the panel with: the panel itself starts empty and remembers none of it (AC122).
+export type AgentsInitial = {
+    query?: string;
+    filters?: Bucket[];
+    // The agents whose sub-agents are open.
+    open?: string[];
+    // The line that holds the keyboard.
+    focus?: string;
+};
+
+function NoMatch({ text, onClear }: { text: string; onClear: () => void }) {
     const t = useT();
-    const task = taskOf(row);
-    const arrival = useArrival(launchId);
     return (
-        <li
-            className={cn("mt-brokk-row mt-brokk-row-p", arrival && "mt-q-arrived")}
-            style={{ paddingLeft: row.depth * 14 }}
-            data-testid="brokk-agent-row"
-            data-session={row.id}
-            data-state={row.state}
-            data-motion-key={launchId ?? row.id}
-        >
-            <AgentMini name={row.name} mark={agentStateMark(row.state)} arrival={arrival} />
-            <div className="min-w-0">
-                <div className="mt-brokk-rh">
-                    <span className="mt-brokk-sd" data-testid="brokk-agent-mark" aria-hidden>
-                        {row.state === "working" ? (
-                            <DominoLoader className="mt-brokk-dom" />
-                        ) : (
-                            <StateMark kind={agentStateMark(row.state)} />
-                        )}
-                    </span>
-                    <span className="mt-brokk-state" data-state={row.state} data-testid="boss-card-state">
-                        {row.stateText}
-                    </span>
-                    {row.model ? <span className="mt-brokk-when">{row.model}</span> : null}
-                </div>
-                <div className="mt-brokk-rt" data-testid="boss-card-name">
-                    {row.name}
-                    {row.agentName ? <span className="font-normal text-secondary"> · {row.agentName}</span> : null}
-                </div>
-                <div className="mt-brokk-rs flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                    {task ? <span data-testid="boss-card-project">{task}</span> : null}
-                    {row.branch ? (
-                        <span
-                            className="inline-flex min-w-0 items-center gap-1 font-mono"
-                            data-testid="boss-card-branch"
-                        >
-                            <i className={cn(makeIconClass("code-branch", true), "shrink-0 text-10")} aria-hidden />
-                            <span className="truncate">{row.branch}</span>
-                        </span>
-                    ) : null}
-                    {row.up ? <span data-testid="boss-card-up">{t("sessions.up", { age: row.up })}</span> : null}
-                    <HostChip row={row} />
-                </div>
-                <div className="mt-brokk-ra">
-                    <GoTo row={row} actions={actions} />
-                </div>
-            </div>
-        </li>
+        <div className="mt-ag-nomatch" role="status" data-testid="brokk-agents-nomatch">
+            <b>{text}</b>
+            <br />
+            {t("boss.agents.noMatchHint")}{" "}
+            <MoltenButton
+                type="button"
+                variant="link"
+                tone="accent"
+                size="sm"
+                data-testid="brokk-agents-clear-all"
+                onClick={onClear}
+            >
+                {t("boss.agents.clearAll")}
+            </MoltenButton>
+        </div>
     );
 }
 
@@ -95,11 +83,13 @@ export function AgentsPanel({
     workspaces,
     actions,
     onClose,
+    initial,
 }: {
     now: number;
     workspaces: Map<string, Workspace>;
     actions: BrokkActions;
     onClose: () => void;
+    initial?: AgentsInitial;
 }) {
     const t = useT();
     const workspace = useAtomValue(atoms.workspace, { store: globalStore });
@@ -115,78 +105,218 @@ export function AgentsPanel({
             (l) => clock - (l.startedat ?? clock) < PendingKeepMs
         );
         const inLine = lineOf(launches);
-        const shown = [...pending, ...inLine];
+        const shownLaunches = [...pending, ...inLine];
         return {
-            groups: withLaunches(agents, launchesByGroup(shown, workspaces), workspaces, workspace?.oid),
+            groups: withLaunches(agents, launchesByGroup(shownLaunches, workspaces), workspaces, workspace?.oid),
             line: inLine,
             byBlock: startedByBlock(launches),
         };
     }, [agents, launches, clock, workspaces, workspace?.oid]);
-    const waiting = totalWaiting(groups);
+    const blockIds = useMemo(
+        () => agents.flatMap((g) => g.rows.map((r) => r.blockId)).filter((b) => b !== ""),
+        [agents]
+    );
+    const infos = useSharedAgents(blockIds);
+    const entries = useMemo(() => buildEntries({ groups, infos, workspaces }), [groups, infos, workspaces]);
+
+    const [query, setQuery] = useState(initial?.query ?? "");
+    const [filters, setFilters] = useState<Bucket[]>(initial?.filters ?? []);
+    // What the developer opened or shut by hand in this visit; none of it, nor the search, is kept (AC122).
+    const [subsChoice, setSubsChoice] = useState<ReadonlyMap<string, boolean>>(
+        () => new Map((initial?.open ?? []).map((key) => [key, true]))
+    );
+    const [focusKey, setFocusKey] = useState(initial?.focus ?? "");
+    const overlay = useAtomValue(AgentsFoldModel.getInstance().overlayAtom, { store: globalStore });
+    const view = useMemo(() => ({ query, filters }), [query, filters]);
+    const shown = useMemo(() => applyView(entries, view), [entries, view]);
+    const searching = isSearching(view);
+
+    const wsOpen = (entry: WorkspaceEntry) => isOpen(choiceOf(overlay, entry.id, workspaces), entry.active);
+    const subsOpen = (m: ShownMain) => subsChoice.get(m.main.key) ?? m.foundBelow;
+    const items = visibleItems(shown, wsOpen, subsOpen);
+    const tabKey = items.some((i) => i.key === focusKey) ? focusKey : (items[0]?.key ?? "");
+    const hitKey = searching && shown.first !== "" ? agentKey(shown.first) : "";
+
+    const searchRef = useRef<HTMLInputElement>(null);
     const listRef = useRef<HTMLDivElement>(null);
     useFlipMove(listRef, [
-        groups
+        entries
             .map(
-                (g) =>
-                    `${g.id}:${g.rows.map((r) => byBlock.get(r.blockId)?.id ?? r.id).join(",")}/${g.waiting.map((l) => l.id).join(",")}`
+                (e) =>
+                    `${e.id}:${e.mains.map((m) => byBlock.get(m.row.blockId)?.id ?? m.row.id).join(",")}/${e.waiting.map((l) => l.id).join(",")}`
             )
             .join("|"),
     ]);
-    const groupCount = (group: (typeof groups)[number]) => {
-        const waitingHere = groupWaiting(group);
-        if (waitingHere === 0) {
-            return group.rows.length;
-        }
-        return group.rows.length === 0
-            ? t("boss.group.waitingCount", { waiting: waitingHere })
-            : t("boss.group.agentsCount", { count: group.rows.length, waiting: waitingHere });
+
+    useEffect(() => {
+        const onKeyDown = (e: KeyboardEvent) => {
+            const active = document.activeElement;
+            if (!opensSearch(e, typingTarget(active))) {
+                return;
+            }
+            const panel = searchRef.current?.closest(".mt-brokk-gpanel");
+            if (active != null && active !== document.body && panel?.contains(active) !== true) {
+                return;
+            }
+            e.preventDefault();
+            searchRef.current?.focus();
+        };
+        document.addEventListener("keydown", onKeyDown);
+        return () => document.removeEventListener("keydown", onKeyDown);
+    }, []);
+
+    const focusItem = (key: string) => {
+        const selector = `[${ItemKeyAttr}="${key.replace(/["\\]/g, "\\$&")}"]`;
+        listRef.current?.querySelector<HTMLElement>(selector)?.focus();
     };
+    const toggleWs = (id: string, open: boolean) =>
+        AgentsFoldModel.getInstance().set(id, open, workspaces?.has(id) === true);
+    const toggleSubs = (key: string, open: boolean) => setSubsChoice((prev) => new Map(prev).set(key, open));
+    const goTo = (id: string, canShow: boolean) => {
+        if (canShow && actions.busyId == null) {
+            actions.goToSession(id, id);
+        }
+    };
+    const firstHit = () => {
+        for (const ws of shown.workspaces) {
+            const m = ws.mains.find((x) => x.main.key === shown.first);
+            if (m != null) {
+                goTo(m.main.row.id, m.main.row.canShow);
+                return;
+            }
+        }
+    };
+    const clearAll = () => {
+        setQuery("");
+        setFilters([]);
+    };
+    const onTreeKeyDown = (e: ReactKeyEvent) => {
+        const el = (e.target as Element).closest?.(`[${ItemKeyAttr}]`) as HTMLElement;
+        if (el == null || e.target !== el || e.altKey || e.ctrlKey || e.metaKey) {
+            return;
+        }
+        const key = el.getAttribute(ItemKeyAttr);
+        const move = treeMove(items, key, e.key);
+        if (move.kind === "none") {
+            return;
+        }
+        e.preventDefault();
+        if (move.kind === "focus") {
+            focusItem(move.key);
+        } else if (move.kind === "go") {
+            goTo(el.getAttribute(GoAttr), el.getAttribute(CanShowAttr) === "true");
+        } else if (move.key.startsWith("ws:")) {
+            if (!searching) {
+                toggleWs(move.key.slice(3), move.open);
+            }
+        } else {
+            toggleSubs(move.key.slice(2), move.open);
+        }
+    };
+
+    const total = totalOf(entries);
+    const waiting = totalWaiting(groups);
+    const countLine = countText(
+        shown,
+        waiting > 0 ? t("boss.group.agentsCount", { count: total, waiting }) : String(total)
+    );
+    const ctx: RowsCtx = { query, actions, tabKey, hitKey, onFocusItem: setFocusKey };
+    const noMatch = searching && shown.workspaces.length === 0;
     return (
         <PanelFrame
             id="agents"
             title={t("boss.group.panels.agents")}
-            count={
-                waiting > 0 ? (
-                    <NumberedText text={t("boss.group.agentsCount", { count: rowCount(groups), waiting })} />
-                ) : (
-                    rowCount(groups)
-                )
-            }
+            count={<NumberedText text={countLine} />}
+            bleed
             onClose={onClose}
+            tools={
+                loaded && entries.length > 0 ? (
+                    <AgentsTools
+                        query={query}
+                        filters={filters}
+                        chips={shown.chips}
+                        searchRef={searchRef}
+                        onQuery={setQuery}
+                        onToggle={(bucket) => setFilters((f) => toggleBucket(f, bucket))}
+                        onClearFilters={() => setFilters([])}
+                        onClearAll={clearAll}
+                        onEnter={() => searching && firstHit()}
+                        onDown={() => items[0] != null && focusItem(tabKey || items[0].key)}
+                    />
+                ) : undefined
+            }
         >
             {!loaded ? (
-                <div className="flex items-center gap-2 py-3 text-12 text-secondary" data-testid="boss-card-loading">
+                <div className="mt-ag-loading" data-testid="boss-card-loading">
                     <DominoLoader />
                     {t("sessions.view.loading")}
                 </div>
-            ) : groups.length === 0 ? (
+            ) : entries.length === 0 ? (
                 <EmptyLine text={t("boss.group.agentsEmpty")} testId="brokk-agents-empty" />
+            ) : noMatch ? (
+                <NoMatch text={noMatchText(view)} onClear={clearAll} />
             ) : (
-                <div ref={listRef} className="contents">
-                    <Groups
-                        groups={groups}
-                        workspaces={workspaces}
-                        currentId={workspace?.oid}
-                        groupCount={groupCount}
-                        groupHint={(group) =>
-                            group.id === NoWorkspaceGroupId ? (
-                                <p className="py-1 text-11 text-muted" data-testid="brokk-launches-link-hint">
-                                    {t("agentQueue.noWorkspaceHint")}
-                                </p>
-                            ) : null
-                        }
-                        render={(row) => (
-                            <AgentRowView
-                                key={byBlock.get(row.blockId)?.id ?? row.id}
-                                row={row}
-                                actions={actions}
-                                launchId={byBlock.get(row.blockId)?.id}
-                            />
-                        )}
-                        renderWaiting={(launch) => (
-                            <WaitingCard key={launch.id} launch={launch} line={line} all={launches} now={clock} />
-                        )}
-                    />
+                <div ref={listRef} onKeyDown={onTreeKeyDown}>
+                    <ul
+                        role="tree"
+                        aria-label={t("boss.agents.treeLabel")}
+                        className="mt-ag-list"
+                        data-testid="brokk-agents-tree"
+                    >
+                        {shown.workspaces.map(({ entry, mains }) => {
+                            const open = searching || wsOpen(entry);
+                            return (
+                                <li role="none" key={entry.id} className="mt-ag-ws" data-testid="brokk-agents-ws">
+                                    <WorkspaceHead
+                                        entry={entry}
+                                        mains={mains}
+                                        query={query}
+                                        open={open}
+                                        searching={searching}
+                                        tabbable={tabKey === wsKey(entry.id)}
+                                        ctx={ctx}
+                                        onToggle={() => toggleWs(entry.id, !open)}
+                                    />
+                                    {open ? (
+                                        <div className="mt-ag-wsb">
+                                            {mains.length > 0 ? (
+                                                <ul role="group" className="mt-ag-mains">
+                                                    {mains.map((m) => (
+                                                        <MainRow
+                                                            key={byBlock.get(m.main.row.blockId)?.id ?? m.main.key}
+                                                            shown={m}
+                                                            open={subsOpen(m)}
+                                                            launchId={byBlock.get(m.main.row.blockId)?.id}
+                                                            ctx={ctx}
+                                                            onToggle={() => toggleSubs(m.main.key, !subsOpen(m))}
+                                                        />
+                                                    ))}
+                                                </ul>
+                                            ) : null}
+                                            {!searching && entry.waiting.length > 0 ? (
+                                                <ul className="mt-ag-queue" data-testid="brokk-agents-queue">
+                                                    {entry.waiting.map((launch) => (
+                                                        <WaitingCard
+                                                            key={launch.id}
+                                                            launch={launch}
+                                                            line={line}
+                                                            all={launches}
+                                                            now={clock}
+                                                        />
+                                                    ))}
+                                                </ul>
+                                            ) : null}
+                                            {!searching && entry.id === NoWorkspaceGroupId ? (
+                                                <p className="mt-ag-hint" data-testid="brokk-launches-link-hint">
+                                                    {t("agentQueue.noWorkspaceHint")}
+                                                </p>
+                                            ) : null}
+                                        </div>
+                                    ) : null}
+                                </li>
+                            );
+                        })}
+                    </ul>
                 </div>
             )}
             {actions.problem ? (
