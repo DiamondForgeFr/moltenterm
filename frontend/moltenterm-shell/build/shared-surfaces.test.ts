@@ -68,6 +68,8 @@ export const OtherSurfaceRules: Record<string, string> = {
     [`${Shell}/boss/brokk-hello-bubble.css`]: "Brokk's speech bubble",
     [`${Shell}/boss/brokk-group.css`]: "Brokk's group: its squares and its own cards",
     [`${Shell}/library/library.css`]: "the library's own panels and its drawer",
+    [`${Shell}/library/materials-viewer.css`]:
+        "the quick look of a material (#3004): a card over the section with its own scrim, that holds a file's stage and the section's keys, not a popover or a dialog of buttons",
     [`${Shell}/companion/companion-dashboard.css`]: "the companion's own cards",
 };
 

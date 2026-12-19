@@ -14302,27 +14302,18 @@
                     "summary": "Ce que la recherche lit, en plus du titre.",
                     "ticket": "Ticket",
                     "ticketFrom": "titre lu dans le nom du dossier de travail",
-                    "about": "À propos",
-                    "aboutBy": "donné par {name}",
-                    "keywords": "Mots-clés",
-                    "text": "Texte",
-                    "textWords": {
-                        "one": "{count} mot, lu sur cet ordinateur",
-                        "other": "{count} mots, lus sur cet ordinateur"
-                    },
                     "original": "Nom d'origine",
                     "subject": "Sujet",
-                    "nothing": "Rien d'autre que le titre pour le retrouver, pour l'instant.",
-                    "indexed": "Indexé sur cet ordinateur seulement"
+                    "nothing": "Rien d'autre que le titre pour le retrouver, pour l'instant."
                 },
                 "from": {
                     "title": "D'où il vient",
+                    "summary": "Qui l'a produit, et où il se trouve.",
                     "agent": "Agent",
                     "origin": "Origine",
                     "date": "Date",
                     "address": "Adresse",
                     "file": "Fichier",
-                    "project": "Projet",
                     "place": "Où il vit",
                     "state": "État"
                 }

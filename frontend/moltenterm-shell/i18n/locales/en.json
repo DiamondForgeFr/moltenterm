@@ -14302,27 +14302,18 @@
                     "summary": "What the search reads, besides the title.",
                     "ticket": "Ticket",
                     "ticketFrom": "title read from the work folder's name",
-                    "about": "About",
-                    "aboutBy": "given by {name}",
-                    "keywords": "Keywords",
-                    "text": "Text",
-                    "textWords": {
-                        "one": "{count} word, read on this computer",
-                        "other": "{count} words, read on this computer"
-                    },
                     "original": "Original name",
                     "subject": "Subject",
-                    "nothing": "Nothing but the title to find it by, for now.",
-                    "indexed": "Indexed on this computer only"
+                    "nothing": "Nothing but the title to find it by, for now."
                 },
                 "from": {
                     "title": "Where it comes from",
+                    "summary": "Who made it, and where it is now.",
                     "agent": "Agent",
                     "origin": "Origin",
                     "date": "Date",
                     "address": "Address",
                     "file": "File",
-                    "project": "Project",
                     "place": "Where it lives",
                     "state": "State"
                 }

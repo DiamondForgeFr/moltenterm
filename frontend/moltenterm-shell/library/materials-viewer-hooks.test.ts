@@ -45,8 +45,18 @@ describe("reading a text file where it is (#3004)", () => {
     });
 
     it("fails when the request itself does", async () => {
-        env.fetch.mockRejectedValue(new TypeError("network down"));
+        env.fetch.mockImplementation(() => Promise.reject(new TypeError("network down")));
         await expect(readLocalText("/work/a.txt")).rejects.toThrow("network down");
+    });
+
+    it("fails when the body cannot be read to the end", async () => {
+        const broken = {
+            ok: true,
+            status: 206,
+            arrayBuffer: () => Promise.reject(new Error("connection reset")),
+        };
+        env.fetch.mockResolvedValue(broken);
+        await expect(readLocalText("/work/a.txt")).rejects.toThrow("connection reset");
     });
 
     it("passes the abort signal on, so a material left behind stops reading", async () => {
