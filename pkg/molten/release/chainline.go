@@ -6,6 +6,9 @@ package release
 import (
 	"context"
 	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/wavetermdev/waveterm/pkg/molten/versions"
@@ -14,13 +17,42 @@ import (
 // The release chain on a release line (FR-REL-007, DS-REL-008): a version that is frozen on its line (rc-X.Y.Z, cut by
 // `molten release freeze`) is released from the line, never from the trunk, so that what the developer tested in the gold
 // is what ships. A candidate is cut on the line itself, and the public release takes the line onto the release branch as
-// it is. A project without a line, and a version whose branch is spent, takes every step as it always did.
+// it is. A project that never froze a version takes every step as it always did.
 //
-// What a step knows about a line, it reads on origin after a fetch, and compares trees and ancestry: never a name, a
-// date or a count.
+// Whether a version is frozen is the freeze's own record on origin (freezeRef), never the shape of a branch: the
+// pull-request flow leaves an rc-X.Y.Z branch of its own on origin, at the same place a line is after a candidate, and the
+// two cannot be told apart by their branch and tags. What a step knows about a line besides, it reads on origin after a
+// fetch, and compares trees and ancestry: never a name, a date or a count.
 
-// lineBranch reads the branch the release branch naming gives a version, as origin has it now. nil: origin has none. Any
-// branch of that name is read, spent or not: the sync-back closes it, and a promotion refuses it.
+// freezeRefPrefix is where `molten release freeze` records a freeze on origin: one ref per version, at the commit the
+// line was cut at, pushed with the line in one atomic push and deleted with it. It is no branch and no tag: no workflow
+// starts on it and no branch list shows it. A line cut by a version of MoltenTerm that did not record it is read as no
+// line by the chain (unfreeze it and freeze it again to release it from the line).
+const freezeRefPrefix = "refs/molten/freeze/"
+
+func freezeRef(v versions.Version) string {
+	return freezeRefPrefix + v.Base().String()
+}
+
+// frozenCuts reads the freezes origin records now: the public version (X.Y.Z) and the commit its line was cut at.
+func (e *Env) frozenCuts(ctx context.Context, root string) (map[string]string, error) {
+	out, err := e.git(ctx, root, "ls-remote", "origin", freezeRefPrefix+"*")
+	if err != nil {
+		return nil, fmt.Errorf("could not read the freezes of origin: %w", err)
+	}
+	cuts := map[string]string{}
+	for _, line := range strings.Split(out, "\n") {
+		sha, ref, ok := strings.Cut(strings.TrimSpace(line), "\t")
+		version, isFreeze := strings.CutPrefix(ref, freezeRefPrefix)
+		if !ok || !isFreeze || sha == "" {
+			continue
+		}
+		cuts[version] = sha
+	}
+	return cuts, nil
+}
+
+// lineBranch reads the branch the release branch naming gives a version, as origin has it now. nil: origin has none.
 func (e *Env) lineBranch(ctx context.Context, p *Project, v versions.Version) (*ReleaseLine, error) {
 	name, err := p.RcBranch(v)
 	if err != nil || name == p.Trunk || name == p.Release {
@@ -39,54 +71,94 @@ func (e *Env) lineBranch(ctx context.Context, p *Project, v versions.Version) (*
 	return &ReleaseLine{Name: name, Version: v.Base().String(), Commit: sha}, nil
 }
 
-// liveLine is the line a version is released from: its branch on origin, unless the branch is spent. A branch of the
-// pull-request flow whose release was merged into the release branch (its head is strictly behind a tag of the version)
-// has given everything it had: the next candidate is made again from the trunk, as that flow always did.
+// liveLine is the line a version is released from: the branch of a version a freeze recorded on origin (freezeRef). nil:
+// the version was never frozen, whatever branch of that name origin holds (the pull-request flow's own), and the steps
+// take it as they always did. A freeze whose branch is gone is an error and not a reason to make the line again from the
+// trunk: unfreezing clears it.
 func (e *Env) liveLine(ctx context.Context, p *Project, v versions.Version) (*ReleaseLine, error) {
-	line, err := e.lineBranch(ctx, p, v)
-	if err != nil || line == nil {
+	cuts, err := e.frozenCuts(ctx, p.Root)
+	if err != nil {
 		return nil, err
 	}
-	if e.lineSpent(ctx, p, line) {
+	cut := cuts[v.Base().String()]
+	if cut == "" {
 		return nil, nil
 	}
+	line, err := e.lineBranch(ctx, p, v)
+	if err != nil {
+		return nil, err
+	}
+	if line == nil {
+		return nil, fmt.Errorf("%s was frozen but its release line is gone from origin: molten release unfreeze %s clears the freeze, then freeze it again", v.Base(), v.Base())
+	}
+	line.cut = cut
 	return line, nil
 }
 
-// lineSpent tells that the head of the line is strictly behind one of the tags of its version.
-func (e *Env) lineSpent(ctx context.Context, p *Project, line *ReleaseLine) bool {
-	for _, tag := range e.releaseTags(ctx, p.Root, p) {
-		tv, ok := p.Rules.ReleaseOf(tag)
-		if !ok || tv.Base().String() != line.Version {
+// frozenLines are the lines of the freezes origin records, whose version has no public release yet: the lines that are open
+// for the chain. A line whose release is out holds nothing more, and a freeze whose branch is gone is no line.
+func (e *Env) frozenLines(ctx context.Context, p *Project) ([]ReleaseLine, error) {
+	cuts, err := e.frozenCuts(ctx, p.Root)
+	if err != nil || len(cuts) == 0 {
+		return nil, err
+	}
+	published := e.originReleaseTags(ctx, p)
+	var lines []ReleaseLine
+	for version, cut := range cuts {
+		v, err := versions.ParseBase(version)
+		if err != nil || slices.Contains(published, p.Rules.Tag(v)) {
 			continue
 		}
-		tagged := e.revParse(ctx, p.Root, "refs/tags/"+tag)
-		if tagged != "" && tagged != line.Commit && e.isAncestor(ctx, p.Root, line.Commit, tagged) {
-			return true
+		line, err := e.lineBranch(ctx, p, v)
+		if err != nil {
+			return nil, err
 		}
+		if line == nil {
+			continue
+		}
+		line.cut = cut
+		lines = append(lines, *line)
 	}
-	return false
+	slices.SortFunc(lines, func(a, b ReleaseLine) int {
+		return versions.Compare(mustBase(a.Version), mustBase(b.Version))
+	})
+	return lines, nil
 }
 
 // openLineOtherThan is the open release line of another version than v, nil when there is none (or when the open line is
-// v's own). A line whose release is out, or whose branch is spent, is not open for this purpose: it holds nothing more.
+// v's own).
 func (e *Env) openLineOtherThan(ctx context.Context, p *Project, v versions.Version) (*ReleaseLine, error) {
-	line, err := e.OpenReleaseLine(ctx, p)
-	if err != nil || line == nil || line.Version == v.Base().String() {
+	lines, err := e.frozenLines(ctx, p)
+	if err != nil {
 		return nil, err
 	}
-	if e.lineSpent(ctx, p, line) {
-		return nil, nil
-	}
-	if lv, err := versions.ParseBase(line.Version); err == nil {
-		published := p.Rules.Tag(lv)
-		for _, tag := range e.releaseTags(ctx, p.Root, p) {
-			if tag == published {
-				return nil, nil
-			}
+	for i := range lines {
+		if lines[i].Version != v.Base().String() {
+			return &lines[i], nil
 		}
 	}
-	return line, nil
+	return nil, nil
+}
+
+// originReleaseTags are the release tags origin holds: a tag only this checkout has (left by an interrupted step) is no
+// release.
+func (e *Env) originReleaseTags(ctx context.Context, p *Project) []string {
+	out, err := e.git(ctx, p.Root, "ls-remote", "--tags", "--refs", "origin")
+	if err != nil {
+		return nil
+	}
+	tags := []string{}
+	for _, line := range strings.Split(out, "\n") {
+		_, ref, ok := strings.Cut(strings.TrimSpace(line), "\t")
+		tag, isTag := strings.CutPrefix(ref, "refs/tags/")
+		if !ok || !isTag {
+			continue
+		}
+		if _, release := p.Rules.ReleaseOf(tag); release {
+			tags = append(tags, tag)
+		}
+	}
+	return tags
 }
 
 // errOtherLine refuses a release of a version while another one is on its line.
@@ -127,17 +199,19 @@ func (e *Env) requireLinePromoted(ctx context.Context, p *Project, line *Release
 	return fmt.Errorf("%s does not hold exactly %s (they differ in %s): promote the line first (molten release promote --tag %s), or it moved since it was promoted; %s", p.Release, line.Name, strings.Join(drift[:min(maxListedCommits, len(drift))], ", "), tag, nothing)
 }
 
-// lastCandidateOn is the last release candidate of the line's version that the line holds (its tag is the line's head or
-// behind it), "" when it holds none. Candidates are ordered by number, as the project's rules number them.
+// lastCandidateOn is the last release candidate of the line's version that was cut from the line, "" when there is none:
+// a tag on the line itself (its head or behind it), or on the commit that merged the line's pull request into the release
+// branch (the pull-request flow), which holds the freeze's cut. Candidates are ordered by number, as the project's rules
+// number them, and only the ones origin holds count.
 func (e *Env) lastCandidateOn(ctx context.Context, p *Project, line *ReleaseLine) (string, string) {
 	best, bestTag, bestCommit := versions.Version{}, "", ""
-	for _, tag := range e.releaseTags(ctx, p.Root, p) {
+	for _, tag := range e.originReleaseTags(ctx, p) {
 		tv, ok := p.Rules.ReleaseOf(tag)
 		if !ok || !tv.IsRc() || tv.Base().String() != line.Version {
 			continue
 		}
 		commit := e.revParse(ctx, p.Root, "refs/tags/"+tag)
-		if commit == "" || !e.isAncestor(ctx, p.Root, commit, line.Commit) {
+		if commit == "" || !(e.isAncestor(ctx, p.Root, commit, line.Commit) || (line.cut != "" && e.isAncestor(ctx, p.Root, line.cut, commit))) {
 			continue
 		}
 		if bestTag == "" || tv.Rc > best.Rc {
@@ -172,6 +246,50 @@ func listCommits(commits []string) string {
 		text += fmt.Sprintf(" and %d more", len(commits)-len(listed))
 	}
 	return text
+}
+
+// A candidate cut on a line is cut on the commit its promote step verified (H3 of #3008): the promotion of a candidate
+// answers for the line's CI, and says where it did, in a file of the release folder of the repository's git directory,
+// one per tag. A cut that follows (finalize, tag --rc-branch) goes on only from that very commit: a fix merged on the line
+// since has no CI behind it. A cut whose tag has no record (a pipeline with no promote step, the pull-request flow's own)
+// is gated by what its pipeline holds, as it always was.
+const verifiedFilePrefix = "line-ci-"
+
+func (e *Env) verifiedPath(ctx context.Context, root string, tag string) (string, error) {
+	common, err := e.commonDir(ctx, root)
+	if err != nil {
+		return "", err
+	}
+	name := strings.NewReplacer("/", "_", "\\", "_", "..", "_").Replace(tag)
+	return filepath.Join(common, lockDirName, verifiedFilePrefix+name), nil
+}
+
+func (e *Env) recordLineVerified(ctx context.Context, root string, tag string, sha string) error {
+	path, err := e.verifiedPath(ctx, root, tag)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+		return err
+	}
+	return os.WriteFile(path, []byte(sha+"\n"), 0644)
+}
+
+// requireLineVerified is nil when the tag's promotion verified the line at base, or verified nothing.
+func (e *Env) requireLineVerified(ctx context.Context, root string, tag string, line string, base string) error {
+	path, err := e.verifiedPath(ctx, root, tag)
+	if err != nil {
+		return err
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil
+	}
+	verified := strings.TrimSpace(string(data))
+	if verified == "" || verified == base {
+		return nil
+	}
+	return fmt.Errorf("%s moved since its CI was checked for %s (green at %s, the release would be cut on %s): promote %s again (molten release promote --tag %s), then prepare it again", line, tag, shortSha(verified), shortSha(base), tag, tag)
 }
 
 // tagOnLine tells whether a tag is the line's head or behind it: a candidate that was cut on the line.

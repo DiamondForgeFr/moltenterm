@@ -122,10 +122,11 @@ func (e *Env) pushPromotion(ctx context.Context, p *Project, from string, sha st
 func (e *Env) promoteOnLine(ctx context.Context, p *Project, opts PromoteOptions) (bool, error) {
 	root := p.Root
 	if opts.Tag == "" {
-		line, err := e.OpenReleaseLine(ctx, p)
-		if err != nil || line == nil || e.lineSpent(ctx, p, line) {
+		lines, err := e.frozenLines(ctx, p)
+		if err != nil || len(lines) == 0 {
 			return false, err
 		}
+		line := lines[0]
 		return true, fmt.Errorf("the release line %s is open: promote it with --tag %s, so that the line ships and not the trunk's later work (the pipeline's promote step passes --tag {tag})", line.Name, p.Rules.Tag(mustBase(line.Version)))
 	}
 	v, channel, err := p.releaseOf(opts.Tag)
@@ -140,6 +141,20 @@ func (e *Env) promoteOnLine(ctx context.Context, p *Project, opts PromoteOptions
 		return false, err
 	}
 	if channel == versions.ChannelRc {
+		// The candidate promotes nothing, but its promotion is still the CI gate it always was: the line's own CI must be
+		// green on the commit the candidate is cut on, and the cut that follows is made on that commit only.
+		if e.OnGithub(ctx, root) {
+			if err := e.requireCi(ctx, root, line.Name, line.Commit, opts.Workflows, opts.DryRun); err != nil {
+				return true, err
+			}
+		} else {
+			e.printf("origin is not on GitHub: no CI to wait for.\n")
+		}
+		if !opts.DryRun {
+			if err := e.recordLineVerified(ctx, root, opts.Tag, line.Commit); err != nil {
+				return true, err
+			}
+		}
 		e.printf("%s is a release candidate of %s: it is cut on %s, nothing is promoted.\n", opts.Tag, line.Version, line.Name)
 		return true, nil
 	}

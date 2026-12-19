@@ -323,16 +323,23 @@ Release candidates are `v1.0.0-N` until the first public release, `v1.0.0` (FR-R
 the line, with the same steps, which read the line from the tag: a released tree is the line's tree plus the release's own
 files, so a `develop` commit made after the freeze and not carried is in no candidate and no public release.
 
+- A version is frozen when the freeze's record is on origin (`refs/molten/freeze/X.Y.Z`, pushed with the line, deleted with it), never
+  because an `rc-X.Y.Z` branch exists: the pull-request flow leaves one of its own, which a project that never froze keeps using as
+  before. A line cut before the record existed is unfrozen and frozen again.
 - A candidate `X.Y.Z-N` is prepared from `origin/rc-X.Y.Z`, committed and tagged on the line, and the line and the tag are pushed
   together (`--atomic`, the line with `--force-with-lease` on the head read, so a line that moved says to prepare again). `main`
-  and `develop` are untouched; its `promote` and `sync-back` steps have nothing to do.
+  and `develop` are untouched; its `promote` requires the line's CI green on its head and the cut is made on that commit only, its
+  `sync-back` has nothing to do. `release.yml` admits a candidate tag on `origin/rc-X.Y.Z` as on `main`, and a public tag on `main` only.
 - The public release promotes the line onto `main` (`promote --tag`): fast-forward, else a merge commit with the line's tree, once
   CI is green on the line's own head; refused, nothing pushed, when `main` holds a change the line lacks. `prepare` and
   `finalize` then run on `main` as before. `prepare --pr` continues `rc-X.Y.Z` from its head on origin (never remade from
   `develop`, never force-pushed over its commits), and a stable version is refused when the line moved past its last candidate.
-- Its sync-back brings the line back to `develop` by a merge commit (`sync-back --merge`), never a cherry-pick; a conflict stops
-  the step naming the files. Once the tag is in `develop`'s history the line is deleted on origin (tags stay); while a line commit
-  is not on `develop` it is kept and the commits are listed.
+- Its sync-back brings the line back to `develop` by a merge commit, never a cherry-pick: the plain step opens the pull request and
+  leaves it to the developer, `sync-back --merge` merges it; a conflict stops the step naming the files. Once the tag is in
+  `develop`'s history the line is deleted on origin (tags stay) when its head is there or every commit of it has its patch there;
+  otherwise it is kept and the commits are listed.
+- Cost: `ci.yml` runs on every push to an `rc-*` line as on `develop`, its macOS jobs (`macos-frontend`, `macos-backend`) included, so
+  each candidate and each fix merged on a line costs the same CI as a push to `develop`.
 - While a line is open a release of another version is refused naming the line, and `molten release plan` proposes the line's
   version. CI (`.github/workflows/ci.yml`, and the CLA check) runs on pushes and pull requests to `rc-*` as to `develop`; the
   local CI runs on a line only origin holds (`molten ci run --branch rc-X.Y.Z`).

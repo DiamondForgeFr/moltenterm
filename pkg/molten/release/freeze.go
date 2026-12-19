@@ -67,7 +67,9 @@ func (e *Env) Freeze(ctx context.Context, version string, opts FreezeOptions) er
 	if err != nil {
 		return fmt.Errorf("nothing was pushed: %w", err)
 	}
-	if _, err := e.git(ctx, p.Root, "push", "--quiet", "origin", cut.Sha+":refs/heads/"+line); err != nil {
+	// The freeze's record goes with the line in one atomic push (forced: a record left by a line that is gone is replaced),
+	// since the chain tells a line from the pull-request flow's own branch by it (freezeRef).
+	if _, err := e.git(ctx, p.Root, "push", "--quiet", "--atomic", "origin", cut.Sha+":refs/heads/"+line, "+"+cut.Sha+":"+freezeRef(v)); err != nil {
 		return fmt.Errorf("could not push %s to origin, nothing was created there: %w", line, err)
 	}
 	e.printf("Frozen: %s is on origin at %s.\n", line, e.describeCommit(ctx, p.Root, cut.Sha))
@@ -346,6 +348,18 @@ func (e *Env) Unfreeze(ctx context.Context, version string) error {
 	if err != nil {
 		return fmt.Errorf("nothing was deleted: origin cannot be reached: %w", err)
 	}
+	cuts, err := e.frozenCuts(ctx, root)
+	if err != nil {
+		return fmt.Errorf("nothing was deleted: %w", err)
+	}
+	_, recorded := cuts[v.Base().String()]
+	if sha == "" && recorded {
+		if _, err := e.git(ctx, root, "push", "--quiet", "origin", "--delete", freezeRef(v)); err != nil {
+			return fmt.Errorf("could not delete the record of the freeze of %s on origin: %w", v, err)
+		}
+		e.printf("Abandoned: the freeze of %s was recorded on origin, but its line %s was gone; the record is deleted.\n", v, line)
+		return nil
+	}
 	if sha == "" {
 		return fmt.Errorf("nothing was deleted: origin has no release line %s for %s", line, v)
 	}
@@ -370,7 +384,11 @@ func (e *Env) Unfreeze(ctx context.Context, version string) error {
 		}
 		return fmt.Errorf("nothing was deleted: %s holds %d commit(s) %s has no equivalent of, fixes not carried yet (%s%s): carry them to %s first", line, len(lacking), p.Trunk, strings.Join(listed, "; "), more, p.Trunk)
 	}
-	if _, err := e.git(ctx, root, "push", "--quiet", "origin", "--delete", "refs/heads/"+line); err != nil {
+	deletion := []string{"push", "--quiet", "origin", "--delete", "refs/heads/" + line}
+	if recorded {
+		deletion = []string{"push", "--quiet", "--atomic", "origin", "--delete", "refs/heads/" + line, freezeRef(v)}
+	}
+	if _, err := e.git(ctx, root, deletion...); err != nil {
 		return fmt.Errorf("could not delete %s on origin: %w", line, err)
 	}
 	e.printf("Abandoned: %s, at %s, is deleted on origin; every commit of it has its equivalent on %s. The tags cut on it stay.\n", line, e.describeCommit(ctx, root, sha), p.Trunk)
