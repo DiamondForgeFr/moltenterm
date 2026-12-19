@@ -5364,6 +5364,8 @@
                 "branch": "{name}, {state}",
                 "commit": "Commit {sha} : {subject}",
                 "head": "{trunk} maintenant",
+                "rc": "{name}",
+                "fix": "Correctif {label}, {state}",
                 "build": "build {label}, commit {commit}",
                 "earlier": "{count} versions plus anciennes",
                 "terminus": "Prochaine version publique",
@@ -5372,6 +5374,25 @@
                 "hidden": "{count} branches ouvertes de plus"
             },
             "rc": "release candidate",
+            "closed": "fermée",
+            "lineOpen": "ouverte",
+            "rcLane": "RC {version}",
+            "lineClosed": "RC {version} · fermée",
+            "frozenAt": "figée · {sha}",
+            "frozenOn": "Figée le {when} à {sha}, depuis {trunk}.",
+            "closedOn": "Fermée le {when}, de retour sur {trunk}.",
+            "fromLine": "depuis la RC {version}",
+            "lineFixes": {
+                "one": "1 correctif depuis le gel",
+                "other": "{count} correctifs depuis le gel"
+            },
+            "fixMerged": "Fusionné sur la RC, {when}.",
+            "fixMergedPr": "Fusionné sur la RC, {when}, pull request #{pr}.",
+            "onLine": {
+                "one": "1 correctif sur la RC depuis.",
+                "other": "{count} correctifs sur la RC depuis."
+            },
+            "onLineCurrent": "À jour avec la RC.",
             "inProgress": "en cours",
             "merged": "fusionnée",
             "commitOn": "1 commit sur {trunk}",
@@ -5394,7 +5415,8 @@
                 "pr": "sa pull request",
                 "ticket": "son ticket",
                 "it": "la branche",
-                "commit": "ce commit"
+                "commit": "ce commit",
+                "line": "sa branche"
             },
             "aheadOfDevelop": "{count} d'avance sur develop",
             "agentTree": "worktree d'agent",
@@ -5998,6 +6020,13 @@
             "publicTitle": "Version publique {tag}",
             "public": "Version publique",
             "release": "Release",
+            "lineTagged": "{tag} est déjà publiée : la RC n'a plus rien à sortir.",
+            "releaseLine": "Release {version}",
+            "rcSection": "RC",
+            "freeze": "Figer {version}",
+            "freezeNext": "Figer le prochain jalon",
+            "freezeHint": "Met le jalon de côté comme RC au commit que vous confirmez : la release part de la RC, et le tronc continue avec la version suivante.",
+            "lineHeading": "Depuis la RC {version}",
             "computing": "Calcul des numéros…",
             "rcTitle": "Release candidate {tag}",
             "rcHint": "Interne : proposée seulement aux utilisateurs qui reçoivent les versions candidates.",
@@ -6108,7 +6137,31 @@
                 },
                 "nothingBefore": "Rien n'est créé avant votre clic.",
                 "go": "Figer {version} et compiler",
-                "goReading": "Figer et compiler"
+                "goReading": "Figer et compiler",
+                "freezeTitle": "Figer {version}",
+                "freezeTitleReading": "Figer le prochain jalon",
+                "freezeSubtitle": "Met le jalon de côté comme RC. Rien n'est compilé.",
+                "freezeNote": "La RC {version} garde le jalon tel qu'il est au commit choisi ci-dessous. Ensuite seuls des correctifs y entrent, par pull request, et chacun est reporté sur {trunk}. {trunk} continue avec la version suivante.",
+                "freezeGo": "Figer {version}",
+                "freezeGoReading": "Figer",
+                "freezeHolds": "Ce que la RC {version} contient",
+                "byDefault": "par défaut",
+                "kind": {
+                    "gold": "{sha} · le commit de votre gold",
+                    "release": "{sha} · la dernière version publique",
+                    "head": "{sha} · la tête de {trunk}",
+                    "named": "{sha} · le commit que vous avez nommé"
+                },
+                "kindMeta": {
+                    "gold": "Le gold installé sur cet ordinateur en est issu : celui que vous testez.",
+                    "release": "Une version corrective part de la dernière version publique de sa ligne : elle ne contient que des correctifs.",
+                    "head": "Aucun gold installé à suivre : le gel prend la tête de {trunk}.",
+                    "named": "Le commit demandé."
+                },
+                "headAhead": {
+                    "one": "{count} commit de plus",
+                    "other": "{count} commits de plus"
+                }
             },
             "fetchFailed": "Échec de la récupération : compilation du dernier tronc récupéré.",
             "phasesLabel": "Phases du build local",
@@ -8582,6 +8635,98 @@
             "buildTip": "Compile la tête de {line} dans le worktree de MoltenTerm. Rien ne compile avant votre clic.",
             "building": "compile {line} · {sha}",
             "followed": "suivi dans « En cours »"
+        },
+        "line": {
+            "developEyebrow": "{trunk} · prochaine station",
+            "developNote": {
+                "one": "Le jalon {milestone} ; {count} ticket ouvert.",
+                "other": "Le jalon {milestone} ; {count} tickets ouverts."
+            },
+            "noNext": "Aucun jalon n'est prévu après {tag} pour l'instant.",
+            "sinceFork": {
+                "one": "changement depuis la fourche de la RC",
+                "other": "changements depuis la fourche de la RC"
+            }
+        },
+        "rc": {
+            "eyebrow": "RC {version}",
+            "title": "RC {version}",
+            "frozenOn": "Figée le {date} à {sha}",
+            "frozenAt": "Figée à {sha}",
+            "ships": {
+                "eyebrow": "Ce que {tag} livre",
+                "scope": "tickets",
+                "openTitle": "Lister ce que {tag} livre",
+                "title": "Ce que {tag} livre",
+                "tickets": {
+                    "one": "1 ticket",
+                    "other": "{count} tickets"
+                },
+                "fixes": {
+                    "one": "1 correctif depuis le gel",
+                    "other": "{count} correctifs depuis le gel"
+                },
+                "uncounted": "Git n'a pas pu compter les tickets de la RC : son historique n'est pas lu en entier.",
+                "fixesHeading": "Correctifs de la RC"
+            },
+            "sinceFreeze": {
+                "one": "dont 1 correctif depuis le gel",
+                "other": "dont {count} correctifs depuis le gel"
+            },
+            "notOnTrunk": {
+                "one": "1 pas encore sur {trunk}",
+                "other": "{count} pas encore sur {trunk}"
+            },
+            "moreLabel": "Plus d'actions de la RC",
+            "moreTip": "Lancer la CI sur la RC · Abandonner la RC",
+            "runCi": "Lancer la CI sur la RC",
+            "ciRunning": "CI en cours sur {branch}",
+            "abandon": {
+                "entry": "Abandonner la RC",
+                "title": "Abandonner la RC {version}",
+                "subtitle": "Supprime la branche de la RC ; ses correctifs restent sur le tronc.",
+                "note": "Abandonner la RC {version} supprime sa branche {line} et la trace de son gel. Ses correctifs restent sur {trunk}, où chacun a été reporté. Figez de nouveau le jalon quand il sera prêt.",
+                "unsafe": {
+                    "one": "1 correctif de la RC n'est pas encore sur {trunk} : l'abandon est refusé tant que son report n'est pas fusionné.",
+                    "other": "{count} correctifs de la RC ne sont pas encore sur {trunk} : l'abandon est refusé tant que leurs reports ne sont pas fusionnés."
+                },
+                "nothingBefore": "Rien n'est supprimé avant votre clic.",
+                "go": "Abandonner la RC {version}"
+            },
+            "state": {
+                "carriedPr": "sur {trunk} · #{pr}",
+                "carried": "sur {trunk}",
+                "carrying": "report en cours · PR #{pr}",
+                "conflict": "report en conflit avec {trunk}",
+                "pending": "pas encore reporté sur {trunk}"
+            },
+            "needYou": {
+                "one": "1 vous attend",
+                "other": "{count} vous attendent"
+            },
+            "fixes": {
+                "one": "1 correctif",
+                "other": "{count} correctifs"
+            },
+            "noFix": "aucun correctif",
+            "summary": "Les correctifs de la RC passent sur {trunk} tout seuls ; ce qui reste ici attend un geste.",
+            "fixesHeading": "Correctifs de la RC",
+            "noFixYet": "Aucun correctif n'est entré dans la RC depuis le gel.",
+            "merged": "Fusionné sur la RC",
+            "mergedOn": "Fusionné sur la RC le {when}",
+            "offersHeading": "Du jalon {version}, arrivés sur {trunk} après le gel",
+            "notInRc": "pas dans la RC",
+            "commits": {
+                "one": "1 commit",
+                "other": "{count} commits"
+            },
+            "offerCarrying": "report vers la RC ouvert · PR #{pr}",
+            "offerPending": "à porter",
+            "hand": "Confier à un agent",
+            "handed": "Confié à un agent",
+            "handTip": "Confie le report sur {trunk} à votre agent de code : il résout le conflit dans sa propre copie du dépôt.",
+            "carry": "Porter sur la RC",
+            "carryTip": "Ouvre une pull request qui porte les commits de ce ticket sur la RC."
         },
         "station": {
             "heading": "Prochaine station",

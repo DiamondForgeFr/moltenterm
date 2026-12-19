@@ -5364,6 +5364,8 @@
                 "branch": "{name}, {state}",
                 "commit": "Commit {sha}: {subject}",
                 "head": "{trunk} now",
+                "rc": "{name}",
+                "fix": "Fix {label}, {state}",
                 "build": "{label} build, commit {commit}",
                 "earlier": "{count} earlier versions",
                 "terminus": "Next public release",
@@ -5372,6 +5374,25 @@
                 "hidden": "{count} more open branches"
             },
             "rc": "release candidate",
+            "closed": "closed",
+            "lineOpen": "open",
+            "rcLane": "RC {version}",
+            "lineClosed": "RC {version} · closed",
+            "frozenAt": "frozen · {sha}",
+            "frozenOn": "Frozen {when} at {sha}, from {trunk}.",
+            "closedOn": "Closed {when}, back on {trunk}.",
+            "fromLine": "from RC {version}",
+            "lineFixes": {
+                "one": "1 fix since the freeze",
+                "other": "{count} fixes since the freeze"
+            },
+            "fixMerged": "Merged on the RC, {when}.",
+            "fixMergedPr": "Merged on the RC, {when}, pull request #{pr}.",
+            "onLine": {
+                "one": "1 fix on the RC since.",
+                "other": "{count} fixes on the RC since."
+            },
+            "onLineCurrent": "Up to date with the RC.",
             "inProgress": "in progress",
             "merged": "merged",
             "commitOn": "1 commit on {trunk}",
@@ -5394,7 +5415,8 @@
                 "pr": "its pull request",
                 "ticket": "its ticket",
                 "it": "it",
-                "commit": "this commit"
+                "commit": "this commit",
+                "line": "its branch"
             },
             "aheadOfDevelop": "{count} ahead of develop",
             "agentTree": "agent worktree",
@@ -6018,6 +6040,13 @@
             "computedReason": "{tag} follows the commits: {reason}, a {level} version.",
             "computedReasonPlain": "{tag} follows the commits: a {level} version.",
             "plannedTagged": "{tag}, the next station, is already tagged: only the computed number is offered.",
+            "lineTagged": "{tag} is already published: the RC has nothing left to release.",
+            "releaseLine": "Release {version}",
+            "rcSection": "RC",
+            "freeze": "Freeze {version}",
+            "freezeNext": "Freeze the next milestone",
+            "freezeHint": "Sets the milestone aside as an RC at the commit you confirm: the release leaves from the RC, and the trunk goes on with the next version.",
+            "lineHeading": "From the RC {version}",
             "plannedConfirm": "The commits call for a {level} version ({derived}): {reason}. Start {tag} as planned all the same?",
             "plannedConfirmPlain": "The commits call for a {level} version ({derived}). Start {tag} as planned all the same?",
             "plannedBack": "Back"
@@ -6109,7 +6138,31 @@
                 },
                 "nothingBefore": "Nothing is created before your click.",
                 "go": "Freeze {version} and build",
-                "goReading": "Freeze and build"
+                "goReading": "Freeze and build",
+                "freezeTitle": "Freeze {version}",
+                "freezeTitleReading": "Freeze the next milestone",
+                "freezeSubtitle": "Sets the milestone aside as an RC. Nothing is built.",
+                "freezeNote": "The RC {version} keeps the milestone as it is at the commit chosen below. Then only fixes enter it, by pull request, each carried onto {trunk}. {trunk} goes on with the next version.",
+                "freezeGo": "Freeze {version}",
+                "freezeGoReading": "Freeze",
+                "freezeHolds": "What the RC {version} holds",
+                "byDefault": "default",
+                "kind": {
+                    "gold": "{sha} · the commit of your gold",
+                    "release": "{sha} · the last public release",
+                    "head": "{sha} · the head of {trunk}",
+                    "named": "{sha} · the commit you named"
+                },
+                "kindMeta": {
+                    "gold": "The gold installed on this computer was built from it: the one you have been testing.",
+                    "release": "A patch version starts from the last public release of its line: it holds fixes only.",
+                    "head": "No gold is installed to follow: the freeze takes the head of {trunk}.",
+                    "named": "The commit asked for."
+                },
+                "headAhead": {
+                    "one": "{count} more commit",
+                    "other": "{count} more commits"
+                }
             },
             "phasesLabel": "Phases of the local build",
             "noLocalBuild": "No local build yet: start one from Project › Build local.",
@@ -8582,6 +8635,98 @@
             "buildTip": "Builds the head of {line} in MoltenTerm's own worktree. Nothing builds before your click.",
             "building": "building {line} · {sha}",
             "followed": "followed in “Running”"
+        },
+        "line": {
+            "developEyebrow": "{trunk} · next station",
+            "developNote": {
+                "one": "The milestone {milestone}; {count} open ticket.",
+                "other": "The milestone {milestone}; {count} open tickets."
+            },
+            "noNext": "No milestone is planned after {tag} yet.",
+            "sinceFork": {
+                "one": "change since the RC forked",
+                "other": "changes since the RC forked"
+            }
+        },
+        "rc": {
+            "eyebrow": "RC {version}",
+            "title": "RC {version}",
+            "frozenOn": "Frozen on {date} at {sha}",
+            "frozenAt": "Frozen at {sha}",
+            "ships": {
+                "eyebrow": "What {tag} ships",
+                "scope": "tickets",
+                "openTitle": "List what {tag} ships",
+                "title": "What {tag} ships",
+                "tickets": {
+                    "one": "1 ticket",
+                    "other": "{count} tickets"
+                },
+                "fixes": {
+                    "one": "1 fix since the freeze",
+                    "other": "{count} fixes since the freeze"
+                },
+                "uncounted": "Git could not count the tickets of the RC: its history is not read in full.",
+                "fixesHeading": "Fixes on the RC"
+            },
+            "sinceFreeze": {
+                "one": "of which 1 fix since the freeze",
+                "other": "of which {count} fixes since the freeze"
+            },
+            "notOnTrunk": {
+                "one": "1 not on {trunk} yet",
+                "other": "{count} not on {trunk} yet"
+            },
+            "moreLabel": "More actions for the RC",
+            "moreTip": "Run the CI on the RC · Abandon the RC",
+            "runCi": "Run CI on the RC",
+            "ciRunning": "CI running on {branch}",
+            "abandon": {
+                "entry": "Abandon the RC",
+                "title": "Abandon the RC {version}",
+                "subtitle": "Deletes the RC's branch; its fixes stay on the trunk.",
+                "note": "Abandoning the RC {version} deletes its branch {line} and the record of its freeze. Its fixes stay on {trunk}, where each was carried. Freeze the milestone again whenever it is ready.",
+                "unsafe": {
+                    "one": "1 fix of the RC is not on {trunk} yet: abandoning is refused until its carry has merged.",
+                    "other": "{count} fixes of the RC are not on {trunk} yet: abandoning is refused until their carries have merged."
+                },
+                "nothingBefore": "Nothing is deleted before your click.",
+                "go": "Abandon the RC {version}"
+            },
+            "state": {
+                "carriedPr": "on {trunk} · #{pr}",
+                "carried": "on {trunk}",
+                "carrying": "carry in progress · PR #{pr}",
+                "conflict": "carry conflicts with {trunk}",
+                "pending": "not carried to {trunk} yet"
+            },
+            "needYou": {
+                "one": "1 needs you",
+                "other": "{count} need you"
+            },
+            "fixes": {
+                "one": "1 fix",
+                "other": "{count} fixes"
+            },
+            "noFix": "no fix yet",
+            "summary": "The fixes of the RC pass to {trunk} by themselves; what stays here waits for a gesture.",
+            "fixesHeading": "RC fixes",
+            "noFixYet": "No fix has entered the RC since the freeze.",
+            "merged": "Merged on the RC",
+            "mergedOn": "Merged on the RC on {when}",
+            "offersHeading": "From milestone {version}, merged on {trunk} after the freeze",
+            "notInRc": "not in the RC",
+            "commits": {
+                "one": "1 commit",
+                "other": "{count} commits"
+            },
+            "offerCarrying": "carry to the RC open · PR #{pr}",
+            "offerPending": "to carry",
+            "hand": "Hand it to an agent",
+            "handed": "Handed to an agent",
+            "handTip": "Hands the carry to {trunk} to your coding agent: it resolves the conflict in its own copy of the repository.",
+            "carry": "Carry to the RC",
+            "carryTip": "Opens a pull request that carries this ticket's commits onto the RC."
         },
         "station": {
             "heading": "Next station",

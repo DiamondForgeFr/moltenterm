@@ -17,14 +17,16 @@ vi.mock("react", async (original) => ({
 vi.mock("../dialog-frame", () => ({
     DialogFrame: ({
         title,
+        subtitle,
         children,
         buttons,
     }: {
         title: string;
+        subtitle?: string;
         children: React.ReactNode;
         buttons: React.ReactNode;
     }) => (
-        <section data-title={title}>
+        <section data-title={title} data-subtitle={subtitle}>
             {children}
             {buttons}
         </section>
@@ -141,5 +143,80 @@ describe("the confirmation of a gold for a release (FR-REL-009 AC-3)", () => {
         expect(html).toContain("gold-for-release-error");
         expect(html).toContain("could not list the branches of origin");
         expect(html).not.toContain("gold-for-release-none");
+    });
+});
+
+function freezeDialog(loaded: object): string {
+    mocks.loaded = loaded;
+    return renderToStaticMarkup(
+        <GoldForReleaseDialog dir="/p" trunk="develop" mode="freeze" onClose={() => {}} onConfirm={async () => ""} />
+    );
+}
+
+const Choice: GoldFreezePreview = {
+    ...Preview,
+    defaultcommit: "5a4b3c2d1e0f9a8b7c6d5e4f3a2b1c0d9e8f7a6b",
+    defaultsubject: "fix(#29): the gold's commit",
+    defaultkind: "gold",
+    head: "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a291807",
+    headsubject: "feat(#33): after the gold",
+    headahead: 3,
+};
+
+describe("the confirmation of a freeze from the Release menu (FR-REL-010 AC-3)", () => {
+    it("names the version, builds nothing and says what the RC will keep", () => {
+        const html = freezeDialog({ preview: Choice, error: "", done: true });
+        expect(html).toContain('data-title="Freeze 1.2.0"');
+        expect(html).toContain("Sets the milestone aside as an RC. Nothing is built.");
+        expect(html).toContain("The RC 1.2.0 keeps the milestone as it is at the commit chosen below.");
+        expect(html).toContain("What the RC 1.2.0 holds");
+        expect(html).not.toContain("Freeze 1.2.0 and build");
+        expect(confirmDisabled(html)).toBe(false);
+    });
+
+    it("offers the commit of the gold by default and the head of the trunk, with the commits it holds past it", () => {
+        const html = freezeDialog({ preview: Choice, error: "", done: true });
+        expect(html).toContain("freeze-commit-choice");
+        expect(html).toContain("5a4b3c2 · the commit of your gold");
+        expect(html).toContain("default");
+        expect(html).toContain("9e8d7c6 · the head of develop");
+        expect(html).toContain("3 more commits");
+        expect(html.match(/name="freeze-commit"/g)).toHaveLength(2);
+    });
+
+    it("offers the head alone, with no second choice, when no gold is installed to follow", () => {
+        const html = freezeDialog({
+            preview: { ...Choice, defaultkind: "head", defaultcommit: Choice.head, head: undefined },
+            error: "",
+            done: true,
+        });
+        expect(html).toContain("the head of develop");
+        expect(html.match(/name="freeze-commit"/g)).toHaveLength(1);
+    });
+
+    it("shows the tickets of the commit it freezes, and refuses while tickets of the milestone are open", () => {
+        const open = freezeDialog({
+            preview: {
+                ...Choice,
+                opencount: 1,
+                open: [{ number: 41, title: "An open bug", url: "https://github.com/o/r/issues/41" }],
+            },
+            error: "",
+            done: true,
+        });
+        expect(open.match(/data-testid="gold-for-release-ticket"/g)).toHaveLength(3);
+        expect(open).toContain("An open bug");
+        expect(confirmDisabled(open)).toBe(true);
+    });
+
+    it("confirms nothing while the commits are read again after a pick", () => {
+        const html = freezeDialog({ preview: Choice, error: "", done: false });
+        expect(confirmDisabled(html)).toBe(true);
+    });
+
+    it("keeps the gold form as it was: its commit, its note about the line, its build", () => {
+        const html = dialog({ preview: Choice, error: "", done: true });
+        expect(html).not.toContain("freeze-commit-choice");
+        expect(html).toContain("Freeze 1.2.0 and build");
     });
 });

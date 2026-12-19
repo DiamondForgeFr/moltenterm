@@ -63,6 +63,14 @@ export type GoldFreezePreview = {
     moretickets?: number;
     open: { number: number; title: string; url: string }[];
     opencount: number;
+    // What a freeze asks for (FR-REL-010): the commit it takes by default and where that comes from, and the trunk's head
+    // when it is another commit, with the commits it holds past the default one. Absent for a gold built for a release.
+    defaultcommit?: string;
+    defaultsubject?: string;
+    defaultkind?: "gold" | "release" | "named" | "head";
+    head?: string;
+    headsubject?: string;
+    headahead?: number;
 };
 
 export type BuildFacts = {

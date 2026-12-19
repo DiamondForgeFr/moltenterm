@@ -37,6 +37,7 @@ import {
 } from "./mission-model";
 import { MissionRequests } from "./mission-requests";
 import { useMissionScope } from "./mission-scope";
+import type { CarryToLineResult, FreezeResult } from "./release-line-facts";
 import { ReleaseChannel, ReleaseMilestone, ReleaseSession } from "./release-model";
 import { ReleaseFacts } from "./release-run";
 import type { SlotAnswer, SlotBusy } from "./slot-ask-model";
@@ -67,6 +68,9 @@ export const MissionCiEvent = "molten:mission:ci";
 export const MissionBuildsCommand = "moltenmissionbuilds";
 export const MissionBuildSourceCommand = "moltenmissionbuildsource";
 export const MissionFreezePreviewCommand = "moltenmissionfreezepreview";
+export const MissionFreezeLineCommand = "moltenmissionfreezeline";
+export const MissionUnfreezeLineCommand = "moltenmissionunfreezeline";
+export const MissionCarryLineCommand = "moltenmissioncarryline";
 export const MissionReleaseCommand = "moltenmissionrelease";
 export const MissionReleaseStartCommand = "moltenmissionreleasestart";
 export const MissionReleaseEndCommand = "moltenmissionreleaseend";
@@ -513,6 +517,44 @@ export function missionBuildSource(dir: string, source: BuildSource): Promise<vo
 // there is no milestone to freeze.
 export function missionFreezePreview(dir: string): Promise<GoldFreezePreview> {
     return TabRpcClient.wshRpcCall(MissionFreezePreviewCommand, { dir }, { route: MissionRouteId, timeout: 60000 });
+}
+
+// What freezing the next milestone would hold (FR-REL-010): the commit a freeze takes by default with the trunk's head
+// beside it, and the tickets of the commit asked for (at), the default one without it.
+export function missionFreezeChoice(dir: string, at?: string): Promise<GoldFreezePreview> {
+    return TabRpcClient.wshRpcCall(
+        MissionFreezePreviewCommand,
+        { dir, choice: true, at: at || undefined },
+        { route: MissionRouteId, timeout: 60000 }
+    );
+}
+
+// Freezes the milestone of a version at a commit of the trunk (the default one without at): the line is cut and pushed,
+// the checkout untouched. Refused as `molten release freeze` refuses it, which the rejection says.
+export function missionFreezeLine(dir: string, version: string, at?: string): Promise<FreezeResult> {
+    return TabRpcClient.wshRpcCall(
+        MissionFreezeLineCommand,
+        { dir, version, at: at || undefined },
+        { route: MissionRouteId, timeout: 300000 }
+    );
+}
+
+// Abandons a version's release line, refused while it holds a fix the trunk lacks.
+export function missionUnfreezeLine(dir: string, version: string): Promise<void> {
+    return TabRpcClient.wshRpcCall(
+        MissionUnfreezeLineCommand,
+        { dir, version },
+        { route: MissionRouteId, timeout: 300000 }
+    );
+}
+
+// Carries a ticket of the frozen milestone, merged on the trunk after the freeze, to the release line by a pull request.
+export function missionCarryToLine(dir: string, ticket: number): Promise<CarryToLineResult> {
+    return TabRpcClient.wshRpcCall(
+        MissionCarryLineCommand,
+        { dir, ticket },
+        { route: MissionRouteId, timeout: 300000 }
+    );
 }
 
 // must match PipelineDrift in pkg/molten/mission/release_drift.go: the checkout's pipeline is not the one the release
