@@ -17,14 +17,16 @@ import (
 	"time"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
+	"github.com/wavetermdev/waveterm/pkg/molten/release"
 	"github.com/wavetermdev/waveterm/pkg/molten/uimsg"
 	"github.com/wavetermdev/waveterm/pkg/panichandler"
 )
 
-// Local builds (FR-MC-012, FR-MC-013, DS-MC-011): a build is made from the trunk as it is on the remote, in a worktree
-// of the project's own, never in the user's checkout. wavesrv fetches, moves the worktree, verifies the commit with the
-// local CI when the build asks for it (or accepts a green GitHub run of the same commit instead, builds_verify.go), runs
-// its prepare command, then starts the build command detached as any run.
+// Local builds (FR-MC-012, FR-MC-013, DS-MC-011): a build is made from the trunk as it is on the remote, or from the open
+// release line while there is one (FR-REL-009, builds_source.go), in a worktree of the project's own, never in the user's
+// checkout. wavesrv fetches, moves the worktree, verifies the commit with the local CI when the build asks for it (or
+// accepts a green GitHub run of the same commit instead, builds_verify.go), runs its prepare command, then starts the
+// build command detached as any run.
 //
 // Only the steps that can hang without a word are bounded, each on its own: a git step and the prepare command
 // (buildStepTimeout). The local CI has no total bound, since a loaded machine can take far longer than usual (#2273): the
@@ -113,10 +115,10 @@ func resolveTrunk(ctx context.Context, run Runner, dir string) (string, string) 
 func (r *Runs) startBuild(dir string, build molten.PipelineBuild, version string) (RunRecord, error) {
 	project := canonicalRunDir(dir)
 	r.projectDirsAt(dir, project)
-	return r.startBuildAt(dir, project, build, version, slotAsk{})
+	return r.startBuildAt(dir, project, build, version, slotAsk{}, buildOptions{})
 }
 
-func (r *Runs) startBuildAt(dir, project string, build molten.PipelineBuild, version string, ask slotAsk) (RunRecord, error) {
+func (r *Runs) startBuildAt(dir, project string, build molten.PipelineBuild, version string, ask slotAsk, opts buildOptions) (RunRecord, error) {
 	now := r.now()
 	command, err := expandCommand(build.Run, r.buildVars(project, version))
 	if err != nil {
@@ -155,7 +157,7 @@ func (r *Runs) startBuildAt(dir, project string, build molten.PipelineBuild, ver
 		r.publish(rec)
 	}
 	r.openPlace(rec.Id, ask)
-	go r.prepareAndLaunch(rec, build)
+	go r.prepareAndLaunch(rec, build, opts)
 	return rec, nil
 }
 
@@ -163,6 +165,7 @@ type buildLog struct {
 	r    *Runs
 	rec  *RunRecord
 	file *os.File
+	opts buildOptions
 }
 
 func (b *buildLog) say(format string, args ...any) {
@@ -225,7 +228,7 @@ func (b *buildLog) finishRecord(code int) {
 	b.r.writeRecord(*b.rec)
 }
 
-func (r *Runs) prepareAndLaunch(rec RunRecord, build molten.PipelineBuild) {
+func (r *Runs) prepareAndLaunch(rec RunRecord, build molten.PipelineBuild, opts buildOptions) {
 	defer func() {
 		panichandler.PanicHandler("molten:mission:build", recover())
 	}()
@@ -243,7 +246,7 @@ func (r *Runs) prepareAndLaunch(rec RunRecord, build molten.PipelineBuild) {
 		return
 	}
 	defer file.Close()
-	b := &buildLog{r: r, rec: &rec, file: file}
+	b := &buildLog{r: r, rec: &rec, file: file, opts: opts}
 	ctx := context.Background()
 	place := r.placeOf(rec.Id)
 	tree, err := r.prepareBuildTree(ctx, b)
@@ -266,6 +269,10 @@ func (r *Runs) prepareAndLaunch(rec RunRecord, build molten.PipelineBuild) {
 	}
 	if b.cancelled() {
 		b.finish(130)
+		return
+	}
+	if b.opts.Freeze != "" && !r.freezeForBuild(ctx, b) {
+		b.finish(1)
 		return
 	}
 	if !place.ensure(b) {
@@ -340,20 +347,29 @@ func (r *Runs) buildTrunk(ctx context.Context, dir string) (string, string) {
 
 func (r *Runs) prepareBuildTree(ctx context.Context, b *buildLog) (string, error) {
 	dir := b.rec.storageProject()
-	trunk, _ := r.buildTrunk(ctx, dir)
-	if trunk == "" {
-		return "", errors.New("the project has no trunk branch to build from")
+	source, err := r.chooseBuildSource(ctx, b)
+	if err != nil {
+		return "", err
 	}
-	b.say("$ git fetch origin %s", trunk)
-	if out, err := r.buildGit(ctx, dir, "fetch", "--quiet", "origin", trunk); err != nil {
-		b.say("%s%v: building the last fetched %s", out, err, trunk)
+	b.rec.Branch = source.Branch
+	b.say("$ git fetch origin %s", source.Branch)
+	if out, err := r.buildGit(ctx, dir, "fetch", "--quiet", "origin", source.Branch); err != nil {
+		b.say("%s%v: building the last fetched %s", out, err, source.Branch)
 	}
-	_, ref := r.buildTrunk(ctx, dir)
+	ref := "origin/" + source.Branch
+	if !source.Line {
+		_, ref = r.buildTrunk(ctx, dir)
+	}
 	shaOut, err := r.buildGit(ctx, dir, "rev-parse", "--verify", ref+"^{commit}")
 	if err != nil {
 		return "", fmt.Errorf("%s could not be read: %w", ref, err)
 	}
 	b.rec.Commit = strings.TrimSpace(string(shaOut))
+	if b.opts.Commit != "" {
+		if err := r.pinCommit(ctx, b, dir, ref); err != nil {
+			return "", err
+		}
+	}
 	b.say("building %s @ %s", ref, shortSha(b.rec.Commit))
 	tree := r.buildTreeDir(dir)
 	step := func(where string, args ...string) error {
@@ -549,7 +565,7 @@ func buildEnv(extra map[string]string, rec RunRecord) []string {
 	for k, v := range extra {
 		env = append(env, k+"="+v)
 	}
-	return append(env, "MOLTEN_RUN_ID="+rec.Id, "MOLTEN_BUILD_COMMIT="+rec.Commit)
+	return append(env, "MOLTEN_RUN_ID="+rec.Id, "MOLTEN_BUILD_COMMIT="+rec.Commit, "MOLTEN_BUILD_BRANCH="+rec.Branch)
 }
 
 // runBuildCommand runs a build's prepare command in its own process group: once ctx ends, the whole group is stopped.
@@ -624,8 +640,11 @@ type BuildManifest struct {
 	BuildId     int64  `json:"buildId"`
 	BuiltAt     string `json:"builtAt"`
 	Commit      string `json:"commit"`
-	App         string `json:"app,omitempty"`
-	Notes       []any  `json:"notes,omitempty"`
+	// The branch the commit was taken from (the trunk or a release line); empty in a manifest written before the gold
+	// recorded it (FR-REL-009).
+	Branch string `json:"branch,omitempty"`
+	App    string `json:"app,omitempty"`
+	Notes  []any  `json:"notes,omitempty"`
 }
 
 type BuildFacts struct {
@@ -645,6 +664,15 @@ type BuildsFacts struct {
 	Ci         *CiCodeVerdict `json:"ci,omitempty"`
 	FetchError string         `json:"fetcherror,omitempty"`
 	Builds     []BuildFacts   `json:"builds"`
+	// What a gold is built from (FR-REL-009): the open release line and the trunk's changes since it was cut, the source
+	// the developer kept for the project (BuildSourceLine or BuildSourceTrunk), the installed gold against the line, and,
+	// with no line open, the milestone a gold for a release would freeze. LineError says the line could not be read.
+	Line         *release.ReleaseLine `json:"line,omitempty"`
+	TrunkChanges int                  `json:"trunkchanges,omitempty"`
+	Source       string               `json:"source"`
+	Gold         *GoldMarker          `json:"gold,omitempty"`
+	Next         *release.NextRelease `json:"next,omitempty"`
+	LineError    string               `json:"lineerror,omitempty"`
 }
 
 func buildManifestPath(dir string, build molten.PipelineBuild) string {
@@ -742,10 +770,18 @@ func (r *Runs) BuildsFacts(dir string, fresh bool) (BuildsFacts, error) {
 			}
 		}
 	}
+	facts.Source = r.KeptBuildSource(dir)
+	sources, lineError := r.goldSources(ctx, dir, fresh)
+	facts.LineError = lineError
+	if sources != nil {
+		facts.Line, facts.TrunkChanges, facts.Next = sources.Line, sources.TrunkChanges, sources.Next
+		facts.Gold = r.goldMarkerOf(ctx, dir, sources.Line, facts.Builds)
+	}
 	return facts, nil
 }
 
-// buildVars: a build is made from the trunk, so {branch} is the trunk.
+// buildVars: a build is made from the trunk or its release line, which is known only once it prepares (MOLTEN_BUILD_BRANCH
+// names it for the commands); {branch} is the trunk.
 func (r *Runs) buildVars(dir string, version string) CommandVars {
 	ctx, cancel := context.WithTimeout(context.Background(), releaseGitTimeout)
 	defer cancel()

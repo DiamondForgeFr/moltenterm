@@ -16,8 +16,53 @@ export type BuildManifest = {
     buildId?: number;
     builtAt?: string;
     commit: string;
+    // The branch the commit was taken from: the trunk or a release line (FR-REL-009); absent in a manifest written before
+    // the gold recorded it.
+    branch?: string;
     app?: string;
     notes?: any[];
+};
+
+// What a build is made from, and what a gold for a release freezes first (FR-REL-009): the options a build run takes
+// besides its declaration. Must match RunRequest in pkg/molten/mission/runs.go.
+export type BuildSource = "line" | "trunk";
+
+export type BuildStart = {
+    source?: BuildSource;
+    freeze?: string;
+    commit?: string;
+};
+
+// Must match release.ReleaseLine in pkg/molten/release/releaseline.go.
+export type ReleaseLineFacts = { name: string; version: string; commit: string };
+
+// Must match release.FixesSince in pkg/molten/release/goldsource.go, and GoldMarker in pkg/molten/mission/builds_source.go.
+export type GoldMarkerFacts = {
+    commit: string;
+    branch?: string;
+    current: boolean;
+    known: boolean;
+    online: boolean;
+    count: number;
+    tickets?: number[];
+};
+
+// Must match release.NextRelease.
+export type NextReleaseFacts = { version: string; milestone: string; url?: string; opencount: number };
+
+// Must match release.FreezePreview: what the confirmation of a gold for a release says before anything is created.
+export type GoldFreezePreview = {
+    version: string;
+    line: string;
+    milestone: string;
+    url?: string;
+    commit: string;
+    subject?: string;
+    since?: string;
+    tickets: { number: number; title?: string; types?: string[] }[];
+    moretickets?: number;
+    open: { number: number; title: string; url: string }[];
+    opencount: number;
 };
 
 export type BuildFacts = {
@@ -37,6 +82,15 @@ export type BuildsFacts = {
     ci?: { status: CiVerdictStatus; failed?: string[]; missing?: string[]; sha: string };
     fetcherror?: string;
     builds: BuildFacts[];
+    // What a gold is built from (FR-REL-009): the open release line and the trunk's changes since it was cut, the source
+    // kept for the project, the installed gold against the line, and with no line open the milestone a gold for a release
+    // would freeze. lineerror: the line could not be read, so the builds start from the trunk.
+    line?: ReleaseLineFacts;
+    trunkchanges?: number;
+    source?: BuildSource;
+    gold?: GoldMarkerFacts;
+    next?: NextReleaseFacts;
+    lineerror?: string;
 };
 
 export function lastBuildLine(last: BuildManifest, now: number): string {
@@ -45,13 +99,99 @@ export function lastBuildLine(last: BuildManifest, now: number): string {
     }
     const age = last.builtAt ? ago(last.builtAt, now) : "";
     const commit = last.commit.slice(0, 7);
+    if (last.branch) {
+        return age
+            ? t("mc.builds.lastAgeOn", { age, branch: last.branch, commit })
+            : t("mc.builds.lastOn", { branch: last.branch, commit });
+    }
     return age ? t("mc.builds.lastAge", { age, commit }) : t("mc.builds.last", { commit });
+}
+
+// The source the next build starts from: the open line unless the developer kept the trunk; with no line, the trunk.
+export function effectiveSource(facts: BuildsFacts): BuildSource {
+    return facts?.line != null && facts.source !== "trunk" ? "line" : "trunk";
+}
+
+// The gold build a gold for the next release is made with: offered only with no release line open and a milestone to
+// freeze (FR-REL-009 AC-3), and for the build the caller asked for, when it asked for one alone.
+export function goldForRelease(facts: BuildsFacts, only?: string): BuildFacts {
+    if (facts?.next == null || facts.line != null) {
+        return null;
+    }
+    const gold = (facts.builds ?? []).find((b) => b.kind === "gold");
+    return gold != null && (only == null || only === gold.id) ? gold : null;
+}
+
+// The words of a release line for the developer: "RC 1.2.0" from its version, never its branch name.
+export function lineTitle(line: ReleaseLineFacts): string {
+    return t("mc.builds.source.line", { version: line.version });
+}
+
+export function shortSha(sha: string): string {
+    return (sha ?? "").slice(0, 7);
+}
+
+// The trunk's head and how far it went on since the line was cut, under the trunk's name in the source choice; "" when
+// neither is known.
+export function trunkAheadLine(facts: BuildsFacts): string {
+    const count = facts?.trunkchanges ?? 0;
+    const parts = [shortSha(facts?.trunksha)].filter((s) => s);
+    if (count > 0) {
+        parts.push(tCount("mc.builds.source.ahead", count));
+    }
+    return parts.join(" · ");
+}
+
+export function lineHeadLine(line: ReleaseLineFacts): string {
+    return [line.name, shortSha(line.commit)].filter((s) => s).join(" · ");
+}
+
+// Where the installed gold stands against the open release line (AC-5 of FR-REL-009), as the Project panel says it: up to
+// date, behind (how many fixes came since, and which tickets), built from another branch, or not known. A gold being built
+// is the build run's own state, which the panel reads from the runs.
+export type GoldMarkerView = {
+    state: "current" | "behind" | "other" | "unknown";
+    // "rc-1.2.0 · 7c2e4b1": what the installed gold was built from.
+    built: string;
+    // What it says about the line, in words.
+    since: string;
+};
+
+export function goldMarkerView(facts: BuildsFacts): GoldMarkerView {
+    const line = facts?.line;
+    const gold = facts?.gold;
+    if (line == null || gold == null) {
+        return null;
+    }
+    const built = [gold.branch, shortSha(gold.commit)].filter((s) => s).join(" · ");
+    if (gold.current || (gold.known && gold.online && gold.count === 0)) {
+        return { state: "current", built, since: t("project.gold.current", { line: line.name }) };
+    }
+    if (!gold.known) {
+        return { state: "unknown", built, since: t("project.gold.unknown", { line: line.name }) };
+    }
+    if (!gold.online) {
+        return { state: "other", built, since: t("project.gold.other", { line: line.name }) };
+    }
+    const tickets = (gold.tickets ?? []).map((n) => `#${n}`).join(", ");
+    return {
+        state: "behind",
+        built,
+        since: tickets
+            ? tCount("project.gold.behindTickets", gold.count, { tickets })
+            : tCount("project.gold.behind", gold.count),
+    };
 }
 
 // What the CI says about the trunk, for a build the CI gates. A red job runs again before the build, which stops only
 // if it fails again.
 // A build that accepts GitHub's CI ("ci") may not run the local one at all, so it does not promise it (#2277).
 export function ciLine(facts: BuildsFacts, verify?: string): string {
+    if (facts?.line != null && effectiveSource(facts) === "line") {
+        return t(verify === "ci-local" ? "mc.builds.ciFirstLineLocal" : "mc.builds.ciFirstLine", {
+            line: facts.line.name,
+        });
+    }
     const trunk = facts?.trunk || t("mc.builds.theTrunk");
     switch (facts?.ci?.status) {
         case "success":

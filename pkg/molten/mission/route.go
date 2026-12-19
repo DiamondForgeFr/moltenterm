@@ -155,6 +155,21 @@ func (l *routeLink) handleRun(command string, data any) (any, error) {
 			return nil, err
 		}
 		return l.runs.BuildsFacts(req.Dir, req.Fresh)
+	case BuildSourceCommand:
+		var req struct {
+			Dir    string `json:"dir"`
+			Source string `json:"source"`
+		}
+		if err := utilfn.ReUnmarshal(&req, data); err != nil {
+			return nil, err
+		}
+		return nil, l.runs.SetBuildSource(req.Dir, req.Source)
+	case FreezePreviewCommand:
+		var req GetRequest
+		if err := utilfn.ReUnmarshal(&req, data); err != nil {
+			return nil, err
+		}
+		return l.runs.GoldFreezePreview(req.Dir)
 	case ReleaseCommand, ReleaseEndCommand:
 		var req ReleaseNotesRequest
 		if err := utilfn.ReUnmarshal(&req, data); err != nil {
@@ -598,6 +613,7 @@ var windowCommands = map[string]string{
 	ReleaseDispatchCommand: "a release's workflow is started by hand from a MoltenTerm window",
 	ReleaseSaveCommand:     "release notes are saved from a MoltenTerm window",
 	VerifyHereCommand:      "a build is verified here instead of by GitHub's CI from a MoltenTerm window",
+	BuildSourceCommand:     "what a gold is built from is chosen from a MoltenTerm window",
 	CicdDismissCommand:     "a red run is dismissed from the CI/CD queue from a MoltenTerm window",
 	// The release setup writes in the project and starts a coding agent (FR-MC-036): the developer's click only.
 	SetupRefineCommand: "a release setup is refined from a MoltenTerm window",

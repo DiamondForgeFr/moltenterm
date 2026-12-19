@@ -51,32 +51,39 @@ type freezeCut struct {
 // push and says why; the release ticket's status is moved last before it, so that a refusal of the workflow's guards
 // stops the freeze with nothing pushed.
 func (e *Env) Freeze(ctx context.Context, version string, opts FreezeOptions) error {
+	_, err := e.FreezeLine(ctx, version, opts)
+	return err
+}
+
+// FreezeLine is Freeze that says what it created: the line, the version it carries and the commit it was cut at (the
+// gold built for a release names them, FR-REL-009).
+func (e *Env) FreezeLine(ctx context.Context, version string, opts FreezeOptions) (*ReleaseLine, error) {
 	p, err := e.LoadProject(ctx)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	v, line, err := p.lineOf(version)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	// Two freezes at once, or a freeze beside a release step, would each see the line they are about to create as free.
 	unlock, err := e.lock(ctx, p.Root)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer unlock()
 	cut, err := e.checkFreeze(ctx, p, v, line, opts)
 	if err != nil {
-		return fmt.Errorf("nothing was pushed: %w", err)
+		return nil, fmt.Errorf("nothing was pushed: %w", err)
 	}
 	// The freeze's record goes with the line in one atomic push (forced: a record left by a line that is gone is replaced),
 	// since the chain tells a line from the pull-request flow's own branch by it (freezeRef).
 	if _, err := e.git(ctx, p.Root, "push", "--quiet", "--atomic", "origin", cut.Sha+":refs/heads/"+line, "+"+cut.Sha+":"+freezeRef(v)); err != nil {
-		return fmt.Errorf("could not push %s to origin, nothing was created there: %w", line, err)
+		return nil, fmt.Errorf("could not push %s to origin, nothing was created there: %w", line, err)
 	}
 	e.printf("Frozen: %s is on origin at %s.\n", line, e.describeCommit(ctx, p.Root, cut.Sha))
 	e.printf("%s goes on with the next milestone; a fix for %s goes to %s by pull request, and %s is released from it.\n", p.Trunk, v, line, v)
-	return nil
+	return &ReleaseLine{Name: line, Version: v.String(), Commit: cut.Sha}, nil
 }
 
 // checkFreeze runs everything that can refuse the freeze, and the release ticket's move, in the order that leaves
@@ -168,13 +175,16 @@ func (e *Env) freezeCommit(ctx context.Context, p *Project, v versions.Version, 
 		return freezeCut{Sha: e.revParse(ctx, root, "refs/tags/"+base), From: fmt.Sprintf("%s, the last public release of %d.%d: a patch version holds fixes only", base, v.Major, v.Minor)}, nil
 	}
 	head := e.revParse(ctx, root, trunkRef)
-	gold, manifest := goldCommit(root)
+	installed := installedGold(root)
+	gold, manifest := installed.Commit, installed.Path
 	headCut := func(why string) freezeCut {
 		return freezeCut{Sha: head, From: fmt.Sprintf("the head of origin's %s: %s", p.Trunk, why)}
 	}
 	switch {
 	case gold == "":
 		return headCut("no commit of an installed gold is known (no gold build declared, or no manifest delivered)"), nil
+	case installed.Branch != "" && installed.Branch != p.Trunk:
+		return headCut(fmt.Sprintf("the installed gold was built from %s, not from %s: its commit is never taken for one of %s (FR-REL-009)", installed.Branch, p.Trunk, p.Trunk)), nil
 	case e.revParse(ctx, root, gold) == "":
 		return headCut(fmt.Sprintf("the gold's commit %s is not in this repository", gold[:7])), nil
 	case !e.isAncestor(ctx, root, gold, trunkRef):
@@ -213,23 +223,38 @@ func (e *Env) afterRelease(ctx context.Context, root string, sha string, tag str
 	return released == "" || !e.isAncestor(ctx, root, sha, released)
 }
 
-// goldCommit is the commit the installed gold was built from, which the manifest of the pipeline's gold build names, and
-// the manifest's path. "" when no gold build is declared or no manifest was delivered.
-func goldCommit(root string) (string, string) {
+// InstalledGoldFacts is what the manifest of the pipeline's gold build says of the installed gold: the commit it was built
+// from, the branch that commit was taken from (the trunk or a release line; empty in a manifest written before the gold
+// recorded it), and the manifest's path.
+type InstalledGoldFacts struct {
+	Commit string
+	Branch string
+	Path   string
+}
+
+// installedGold reads the manifest of the pipeline's gold build; the zero value when no gold build is declared or no
+// manifest was delivered.
+func installedGold(root string) InstalledGoldFacts {
 	report := molten.ValidatePipeline(root)
 	if !report.Valid || report.Pipeline == nil {
-		return "", ""
+		return InstalledGoldFacts{}
 	}
 	for _, build := range report.Pipeline.Builds {
 		if build.Kind != molten.PipelineBuildKindGold {
 			continue
 		}
 		path := goldManifestPath(root, build)
-		if commit := readGoldManifestCommit(path); commit != "" {
-			return commit, path
+		if commit, branch := readGoldManifest(path); commit != "" {
+			return InstalledGoldFacts{Commit: commit, Branch: branch, Path: path}
 		}
 	}
-	return "", ""
+	return InstalledGoldFacts{}
+}
+
+// goldCommit is the commit the installed gold was built from, whatever branch it came from, and the manifest's path.
+func goldCommit(root string) (string, string) {
+	installed := installedGold(root)
+	return installed.Commit, installed.Path
 }
 
 func goldManifestPath(root string, build molten.PipelineBuild) string {
@@ -247,25 +272,26 @@ func goldManifestPath(root string, build molten.PipelineBuild) string {
 	return filepath.Clean(path)
 }
 
-func readGoldManifestCommit(path string) string {
+func readGoldManifest(path string) (string, string) {
 	if path == "" {
-		return ""
+		return "", ""
 	}
 	info, err := os.Stat(path)
 	if err != nil || !info.Mode().IsRegular() || info.Size() > maxGoldManifestBytes {
-		return ""
+		return "", ""
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return ""
+		return "", ""
 	}
 	var manifest struct {
 		Commit string `json:"commit"`
+		Branch string `json:"branch"`
 	}
 	if json.Unmarshal(data, &manifest) != nil || !fullCommitRegex.MatchString(manifest.Commit) {
-		return ""
+		return "", ""
 	}
-	return manifest.Commit
+	return manifest.Commit, strings.TrimSpace(manifest.Branch)
 }
 
 // checkFreezeMilestone reads the version's open milestone, the one whose title is X.Y.Z, and applies the rule on its open

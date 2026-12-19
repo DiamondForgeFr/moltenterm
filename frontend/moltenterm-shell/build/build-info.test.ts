@@ -31,6 +31,19 @@ const project = fakeFiles({
 });
 
 describe("makeMoltentermBuildInfo", () => {
+    it("names the branch a build run says, a release line included, since its worktree is detached (FR-REL-009)", () => {
+        const git = fakeGit({
+            "rev-parse HEAD": "7c2e4b1d9f00112233445566778899aabbccddee",
+            "rev-parse --abbrev-ref HEAD": "HEAD",
+            "status --porcelain --untracked-files=no": "",
+            "tag --merged HEAD -l v*": "v1.1.0",
+            "rev-list --count v1.1.0..HEAD": "4",
+        });
+        expect(makeMoltentermBuildInfo({ MOLTENTERM_BUILD_BRANCH: "rc-1.2.0" }, git, now, project).branch).toBe("rc-1.2.0");
+        expect(makeMoltentermBuildInfo({ MOLTENTERM_BUILD_BRANCH: " " }, git, now, project).branch).toBe("HEAD");
+        expect(makeMoltentermBuildInfo({}, git, now, project).branch).toBe("HEAD");
+    });
+
     it("reads version, branch, commit and a clean tree", () => {
         const info = makeMoltentermBuildInfo(
             {},

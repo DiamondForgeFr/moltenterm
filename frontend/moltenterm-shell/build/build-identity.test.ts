@@ -7,7 +7,13 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { gateChannel, resolveBuildChannel } from "./build-channel";
 import type { MoltentermBuildInfo } from "./build-info";
-import { brainstormAllowed, brainstormReplayAllowed, BuildChannel, makeBuildIdentity } from "./build-identity";
+import {
+    brainstormAllowed,
+    brainstormReplayAllowed,
+    BuildChannel,
+    isReleaseLineBranch,
+    makeBuildIdentity,
+} from "./build-identity";
 
 // FR-BOSS-010 AC1 (#2320): Brokk's thought in 3D on every channel, a release candidate and a public release included; its
 // scripted replay on dev and local only.
@@ -98,6 +104,27 @@ describe("makeBuildIdentity", () => {
             commitLine: "commit a4e3b72 on develop",
             waveBase: "0.14.5",
         });
+    });
+
+    it("names the release line a gold was built from, in its badge and its build line (FR-REL-009 AC-4)", () => {
+        const fromLine = { ...gold, branch: "rc-1.2.0", commit: "7c2e4b1d9f00112233", shortCommit: "7c2e4b1" };
+        expect(makeBuildIdentity(fromLine, { isDev: false })).toMatchObject({
+            channel: "gold",
+            badge: "Gold · rc-1.2.0",
+            buildLine: "Gold · rc-1.2.0 · build 1790928000 · no release yet",
+            commitLine: "commit 7c2e4b1 on rc-1.2.0",
+        });
+    });
+
+    it("never takes another branch for a line, and a release candidate shows its version", () => {
+        for (const branch of ["develop", "main", "HEAD", "feature/2913-x", "rc-1.2", "rc-1.2.0-1", ""]) {
+            const identity = makeBuildIdentity({ ...gold, branch }, { isDev: false });
+            expect(identity.badge, branch).toBe("Gold");
+            expect(identity.buildLine, branch).toBe("Gold · build 1790928000 · no release yet");
+            expect(isReleaseLineBranch(branch), branch).toBe(false);
+        }
+        const rc = { ...gold, channel: "rc", branch: "rc-1.2.0", version: "1.2.0-1", releaseTag: "v1.2.0-1" };
+        expect(makeBuildIdentity(rc, { isDev: false, version: "1.2.0-1" }).badge).toBe("1.2.0-1");
     });
 
     it("counts the changes since the last release the build contains", () => {

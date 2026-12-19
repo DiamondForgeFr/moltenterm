@@ -107,6 +107,13 @@ export function makeMoltentermBuildChanges(
     return changes;
 }
 
+// The branch a build was made from. A build run works in a worktree detached at the commit, so git says "HEAD": the run
+// names the branch, the trunk or a release line, in MOLTENTERM_BUILD_BRANCH (FR-REL-009).
+function builtFromBranch(env: Record<string, string>, git: Git): string {
+    const named = (env.MOLTENTERM_BUILD_BRANCH ?? "").trim();
+    return named || tryGit(git, ["rev-parse", "--abbrev-ref", "HEAD"]);
+}
+
 export function makeMoltentermBuildInfo(
     env: Record<string, string> = process.env,
     git: Git = realGit,
@@ -121,7 +128,7 @@ export function makeMoltentermBuildInfo(
     return {
         channel: env.MOLTENTERM_BUILD_CHANNEL || "local",
         version: readJson(readText, "package.json")?.version ?? "",
-        branch: tryGit(git, ["rev-parse", "--abbrev-ref", "HEAD"]),
+        branch: builtFromBranch(env, git),
         commit,
         shortCommit: commit.slice(0, 7),
         dirty: tryGit(git, ["status", "--porcelain", "--untracked-files=no"]) !== "",
