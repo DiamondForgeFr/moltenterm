@@ -30,7 +30,8 @@ vi.mock("../downloads/downloads-view", () => ({ DownloadsList: () => <div data-t
 import { globalStore } from "@/app/store/jotaiStore";
 import { DurableSession } from "../sessions/sessions-model";
 import { DurableSessions } from "../sessions/sessions-store";
-import { AgentsPanel, DownloadsPanel, SessionsPanel } from "./brokk-rows-panels";
+import { AgentsPanel } from "./brokk-agents-panel";
+import { DownloadsPanel, SessionsPanel } from "./brokk-rows-panels";
 import type { BrokkActions } from "./use-brokk-actions";
 
 const sessionsAtom = DurableSessions.getInstance().dataAtom as any;

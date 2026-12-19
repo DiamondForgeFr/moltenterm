@@ -24,7 +24,7 @@ import {
 import { AgentQueue } from "../../moltenterm-shell/agent-queue/agent-queue-store";
 import type { AgentStateInfo } from "../../moltenterm-shell/agent-state-model";
 import { AgentStates } from "../../moltenterm-shell/agent-state-store";
-import { AgentsPanel } from "../../moltenterm-shell/boss/brokk-rows-panels";
+import { AgentsPanel } from "../../moltenterm-shell/boss/brokk-agents-panel";
 import type { BrokkActions } from "../../moltenterm-shell/boss/use-brokk-actions";
 import { I18nModel } from "../../moltenterm-shell/i18n/i18n";
 import { BuiltinProjectCards } from "../../moltenterm-shell/project/project-builtin-cards";
