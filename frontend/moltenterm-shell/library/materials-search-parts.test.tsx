@@ -188,6 +188,6 @@ describe("the look reads tokens only", () => {
         const code = Css.replace(/\/\*[\s\S]*?\*\//g, "");
         expect(code).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(/i);
         expect(code).not.toMatch(/font-weight:\s*\d/);
-        expect(code).not.toMatch(/\b(white|black)\b/);
+        expect(code).not.toMatch(/(?<![-\w])(white|black)(?![-\w])/);
     });
 });

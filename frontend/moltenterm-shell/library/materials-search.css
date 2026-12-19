@@ -41,7 +41,7 @@
 /* The matched words, in the row's title and in the line that names where they were found. */
 .mt-mat-mark {
     padding: 0 1px;
-    border-radius: 2px;
+    border-radius: var(--mt-radius-control);
     background: color-mix(in srgb, var(--mt-state-warning) 32%, transparent);
     color: inherit;
 }
