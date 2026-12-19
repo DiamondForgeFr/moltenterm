@@ -14,7 +14,7 @@ import { type TFunction, useLocale, useT, useTCount } from "../i18n/i18n";
 import { formatNumber } from "../i18n/i18n-core";
 import { MoltenButton } from "../suite/button";
 import { Callout, Tag } from "../suite/labels";
-import { BlockRows, SectionBlock } from "../suite/suite";
+import { BlockRows, DominoLoader, SectionBlock } from "../suite/suite";
 import { when } from "../time-format";
 import { showToast } from "../toast-store";
 import { workspaceShownName } from "../workspace-default-name";
@@ -277,6 +277,7 @@ function TextRowView({ material, text, calls }: { material: Material; text: Text
                     data-testid="material-info-see-text"
                     onClick={() => void toggle()}
                 >
+                    {state === "loading" ? <DominoLoader className="mr-1" /> : null}
                     {t(
                         state === "loading"
                             ? "library.materials.info.text.loading"
