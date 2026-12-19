@@ -18,9 +18,10 @@ import { atom, useAtomValue } from "jotai";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
 import { agentCallName } from "../agent-state-model";
 import { AgentStates } from "../agent-state-store";
-import { t as translate, useLocale, useT } from "../i18n/i18n";
+import { t as translate, useLocale, useT, useTCount } from "../i18n/i18n";
 import { MenuPopover } from "../menu/menu-popover";
 import { openWebLink } from "../open-web-link";
+import { StateMark } from "../state-mark";
 import { ciVerdictView } from "../status-bar-model";
 import { MoltenButton } from "../suite/button";
 import { SegmentedControl } from "../suite/controls";
@@ -31,17 +32,30 @@ import { filterBranches } from "../widget-options";
 import { branchSourceText } from "./branch-source";
 import { CiBranch } from "./ci-model";
 import { releaseNotesText } from "./github";
+import { HandToAgentButton } from "./line-carry-actions";
 import { BuildMarker } from "./line-map-builds";
-import { GeometryBranch, GeometryBuild, GeometryStation, layoutLineMap, LineMapGeometry } from "./line-map-geometry";
+import {
+    GeometryBranch,
+    GeometryBuild,
+    GeometryFix,
+    GeometryLine,
+    GeometryLineStation,
+    GeometryStation,
+    layoutLineMap,
+    LineMapGeometry,
+} from "./line-map-geometry";
 import {
     buildLineMap,
     canSetUpRelease,
     commitUrl,
     FullLineMapDayChoices,
     gitFingerprint,
+    lineFingerprint,
     LineMapBranch,
     LineMapCommit,
     LineMapDayChoices,
+    LineMapLine,
+    LineMapLineStation,
     LineMapModel,
     LineMapStation,
     prsFingerprint,
@@ -67,6 +81,7 @@ import {
 import { useLineMapDays, useLocalBuilds } from "./line-map-store";
 import { MissionSnapshot } from "./mission-model";
 import { openSetupTab } from "./pipeline-tab-open";
+import { fixLabel, fixMark, fixStateText } from "./release-line-model";
 import { ReleaseSession } from "./release-model";
 import { readableSubject } from "./versions";
 
@@ -182,6 +197,18 @@ const Styles = `
 .lm-ring { fill: none; stroke: var(--mt-chart-1); stroke-width: 1.5; opacity: 0; }
 .lm-route-echo { display: none; }
 .lm-clock { fill: none; }
+.lm-rcl { fill: none; stroke: var(--color-primary); stroke-opacity: .7; stroke-width: 5; stroke-linecap: round; }
+.lm-rchead { fill: var(--color-primary); fill-opacity: .85; }
+.lm-fix { stroke: var(--color-primary); stroke-width: 2; }
+.lm-fixlabel { font-size: 10px; font-weight: 500; fill: var(--color-secondary); paint-order: stroke; stroke: var(--color-background); stroke-width: 3px; stroke-linejoin: round; }
+.lm-mk-ready { fill: var(--mt-state-ready); }
+.lm-mk-running { fill: none; stroke: var(--mt-state-running); stroke-width: 2; }
+.lm-mk-waiting { fill: var(--mt-state-waiting); }
+.lm-mk-halo { fill: none; stroke: var(--mt-state-waiting); stroke-width: 1.2; opacity: .55; }
+.lm-carry { fill: none; stroke: var(--color-secondary); stroke-width: 1.5; stroke-dasharray: 2 3; }
+.lm-carry-open { fill: none; stroke: var(--mt-state-running); stroke-width: 1.5; stroke-dasharray: 2 3; }
+.lm-freeze { font-size: 10px; fill: var(--color-secondary); paint-order: stroke; stroke: var(--color-background); stroke-width: 3px; stroke-linejoin: round; }
+.lm-hit:hover .lm-fix, .lm-hit:focus-visible .lm-fix { stroke-width: 3; }
 .lm-cibadge { display: none; pointer-events: none; }
 .lm-cibadge rect { fill: var(--color-background); stroke: var(--mt-state-running); stroke-width: 1.5; }
 .lm-cibadge circle { fill: var(--mt-state-running); }
@@ -196,6 +223,7 @@ const Moving = `.lm-frame[data-motion="full"]`;
 export const MotionStyles = `
 ${Intro} .lm-main, ${Intro} .lm-dev { stroke-dasharray: 1; animation: lm-draw ${IntroLineDraw}s cubic-bezier(.45,.05,.55,.95) both; }
 ${Intro} .lm-rc { stroke-dasharray: 1; animation: lm-draw .45s var(--mt-ease) var(--lm-d, 0s) both; }
+${Intro} .lm-rcl { stroke-dasharray: 1; animation: lm-draw .6s var(--mt-ease) var(--lm-d, 0s) both; }
 ${Intro} .lm-br:not(.lm-br-guess) { stroke-dasharray: 1; animation: lm-draw .6s var(--mt-ease) var(--lm-d, 0s) both; }
 ${Intro} .lm-br-guess { animation: lm-fade .6s var(--mt-ease) var(--lm-d, 0s) both; }
 ${Intro} .lm-br-open { stroke-dasharray: 1; animation: lm-draw .7s var(--mt-ease) var(--lm-d, 0s) both; }
@@ -231,6 +259,9 @@ ${chaseKeyframes("lm-ripple", PulseCycle / PulseStep)}
 type MapItem =
     | { kind: "station"; station: LineMapStation }
     | { kind: "branch"; g: GeometryBranch }
+    | { kind: "rc"; g: GeometryLine }
+    | { kind: "fix"; g: GeometryFix }
+    | { kind: "linestation"; station: LineMapLineStation }
     | { kind: "commit"; commit: LineMapCommit }
     | { kind: "head" }
     | { kind: "build"; marker: BuildMarker }
@@ -245,6 +276,12 @@ function itemUrl(item: MapItem, model: LineMapModel): string {
             return item.station.url;
         case "branch":
             return item.g.branch.url;
+        case "rc":
+            return item.g.line.url;
+        case "fix":
+            return item.g.fix.url;
+        case "linestation":
+            return item.station.url;
         case "commit":
             return commitUrl(model, item.commit.sha);
         case "head":
@@ -268,6 +305,19 @@ function itemLabel(item: MapItem, model: LineMapModel, setup: boolean): string {
                     item.g.branch.state === "open"
                         ? translate("mc.lineMap.inProgress")
                         : translate("mc.lineMap.merged"),
+            });
+        case "rc":
+            return translate("mc.lineMap.label.rc", { name: rcLaneName(item.g.line) });
+        case "fix":
+            return translate("mc.lineMap.label.fix", {
+                label: fixLabel(item.g.fix),
+                state: fixStateText(item.g.fix, model.trunk),
+            });
+        case "linestation":
+            return translate("mc.lineMap.label.station", {
+                name: item.station.name,
+                kind: translate("mc.lineMap.rc"),
+                day: when(item.station.at, "day"),
             });
         case "commit":
             return translate("mc.lineMap.label.commit", {
@@ -523,6 +573,7 @@ function BranchDetail({ b }: { b: GeometryBranch["branch"] }) {
 
 function BuildDetail({ m, model }: { m: BuildMarker; model: LineMapModel }) {
     const t = useT();
+    const tCount = useTCount();
     const manifest = m.build.manifest;
     const where = m.build.artifact ?? "";
     return (
@@ -550,16 +601,103 @@ function BuildDetail({ m, model }: { m: BuildMarker; model: LineMapModel }) {
                 <div className="min-w-0 break-all text-muted">{t("mc.lineMap.deliveredTo", { where })}</div>
             ) : null}
             <div className="text-secondary">
-                {m.behind == null
-                    ? t("mc.lineMap.standsUnknown", { trunk: model.trunk })
-                    : m.behind === 0
-                      ? t("mc.lineMap.upToDate", { trunk: model.trunk })
-                      : t(m.behind === 1 && !m.behindCapped ? "mc.lineMap.commitSince" : "mc.lineMap.commitsSince", {
-                            count: `${m.behind}${m.behindCapped ? "+" : ""}`,
-                            trunk: model.trunk,
-                        })}
+                {m.place === "line"
+                    ? m.fixesSince > 0
+                        ? tCount("mc.lineMap.onLine", m.fixesSince)
+                        : t("mc.lineMap.onLineCurrent")
+                    : m.behind == null
+                      ? t("mc.lineMap.standsUnknown", { trunk: model.trunk })
+                      : m.behind === 0
+                        ? t("mc.lineMap.upToDate", { trunk: model.trunk })
+                        : t(m.behind === 1 && !m.behindCapped ? "mc.lineMap.commitSince" : "mc.lineMap.commitsSince", {
+                              count: `${m.behind}${m.behindCapped ? "+" : ""}`,
+                              trunk: model.trunk,
+                          })}
             </div>
             {m.tag ? <div className="text-muted">{t("mc.lineMap.madeFrom", { tag: m.tag })}</div> : null}
+        </>
+    );
+}
+
+function FixDetail({ g, model, dir }: { g: GeometryFix; model: LineMapModel; dir: string }) {
+    const t = useT();
+    const fix = g.fix;
+    return (
+        <>
+            <div className="font-semibold break-all text-primary">
+                {fixLabel(fix)}
+                {fix.title ? <span className="ml-1.5 font-normal text-secondary">{fix.title}</span> : null}
+            </div>
+            <div className="text-secondary">
+                {fix.pr
+                    ? t("mc.lineMap.fixMergedPr", { when: when(fix.at), pr: fix.pr })
+                    : t("mc.lineMap.fixMerged", { when: when(fix.at) })}
+            </div>
+            <div className="flex items-center gap-1.5 text-secondary" data-testid="line-map-fix-state">
+                <StateMark kind={fixMark(fix.state)} />
+                {fixStateText(fix, model.trunk)}
+            </div>
+            {fix.state === "conflict" ? (
+                <div className="pt-1">
+                    <HandToAgentButton dir={dir} line={model.line.name} trunk={model.trunk} fix={fix} />
+                </div>
+            ) : null}
+            <Hint url={fix.url} what={fix.pr ? t("mc.lineMap.what.pr") : t("mc.lineMap.what.commit")} />
+        </>
+    );
+}
+
+function RcDetail({ g, model }: { g: GeometryLine; model: LineMapModel }) {
+    const t = useT();
+    const tCount = useTCount();
+    const line = g.line;
+    return (
+        <>
+            <div className="font-semibold break-all text-primary">
+                {rcLaneName(line)}
+                <span className="ml-1.5 font-normal text-muted">
+                    · {line.closed ? t("mc.lineMap.closed") : t("mc.lineMap.lineOpen")}
+                </span>
+            </div>
+            {Number.isFinite(line.forkAt) ? (
+                <div className="text-secondary">
+                    {t("mc.lineMap.frozenOn", {
+                        when: when(line.forkAt),
+                        sha: line.cut.slice(0, 7),
+                        trunk: model.trunk,
+                    })}
+                </div>
+            ) : null}
+            {line.closed ? (
+                <div className="text-secondary">
+                    {t("mc.lineMap.closedOn", { when: when(line.closedAt), trunk: model.trunk })}
+                </div>
+            ) : (
+                <div className="text-secondary">{tCount("mc.lineMap.lineFixes", line.fixes.length)}</div>
+            )}
+            <Hint url={line.url} what={t("mc.lineMap.what.line")} />
+        </>
+    );
+}
+
+function LineStationDetail({ s }: { s: LineMapLineStation }) {
+    const t = useT();
+    const notes = s.notes ? releaseNotesText(s.notes).trim() : "";
+    return (
+        <>
+            <div className="font-semibold text-primary">
+                {s.name}
+                <span className="ml-1.5 font-normal text-muted">· {t("mc.lineMap.rc")}</span>
+            </div>
+            <div className="text-secondary">{t("mc.lineMap.tagged", { when: when(s.date), ago: ago(s.date) })}</div>
+            {notes ? (
+                <div className="line-clamp-6 border-t border-border pt-1.5 leading-relaxed whitespace-pre-line text-secondary">
+                    {notes.slice(0, 600)}
+                </div>
+            ) : (
+                <div className="text-muted">{t("mc.lineMap.noNotes")}</div>
+            )}
+            <Hint url={s.url} what={t("mc.lineMap.what.version")} />
         </>
     );
 }
@@ -569,11 +707,13 @@ export function Detail({
     model,
     trunkCi,
     setup,
+    dir,
 }: {
     item: MapItem;
     model: LineMapModel;
     trunkCi: string;
     setup: boolean;
+    dir?: string;
 }) {
     const t = useT();
     switch (item.kind) {
@@ -581,6 +721,12 @@ export function Detail({
             return <StationDetail s={item.station} />;
         case "branch":
             return <BranchDetail b={item.g.branch} />;
+        case "rc":
+            return <RcDetail g={item.g} model={model} />;
+        case "fix":
+            return <FixDetail g={item.g} model={model} dir={dir} />;
+        case "linestation":
+            return <LineStationDetail s={item.station} />;
         case "build":
             return <BuildDetail m={item.marker} model={model} />;
         case "commit":
@@ -873,10 +1019,21 @@ function LegendButton() {
 
 // The line names in a column of their own (FR-SHELL-057 AC1, DS-SHELL-099): it stays at the left edge while the plot
 // scrolls under it, at most 120 px with the names truncated.
-function lineNames(model: LineMapModel, geo: LineMapGeometry): { name: string; y: number; trunk: boolean }[] {
-    const names = [{ name: model.trunk, y: geo.devY, trunk: true }];
+// The RC's lane is named for the RC, as everywhere on screen (#2976): its branch name is for the places where git is the subject.
+function rcLaneName(line: LineMapLine): string {
+    return translate("mc.lineMap.rcLane", { version: line.version });
+}
+
+function lineNames(
+    model: LineMapModel,
+    geo: LineMapGeometry
+): { name: string; y: number; trunk: boolean; rc?: boolean }[] {
+    const names = [{ name: model.trunk, y: geo.devY, trunk: true, rc: false }];
+    if (geo.rc != null) {
+        names.unshift({ name: rcLaneName(geo.rc.line), y: geo.rc.y, trunk: false, rc: true });
+    }
     if (!geo.single && model.release) {
-        names.unshift({ name: model.release, y: geo.mainY, trunk: false });
+        names.unshift({ name: model.release, y: geo.mainY, trunk: false, rc: false });
     }
     return names;
 }
@@ -904,11 +1061,13 @@ function LineLabels({ model, geo, width }: { model: LineMapModel; geo: LineMapGe
                         "absolute right-2 left-2 truncate text-12 leading-4 font-semibold",
                         l.trunk
                             ? "text-[color-mix(in_srgb,var(--mt-chart-1)_70%,var(--mt-tone-ink,var(--mt-chart-1)))]"
-                            : "text-secondary"
+                            : l.rc
+                              ? "text-primary"
+                              : "text-secondary"
                     )}
                     style={{ top: l.y - 8 }}
                     data-tip={l.name}
-                    data-testid={`line-map-label-${l.trunk ? "trunk" : "release"}`}
+                    data-testid={`line-map-label-${l.trunk ? "trunk" : l.rc ? "rc" : "release"}`}
                 >
                     {l.name}
                 </span>
@@ -1046,6 +1205,7 @@ export function LineMap({
         initialIntro
     );
     const git = useStable(snapshot?.git, gitFingerprint(snapshot?.git));
+    const releaseLine = useStable(snapshot?.line, lineFingerprint(snapshot?.line));
     const prs = useStable(snapshot?.github?.prs, prsFingerprint(snapshot?.github?.prs));
     const releases = useStable(
         snapshot?.github?.releases,
@@ -1076,11 +1236,12 @@ export function LineMap({
             session: release,
             milestones,
             builds,
+            line: releaseLine,
             now,
             days,
         });
         return { ...built, branches: filterBranches(built.branches, branchFilter) };
-    }, [git, prs, releases, ci, release, milestones, builds, now, days, branchFilter, locale]);
+    }, [git, releaseLine, prs, releases, ci, release, milestones, builds, now, days, branchFilter, locale]);
     // A detail opened on a mark the new data no longer has would float detached, with old figures.
     useEffect(() => setHover(null), [model]);
     useEffect(
@@ -1092,9 +1253,11 @@ export function LineMap({
         []
     );
     const labelWidth = model
-        ? labelColumnWidth(
-              model.release && model.release !== model.trunk ? [model.trunk, model.release] : [model.trunk]
-          )
+        ? labelColumnWidth([
+              model.trunk,
+              ...(model.release && model.release !== model.trunk ? [model.release] : []),
+              ...(model.line ? [rcLaneName(model.line)] : []),
+          ])
         : 0;
     const plotWidth = inner.width - labelWidth;
     // Full size, the map fits the pane's height (rows of 16 to 28 px); in the overview it keeps its natural height.
@@ -1276,7 +1439,7 @@ export function LineMap({
                     onPointerLeave={hideSoon}
                     className="flex w-80 flex-col gap-1 p-2.5 text-12"
                 >
-                    <Detail item={hover.item} model={model} trunkCi={trunkCi} setup={canSetUp} />
+                    <Detail item={hover.item} model={model} trunkCi={trunkCi} setup={canSetUp} dir={dir} />
                 </MenuPopover>
             ) : null}
             {setupError ? (
@@ -1379,6 +1542,117 @@ function BranchMark({ g, hit, geo }: { g: GeometryBranch; hit: HitProps; geo: Li
                     <circle className="lm-tip" cx={g.tip.x} cy={g.tip.y} r={5} />
                 </g>
             ) : null}
+        </g>
+    );
+}
+
+// A fix's state in the heat scale's shapes: a filled dot when carried, an arc when its carry is on its way, a haloed dot
+// when it waits.
+function HeatMark({ state, x, y }: { state: GeometryFix["fix"]["state"]; x: number; y: number }) {
+    const mark = fixMark(state);
+    return (
+        <>
+            {mark === "waiting" ? <circle className="lm-mk-halo" cx={x} cy={y} r={6.5} /> : null}
+            <circle className={`lm-mk-${mark}`} cx={x} cy={y} r={mark === "running" ? 3.5 : 4} />
+        </>
+    );
+}
+
+function FixMark({ g, hit, geo }: { g: GeometryFix; hit: HitProps; geo: LineMapGeometry }) {
+    const f = g.fix;
+    return (
+        <g {...hit({ kind: "fix", g })} data-state={f.state} data-testid={`line-map-fix-${fixLabel(f)}`}>
+            <rect className="lm-hitdot" x={g.x - 10} y={g.y - 16} width={20} height={44} />
+            <g className="lm-wrap" style={delayStyle(introDelay(geo, "station", g.x))}>
+                <line className="lm-fix" x1={g.x} x2={g.x} y1={g.y - 8} y2={g.y + 8} />
+                {g.label ? (
+                    <text className="lm-fixlabel" x={g.label.x} y={g.label.y} textAnchor="middle">
+                        {g.label.text}
+                    </text>
+                ) : null}
+                <HeatMark state={f.state} x={g.mark.x} y={g.mark.y} />
+            </g>
+        </g>
+    );
+}
+
+function LineStationMark({ g, hit, geo }: { g: GeometryLineStation; hit: HitProps; geo: LineMapGeometry }) {
+    const s = g.station;
+    return (
+        <g {...hit({ kind: "linestation", station: s })} data-kind="rc" data-testid={`line-map-station-${s.name}`}>
+            <circle className="lm-hitdot" cx={g.x} cy={g.y} r={g.r + 6} />
+            <circle className="lm-focus" cx={g.x} cy={g.y} r={g.r + 4} />
+            <circle className="lm-st" cx={g.x} cy={g.y} r={g.r} style={delayStyle(introDelay(geo, "station", g.x))} />
+            {g.label ? (
+                <text
+                    className="lm-stlabel"
+                    x={g.label.x}
+                    y={g.label.y}
+                    textAnchor="middle"
+                    style={delayStyle(introDelay(geo, "label", g.x))}
+                >
+                    {g.label.name}
+                </text>
+            ) : null}
+        </g>
+    );
+}
+
+// The release line's lane (FR-REL-010): forked from develop at the freeze commit, a tick for each fix it took, a station for
+// each candidate cut on it. Closed, it comes back into develop like a merged branch.
+function RcLane({ g, hit, geo }: { g: GeometryLine; hit: HitProps; geo: LineMapGeometry }) {
+    const start = introDelay(geo, "branch", g.x1);
+    return (
+        <g data-testid="line-map-rc" data-state={g.line.closed ? "closed" : "open"}>
+            <g {...hit({ kind: "rc", g })} data-testid={`line-map-lane-${g.line.name}`}>
+                <path className="lm-hitline" d={g.path} />
+                <path className="lm-rcl" d={g.path} pathLength={1} style={delayStyle(start)} />
+            </g>
+            {g.label ? (
+                <text className="lm-brlabel" x={g.label.x} y={g.label.y}>
+                    {g.label.text}
+                </text>
+            ) : null}
+            {g.fixes.map((f) => (
+                <FixMark key={f.fix.key} g={f} hit={hit} geo={geo} />
+            ))}
+            {g.stations.map((s) => (
+                <LineStationMark key={s.station.name} g={s} hit={hit} geo={geo} />
+            ))}
+            {g.head ? <circle className="lm-rchead" cx={g.head.x} cy={g.head.y} r={4.5} /> : null}
+        </g>
+    );
+}
+
+// Where the lane meets develop, and the carries of its fixes to develop: a thin dashed link from the tick down to where the
+// fix landed, or is on its way. Over develop's line, so that the dots are seen.
+function RcJoins({ g, geo }: { g: GeometryLine; geo: LineMapGeometry }) {
+    const start = introDelay(geo, "branch", g.x1);
+    return (
+        <g className="pointer-events-none" data-testid="line-map-carries">
+            {g.fork ? (
+                <circle className="lm-fork" cx={g.fork.x} cy={g.fork.y} r={4.5} style={delayStyle(start)} />
+            ) : null}
+            {g.merge ? (
+                <circle className="lm-merge" cx={g.merge.x} cy={g.merge.y} r={4} style={delayStyle(start + 0.55)} />
+            ) : null}
+            {g.forkLabel ? (
+                <text className="lm-freeze" x={g.forkLabel.x} y={g.forkLabel.y} textAnchor="middle">
+                    {g.forkLabel.text}
+                </text>
+            ) : null}
+            {g.fixes.map((f) =>
+                f.carry ? (
+                    <g key={`k-${f.fix.key}`} className="lm-wrap" style={delayStyle(introDelay(geo, "station", f.x))}>
+                        <path className={f.carry.open ? "lm-carry-open" : "lm-carry"} d={f.carry.path} />
+                        {f.carry.open ? (
+                            <circle className="lm-mk-running" cx={f.carry.end.x} cy={f.carry.end.y} r={4.5} />
+                        ) : (
+                            <circle className="lm-landed" cx={f.carry.end.x} cy={f.carry.end.y} r={4} />
+                        )}
+                    </g>
+                ) : null
+            )}
         </g>
     );
 }
@@ -1502,6 +1776,8 @@ export const MapSvg = memo(function MapSvg({
                     )}
                 </g>
 
+                {geo.rc ? <RcLane g={geo.rc} hit={hit} geo={geo} /> : null}
+
                 <path className="lm-dev" d={dev} pathLength={1} />
                 {/* The glints: light flowing along the lines, spaced in pixels so they keep their spacing and speed at
                 every width; not a vehicle (FR-MC-023 rules out a train). */}
@@ -1553,6 +1829,7 @@ export const MapSvg = memo(function MapSvg({
                 {geo.landings.map((p, i) => (
                     <circle key={`h-${i}`} className="lm-merge" cx={p.x} cy={p.y} r={2.5} style={at(p.x)} />
                 ))}
+                {geo.rc ? <RcJoins g={geo.rc} geo={geo} /> : null}
                 {geo.hidden ? (
                     <g {...hit({ kind: "hidden", branches: geo.hidden.branches })} data-testid="line-map-hidden">
                         <text

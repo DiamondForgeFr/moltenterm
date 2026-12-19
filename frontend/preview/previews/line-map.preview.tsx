@@ -4,11 +4,17 @@
 // The Project panel's line map (FR-MC-022) on an invented project: the trunk, the release branch, two branches of work
 // and a merged one. ?resource=1 adds the pr-assets branch as the collector sent it before #2732, which drew it as work
 // that never ends; the collector now leaves the branches tools keep out. ?w=N the width in px, ?theme=light, ?lang=fr.
+// ?rc=open an RC is open (FR-REL-010): its lane between main and develop, its fixes with the state of their carry, its
+// candidate and, with ?gold=1, the gold marker on the commit it was built from; ?rc=closed the RC was closed and rejoined develop.
 
+import { TabRpcClient } from "@/app/store/wshrpcutil";
 import { useEffect, useState } from "react";
 import { I18nModel } from "../../moltenterm-shell/i18n/i18n";
 import { LineMap } from "../../moltenterm-shell/mission/line-map";
+import { MissionBuildsCommand } from "../../moltenterm-shell/mission/mission-client";
 import { MissionSnapshot, RawCommit } from "../../moltenterm-shell/mission/mission-model";
+import { installPreviewRpc } from "../mock/preview-rpc";
+import { rcLineFacts, RcName, SecondFix } from "../mock/rc-line-fixture";
 
 import "../../moltenterm-shell/moltenterm-shell.css";
 
@@ -24,6 +30,8 @@ if (query.get("theme") === "light") {
 }
 const Width = Number(query.get("w")) || 900;
 const WithResource = query.get("resource") === "1";
+const RcDemo = query.get("rc");
+const WithGold = query.get("gold") === "1";
 
 const Dir = "/projects/orbit-notes";
 const Now = Date.now();
@@ -32,7 +40,13 @@ function at(daysAgo: number): string {
     return new Date(Now - daysAgo * Day).toISOString();
 }
 
-function linear(prefix: string, count: number, from: number, step: number, subject: (i: number) => string): RawCommit[] {
+function linear(
+    prefix: string,
+    count: number,
+    from: number,
+    step: number,
+    subject: (i: number) => string
+): RawCommit[] {
     return Array.from({ length: count }, (_, i) => ({
         sha: `${prefix}${i}`,
         date: at(from + i * step),
@@ -42,7 +56,16 @@ function linear(prefix: string, count: number, from: number, step: number, subje
     }));
 }
 
-const trunk = linear("d", 14, 0.4, 1.9, (i) => `feat(#${120 + i}): a change of the notes app`);
+const trunkWork = linear("d", 14, 0.4, 1.9, (i) => `feat(#${120 + i}): a change of the notes app`);
+// A closed RC came back into develop by a merge commit, which the map reads as a merged branch named for its version.
+const closedMerge: RawCommit = {
+    sha: "dm",
+    date: at(1),
+    subject: `Merge pull request #310 from acme/${RcName}`,
+    parents: ["d1", "rcside"],
+    authordate: at(1),
+};
+const trunk = RcDemo === "closed" ? [closedMerge, ...trunkWork] : trunkWork;
 const release = linear("m", 3, 4, 9, (i) => `chore(#9${i}): release`);
 
 function work(prefix: string, count: number, from: number): RawCommit[] {
@@ -83,6 +106,27 @@ const branches = [
         : []),
 ];
 
+// With an RC the last public release is v1.1.0, the RC being 1.2.0.
+const Public = RcDemo ? "v1.1.0" : "v1.2.0";
+const tags = [
+    { name: Public, sha: release[1].sha, date: release[1].date, notes: "Example notes." },
+    ...(RcDemo ? [{ name: "v1.2.0-1", sha: "d1", date: at(1.5) }] : []),
+];
+
+const merges =
+    RcDemo === "closed"
+        ? [
+              {
+                  sha: closedMerge.sha,
+                  date: closedMerge.date,
+                  subject: closedMerge.subject,
+                  fork: { sha: "d3", date: at(6.1) },
+                  commits: 5,
+                  firstdate: at(5.5),
+              },
+          ]
+        : [];
+
 const snapshot: MissionSnapshot = {
     dir: Dir,
     git: {
@@ -90,23 +134,59 @@ const snapshot: MissionSnapshot = {
         release: "main",
         current: "develop",
         branches,
-        tags: [
-            { name: "v1.2.0", sha: release[1].sha, date: release[1].date, notes: "Example notes." },
-        ],
-        merges: [],
+        tags,
+        merges,
         ahead: trunk.slice(0, 6),
         sincepublic: trunk.slice(0, 6),
         tagprefix: "v",
-        lastpublic: "v1.2.0",
+        lastpublic: Public,
         versionsdeclared: true,
     },
-    github: { state: "ok", workflows: [], prs: [] },
+    github: {
+        state: "ok",
+        workflows: [],
+        prs: [],
+        milestones: RcDemo
+            ? [
+                  {
+                      number: 2,
+                      title: "1.2.0",
+                      open_issues: 0,
+                      closed_issues: 16,
+                      due_on: new Date(Now + 4 * Day).toISOString(),
+                      html_url: "https://example.test/milestone/2",
+                  },
+              ]
+            : [],
+    },
     pipeline: { path: ".molten/project.json", present: true, valid: true, errors: [], warnings: [] },
+    line: RcDemo === "open" ? { ...rcLineFacts(Now), cut: "d3", cutdate: at(6.1) } : null,
 } as unknown as MissionSnapshot;
+
+// The installed gold, when asked for: built from the RC's second fix, so that the marker says how many fixes came since.
+function installAnswers() {
+    installPreviewRpc("preview:line-map");
+    TabRpcClient.wshRpcCall = ((command: string) =>
+        Promise.resolve(
+            command === MissionBuildsCommand && WithGold
+                ? {
+                      builds: [
+                          {
+                              id: "gold",
+                              title: "Gold",
+                              kind: "gold",
+                              last: { commit: SecondFix, builtAt: at(0.1), branch: RcName },
+                          },
+                      ],
+                  }
+                : null
+        )) as typeof TabRpcClient.wshRpcCall;
+}
 
 export function LineMapPreview() {
     const [ready, setReady] = useState(false);
     useEffect(() => {
+        installAnswers();
         I18nModel.getInstance()
             .whenReady()
             .then(() => setReady(true));
@@ -115,7 +195,11 @@ export function LineMapPreview() {
         return null;
     }
     return (
-        <div className="w-full bg-(--block-bg-color) p-3 text-foreground" style={{ maxWidth: Width }}>
+        <div
+            className="w-full bg-(--block-bg-color) p-3 text-foreground"
+            style={{ maxWidth: Width }}
+            data-testid="line-map-preview"
+        >
             <LineMap dir={Dir} snapshot={snapshot} animation={false} projectName="orbit-notes" />
         </div>
     );

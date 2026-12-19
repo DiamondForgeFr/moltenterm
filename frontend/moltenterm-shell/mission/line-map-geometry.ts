@@ -4,12 +4,22 @@
 // The line map in pixels (FR-MC-022, DS-MC-014), from the model of line-map-model.ts: time runs left to right over
 // the window up to "now", then a short future holds the route to the next public release. main is the top line,
 // develop the one below; branches hang under develop in lanes; stations sit on main with their labels slanted above
-// it. Pure and tested: the component only draws what this returns.
+// it. An open release line takes a lane of its own between main and develop (FR-REL-010). Pure and tested: the
+// component only draws what this returns.
 
 import { t } from "../i18n/i18n";
 import { when } from "../time-format";
 import { BuildMarker } from "./line-map-builds";
-import { LineMapBranch, LineMapCommit, LineMapModel, LineMapStation } from "./line-map-model";
+import {
+    LineMapBranch,
+    LineMapCommit,
+    LineMapFix,
+    LineMapLine,
+    LineMapLineStation,
+    LineMapModel,
+    LineMapStation,
+} from "./line-map-model";
+import { fixLabel } from "./release-line-model";
 
 const Day = 86_400_000;
 
@@ -75,9 +85,22 @@ export type LineMapGeometryOptions = {
     height?: number;
 };
 
+// The release line's lane (FR-REL-010) stands between main and develop: it takes this much more room, or two more rows when
+// the map is fitted to a height.
+const RcRoom = 48;
+// A fix's tick: its state mark and the start of its carry link hang this far under the lane.
+const FixMarkDy = 17;
+const FixCarryDy = 23;
+// Ticks and stations of the lane keep this far apart, and a label this far from the next label.
+const RcItemGap = 30;
+const RcLabelGap = 56;
+const RcStationRadius = 6;
+
 export type LineMapVertical = {
     mainY: number;
     lineGap: number;
+    // main to the release line's lane; null without one.
+    rcOffset: number;
     firstLaneGap: number;
     laneGap: number;
     // Station labels slanted (tag and date) or flat (tag only, one line above main).
@@ -96,11 +119,16 @@ export function lineMapVertical(o: {
     single: boolean;
     slantRoom: number;
     rows: number;
+    // A release line's lane between main and develop.
+    line?: boolean;
 }): LineMapVertical {
+    const lane = o.line && !o.single;
     if (!(o.height > 0)) {
+        const gap = LineGap + (lane ? RcRoom : 0);
         return {
             mainY: o.slantRoom,
-            lineGap: LineGap,
+            lineGap: gap,
+            rcOffset: lane ? Math.round(gap * 0.45) : null,
             firstLaneGap: FirstLaneGap,
             laneGap: LaneGap,
             slanted: true,
@@ -109,8 +137,9 @@ export function lineMapVertical(o: {
             row: null,
         };
     }
-    // Rows: two and a bit between main and develop, two to the first lane, one per further lane, one under the last.
-    const units = (o.single ? 0 : 2) + (o.rows > 0 ? o.rows + 1 : 0) + 1;
+    // Rows: two and a bit between main and develop (two more with a release line's lane), two to the first lane, one per
+    // further lane, one under the last.
+    const units = (o.single ? 0 : 2) + (lane ? 2 : 0) + (o.rows > 0 ? o.rows + 1 : 0) + 1;
     const fixed = FittedBottom + (o.single ? 0 : FittedLineExtra);
     const rowFor = (top: number) => (o.height - top - fixed) / units;
     const slanted = rowFor(o.slantRoom) >= MinRow;
@@ -119,9 +148,11 @@ export function lineMapVertical(o: {
     const stationLabels = slanted || rowFor(flatTop) >= MinRow || o.single;
     const top = slanted ? o.slantRoom : stationLabels ? flatTop : TightTop;
     const row = Math.floor(Math.min(MaxRow, Math.max(MinRow, rowFor(top))));
+    const lineGap = (lane ? 4 : 2) * row + FittedLineExtra;
     return {
         mainY: Math.round(top),
-        lineGap: 2 * row + FittedLineExtra,
+        lineGap,
+        rcOffset: lane ? Math.round(lineGap / 2) : null,
         firstLaneGap: 2 * row,
         laneGap: row,
         slanted,
@@ -155,6 +186,46 @@ export type GeometryStation = {
     label: { x: number; y: number; name: string; date: string; flat?: boolean };
     connector: string;
     source: Point;
+};
+
+// A fix on the release line's lane: its tick, its ticket above, the mark of its carry below, and the link down to where it
+// landed on develop (or is on its way) when a carry pull request exists.
+export type GeometryFix = {
+    fix: LineMapFix;
+    x: number;
+    y: number;
+    label: { x: number; y: number; text: string };
+    mark: Point;
+    carry: { path: string; end: Point; open: boolean };
+};
+
+export type GeometryLineStation = {
+    station: LineMapLineStation;
+    x: number;
+    y: number;
+    r: number;
+    label: { x: number; y: number; name: string };
+};
+
+// The release line's lane: forked from develop at the freeze commit and running to now, or, once closed, back into develop
+// like a merged branch.
+export type GeometryLine = {
+    line: LineMapLine;
+    y: number;
+    path: string;
+    // It left develop before the window: no fork, the lane enters from the left edge.
+    clipped: boolean;
+    x1: number;
+    x2: number;
+    fork: Point;
+    forkLabel: { x: number; y: number; text: string };
+    // Open: the lane's head at now. Closed: where it rejoined develop.
+    head: Point;
+    merge: Point;
+    // The closed lane's name, above its start.
+    label: { x: number; y: number; text: string };
+    fixes: GeometryFix[];
+    stations: GeometryLineStation[];
 };
 
 // A local build's pill: at its commit on a line (a thin tick down to it), or, when the commit is out of the window, a
@@ -230,6 +301,8 @@ export type LineMapGeometry = {
     nowX: number;
     mainY: number;
     devY: number;
+    // The release line's lane between them; null without one.
+    rc: GeometryLine;
     single: boolean;
     // labelX: where the date is centred, moved right of its tick when centring it would cut it at the plot's left edge.
     ticks: { x: number; label: string; now: boolean; labelX: number }[];
@@ -279,6 +352,10 @@ export function terminusText(model: LineMapModel): { title: string; sub: string;
     const term = model.terminus;
     const title = term.tag ?? t("mc.lineMap.next");
     const sub = t("mc.lineMap.publicRelease");
+    // The release leaves from the open line: the number is the line's, and what waits on develop is not its business.
+    if (term.fromLine) {
+        return { title, sub: term.chip || sub, status: t("mc.lineMap.fromLine", { version: term.fromLine }) };
+    }
     if (term.noscheme) {
         return { title, sub, status: t("mc.lineMap.noVersionScheme") };
     }
@@ -403,6 +480,7 @@ export function buildText(m: BuildMarker): string {
     switch (m.place) {
         case "develop":
         case "main":
+        case "line":
             return m.label;
         case "unknown":
             return t("mc.lineMap.buildNotFound", { label: m.label });
@@ -420,30 +498,40 @@ export function buildText(m: BuildMarker): string {
 // would overlap one beside it goes one row further from its line.
 export function layoutBuilds(
     markers: readonly BuildMarker[],
-    o: { xOf: (t: number) => number; left: number; mainY: number; devY: number; single: boolean }
+    o: {
+        xOf: (t: number) => number;
+        left: number;
+        mainY: number;
+        devY: number;
+        single: boolean;
+        // The release line's lane, when one is open: the gold made from one of its commits stands on it.
+        rcY?: number;
+    }
 ): GeometryBuild[] {
     const drafts = markers.map((marker) => {
         const text = buildText(marker);
         const w = Math.round(text.length * Char10 + BuildPillPad);
-        const chip = marker.place !== "develop" && marker.place !== "main";
+        const onLine = marker.place === "line" && o.rcY != null;
+        const chip = marker.place !== "develop" && marker.place !== "main" && !onLine;
         const x = Math.max(chip ? 0 : o.xOf(marker.at), o.left + 4 + w / 2);
-        return { marker, chip, text, x, w, onMain: marker.place === "main" };
+        return { marker, chip, text, x, w, onMain: marker.place === "main", onLine };
     });
-    const rows = new Map<boolean, number[]>();
+    const rows = new Map<string, number[]>();
     return drafts
         .sort((a, b) => a.x - b.x)
         .map((d) => {
-            const ends = rows.get(d.onMain) ?? [];
+            const rowKey = d.onMain ? "main" : d.onLine ? "line" : "develop";
+            const ends = rows.get(rowKey) ?? [];
             const left = d.x - d.w / 2;
             let row = ends.findIndex((end) => end + 6 <= left);
             if (row < 0) {
                 row = ends.length;
             }
             ends[row] = left + d.w;
-            rows.set(d.onMain, ends);
+            rows.set(rowKey, ends);
             // With no main above develop, the pills hang under it, where nothing is written.
-            const below = d.onMain || o.single;
-            const lineY = d.onMain ? o.mainY : o.devY;
+            const below = d.onMain || (o.single && !d.onLine);
+            const lineY = d.onMain ? o.mainY : d.onLine ? o.rcY : o.devY;
             const y = below
                 ? lineY + BuildTickLength + row * BuildPillGap
                 : lineY - BuildTickLength - BuildPillHeight - row * BuildPillGap;
@@ -467,6 +555,107 @@ export function branchLabel(branch: LineMapBranch, full: boolean): string {
     }
     const count = `${branch.count}${branch.countCapped ? "+" : ""} commit${branch.count === 1 ? "" : "s"}`;
     return [name, count, branch.prNumber ? `PR #${branch.prNumber}` : null].filter(Boolean).join(" · ");
+}
+
+// The release line's lane. It leaves develop at the freeze commit (from the left edge when that was before the window) and
+// runs to now; closed, it comes back into develop. Its fixes and candidates share the lane, kept apart by RcItemGap, and
+// the labels of the candidates win the room when two would touch.
+export function layoutLine(
+    line: LineMapLine,
+    o: {
+        y: number;
+        devY: number;
+        left: number;
+        nowX: number;
+        start: number;
+        xOf: (t: number) => number;
+    }
+): GeometryLine {
+    const open = !line.closed;
+    const clipped = !(line.forkAt >= o.start);
+    const forkX = clipped ? o.left : o.xOf(line.forkAt);
+    const endX = open ? o.nowX : o.xOf(line.closedAt);
+    const x1 = Math.min(forkX, endX - MinBranchWidth);
+    const x2 = Math.max(endX, x1 + MinBranchWidth);
+    const curve = Math.min(Curve, (x2 - x1) / 2);
+    const floor = clipped ? x1 + 8 : x1 + curve + 8;
+    const ceil = open ? x2 - 6 : x2 - curve - 8;
+
+    type Entry = { at: number; fix?: LineMapFix; station?: LineMapLineStation };
+    const entries: Entry[] = [
+        ...line.fixes.filter((f) => f.at >= o.start).map((fix) => ({ at: fix.at, fix })),
+        ...line.stations.map((station) => ({ at: station.at, station })),
+    ].sort((a, b) => a.at - b.at);
+    const xs = spreadStations(
+        entries.map((e) => o.xOf(e.at)),
+        Math.min(floor, ceil),
+        Math.max(floor, ceil),
+        RcItemGap
+    );
+    const kept = chooseLabels(
+        entries.map((e, i) => ({ x: xs[i], kind: e.station ? "public" : "fix", latest: false, at: e.at })),
+        RcLabelGap
+    );
+    const fixes: GeometryFix[] = [];
+    const stations: GeometryLineStation[] = [];
+    entries.forEach((e, i) => {
+        const x = xs[i];
+        if (e.station) {
+            stations.push({
+                station: e.station,
+                x,
+                y: o.y,
+                r: RcStationRadius,
+                label: kept[i]
+                    ? { x, y: o.y - RcStationRadius - 6, name: truncate(e.station.name, MaxStationLabel) }
+                    : null,
+            });
+            return;
+        }
+        const carries = e.fix.state === "carried" || e.fix.state === "carrying";
+        const landing = Math.min(o.nowX, x + 12);
+        const startY = Math.min(o.y + FixCarryDy, (o.y + o.devY) / 2);
+        const midY = (o.y + o.devY) / 2;
+        const running = e.fix.state === "carrying";
+        fixes.push({
+            fix: e.fix,
+            x,
+            y: o.y,
+            label: kept[i] ? { x, y: o.y - 13, text: fixLabel(e.fix) } : null,
+            mark: { x, y: o.y + FixMarkDy },
+            carry: carries
+                ? {
+                      path: `M ${x} ${startY} C ${x} ${midY + 8} ${landing} ${midY} ${landing} ${o.devY - (running ? 5 : 4)}`,
+                      end: { x: landing, y: o.devY },
+                      open: running,
+                  }
+                : null,
+        });
+    });
+    return {
+        line,
+        y: o.y,
+        path: branchPath(x1, x2, o.devY, o.y, clipped, open),
+        clipped,
+        x1,
+        x2,
+        fork: clipped ? null : { x: x1, y: o.devY },
+        forkLabel:
+            clipped || x1 < o.left + 36
+                ? null
+                : { x: x1, y: o.devY + 19, text: t("mc.lineMap.frozenAt", { sha: line.cut.slice(0, 7) }) },
+        head: open ? { x: o.nowX, y: o.y } : null,
+        merge: open ? null : { x: x2, y: o.devY },
+        label: open
+            ? null
+            : {
+                  x: Math.max(o.left + 4, x1 + 8),
+                  y: o.y - 8,
+                  text: t("mc.lineMap.lineClosed", { version: line.version }),
+              },
+        fixes,
+        stations,
+    };
 }
 
 export function layoutLineMap(model: LineMapModel, o: LineMapGeometryOptions): LineMapGeometry {
@@ -535,9 +724,15 @@ export function layoutLineMap(model: LineMapModel, o: LineMapGeometryOptions): L
         single,
         slantRoom: Math.round(Math.min(150, tallest + 24)),
         rows: rowCount,
+        line: model.line != null,
     });
     const mainY = v.mainY;
     const devY = single ? mainY : mainY + v.lineGap;
+    const rcY = v.rcOffset != null ? mainY + v.rcOffset : null;
+    const rc =
+        model.line != null && rcY != null
+            ? layoutLine(model.line, { y: rcY, devY, left, nowX, start: model.start, xOf })
+            : null;
     // Flat labels hold one line each, so they keep apart by the widest tag name.
     const flatGap = Math.max(LabelGap, ...labelTexts.map((t) => t.name.length * Char11 + 10));
     const labelled = !v.stationLabels
@@ -574,7 +769,14 @@ export function layoutLineMap(model: LineMapModel, o: LineMapGeometryOptions): L
     const hiddenOpen = hidden.filter((b) => b.state === "open");
     // The open branches past the cap are counted on the row under the last lane, beside the open tips at now.
     const hiddenY = laneY(laneCount);
-    const builds = layoutBuilds(model.builds ?? [], { xOf, left: left, mainY, devY, single });
+    const builds = layoutBuilds(model.builds ?? [], {
+        xOf,
+        left: left,
+        mainY,
+        devY,
+        single,
+        rcY: rc?.head ? rcY : undefined,
+    });
     const underDevelop = builds.filter((b) => b.y > devY).map((b) => b.y + b.h);
     const lastRowY = hiddenOpen.length ? hiddenY : laneCount ? laneY(laneCount - 1) : devY;
     const lowest = Math.max(
@@ -622,9 +824,11 @@ export function layoutLineMap(model: LineMapModel, o: LineMapGeometryOptions): L
     ticks.reverse();
 
     const termX = nowX + TerminusGap;
+    // The public release leaves from the open line when there is one, from develop otherwise.
+    const routeY = rc?.head ? rcY : devY;
     const route = single
         ? `M ${nowX} ${devY} L ${termX - TerminusRadius} ${devY}`
-        : `M ${nowX} ${devY} C ${nowX + 90} ${devY} ${termX - 84} ${mainY} ${termX - TerminusRadius} ${mainY}`;
+        : `M ${nowX} ${routeY} C ${nowX + 90} ${routeY} ${termX - 84} ${mainY} ${termX - TerminusRadius} ${mainY}`;
 
     return {
         width,
@@ -634,6 +838,7 @@ export function layoutLineMap(model: LineMapModel, o: LineMapGeometryOptions): L
         nowX,
         mainY,
         devY,
+        rc,
         single,
         ticks,
         tickTop: Math.max(8, mainY - 40),

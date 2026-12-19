@@ -12,7 +12,10 @@
 // ?header=1 the Project panel's header above the cards, with the gold marker (FR-REL-009): ?line=open a release line is open
 // (the Build menu offers it and the trunk, the marker says where the installed gold stands: ?gold=behind|current|other,
 // ?source=trunk the developer kept the trunk), ?line=none no line is open (the menu offers a gold for the next release, whose
-// confirmation lists its tickets; ?blocked=1 with two tickets of the milestone still open).
+// confirmation lists its tickets; ?blocked=1 with two tickets of the milestone still open). ?line=open is also an RC
+// (FR-REL-010): the header has its two rows and the RC's block stands under it, open with a conflict to hand to an agent
+// and a ticket to carry; ?block=folded a block with nothing to do, folded on its line. ?choice=1 the freeze's confirmation
+// offers the commit of the gold and the head of the trunk (the Release menu's Freeze, with no line open).
 
 import { TabRpcClient } from "@/app/store/wshrpcutil";
 import { useEffect, useMemo, useState } from "react";
@@ -24,16 +27,18 @@ import {
     MissionBuildsCommand,
     MissionFreezePreviewCommand,
     MissionLogCommand,
+    MissionRefreshCommand,
 } from "../../moltenterm-shell/mission/mission-client";
 import { MissionSnapshot, PipelineDef, RunRecord } from "../../moltenterm-shell/mission/mission-model";
 import { ReleaseFacts, releaseRun } from "../../moltenterm-shell/mission/release-run";
 import type { ReleaseFollow } from "../../moltenterm-shell/mission/release-run-panel";
 import { NextStationHeader } from "../../moltenterm-shell/project/next-station-header";
-import { BuiltinProjectCards } from "../../moltenterm-shell/project/project-builtin-cards";
+import { BuiltinProjectCards, RcBlockCardId } from "../../moltenterm-shell/project/project-builtin-cards";
 import { layoutProjectCards, shownProjectCards } from "../../moltenterm-shell/project/project-cards";
 import { ProjectCardProps } from "../../moltenterm-shell/project/project-context";
 import { ProjectBody } from "../../moltenterm-shell/project/project-view";
 import { installPreviewRpc } from "../mock/preview-rpc";
+import { rcLineFacts } from "../mock/rc-line-fixture";
 
 import "../../moltenterm-shell/molten-button.css";
 import "../../moltenterm-shell/moltenterm-shell.css";
@@ -110,6 +115,38 @@ const snapshot: MissionSnapshot = {
     },
     pipeline: { path: ".molten/project.json", present: true, valid: true, errors: [], warnings: [] },
 };
+
+// ?line=open is an RC too (FR-REL-010): the header band has its two rows, and the RC's block stands under the map. The
+// milestones are the RC's, due in four days, and the one after it.
+if (LineDemo === "open") {
+    const waiting = snapshot.git.ahead.slice(0, 9).map((c) => c.sha);
+    snapshot.line = { ...rcLineFacts(Date.now()), waitingshas: waiting };
+    snapshot.github.milestones = [
+        {
+            number: 2,
+            title: "1.2.0",
+            open_issues: 0,
+            closed_issues: 16,
+            due_on: new Date(Date.now() + 4 * Day).toISOString(),
+            html_url: "https://example.test/milestone/2",
+        },
+        {
+            number: 3,
+            title: "1.3.0",
+            open_issues: 11,
+            closed_issues: 0,
+            due_on: new Date(Date.now() + 32 * Day).toISOString(),
+            html_url: "https://example.test/milestone/3",
+        },
+    ];
+    if (query.get("block") === "folded") {
+        snapshot.line = {
+            ...snapshot.line,
+            fixes: snapshot.line.fixes.filter((f) => f.state !== "conflict"),
+            toline: [],
+        };
+    }
+}
 
 const pipeline = {
     schema: 1,
@@ -265,16 +302,30 @@ function buildsFacts() {
     };
 }
 
-function freezePreview() {
+const TrunkHead = "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678";
+
+function freezePreview(data?: { choice?: boolean; at?: string }) {
     const blocked = query.get("blocked") === "1";
+    // The Release menu's Freeze reads the choice: the commit of the installed gold by default, and the trunk's head.
+    const choice = data?.choice
+        ? {
+              defaultcommit: InstalledGold,
+              defaultsubject: "feat(#207): the sidebar keeps its width between launches",
+              defaultkind: "gold",
+              head: TrunkHead,
+              headsubject: "fix(#214): a note that lost its title on reopening",
+              headahead: 3,
+          }
+        : {};
     return {
         version: "1.2.0",
         line: "rc-1.2.0",
         milestone: "1.2.0",
         url: "https://example.test/milestone/2",
-        commit: "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
+        commit: data?.choice ? data.at || InstalledGold : TrunkHead,
         subject: "fix(#214): a note that lost its title on reopening",
         since: "v1.0.0-12",
+        ...choice,
         tickets: [
             { number: 214, title: "A note that lost its title on reopening", types: ["fix"] },
             { number: 211, title: "Search finds notes by their tags", types: ["feat"] },
@@ -303,7 +354,8 @@ function installMissionAnswers() {
     const answers: Record<string, (data: any) => unknown> = {
         [MissionBuildsCommand]: () => buildsFacts(),
         [MissionBuildSourceCommand]: () => ({}),
-        [MissionFreezePreviewCommand]: () => freezePreview(),
+        [MissionRefreshCommand]: () => snapshot,
+        [MissionFreezePreviewCommand]: (data) => freezePreview(data),
         [MissionLogCommand]: (data) => {
             const text = data?.runid === "s0" ? ExplainLog : "";
             return { text: data?.from > 0 ? "" : text, size: text.length };
@@ -448,7 +500,15 @@ export function ProjectViewPreview() {
             .then(() => setReady(true));
     }, []);
     const props = useMemo(cardProps, []);
-    const regions = { ...layoutProjectCards(BuiltinProjectCards), header: [], map: [] };
+    const laid = layoutProjectCards(BuiltinProjectCards);
+    const regions = {
+        ...laid,
+        header: [],
+        map: shownProjectCards(
+            laid.map.filter((card) => card.id === RcBlockCardId),
+            props
+        ),
+    };
     const rowCards = shownProjectCards(regions.cards, props);
     if (!ready) {
         return null;

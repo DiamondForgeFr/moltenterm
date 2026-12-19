@@ -115,6 +115,22 @@ export function plannedRelease(plan: ReleasePlan, station: StationOffer): Planne
     };
 }
 
+// What the open release line offers (FR-REL-010): its own version and no other, as a candidate or as the public release.
+// The number is the milestone's, fixed by the line's name; whatever the commits suggest is a note the menu keeps, never a
+// second choice.
+export function lineRelease(plan: ReleasePlan, version: string): PlannedRelease {
+    const base = parseBase(version);
+    if (plan == null || base == null) {
+        return null;
+    }
+    const tag = tagOf(plan.rules, base);
+    if (plan.tags.some((name) => name.trim() === tag)) {
+        return { version, tag, rc: null, refused: t("mc.releaseMenu.lineTagged", { tag }), confirm: false };
+    }
+    const candidate = planRelease(plan.rules, plan.tags, [], "rc", version);
+    return { version, tag, rc: candidate.how === "refused" ? null : candidate.tag, refused: null, confirm: false };
+}
+
 function levelWord(level: string): string {
     return level ? t(`project.station.levels.${level}`) : "";
 }

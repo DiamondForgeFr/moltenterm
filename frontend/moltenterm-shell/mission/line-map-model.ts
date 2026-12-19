@@ -17,9 +17,11 @@ import { channelOfTag, DefaultTagPrefix, parseVersion, VersionRules } from "../r
 import { ticketOfBranch } from "../ticket-ref";
 import { CiBranch, CiState, CiVerdictStatus } from "./ci-model";
 import { GithubRelease, Milestone, PullRequest } from "./github";
-import { BuildMarker, LocalBuild, placeBuildMarkers } from "./line-map-builds";
+import { BuildMarker, LocalBuild, placeBuildMarkers, PlaceBuildsInput } from "./line-map-builds";
 import { MissionGit, RawCommit, RawTag, toTreeData } from "./mission-model";
-import { ReleaseSession } from "./release-model";
+import type { LineCarry, LineConflict, LineFacts, LineFixState } from "./release-line-facts";
+import { lineTag } from "./release-line-model";
+import { releaseBaseOf, ReleaseSession } from "./release-model";
 import { isPrereleaseTag, readableSubject, releaseState, treeRules } from "./versions";
 
 const Day = 86_400_000;
@@ -95,20 +97,62 @@ export type LineMapStation = {
 };
 
 // The next station of the Project header, from the same function (nextStation), so both always agree; and how many
-// changes wait for it.
-export type LineMapTerminus = NextStation & { waiting: number };
+// changes wait for it. With a release line open the station is the line's own version, which leaves from the line
+// (FR-REL-010): fromLine holds its version.
+export type LineMapTerminus = NextStation & { waiting: number; fromLine?: string };
 
 // The next version is a button (FR-MC-022, #1384) when a release can be set up: something waits on the trunk and no
-// release is under way. The action orange is for what clicks, so the ring is neutral otherwise.
+// release is under way. The action orange is for what clicks, so the ring is neutral otherwise. A line's release is
+// started from the line's own Release menu, never from the map.
 export function canSetUpRelease(terminus: LineMapTerminus, session: ReleaseSession): boolean {
     return (
         terminus != null &&
+        terminus.fromLine == null &&
         terminus.state !== "nothing" &&
         terminus.state !== "planned" &&
         terminus.tag != null &&
         session == null
     );
 }
+
+// A fix merged into the release line: a tick on its lane, with its ticket and the state of its carry to the trunk.
+export type LineMapFix = {
+    key: string;
+    ticket: number;
+    title: string;
+    at: number;
+    sha: string;
+    state: LineFixState;
+    pr: number;
+    url: string;
+    carry: LineCarry;
+    conflict: LineConflict;
+};
+
+// A candidate tag of the line (v1.2.0-1): a station on the line's lane, not on main.
+export type LineMapLineStation = { name: string; sha: string; at: number; date: string; url: string; notes: string };
+
+// The release line drawn between main and develop (FR-REL-010): forked from develop at the freeze commit, fixes as ticks,
+// its candidates as stations, the gold on the commit it was built from. A closed line is drawn rejoining develop like a
+// merged branch; the collector keeps no record of its fixes, so it shows its candidates only.
+export type LineMapLine = {
+    name: string;
+    version: string;
+    // "v1.2.0"
+    tag: string;
+    closed: boolean;
+    // When it left develop (the freeze commit's date); NaN when nothing tells.
+    forkAt: number;
+    cut: string;
+    // Closed: when it rejoined develop, and the merge commit.
+    closedAt: number;
+    mergeSha: string;
+    fixes: LineMapFix[];
+    stations: LineMapLineStation[];
+    url: string;
+};
+
+const ClosedLine = /^rc-(\d+\.\d+\.\d+)$/;
 
 export type LineMapModel = {
     start: number;
@@ -131,6 +175,9 @@ export type LineMapModel = {
     historyFrom: number;
     // Where the most recent local build of each flavor sits (#288).
     builds?: BuildMarker[];
+    // The release line between main and develop (FR-REL-010); null with none open and none closed in the window, and the
+    // map is as it was.
+    line?: LineMapLine;
     // Where the trunk's name was read (MissionGit.trunkfrom, #2556).
     trunkFrom?: string;
     // The newest activity the collector read (a commit on any branch read, a tag); NaN when none.
@@ -159,6 +206,8 @@ export type LineMapInput = {
     milestones?: readonly Milestone[];
     // The delivered local builds, from their manifests.
     builds?: readonly LocalBuild[];
+    // The open release line, as the collector read it (FR-REL-010).
+    line?: LineFacts;
     now: number;
     days: number;
 };
@@ -466,14 +515,20 @@ export function buildLineMap(input: LineMapInput): LineMapModel {
     if (all.length) {
         all[all.length - 1].latest = true;
     }
-    const stations = all.filter((s) => s.at >= start && s.at <= now + Day);
-    const earlier = all.filter((s) => s.at < start).reverse();
+    const split = splitLine(input, { rules, all, merged, links, single, start, now });
+    const onMain = all.filter((s) => !split.candidates.includes(s));
+    const stations = onMain.filter((s) => s.at >= start && s.at <= now + Day);
+    const earlier = onMain.filter((s) => s.at < start).reverse();
 
     const state = releaseState(tree.tags, git.ahead ?? [], git.sincepublic ?? [], rules);
     const terminus: LineMapTerminus = {
         ...nextStation(git, input.session, input.milestones, now),
         waiting: state.pending.total,
     };
+    if (split.line != null && !split.line.closed) {
+        terminus.fromLine = split.line.version;
+        terminus.tag = split.line.tag;
+    }
 
     const headCommit = trunkCommits[0];
     const oldestRead = trunkCommits.length >= TrunkCommitsRead ? time(trunkCommits[trunkCommits.length - 1].date) : NaN;
@@ -500,21 +555,132 @@ export function buildLineMap(input: LineMapInput): LineMapModel {
         release: single ? null : git.release,
         head: headCommit ? toCommit(headCommit) : null,
         commits,
-        branches,
+        branches: branches.filter((b) => b.id !== split.closedBranch),
         stations,
         earlier,
         terminus,
         github,
         historyFrom: oldestRead > start ? oldestRead : null,
+        line: split.line,
         builds: placeBuildMarkers(input.builds ?? [], {
             trunk: trunkCommits,
             release: releaseCommits,
-            stations: all,
+            stations: onMain,
             findSource: makeSourceFinder(trunkCommits, releaseCommits, contained),
             start,
             trunkRead: TrunkCommitsRead,
+            line: openLineCommits(split.line),
         }),
     };
+}
+
+type LineSplit = {
+    line: LineMapLine;
+    // The candidate tags that belong to the line's lane, not to main.
+    candidates: LineMapStation[];
+    // The merged branch that stands for the closed line: drawn as the lane, not as a branch.
+    closedBranch: string;
+};
+
+// The release line of the map (FR-REL-010): the open one from the collector's facts, else the last one closed in the window,
+// which a merged branch of its name tells of. A single-branch project has no lane to draw it on.
+function splitLine(
+    input: LineMapInput,
+    o: {
+        rules: VersionRules;
+        all: readonly LineMapStation[];
+        merged: readonly LineMapBranch[];
+        links: ReturnType<typeof githubLinks>;
+        single: boolean;
+        start: number;
+        now: number;
+    }
+): LineSplit {
+    const none: LineSplit = { line: null, candidates: [], closedBranch: null };
+    if (o.single) {
+        return none;
+    }
+    const prefix = o.rules.tagprefix || DefaultTagPrefix;
+    const candidatesOf = (version: string) =>
+        o.all.filter((s) => s.kind === "rc" && releaseBaseOf(o.rules, s.name) === version);
+    const stationOf = (s: LineMapStation): LineMapLineStation => ({
+        name: s.name,
+        sha: s.sha,
+        at: s.at,
+        date: s.date,
+        url: s.url,
+        notes: s.notes,
+    });
+    const facts = input.line;
+    if (facts != null) {
+        const candidates = candidatesOf(facts.version);
+        const forkAt = time(facts.cutdate);
+        const line: LineMapLine = {
+            name: facts.name,
+            version: facts.version,
+            tag: lineTag(facts, prefix),
+            closed: false,
+            forkAt,
+            cut: facts.cut ?? "",
+            closedAt: NaN,
+            mergeSha: null,
+            fixes: (facts.fixes ?? []).map((f) => {
+                const at = time(f.at);
+                return {
+                    key: `fix:${f.sha}`,
+                    ticket: f.ticket ?? 0,
+                    title: f.title,
+                    at: Number.isFinite(at) ? at : forkAt,
+                    sha: f.sha,
+                    state: f.state,
+                    pr: f.pr ?? 0,
+                    url: f.prurl ?? o.links.commit(f.sha),
+                    carry: f.carry ?? null,
+                    conflict: f.conflict ?? null,
+                };
+            }),
+            stations: candidates.filter((s) => s.at >= o.start).map(stationOf),
+            url: o.links.tag(facts.name, false),
+        };
+        return { line, candidates, closedBranch: o.merged.find((b) => b.name === facts.name)?.id ?? null };
+    }
+    const closed = [...o.merged].filter((b) => ClosedLine.test(b.name)).sort((a, b) => b.merge - a.merge)[0];
+    if (closed == null) {
+        return none;
+    }
+    const version = ClosedLine.exec(closed.name)[1];
+    const candidates = candidatesOf(version);
+    const line: LineMapLine = {
+        name: closed.name,
+        version,
+        tag: prefix + version,
+        closed: true,
+        forkAt: closed.forkKnown ? closed.fork : NaN,
+        cut: "",
+        closedAt: closed.merge,
+        mergeSha: closed.mergeSha,
+        fixes: [],
+        stations: candidates.filter((s) => s.at >= o.start).map(stationOf),
+        url: closed.url,
+    };
+    return { line, candidates, closedBranch: closed.id };
+}
+
+// The commits of the open line a build can have been made from: the freeze commit's successors, its fixes and its
+// candidates, oldest first.
+function openLineCommits(line: LineMapLine): PlaceBuildsInput["line"] {
+    if (line == null || line.closed) {
+        return undefined;
+    }
+    // A candidate tags the commit of a fix: one commit, counted once, named by its fix.
+    const bySha = new Map<string, { sha: string; at: number; subject: string; fix: boolean }>();
+    for (const s of line.stations) {
+        bySha.set(s.sha, { sha: s.sha, at: s.at, subject: s.name, fix: false });
+    }
+    for (const f of line.fixes) {
+        bySha.set(f.sha, { sha: f.sha, at: f.at, subject: f.title, fix: true });
+    }
+    return { name: line.name, commits: [...bySha.values()].sort((a, b) => a.at - b.at) };
 }
 
 // What of the collector's answer the map draws, as a key: equal keys draw the same map, so a snapshot that only
@@ -541,6 +707,17 @@ export function gitFingerprint(git: MissionGit): string {
         tags.join(","),
         merges.join(","),
     ].join("|");
+}
+
+// The same for the release line: what the lane draws, nothing of what only the header reads.
+export function lineFingerprint(line: LineFacts): string {
+    if (line == null) {
+        return "";
+    }
+    const fixes = (line.fixes ?? []).map(
+        (f) => `${f.sha}:${f.state}:${f.at ?? ""}:${f.carry?.number ?? ""}:${f.carry?.state ?? ""}`
+    );
+    return [line.name, line.commit, line.cut, line.cutdate ?? "", fixes.join(",")].join("|");
 }
 
 export function prsFingerprint(prs: readonly PullRequest[]): string {

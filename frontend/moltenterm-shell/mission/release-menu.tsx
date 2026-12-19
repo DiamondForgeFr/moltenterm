@@ -8,6 +8,7 @@
 // stays beside it (#2268).
 
 import { cn, fireAndForget } from "@/util/util";
+import { Snowflake } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useT } from "../i18n/i18n";
 import { serverErrorText } from "../i18n/server-text";
@@ -19,11 +20,20 @@ import { Callout } from "../suite/labels";
 import { DominoLoader } from "../suite/suite";
 import { RunningDot } from "./action-button";
 import { Milestone } from "./github";
-import { missionRefresh, missionTrust, PipelineDrift, releaseMilestone, releaseStart } from "./mission-client";
+import { GoldForReleaseDialog } from "./gold-release-dialog";
+import {
+    missionFreezeLine,
+    missionRefresh,
+    missionTrust,
+    PipelineDrift,
+    releaseMilestone,
+    releaseStart,
+} from "./mission-client";
 import { PipelineReleaseStep, toTreeData, UntrustedInfo } from "./mission-model";
 import { openSetupTab } from "./pipeline-tab-open";
 import {
     computedReasonText,
+    lineRelease,
     milestoneWarning,
     MilestoneWarning,
     plannedConfirmText,
@@ -56,6 +66,9 @@ export function ReleaseMenu({
     onStarted,
     onShowRelease,
     trigger,
+    line,
+    trunk,
+    onFrozen,
 }: {
     dir: string;
     projectName: string;
@@ -68,6 +81,13 @@ export function ReleaseMenu({
     onShowRelease: () => void;
     // The CI/CD panel's Release action (#2697): the card opens under the caller's own button.
     trigger?: MenuTrigger;
+    // The open RC (FR-REL-010): the menu offers its version and no other, as a candidate or as the public release.
+    line?: { version: string; name: string };
+    // The trunk the RC is frozen from, named in the freeze confirmation.
+    trunk?: string;
+    // Without a line, a caller that gives it gets "Freeze" at the head of the menu; called once a freeze went through, for
+    // the caller to read the project again.
+    onFrozen?: () => void;
 }) {
     const t = useT();
     const [open, setOpen] = useState(false);
@@ -90,6 +110,9 @@ export function ReleaseMenu({
     const [anchor, setAnchor] = useState<HTMLDivElement>(null);
     const [setupState, setSetupState] = useState<SetupCheck>(null);
     const [milestone, setMilestone] = useState<{ version: string; warning: MilestoneWarning; error: string }>(null);
+    const [freezing, setFreezing] = useState(false);
+    // The version of the milestone a freeze would set aside, when the next station names it.
+    const [freezeVersion, setFreezeVersion] = useState("");
 
     // The numbers are computed when the menu opens, from the remote as it is now.
     useEffect(() => {
@@ -123,8 +146,14 @@ export function ReleaseMenu({
                     tree.tags.map((tagRef) => tagRef.name),
                     rules
                 );
+                const station = line ? null : nextStation(snap.git, null, milestonesRef.current);
                 setPlan(next);
-                setPlanned(plannedRelease(next, nextStation(snap.git, null, milestonesRef.current)));
+                setPlanned(line ? lineRelease(next, line.version) : plannedRelease(next, station));
+                setFreezeVersion(
+                    station?.tag && (station.milestonefirst || station.state === "planned")
+                        ? station.tag.slice((next.prefix ?? "").length)
+                        : ""
+                );
                 setVersion(next.publicVersion ?? "");
             } catch (e) {
                 if (!cancelled) {
@@ -290,7 +319,7 @@ export function ReleaseMenu({
                     className="flex items-center gap-2 whitespace-nowrap"
                 >
                     <i className="fa fa-solid fa-rocket text-11" />
-                    {t("mc.releaseMenu.release")}
+                    {line ? t("mc.releaseMenu.releaseLine", { version: line.version }) : t("mc.releaseMenu.release")}
                 </MoltenButton>
             )}
             {open ? (
@@ -332,10 +361,37 @@ export function ReleaseMenu({
                     ) : null}
                     {plan != null ? (
                         <>
+                            {line || onFrozen == null ? null : (
+                                <>
+                                    <MenuSection testId="release-rc-heading">
+                                        {t("mc.releaseMenu.rcSection")}
+                                    </MenuSection>
+                                    <ChannelButton
+                                        channel="rc"
+                                        selected={false}
+                                        disabled={false}
+                                        onPick={() => {
+                                            setOpen(false);
+                                            setFreezing(true);
+                                        }}
+                                        icon={Snowflake}
+                                        title={
+                                            freezeVersion
+                                                ? t("mc.releaseMenu.freeze", { version: freezeVersion })
+                                                : t("mc.releaseMenu.freezeNext")
+                                        }
+                                        hint={t("mc.releaseMenu.freezeHint")}
+                                        testId="release-freeze"
+                                    />
+                                    <div className="h-px bg-border" aria-hidden />
+                                </>
+                            )}
                             {offered ? (
                                 <>
                                     <MenuSection testId="release-planned-heading">
-                                        {t("mc.releaseMenu.plannedHeading", { tag: offered.tag })}
+                                        {line
+                                            ? t("mc.releaseMenu.lineHeading", { version: line.version })
+                                            : t("mc.releaseMenu.plannedHeading", { tag: offered.tag })}
                                     </MenuSection>
                                     <ChannelButton
                                         channel="rc"
@@ -361,12 +417,19 @@ export function ReleaseMenu({
                                         }
                                         testId="release-planned-public"
                                     />
-                                    <MenuSection testId="release-computed-heading">
-                                        {t("mc.releaseMenu.computedHeading")}
-                                    </MenuSection>
-                                    <div className="px-1 text-11 text-muted" data-testid="release-computed-reason">
-                                        {computedReasonText(plan)}
-                                    </div>
+                                    {line ? null : (
+                                        <>
+                                            <MenuSection testId="release-computed-heading">
+                                                {t("mc.releaseMenu.computedHeading")}
+                                            </MenuSection>
+                                            <div
+                                                className="px-1 text-11 text-muted"
+                                                data-testid="release-computed-reason"
+                                            >
+                                                {computedReasonText(plan)}
+                                            </div>
+                                        </>
+                                    )}
                                 </>
                             ) : null}
                             {planned?.refused ? (
@@ -374,29 +437,35 @@ export function ReleaseMenu({
                                     {planned.refused}
                                 </div>
                             ) : null}
-                            <ChannelButton
-                                channel="rc"
-                                selected={choice === "rc" && !fromPlan}
-                                disabled={!plan.rc || rcSteps.length === 0}
-                                onPick={() => pick("rc", false)}
-                                title={t("mc.releaseMenu.rcTitle", { tag: plan.rc ?? "" })}
-                                hint={rcSteps.length ? t("mc.releaseMenu.rcHint") : t("mc.releaseMenu.noRcSteps")}
-                            />
-                            <ChannelButton
-                                channel="public"
-                                selected={choice === "public" && !fromPlan}
-                                disabled={!plan.publicVersion || publicSteps.length === 0}
-                                onPick={() => pick("public", false)}
-                                title={publicTitle}
-                                hint={
-                                    publicSteps.length === 0
-                                        ? t("mc.releaseMenu.noPublicSteps")
-                                        : plan.publicVersion
-                                          ? t("mc.releaseMenu.publicHint")
-                                          : plan.reason
-                                }
-                            />
-                            {choice === "public" && plan.publicIsDecision ? (
+                            {line ? null : (
+                                <>
+                                    <ChannelButton
+                                        channel="rc"
+                                        selected={choice === "rc" && !fromPlan}
+                                        disabled={!plan.rc || rcSteps.length === 0}
+                                        onPick={() => pick("rc", false)}
+                                        title={t("mc.releaseMenu.rcTitle", { tag: plan.rc ?? "" })}
+                                        hint={
+                                            rcSteps.length ? t("mc.releaseMenu.rcHint") : t("mc.releaseMenu.noRcSteps")
+                                        }
+                                    />
+                                    <ChannelButton
+                                        channel="public"
+                                        selected={choice === "public" && !fromPlan}
+                                        disabled={!plan.publicVersion || publicSteps.length === 0}
+                                        onPick={() => pick("public", false)}
+                                        title={publicTitle}
+                                        hint={
+                                            publicSteps.length === 0
+                                                ? t("mc.releaseMenu.noPublicSteps")
+                                                : plan.publicVersion
+                                                  ? t("mc.releaseMenu.publicHint")
+                                                  : plan.reason
+                                        }
+                                    />
+                                </>
+                            )}
+                            {!line && choice === "public" && plan.publicIsDecision ? (
                                 <label className="flex flex-col gap-1 text-11 text-muted">
                                     {t("mc.releaseMenu.firstNumber")}
                                     <TextField
@@ -458,6 +527,24 @@ export function ReleaseMenu({
                     onCancel={() => setUntrusted(null)}
                 />
             ) : null}
+            {freezing ? (
+                <GoldForReleaseDialog
+                    mode="freeze"
+                    dir={dir}
+                    trunk={trunk || "develop"}
+                    onClose={() => setFreezing(false)}
+                    onConfirm={async (preview, at) => {
+                        try {
+                            await missionFreezeLine(dir, preview.version, at);
+                        } catch (e) {
+                            return serverErrorText(e);
+                        }
+                        setFreezing(false);
+                        onFrozen?.();
+                        return "";
+                    }}
+                />
+            ) : null}
         </div>
     );
 }
@@ -478,6 +565,7 @@ function ChannelButton({
     title,
     hint,
     testId,
+    icon: Icon,
 }: {
     channel: ReleaseChannel;
     selected: boolean;
@@ -486,6 +574,7 @@ function ChannelButton({
     title: string;
     hint: string;
     testId?: string;
+    icon?: React.ComponentType<{ className?: string; "aria-hidden"?: boolean }>;
 }) {
     const selectedClass = channel === "rc" ? "border-accent/60 bg-accent/10" : "border-warning/60 bg-warning/10";
     return (
@@ -500,7 +589,10 @@ function ChannelButton({
             )}
             data-testid={testId}
         >
-            <div className="text-13 leading-5 font-medium text-primary">{title}</div>
+            <div className="flex items-center gap-1.5 text-13 leading-5 font-medium text-primary">
+                {Icon ? <Icon className="size-3.5 shrink-0" aria-hidden /> : null}
+                {title}
+            </div>
             <div className="text-11 text-muted">{hint}</div>
         </button>
     );

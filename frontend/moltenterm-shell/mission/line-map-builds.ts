@@ -10,9 +10,10 @@ import type { LineMapStation } from "./line-map-model";
 import { labelRecord } from "./mission-i18n";
 import { RawCommit } from "./mission-model";
 
-// How far the build's commit stands from the window and the lines: on develop or on main inside the window, before
-// it (the chip at the left edge), older than the history the collector read, or not in that history at all.
-export type BuildPlace = "develop" | "main" | "before" | "beyond" | "unknown";
+// How far the build's commit stands from the window and the lines: on develop, on main or on the open release line
+// inside the window, before it (the chip at the left edge), older than the history the collector read, or not in that
+// history at all.
+export type BuildPlace = "develop" | "main" | "line" | "before" | "beyond" | "unknown";
 
 export type LocalBuild = {
     id: string;
@@ -38,6 +39,9 @@ export type BuildMarker = {
     behind: number;
     // The count is a floor: the build is older than the history read.
     behindCapped: boolean;
+    // On the open release line (place "line"): its name, and the fixes it took since the build's commit.
+    line?: string;
+    fixesSince?: number;
 };
 
 const FlavorLabels: Record<string, string> = labelRecord("mc.builds.flavor", ["gold", "rc"]);
@@ -107,6 +111,9 @@ export type PlaceBuildsInput = {
     start: number;
     // The collector stops at this many trunk commits.
     trunkRead: number;
+    // The open release line's commits the trunk does not hold (the fixes), oldest first: a build made from one stands on
+    // the line.
+    line?: { name: string; commits: { sha: string; at: number; subject: string; fix?: boolean }[] };
 };
 
 export function placeBuildMarkers(builds: readonly LocalBuild[], input: PlaceBuildsInput): BuildMarker[] {
@@ -137,6 +144,18 @@ export function placeBuildMarkers(builds: readonly LocalBuild[], input: PlaceBui
                 subject: onTrunk.subject,
                 at,
                 behind: since(onTrunk),
+            };
+        }
+        const lineAt = (input.line?.commits ?? []).findIndex((c) => sameCommit(c.sha, commit));
+        if (lineAt >= 0) {
+            const onLine = input.line.commits[lineAt];
+            return {
+                ...marker,
+                place: onLine.at >= start ? "line" : "before",
+                subject: onLine.subject,
+                at: onLine.at,
+                line: input.line.name,
+                fixesSince: input.line.commits.slice(lineAt + 1).filter((c) => c.fix).length,
             };
         }
         const onRelease = release[findCommit(release, commit)];

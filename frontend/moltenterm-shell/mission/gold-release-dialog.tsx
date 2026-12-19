@@ -5,6 +5,10 @@
 // for the next open milestone. This dialog says before anything is created which version it freezes, at which commit, and
 // which tickets the release candidate holds; the one click then freezes the milestone at the trunk's verified head and
 // builds that commit. It is loaded when it opens, so it reads GitHub and origin as they are then.
+//
+// The Release menu's "Freeze" (FR-REL-010 AC-3) opens the same confirmation in its "freeze" form: it builds nothing, and the
+// commit is a choice between the one a freeze takes by default (the installed gold's) and the head of the trunk, each
+// with the tickets it would hold.
 
 import { fireAndForget } from "@/util/util";
 import { Flag, GitCommitHorizontal, ListChecks, Snowflake } from "lucide-react";
@@ -14,9 +18,9 @@ import { useT, useTCount } from "../i18n/i18n";
 import { serverErrorText } from "../i18n/server-text";
 import { MoltenButton } from "../suite/button";
 import { Callout, Tag } from "../suite/labels";
-import { BlockRows, DominoLoader, SectionBlock } from "../suite/suite";
+import { BlockRows, DominoLoader, OptionList, OptionRow, SectionBlock } from "../suite/suite";
 import { GoldFreezePreview, shortSha } from "./builds-model";
-import { missionFreezePreview } from "./mission-client";
+import { missionFreezeChoice, missionFreezePreview } from "./mission-client";
 
 type Loaded = { preview: GoldFreezePreview; error: string; done: boolean };
 
@@ -29,29 +33,79 @@ function typeLabel(t: (key: string) => string, type: string): string {
     return "";
 }
 
+// The commit a freeze cuts the line at: the one it takes by default and, when it is another, the trunk's head with the
+// commits it holds past it. Picking one reads the tickets of that commit again.
+function FreezeCommitChoice({
+    preview,
+    trunk,
+    at,
+    onPick,
+}: {
+    preview: GoldFreezePreview;
+    trunk: string;
+    at: string;
+    onPick: (at: string) => void;
+}) {
+    const t = useT();
+    const tCount = useTCount();
+    const kind = preview.defaultkind ?? "head";
+    const onHead = at !== "" && at === preview.head;
+    return (
+        <OptionList aria-label={t("mc.builds.freeze.commit")} data-testid="freeze-commit-choice">
+            <OptionRow
+                name="freeze-commit"
+                value="default"
+                selected={!onHead}
+                onSelect={() => onPick("")}
+                label={t(`mc.builds.freeze.kind.${kind}`, { sha: shortSha(preview.defaultcommit), trunk })}
+                meta={t(`mc.builds.freeze.kindMeta.${kind}`, { trunk })}
+                selectedLabel={t("mc.builds.freeze.byDefault")}
+            />
+            {preview.head ? (
+                <OptionRow
+                    name="freeze-commit"
+                    value="head"
+                    selected={onHead}
+                    onSelect={() => onPick(preview.head)}
+                    label={t("mc.builds.freeze.kind.head", { sha: shortSha(preview.head), trunk })}
+                    meta={tCount("mc.builds.freeze.headAhead", preview.headahead ?? 0)}
+                    selectedLabel={t("common.selected")}
+                />
+            ) : null}
+        </OptionList>
+    );
+}
+
 export function GoldForReleaseDialog({
     dir,
     trunk,
     onClose,
     onConfirm,
+    mode = "gold",
 }: {
     dir: string;
     trunk: string;
     onClose: () => void;
-    // Freezes the milestone at the preview's commit and builds it; resolves to the error, if any.
-    onConfirm: (preview: GoldFreezePreview) => Promise<string>;
+    // Freezes the milestone at the preview's commit (the one chosen, in the "freeze" form) and, in the gold form, builds it;
+    // resolves to the error, if any.
+    onConfirm: (preview: GoldFreezePreview, at: string) => Promise<string>;
+    // gold: a gold for the release, as the Build local menu asks it. freeze: the Release menu's Freeze, which builds nothing.
+    mode?: "gold" | "freeze";
 }) {
     const t = useT();
     const tCount = useTCount();
     const [loaded, setLoaded] = useState<Loaded>(Reading);
     const [busy, setBusy] = useState(false);
     const [failure, setFailure] = useState("");
+    // The commit of the trunk asked for in the freeze form; empty for the default one.
+    const [at, setAt] = useState("");
+    const freezing = mode === "freeze";
 
     useEffect(() => {
         let cancelled = false;
         fireAndForget(async () => {
             try {
-                const preview = await missionFreezePreview(dir);
+                const preview = freezing ? await missionFreezeChoice(dir, at) : await missionFreezePreview(dir);
                 if (!cancelled) {
                     setLoaded({ preview, error: "", done: true });
                 }
@@ -64,11 +118,11 @@ export function GoldForReleaseDialog({
         return () => {
             cancelled = true;
         };
-    }, [dir]);
+    }, [dir, freezing, at]);
 
     const { preview, error, done } = loaded;
     const blocking = preview?.opencount ?? 0;
-    const canConfirm = preview != null && blocking === 0 && !busy;
+    const canConfirm = preview != null && blocking === 0 && !busy && done;
     const confirm = () =>
         fireAndForget(async () => {
             if (preview == null) {
@@ -77,7 +131,7 @@ export function GoldForReleaseDialog({
             setBusy(true);
             setFailure("");
             try {
-                const problem = await onConfirm(preview);
+                const problem = await onConfirm(preview, at);
                 if (problem) {
                     setFailure(problem);
                 }
@@ -85,14 +139,29 @@ export function GoldForReleaseDialog({
                 setBusy(false);
             }
         });
+    const pick = (next: string) => {
+        if (next === at) {
+            return;
+        }
+        setLoaded((was) => ({ ...was, done: false }));
+        setAt(next);
+    };
     const version = preview?.version ?? "";
     return (
         <DialogFrame
             role="gold-for-release"
             onEscape={busy ? undefined : onClose}
             onBackdrop={busy ? undefined : onClose}
-            title={version ? t("mc.builds.freeze.title", { version }) : t("mc.builds.freeze.titleReading")}
-            subtitle={t("mc.builds.freeze.subtitle")}
+            title={
+                freezing
+                    ? version
+                        ? t("mc.builds.freeze.freezeTitle", { version })
+                        : t("mc.builds.freeze.freezeTitleReading")
+                    : version
+                      ? t("mc.builds.freeze.title", { version })
+                      : t("mc.builds.freeze.titleReading")
+            }
+            subtitle={t(freezing ? "mc.builds.freeze.freezeSubtitle" : "mc.builds.freeze.subtitle")}
             subtitleWraps
             widthClass="w-[640px]"
             suite
@@ -113,7 +182,13 @@ export function GoldForReleaseDialog({
                         className="inline-flex items-center gap-1.5"
                     >
                         {busy ? <DominoLoader className="mr-0.5" /> : <Snowflake className="size-3.5" aria-hidden />}
-                        {version ? t("mc.builds.freeze.go", { version }) : t("mc.builds.freeze.goReading")}
+                        {freezing
+                            ? version
+                                ? t("mc.builds.freeze.freezeGo", { version })
+                                : t("mc.builds.freeze.freezeGoReading")
+                            : version
+                              ? t("mc.builds.freeze.go", { version })
+                              : t("mc.builds.freeze.goReading")}
                     </MoltenButton>
                 </>
             }
@@ -137,23 +212,33 @@ export function GoldForReleaseDialog({
                 {preview != null ? (
                     <>
                         <Callout compact plain>
-                            {t("mc.builds.freeze.note", { version, line: preview.line, trunk })}
+                            {freezing
+                                ? t("mc.builds.freeze.freezeNote", { version, trunk })
+                                : t("mc.builds.freeze.note", { version, line: preview.line, trunk })}
                         </Callout>
                         <SectionBlock title={t("mc.builds.freeze.commit")} icon={GitCommitHorizontal}>
-                            <BlockRows>
-                                <div className="px-4 py-2.5" data-testid="gold-for-release-commit">
-                                    <div className="text-12 text-primary">
-                                        <span className="font-mono">{shortSha(preview.commit)}</span>
-                                        {preview.subject ? <span> · {preview.subject}</span> : null}
+                            {freezing && preview.defaultcommit ? (
+                                <FreezeCommitChoice preview={preview} trunk={trunk} at={at} onPick={pick} />
+                            ) : (
+                                <BlockRows>
+                                    <div className="px-4 py-2.5" data-testid="gold-for-release-commit">
+                                        <div className="text-12 text-primary">
+                                            <span className="font-mono">{shortSha(preview.commit)}</span>
+                                            {preview.subject ? <span> · {preview.subject}</span> : null}
+                                        </div>
+                                        <div className="text-11 text-muted">
+                                            {t("mc.builds.freeze.commitMeta", { trunk, line: preview.line })}
+                                        </div>
                                     </div>
-                                    <div className="text-11 text-muted">
-                                        {t("mc.builds.freeze.commitMeta", { trunk, line: preview.line })}
-                                    </div>
-                                </div>
-                            </BlockRows>
+                                </BlockRows>
+                            )}
                         </SectionBlock>
                         <SectionBlock
-                            title={t("mc.builds.freeze.holds", { line: preview.line })}
+                            title={
+                                freezing
+                                    ? t("mc.builds.freeze.freezeHolds", { version })
+                                    : t("mc.builds.freeze.holds", { line: preview.line })
+                            }
                             count={tCount(
                                 "mc.builds.freeze.tickets",
                                 preview.tickets.length + (preview.moretickets ?? 0)
