@@ -33,6 +33,8 @@ export const CardAttr = "data-boss-card";
 
 export type CardRow = {
     id: string;
+    // The terminal's block, "" when the session has none: how a queued launch meets the agent it became (#2995).
+    blockId: string;
     depth: number;
     name: string;
     kind: "agent" | "command" | "shell";
@@ -103,6 +105,7 @@ export function cardRow(s: DurableSession, depth: number, home: string, nowMs: n
     const conn = connChip(s);
     return {
         id: s.id,
+        blockId: s.blockid ?? "",
         depth,
         name,
         kind: cell.kind,

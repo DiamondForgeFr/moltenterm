@@ -167,7 +167,6 @@ vi.mock("./brokk-notes-panel", () => ({ NotificationsPanel: () => <div data-test
 vi.mock("../brainstorm/brainstorm-panel", () => ({ BrainstormPanel: () => <div data-testid="mock-bspanel" /> }));
 vi.mock("./brokk-keepawake-panel", () => ({ BrokkKeepAwakePanel: () => <div data-testid="mock-keepawake" /> }));
 vi.mock("./brokk-rows-panels", () => ({
-    AgentsPanel: () => <div data-testid="mock-agents" />,
     SessionsPanel: () => <div data-testid="mock-sessions" />,
     DownloadsPanel: () => <div data-testid="mock-downloads" />,
 }));

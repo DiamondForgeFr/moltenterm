@@ -76,6 +76,10 @@ export function agentWorkText(meta: Record<string, any>, run?: BatchRun): string
                 return t("project.agents.work.finish", { number });
             case "rebase":
                 return t("project.agents.work.rebase", { number });
+            case "queue":
+                return origin.ticket
+                    ? t("project.agents.work.queue", { ticket: origin.ticket, title: origin.title ?? "" }).trim()
+                    : "";
             case "brainstorm":
                 if (origin.step === "setup") {
                     return t("project.agents.work.brainstormSetup");

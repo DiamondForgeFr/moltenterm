@@ -379,7 +379,7 @@ func (s *Store) MarkStarted(id string, started Started) (Launch, error) {
 			return ErrNotWaiting
 		}
 		now := s.nowMs()
-		l.State, l.StartedAt, l.Error, l.RetryAt = StateStarted, now, "", 0
+		l.State, l.StartedAt, l.Error, l.ErrorCode, l.RetryAt = StateStarted, now, "", "", 0
 		l.WorkspaceId, l.TabId, l.BlockId, l.Worktree, l.AgentName = started.WorkspaceId, started.TabId, started.BlockId, started.Worktree, started.AgentName
 		f.LastStart[l.Dir] = now
 		return nil
@@ -401,12 +401,17 @@ func minSeq(f queueFile) int64 {
 // again before a backoff, or waits for the developer after MaxTries. environment: the failure comes from this computer's
 // setting (EnvironmentError), and is not counted.
 func (s *Store) Fail(id string, failure string, environment bool) (Launch, error) {
+	return s.FailWith(id, failure, ErrorOther, environment)
+}
+
+// FailWith is Fail with the code of what failed, which the window words (the Error* constants).
+func (s *Store) FailWith(id string, failure string, code string, environment bool) (Launch, error) {
 	return s.change(id, func(f *queueFile, l *Launch) error {
 		if l.State != StateStarting {
 			return ErrNotWaiting
 		}
 		now := s.nowMs()
-		l.Error, l.ClaimedAt = CleanLine(failure, maxErrorRunes), 0
+		l.Error, l.ErrorCode, l.ClaimedAt = CleanLine(failure, maxErrorRunes), code, 0
 		if environment {
 			l.State, l.Seq, l.RetryAt = StateWaiting, minSeq(*f), now+retryEnvironment.Milliseconds()
 			return nil
@@ -425,10 +430,15 @@ func (s *Store) Fail(id string, failure string, environment bool) (Launch, error
 	})
 }
 
-// SetTitle keeps the ticket's title once it is known.
-func (s *Store) SetTitle(id string, title string) (Launch, error) {
+// SetTicket keeps the ticket's title and its page once they are known: one a launch holds already is not taken away.
+func (s *Store) SetTicket(id string, title string, url string) (Launch, error) {
 	return s.change(id, func(f *queueFile, l *Launch) error {
-		l.Title = CleanLine(title, maxTitleRunes)
+		if title != "" {
+			l.Title = CleanLine(title, maxTitleRunes)
+		}
+		if url != "" {
+			l.TicketUrl = url
+		}
 		return nil
 	})
 }

@@ -36,6 +36,8 @@
 //	      "position": 1, "projectposition": 1, place in the start order, of every project and of its own (1 is next)
 //	      "why": "after", "waitingfor": 2984,  queue | loaded | memory | agentlimit | after | ticket | retry | failed | starting ("" once started)
 //	      "tries": 1, "error": "...",          failed starts, and the last one's error
+//	      "errorcode": "branchleft",           what failed, as a code the window words: branchleft | noworkspace | noagent | worktree | ticket | other
+//	      "ticketurl": "https://...",          the ticket's page on GitHub, once read
 //	      "retryat": 0,                        unix ms before which a failed start is not tried again
 //	      "createdat": 0, "startedat": 0,      unix ms
 //	      "over": false,                       started above the budget, on the developer's word
@@ -46,6 +48,7 @@
 package agentqueue
 
 import (
+	"errors"
 	"fmt"
 	"regexp"
 	"strings"
@@ -90,6 +93,18 @@ const (
 	WhyRetry      = "retry"
 	WhyFailed     = "failed"
 	WhyStarting   = "starting"
+
+	// What failed to start, as codes the window words in the interface language (#2995, FR-MC-056 AC5): Launch.Error holds
+	// the launcher's raw English line, which the window never shows. ErrorBranchLeft: the ticket's branch is left from an
+	// earlier try. ErrorNoWorkspace, ErrorNoAgent: this computer's setting (no workspace linked to the project, the agent
+	// not installed). ErrorWorktree: the worktree could not be made. ErrorTicket: the ticket is not an open issue of the
+	// project's repository. ErrorOther: anything else, which MoltenTerm's log details.
+	ErrorBranchLeft  = "branchleft"
+	ErrorNoWorkspace = "noworkspace"
+	ErrorNoAgent     = "noagent"
+	ErrorWorktree    = "worktree"
+	ErrorTicket      = "ticket"
+	ErrorOther       = "other"
 
 	// MaxTries: a launch that failed to start this many times waits for the developer. A failure of this computer's
 	// setting (EnvironmentError: no workspace linked, the agent not installed) is not counted.
@@ -144,6 +159,10 @@ type Launch struct {
 	State     string `json:"state"`
 	Tries     int    `json:"tries,omitempty"`
 	Error     string `json:"error,omitempty"`
+	// ErrorCode is what Error says, as a code the window words (the Error* constants).
+	ErrorCode string `json:"errorcode,omitempty"`
+	// TicketUrl is the ticket's page on GitHub, kept once read so every window links the ticket without asking.
+	TicketUrl string `json:"ticketurl,omitempty"`
 	// Seq is the arrival order within a priority; a move or a failed start changes it.
 	Seq       int64 `json:"seq"`
 	CreatedAt int64 `json:"createdat"`
@@ -177,6 +196,8 @@ type TicketInfo struct {
 	// Open: an open issue of that repository; a pull request, a closed issue or another repository's is not.
 	Open  bool
 	Title string
+	// Url is the issue's page.
+	Url string
 }
 
 // EnvironmentError is a failed start that comes from this computer's setting, not from the launch (no workspace linked to
@@ -199,6 +220,37 @@ func Environment(err error) error {
 		return nil
 	}
 	return &EnvironmentError{Err: err}
+}
+
+// CodedError is a failed start that says what failed as a code (the Error* constants), for the window to word.
+type CodedError struct {
+	Code string
+	Err  error
+}
+
+func (e *CodedError) Error() string {
+	return e.Err.Error()
+}
+
+func (e *CodedError) Unwrap() error {
+	return e.Err
+}
+
+// Coded marks err with the code of what failed.
+func Coded(code string, err error) error {
+	if err == nil {
+		return nil
+	}
+	return &CodedError{Code: code, Err: err}
+}
+
+// ErrorCodeOf is the code of a failed start, ErrorOther when the launcher gave none.
+func ErrorCodeOf(err error) string {
+	var coded *CodedError
+	if errors.As(err, &coded) && coded.Code != "" {
+		return coded.Code
+	}
+	return ErrorOther
 }
 
 // Row is a launch as the Snapshot shows it.
@@ -264,7 +316,9 @@ type StartNowAnswer struct {
 	Status  string `json:"status"`
 	Reason  string `json:"reason,omitempty"`
 	Message string `json:"message,omitempty"`
-	Launch  *Row   `json:"launch,omitempty"`
+	// ErrorCode is what Message says of a failed start, as a code the window words (the Error* constants).
+	ErrorCode string `json:"errorcode,omitempty"`
+	Launch    *Row   `json:"launch,omitempty"`
 }
 
 func validPriority(p string) bool {

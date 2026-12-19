@@ -51,6 +51,7 @@ export const HeavyPackages = [
 export const HeavySources = [
     "app/element/markdown.tsx",
     "moltenterm-shell/boss/brokk-markdown.tsx",
+    "moltenterm-shell/boss/brokk-agents-panel.tsx",
     "app/view/preview/preview.tsx",
     "app/view/vdom/vdom.tsx",
     "moltenterm-onboarding/onboarding-view.tsx",

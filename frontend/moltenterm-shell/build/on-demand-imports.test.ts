@@ -41,6 +41,8 @@ describe("on-demand modules stay out of the entry chunk (#2200)", () => {
         ["../boss/brokk-talk.tsx", "../brainstorm/brainstorm-prompts"],
         // The brainstorm panel loads into his group the first time the mode opens (#2285).
         ["../boss/brokk-group.tsx", "../brainstorm/brainstorm-panel"],
+        // Brokk's Agents panel and the agent queue it lists (FR-MC-056, #2995) load the first time the panel opens.
+        ["../boss/brokk-group.tsx", "./brokk-agents-panel"],
         // The usage block under Brokk's square (the grid, the providers not used lately, a row's menu) loads once the window
         // is up; the rules that tell which plan usage calls him load when a reading first comes; the use of each agent
         // over 7 days loads when the hub or the group asks for it (#2341).

@@ -153,7 +153,7 @@ func (r *Restarter) queueTree(ctx context.Context, l agentqueue.Launch, trunk st
 	dir, branch := l.Dir, l.Branch
 	entries, err := r.worktrees(ctx, dir)
 	if err != nil {
-		return "", false, err
+		return "", false, agentqueue.Coded(agentqueue.ErrorWorktree, err)
 	}
 	ref := "refs/heads/" + branch
 	for i, e := range entries {
@@ -167,7 +167,8 @@ func (r *Restarter) queueTree(ctx context.Context, l agentqueue.Launch, trunk st
 			break
 		}
 		if !r.queueMadeFor(ctx, e.path, l.Id) {
-			return "", false, fmt.Errorf("%s is checked out in %s, which MoltenTerm did not make for this launch: it starts no agent there", branch, e.path)
+			return "", false, agentqueue.Coded(agentqueue.ErrorBranchLeft,
+				fmt.Errorf("%s is checked out in %s, which MoltenTerm did not make for this launch: it starts no agent there", branch, e.path))
 		}
 		who, unknown := r.queueInUse(ctx, dir, e.path, branch)
 		if unknown {
@@ -180,20 +181,22 @@ func (r *Restarter) queueTree(ctx context.Context, l agentqueue.Launch, trunk st
 	}
 	r.git(ctx, dir, "worktree", "prune")
 	if _, lerr := r.git(ctx, dir, "rev-parse", "--verify", "--quiet", ref); lerr == nil {
-		return "", false, fmt.Errorf("the branch %s exists already in the project: the queue cuts a new branch for a launch and never takes over one", branch)
+		return "", false, agentqueue.Coded(agentqueue.ErrorBranchLeft,
+			fmt.Errorf("the branch %s exists already in the project: the queue cuts a new branch for a launch and never takes over one", branch))
 	}
 	tree = r.newTreeDir(dir, entries, l.Ticket, branch)
 	if err := os.MkdirAll(filepath.Dir(tree), 0700); err != nil {
-		return "", false, err
+		return "", false, agentqueue.Coded(agentqueue.ErrorWorktree, err)
 	}
 	r.git(ctx, dir, "fetch", "--quiet", "origin", "+refs/heads/"+trunk+":refs/remotes/origin/"+trunk)
 	start := "origin/" + trunk
 	if _, err := r.git(ctx, dir, "rev-parse", "--verify", "--quiet", "refs/remotes/"+start); err != nil {
-		return "", false, uimsg.Errorf(uimsg.Make("review.branchmissing", "branch", trunk), "the branch %s was found neither in the project nor on origin", trunk)
+		return "", false, agentqueue.Coded(agentqueue.ErrorWorktree,
+			uimsg.Errorf(uimsg.Make("review.branchmissing", "branch", trunk), "the branch %s was found neither in the project nor on origin", trunk))
 	}
 	if _, err := r.git(ctx, dir, "worktree", "add", "--quiet", "--no-track", "-b", branch, tree, start); err != nil {
-		return "", false, uimsg.Errorf(uimsg.Make("review.worktreecreate", "branch", branch, "detail", uimsg.Detail(err)),
-			"a worktree on %s could not be created: %w", branch, err)
+		return "", false, agentqueue.Coded(agentqueue.ErrorWorktree, uimsg.Errorf(uimsg.Make("review.worktreecreate", "branch", branch, "detail", uimsg.Detail(err)),
+			"a worktree on %s could not be created: %w", branch, err))
 	}
 	marker, err := r.queueMarkerPath(ctx, tree)
 	if err == nil {
@@ -201,7 +204,7 @@ func (r *Restarter) queueTree(ctx context.Context, l agentqueue.Launch, trunk st
 	}
 	if err != nil {
 		r.queueUndoTree(ctx, dir, tree, branch)
-		return "", false, fmt.Errorf("the worktree could not be marked for the launch: %v", err)
+		return "", false, agentqueue.Coded(agentqueue.ErrorWorktree, fmt.Errorf("the worktree could not be marked for the launch: %v", err))
 	}
 	return tree, true, nil
 }
@@ -249,7 +252,8 @@ func (r *Restarter) StartQueued(ctx context.Context, l agentqueue.Launch) (agent
 		return agentqueue.Started{}, fmt.Errorf("MoltenTerm cannot start %q", l.Provider)
 	}
 	if r.env.AgentInstalled != nil && !r.env.AgentInstalled(l.Provider) {
-		return agentqueue.Started{}, agentqueue.Environment(fmt.Errorf("%s is not installed on this computer", molten.AgentDisplayName(l.Provider)))
+		return agentqueue.Started{}, agentqueue.Environment(agentqueue.Coded(agentqueue.ErrorNoAgent,
+			fmt.Errorf("%s is not installed on this computer", molten.AgentDisplayName(l.Provider))))
 	}
 	if _, err := os.Stat(l.BriefFile); err != nil {
 		return agentqueue.Started{}, fmt.Errorf("the launch's brief is gone")
@@ -259,7 +263,8 @@ func (r *Restarter) StartQueued(ctx context.Context, l agentqueue.Launch) (agent
 		workspaceId = r.env.Queue.ProjectWorkspace(ctx, l.Dir)
 	}
 	if workspaceId == "" {
-		return agentqueue.Started{}, agentqueue.Environment(fmt.Errorf("no workspace is linked to the project %s", filepath.Base(l.Dir)))
+		return agentqueue.Started{}, agentqueue.Environment(agentqueue.Coded(agentqueue.ErrorNoWorkspace,
+			fmt.Errorf("no workspace is linked to the project %s", filepath.Base(l.Dir))))
 	}
 	if r.env.OpenTerminal == nil || r.env.AgentTab == nil {
 		return agentqueue.Started{}, agentqueue.Environment(errors.New("MoltenTerm cannot open terminals yet"))
@@ -284,7 +289,7 @@ func (r *Restarter) StartQueued(ctx context.Context, l agentqueue.Launch) (agent
 		}
 	}
 	origin := AgentOrigin{Kind: AgentOriginQueue, Branch: l.Branch, Base: trunk, Ticket: l.Ticket, Launch: l.Id, Auto: !l.ByHand,
-		Mode: AgentModeBackground, At: r.env.Now().UnixMilli()}
+		Title: agentqueue.CleanLine(l.Title, 200), Mode: AgentModeBackground, At: r.env.Now().UnixMilli()}
 	tabId, err = r.env.AgentTab(ctx, workspaceId, queueTabName(l), waveobj.MetaMapType{AgentTabMetaKey: queueTabPrefix + l.Id}, true)
 	if err != nil {
 		tabId = ""
@@ -402,7 +407,7 @@ func QueueTicket(ctx context.Context, gh GhRunner, dir string, repo string, tick
 	if err != nil {
 		return agentqueue.TicketInfo{}, err
 	}
-	return agentqueue.TicketInfo{Open: issue.State == "OPEN" && strings.Contains(issue.Url, "/issues/"), Title: issue.Title}, nil
+	return agentqueue.TicketInfo{Open: issue.State == "OPEN" && strings.Contains(issue.Url, "/issues/"), Title: issue.Title, Url: issue.Url}, nil
 }
 
 // QueuedOrigin reads the launch id a terminal's origin carries, "" when it is not a queued launch's agent.

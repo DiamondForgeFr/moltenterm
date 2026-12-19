@@ -60,8 +60,8 @@ export function PanelFrame({
 }: {
     id: string;
     title: string;
-    // The number of rows the panel lists, when it counts any.
-    count?: number;
+    // The number of rows the panel lists, when it counts any; the Agents panel adds the launches that wait ("14 · 5 waiting").
+    count?: ReactNode;
     // What sits next to the title (the Notifications panel's switch to the archive).
     beside?: ReactNode;
     // The compact icon buttons, before the close control.

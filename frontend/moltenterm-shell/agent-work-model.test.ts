@@ -75,6 +75,19 @@ describe("agent work (#1123)", () => {
         ).toBe("revue de #1107");
     });
 
+    it("names the work of an agent the queue started by its ticket and its title (#2995)", () => {
+        expect(agentWorkText(origin("queue", { ticket: 418, title: "Export the usage as CSV" }))).toBe(
+            "#418 Export the usage as CSV"
+        );
+        expect(agentWorkText(origin("queue", { ticket: 418 }))).toBe("#418");
+        I18nModel.getInstance().setLanguageSetting("fr");
+        expect(agentWorkText(origin("queue", { ticket: 7, title: "Exporter l'usage" }))).toBe("#7 Exporter l'usage");
+    });
+
+    it("says nothing for a queued agent whose ticket is not known", () => {
+        expect(agentWorkText(origin("queue", { ticket: 0, title: "Alone" }))).toBe("");
+    });
+
     it("says nothing for a terminal MoltenTerm did not start for a task", () => {
         expect(agentWorkText({})).toBe("");
         expect(agentWorkText(null)).toBe("");
