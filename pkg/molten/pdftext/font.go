@@ -58,7 +58,7 @@ func (d *doc) loadFont(fd dict) *font {
 	}
 	if st, ok := d.resolve(fd["ToUnicode"]).(*stream); ok {
 		if data, ok := d.decode(st); ok {
-			f.readCMap(data)
+			f.readCMap(data, &d.mapWork)
 		}
 	}
 	return f
@@ -154,9 +154,9 @@ func latinText(b []byte, table *[256]rune) []rune {
 }
 
 // readCMap reads the bfchar and bfrange entries of a ToUnicode map and its code space.
-func (f *font) readCMap(data []byte) {
+func (f *font) readCMap(data []byte, bud *budget) {
 	f.toUni = map[uint32]string{}
-	p := &parser{b: data}
+	p := newParser(data, 0, bud)
 	for {
 		p.skipSpace()
 		if p.i >= len(p.b) {
@@ -272,6 +272,11 @@ func (f *font) bfRanges(p *parser) {
 		last, ok2 := codeOf(hi)
 		if !ok1 || !ok2 || last < first || last-first >= maxCMapRange {
 			continue
+		}
+		// A map of many ranges that each cover the whole code space would fill the same codes again and again.
+		p.bud.spend(int(last-first) + 1)
+		if p.bud.spent() {
+			return
 		}
 		switch t := dst.(type) {
 		case str:

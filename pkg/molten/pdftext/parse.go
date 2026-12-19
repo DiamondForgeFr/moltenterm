@@ -28,13 +28,63 @@ type stream struct {
 	raw  []byte
 }
 
-const maxNesting = 64
+const (
+	maxNesting = 64
+	// maxElems is the most an array or a dictionary keeps: what is read past it is parsed and dropped.
+	maxElems = 1 << 20
+	// valueCost is what a parsed value is billed, about what it takes in memory (an interface and what it points to).
+	valueCost = 16
+)
 
-var errSyntax = errors.New("pdf syntax")
+var (
+	errSyntax = errors.New("pdf syntax")
+	errBudget = errors.New("pdf work budget spent")
+)
+
+// A budget is the work a file may make the readers do, shared by every parser that draws on it: a value read costs
+// valueCost and each byte gone over costs one, so the units follow the memory a file can make the reader hold. Without
+// it a file could make the same bytes be read again and again (an object stream whose objects share an offset), each time
+// keeping what it read. Once the budget is spent every parser that draws on it stops, with what it had.
+type budget struct{ left int }
+
+func (b *budget) spend(n int) {
+	if b != nil {
+		b.left -= n
+	}
+}
+
+func (b *budget) spent() bool {
+	return b != nil && b.left < 0
+}
 
 type parser struct {
-	b []byte
-	i int
+	b   []byte
+	i   int
+	bud *budget
+	// seen is how far the budget was billed for bytes: a parser that goes back (a reference that is not one) is not billed twice.
+	seen int
+}
+
+func newParser(b []byte, i int, bud *budget) *parser {
+	return &parser{b: b, i: i, seen: i, bud: bud}
+}
+
+// settle bills the bytes read since the last time.
+func (p *parser) settle() {
+	if p.bud != nil && p.i > p.seen {
+		p.bud.left -= p.i - p.seen
+		p.seen = p.i
+	}
+}
+
+// charge bills the bytes read and the value about to be read; false when the budget is spent.
+func (p *parser) charge() bool {
+	if p.bud == nil {
+		return true
+	}
+	p.settle()
+	p.bud.left -= valueCost
+	return p.bud.left >= 0
 }
 
 func isSpace(c byte) bool {
@@ -67,13 +117,19 @@ func (p *parser) skipSpace() {
 }
 
 func (p *parser) value() (any, error) {
-	return p.valueAt(0)
+	v, err := p.valueAt(0)
+	p.settle()
+	return v, err
 }
 
 func (p *parser) valueAt(depth int) (any, error) {
 	if depth > maxNesting {
 		p.i++
 		return nil, errSyntax
+	}
+	if !p.charge() {
+		p.i = len(p.b)
+		return nil, errBudget
 	}
 	p.skipSpace()
 	if p.i >= len(p.b) {
@@ -257,7 +313,9 @@ func (p *parser) array(depth int) (any, error) {
 			}
 			continue
 		}
-		out = append(out, v)
+		if len(out) < maxElems {
+			out = append(out, v)
+		}
 	}
 }
 
@@ -288,7 +346,9 @@ func (p *parser) dict(depth int) (any, error) {
 			}
 			continue
 		}
-		out[string(key)] = v
+		if _, known := out[string(key)]; known || len(out) < maxElems {
+			out[string(key)] = v
+		}
 	}
 }
 

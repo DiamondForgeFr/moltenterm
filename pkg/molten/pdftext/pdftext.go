@@ -26,10 +26,20 @@ type Limits struct {
 	MaxTotal   int
 	MaxObjects int
 	MaxPages   int
+	// MaxWork bounds what the parsers of the file's objects may read, and what its font maps may expand (see budget):
+	// each of the three kinds of reading has this much, and stops when it is spent. 0 is the default.
+	MaxWork int
 }
 
 func DefaultLimits() Limits {
-	return Limits{MaxText: 256 << 10, MaxStream: 16 << 20, MaxTotal: 96 << 20, MaxObjects: 200000, MaxPages: 2000}
+	return Limits{MaxText: 256 << 10, MaxStream: 16 << 20, MaxTotal: 96 << 20, MaxObjects: 200000, MaxPages: 2000, MaxWork: 64 << 20}
+}
+
+func (l Limits) work() budget {
+	if l.MaxWork <= 0 {
+		return budget{left: DefaultLimits().MaxWork}
+	}
+	return budget{left: l.MaxWork}
 }
 
 // Result is a file's text, the pages separated by a blank line.
