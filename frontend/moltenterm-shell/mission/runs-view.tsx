@@ -11,7 +11,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRestoreFocus } from "../busy-close";
 import { DialogFrame } from "../dialog-frame";
 import { useT } from "../i18n/i18n";
-import { serverErrorText } from "../i18n/server-text";
+import { serverErrorText, serverText } from "../i18n/server-text";
 import { MoltenButton } from "../suite/button";
 import { Tag, type TagTone } from "../suite/labels";
 import { DominoLoader } from "../suite/suite";
@@ -115,15 +115,9 @@ export function TrustPrompt({
                             {c.cwd ? `${c.cwd}$ ` : ""}
                             {c.run}
                         </code>
-                        {c.pinned || c.placement === "local" ? (
-                            <div className="text-11 text-secondary" data-testid="mc-trust-placement">
-                                {t(c.pinned ? "mc.trust.pinned" : "mc.trust.placedHere")}
-                            </div>
-                        ) : c.remote?.length ? (
-                            <div className="text-11 break-all text-secondary" data-testid="mc-trust-remote">
-                                {t(c.placement === "remote" ? "mc.trust.remoteJobsAlways" : "mc.trust.remoteJobs", {
-                                    jobs: c.remote.join(", "),
-                                })}
+                        {c.where ? (
+                            <div className="text-11 break-all text-secondary" data-testid="mc-trust-where">
+                                {serverText(c.wheretext, c.where)}
                             </div>
                         ) : null}
                     </div>

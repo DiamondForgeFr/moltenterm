@@ -173,6 +173,10 @@ func untrustedCommands(trust *TrustStore, dir string, p *molten.Pipeline, overfl
 // switch on its working branch, in any other the default by the repository's visibility (FR-MC-050). Trusting it is
 // trusting that a remote run of the job's remote jobs stands for its run.
 func commandsWithOverflow(commands []TrustedCommand, overflow ciOverflow) []TrustedCommand {
+	commands = slices.Clone(commands)
+	for i := range commands {
+		commands[i].Where, commands[i].WhereText = sheetWhere(commands[i], overflow)
+	}
 	if overflow.to == "" {
 		return commands
 	}

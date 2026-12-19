@@ -17,7 +17,8 @@ func TestMoltenCiPlacementsPrintEachJobWhereItGoes(t *testing.T) {
 		Jobs: []moltenCiPlacementJob{
 			{Name: "gotest", Effective: "remote", Source: "visibility", Note: "the repository is public: on the remote CI"},
 			{Name: "lint", Effective: "local", Source: "noremotejobs", Note: "no remote job runs this job's commands"},
-			{Name: "gold", Effective: "local", Source: "needscomputer", Note: "this job needs this computer", NeedsComputer: true},
+			{Name: "gold", Effective: "local", Source: "needscomputer", Note: "this job needs this computer", NeedsComputer: true,
+				InCheckout: &moltenCiPlacementCheckout{Placement: "remote", Note: "in this checkout the job is placed remote: runs apply it once it is in /p/app"}},
 		},
 	}
 	got := formatMoltenCiPlacements(placements)
@@ -26,6 +27,7 @@ func TestMoltenCiPlacementsPrintEachJobWhereItGoes(t *testing.T) {
 		"  gotest  remote  the repository is public: on the remote CI",
 		"  lint    local   no remote job runs this job's commands",
 		"  gold    local   this job needs this computer",
+		"                  in this checkout the job is placed remote: runs apply it once it is in /p/app",
 	}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("got:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
@@ -72,6 +74,18 @@ func TestMoltenCiPlacementResultsSayWhatChanged(t *testing.T) {
 		"default already": {
 			moltenCiPlacementResult{Job: "gotest", File: file},
 			[]string{"gotest has no placement of its own already: the project's default applies"},
+		},
+		"a worktree's file": {
+			moltenCiPlacementResult{Job: "gotest", Placement: "local", Changed: true, File: "/wt/.molten/project.json", Folder: "/p/app", Untrusted: map[string]any{"hash": "h"}},
+			[]string{
+				"gotest is placed local (/wt/.molten/project.json)",
+				"this is a worktree's file: runs read /p/app, so they apply it once it is in that folder",
+				"once it is in /p/app, the pipeline's commands are not trusted as the file says them: the developer approves them in MoltenTerm (Approve the commands) before `molten ci run` starts",
+			},
+		},
+		"the project folder's file": {
+			moltenCiPlacementResult{Job: "gotest", Placement: "local", Changed: true, File: file, Folder: "/p", InProject: true},
+			[]string{"gotest is placed local (" + file + ")"},
 		},
 		"warnings and trust": {
 			moltenCiPlacementResult{Job: "gotest", Placement: "loaded", Changed: true, File: file, Warnings: []string{"ci.jobs[0] (gotest): remotejobs names a job"}, Untrusted: map[string]any{"hash": "h"}},

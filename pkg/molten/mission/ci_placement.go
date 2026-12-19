@@ -141,6 +141,46 @@ func (c *Ci) whereOf(ctx context.Context, req ciPlaceAsk, job molten.PipelineJob
 	return defaults.of(ctx)
 }
 
+// sheetWhere is where a CI job goes once its commands are trusted, and why, for the sheet the developer reviews: the same
+// order as whereOf, from what the trusted command and the project's switch say. A job placed nowhere and that no remote job
+// runs says nothing. The visibility default is worded as the rule that is trusted, not as the repository's visibility of
+// the moment, which a run reads when it starts and which can change: a sheet must not promise what a later run decides.
+func sheetWhere(cmd TrustedCommand, overflow ciOverflow) (string, *uimsg.Text) {
+	if cmd.Kind != "ci" {
+		return "", nil
+	}
+	jobs := strings.Join(cmd.Remote, ", ")
+	trunk := overflow.trunk
+	switch {
+	case cmd.Pinned:
+		return "needs this computer: it always runs here", uimsg.Make("mission.ci.placement.sheet.pinned")
+	case len(cmd.Remote) == 0:
+		return "", nil
+	case cmd.Placement == molten.PipelinePlacementLocal:
+		return "placed on this computer: it runs here, and no remote job gives its verdict", uimsg.Make("mission.ci.placement.sheet.local")
+	case overflow.err != nil:
+		return fmt.Sprintf("runs here: whether origin/%s lets jobs go to the remote CI could not be read, so these remote jobs are not used: %s", trunk, jobs),
+			uimsg.Make("mission.ci.placement.sheet.switchUnknown", "trunk", trunk, "jobs", jobs)
+	case overflow.to == "" && overflow.sf:
+		return fmt.Sprintf("runs here: origin/%s declares no ci.overflow, so these remote jobs are not used: %s", trunk, jobs),
+			uimsg.Make("mission.ci.placement.sheet.noOverflow", "trunk", trunk, "jobs", jobs)
+	case overflow.to == "":
+		return "runs here: the working branch on origin is not known, so these remote jobs are not used: " + jobs,
+			uimsg.Make("mission.ci.placement.sheet.noTrunk", "jobs", jobs)
+	case cmd.Placement == molten.PipelinePlacementLoaded:
+		return "placed on the remote CI while this computer is loaded: these remote jobs then give its verdict: " + jobs,
+			uimsg.Make("mission.ci.placement.sheet.loadedPlaced", "jobs", jobs)
+	case cmd.Placement == molten.PipelinePlacementRemote:
+		return "placed on the remote CI: on every run, these remote jobs give its verdict: " + jobs,
+			uimsg.Make("mission.ci.placement.sheet.remotePlaced", "jobs", jobs)
+	case overflow.sf:
+		return fmt.Sprintf("by ci.overflow of origin/%s: while this computer is loaded, these remote jobs give its verdict: %s", trunk, jobs),
+			uimsg.Make("mission.ci.placement.sheet.loadedByOverflow", "trunk", trunk, "jobs", jobs)
+	}
+	return "by the repository's visibility: on every run when the repository is public, while this computer is loaded when it is not, these remote jobs give its verdict: " + jobs,
+		uimsg.Make("mission.ci.placement.sheet.byVisibility", "jobs", jobs)
+}
+
 // placeJobs decides where each job of a run starts: remote for a job placed there, or by default, when nothing about this
 // run keeps it here, here for every other one. A build's verification and a run the developer chose to run here never go
 // remote. A job that goes remote only while this computer is loaded stays here when a heavy-work slot is open, when the
@@ -246,7 +286,7 @@ func (c *Ci) checkoutOf(ctx context.Context, project string, from string) (strin
 type CiPlacementJob struct {
 	Name  string `json:"name"`
 	Title string `json:"title,omitempty"`
-	// Placement is what the pipeline file says, empty when the job has no placement of its own.
+	// Placement is what the project folder's pipeline file says, empty when the job has no placement of its own.
 	Placement     string   `json:"placement,omitempty"`
 	NeedsComputer bool     `json:"needscomputer,omitempty"`
 	RemoteJobs    []string `json:"remotejobs,omitempty"`
@@ -256,10 +296,24 @@ type CiPlacementJob struct {
 	Source    string      `json:"source"`
 	Note      string      `json:"note"`
 	NoteText  *uimsg.Text `json:"notetext,omitempty"`
+	// InCheckout is set when the caller's checkout, a worktree of the project, says something else of this job than the
+	// project folder: runs read the project folder's file, so that is not where the job goes yet.
+	InCheckout *CiPlacementCheckout `json:"incheckout,omitempty"`
+}
+
+// CiPlacementCheckout is what the caller's checkout says of a job that the project folder's file says differently.
+type CiPlacementCheckout struct {
+	Placement     string      `json:"placement,omitempty"`
+	NeedsComputer bool        `json:"needscomputer,omitempty"`
+	Note          string      `json:"note"`
+	NoteText      *uimsg.Text `json:"notetext,omitempty"`
 }
 
 type CiPlacements struct {
 	Dir string `json:"dir"`
+	// Checkout is the caller's checkout when it is a worktree of the project and not the project folder itself: the jobs
+	// say where a run goes, which reads the project folder's file, and InCheckout where this checkout's file differs.
+	Checkout string `json:"checkout,omitempty"`
 	// Default: what decides a job that says nothing itself: CiDefaultBySaaSFoundry when ci.overflow does,
 	// CiDefaultByVisibility when the repository's visibility does.
 	Default string `json:"default"`
@@ -275,7 +329,10 @@ const (
 	CiDefaultByVisibility  = "visibility"
 )
 
-// Placements lists the jobs of the project's pipeline with where each one goes, as a run would place it.
+// Placements lists the jobs of the project's pipeline with where each one goes, as the next run would place it. A run reads
+// the pipeline file of the project folder (startAt), so that is the file listed, wherever the caller works: a worktree
+// whose file says something else of a job is told apart in InCheckout, and is no run's placement until it has reached the
+// project folder.
 func (c *Ci) Placements(req CiPlacementsRequest) (CiPlacements, error) {
 	if err := checkDir(req.Dir); err != nil {
 		return CiPlacements{}, err
@@ -287,25 +344,64 @@ func (c *Ci) Placements(req CiPlacementsRequest) (CiPlacements, error) {
 	if err != nil {
 		return CiPlacements{}, err
 	}
-	pipeline, err := readCiPipeline(checkout)
+	pipeline, err := readCiPipeline(project)
 	if err != nil {
 		return CiPlacements{}, err
 	}
+	var elsewhere *molten.Pipeline
+	rtn := CiPlacements{Dir: req.Dir, Default: CiDefaultByVisibility, Jobs: []CiPlacementJob{}}
+	if checkout != project {
+		rtn.Checkout = checkout
+		// A checkout whose file cannot be read is left out: the project folder's is what runs read.
+		if other, err := readCiPipeline(checkout); err == nil {
+			elsewhere = other
+		}
+	}
 	overflow := projectOverflow(project, pipeline, c.gitQuery(project))
 	defaults := &ciDefaults{c: c, req: ciPlaceAsk{project: project, overflow: overflow}}
-	rtn := CiPlacements{Dir: req.Dir, Default: CiDefaultByVisibility, Overflow: overflow.to != "" && overflow.sf, Jobs: []CiPlacementJob{}}
+	rtn.Overflow = overflow.to != "" && overflow.sf
 	if overflow.sf || molten.UsesSaaSFoundry(project) {
 		rtn.Default = CiDefaultBySaaSFoundry
 	}
 	for _, job := range pipeline.Ci.Jobs {
 		where := c.whereOf(ctx, defaults.req, job, defaults)
-		rtn.Jobs = append(rtn.Jobs, CiPlacementJob{Name: job.Name, Title: job.Title, Placement: job.Placement, NeedsComputer: job.NeedsComputer, RemoteJobs: job.RemoteJobs,
-			Effective: where.mode, Source: where.source, Note: where.note, NoteText: where.noteText})
+		entry := CiPlacementJob{Name: job.Name, Title: job.Title, Placement: job.Placement, NeedsComputer: job.NeedsComputer, RemoteJobs: job.RemoteJobs,
+			Effective: where.mode, Source: where.source, Note: where.note, NoteText: where.noteText}
+		if elsewhere != nil {
+			entry.InCheckout = checkoutSays(job, elsewhere, project)
+		}
+		rtn.Jobs = append(rtn.Jobs, entry)
 	}
 	if defaults.read && defaults.reason == nil {
 		rtn.Visibility = defaults.visibility
 	}
 	return rtn, nil
+}
+
+// checkoutSays is what the caller's checkout says of a job that the project folder's file says differently, nil when it
+// says the same or does not have the job.
+func checkoutSays(job molten.PipelineJob, checkout *molten.Pipeline, project string) *CiPlacementCheckout {
+	index := slices.IndexFunc(checkout.Ci.Jobs, func(other molten.PipelineJob) bool { return other.Name == job.Name })
+	if index < 0 {
+		return nil
+	}
+	theirs := checkout.Ci.Jobs[index]
+	if theirs.Placement == job.Placement && theirs.NeedsComputer == job.NeedsComputer {
+		return nil
+	}
+	var what *uimsg.Text
+	var english string
+	switch {
+	case theirs.NeedsComputer:
+		what, english = uimsg.Make("mission.ci.placement.inCheckoutPinned"), "the job needs this computer"
+	case theirs.Placement != "":
+		what, english = uimsg.Make("mission.ci.placement.inCheckoutPlaced", "placement", theirs.Placement), "the job is placed "+theirs.Placement
+	default:
+		what, english = uimsg.Make("mission.ci.placement.inCheckoutDefault"), "the job takes the project's default"
+	}
+	return &CiPlacementCheckout{Placement: theirs.Placement, NeedsComputer: theirs.NeedsComputer,
+		Note:     fmt.Sprintf("in this checkout %s: runs apply it once it is in %s", english, project),
+		NoteText: uimsg.Make("mission.ci.placement.inCheckout", "folder", project).With("what", what)}
 }
 
 type CiPlacementRequest struct {
@@ -325,14 +421,20 @@ type CiPlacementResult struct {
 	Changed  bool     `json:"changed"`
 	File     string   `json:"file"`
 	Warnings []string `json:"warnings,omitempty"`
-	// Untrusted is set when the developer has not trusted the pipeline as it is now (DS-MC-005): a change of placement
-	// changes the commands, so the next run asks, and only a window can answer.
+	// Folder is the project folder, whose pipeline file the runs read. InProject: File is that file. When it is not (File is
+	// a worktree's), the change applies to runs once it has reached Folder, and not before.
+	Folder    string `json:"folder"`
+	InProject bool   `json:"inproject"`
+	// Untrusted is set when the developer has not trusted the pipeline as the file says it now (DS-MC-005): a change of
+	// placement changes the commands, so the run that reads the file asks, and only a window can answer. For a worktree's
+	// file, that run is the first one after the file reaches Folder, and what is trusted now counts then.
 	Untrusted *UntrustedInfo `json:"untrusted,omitempty"`
 }
 
-// SetPlacement sets the placement of one job in the project's pipeline file, changing nothing else in it. The file is the
-// project's own and travels with its branch: the change is the developer's to commit, and the command trust asks again as
-// for any change of what a job runs as (AC-5).
+// SetPlacement sets the placement of one job in the pipeline file of the caller's checkout, changing nothing else in it.
+// The file travels with its branch: the change is the developer's to commit, and the command trust asks again as for any
+// change of what a job runs as (AC-5). A worktree's file is written, never the project folder's behind the developer's
+// back, so its change applies to runs once it has reached the project folder (InProject says which).
 func (c *Ci) SetPlacement(req CiPlacementRequest) (CiPlacementResult, error) {
 	if err := checkDir(req.Dir); err != nil {
 		return CiPlacementResult{}, err
@@ -362,7 +464,7 @@ func (c *Ci) SetPlacement(req CiPlacementRequest) (CiPlacementResult, error) {
 	if pipeline.Ci == nil || !slices.ContainsFunc(pipeline.Ci.Jobs, func(job molten.PipelineJob) bool { return job.Name == req.Job }) {
 		return CiPlacementResult{}, uimsg.Errorf(uimsg.Make("mission.ci.placement.noJob", "job", req.Job), "the pipeline declares no CI job %q", req.Job)
 	}
-	rtn := CiPlacementResult{Dir: req.Dir, Job: req.Job, Placement: req.Placement, File: file}
+	rtn := CiPlacementResult{Dir: req.Dir, Job: req.Job, Placement: req.Placement, File: file, Folder: project, InProject: checkout == project}
 	edited, err := molten.SetJobPlacement(data, req.Job, req.Placement)
 	if err != nil {
 		return CiPlacementResult{}, err
@@ -371,6 +473,15 @@ func (c *Ci) SetPlacement(req CiPlacementRequest) (CiPlacementResult, error) {
 	if introduced := newProblems(before.Errors, after.Errors); len(introduced) > 0 {
 		return CiPlacementResult{}, uimsg.Errorf(uimsg.Make("mission.ci.placement.refused", "job", req.Job, "detail", strings.Join(introduced, "; ")),
 			"the placement of %s is refused: %s", req.Job, strings.Join(introduced, "; "))
+	}
+	// What the file is read as is the decoder's, not the edit's: it is written only when it says, of this job, what was asked.
+	if !placementApplied(after, req.Job, req.Placement) {
+		word := req.Placement
+		if word == "" {
+			word = "default"
+		}
+		return CiPlacementResult{}, uimsg.Errorf(uimsg.Make("mission.ci.placement.notApplied", "job", req.Job, "placement", word, "file", molten.ProjectPipelineFile),
+			"nothing was written: %s would not say %s of %s once edited", molten.ProjectPipelineFile, word, req.Job)
 	}
 	rtn.Warnings = newProblems(before.Warnings, after.Warnings)
 	rtn.Changed = string(edited) != string(data)
@@ -387,6 +498,15 @@ func (c *Ci) SetPlacement(req CiPlacementRequest) (CiPlacementResult, error) {
 		rtn.Untrusted = untrustedCommands(c.trust, filepath.Clean(req.Dir), after.Pipeline, projectOverflow(project, after.Pipeline, c.gitQuery(project)))
 	}
 	return rtn, nil
+}
+
+// placementApplied: the pipeline as the file reads says placement of the job.
+func placementApplied(report molten.PipelineReport, job string, placement string) bool {
+	if report.Pipeline == nil || report.Pipeline.Ci == nil {
+		return false
+	}
+	index := slices.IndexFunc(report.Pipeline.Ci.Jobs, func(other molten.PipelineJob) bool { return other.Name == job })
+	return index >= 0 && report.Pipeline.Ci.Jobs[index].Placement == placement
 }
 
 // newProblems are the messages of after that before did not have: a file that had a problem already is not refused for it.

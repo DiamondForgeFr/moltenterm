@@ -374,6 +374,9 @@ export type TrustedCommand = {
     // computer; both are trusted with the command.
     placement?: string;
     pinned?: boolean;
+    // #2981: where the job goes once the commands are trusted, and why: the line the sheet shows (not trusted itself).
+    where?: string;
+    wheretext?: ServerText;
 };
 
 export type UntrustedInfo = { hash: string; commands: TrustedCommand[] };
@@ -381,8 +384,18 @@ export type UntrustedInfo = { hash: string; commands: TrustedCommand[] };
 // Where a CI job runs (#2981, FR-MC-050); must match PipelinePlacement* in pkg/molten/pipeline.go.
 export type CiPlacementWord = "local" | "remote" | "loaded";
 
-// must match CiPlacementJob in pkg/molten/mission/ci_placement.go: a job of the pipeline, the placement its file gives it
-// (none when the project's default decides), where it goes (effective), where that comes from (source) and why (note).
+// must match CiPlacementCheckout in pkg/molten/mission/ci_placement.go: what the caller's checkout says of a job that the
+// project folder's file says differently. Runs read the project folder's file, so it applies once it has reached it.
+export type CiPlacementCheckout = {
+    placement?: CiPlacementWord;
+    needscomputer?: boolean;
+    note: string;
+    notetext?: ServerText;
+};
+
+// must match CiPlacementJob in pkg/molten/mission/ci_placement.go: a job of the pipeline the runs read (the project
+// folder's), the placement its file gives it (none when the project's default decides), where it goes (effective), where
+// that comes from (source) and why (note).
 export type CiPlacementJob = {
     name: string;
     title?: string;
@@ -393,11 +406,14 @@ export type CiPlacementJob = {
     source: "needscomputer" | "noremotejobs" | "placement" | "overflow" | "visibility" | "unavailable";
     note: string;
     notetext?: ServerText;
+    incheckout?: CiPlacementCheckout;
 };
 
-// must match CiPlacements in pkg/molten/mission/ci_placement.go
+// must match CiPlacements in pkg/molten/mission/ci_placement.go; checkout is the caller's worktree when it is not the
+// project folder.
 export type CiPlacements = {
     dir: string;
+    checkout?: string;
     default: "saasfoundry" | "visibility";
     visibility?: string;
     overflow?: boolean;
@@ -405,7 +421,8 @@ export type CiPlacements = {
 };
 
 // must match CiPlacementResult in pkg/molten/mission/ci_placement.go: untrusted is set while the developer has not trusted
-// the commands as the file has them now.
+// the commands as the file has them now. inproject is false when file is a worktree's: the change applies to runs once it
+// has reached folder.
 export type CiPlacementResult = {
     dir: string;
     job: string;
@@ -413,6 +430,8 @@ export type CiPlacementResult = {
     changed: boolean;
     file: string;
     warnings?: string[];
+    folder: string;
+    inproject: boolean;
     untrusted?: UntrustedInfo;
 };
 

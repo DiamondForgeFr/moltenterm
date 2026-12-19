@@ -24,19 +24,27 @@ const (
 	moltenCiPlacementDefault = "default"
 )
 
+type moltenCiPlacementCheckout struct {
+	Placement     string `json:"placement,omitempty"`
+	NeedsComputer bool   `json:"needscomputer,omitempty"`
+	Note          string `json:"note"`
+}
+
 type moltenCiPlacementJob struct {
-	Name          string   `json:"name"`
-	Title         string   `json:"title,omitempty"`
-	Placement     string   `json:"placement,omitempty"`
-	NeedsComputer bool     `json:"needscomputer,omitempty"`
-	RemoteJobs    []string `json:"remotejobs,omitempty"`
-	Effective     string   `json:"effective"`
-	Source        string   `json:"source"`
-	Note          string   `json:"note"`
+	Name          string                     `json:"name"`
+	Title         string                     `json:"title,omitempty"`
+	Placement     string                     `json:"placement,omitempty"`
+	NeedsComputer bool                       `json:"needscomputer,omitempty"`
+	RemoteJobs    []string                   `json:"remotejobs,omitempty"`
+	Effective     string                     `json:"effective"`
+	Source        string                     `json:"source"`
+	Note          string                     `json:"note"`
+	InCheckout    *moltenCiPlacementCheckout `json:"incheckout,omitempty"`
 }
 
 type moltenCiPlacements struct {
 	Dir        string                 `json:"dir"`
+	Checkout   string                 `json:"checkout,omitempty"`
 	Default    string                 `json:"default"`
 	Visibility string                 `json:"visibility,omitempty"`
 	Overflow   bool                   `json:"overflow,omitempty"`
@@ -49,6 +57,8 @@ type moltenCiPlacementResult struct {
 	Placement string   `json:"placement,omitempty"`
 	Changed   bool     `json:"changed"`
 	File      string   `json:"file"`
+	Folder    string   `json:"folder"`
+	InProject bool     `json:"inproject"`
 	Warnings  []string `json:"warnings,omitempty"`
 	Untrusted any      `json:"untrusted,omitempty"`
 }
@@ -65,7 +75,11 @@ repository's visibility (a public repository's remote CI runs them, a private on
 this computer when gh cannot say). A job that needs this computer (needscomputer) stays here whatever it says.
 
 A change of placement is a change of the pipeline file: the developer approves the commands again in MoltenTerm before the
-next run.`,
+next run.
+
+The listing says what the next run does, and a run reads the pipeline file of the project folder. From a worktree, the
+file written is the worktree's own, never the project folder's: what it says differently of a job is shown under that job,
+and applies to runs once it has reached the project folder.`,
 	Args:    cobra.RangeArgs(0, 2),
 	RunE:    moltenWrap(moltenCiPlacementRun),
 	PreRunE: preRunSetupRpcClient,
@@ -141,6 +155,9 @@ func formatMoltenCiPlacements(placements moltenCiPlacements) []string {
 	}
 	for _, job := range placements.Jobs {
 		lines = append(lines, fmt.Sprintf("  %-*s  %-6s  %s", width, job.Name, job.Effective, job.Note))
+		if job.InCheckout != nil {
+			lines = append(lines, fmt.Sprintf("  %-*s  %-6s  %s", width, "", "", job.InCheckout.Note))
+		}
 	}
 	return lines
 }
@@ -173,10 +190,16 @@ func formatMoltenCiPlacementResult(result moltenCiPlacementResult) []string {
 	default:
 		lines = append(lines, fmt.Sprintf("%s is placed %s already", result.Job, result.Placement))
 	}
+	if !result.InProject && result.Folder != "" {
+		lines = append(lines, fmt.Sprintf("this is a worktree's file: runs read %s, so they apply it once it is in that folder", result.Folder))
+	}
 	for _, warning := range result.Warnings {
 		lines = append(lines, "warning: "+warning)
 	}
-	if result.Untrusted != nil {
+	switch {
+	case result.Untrusted != nil && !result.InProject && result.Folder != "":
+		lines = append(lines, fmt.Sprintf("once it is in %s, the pipeline's commands are not trusted as the file says them: the developer approves them in MoltenTerm (Approve the commands) before `molten ci run` starts", result.Folder))
+	case result.Untrusted != nil:
 		lines = append(lines, "the pipeline's commands are not trusted as they are now: nothing runs until the developer approves them in MoltenTerm (Approve the commands), then run `molten ci run`")
 	}
 	return lines

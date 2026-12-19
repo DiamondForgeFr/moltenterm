@@ -267,9 +267,26 @@ func (s jsonSpanScanner) elements(i int) ([]int, error) {
 	return starts, nil
 }
 
-func memberOf(members []jsonSpan, key string) (int, bool) {
+// memberOf finds the member of an object the way the decoder does: a key matches case-insensitively. A member that is there
+// twice is refused, since the decoder keeps one of them and an edit of the other would change nothing the runs read.
+func memberOf(members []jsonSpan, key string) (int, bool, error) {
+	found := -1
 	for i, m := range members {
-		if m.key == key {
+		if !strings.EqualFold(m.key, key) {
+			continue
+		}
+		if found >= 0 {
+			return 0, false, fmt.Errorf("the pipeline file has the member %q more than once, so which one counts is not clear: keep one of them", key)
+		}
+		found = i
+	}
+	return max(found, 0), found >= 0, nil
+}
+
+// lastMemberOf is the last member that matches key, for where to insert after it.
+func lastMemberOf(members []jsonSpan, key string) (int, bool) {
+	for i := len(members) - 1; i >= 0; i-- {
+		if strings.EqualFold(members[i].key, key) {
 			return i, true
 		}
 	}
@@ -288,7 +305,10 @@ func SetJobPlacement(data []byte, job string, placement string) ([]byte, error) 
 		return nil, err
 	}
 	missing := fmt.Errorf("the pipeline declares no CI job %q", job)
-	at, ok := memberOf(rootMembers, "ci")
+	at, ok, err := memberOf(rootMembers, "ci")
+	if err != nil {
+		return nil, err
+	}
 	if !ok {
 		return nil, missing
 	}
@@ -296,7 +316,10 @@ func SetJobPlacement(data []byte, job string, placement string) ([]byte, error) 
 	if err != nil {
 		return nil, err
 	}
-	at, ok = memberOf(ciMembers, "jobs")
+	at, ok, err = memberOf(ciMembers, "jobs")
+	if err != nil {
+		return nil, err
+	}
 	if !ok {
 		return nil, missing
 	}
@@ -309,7 +332,10 @@ func SetJobPlacement(data []byte, job string, placement string) ([]byte, error) 
 		if err != nil {
 			return nil, err
 		}
-		nameAt, ok := memberOf(members, "name")
+		nameAt, ok, err := memberOf(members, "name")
+		if err != nil {
+			return nil, err
+		}
 		if !ok {
 			continue
 		}
@@ -332,7 +358,10 @@ func splice(data []byte, from int, to int, with string) []byte {
 // editPlacement changes the placement member of the job object that starts at start.
 func (s jsonSpanScanner) editPlacement(start int, members []jsonSpan, placement string) ([]byte, error) {
 	quoted, _ := json.Marshal(placement)
-	at, has := memberOf(members, "placement")
+	at, has, err := memberOf(members, "placement")
+	if err != nil {
+		return nil, err
+	}
 	switch {
 	case has && placement == "":
 		if at > 0 {
@@ -347,7 +376,7 @@ func (s jsonSpanScanner) editPlacement(start int, members []jsonSpan, placement 
 	}
 	// The new member follows the job's remotejobs when it has them, and takes the layout of the members around it.
 	after := len(members) - 1
-	if remote, ok := memberOf(members, "remotejobs"); ok {
+	if remote, ok := lastMemberOf(members, "remotejobs"); ok {
 		after = remote
 	}
 	separator := "," + string(s.data[start+1:members[0].keyStart])

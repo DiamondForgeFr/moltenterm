@@ -5,6 +5,8 @@ package mission
 
 import (
 	"context"
+	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -410,7 +412,7 @@ func TestSettingAPlacementWritesOneMemberAndAsksForTrustAgain(t *testing.T) {
 	original := readFile(t, file)
 	backend := `"remotejobs":["` + remoteJobName("Backend") + `"]`
 	res, err := f.c.SetPlacement(CiPlacementRequest{Dir: f.dir, Job: "gotest", Placement: "remote"})
-	if err != nil || !res.Changed || res.Placement != "remote" || res.Untrusted == nil {
+	if err != nil || !res.Changed || res.Placement != "remote" || res.Untrusted == nil || !res.InProject || res.Folder != canonicalRunDir(f.dir) {
 		t.Fatalf("%+v %v", res, err)
 	}
 	if want := strings.Replace(original, backend, backend+`,"placement":"remote"`, 1); readFile(t, file) != want {
@@ -482,7 +484,8 @@ func TestAPlacementThePipelineContradictsIsRefused(t *testing.T) {
 }
 
 // The change goes where the caller works: a worktree of the project has its own pipeline file, which travels with its
-// branch; a folder of another repository is no checkout of the project.
+// branch and is never the project folder's behind the developer's back; a folder of another repository is no checkout of
+// the project. The result says that runs apply the change once it is in the project folder.
 func TestAPlacementIsWrittenInTheCallersCheckout(t *testing.T) {
 	t.Parallel()
 	f := makePlacementFixture(t, "", "", "", "")
@@ -494,20 +497,243 @@ func TestAPlacementIsWrittenInTheCallersCheckout(t *testing.T) {
 	if err != nil || !res.Changed || res.File != filepath.Join(canonicalRunDir(tree), molten.ProjectPipelineFile) {
 		t.Fatalf("%+v %v", res, err)
 	}
+	if res.InProject || res.Folder != canonicalRunDir(f.dir) {
+		t.Fatalf("it says the change applies to runs once it is in the project folder: %+v", res)
+	}
 	if readFile(t, file) != original || !strings.Contains(readFile(t, filepath.Join(tree, molten.ProjectPipelineFile)), `"placement":"local"`) {
 		t.Fatal("the worktree's file changed, the project's did not")
 	}
-	placements, err := f.c.Placements(CiPlacementsRequest{Dir: f.dir, From: tree})
-	if err != nil || placements.Jobs[0].Placement != "local" {
-		t.Fatalf("read from the worktree: %+v %v", placements, err)
-	}
-	if placements, err := f.c.Placements(CiPlacementsRequest{Dir: f.dir}); err != nil || placements.Jobs[0].Placement != "" {
-		t.Fatalf("and from the project: %+v %v", placements, err)
+	own, err := f.c.SetPlacement(CiPlacementRequest{Dir: f.dir, Job: "lint", Placement: "local"})
+	if err != nil || !own.InProject || own.Folder != canonicalRunDir(f.dir) {
+		t.Fatalf("written in the project folder itself, it applies to runs at once: %+v %v", own, err)
 	}
 	foreign := t.TempDir()
 	gitIn(t, foreign, "init", "-q", "-b", "develop")
 	if _, err := f.c.SetPlacement(CiPlacementRequest{Dir: f.dir, From: foreign, Job: "gotest", Placement: "local"}); err == nil || !strings.Contains(uimsgCode(err), "mission.ci.foreignCheckout") {
 		t.Fatalf("another repository's folder: %v", err)
+	}
+}
+
+// Review of #3014: a run reads the project folder's pipeline file, so the listing describes that file whoever asks, and
+// tells apart what a worktree's file says differently instead of presenting it as the next run's placement.
+func TestTheListingDescribesTheFileRunsReadAndTellsTheWorktreesApart(t *testing.T) {
+	t.Parallel()
+	f := makePlacementFixture(t, "", `,"placement":"remote"`, "", "")
+	f.greenRun(42, "success")
+	tree := filepath.Join(t.TempDir(), "wt")
+	gitIn(t, f.dir, "worktree", "add", "-q", "--detach", tree)
+	if _, err := f.c.SetPlacement(CiPlacementRequest{Dir: f.dir, From: tree, Job: "gotest", Placement: "local"}); err != nil {
+		t.Fatal(err)
+	}
+	project, err := f.c.Placements(CiPlacementsRequest{Dir: f.dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	from, err := f.c.Placements(CiPlacementsRequest{Dir: f.dir, From: tree})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if project.Checkout != "" || project.Jobs[0].InCheckout != nil || project.Jobs[0].Effective != molten.PipelinePlacementRemote {
+		t.Fatalf("from the project folder: %+v", project.Jobs[0])
+	}
+	got := from.Jobs[0]
+	if from.Checkout != canonicalRunDir(tree) || got.Placement != "remote" || got.Effective != molten.PipelinePlacementRemote || got.Source != CiSourcePlacement {
+		t.Fatalf("from the worktree, the job still goes where the project folder's file says: %+v", from)
+	}
+	says := got.InCheckout
+	if says == nil || says.Placement != "local" || says.NeedsComputer || says.NoteText == nil || says.NoteText.Code != "mission.ci.placement.inCheckout" ||
+		says.NoteText.Vars["folder"] != canonicalRunDir(f.dir) || says.NoteText.Parts["what"].Code != "mission.ci.placement.inCheckoutPlaced" ||
+		!strings.Contains(says.Note, "in this checkout the job is placed local: runs apply it once it is in "+canonicalRunDir(f.dir)) {
+		t.Fatalf("the worktree's own say: %+v", says)
+	}
+	if from.Jobs[1].InCheckout != nil {
+		t.Fatalf("a job the worktree says the same of is not told apart: %+v", from.Jobs[1])
+	}
+	started := f.start(t)
+	if job := jobOf(started, "gotest"); job.Place != CiPlaceRemote || job.Why != placedWhy {
+		t.Fatalf("and the next run does what the listing says, not what the worktree says: %+v", job)
+	}
+	if rec := waitCi(t, f.c, f.dir, started.Id); rec.Status != CiStateSuccess || f.ranHere("gotest") {
+		t.Fatalf("gotest ran on the remote CI: %+v", rec)
+	}
+}
+
+// Review of #3014: the commands a worktree's change asks for trust of are the ones runs will hash once the file is in the
+// project folder, and until then the project's runs are not asked anything.
+func TestAWorktreesChangeAsksForTrustOnceItIsInTheProjectFolder(t *testing.T) {
+	t.Parallel()
+	f := makePlacementFixture(t, "", "", "", "")
+	projectFile := filepath.Join(f.dir, molten.ProjectPipelineFile)
+	tree := filepath.Join(t.TempDir(), "wt")
+	gitIn(t, f.dir, "worktree", "add", "-q", "--detach", tree)
+	res, err := f.c.SetPlacement(CiPlacementRequest{Dir: f.dir, From: tree, Job: "gotest", Placement: "local"})
+	if err != nil || res.Untrusted == nil || res.InProject {
+		t.Fatalf("%+v %v", res, err)
+	}
+	now, err := f.c.Start(CiRunRequest{Dir: f.dir})
+	if err != nil || now.Untrusted != nil || now.Run == nil {
+		t.Fatalf("the project folder's file is what it was: a run asks nothing and starts: %+v %v", now, err)
+	}
+	waitCi(t, f.c, f.dir, now.Run.Id)
+	completionWrite(t, projectFile, readFile(t, filepath.Join(tree, molten.ProjectPipelineFile)))
+	reached, err := f.c.Start(CiRunRequest{Dir: f.dir})
+	if err != nil || reached.Untrusted == nil || reached.Untrusted.Hash != res.Untrusted.Hash {
+		t.Fatalf("once the file is there, the run asks for the commands the result named: %+v %v", reached, err)
+	}
+	if err := f.c.trust.Trust(f.dir, res.Untrusted.Hash); err != nil {
+		t.Fatal(err)
+	}
+	trusted, err := f.c.Start(CiRunRequest{Dir: f.dir, Force: true})
+	if err != nil || trusted.Untrusted != nil || trusted.Run == nil {
+		t.Fatalf("trusted ahead of the change, the run starts: %+v %v", trusted, err)
+	}
+	waitCi(t, f.c, f.dir, trusted.Run.Id)
+}
+
+// Review of #3014: the decoder keeps a key whatever its case, so a placement written as `Placement` is the one runs read.
+// The edit finds it, and a file is written only when it says what was asked.
+func TestAPlacementWrittenInAnotherCaseIsTheOneThatChanges(t *testing.T) {
+	t.Parallel()
+	f := makePlacementFixture(t, "", `,"Placement":"remote"`, "", "")
+	file := filepath.Join(f.dir, molten.ProjectPipelineFile)
+	listed := func() CiPlacementJob {
+		placements, err := f.c.Placements(CiPlacementsRequest{Dir: f.dir})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return placements.Jobs[0]
+	}
+	if got := listed(); got.Placement != "remote" || got.Effective != molten.PipelinePlacementRemote {
+		t.Fatalf("runs read it: %+v", got)
+	}
+	res, err := f.c.SetPlacement(CiPlacementRequest{Dir: f.dir, Job: "gotest", Placement: "local"})
+	if err != nil || !res.Changed || res.Placement != "local" {
+		t.Fatalf("%+v %v", res, err)
+	}
+	if strings.Count(strings.ToLower(readFile(t, file)), `"placement"`) != 1 || listed().Placement != "local" || listed().Effective != molten.PipelinePlacementLocal {
+		t.Fatalf("one member, and the job is placed local, as the result says:\n%s", readFile(t, file))
+	}
+	back, err := f.c.SetPlacement(CiPlacementRequest{Dir: f.dir, Job: "gotest"})
+	if err != nil || !back.Changed || strings.Contains(strings.ToLower(readFile(t, file)), `"placement"`) || listed().Placement != "" {
+		t.Fatalf("the default takes the member away, whatever its case: %+v %v\n%s", back, err, readFile(t, file))
+	}
+}
+
+func TestAPlacementThatIsThereTwiceIsRefusedAndNothingIsWritten(t *testing.T) {
+	t.Parallel()
+	f := makePlacementFixture(t, "", `,"placement":"remote","placement":"local"`, "", "")
+	file := filepath.Join(f.dir, molten.ProjectPipelineFile)
+	original := readFile(t, file)
+	for _, placement := range []string{"loaded", ""} {
+		if _, err := f.c.SetPlacement(CiPlacementRequest{Dir: f.dir, Job: "gotest", Placement: placement}); err == nil || !strings.Contains(err.Error(), "more than once") {
+			t.Errorf("placement %q: %v", placement, err)
+		}
+	}
+	if readFile(t, file) != original {
+		t.Fatalf("nothing was written:\n%s", readFile(t, file))
+	}
+}
+
+// The file is written only when, read as the decoder reads it, it says of the job what was asked.
+func TestAPlacementIsWrittenOnlyWhenTheFileSaysIt(t *testing.T) {
+	t.Parallel()
+	read := func(file string) molten.PipelineReport {
+		return molten.ValidatePipelineBytes(t.TempDir(), []byte(file))
+	}
+	const job = `{"name":"gotest","run":"true","remotejobs":["` + ciWorkflow + ` / Backend"],"placement":"remote"}`
+	report := read(`{"schema":1,"name":"P","ci":{"jobs":[` + job + `]}}`)
+	if report.Pipeline == nil || !placementApplied(report, "gotest", "remote") {
+		t.Fatalf("it says remote: %+v", report)
+	}
+	if placementApplied(report, "gotest", "local") || placementApplied(report, "gotest", "") || placementApplied(report, "other", "remote") {
+		t.Error("another placement, none, or another job is not what the file says")
+	}
+	if placementApplied(molten.PipelineReport{}, "gotest", "") {
+		t.Error("a file that does not read says nothing")
+	}
+	if placementApplied(read(`{"schema":1,"name":"P","ci":{"jobs":[{"name":"gotest","run":"true"}]}}`), "gotest", "remote") {
+		t.Error("no placement is not remote")
+	}
+}
+
+// Review of #3014: the sheet the developer reviews says where each job goes, from the placement its file gives it and the
+// project's switch, and why: never "when this computer is loaded" for a job that goes remote on every run, nor for one that
+// always runs here.
+func TestTheSheetSaysWhereEachJobGoesAndWhy(t *testing.T) {
+	t.Parallel()
+	const remote = ciWorkflow + " / Backend"
+	loadedHere := ciOverflow{to: molten.SfCiOverflowGithub, trunk: "develop", sf: true}
+	cases := map[string]struct {
+		cmd      TrustedCommand
+		overflow ciOverflow
+		code     string
+		vars     map[string]string
+	}{
+		"no remote job, nothing to say": {cmd: TrustedCommand{Kind: "ci", Id: "lint"}, overflow: loadedHere},
+		"another kind, nothing to say":  {cmd: TrustedCommand{Kind: "build", Id: "app", Remote: []string{remote}}, overflow: loadedHere},
+		"pinned, whatever it says":      {cmd: TrustedCommand{Kind: "ci", Id: "gotest", Pinned: true, Placement: "remote", Remote: []string{remote}}, overflow: loadedHere, code: "pinned"},
+		"placed here":                   {cmd: TrustedCommand{Kind: "ci", Id: "gotest", Placement: "local", Remote: []string{remote}}, overflow: loadedHere, code: "local"},
+		"the switch could not be read": {cmd: TrustedCommand{Kind: "ci", Id: "gotest", Remote: []string{remote}}, overflow: ciOverflow{err: errors.New("no git"), trunk: "develop", sf: true},
+			code: "switchUnknown", vars: map[string]string{"trunk": "develop", "jobs": remote}},
+		"SaaSFoundryAI, no ci.overflow": {cmd: TrustedCommand{Kind: "ci", Id: "gotest", Placement: "loaded", Remote: []string{remote}}, overflow: ciOverflow{trunk: "develop", sf: true},
+			code: "noOverflow", vars: map[string]string{"trunk": "develop", "jobs": remote}},
+		"no working branch known": {cmd: TrustedCommand{Kind: "ci", Id: "gotest", Remote: []string{remote}}, overflow: ciOverflow{},
+			code: "noTrunk", vars: map[string]string{"jobs": remote}},
+		"placed loaded":  {cmd: TrustedCommand{Kind: "ci", Id: "gotest", Placement: "loaded", Remote: []string{remote}}, overflow: ciOverflow{to: "github", trunk: "develop"}, code: "loadedPlaced", vars: map[string]string{"jobs": remote}},
+		"placed remote":  {cmd: TrustedCommand{Kind: "ci", Id: "gotest", Placement: "remote", Remote: []string{remote}}, overflow: ciOverflow{to: "github", trunk: "develop"}, code: "remotePlaced", vars: map[string]string{"jobs": remote}},
+		"by ci.overflow": {cmd: TrustedCommand{Kind: "ci", Id: "gotest", Remote: []string{remote}}, overflow: loadedHere, code: "loadedByOverflow", vars: map[string]string{"trunk": "develop", "jobs": remote}},
+		"by visibility":  {cmd: TrustedCommand{Kind: "ci", Id: "gotest", Remote: []string{remote}}, overflow: ciOverflow{to: "github", trunk: "develop"}, code: "byVisibility", vars: map[string]string{"jobs": remote}},
+	}
+	for name, tc := range cases {
+		english, text := sheetWhere(tc.cmd, tc.overflow)
+		if tc.code == "" {
+			if english != "" || text != nil {
+				t.Errorf("%s: %q %+v", name, english, text)
+			}
+			continue
+		}
+		if text == nil || text.Code != "mission.ci.placement.sheet."+tc.code || english == "" || (len(tc.vars) > 0 && !maps.Equal(text.Vars, tc.vars)) {
+			t.Errorf("%s: %q %+v", name, english, text)
+		}
+	}
+}
+
+// The sheet as the pipeline and the project give it, and the hash that the sheet's lines do not enter.
+func TestTheSheetOfAProjectsCommandsCarriesEachJobsPlacement(t *testing.T) {
+	t.Parallel()
+	whereOf := func(f *overflowFixture, job string) (string, *uimsg.Text) {
+		report := molten.ValidatePipeline(f.dir)
+		for _, command := range ProjectCommands(canonicalRunDir(f.dir), report.Pipeline) {
+			if command.Kind == "ci" && command.Id == job {
+				return command.Where, command.WhereText
+			}
+		}
+		t.Fatalf("no command for %s", job)
+		return "", nil
+	}
+	public := makePlacementFixture(t, "", "", "public", "")
+	if _, text := whereOf(public, "gotest"); text == nil || text.Code != "mission.ci.placement.sheet.byVisibility" {
+		t.Errorf("a job with no placement in a project that is no SaaSFoundryAI's: by the visibility rule, loaded or not: %+v", text)
+	}
+	if where, text := whereOf(public, "lint"); where != "" || text != nil {
+		t.Errorf("a job no remote job runs says nothing: %q %+v", where, text)
+	}
+	noSwitch := makePlacementFixture(t, `{"workflow":{"workingBranch":"develop"}}`, `,"placement":"loaded"`, "public", "")
+	if _, text := whereOf(noSwitch, "gotest"); text == nil || text.Code != "mission.ci.placement.sheet.noOverflow" || text.Vars["trunk"] != "develop" {
+		t.Errorf("a loaded job in a SaaSFoundryAI project with no ci.overflow always runs here: %+v", text)
+	}
+	declared := makePlacementFixture(t, overflowSf, "", "public", "")
+	if _, text := whereOf(declared, "gotest"); text == nil || text.Code != "mission.ci.placement.sheet.loadedByOverflow" {
+		t.Errorf("with ci.overflow, the jobs go remote while the computer is loaded: %+v", text)
+	}
+	report := molten.ValidatePipeline(public.dir)
+	commands := ProjectCommands(canonicalRunDir(public.dir), report.Pipeline)
+	bare := slices.Clone(commands)
+	for i := range bare {
+		bare[i].Where, bare[i].WhereText = "", nil
+	}
+	if CommandsHash(commands) != CommandsHash(bare) {
+		t.Error("the sheet's lines are not trusted: they stay out of the hash")
 	}
 }
 
