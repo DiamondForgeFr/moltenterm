@@ -106,7 +106,15 @@ func (l *routeLink) handle(command string, caller localroute.Caller, data any) (
 				return nil, fmt.Errorf("a window adds to a workspace, not to a terminal")
 			}
 		}
-		return r.Add(req.BlockId, req.WorkspaceId, req.Target, req.Cwd, req.Title, req.Requested && caller.IsUi(), source)
+		return r.AddDeclared(req.BlockId, req.WorkspaceId, req.Target, req.Cwd, req.Title, req.Requested && caller.IsUi(), source, req.About, req.Tags)
+	case molten.MaterialTagCommand:
+		return r.store.EditTag(req.Project, req.Id, req.Tag, req.Remove)
+	case molten.MaterialTextCommand:
+		text, err := r.store.Text(req.Project, req.Id)
+		if err != nil {
+			return nil, err
+		}
+		return molten.MaterialText{Text: text}, nil
 	case molten.MaterialRenameCommand:
 		return r.store.Rename(req.Project, req.Id, req.Title)
 	case molten.MaterialPinCommand:
@@ -266,6 +274,12 @@ func start() {
 			panichandler.PanicHandler("molten:materials:attribute", recover())
 		}()
 		r.AttributeRecovered()
+	}()
+	go func() {
+		defer func() {
+			panichandler.PanicHandler("molten:materials:index", recover())
+		}()
+		r.IndexAll()
 	}()
 	checkpoint.SetMaterialsSink(r.Feed)
 	if _, err := localroute.Register(wshutil.DefaultRouter, (&routeLink{r: r}).route()); err != nil {

@@ -102,6 +102,9 @@ type Capture struct {
 	Unkept bool
 	// NoNotice: no entry in the notification center for this one (a pass over a large folder raises a few, not all).
 	NoNotice bool
+	// About, Tags: what the agent said of the material it declared (FR-MAT-020 AC4).
+	About string
+	Tags  []string
 }
 
 type plannedFile struct {
@@ -219,12 +222,15 @@ func (r *Registry) capture(c Capture) (molten.Material, bool, error) {
 	if found {
 		existingId = existing.Id
 	}
-	out, changed, err := r.store.commit(c.Project, c.Folder, existingId, rec, ver, commitOpts{recopy: c.Recopy, toolTitle: c.ToolTitle != "", version: c.Version, at: c.At}, r.limits)
+	out, changed, err := r.store.commit(c.Project, c.Folder, existingId, rec, ver, commitOpts{recopy: c.Recopy, toolTitle: c.ToolTitle != "", version: c.Version, at: c.At, about: c.About, tags: c.Tags}, r.limits)
 	if ver != nil {
 		r.store.releaseVersion(ver.tmp)
 	}
 	if err == nil && inWork && !found && !c.NoNotice && out.Id != "" && out.Copy == molten.MaterialCopyKept {
 		r.noticeKept(out)
+	}
+	if err == nil && out.Id != "" {
+		r.indexMaterial(out)
 	}
 	return out, changed, err
 }
@@ -579,6 +585,8 @@ type commitOpts struct {
 	toolTitle bool
 	version   int
 	at        int64
+	about     string
+	tags      []string
 }
 
 // fits tells whether a copy of size bytes keeps the drawer and the whole registry under their caps.
@@ -769,6 +777,10 @@ func (s *Store) commit(key string, folder string, existingId string, rec molten.
 		if ver.thumb != nil && s.writeAtomic(filepath.Join(item, thumbFile), ver.thumb) == nil {
 			m.Thumb = true
 		}
+		changed = true
+	}
+	// After the copy: a material whose file was refused for a secret and is now kept takes what the agent says of it.
+	if mergeDeclared(m, opts.about, opts.tags, true) {
 		changed = true
 	}
 	if !changed {

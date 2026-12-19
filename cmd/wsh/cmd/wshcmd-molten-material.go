@@ -22,6 +22,8 @@ import (
 const moltenMaterialTimeoutMs = 30000
 
 var moltenMaterialTitle string
+var moltenMaterialAbout string
+var moltenMaterialTags []string
 
 var moltenMaterialCmd = &cobra.Command{
 	Use:   "material",
@@ -47,6 +49,8 @@ var moltenMaterialListCmd = &cobra.Command{
 func init() {
 	moltenCmd.AddCommand(moltenMaterialCmd)
 	moltenMaterialAddCmd.Flags().StringVar(&moltenMaterialTitle, "title", "", "the material's title (otherwise found from the page, the file or its name)")
+	moltenMaterialAddCmd.Flags().StringVar(&moltenMaterialAbout, "about", "", "one line about the material, which the developer's search reads (optional)")
+	moltenMaterialAddCmd.Flags().StringArrayVar(&moltenMaterialTags, "tag", nil, "a keyword for the material; repeat it for each one (optional; the developer's own edits of the keywords win)")
 	for _, cmd := range []*cobra.Command{moltenMaterialAddCmd, moltenMaterialListCmd} {
 		cmd.Flags().BoolVar(&moltenJson, "json", false, "print the result as JSON")
 		moltenMaterialCmd.AddCommand(cmd)
@@ -72,7 +76,8 @@ func moltenMaterialCall(command string, req molten.MaterialsRequest, out any) er
 func moltenMaterialAddRun(cmd *cobra.Command, args []string) error {
 	cwd, _ := os.Getwd()
 	var m molten.Material
-	if err := moltenMaterialCall(molten.MaterialAddCommand, molten.MaterialsRequest{Target: args[0], Title: moltenMaterialTitle, Cwd: cwd}, &m); err != nil {
+	req := molten.MaterialsRequest{Target: args[0], Title: moltenMaterialTitle, Cwd: cwd, About: moltenMaterialAbout, Tags: moltenMaterialTags}
+	if err := moltenMaterialCall(molten.MaterialAddCommand, req, &m); err != nil {
 		return err
 	}
 	if moltenJson {

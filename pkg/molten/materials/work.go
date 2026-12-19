@@ -366,6 +366,15 @@ func spawnScan(fn func()) {
 	}()
 }
 
+func spawnTitleLookup(fn func()) {
+	go func() {
+		defer func() {
+			panichandler.PanicHandler("molten:materials:title", recover())
+		}()
+		fn()
+	}()
+}
+
 // scanSoon runs a pass over a drawer's work folder in the background. One runs at a time per drawer; a request that
 // comes while one runs makes it run again when it ends, so a file written meanwhile is read. Without force it is asked
 // no more than every few seconds: a window that lists the materials asks each time it refreshes.

@@ -33,6 +33,10 @@ const (
 	// MaterialShownCommand: an agent opened a local page (a file: address) in MoltenTerm's browser; the registry copies it
 	// into the work folder of the ticket at hand (FR-MAT-003 AC5, #2969). A terminal says it for its own block only.
 	MaterialShownCommand = "moltenmaterialshown"
+	// MaterialTagCommand: the developer adds or removes a keyword of a material, from a window only (FR-MAT-020 AC5, AC6).
+	MaterialTagCommand = "moltenmaterialtag"
+	// MaterialTextCommand: the text read out of a material's copy for the search, from a window only (FR-MAT-020 AC3).
+	MaterialTextCommand = "moltenmaterialtext"
 
 	// The drawer of the workspaces without a project ("No project").
 	MaterialsNoProject = "noproject"
@@ -94,6 +98,12 @@ type MaterialsRequest struct {
 	Image string   `json:"image,omitempty"`
 	Urls  []string `json:"urls,omitempty"`
 	File  string   `json:"file,omitempty"`
+	// About, Tags: what an agent says of the material it declares (`molten material add --about --tag`, FR-MAT-020 AC4).
+	About string   `json:"about,omitempty"`
+	Tags  []string `json:"tags,omitempty"`
+	// Tag, Remove: the developer's keyword edit (MaterialTagCommand): Tag is added, or removed when Remove is set.
+	Tag    string `json:"tag,omitempty"`
+	Remove bool   `json:"remove,omitempty"`
 }
 
 // MaterialPlace is the view a material was last open in (#1546). The names are kept as they were then, so a closed
@@ -175,6 +185,37 @@ type Material struct {
 	BlockId     string `json:"blockid,omitempty"`
 	Created     int64  `json:"created"`
 	Updated     int64  `json:"updated"`
+	// About: the one line an agent gave about the material (FR-MAT-020 AC4).
+	About string `json:"about,omitempty"`
+	// Tags: the material's keywords, what agents declared and the developer added, less what the developer removed.
+	// TagsRemoved: the keywords the developer removed, which an agent's later declaration cannot bring back (AC6).
+	Tags        []string `json:"tags,omitempty"`
+	TagsRemoved []string `json:"tagsremoved,omitempty"`
+	// TicketTitle: the title of Ticket, read from the work folder's name, else from GitHub with gh (AC2); empty for none.
+	TicketTitle string `json:"tickettitle,omitempty"`
+	// Index: what was read out of the copy for the search (AC3); nil until the copy was read. The text is in the item's
+	// own file (Store.Text), never in the index of the drawer.
+	Index *MaterialIndex `json:"index,omitempty"`
+}
+
+// MaterialIndex says what was read out of a material's copy, on this computer, for the search and the viewer's "To find
+// it again" block (FR-MAT-020). Words is 0 for a kind that has no text (an image, a video, a document): its row is not shown.
+type MaterialIndex struct {
+	// Version: the format of the index, so a better reader can read the copies again.
+	Version int `json:"version"`
+	// Hash: the copy's version that was read; a new version is read again.
+	Hash  string `json:"hash,omitempty"`
+	Words int    `json:"words,omitempty"`
+	// Headings: the headings of a Markdown file or an HTML page; Pages: the pages of a PDF.
+	Headings int `json:"headings,omitempty"`
+	Pages    int `json:"pages,omitempty"`
+	// Lead: the first line of the text, for the row.
+	Lead string `json:"lead,omitempty"`
+}
+
+// MaterialText is the answer of MaterialTextCommand.
+type MaterialText struct {
+	Text string `json:"text"`
 }
 
 // MaterialWorkFile is a file an agent wrote outside the repository without showing it: listed, never copied by itself.
@@ -239,6 +280,13 @@ type MaterialsRecovered struct {
 type MaterialsChanged struct {
 	Project string   `json:"project"`
 	Ids     []string `json:"ids,omitempty"`
+}
+
+// MaterialIndexed tells whether a material has an index entry: a file refused for a possible secret has none, so the
+// search reads neither its text, its file name, its keywords nor its about line, and its viewer shows no metadata
+// (FR-MAT-020 AC8).
+func MaterialIndexed(m Material) bool {
+	return m.Copy != MaterialCopySecret
 }
 
 // MaterialForm says in one word what a material holds, for `molten material list`.
