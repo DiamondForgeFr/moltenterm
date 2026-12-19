@@ -16,6 +16,10 @@ import (
 
 var objectRegex = regexp.MustCompile(`(?:^|[\s>\]])(\d{1,10})[ \t\r\n]+(\d{1,5})[ \t\r\n]+obj\b`)
 
+// maxContentParts is the most streams a page's content is made of: a page whose list names thousands, shared with every
+// other page, would cost a lookup for each.
+const maxContentParts = 4096
+
 // A cut of the file's bytes is never read as an object of its own inside a stream, so a scan skips the matches the last
 // object already covered.
 type doc struct {
@@ -26,16 +30,19 @@ type doc struct {
 	limits    Limits
 	decoded   int
 	fonts     map[int]*font
+	// The work the file may make the readers do: the objects (and the object streams they hold), the trailers, and the
+	// fonts' maps each have their own, so a file that spends one keeps the others.
+	work, trailerWork, mapWork budget
 }
 
 func readDoc(data []byte, limits Limits) (*doc, error) {
-	d := &doc{objects: map[int]any{}, limits: limits, fonts: map[int]*font{}}
+	d := &doc{objects: map[int]any{}, limits: limits, fonts: map[int]*font{}, work: limits.work(), trailerWork: limits.work(), mapWork: limits.work()}
 	if !bytes.Contains(data[:min(len(data), 1024)], []byte("%PDF-")) {
 		return nil, errors.New("not a PDF file")
 	}
 	covered := 0
 	for _, m := range objectRegex.FindAllSubmatchIndex(data, -1) {
-		if len(d.objects) >= limits.MaxObjects {
+		if len(d.objects) >= limits.MaxObjects || d.work.spent() {
 			break
 		}
 		numStart, numEnd, objEnd := m[2], m[3], m[1]
@@ -46,7 +53,7 @@ func readDoc(data []byte, limits Limits) (*doc, error) {
 		if err != nil {
 			continue
 		}
-		p := &parser{b: data, i: objEnd}
+		p := newParser(data, objEnd, &d.work)
 		v, err := p.value()
 		if err != nil && v == nil {
 			continue
@@ -116,7 +123,10 @@ func (d *doc) readStream(data []byte, p *parser, dc dict) any {
 	return &stream{dict: dc, raw: data[start:end]}
 }
 
-// expand reads the objects an object stream holds.
+// expand reads the objects an object stream holds. The objects of a stream follow one another, so the offsets of its header
+// must grow and stay inside the stream, and each object is read within its own bytes, up to the next one's: a stream
+// whose objects share an offset, or point back, is not one a producer made, and is refused whole, as it would make the
+// same bytes be read and kept again for each object number it gives them.
 func (d *doc) expand(st *stream) {
 	body, ok := d.decode(st)
 	if !ok {
@@ -127,7 +137,7 @@ func (d *doc) expand(st *stream) {
 	if !okN || !okF || n <= 0 || first < 0 || first > len(body) {
 		return
 	}
-	head := &parser{b: body[:first]}
+	head := newParser(body[:first], 0, &d.work)
 	type entry struct{ num, off int }
 	var entries []entry
 	for len(entries) < n && len(entries) < d.limits.MaxObjects {
@@ -141,13 +151,24 @@ func (d *doc) expand(st *stream) {
 		if !ok1 || !ok2 {
 			break
 		}
+		inBody := off >= 0 && first+off < len(body)
+		if num < 0 || !inBody || (len(entries) > 0 && off <= entries[len(entries)-1].off) {
+			return
+		}
 		entries = append(entries, entry{num, off})
 	}
-	for _, e := range entries {
-		if e.off < 0 || first+e.off >= len(body) {
-			continue
+	for i, e := range entries {
+		if d.work.spent() {
+			return
 		}
-		p := &parser{b: body, i: first + e.off}
+		if _, known := d.objects[e.num]; !known && len(d.objects) >= d.limits.MaxObjects {
+			return
+		}
+		end := len(body)
+		if i+1 < len(entries) {
+			end = first + entries[i+1].off
+		}
+		p := newParser(body[:end], first+e.off, &d.work)
 		v, err := p.value()
 		if err != nil && v == nil {
 			continue
@@ -172,7 +193,7 @@ func (d *doc) findTrailers(data []byte) {
 		if i < 0 {
 			return
 		}
-		p := &parser{b: rest, i: i + len("trailer")}
+		p := newParser(rest, i+len("trailer"), &d.trailerWork)
 		if v, _ := p.value(); v != nil {
 			if dc, ok := v.(dict); ok {
 				d.trailer(dc)
@@ -211,6 +232,9 @@ func (d *doc) array(v any) array {
 
 // decode applies a stream's filters; false for one this reader does not know or for a stream that would swell past the limits.
 func (d *doc) decode(st *stream) ([]byte, bool) {
+	if d.decoded >= d.limits.MaxTotal {
+		return nil, false
+	}
 	var filters []name
 	switch f := d.resolve(st.dict["Filter"]).(type) {
 	case name:
@@ -231,7 +255,7 @@ func (d *doc) decode(st *stream) ([]byte, bool) {
 		case "ASCIIHexDecode", "AHx":
 			data = (&parser{b: append([]byte("<"), data...)}).hex()
 		case "ASCII85Decode", "A85":
-			data, err = decode85(data, d.limits.MaxStream)
+			data, err = decode85(data, d.room())
 		default:
 			return nil, false
 		}
@@ -253,8 +277,14 @@ func (d *doc) inflate(data []byte) ([]byte, error) {
 		return nil, err
 	}
 	defer zr.Close()
-	out, err := io.ReadAll(io.LimitReader(zr, int64(d.limits.MaxStream)))
+	out, err := io.ReadAll(io.LimitReader(zr, int64(d.room())))
 	return out, err
+}
+
+// room is the most one stream may be inflated to: the limit of a stream, and what is left of the total, so that a stream
+// that many pages share is not inflated whole each time it is asked for, only to be refused at the end.
+func (d *doc) room() int {
+	return min(d.limits.MaxStream, max(d.limits.MaxTotal-d.decoded, 0))
 }
 
 func decode85(data []byte, max int) ([]byte, error) {
@@ -336,7 +366,7 @@ func (d *doc) contents(pg page) []byte {
 	case *stream:
 		parts = []any{c}
 	case array:
-		parts = c
+		parts = c[:min(len(c), maxContentParts)]
 	}
 	var out []byte
 	for _, part := range parts {
