@@ -347,14 +347,20 @@ export type SearchHit = {
 };
 
 const SnippetLength = 72;
-const SnippetBefore = 18;
+const SnippetBefore = 14;
 
+// A row's line is clipped by the width of its column, a few dozen characters: a match is moved to the front of the
+// quote whatever the length of the text, or the line would hide the very word it names.
 function excerpt(text: string, words: string[]): { text: string; marks: Range[] } {
     const marks = markRanges(text, words);
-    if (text.length <= SnippetLength || marks.length === 0) {
+    if (marks.length === 0) {
         return { text, marks };
     }
-    const start = Math.max(0, marks[0][0] - SnippetBefore);
+    let start = Math.max(0, marks[0][0] - SnippetBefore);
+    const space = text.lastIndexOf(" ", start);
+    if (start > 0 && space >= 0 && start - space < SnippetBefore) {
+        start = space + 1;
+    }
     const end = Math.min(text.length, Math.max(start + SnippetLength, marks[0][1]));
     const lead = start > 0 ? "…" : "";
     const tail = end < text.length ? "…" : "";

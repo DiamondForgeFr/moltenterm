@@ -84,6 +84,7 @@ export function NoMatch({ query, onClear }: { query: string; onClear: () => void
                 type="button"
                 variant="secondary"
                 size="sm"
+                className="mt-mat-noresult-btn"
                 data-testid="library-materials-clear"
                 onClick={onClear}
             >

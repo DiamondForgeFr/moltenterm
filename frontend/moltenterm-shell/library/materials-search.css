@@ -99,11 +99,27 @@
     overflow-wrap: anywhere;
 }
 
+.mt-mat-noresult-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.mt-mat-noresult-btn svg {
+    width: 12px;
+    height: 12px;
+    flex: none;
+}
+
 /* The suggestions: the popover of the suite, a head that says what the list completes, a row per ticket, agent or kind. */
 .mt-mat-suggest {
     min-width: 240px;
     max-width: min(420px, 90vw);
     padding: 2px 0 4px;
+}
+
+.mt-mat-suggest .df-group-header[data-form="label"] {
+    padding: 6px 10px 3px;
 }
 
 .mt-mat-suggest-option {
