@@ -50,6 +50,8 @@ const (
 
 	interruptedText = "MoltenTerm stopped while it was starting this launch, and no terminal of it was found"
 	busyText        = "the queue is busy starting a launch: try again in a moment"
+
+	maxUrlBytes = 300
 )
 
 // Env is what the queue reaches outside its file; the tests give fakes. Start, Resources, ProjectRoot and Ticket are
@@ -213,7 +215,7 @@ func (r *Runner) resume(ctx context.Context) {
 			r.env.Store.MarkStarted(l.Id, started)
 			continue
 		}
-		r.env.Store.Fail(l.Id, interruptedText, false)
+		r.env.Store.FailWith(l.Id, interruptedText, ErrorOther, false)
 	}
 }
 
@@ -275,6 +277,15 @@ func ticketKey(dir string, ticket int) string {
 	return fmt.Sprintf("%s#%d", dir, ticket)
 }
 
+// ticketUrl is the page GitHub gave for a ticket when it is a web address the window may open, "" otherwise.
+func ticketUrl(url string) string {
+	url = strings.TrimSpace(url)
+	if !strings.HasPrefix(url, "https://") || len(url) > maxUrlBytes || strings.ContainsAny(url, " \t\r\n") {
+		return ""
+	}
+	return url
+}
+
 // learn asks GitHub what the waiting launches need: whether their tickets are open issues of the project's repository,
 // and whether the tickets they follow are done. Each question is bounded by lookTimeout, and none is asked under pass.
 func (r *Runner) learn(ctx context.Context) {
@@ -294,8 +305,12 @@ func (r *Runner) learn(ctx context.Context) {
 				log.Printf("%s the ticket #%d could not be read: %v\n", logPrefix, l.Ticket, err)
 			}
 			r.remember(r.tickets, key, info.Open && err == nil)
-			if err == nil && l.Title == "" && info.Title != "" {
-				r.env.Store.SetTitle(l.Id, info.Title)
+			if err == nil && ((l.Title == "" && info.Title != "") || (l.TicketUrl == "" && ticketUrl(info.Url) != "")) {
+				title := ""
+				if l.Title == "" {
+					title = info.Title
+				}
+				r.env.Store.SetTicket(l.Id, title, ticketUrl(info.Url))
 			}
 		}
 		if l.After <= 0 || r.env.Merged == nil || predecessorQueued(launches, l) {
@@ -466,7 +481,7 @@ func (r *Runner) start(ctx context.Context, l Launch, byHand bool, over bool) (L
 	if err != nil {
 		log.Printf("%s %s (#%d) did not start: %v\n", logPrefix, l.Id, l.Ticket, err)
 		var envErr *EnvironmentError
-		failed, _ := r.env.Store.Fail(l.Id, err.Error(), errors.As(err, &envErr))
+		failed, _ := r.env.Store.FailWith(l.Id, err.Error(), ErrorCodeOf(err), errors.As(err, &envErr))
 		return failed, false
 	}
 	done, err := r.env.Store.MarkStarted(l.Id, started)
@@ -507,6 +522,7 @@ func (r *Runner) Add(ctx context.Context, req AddRequest) (AddAnswer, error) {
 		return AddAnswer{}, err
 	}
 	title := CleanLine(req.Title, maxTitleRunes)
+	url := ""
 	if r.env.Ticket != nil {
 		lctx, cancel := context.WithTimeout(ctx, lookTimeout)
 		info, terr := r.env.Ticket(lctx, root, req.Ticket)
@@ -516,6 +532,7 @@ func (r *Runner) Add(ctx context.Context, req AddRequest) (AddAnswer, error) {
 		}
 		if terr == nil {
 			r.remember(r.tickets, ticketKey(root, req.Ticket), true)
+			url = ticketUrl(info.Url)
 			if title == "" {
 				title = CleanLine(info.Title, maxTitleRunes)
 			}
@@ -542,7 +559,7 @@ func (r *Runner) Add(ctx context.Context, req AddRequest) (AddAnswer, error) {
 		return AddAnswer{}, fmt.Errorf("the brief could not be kept: %w", err)
 	}
 	l, err := r.env.Store.Insert(Launch{Id: id, Dir: root, Ticket: req.Ticket, Title: title, Provider: req.Provider, Route: req.Route,
-		Tier: req.Tier, Branch: branch, Priority: priority, After: req.After, BriefFile: briefFile})
+		Tier: req.Tier, Branch: branch, Priority: priority, After: req.After, BriefFile: briefFile, TicketUrl: url})
 	if err != nil {
 		os.Remove(briefFile)
 		return AddAnswer{}, err
@@ -595,7 +612,8 @@ func (r *Runner) StartNow(ctx context.Context, req StartNowRequest) (StartNowAns
 	}
 	if l, ok := r.env.Store.Get(req.Id); ok && !r.ticketOpen(ctx, l) {
 		return StartNowAnswer{Status: StartNowFailed,
-			Message: fmt.Sprintf("#%d is not an open issue of this project's repository, or GitHub could not be asked: the queue starts agents for its open tickets only", l.Ticket)}, nil
+			ErrorCode: ErrorTicket,
+			Message:   fmt.Sprintf("#%d is not an open issue of this project's repository, or GitHub could not be asked: the queue starts agents for its open tickets only", l.Ticket)}, nil
 	}
 	r.pass.Lock()
 	defer r.pass.Unlock()
@@ -629,7 +647,7 @@ func (r *Runner) StartNow(ctx context.Context, req StartNowRequest) (StartNowAns
 		if message == "" {
 			message = "the launch could not be started"
 		}
-		return StartNowAnswer{Status: StartNowFailed, Message: message, Launch: &row}, nil
+		return StartNowAnswer{Status: StartNowFailed, Message: message, ErrorCode: after.ErrorCode, Launch: &row}, nil
 	}
 	return StartNowAnswer{Status: StartNowStarted, Launch: &row}, nil
 }

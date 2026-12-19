@@ -179,7 +179,8 @@ func (f *fixture) open() {
 			if f.ticketErr != nil {
 				return TicketInfo{}, f.ticketErr
 			}
-			return TicketInfo{Open: !f.closed[fmt.Sprintf("%s#%d", dir, ticket)], Title: fmt.Sprintf("Ticket %d", ticket)}, nil
+			return TicketInfo{Open: !f.closed[fmt.Sprintf("%s#%d", dir, ticket)], Title: fmt.Sprintf("Ticket %d", ticket),
+				Url: fmt.Sprintf("https://example.test/issues/%d", ticket)}, nil
 		},
 		ProjectRoot: func(ctx context.Context, dir string) (string, error) {
 			if dir == "" {

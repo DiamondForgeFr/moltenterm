@@ -65,7 +65,9 @@ type AgentOrigin struct {
 	// Launch: the agent queue's launch the agent was started for (#2985); a start interrupted by a stop of MoltenTerm is
 	// found by it.
 	Launch string `json:"launch,omitempty"`
-	Mode   string `json:"mode"`
+	// Title: the title of the ticket a queued launch's agent works on, for the project view's line of it (#2995).
+	Title string `json:"title,omitempty"`
+	Mode  string `json:"mode"`
 	// At: when the developer asked, Unix milliseconds.
 	At int64 `json:"at"`
 }
