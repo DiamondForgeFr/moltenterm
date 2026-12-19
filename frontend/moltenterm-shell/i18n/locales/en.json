@@ -4739,6 +4739,8 @@
                 "placeLabelNoContext": "In {workspace}, {project}"
             },
             "agentsEmpty": "No agent is running.",
+            "agentsCount": "{count} · {waiting} waiting",
+            "waitingCount": "{waiting} waiting",
             "sessionsEmpty": "No terminal or SSH session is running.",
             "keepAwake": {
                 "unsupported": "Keeping this computer awake is not available here.",
@@ -8463,6 +8465,7 @@
         },
         "agents": {
             "heading": "Agents",
+            "count": "{working} at work · {waiting} waiting",
             "goToPane": "Click to go to its pane",
             "none": "No coding agent in this workspace. Start one from the palette ({keys}).",
             "more": "and {count} more",
@@ -8489,6 +8492,7 @@
                 "review": "review of #{number}",
                 "release": "release {tag}",
                 "carry": "carry of #{number} to {base}",
+                "queue": "#{ticket} {title}",
                 "brainstormSetup": "SaaSFoundryAI setup",
                 "brainstormUpdate": "SaaSFoundryAI full profile",
                 "brainstormHandoff": "first step of a brainstormed project"
@@ -13389,6 +13393,63 @@
             "clear": "Clear logs",
             "show": "Show in folder"
         }
+    },
+    "agentQueue": {
+        "place": "{position} of {count} in line",
+        "placeShort": "{position} of {count}",
+        "placeTitle": "In this project: {project}. On this computer: {computer} of {count}.",
+        "inLine": "In line · {position} of {count}",
+        "why": {
+            "queue": "Other launches start first",
+            "loaded": "Starts when this computer has room",
+            "memory": "Starts when memory frees up",
+            "agentlimit": "Starts when an agent's place frees up",
+            "after": "Starts after #{ticket} is merged",
+            "ticket": "Starts once its ticket is read on GitHub",
+            "retry": "Its last start failed: it tries again in {duration}."
+        },
+        "starting": "Starting",
+        "startingDetail": "Opening its worktree and its terminal",
+        "started": "Started",
+        "startedLate": "Started · its terminal has not shown yet",
+        "startNow": "Start now",
+        "startNowName": "Start #{ticket} now",
+        "moveUp": "Move up",
+        "moveDown": "Move down",
+        "remove": "Remove from the line",
+        "removeShort": "Remove",
+        "keep": "Keep",
+        "removeAsk": "Remove it from the line? Its brief goes with it.",
+        "tryAgain": "Try again",
+        "copyDetail": "Copy the detail",
+        "copied": "Copied",
+        "unreachable": "The queue did not answer. Try again in a moment.",
+        "confirm": {
+            "title": "Start #{ticket} now?",
+            "loaded": "This computer is loaded: one more agent goes above what it can take, and every agent, your own work included, may slow down. Nothing is stopped.",
+            "memory": "This computer is short of memory: one more agent goes above what it can take, and every agent, your own work included, may slow down. Nothing is stopped.",
+            "agentlimit": "Its agents fill their places: one more agent goes above what this computer allows, and every agent, your own work included, may slow down. Nothing is stopped.",
+            "keep": "Keep it in line",
+            "go": "Start anyway"
+        },
+        "failed": {
+            "title": "Could not start",
+            "branchleft": "Its branch {branch} is left from an earlier try. Delete it in Clean branches, then try again.",
+            "noworkspace": "No workspace is linked to this project. Link one: it starts by itself then.",
+            "noagent": "{agent} is not installed on this computer. Install it, or remove this launch.",
+            "worktree": "Its worktree could not be made. MoltenTerm's log has the detail.",
+            "ticket": "Its ticket is not an open issue of this project's repository. Remove this launch, or open the ticket again.",
+            "other": "Its start failed. MoltenTerm's log has the detail."
+        },
+        "moreWaiting": "and {count} more waiting",
+        "showAll": "Show all",
+        "showFewer": "Show fewer",
+        "priority": {
+            "high": "High",
+            "low": "Low"
+        },
+        "noWorkspaceGroup": "Not in a workspace",
+        "noWorkspaceHint": "Link a workspace to this project: it starts by itself then."
     },
     "agentWorks": {
         "follows": "MoltenTerm follows:",

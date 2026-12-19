@@ -1,0 +1,373 @@
+/* Copyright 2026, DiamondForge */
+/* SPDX-License-Identifier: AGPL-3.0-only */
+
+/* The launches in line, next to the real agents (FR-MC-056, #2995). A launch is not an agent: an empty seat (dashed, its
+   number inside) where the agent's portrait goes, a muted ground (the theme's sink, so it turns round in light), the
+   place in the line where an agent says its state. Neutral grey, never the violet of "waiting for you". The mockup of the
+   ticket is the reference; every colour is a token and every duration a motion token (zero under reduced motion). */
+
+/* ---------- The seat ---------- */
+
+.mt-q-seat {
+    position: relative;
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    border: 1px dashed var(--mt-line-control);
+    border-radius: 9999px;
+    color: var(--mt-text-3);
+    font-size: var(--mt-text-11);
+    font-weight: var(--mt-weight-semibold);
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+}
+
+.mt-q-seat[data-seat="held"] {
+    border-color: color-mix(in srgb, var(--mt-state-blocked) 70%, transparent);
+    color: var(--mt-state-blocked-text);
+}
+
+.mt-q-seat-dom {
+    zoom: 0.45;
+    color: var(--mt-text-3);
+}
+
+/* ---------- The Project view's line (the Now card) ---------- */
+
+.mt-q-line {
+    --mt-q-ground: color-mix(in srgb, var(--mt-sink) 22%, var(--df-surface, var(--mt-surface-2)));
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    margin: 0 -4px;
+    padding: 3px 4px;
+    border-radius: var(--mt-radius-panel);
+    background: color-mix(in srgb, var(--mt-sink) 22%, transparent);
+    font-size: var(--mt-text-13);
+}
+
+.mt-q-line + .mt-q-line {
+    margin-top: 2px;
+}
+
+.mt-q-line:hover,
+.mt-q-line:focus-within,
+.mt-q-line[data-pinned] {
+    --mt-q-ground: color-mix(
+        in srgb,
+        var(--mt-veil) 6%,
+        color-mix(in srgb, var(--mt-sink) 22%, var(--df-surface, var(--mt-surface-2)))
+    );
+    background: color-mix(in srgb, var(--mt-veil) 6%, color-mix(in srgb, var(--mt-sink) 22%, transparent));
+}
+
+.mt-q-l1 {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+
+.mt-q-who {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--mt-text-2);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.mt-q-link {
+    max-width: 100%;
+    overflow: hidden;
+    color: inherit;
+    text-align: left;
+    text-overflow: ellipsis;
+}
+
+.mt-q-tn {
+    color: var(--mt-text-1);
+    font-variant-numeric: tabular-nums;
+}
+
+.mt-q-end {
+    position: relative;
+    display: flex;
+    flex: none;
+    align-items: center;
+}
+
+.mt-q-place {
+    color: var(--mt-text-3);
+    font-size: var(--mt-text-12);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.mt-q-place[data-tone="blocked"] {
+    color: var(--mt-state-blocked-text);
+}
+
+/* The buttons stand over the title's end, on the line's own ground, with a fade, so the title never jumps. They stay in
+   the tab order while hidden: focus anywhere in the line shows them. */
+.mt-q-acts {
+    position: absolute;
+    top: 50%;
+    right: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding-left: 18px;
+    background: linear-gradient(to right, transparent, var(--mt-q-ground) 14px);
+    white-space: nowrap;
+    opacity: 0;
+    pointer-events: none;
+    transform: translateY(-50%);
+}
+
+.mt-q-line:hover .mt-q-acts,
+.mt-q-line:focus-within .mt-q-acts,
+.mt-q-line[data-pinned] .mt-q-acts {
+    opacity: 1;
+    pointer-events: auto;
+}
+
+.mt-q-line[data-acts]:hover .mt-q-place,
+.mt-q-line[data-acts]:focus-within .mt-q-place,
+.mt-q-line[data-acts][data-pinned] .mt-q-place {
+    opacity: 0;
+}
+
+.mt-q-acts .mt-q-btn {
+    margin-left: 6px;
+}
+
+.mt-q-l2 {
+    padding-left: 28px;
+    overflow: hidden;
+    color: var(--mt-text-3);
+    font-size: var(--mt-text-12);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.mt-q-l2[data-tone="blocked"],
+.mt-q-line[data-hand] .mt-q-l2 {
+    color: var(--mt-state-blocked-text);
+    line-height: 1.4;
+    white-space: normal;
+}
+
+.mt-q-l3 {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 4px 0 2px 28px;
+}
+
+.mt-q-ask {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 2px 0 0 28px;
+    color: var(--mt-text-2);
+    font-size: var(--mt-text-12);
+}
+
+.mt-q-ask-text {
+    flex: 1;
+    min-width: 0;
+}
+
+/* ---------- Brokk's row ---------- */
+
+/* A row with a portrait (or a seat) in a column on its left: the agents' rows, and the launches' rows. */
+.mt-brokk-row.mt-brokk-row-p {
+    display: grid;
+    grid-template-columns: 20px minmax(0, 1fr);
+    column-gap: 10px;
+}
+
+.mt-brokk-row-p > .mt-q-seat,
+.mt-brokk-row-p > .mt-q-slot {
+    margin-top: 1px;
+}
+
+.mt-q-card-main {
+    min-width: 0;
+}
+
+/* A button that holds an icon before its words: the icon sits on the line (a preflight svg is a block). */
+.mt-q-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+
+/* Two classes, so the row's own padding (brokk-group.css, which may load after this file) never wins. */
+.mt-brokk-row.mt-q-card {
+    margin: 3px -6px;
+    padding: 9px 6px;
+    border-bottom-color: transparent;
+    background: color-mix(in srgb, var(--mt-sink) 22%, transparent);
+}
+
+.mt-q-state {
+    color: var(--mt-text-3);
+    font-size: var(--mt-text-11);
+    font-weight: var(--mt-weight-semibold);
+}
+
+.mt-q-state[data-tone="blocked"],
+.mt-brokk-rs[data-tone="blocked"],
+.mt-brokk-rs [data-tone="blocked"] {
+    color: var(--mt-state-blocked-text);
+}
+
+.mt-q-title {
+    color: var(--mt-text-2);
+    font-weight: var(--mt-weight-regular);
+}
+
+.mt-q-title .mt-q-tn {
+    font-weight: var(--mt-weight-medium);
+}
+
+.mt-q-card .mt-q-ask {
+    padding-left: 0;
+}
+
+/* ---------- The confirmation that floats at "Start now" ---------- */
+
+.mt-q-pop {
+    width: 316px;
+    max-width: calc(100vw - 16px);
+    padding: 12px;
+    color: var(--mt-text-2);
+    font-size: var(--mt-text-12);
+    line-height: 1.45;
+}
+
+.mt-q-pop-title {
+    margin: 0 0 6px;
+    color: var(--mt-text-1);
+    font-size: var(--mt-text-13);
+    font-weight: var(--mt-weight-semibold);
+}
+
+.mt-q-pop-btns {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 12px;
+}
+
+/* ---------- The line that "Show all" folds ---------- */
+
+.mt-q-more {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    padding-top: 4px;
+    color: var(--mt-text-3);
+    font-size: var(--mt-text-11);
+}
+
+.mt-q-gap {
+    height: 6px;
+}
+
+/* ---------- A launch that became its agent ---------- */
+
+/* The slot holds the agent's portrait and, for a moment, the seat's outline filling over it (0 to --mt-duration-slow); the
+   portrait comes in after (--mt-duration-base), and the muted ground goes. Zero durations under reduced motion: the
+   row simply changes. */
+.mt-q-slot {
+    position: relative;
+    display: inline-flex;
+    flex: none;
+    width: 20px;
+    height: 20px;
+}
+
+.mt-q-arrival {
+    position: absolute;
+    inset: 0;
+    border: 1px solid var(--df-tile-edge);
+    border-radius: 9999px;
+    animation:
+        mt-q-seat-fill var(--mt-duration-slow) var(--mt-ease) both,
+        mt-q-seat-out var(--mt-duration-base) var(--mt-ease) var(--mt-duration-slow) forwards;
+}
+
+.mt-q-arrival::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 9999px;
+    background: linear-gradient(
+        to bottom right,
+        color-mix(in srgb, var(--df-tile-from) 55%, transparent),
+        color-mix(in srgb, var(--df-tile-to) 55%, transparent)
+    );
+    animation: mt-q-fill-in var(--mt-duration-slow) var(--mt-ease) both;
+}
+
+[data-arrived] > .mt-sb-mini {
+    animation: mt-q-portrait-in var(--mt-duration-base) var(--mt-ease) var(--mt-duration-slow) both;
+}
+
+.mt-q-arrived {
+    animation: mt-q-ground-out var(--mt-duration-slow) var(--mt-ease) both;
+}
+
+@keyframes mt-q-seat-fill {
+    from {
+        border-color: var(--mt-line-control);
+        border-style: dashed;
+    }
+
+    to {
+        border-color: var(--df-tile-edge);
+        border-style: solid;
+    }
+}
+
+@keyframes mt-q-fill-in {
+    from {
+        opacity: 0;
+    }
+
+    to {
+        opacity: 1;
+    }
+}
+
+@keyframes mt-q-seat-out {
+    to {
+        opacity: 0;
+    }
+}
+
+@keyframes mt-q-portrait-in {
+    from {
+        opacity: 0;
+    }
+
+    to {
+        opacity: 1;
+    }
+}
+
+@keyframes mt-q-ground-out {
+    from {
+        background: color-mix(in srgb, var(--mt-sink) 22%, transparent);
+    }
+
+    to {
+        background: transparent;
+    }
+}

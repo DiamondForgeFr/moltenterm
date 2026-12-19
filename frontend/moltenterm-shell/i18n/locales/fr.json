@@ -4739,6 +4739,8 @@
                 "placeLabelNoContext": "Dans {workspace}, {project}"
             },
             "agentsEmpty": "Aucun agent en cours.",
+            "agentsCount": "{count} · {waiting} en attente",
+            "waitingCount": "{waiting} en attente",
             "sessionsEmpty": "Aucun terminal ni session SSH en cours.",
             "keepAwake": {
                 "unsupported": "Garder cet ordinateur éveillé n'est pas possible ici.",
@@ -8463,6 +8465,7 @@
         },
         "agents": {
             "heading": "Agents",
+            "count": "{working} au travail · {waiting} en attente",
             "goToPane": "Cliquez pour aller à son panneau",
             "none": "Aucun agent de code dans cet espace de travail. Lancez-en un depuis la palette ({keys}).",
             "more": "et {count} de plus",
@@ -8489,6 +8492,7 @@
                 "review": "revue de #{number}",
                 "release": "version {tag}",
                 "carry": "report de #{number} vers {base}",
+                "queue": "#{ticket} {title}",
                 "brainstormSetup": "installation de SaaSFoundryAI",
                 "brainstormUpdate": "profil complet de SaaSFoundryAI",
                 "brainstormHandoff": "premier pas d'un projet issu d'un brainstorm"
@@ -13390,8 +13394,65 @@
             "show": "Afficher dans le dossier"
         }
     },
+    "agentQueue": {
+        "place": "{position} sur {count} dans la file",
+        "placeShort": "{position} sur {count}",
+        "placeTitle": "Dans ce projet : {project}. Sur cet ordinateur : {computer} sur {count}.",
+        "inLine": "Dans la file · {position} sur {count}",
+        "why": {
+            "queue": "Les autres lancements partent d'abord",
+            "loaded": "Démarre quand cet ordinateur a de la place",
+            "memory": "Démarre quand de la mémoire se libère",
+            "agentlimit": "Démarre quand une place d'agent se libère",
+            "after": "Démarre une fois #{ticket} fusionné",
+            "ticket": "Démarre une fois son ticket lu sur GitHub",
+            "retry": "Son dernier démarrage a échoué : nouvel essai dans {duration}."
+        },
+        "starting": "Démarrage",
+        "startingDetail": "Ouverture de son worktree et de son terminal",
+        "started": "Démarré",
+        "startedLate": "Démarré · son terminal ne s'est pas encore montré",
+        "startNow": "Démarrer maintenant",
+        "startNowName": "Démarrer #{ticket} maintenant",
+        "moveUp": "Monter",
+        "moveDown": "Descendre",
+        "remove": "Retirer de la file",
+        "removeShort": "Retirer",
+        "keep": "Garder",
+        "removeAsk": "Le retirer de la file ? Son brief part avec lui.",
+        "tryAgain": "Réessayer",
+        "copyDetail": "Copier le détail",
+        "copied": "Copié",
+        "unreachable": "La file n'a pas répondu. Réessayez dans un instant.",
+        "confirm": {
+            "title": "Démarrer #{ticket} maintenant ?",
+            "loaded": "Cet ordinateur est chargé : un agent de plus dépasse ce qu'il peut prendre, et tous les agents, votre propre travail compris, peuvent ralentir. Rien n'est arrêté.",
+            "memory": "Cet ordinateur manque de mémoire : un agent de plus dépasse ce qu'il peut prendre, et tous les agents, votre propre travail compris, peuvent ralentir. Rien n'est arrêté.",
+            "agentlimit": "Ses agents remplissent leurs places : un agent de plus dépasse ce que cet ordinateur autorise, et tous les agents, votre propre travail compris, peuvent ralentir. Rien n'est arrêté.",
+            "keep": "Le garder dans la file",
+            "go": "Démarrer quand même"
+        },
+        "failed": {
+            "title": "Démarrage impossible",
+            "branchleft": "Sa branche {branch} reste d'un essai précédent. Supprimez-la dans Nettoyer les branches, puis réessayez.",
+            "noworkspace": "Aucun espace de travail n'est lié à ce projet. Liez-en un : il démarre alors tout seul.",
+            "noagent": "{agent} n'est pas installé sur cet ordinateur. Installez-le, ou retirez ce lancement.",
+            "worktree": "Son worktree n'a pas pu être créé. Le journal de MoltenTerm donne le détail.",
+            "ticket": "Son ticket n'est pas un ticket ouvert du dépôt de ce projet. Retirez ce lancement, ou rouvrez le ticket.",
+            "other": "Son démarrage a échoué. Le journal de MoltenTerm donne le détail."
+        },
+        "moreWaiting": "et {count} autres en attente",
+        "showAll": "Tout afficher",
+        "showFewer": "En afficher moins",
+        "priority": {
+            "high": "Haute",
+            "low": "Basse"
+        },
+        "noWorkspaceGroup": "Hors d'un espace de travail",
+        "noWorkspaceHint": "Liez un espace de travail à ce projet : il démarre alors tout seul."
+    },
     "agentWorks": {
-        "follows": "MoltenTerm suit :",
+        "follows":"MoltenTerm suit :",
         "uses": "Il peut utiliser :",
         "notYet": "Pas encore :",
         "partly": "{feature} (en partie)",

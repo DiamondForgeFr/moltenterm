@@ -9,8 +9,13 @@
 
 import { makeORef, useWaveObjectValue } from "@/app/store/wos";
 import { cn, fireAndForget } from "@/util/util";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { AgentNameLockMark } from "../agent-name-lock-mark";
+import { AgentMini } from "../agent-queue/agent-mini";
+import { useArrival, useQueueClock, useQueueLaunches } from "../agent-queue/agent-queue-hooks";
+import { projectLine } from "../agent-queue/agent-queue-model";
+import { NumberedText } from "../agent-queue/numbered-text";
+import { WaitingLine } from "../agent-queue/waiting-launch";
 import {
     agentCallName,
     agentLabel,
@@ -31,6 +36,7 @@ import { openSetupTab } from "../mission/pipeline-tab-open";
 import { NextPublicRelease, ReleaseHistory } from "../mission/release-state-panel";
 import { showBuildInFolder, useDeliveredManifest } from "../mission/runs-view";
 import { releaseState, treeRules } from "../mission/versions";
+import { useFlipMove } from "../molten-motion";
 import { MoltentermNotifications } from "../notifications-store";
 import { usePaneStatus } from "../pane-status";
 import { useBatchRun } from "../reviews/reviews-batch-client";
@@ -60,6 +66,8 @@ import { buildInBand } from "./running-band-model";
 import { useNow } from "./use-now";
 
 const MaxAgentsShown = 5;
+// The launches in line the card lists before "and N more waiting".
+const MaxLaunchesShown = 5;
 
 const ToneMarks: Record<Exclude<CardTone, "running">, StateMarkKind> = {
     success: "ready",
@@ -162,9 +170,12 @@ export function ReleasesCard({ snapshot }: ProjectCardProps) {
     return <ReleaseHistory view={view} />;
 }
 
-function AgentLine({ info: reported, dir }: { info: AgentStateInfo; dir: string }) {
+// launchId: the queued launch this agent was started from, when it is one (#2995): its line was the launch's a moment
+// ago, so it keeps its place in the list and comes in over the empty seat.
+function AgentLine({ info: reported, dir, launchId }: { info: AgentStateInfo; dir: string; launchId?: string }) {
     const t = useT();
     useLocale();
+    const arrival = useArrival(launchId);
     const view = useCompanionFollow(reported.blockid);
     const [expanded, setExpanded] = useState(false);
     const subs = nowSubagents(view, reported, expanded);
@@ -190,18 +201,21 @@ function AgentLine({ info: reported, dir }: { info: AgentStateInfo; dir: string 
             })
         );
     return (
-        <div className="flex min-w-0 flex-col">
+        <div className="flex min-w-0 flex-col" data-motion-key={launchId ?? reported.blockid}>
             <button
                 type="button"
                 onClick={goTo}
                 data-tip={[agentStateTitle(info), branch, work, t("project.agents.goToPane")]
                     .filter((s) => !!s)
                     .join("\n")}
-                className="-mx-1 flex min-w-0 cursor-pointer flex-col rounded-6 px-1 py-0.5 text-left text-13 hover:bg-hover"
+                className={cn(
+                    "-mx-1 flex min-w-0 cursor-pointer flex-col rounded-6 px-1 py-0.5 text-left text-13 hover:bg-hover",
+                    arrival && "mt-q-arrived"
+                )}
                 data-testid="project-agent"
             >
-                <span className="flex min-w-0 items-center gap-2.5">
-                    <StateMark kind={agentStateMark(info.state)} />
+                <span className="flex min-w-0 items-center gap-2">
+                    <AgentMini name={agentCallName(info)} mark={agentStateMark(info.state)} arrival={arrival} />
                     <span className="min-w-0 flex-1 truncate text-primary">{agentLabel(info)}</span>
                     {info.namelockedfor ? (
                         <AgentNameLockMark name={info.firstname} folder={info.namelockedfor} />
@@ -218,10 +232,7 @@ function AgentLine({ info: reported, dir }: { info: AgentStateInfo; dir: string 
                 </span>
                 {work ? (
                     // The work gets its own line: it is what the developer reads the line for (#1123).
-                    <span
-                        className="min-w-0 truncate pl-[18px] text-12 text-secondary"
-                        data-testid="project-agent-work"
-                    >
+                    <span className="min-w-0 truncate pl-7 text-12 text-secondary" data-testid="project-agent-work">
                         {work}
                     </span>
                 ) : null}
@@ -320,23 +331,77 @@ function AgentSubagents({
     );
 }
 
+// The workspace's agents and, after them, the project's launches that wait for this computer to have room (FR-MC-056).
+// The count beside the heading only appears when a launch waits: with no queue the card is what it always was.
 function Agents({ workspaceId, dir }: { workspaceId: string; dir: string }) {
     const t = useT();
     const data = useWorkspaceAgentsData(workspaceId);
     const agents = useMemo(() => workspaceAgents(data.states, workspaceId), [data, workspaceId]);
-    if (agents.length === 0) {
-        return <p className="text-12 text-muted">{t("project.agents.none", { keys: paletteShortcut() })}</p>;
-    }
+    const launches = useQueueLaunches();
+    const now = useQueueClock(launches);
+    const [showAll, setShowAll] = useState(false);
+    const listRef = useRef<HTMLDivElement>(null);
+    const view = useMemo(() => {
+        const blocks = new Set(agents.map((a) => a.blockid));
+        return projectLine(launches, dir, (blockId) => blocks.has(blockId), now);
+    }, [launches, dir, agents, now]);
+    const rows = [...view.pending, ...view.line];
+    const shown = showAll ? rows : rows.slice(0, MaxLaunchesShown);
+    const hidden = rows.length - shown.length;
+    const shownAgents = agents.slice(0, MaxAgentsShown);
+    useFlipMove(listRef, [
+        shownAgents.map((a) => view.byBlock.get(a.blockid)?.id ?? a.blockid).join("|"),
+        shown.map((l) => l.id).join("|"),
+    ]);
     return (
-        <div className="flex flex-col" data-testid="project-agents">
-            {agents.slice(0, MaxAgentsShown).map((info) => (
-                <AgentLine key={info.blockid} info={info} dir={dir} />
-            ))}
-            {agents.length > MaxAgentsShown ? (
-                <span className="pt-0.5 text-11 text-muted">
-                    {t("project.agents.more", { count: agents.length - MaxAgentsShown })}
-                </span>
-            ) : null}
+        <div className="flex flex-col gap-1.5">
+            <div className="flex items-baseline gap-2">
+                <SubHeading>{t("project.agents.heading")}</SubHeading>
+                {view.waiting > 0 ? (
+                    <span className="ml-auto text-12 text-muted tabular-nums" data-testid="project-agents-count">
+                        <NumberedText
+                            text={t("project.agents.count", { working: agents.length, waiting: view.waiting })}
+                        />
+                    </span>
+                ) : null}
+            </div>
+            {agents.length === 0 && rows.length === 0 ? (
+                <p className="text-12 text-muted">{t("project.agents.none", { keys: paletteShortcut() })}</p>
+            ) : (
+                <div className="flex flex-col" data-testid="project-agents" ref={listRef}>
+                    {shownAgents.map((info) => (
+                        <AgentLine
+                            key={view.byBlock.get(info.blockid)?.id ?? info.blockid}
+                            info={info}
+                            dir={dir}
+                            launchId={view.byBlock.get(info.blockid)?.id}
+                        />
+                    ))}
+                    {agents.length > MaxAgentsShown ? (
+                        <span className="pt-0.5 text-11 text-muted">
+                            {t("project.agents.more", { count: agents.length - MaxAgentsShown })}
+                        </span>
+                    ) : null}
+                    {shown.length > 0 && agents.length > 0 ? <div className="mt-q-gap" /> : null}
+                    {shown.map((launch) => (
+                        <WaitingLine key={launch.id} launch={launch} line={view.line} all={launches} now={now} />
+                    ))}
+                    {hidden > 0 || (showAll && rows.length > MaxLaunchesShown) ? (
+                        <div className="mt-q-more" data-testid="project-launches-more">
+                            {hidden > 0 ? <span>{t("agentQueue.moreWaiting", { count: hidden })}</span> : null}
+                            <MoltenButton
+                                type="button"
+                                variant="link"
+                                size="sm"
+                                onClick={() => setShowAll(!showAll)}
+                                data-testid="project-launches-toggle"
+                            >
+                                {t(showAll ? "agentQueue.showFewer" : "agentQueue.showAll")}
+                            </MoltenButton>
+                        </div>
+                    ) : null}
+                </div>
+            )}
         </div>
     );
 }
@@ -405,10 +470,7 @@ export function NowCard({ project, pipeline, runs, ci, startBuild, snapshot, rel
                 {releaseLine ? <StatusLine line={releaseLine} testId="project-now-release" /> : null}
             </div>
             <div className="h-px bg-border" />
-            <div className="flex flex-col gap-1.5">
-                <SubHeading>{t("project.agents.heading")}</SubHeading>
-                <Agents workspaceId={project.workspace?.oid} dir={project.dir} />
-            </div>
+            <Agents workspaceId={project.workspace?.oid} dir={project.dir} />
         </div>
     );
 }

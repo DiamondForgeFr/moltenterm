@@ -47,6 +47,8 @@ export type AgentOrigin = {
     advisories?: string;
     auto?: boolean;
     launch?: string;
+    // The ticket's title, kept for a queued launch's agent (#2995): its line reads "#418 Export the usage as CSV".
+    title?: string;
     mode: string;
     at: number;
 };
