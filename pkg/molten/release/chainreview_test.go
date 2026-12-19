@@ -198,14 +198,14 @@ func TestAProjectThatNeverFrozeKeepsItsPullRequestFlow(t *testing.T) {
 		t.Fatalf("another version is held back by a line that was never frozen: %v", err)
 	}
 	mustRun(t, f, "prepare the public release", e.PreparePr(ctx, "v1.0.0"))
-	// Its readiness only warns that the branch it finds has no freeze behind it (the second review's L3): nothing the chain does
-	// is read from a line.
-	for _, line := range []string{"is released from its line", "goes on from its head on origin", "moved past its last candidate", "release line rc-1.0.0 is open"} {
-		if strings.Contains(f.out.String(), line) {
-			t.Fatalf("a project that never froze reads its branch as a release line (%q):\n%s", line, f.out.String())
-		}
+	if strings.Contains(f.out.String(), "release line") {
+		t.Fatalf("a project that never froze talks of a release line:\n%s", f.out.String())
 	}
-	wantOutput(t, f, "warning", "no freeze of 1.0.0 is recorded there", "rc-1.0.0 will be made from develop")
+	// Its own rc branch is expected after each candidate: no warning of a missing freeze either (the second review's L3 is
+	// for the direct flow).
+	if strings.Contains(f.out.String(), "no freeze of") {
+		t.Fatalf("the pull-request flow is warned of its own branch:\n%s", f.out.String())
+	}
 }
 
 // milestoneReads is how many times a fake gh was asked for the open milestones.
@@ -574,6 +574,13 @@ func TestAPreRecordLineIsWarnedOfAndAdoptedInPlace(t *testing.T) {
 	wantOutput(t, f, "warning", warning, "git merge-base origin/rc-1.1.0 origin/develop", ":refs/molten/freeze/1.1.0")
 	if strings.Contains(f.out.String(), "is released from its line") {
 		t.Fatalf("a branch with no record is read as a line:\n%s", f.out.String())
+	}
+
+	// In the pull-request flow the branch is the flow's own, expected after each candidate: no warning.
+	f.out.Reset()
+	_ = e.Ready(ctx, "v1.1.0-1", true)
+	if strings.Contains(f.out.String(), "no freeze of") {
+		t.Fatalf("the pull-request flow is warned of its own branch:\n%s", f.out.String())
 	}
 
 	// A version with no branch on origin has no line that predates anything.

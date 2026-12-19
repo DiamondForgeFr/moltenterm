@@ -365,8 +365,8 @@ the line in one atomic push, deleted with it by `unfreeze` and by the close of t
 Never the shape of a branch: the pull-request flow leaves an `rc-X.Y.Z` branch of its own on origin, at its tag after a candidate, which looks
 like a line and is not one. A project that never froze takes every step as it always did: its `rc-X.Y.Z` branch is made again from the trunk
 and replaced, `promote` needs no tag, no other version is refused, and no milestone is read for it. A line cut before the record existed has
-none, and `ready` and `prepare` warn of an `rc-X.Y.Z` on origin with no record of its freeze, since it looks like the pull-request flow's own
-branch: record its freeze in place, at the commit it was cut from, which touches neither the line nor its fixes
+none, and `ready` and `prepare` without `--pr` warn of an `rc-X.Y.Z` on origin with no record of its freeze, since it looks like the
+pull-request flow's own branch (which that flow expects, so `--pr` is never warned): record its freeze in place, at the commit it was cut from, which touches neither the line nor its fixes
 (`git merge-base origin/rc-X.Y.Z origin/develop` prints the commit, then `git push origin <commit>:refs/molten/freeze/X.Y.Z`). `unfreeze`
 and freezing again is the way only for a line that holds nothing the trunk lacks: `unfreeze` refuses a line holding a fix the trunk has no
 equivalent of, until `molten release carry` has carried it. A freeze whose line is gone from origin is an error for the chain, never a line

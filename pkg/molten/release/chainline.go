@@ -29,7 +29,7 @@ import (
 // freezeRefPrefix is where `molten release freeze` records a freeze on origin: one ref per version, at the commit the
 // line was cut at, pushed with the line in one atomic push and deleted with it. It is no branch and no tag: no workflow
 // starts on it and no branch list shows it. A line cut by a version of MoltenTerm that did not record it is read as no
-// line by the chain, and `ready` warns of it (warnLinePredatesRecord): its freeze is recorded in place, at the commit it
+// line by the chain, and `ready` warns of it in the direct flow (warnLinePredatesRecord): its freeze is recorded in place, at the commit it
 // was cut from, without touching the line.
 const freezeRefPrefix = "refs/molten/freeze/"
 
