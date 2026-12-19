@@ -72,6 +72,14 @@ export function permitsCredentialResource(resourceType: string): boolean {
     return resourceType !== "mainFrame" && resourceType !== "subFrame";
 }
 
+// The frames that may load a capability resource: the PDF viewer ("pdfview") and the sandboxed page of a material
+// ("materialpage", #3004). A frame of any other name that is sent to a capability address is cancelled.
+export const PreviewFrameNames: readonly string[] = ["pdfview", "materialpage"];
+
+export function isPreviewFrameName(name: string | null | undefined): boolean {
+    return name != null && PreviewFrameNames.includes(name);
+}
+
 export function isPDFPreviewDestination(url: string, endpoint: string): boolean {
     if (!isBackendDestination(url, [endpoint])) return false;
     const parsed = new URL(url);

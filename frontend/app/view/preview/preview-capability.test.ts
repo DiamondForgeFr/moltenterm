@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { leasePDFPreview } from "./preview-capability";
+import { leasePDFPreview, leasePreviewResource } from "./preview-capability";
 const env = vi.hoisted(() => ({ fetch: vi.fn() }));
 vi.mock("@/util/fetchutil", () => ({ fetch: env.fetch }));
 vi.mock("@/util/endpoints", () => ({ getWebServerEndpoint: () => "http://127.0.0.1:12345" }));
@@ -36,6 +36,17 @@ describe("PDF resource lease", () => {
         await vi.advanceTimersByTimeAsync(120_000);
         expect(env.fetch).toHaveBeenCalledTimes(3);
         expect(onError).not.toHaveBeenCalled();
+    });
+
+    it("asks for a page by its kind and for a PDF with no kind", async () => {
+        env.fetch.mockResolvedValue(minted());
+        const disposePage = leasePreviewResource("wsh://local/a.html", "page", vi.fn(), vi.fn());
+        const disposePdf = leasePreviewResource("wsh://local/a.pdf", "pdf", vi.fn(), vi.fn());
+        await flush();
+        expect(JSON.parse(env.fetch.mock.calls[0][1].body)).toEqual({ path: "wsh://local/a.html", kind: "page" });
+        expect(JSON.parse(env.fetch.mock.calls[1][1].body)).toEqual({ path: "wsh://local/a.pdf" });
+        disposePage();
+        disposePdf();
     });
 
     it("revokes an in-flight mint that completes after the view is disposed", async () => {
