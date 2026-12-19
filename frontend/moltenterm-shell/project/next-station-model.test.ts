@@ -727,6 +727,64 @@ describe("the milestone of the next version up wins over the derived version (FR
     });
 });
 
+// #2971: SaaSFoundryAI on develop as the developer saw it: fixes only since v1.5.0, milestone v1.6.0 open and due
+// 2026-12-31 (35 open), v1.7.0 undated and empty, a "next" bucket. The station is v1.6.0, as `molten release plan`
+// proposes (pkg/molten/release/plan_test.go, TestPlanProposesTheOpenDatedMilestoneOverAPatch), never v1.5.1.
+describe("the open dated milestone wins over a patch from the commits (#2971)", () => {
+    const Dec19 = new Date("2026-12-19T10:00:00Z").getTime();
+    const fixes = commits("fix(#2960): a crash", "fix(#2961): a typo");
+    const Project = git({
+        release: "master",
+        ahead: fixes,
+        sincepublic: [...fixes].reverse(),
+        lastpublic: "v1.5.0",
+        tags: [{ name: "v1.5.0", sha: "t15", date: "2026-12-10T10:00:00Z" }],
+    });
+    const Board: Milestone[] = [
+        {
+            number: 14,
+            title: "next",
+            open_issues: 3,
+            closed_issues: 0,
+            html_url: "https://github.com/o/r/milestone/14",
+        },
+        {
+            number: 13,
+            title: "v1.7.0",
+            open_issues: 0,
+            closed_issues: 0,
+            html_url: "https://github.com/o/r/milestone/13",
+        },
+        {
+            number: 12,
+            title: "v1.6.0",
+            due_on: "2026-12-31T08:00:00Z",
+            open_issues: 35,
+            closed_issues: 4,
+            html_url: "https://github.com/o/r/milestone/12",
+        },
+    ];
+
+    it("is v1.6.0 with its due date, and keeps v1.5.1 beside it", () => {
+        const station = nextStation(Project, null, Board, Dec19);
+        expect(station).toMatchObject({
+            tag: "v1.6.0",
+            state: "derived",
+            chip: "due 31 Dec",
+            milestonefirst: true,
+            derivedtag: "v1.5.1",
+            bigger: false,
+        });
+        const map = buildLineMap({ git: Project, milestones: Board, now: Dec19, days: 21 });
+        expect(map.terminus).toMatchObject({ tag: "v1.6.0", note: station.note });
+    });
+
+    it("is v1.6.0 too when the commits justify no release", () => {
+        const choresOnly = git({ ...Project, ahead: commits("chore: bump"), sincepublic: commits("chore: bump") });
+        expect(nextStation(choresOnly, null, Board, Dec19)).toMatchObject({ tag: "v1.6.0", state: "planned" });
+    });
+});
+
 // #2976: the developer's decision of 2026-12-16. Versions go up: the station is the open milestone naming the smallest
 // version above the last public tag; a due date only dates it, and warns when it contradicts the versions.
 describe("the next station is ordered by version, dates only warn (#2976)", () => {

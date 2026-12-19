@@ -82,6 +82,102 @@ func TestPlanWithoutAFinishedMilestoneKeepsTheCommits(t *testing.T) {
 	}
 }
 
+// The board of #2971 (SaaSFoundryAI on develop): v1.5.0 released, fixes only since, milestone v1.6.0 open and due
+// 2026-12-31 with 35 open issues, v1.7.0 undated and empty, and a "next" bucket.
+const board2971 = `[
+    {"number": 14, "title": "next", "html_url": "https://m/14", "open_issues": 3, "due_on": null},
+    {"number": 13, "title": "v1.7.0", "html_url": "https://m/13", "open_issues": 0, "due_on": null},
+    {"number": 12, "title": "v1.6.0", "html_url": "https://m/12", "open_issues": 35, "due_on": "2026-12-31T08:00:00Z"}
+]`
+
+func makeFixesOnlyFixture(t *testing.T, subjects ...string) *fixture {
+	t.Helper()
+	f := makeFixture(t)
+	gitIn(t, f.checkout, "tag", "v1.5.0")
+	gitIn(t, f.checkout, "push", "--quiet", "origin", "v1.5.0")
+	for _, subject := range subjects {
+		f.commitOnDevelop(t, subject)
+	}
+	return f
+}
+
+func TestPlanProposesTheOpenDatedMilestoneOverAPatch(t *testing.T) {
+	t.Parallel()
+	f := makeFixesOnlyFixture(t, "fix(#2960): a crash", "fix(#2961): a typo")
+	f.gh.milestones = board2971
+	reports, err := f.env().Plan(context.Background(), []string{"rc", "public"}, "")
+	mustRun(t, f, "plan", err)
+	rc, public := reports[0], reports[1]
+	if public.Tag != "v1.6.0" || public.How != HowMilestone || public.CommitsSuggest != "1.5.1" {
+		t.Fatalf("public plan: %+v", public)
+	}
+	if public.Reason != "Milestone v1.6.0 is open and due 2026-12-31 (35 open issue(s))." {
+		t.Fatalf("reason: %q", public.Reason)
+	}
+	if public.Mismatch != "the commits since v1.5.0 suggest 1.5.1 (a patch version); milestone v1.6.0 declares 1.6.0" {
+		t.Fatalf("both numbers must be said: %q", public.Mismatch)
+	}
+	if public.Milestone == nil || public.Milestone.Title != "v1.6.0" {
+		t.Fatalf("the plan must ship the dated milestone: %+v", public.Milestone)
+	}
+	if rc.Tag != "v1.6.0-1" || rc.How != HowMilestone {
+		t.Fatalf("rc plan: %+v", rc)
+	}
+}
+
+func TestPlanNamesTheOpenDatedMilestoneWhenTheCommitsJustifyNothing(t *testing.T) {
+	t.Parallel()
+	f := makeFixesOnlyFixture(t, "chore(#2962): bump dependencies")
+	f.gh.milestones = board2971
+	reports, err := f.env().Plan(context.Background(), []string{"public"}, "")
+	mustRun(t, f, "plan", err)
+	r := reports[0]
+	if r.Tag != "v1.6.0" || r.How != HowMilestone || r.CommitsSuggest != "" || r.Mismatch != "" {
+		t.Fatalf("public plan: %+v", r)
+	}
+	if r.Reason != "Milestone v1.6.0 is open and due 2026-12-31 (35 open issue(s)) (the commits alone justify no release)." {
+		t.Fatalf("reason: %q", r.Reason)
+	}
+}
+
+func TestPlanSaysBothWhenTheCommitsNeedMoreThanTheMilestone(t *testing.T) {
+	t.Parallel()
+	f := makeFixesOnlyFixture(t, "fix(#2963): a crash", "feat(#2964)!: drop the old settings")
+	f.gh.milestones = `[{"number": 12, "title": "v1.5.1", "html_url": "https://m/12", "open_issues": 2, "due_on": "2026-12-24T00:00:00Z"}]`
+	reports, err := f.env().Plan(context.Background(), []string{"public"}, "")
+	mustRun(t, f, "plan", err)
+	r := reports[0]
+	if r.Tag != "v1.5.1" || r.How != HowMilestone || r.CommitsSuggest != "2.0.0" {
+		t.Fatalf("public plan: %+v", r)
+	}
+	want := "the commits since v1.5.0 suggest 2.0.0 (a major version); milestone v1.5.1 declares 1.5.1, which understates the changes: release with --version 2.0.0 to follow the commits"
+	if r.Mismatch != want {
+		t.Fatalf("mismatch:\n got %q\nwant %q", r.Mismatch, want)
+	}
+}
+
+func TestPlanKeepsTheCommitsUnderAnUndatedNextMilestone(t *testing.T) {
+	t.Parallel()
+	f := makeFixesOnlyFixture(t, "fix(#2965): a crash")
+	// The next version up has no due date: it declares nothing, and a dated milestone above it does not jump it.
+	f.gh.milestones = `[
+        {"number": 12, "title": "v1.5.1", "html_url": "https://m/12", "open_issues": 4, "due_on": null},
+        {"number": 13, "title": "v1.6.0", "html_url": "https://m/13", "open_issues": 9, "due_on": "2026-12-31T00:00:00Z"}
+    ]`
+	reports, err := f.env().Plan(context.Background(), []string{"public"}, "")
+	mustRun(t, f, "plan", err)
+	if reports[0].Tag != "v1.5.1" || reports[0].How == HowMilestone || reports[0].Mismatch != "" {
+		t.Fatalf("the commit-derived version under an undated next milestone: %+v", reports[0])
+	}
+
+	f.gh.milestones = `[{"number": 13, "title": "v1.6.0", "html_url": "https://m/13", "open_issues": 9, "due_on": null}]`
+	reports, err = f.env().Plan(context.Background(), []string{"public"}, "")
+	mustRun(t, f, "plan", err)
+	if reports[0].Tag != "v1.5.1" || reports[0].How == HowMilestone {
+		t.Fatalf("an undated open milestone must not be proposed over the commits: %+v", reports[0])
+	}
+}
+
 func TestFinishedMilestonePicksTheNextDeclaredRelease(t *testing.T) {
 	t.Parallel()
 	f := makeReleasedFixture(t)
