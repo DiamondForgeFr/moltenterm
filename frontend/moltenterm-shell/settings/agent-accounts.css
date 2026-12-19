@@ -145,6 +145,94 @@
     padding-bottom: 12px;
 }
 
+/* The identity of an account (FR-ACCT-015, #2906): "Colour and label…" unfolds flat rows under the account's row (or under a
+   name of the add form), a rail on the left and a faint veil, no box. The key column of its rows is 72 px; the icons are the
+   kit's icon buttons. */
+.mt-acct-identity {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 12px 24px 14px;
+    background: color-mix(in srgb, var(--mt-veil) 4%, transparent);
+    box-shadow: inset 2px 0 0 var(--mt-line-2);
+}
+
+.mt-acct-identity .df-group-header {
+    padding: 0;
+}
+
+.mt-acct-idrow {
+    display: grid;
+    grid-template-columns: 72px minmax(0, 1fr);
+    align-items: center;
+    gap: 12px;
+    font-size: var(--mt-text-12);
+    color: var(--mt-text-secondary);
+}
+
+.mt-acct-idk {
+    color: var(--mt-text-muted);
+}
+
+.mt-acct-idv {
+    display: flex;
+    min-width: 0;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+}
+
+.mt-acct-idnote {
+    font-size: var(--mt-text-11);
+    color: var(--mt-text-muted);
+}
+
+.mt-acct-err {
+    font-size: var(--mt-text-11);
+    color: var(--mt-state-blocked-text);
+}
+
+.mt-acct-swatches {
+    display: flex;
+    gap: 6px;
+}
+
+.mt-acct-labelfield {
+    width: 64px;
+}
+
+.mt-acct-iconpick {
+    display: flex;
+    gap: 4px;
+}
+
+.mt-acct-iconpick svg {
+    width: 14px;
+    height: 14px;
+}
+
+.mt-acct-preview-named {
+    margin-left: -4px;
+}
+
+.mt-acct-identity-acts {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+}
+
+.mt-acct-identity-kept {
+    margin-right: auto;
+}
+
+/* A name of the add form: the tag it will have, the field, and the link that unfolds the editor. */
+.mt-acct-addline {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
 @container mt-acct (max-width: 639px) {
     .mt-acct-row {
         grid-template-columns: minmax(0, 1fr) auto;

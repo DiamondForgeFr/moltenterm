@@ -154,6 +154,8 @@ const pro: AccountInfo = {
     folder: "/h/.claude-pro",
     var: "CLAUDE_CONFIG_DIR",
     defaultfolder: false,
+    color: "1",
+    label: "P",
     state: "notsignedin",
     usedby: {},
 };

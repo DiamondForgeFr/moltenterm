@@ -22,6 +22,7 @@ import { AgentInfoModel } from "../agent-info/agent-info-store";
 import { AgentNameLockMark } from "../agent-name-lock-mark";
 import { agentStateLabel, agentStateMark, agentStateMessage, type AgentStateInfo } from "../agent-state-model";
 import { t, useT, useTCount } from "../i18n/i18n";
+import { AgentAccountScope } from "../settings/agent-accounts-view";
 import { MoltenButton } from "../suite/button";
 import { CountBadge } from "../suite/labels";
 import { noteKey } from "./agent-note-model";
@@ -36,7 +37,7 @@ import {
     type NoteSubject,
 } from "./agent-note-ui";
 import { projectIdOfAgent } from "./project-activity";
-import { AgentAccountSlot, AgentCardBody, AgentPortrait, WorkingDominoes } from "./sidebar-agent-card";
+import { AgentAccountSlot, AgentCardBody, AgentPortrait, AgentStateLine, WorkingDominoes } from "./sidebar-agent-card";
 import { agentCardSentence, initialOf } from "./sidebar-agent-card-model";
 import { agentGroups } from "./sidebar-agents-group";
 import {
@@ -297,114 +298,119 @@ function AgentBlock({
     const rowRef = useRef<HTMLDivElement>(null);
     useNoteRefocus(subject.at, editing, rowRef);
     return (
-        <div
-            data-testid="sidebar-agent"
-            data-block-id={info.blockid}
-            data-agent-drop=""
-            data-state={look}
-            data-folded={open ? undefined : ""}
-            data-current={active ? "" : undefined}
-            className={cn(
-                "mt-sb-agent mt-sb-acard",
-                `is-${look}`,
-                info.background === true && subs > 0 && "is-subs",
-                serviceLine !== "" && "is-service",
-                editing && "is-noting",
-                order.drop === "before" && "is-drop-before",
-                order.drop === "after" && "is-drop-after",
-                order.dragged && "mt-sb-dragged"
-            )}
-        >
-            <div className="mt-sb-acard-top" onContextMenu={(e) => showAgentRowMenu(e, subject, order, info.blockid)}>
-                {/* The head is the one button: the fold beside it and the note's field are not inside it. */}
+        <AgentAccountScope info={info}>
+            <div
+                data-testid="sidebar-agent"
+                data-block-id={info.blockid}
+                data-agent-drop=""
+                data-state={look}
+                data-folded={open ? undefined : ""}
+                data-current={active ? "" : undefined}
+                className={cn(
+                    "mt-sb-agent mt-sb-acard",
+                    `is-${look}`,
+                    info.background === true && subs > 0 && "is-subs",
+                    serviceLine !== "" && "is-service",
+                    editing && "is-noting",
+                    order.drop === "before" && "is-drop-before",
+                    order.drop === "after" && "is-drop-after",
+                    order.dragged && "mt-sb-dragged"
+                )}
+            >
                 <div
-                    ref={rowRef}
-                    role={editing ? undefined : "button"}
-                    tabIndex={editing ? undefined : 0}
-                    className="mt-sb-acard-head"
-                    aria-current={active ? "true" : undefined}
-                    data-tip={[
-                        t("sidebar.agents.goTo", { name }),
-                        `${agentStateLabel(info.state)}${doing !== agentStateLabel(info.state) ? ` · ${doing}` : ""}`,
-                        serviceLine !== "" ? t("sidebar.agents.serviceTitle") : "",
-                        agentFactsLine(agentRunFacts(info)),
-                    ]
-                        .filter(Boolean)
-                        .join("\n")}
-                    data-testid="sidebar-agent-row"
-                    data-state={look}
-                    onMouseDown={editing ? undefined : (e) => order.startDrag(e, info.blockid, order.group)}
-                    onClick={
-                        editing
-                            ? undefined
-                            : () => {
-                                  if (!order.takeClick(info.blockid)) {
-                                      go();
-                                  }
-                              }
-                    }
-                    onKeyDown={
-                        editing
-                            ? undefined
-                            : (e) => {
-                                  if ((e.key === "Enter" || e.key === " ") && e.target === e.currentTarget) {
-                                      e.preventDefault();
-                                      go();
-                                  } else if (e.key === "ArrowRight" && !open) {
-                                      AgentInfoModel.getInstance().toggleTree(info.blockid);
-                                  } else if (e.key === "ArrowLeft" && open) {
-                                      AgentInfoModel.getInstance().toggleTree(info.blockid);
-                                  }
-                              }
-                    }
+                    className="mt-sb-acard-top"
+                    onContextMenu={(e) => showAgentRowMenu(e, subject, order, info.blockid)}
                 >
-                    <AgentPortrait initial={initialOf(name)} agent={info.agent} mark={agentStateMark(info.state)} />
-                    {editing ? (
-                        <AgentNoteField at={subject.at} name={name} initial={note} />
-                    ) : (
-                        <>
-                            <span className="mt-sb-acard-tx mt-sb-agent-tx">
-                                <span className="mt-sb-acard-l1">
-                                    <AgentNameLine name={name} label={label} lockedFor={info.namelockedfor} />
-                                    <AgentAccountSlot info={info} place="tag" />
+                    {/* The head is the one button: the fold beside it and the note's field are not inside it. */}
+                    <div
+                        ref={rowRef}
+                        role={editing ? undefined : "button"}
+                        tabIndex={editing ? undefined : 0}
+                        className="mt-sb-acard-head"
+                        aria-current={active ? "true" : undefined}
+                        data-tip={[
+                            t("sidebar.agents.goTo", { name }),
+                            `${agentStateLabel(info.state)}${doing !== agentStateLabel(info.state) ? ` · ${doing}` : ""}`,
+                            serviceLine !== "" ? t("sidebar.agents.serviceTitle") : "",
+                            agentFactsLine(agentRunFacts(info)),
+                        ]
+                            .filter(Boolean)
+                            .join("\n")}
+                        data-testid="sidebar-agent-row"
+                        data-state={look}
+                        onMouseDown={editing ? undefined : (e) => order.startDrag(e, info.blockid, order.group)}
+                        onClick={
+                            editing
+                                ? undefined
+                                : () => {
+                                      if (!order.takeClick(info.blockid)) {
+                                          go();
+                                      }
+                                  }
+                        }
+                        onKeyDown={
+                            editing
+                                ? undefined
+                                : (e) => {
+                                      if ((e.key === "Enter" || e.key === " ") && e.target === e.currentTarget) {
+                                          e.preventDefault();
+                                          go();
+                                      } else if (e.key === "ArrowRight" && !open) {
+                                          AgentInfoModel.getInstance().toggleTree(info.blockid);
+                                      } else if (e.key === "ArrowLeft" && open) {
+                                          AgentInfoModel.getInstance().toggleTree(info.blockid);
+                                      }
+                                  }
+                        }
+                    >
+                        <AgentPortrait initial={initialOf(name)} agent={info.agent} mark={agentStateMark(info.state)} />
+                        {editing ? (
+                            <AgentNoteField at={subject.at} name={name} initial={note} />
+                        ) : (
+                            <>
+                                <span className="mt-sb-acard-tx mt-sb-agent-tx">
+                                    <span className="mt-sb-acard-l1">
+                                        <AgentNameLine name={name} label={label} lockedFor={info.namelockedfor} />
+                                        <AgentAccountSlot place="tag" name={name} />
+                                    </span>
+                                    <AgentStateLine sentence={agentCardSentence(doing)} />
                                 </span>
-                                <span className="mt-sb-acard-ss mt-sb-agent-ss">{agentCardSentence(doing)}</span>
-                            </span>
-                            {note !== "" ? <AgentNoteTag text={note} /> : null}
-                            <span className="mt-sb-acard-end">
-                                {look === "working" && subs > 0 ? <SubagentsCount count={subs} /> : null}
-                                {look === "working" ? <WorkingDominoes label={agentStateLabel("working")} /> : null}
-                                {serviceLine !== "" ? <ServiceMark label={serviceLine} /> : null}
-                            </span>
-                        </>
-                    )}
+                                {note !== "" ? <AgentNoteTag text={note} /> : null}
+                                <span className="mt-sb-acard-end">
+                                    {look === "working" && subs > 0 ? <SubagentsCount count={subs} /> : null}
+                                    {look === "working" ? <WorkingDominoes label={agentStateLabel("working")} /> : null}
+                                    {serviceLine !== "" ? <ServiceMark label={serviceLine} /> : null}
+                                </span>
+                            </>
+                        )}
+                    </div>
+                    <MoltenButton
+                        variant="icon"
+                        size="sm"
+                        className="mt-sb-acard-fold"
+                        aria-label={toggleLabel}
+                        data-tip={toggleLabel}
+                        aria-expanded={open}
+                        data-testid="sidebar-agent-twisty"
+                        onMouseDown={(e) => e.stopPropagation()}
+                        onClick={(e) => {
+                            e.stopPropagation();
+                            AgentInfoModel.getInstance().toggleTree(info.blockid);
+                        }}
+                    >
+                        <SidebarGlyph name="chev" size={13} />
+                    </MoltenButton>
                 </div>
-                <MoltenButton
-                    variant="icon"
-                    size="sm"
-                    className="mt-sb-acard-fold"
-                    aria-label={toggleLabel}
-                    data-tip={toggleLabel}
-                    aria-expanded={open}
-                    data-testid="sidebar-agent-twisty"
-                    onMouseDown={(e) => e.stopPropagation()}
-                    onClick={(e) => {
-                        e.stopPropagation();
-                        AgentInfoModel.getInstance().toggleTree(info.blockid);
-                    }}
-                >
-                    <SidebarGlyph name="chev" size={13} />
-                </MoltenButton>
+                {open ? (
+                    <AgentCardBody
+                        info={info}
+                        name={name}
+                        shut={(tree?.shut ?? {}) as Partial<Record<AgentTreeSection, boolean>>}
+                        onTerminal={go}
+                    />
+                ) : null}
             </div>
-            {open ? (
-                <AgentCardBody
-                    info={info}
-                    name={name}
-                    shut={(tree?.shut ?? {}) as Partial<Record<AgentTreeSection, boolean>>}
-                    onTerminal={go}
-                />
-            ) : null}
-        </div>
+        </AgentAccountScope>
     );
 }
 

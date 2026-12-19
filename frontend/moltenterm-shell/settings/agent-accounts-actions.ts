@@ -93,8 +93,13 @@ export function openTerminalOnAccount(agent: AccountAgent, account: AccountInfo,
     });
 }
 
-// The terminal's shell restarts on the account. With an agent at work in it, wavesrv answers first and the window asks.
-export function reopenOnAccount(blockId: string, agent: AccountAgent, account: AccountInfo): void {
+// The terminal's shell restarts on the account. With an agent at work in it, wavesrv answers first and the window asks. The
+// account is an id and a name, so the agent's own folder, when no account names it, can be the target too (AccountDefault).
+export function reopenOnAccount(
+    blockId: string,
+    agent: Pick<AccountAgent, "id" | "name">,
+    account: Pick<AccountInfo, "id" | "name">
+): void {
     fireAndForget(async () => {
         try {
             const model = AgentAccounts.getInstance();

@@ -34,6 +34,8 @@
     --df-status-dot-size: 8px;
     --df-tag-height: 18px;
     --df-badge-size: 14px;
+    /* The glyph of a small account tag (16 px): the one size under the scale, as a key tag's cut leaves no room for more. */
+    --df-text-acct: 9.5px;
 }
 
 :where(.df-light, [data-df-theme="light"]) {
@@ -339,5 +341,158 @@
 
     .df-block-rows > * + .df-callout {
         border-top: 1px solid color-mix(in srgb, var(--df-line) 60%, transparent);
+    }
+
+    /* ── Account tag ─────────────────────────────────────────────────────────────────────────────────────────────────
+       The identity of an account (FR-ACCT-015, #2906): a key tag, a rounded body whose leading edge is cut to a point and
+       punched with a hole, filled with one of the eight --df-acct-N colours and holding 1 to 3 characters or an icon in
+       the colour's own text (--df-acct-N-fg). Two sizes: sm, 16 px, in headers, cards, menus and fields; md, 20 px, in
+       Settings. No other mark has that shape. The cut and the hole are a clip and a mask, so the fill is the one colour
+       and nothing is drawn over it. */
+    .df-acct-tag {
+        --acct: var(--df-acct-1, var(--df-text-muted));
+        --acct-fg: var(--df-acct-1-fg, var(--df-page));
+        position: relative;
+        display: inline-flex;
+        flex: none;
+        align-items: center;
+        justify-content: center;
+        gap: 2px;
+        height: 16px;
+        min-width: 24px;
+        padding: 0 5px 0 10px;
+        border-radius: var(--df-radius-sm) var(--df-radius-lg) var(--df-radius-lg) var(--df-radius-sm);
+        background: var(--acct);
+        color: var(--acct-fg);
+        font-size: var(--df-text-acct);
+        font-weight: var(--df-weight-semibold);
+        letter-spacing: 0.04em;
+        line-height: 1;
+        white-space: nowrap;
+        clip-path: polygon(5px 0, 100% 0, 100% 100%, 5px 100%, 0 50%);
+        -webkit-mask-image: radial-gradient(circle at 6px 50%, transparent 1.6px, currentcolor 2.1px);
+        mask-image: radial-gradient(circle at 6px 50%, transparent 1.6px, currentcolor 2.1px);
+    }
+
+    .df-acct-tag > svg {
+        width: 10px;
+        height: 10px;
+        stroke-width: 2.4;
+    }
+
+    .df-acct-tag[data-size="md"] {
+        height: 20px;
+        min-width: 30px;
+        padding: 0 7px 0 12px;
+        font-size: var(--df-text-chip);
+        clip-path: polygon(6px 0, 100% 0, 100% 100%, 6px 100%, 0 50%);
+        -webkit-mask-image: radial-gradient(circle at 7px 50%, transparent 2px, currentcolor 2.5px);
+        mask-image: radial-gradient(circle at 7px 50%, transparent 2px, currentcolor 2.5px);
+    }
+
+    .df-acct-tag[data-size="md"] > svg {
+        width: 12px;
+        height: 12px;
+    }
+
+    .df-acct-tag[data-acct="2"],
+    .df-acct-swatch[data-acct="2"] {
+        --acct: var(--df-acct-2, var(--df-text-muted));
+        --acct-fg: var(--df-acct-2-fg, var(--df-page));
+    }
+
+    .df-acct-tag[data-acct="3"],
+    .df-acct-swatch[data-acct="3"] {
+        --acct: var(--df-acct-3, var(--df-text-muted));
+        --acct-fg: var(--df-acct-3-fg, var(--df-page));
+    }
+
+    .df-acct-tag[data-acct="4"],
+    .df-acct-swatch[data-acct="4"] {
+        --acct: var(--df-acct-4, var(--df-text-muted));
+        --acct-fg: var(--df-acct-4-fg, var(--df-page));
+    }
+
+    .df-acct-tag[data-acct="5"],
+    .df-acct-swatch[data-acct="5"] {
+        --acct: var(--df-acct-5, var(--df-text-muted));
+        --acct-fg: var(--df-acct-5-fg, var(--df-page));
+    }
+
+    .df-acct-tag[data-acct="6"],
+    .df-acct-swatch[data-acct="6"] {
+        --acct: var(--df-acct-6, var(--df-text-muted));
+        --acct-fg: var(--df-acct-6-fg, var(--df-page));
+    }
+
+    .df-acct-tag[data-acct="7"],
+    .df-acct-swatch[data-acct="7"] {
+        --acct: var(--df-acct-7, var(--df-text-muted));
+        --acct-fg: var(--df-acct-7-fg, var(--df-page));
+    }
+
+    .df-acct-tag[data-acct="8"],
+    .df-acct-swatch[data-acct="8"] {
+        --acct: var(--df-acct-8, var(--df-text-muted));
+        --acct-fg: var(--df-acct-8-fg, var(--df-page));
+    }
+
+    /* The account with its name: the tag, then the name in the secondary text. The name gives way first when the host is
+       narrow (it takes display: none there and the tag and the mark stay). */
+    .df-acct-named {
+        display: inline-flex;
+        min-width: 0;
+        align-items: center;
+        gap: 6px;
+        color: var(--df-text-secondary);
+    }
+
+    .df-acct-name {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    /* The warning mark of an account that is not the workspace's: a triangle after the tag, in the warning tone. */
+    .df-acct-off {
+        display: inline-flex;
+        flex: none;
+        align-items: center;
+        color: var(--df-state-warning);
+    }
+
+    .df-acct-off > svg {
+        width: 12px;
+        height: 12px;
+    }
+
+    /* A colour of the palette in the identity editor: a round swatch, a radio. The chosen one is ringed in the main text
+       over a gap of the surface; one that another account of the agent uses is dimmed and still allowed. */
+    .df-acct-swatch {
+        --acct: var(--df-acct-1, var(--df-text-muted));
+        width: 20px;
+        height: 20px;
+        flex: none;
+        padding: 0;
+        border: 0;
+        border-radius: 9999px;
+        background: var(--acct);
+        cursor: pointer;
+    }
+
+    .df-acct-swatch[aria-checked="true"] {
+        box-shadow:
+            0 0 0 2px var(--df-surface),
+            0 0 0 3.5px var(--df-text);
+    }
+
+    .df-acct-swatch[data-used] {
+        opacity: 0.45;
+    }
+
+    .df-acct-swatch:focus-visible {
+        outline: 2px solid var(--df-accent-text);
+        outline-offset: 3px;
     }
 }
