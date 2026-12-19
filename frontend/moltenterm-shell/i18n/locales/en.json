@@ -11944,6 +11944,9 @@
         "accounts": {
             "unknownAgent": "{agent} has no accounts.",
             "badName": "An account name has 1 to 24 characters and no slash.",
+            "badLabel": "A label has 1 to 3 characters.",
+            "badColor": "Choose a colour of the palette.",
+            "badIcon": "Choose an icon of the list.",
             "nameTaken": "{agent} already has an account named {name}.",
             "badFolder": "{folder} cannot be the folder of an account: give an absolute path.",
             "defaultFolder": "The default folder of {agent} is an account of its own: name it instead of adding it again.",
@@ -15662,10 +15665,51 @@
         "row": {
             "more": "More actions for {name}",
             "rename": "Rename…",
+            "identity": "Colour and label…",
             "remove": "Remove…"
         },
         "rename": {
             "label": "New name of the account {name}"
+        },
+        "tag": {
+            "label": "Account: {name}",
+            "off": "Not the account of this workspace"
+        },
+        "identity": {
+            "title": "Colour and label of {name}",
+            "menu": "Colour and label…",
+            "colour": "Colour",
+            "swatch": "Colour {number}",
+            "usedBy": "Used by {names}",
+            "usedNote": "dimmed: used by {names}",
+            "shared": "All eight colours are in use by the accounts of {agent}: {name} shares one with {other}. Its label tells them apart.",
+            "label": "Label",
+            "labelAria": "Label, 1 to 3 characters",
+            "labelError": "A label has 1 to 3 characters.",
+            "orIcon": "or an icon",
+            "icon": "Icon",
+            "preview": "Preview",
+            "previewAgent": "{agent} ·",
+            "kept": "Kept on this computer, like the name."
+        },
+        "icon": {
+            "briefcase": "Briefcase",
+            "house": "House",
+            "user": "Person",
+            "building": "Building",
+            "flask": "Flask",
+            "graduation": "Graduation cap",
+            "heart": "Heart",
+            "star": "Star"
+        },
+        "card": {
+            "on": "On {name} · this workspace uses {space}",
+            "tip": "{name} runs on {agent} · {account}",
+            "account": "Account"
+        },
+        "mismatch": {
+            "text": "This agent runs on {name}. This workspace uses {space}.",
+            "reopen": "Reopen on {name}"
         },
         "remove": {
             "title": "Remove the account {name}?",
@@ -15702,6 +15746,7 @@
         },
         "header": {
             "info": "Default {agent} account of this workspace: {name}",
+            "infoLead": "Default {agent} account of this workspace:",
             "reopen": "Reopen this terminal with the account…",
             "changeSpace": "Change the {agent} account of this workspace…",
             "other": "This terminal uses {name}; the {agent} account of this workspace is {space}",

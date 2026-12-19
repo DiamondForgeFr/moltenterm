@@ -152,6 +152,27 @@
     --mt-kind-files: #2dd4bf;
     --mt-kind-other: #78716c;
 
+    /* The account palette (FR-ACCT-015, #2906): eight muted enamel tones, one per colour an account of an agent may take,
+       each with the text colour of its tag. They are apart from the workspaces' colours, the heat scale and the action
+       orange, so an account tag never reads as a place, a state or an action. Only AccountTag (suite/labels.tsx) reads
+       them (build/account-tag.test.ts); no free colour can be typed. */
+    --mt-acct-1: #4aa39a;
+    --mt-acct-1-fg: #08201d;
+    --mt-acct-2: #6c88cf;
+    --mt-acct-2-fg: #0c1630;
+    --mt-acct-3: #c7708f;
+    --mt-acct-3-fg: #2a0d18;
+    --mt-acct-4: #9aa65c;
+    --mt-acct-4-fg: #1c200a;
+    --mt-acct-5: #9a7cc0;
+    --mt-acct-5-fg: #1d1230;
+    --mt-acct-6: #8396ab;
+    --mt-acct-6-fg: #111a24;
+    --mt-acct-7: #4f9fbf;
+    --mt-acct-7-fg: #071c26;
+    --mt-acct-8: #739f6c;
+    --mt-acct-8-fg: #0e1f0c;
+
     /* The window buttons' stand-ins in the floating sidebar (sidebar.css), matched to the system's buttons on a screen
        capture, not taken from a palette. */
     --mt-window-close: #ff5d61;
@@ -360,6 +381,23 @@
     --mt-text-inverse: #ffffff;
     --mt-chart-1: #3f6fb5;
 
+    --mt-acct-1: #2f7d75;
+    --mt-acct-1-fg: #ffffff;
+    --mt-acct-2: #4562a8;
+    --mt-acct-2-fg: #ffffff;
+    --mt-acct-3: #a44d6d;
+    --mt-acct-3-fg: #ffffff;
+    --mt-acct-4: #6c7731;
+    --mt-acct-4-fg: #ffffff;
+    --mt-acct-5: #775a9c;
+    --mt-acct-5-fg: #ffffff;
+    --mt-acct-6: #5b6d82;
+    --mt-acct-6-fg: #ffffff;
+    --mt-acct-7: #2f7898;
+    --mt-acct-7-fg: #ffffff;
+    --mt-acct-8: #4f7a49;
+    --mt-acct-8-fg: #ffffff;
+
     --mt-veil: #1f1a15;
     --mt-sink: #b5aca2;
     --mt-shade: rgb(31 26 21 / 0.4);
@@ -415,6 +453,23 @@
     --mt-state-running-fg: #000000;
     --mt-text-inverse: #000000;
     --mt-chart-1: #82a9ee;
+
+    --mt-acct-1: #4aa39a;
+    --mt-acct-1-fg: #08201d;
+    --mt-acct-2: #6c88cf;
+    --mt-acct-2-fg: #0c1630;
+    --mt-acct-3: #c7708f;
+    --mt-acct-3-fg: #2a0d18;
+    --mt-acct-4: #9aa65c;
+    --mt-acct-4-fg: #1c200a;
+    --mt-acct-5: #9a7cc0;
+    --mt-acct-5-fg: #1d1230;
+    --mt-acct-6: #8396ab;
+    --mt-acct-6-fg: #111a24;
+    --mt-acct-7: #4f9fbf;
+    --mt-acct-7-fg: #071c26;
+    --mt-acct-8: #739f6c;
+    --mt-acct-8-fg: #0e1f0c;
 
     --mt-veil: #ffffff;
     --mt-sink: #000000;
@@ -557,6 +612,25 @@
     --df-accent-text: var(--mt-action-text);
     --df-accent-wash: var(--mt-action-wash);
     --df-badge-ring: var(--mt-surface-0);
+
+    /* The account tag (AccountTag in suite/labels.tsx, #2906) reads these eight fills and their text colours: the account
+       palette above, in both themes. */
+    --df-acct-1: var(--mt-acct-1);
+    --df-acct-1-fg: var(--mt-acct-1-fg);
+    --df-acct-2: var(--mt-acct-2);
+    --df-acct-2-fg: var(--mt-acct-2-fg);
+    --df-acct-3: var(--mt-acct-3);
+    --df-acct-3-fg: var(--mt-acct-3-fg);
+    --df-acct-4: var(--mt-acct-4);
+    --df-acct-4-fg: var(--mt-acct-4-fg);
+    --df-acct-5: var(--mt-acct-5);
+    --df-acct-5-fg: var(--mt-acct-5-fg);
+    --df-acct-6: var(--mt-acct-6);
+    --df-acct-6-fg: var(--mt-acct-6-fg);
+    --df-acct-7: var(--mt-acct-7);
+    --df-acct-7-fg: var(--mt-acct-7-fg);
+    --df-acct-8: var(--mt-acct-8);
+    --df-acct-8-fg: var(--mt-acct-8-fg);
 }
 
 /* The brass icon tile (#2611): the app's one icon tile, written once, here. A block's tile (.df-icon-tile, the

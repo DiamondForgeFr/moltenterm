@@ -29,7 +29,7 @@ import { FaviconMark } from "../favicon/favicon-mark";
 import { useFloatingInPlace } from "../floating-in-place";
 import { t } from "../i18n/i18n";
 import { MoltenButton } from "../suite/button";
-import { StatusDot, Tag } from "../suite/labels";
+import { AccountNamed, StatusDot, Tag } from "../suite/labels";
 import { DominoLoader } from "../suite/suite";
 import { liveItemsAtom } from "./menu-live";
 import {
@@ -388,8 +388,27 @@ function MenuItemContent({ item, submenu }: { item: ContextMenuItem; submenu?: b
                     <i className={`fa fa-${item.icon}`} />
                 ) : null}
             </span>
-            <span className="molten-menu-label" data-inline={item.hint ? "" : undefined}>
-                <span>{menuDisplayLabel(item)}</span>
+            <span className="molten-menu-label" data-inline={item.hint || item.account?.name ? "" : undefined}>
+                {item.account && item.account.name == null ? (
+                    <AccountNamed
+                        name={menuDisplayLabel(item)}
+                        color={item.account.color}
+                        label={item.account.label}
+                        icon={item.account.icon}
+                        aria-label={item.account.tag}
+                    />
+                ) : (
+                    <span>{menuDisplayLabel(item)}</span>
+                )}
+                {item.account?.name != null && (
+                    <AccountNamed
+                        name={item.account.name}
+                        color={item.account.color}
+                        label={item.account.label}
+                        icon={item.account.icon}
+                        aria-label={item.account.tag}
+                    />
+                )}
                 {item.hint && <span className="molten-menu-hint">{item.hint}</span>}
                 {item.sublabel && (
                     <span className="molten-menu-sublabel" data-tone={item.tone}>

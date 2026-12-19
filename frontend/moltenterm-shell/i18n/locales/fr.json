@@ -11944,6 +11944,9 @@
         "accounts": {
             "unknownAgent": "{agent} n'a pas de comptes.",
             "badName": "Le nom d'un compte fait de 1 à 24 caractères, sans barre oblique.",
+            "badLabel": "Un libellé fait de 1 à 3 caractères.",
+            "badColor": "Choisissez une couleur de la palette.",
+            "badIcon": "Choisissez une icône de la liste.",
             "nameTaken": "{agent} a déjà un compte nommé {name}.",
             "badFolder": "{folder} ne peut pas être le dossier d'un compte : donnez un chemin absolu.",
             "defaultFolder": "Le dossier par défaut de {agent} est déjà un compte : nommez-le au lieu de l'ajouter.",
@@ -15662,10 +15665,51 @@
         "row": {
             "more": "Plus d'actions pour {name}",
             "rename": "Renommer…",
+            "identity": "Couleur et libellé…",
             "remove": "Retirer…"
         },
         "rename": {
             "label": "Nouveau nom du compte {name}"
+        },
+        "tag": {
+            "label": "Compte : {name}",
+            "off": "Pas le compte de cet espace"
+        },
+        "identity": {
+            "title": "Couleur et libellé de {name}",
+            "menu": "Couleur et libellé…",
+            "colour": "Couleur",
+            "swatch": "Couleur {number}",
+            "usedBy": "Utilisée par {names}",
+            "usedNote": "atténuée : utilisée par {names}",
+            "shared": "Les huit couleurs sont prises par les comptes de {agent} : {name} en partage une avec {other}. Son libellé les distingue.",
+            "label": "Libellé",
+            "labelAria": "Libellé, 1 à 3 caractères",
+            "labelError": "Un libellé fait de 1 à 3 caractères.",
+            "orIcon": "ou une icône",
+            "icon": "Icône",
+            "preview": "Aperçu",
+            "previewAgent": "{agent} ·",
+            "kept": "Gardé sur cet ordinateur, comme le nom."
+        },
+        "icon": {
+            "briefcase": "Mallette",
+            "house": "Maison",
+            "user": "Personne",
+            "building": "Immeuble",
+            "flask": "Fiole",
+            "graduation": "Toque de diplômé",
+            "heart": "Cœur",
+            "star": "Étoile"
+        },
+        "card": {
+            "on": "Sur {name} · cet espace utilise {space}",
+            "tip": "{name} tourne sur {agent} · {account}",
+            "account": "Compte"
+        },
+        "mismatch": {
+            "text": "Cet agent tourne sur {name}. Cet espace utilise {space}.",
+            "reopen": "Rouvrir sur {name}"
         },
         "remove": {
             "title": "Retirer le compte {name} ?",
@@ -15702,6 +15746,7 @@
         },
         "header": {
             "info": "Compte {agent} par défaut de cet espace : {name}",
+            "infoLead": "Compte {agent} par défaut de cet espace :",
             "reopen": "Rouvrir ce terminal avec le compte…",
             "changeSpace": "Changer le compte {agent} de cet espace…",
             "other": "Ce terminal utilise {name} ; le compte {agent} de cet espace est {space}",

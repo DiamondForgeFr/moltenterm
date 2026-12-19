@@ -18,6 +18,9 @@ import {
     AccountAddResult,
     AccountBindCommand,
     AccountBindResult,
+    AccountIdentityCommand,
+    AccountIdentityRequest,
+    AccountInfo,
     AccountPane,
     AccountPaneCommand,
     AccountRemoveCommand,
@@ -235,6 +238,12 @@ export class AgentAccounts {
 
     rename(id: string, name: string): Promise<void> {
         return this.written(callAccounts(AccountRenameCommand, { id, name }));
+    }
+
+    // The colour, the label and the icon of an account (FR-ACCT-015): wavesrv keeps them with the account, on this computer
+    // only, and refuses a colour off the palette, a label of another length than 1 to 3 characters and an unknown icon.
+    setIdentity(req: AccountIdentityRequest): Promise<AccountInfo> {
+        return this.written(callAccounts(AccountIdentityCommand, { ...req, icon: req.icon ?? "" }));
     }
 
     // Removed is false while something uses the account and no replacement is named; inuse then says what, and nothing

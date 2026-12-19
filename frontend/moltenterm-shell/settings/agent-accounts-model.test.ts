@@ -61,6 +61,8 @@ const account = (
     folder,
     var: "X",
     defaultfolder: folder === "",
+    color: "1",
+    label: name.slice(0, 1).toUpperCase(),
     state: "signedin",
     usedby: {},
     ...over,
@@ -437,6 +439,28 @@ describe("the account a pane's header names (the developer's rule, #2688)", () =
         const own = runAs({ blockMeta: { "molten:account": { claude: "orbe" } } });
         expect(own.name).toBe("Orbe");
         expect(runAs({})).toMatchObject({ name: "Perso", framed: false });
+    });
+
+    it("hands the accounts themselves, for their tags: the pane's own and its space's (FR-ACCT-015)", () => {
+        const view = runAs({
+            pane: pane({ accountid: "perso" }),
+            workspaceMeta: { "molten:accounts": { claude: "pro" } },
+        });
+        expect(view.account).toBe(perso);
+        expect(view.spaceAccount).toBe(pro);
+        const same = runAs({
+            pane: pane({ accountid: "pro" }),
+            workspaceMeta: { "molten:accounts": { claude: "pro" } },
+        });
+        expect(same.account).toBe(pro);
+        expect(same.spaceAccount).toBe(pro);
+    });
+
+    it("has no account to tag for a folder that matches none, and still names it", () => {
+        const view = runAs({ pane: pane({ unknown: true, configdir: "/tmp/test-claude/" }) });
+        expect(view.account).toBeUndefined();
+        expect(view.name).toBe("test-claude");
+        expect(view.spaceAccount).toBe(perso);
     });
 
     it("names a folder that matches no account by its own name, framed", () => {

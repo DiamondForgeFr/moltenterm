@@ -11,7 +11,12 @@ import { makeIconClass } from "@/util/util";
 import type { AgentStateInfo } from "../agent-state-model";
 import { AiIcon } from "../ai-icon";
 import { useT } from "../i18n/i18n";
+import { reopenOnAccount } from "../settings/agent-accounts-actions";
+import { accountTagProps } from "../settings/agent-accounts-model";
+import { AgentAccountScope, useScopedAccount } from "../settings/agent-accounts-view";
 import { StateMark, StateMarkKind } from "../state-mark";
+import { MoltenButton } from "../suite/button";
+import { AccountNamed, AccountOffMark, Callout } from "../suite/labels";
 import { DominoLoader, GlowRing } from "../suite/suite";
 import { duration } from "../time-format";
 import { mainName } from "./companion-agents";
@@ -86,7 +91,78 @@ function heroState(row: AgentRow): StateMarkKind {
     return "ready";
 }
 
+// The tag and the name of the account the main agent runs on, after its provider (FR-ACCT-015, AC-8): with the warning mark
+// when it is not the account its workspace names. Nothing while the agent has fewer than two accounts.
+function HeroAccount() {
+    const t = useT();
+    const view = useScopedAccount();
+    if (view == null) {
+        return null;
+    }
+    const off = view.framed ? { label: t("accounts.tag.off") } : undefined;
+    if (view.account == null) {
+        return (
+            <span className="df-acct-named mt-cdash-account" data-testid="companion-account">
+                <span className="df-acct-name">{view.name}</span>
+                {off ? <AccountOffMark aria-label={off.label} /> : null}
+            </span>
+        );
+    }
+    return (
+        <AccountNamed
+            name={view.name}
+            {...accountTagProps(view.account, t)}
+            off={off}
+            className="mt-cdash-account"
+            data-testid="companion-account"
+        />
+    );
+}
+
+// The words and the one way out when the agent runs on another account than its workspace names (AC-8): a reopening of its
+// terminal, done only by the click, and with the confirmation first while the agent works.
+function HeroAccountMismatch({ blockId }: { blockId: string }) {
+    const t = useT();
+    const view = useScopedAccount();
+    if (view?.framed !== true) {
+        return null;
+    }
+    return (
+        <Callout tone="warning" compact className="mt-cdash-account-callout" data-testid="companion-account-mismatch">
+            <div className="flex items-center gap-2">
+                <span className="flex-1">
+                    {t("accounts.mismatch.text", { name: view.name, space: view.spaceName })}
+                </span>
+                <MoltenButton
+                    variant="secondary"
+                    size="sm"
+                    type="button"
+                    className="shrink-0"
+                    data-testid="companion-account-reopen"
+                    onClick={() =>
+                        reopenOnAccount(
+                            blockId,
+                            { id: view.agent, name: view.agentName },
+                            { id: view.spaceAccountId, name: view.spaceName }
+                        )
+                    }
+                >
+                    {t("accounts.mismatch.reopen", { name: view.spaceName })}
+                </MoltenButton>
+            </div>
+        </Callout>
+    );
+}
+
 export function CompanionHero(props: CompanionHeroProps) {
+    return (
+        <AgentAccountScope info={props.agentState}>
+            <CompanionHeroBody {...props} />
+        </AgentAccountScope>
+    );
+}
+
+function CompanionHeroBody(props: CompanionHeroProps) {
     const { view, agentState, arranging } = props;
     const t = useT();
     const now = Date.now();
@@ -184,6 +260,7 @@ export function CompanionHero(props: CompanionHeroProps) {
                                     {first}
                                 </span>
                                 {tool ? <span className="mt-cdash-provider">{tool}</span> : null}
+                                <HeroAccount />
                             </div>
                             <div className="mt-cdash-badges">
                                 {row.config ? (
@@ -221,6 +298,7 @@ export function CompanionHero(props: CompanionHeroProps) {
                             </div>
                         </div>
                     </div>
+                    <HeroAccountMismatch blockId={agentState?.blockid} />
                     {subject ? (
                         <p className="mt-cdash-subject" data-tip={subject} data-testid="companion-session-title">
                             <MessageText text={subject} />
