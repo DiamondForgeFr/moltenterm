@@ -8,7 +8,10 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { Material } from "./materials-model";
 import { MaterialViewer, MaterialViewerProps, ViewerActions } from "./materials-viewer";
+import type { LocalText } from "./materials-viewer-hooks";
+import type { ViewerPlan } from "./materials-viewer-model";
 import { knownKeywords, MaterialInfo, materialPages } from "./materials-viewer-seam";
+import { ViewerFootControls, ViewerStage } from "./materials-viewer-stages";
 
 const Actions: ViewerActions = {
     onBack: () => {},
@@ -114,6 +117,93 @@ describe("the viewer's bar", () => {
     it("puts what the section adds to the bar after the title", () => {
         const html = viewer(page, { barExtra: <span data-testid="extra">example-project</span> });
         expect(html.indexOf('data-testid="library-viewer-title"')).toBeLessThan(html.indexOf('data-testid="extra"'));
+    });
+});
+
+describe("a text or data file the viewer could not read", () => {
+    const stage = (plan: ViewerPlan, text: LocalText, mdMode: "rendered" | "source" = "rendered") =>
+        renderToStaticMarkup(
+            <ViewerStage
+                plan={plan}
+                name="notes"
+                address=""
+                host=""
+                version={1}
+                text={text}
+                zoom={null}
+                page={1}
+                mdMode={mdMode}
+                actions={null}
+            />
+        );
+
+    it("says the file could not be read, and draws no text, whatever the kind", () => {
+        const failed: LocalText = { status: "failed" };
+        const plans: [string, ViewerPlan, "rendered" | "source"][] = [
+            ["Markdown, rendered", { kind: "markdown", path: "/w/a.md" }, "rendered"],
+            ["Markdown, source", { kind: "markdown", path: "/w/a.md" }, "source"],
+            ["JSON", { kind: "data", path: "/w/a.json", format: "json" }, "rendered"],
+            ["CSV", { kind: "data", path: "/w/a.csv", format: "csv" }, "rendered"],
+            ["plain text", { kind: "data", path: "/w/a.log", format: "plain" }, "rendered"],
+        ];
+        for (const [name, plan, mode] of plans) {
+            const html = stage(plan, failed, mode);
+            expect(html, name).toContain("The file could not be read.");
+            for (const drawn of ["<pre", "library-viewer-data", "library-viewer-markdown", "library-viewer-source"]) {
+                expect(html, `${name}: ${drawn}`).not.toContain(drawn);
+            }
+        }
+    });
+
+    it("draws the text of a file that was read, so the note is not the stage's only answer", () => {
+        const ready: LocalText = { status: "ready", read: { text: '{"a": 1}', truncated: false } };
+        const html = stage({ kind: "data", path: "/w/a.json", format: "json" }, ready);
+        expect(html).toContain('data-testid="library-viewer-data"');
+        expect(html).not.toContain("The file could not be read.");
+    });
+});
+
+describe("the foot of a PDF", () => {
+    const foot = (page: number, pages?: number) =>
+        renderToStaticMarkup(
+            <ViewerFootControls
+                plan={{ kind: "pdf", path: "/data/m2/v1/report.pdf" }}
+                text={{ status: "idle" } as never}
+                zoom={null}
+                page={page}
+                pages={pages}
+                mdMode="rendered"
+                onPage={() => {}}
+                onMdMode={() => {}}
+                where=""
+            />
+        );
+
+    it("shows no page number it does not know: the count is unknown until the index reads it", () => {
+        for (const page of [1, 2, 13]) {
+            const html = foot(page, 0);
+            expect(html, `page ${page}`).not.toContain('data-testid="library-viewer-page-number"');
+            expect(html, `page ${page}`).not.toMatch(/Page \d/);
+        }
+        expect(foot(13)).not.toMatch(/Page \d/);
+        expect(foot(13, 0)).toContain('aria-label="Next page"');
+        expect(foot(13, 0)).toContain('aria-label="Previous page"');
+    });
+
+    it("says the page and the count once the index gives them, and never a page past the last", () => {
+        expect(foot(2, 6)).toContain("Page 2 of 6");
+        expect(foot(13, 3)).toContain("Page 3 of 3");
+    });
+
+    it("holds the counter in the viewer too: none for a PDF with no count, Page 1 of 6 for one with its count", () => {
+        const pdf = mat({
+            kind: "pdf",
+            copy: "kept",
+            copypath: "/data/m2/v1/report.pdf",
+            versions: [{ n: 1, at: 1, size: 3 }],
+        });
+        expect(viewer(pdf)).not.toMatch(/Page \d/);
+        expect(viewer({ ...pdf, index: { version: 1, pages: 6 } } as Material)).toContain("Page 1 of 6");
     });
 });
 

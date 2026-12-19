@@ -26,7 +26,7 @@ function navigation(url: string) {
     return event;
 }
 
-function frameNavigation(url: string, frame: { name: string; parent?: unknown }) {
+function frameNavigation(url: string, frame: { name: string; url?: string; parent?: unknown }) {
     const event: any = { preventDefault: vi.fn(), url, frame: { parent: {}, ...frame } };
     shFrameNavHandler(event, Host);
     return event;
@@ -88,6 +88,46 @@ describe("the app's own page and the navigation guards (#2847)", () => {
         ]) {
             expect(frameNavigation(url, { name: "materialpage" }).preventDefault, url).toHaveBeenCalledOnce();
         }
+        expect(Mocks.openLinkInApp).not.toHaveBeenCalled();
+    });
+
+    it("decides by the document a frame holds, not by the name its page gave it (#3004)", () => {
+        const resource = `http://127.0.0.1:12345/wave/preview-resource/${"b".repeat(64)}`;
+        const elsewhere = [
+            "https://attacker.test/?d=secret",
+            "http://localhost:3000/some/path",
+            "http://127.0.0.1:12345/wave/stream-local-file?path=/Users/me/secret.txt",
+            "http://127.0.0.1:12345/wave/stream-file?path=a.pdf",
+            `${AppBlobPrefix}3b6c1d6e-0000-4000-8000-000000000000`,
+            "chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/index.html",
+            "file:///Users/me/a.html",
+            "about:blank",
+        ];
+        for (const name of ["webview", "tsunami:3000:x", "pdfview", "materialpage", "somewhere", ""]) {
+            for (const url of elsewhere) {
+                const event = frameNavigation(url, { name, url: resource });
+                expect(event.preventDefault, `${name} -> ${url}`).toHaveBeenCalledOnce();
+            }
+        }
+        expect(Mocks.openLinkInApp).not.toHaveBeenCalled();
+    });
+
+    it("still lets the frame that holds a capability document load a capability, whatever it is called", () => {
+        const held = `http://127.0.0.1:12345/wave/preview-resource/${"b".repeat(64)}`;
+        const next = `http://127.0.0.1:12345/wave/preview-resource/${"c".repeat(64)}`;
+        expect(frameNavigation(next, { name: "materialpage", url: held }).preventDefault).not.toHaveBeenCalled();
+        expect(frameNavigation(next, { name: "pdfview", url: held }).preventDefault).not.toHaveBeenCalled();
+        expect(frameNavigation(next, { name: "webview", url: held }).preventDefault).toHaveBeenCalledOnce();
+    });
+
+    it("leaves the PDF viewer's own frames, which sit inside the one that holds the document, as they were", () => {
+        const held = `http://127.0.0.1:12345/wave/preview-resource/${"b".repeat(64)}`;
+        const outer = { name: "pdfview", url: held, parent: {} };
+        const embed = { name: "", url: held, parent: outer };
+        const viewer = "chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/index.html";
+        expect(frameNavigation(viewer, embed).preventDefault).not.toHaveBeenCalled();
+        expect(frameNavigation(viewer, { name: "", parent: outer }).preventDefault).not.toHaveBeenCalled();
+        expect(frameNavigation("https://example.test/", embed).preventDefault).toHaveBeenCalledOnce();
         expect(Mocks.openLinkInApp).not.toHaveBeenCalled();
     });
 

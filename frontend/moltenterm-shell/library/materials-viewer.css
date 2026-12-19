@@ -480,27 +480,11 @@
     padding: 0 6px;
 }
 
+/* The foot's buttons are MoltenButton icons (colour, hover, disabled and focus are the kit's): only the metrics the mockup
+   draws are kept here. */
 .mt-vw-foot-btn {
-    display: inline-grid;
-    place-items: center;
     width: 22px;
     height: 22px;
-    padding: 0;
-    border: 0;
-    border-radius: var(--mt-radius-control);
-    background: transparent;
-    color: var(--mt-text-2);
-    cursor: pointer;
-}
-
-.mt-vw-foot-btn:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--mt-veil) 10%, transparent);
-    color: var(--mt-text-1);
-}
-
-.mt-vw-foot-btn:disabled {
-    cursor: default;
-    opacity: 0.4;
 }
 
 .mt-vw-foot-btn > svg {
