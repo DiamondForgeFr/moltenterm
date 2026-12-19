@@ -229,7 +229,12 @@ const CssCards: CssCard[] = [
     {
         path: "frontend/moltenterm-shell/library/library.css",
         selector: ".mt-lib-mat-recover",
-        why: "the recovery's one line, on the Materials page's ground above the cards",
+        why: "the recovery's one line, on the Materials page's ground above the list",
+    },
+    {
+        path: "frontend/moltenterm-shell/library/library.css",
+        selector: ".mt-mat-view",
+        why: "the viewer's panel, on the Materials page's ground beside the list: its bar, stage, foot and blocks draw no box of their own",
     },
     {
         path: "frontend/moltenterm-shell/shortcuts/shortcut-overlay.css",

@@ -1,11 +1,12 @@
 // Copyright 2026, DiamondForge
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// The library's Materials section, simple version (FR-MAT-002, DS-MAT-005): the current project's materials by day,
-// pinned ones on top. A row is renamed in place, pinned, opened in a view of the workspace (or shown when already
-// open), shown in its folder, its link copied, its copy deleted with Undo. The preview pane of mockup a is FR-MAT-004
-// (#1428): until then the selected row carries its one orange button and its menu. A wide section shows cards instead
-// of rows (#1546, DS-MAT-010): a visual, the kind, where the material lives, its origin and its state.
+// The library's Materials section (FR-MAT-002, FR-MAT-019): the materials of a project by day, pinned ones on top, as
+// dense rows (a 56 x 36 thumbnail, the title, where it comes from and its state) with the viewer of the selected one
+// beside them (#3004). A row is renamed in place, pinned, opened in a view of the workspace (or shown when already open),
+// shown in its folder, its link copied, its copy deleted with Undo. The arrows move through the list and the viewer
+// follows, Space opens the quick look, Escape closes it. A section too narrow for the two side by side shows one pane at
+// a time: the viewer covers the list once a row is chosen.
 
 import { ContextMenuModel } from "@/app/store/contextmenu";
 import { atoms, createBlock, getApi } from "@/app/store/global";
@@ -16,6 +17,7 @@ import { TabRpcClient } from "@/app/store/wshrpcutil";
 import { getWebServerEndpoint } from "@/util/endpoints";
 import { cn, fireAndForget, makeIconClass } from "@/util/util";
 import { atom, useAtomValue } from "jotai";
+import { Ellipsis, Pin } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { BrowserActiveMetaKey, MoltentermBrowserView, readBrowserState } from "../browser/browser-model";
 import { openInBrowserPanel } from "../browser/browser-routing";
@@ -42,10 +44,7 @@ import { libraryAddAsk } from "./library-model";
 import { LibraryPrefs } from "./library-prefs";
 import {
     ActiveScope,
-    CardRect,
     filterMaterials,
-    GridMove,
-    gridNeighbor,
     groupMaterials,
     linkHost,
     makeOpenPanelLookup,
@@ -56,12 +55,9 @@ import {
     MaterialDeleteCopyCommand,
     materialDisplayTitle,
     materialFolderPath,
-    materialForm,
-    MaterialForm,
     materialKeepOffer,
     MaterialKindDocument,
     MaterialKindPage,
-    materialLargeVisual,
     materialLinkedFiles,
     MaterialOpen,
     MaterialOpenedCommand,
@@ -73,8 +69,6 @@ import {
     materialProjectName,
     MaterialRenameCommand,
     MaterialRestoreCommand,
-    MaterialsCardsMinWidth,
-    MaterialsDetailMinWidth,
     materialsInScope,
     materialSizeText,
     MaterialsNoProject,
@@ -84,7 +78,6 @@ import {
     MaterialsRecoverTimeoutMs,
     MaterialsRoute,
     MaterialsScope,
-    materialStateChip,
     MaterialsView,
     materialTitleIsHost,
     MaterialUndoMs,
@@ -98,6 +91,16 @@ import {
     ScopeProject,
     validScope,
 } from "./materials-model";
+import {
+    kindIconOf,
+    MaterialFormTag,
+    MaterialViewer,
+    QuickLook,
+    ViewerActions,
+    ViewerClosed,
+} from "./materials-viewer";
+import { MaterialsViewerMinWidth, neighborId, viewerKeyAction } from "./materials-viewer-model";
+import type { ImageZoom } from "./materials-viewer-stages";
 import { useMaterialsProjects, useMaterialsScope } from "./use-materials-all";
 
 const CallTimeoutMs = 5000;
@@ -519,16 +522,6 @@ function showSectionMenu(e: React.MouseEvent, running: boolean, onRecover: () =>
 
 // ---------- Rows ----------
 
-const KindIcons: Record<string, string> = {
-    page: "file-lines",
-    link: "link",
-    pdf: "file-pdf",
-    image: "image",
-    video: "film",
-    text: "file-lines",
-    document: "file",
-};
-
 function RenameField({ m, onDone }: { m: Material; onDone: () => void }) {
     const t = useT();
     const [value, setValue] = useState(m.title ?? "");
@@ -539,12 +532,17 @@ function RenameField({ m, onDone }: { m: Material; onDone: () => void }) {
     }, []);
     const original = m.originalname || m.autotitle || "";
     return (
-        <div className="min-w-0 flex-1" data-lib-escape="local">
+        <span className="min-w-0 flex-1" data-lib-escape="local">
             <input
                 ref={ref}
                 className="mt-lib-mat-rename"
                 value={value}
                 aria-label={t("library.materials.renameLabel")}
+                data-tip={
+                    original
+                        ? t("library.materials.renameHintWas", { name: original })
+                        : t("library.materials.renameHint")
+                }
                 data-testid="library-material-rename"
                 onChange={(e) => setValue(e.target.value)}
                 onClick={(e) => e.stopPropagation()}
@@ -567,12 +565,7 @@ function RenameField({ m, onDone }: { m: Material; onDone: () => void }) {
                 }}
                 onBlur={onDone}
             />
-            <div className="mt-lib-mat-was">
-                {original
-                    ? t("library.materials.renameHintWas", { name: original })
-                    : t("library.materials.renameHint")}
-            </div>
-        </div>
+        </span>
     );
 }
 
@@ -610,11 +603,7 @@ function PlaceText({ m, live }: { m: Material; live: { workspace: string; view: 
     const workspaceId = useAtomValue(atoms.workspaceId);
     const place = materialPlaceText(m, live, workspaceId, (name) => (name ? workspaceShownName(name, t) : ""));
     return (
-        <span
-            className={cn("mt-lib-card-place", place.live && "is-live")}
-            data-testid="library-material-place"
-            data-place={place.key.split(".").pop()}
-        >
+        <span className="mt-vw-place" data-testid="library-material-place" data-place={place.key.split(".").pop()}>
             {place.live ? <StateMark kind="ready" /> : null}
             <span className="min-w-0 truncate">{t(place.key, place.vars)}</span>
         </span>
@@ -627,7 +616,7 @@ function LivePlaceText({ m, tabId }: { m: Material; tabId: string }) {
     return <PlaceText m={m} live={{ workspace: live.workspace, view: live.view || t("library.panels.thisView") }} />;
 }
 
-// Where the material lives, right under its title (#1546).
+// Where the material lives, as the viewer's side column says it (#1546).
 function MaterialPlaceLine({ m, open }: { m: Material; open: ShownPanel }) {
     if (open != null) {
         return <LivePlaceText m={m} tabId={open.tabId} />;
@@ -635,7 +624,8 @@ function MaterialPlaceLine({ m, open }: { m: Material; open: ShownPanel }) {
     return <PlaceText m={m} live={null} />;
 }
 
-function MaterialFacts({ m, timeOnly, withKind = true }: { m: Material; timeOnly: boolean; withKind?: boolean }) {
+// What a row says under its title: the kind in its colour, then where it comes from and when.
+function MaterialFacts({ m, timeOnly }: { m: Material; timeOnly: boolean }) {
     const t = useT();
     const tc = useTCount();
     const locale = useLocale();
@@ -646,7 +636,9 @@ function MaterialFacts({ m, timeOnly, withKind = true }: { m: Material; timeOnly
     const time = when(at, timeOnly ? "clock" : "moment", { locale });
     const who = originKey ? t(`library.materials.origin.${originKey}`, { agent: m.agent ?? "" }) : (m.agent ?? "");
     const parts: React.ReactNode[] = [
-        withKind ? t(`library.materials.kind.${m.kind}`) : null,
+        <span key="kind" className={cn("mt-kind", `is-${m.kind}`)}>
+            {t(`library.materials.kind.${m.kind}`)}
+        </span>,
         version > 1 ? t("library.materials.version", { n: version }) : null,
         m.kind === "video" || m.kind === "document" ? materialSizeText(m.size, locale) : null,
         who || null,
@@ -659,23 +651,18 @@ function MaterialFacts({ m, timeOnly, withKind = true }: { m: Material; timeOnly
         files > 0 ? tc("library.materials.linkedFiles", files) : null,
     ].filter((p) => p != null && p !== "");
     return (
-        <span>
+        <>
             {parts.map((p, i) => (
                 <span key={i}>
                     {i > 0 ? " · " : ""}
                     {p}
                 </span>
             ))}
-        </span>
+        </>
     );
 }
 
-function formLabel(t: TFunction, form: MaterialForm, m: Material, locale: string): string {
-    const word = t(`library.materials.form.${form.key}`);
-    return form.warn && m.size ? `${word} · ${materialSizeText(m.size, locale)}` : word;
-}
-
-// The title as rows and cards show it: an address without a readable segment reads "Link · claude.ai".
+// The title as rows and the viewer show it: an address without a readable segment reads "Link · claude.ai".
 function shownTitle(t: TFunction, m: Material): string {
     const title = materialDisplayTitle(m) || linkHost(m.link) || m.id;
     if (!materialTitleIsHost(m)) {
@@ -684,49 +671,7 @@ function shownTitle(t: TFunction, m: Material): string {
     return `${t(`library.materials.kind.${m.kind}`)} · ${title}`;
 }
 
-function primaryLabel(t: TFunction, open: ShownPanel, plan: MaterialOpen): string {
-    if (open) {
-        return t("library.materials.showIt");
-    }
-    return plan?.how === "folder" ? t("library.materials.menu.showInFolder") : t("library.materials.openInView");
-}
-
-// ---------- Cards (#1546, DS-MAT-010) ----------
-
-function MaterialVisualBox({ m, large = false }: { m: Material; large?: boolean }) {
-    const visual = large ? materialLargeVisual(m) : materialVisual(m);
-    const [failed, setFailed] = useState(false);
-    const src = visual.path
-        ? logoUrl(getWebServerEndpoint(), visual.path) + (visual.version ? `&v=${visual.version}` : "")
-        : "";
-    useEffect(() => {
-        setFailed(false);
-    }, [src]);
-    if (src && !failed) {
-        return (
-            <img
-                className={cn("mt-lib-card-img", large && "is-large")}
-                src={src}
-                loading={large ? "eager" : "lazy"}
-                decoding="async"
-                alt=""
-                draggable={false}
-                data-testid={large ? "library-detail-image" : "library-material-image"}
-                data-kind={m.kind}
-                onError={() => setFailed(true)}
-            />
-        );
-    }
-    const host = linkHost(m.link).replace(/^www\./, "");
-    return (
-        <span className="mt-lib-card-icon" data-testid="library-material-icon" aria-hidden>
-            <i className={makeIconClass(KindIcons[m.kind] ?? "file", true)} />
-            {host ? <span className="mt-lib-card-host">{host}</span> : null}
-        </span>
-    );
-}
-
-// A row's small visual: the same preview as the card's when there is one, else the kind icon.
+// A row's small visual: the capture or the picture when there is one, else the kind's icon.
 function RowThumb({ m }: { m: Material }) {
     const visual = materialVisual(m);
     const [failed, setFailed] = useState(false);
@@ -736,20 +681,23 @@ function RowThumb({ m }: { m: Material }) {
     useEffect(() => {
         setFailed(false);
     }, [src]);
+    const Icon = kindIconOf(m.kind);
     return (
-        <span className="mt-lib-mat-th" aria-hidden>
+        <span className="mt-row-thumb" aria-hidden>
             {src && !failed ? (
                 <img
-                    className="mt-lib-card-img"
+                    className="mt-row-img"
                     src={src}
                     alt=""
                     loading="lazy"
                     decoding="async"
                     draggable={false}
+                    data-testid="library-material-image"
+                    data-kind={m.kind}
                     onError={() => setFailed(true)}
                 />
             ) : (
-                <i className={makeIconClass(KindIcons[m.kind] ?? "file", true)} />
+                <Icon aria-hidden />
             )}
         </span>
     );
@@ -769,7 +717,7 @@ function ProjectChip({ name, className }: { name: string; className?: string }) 
     );
 }
 
-function MaterialCard({
+function MaterialRow({
     m,
     timeOnly,
     selected,
@@ -778,9 +726,7 @@ function MaterialCard({
     handlers,
     onSelect,
     onRenameDone,
-    asked,
     projectLabel,
-    children,
 }: {
     m: Material;
     timeOnly: boolean;
@@ -790,29 +736,24 @@ function MaterialCard({
     handlers: RowHandlers;
     onSelect: () => void;
     onRenameDone: () => void;
-    asked: boolean;
     projectLabel?: string;
-    children?: React.ReactNode;
 }) {
     const t = useT();
     const locale = useLocale();
-    const chip = materialStateChip(m);
     const plan = materialOpenPlan(m);
-    const title = shownTitle(t, m);
     return (
         <div
             role="option"
             tabIndex={selected ? 0 : -1}
             aria-selected={selected}
-            aria-label={title}
-            className={cn("mt-lib-card", selected && "is-sel")}
+            className={cn("mt-row", selected && "is-sel mt-selected-action")}
             data-tip={m.link || m.copypath || m.original || m.title}
             data-testid="library-material"
             data-material-id={m.id}
             data-kind={m.kind}
             onClick={onSelect}
             onDoubleClick={(e) => {
-                if ((e.target as HTMLElement).closest?.(".mt-lib-card-title")) {
+                if ((e.target as HTMLElement).closest?.(".mt-lib-mat-title")) {
                     handlers.onRename(m);
                     return;
                 }
@@ -828,194 +769,53 @@ function MaterialCard({
                 showMaterialMenu(e, m, handlers, locale);
             }}
         >
-            <div className="mt-lib-card-vis">
-                <MaterialVisualBox m={m} />
-                <span className={cn("mt-lib-card-kind", `is-${m.kind}`)} data-testid="library-material-kind">
-                    <i className={makeIconClass(KindIcons[m.kind] ?? "file", true)} aria-hidden />
-                    {t(`library.materials.kind.${m.kind}`)}
-                </span>
-                {chip ? (
-                    <Tag
-                        tone={chip.warn ? "warning" : "neutral"}
-                        className="mt-lib-card-state"
-                        data-testid="library-material-form"
-                    >
-                        {chip.key === "linkCopy" ? <i className={makeIconClass("cloud", true)} aria-hidden /> : null}
-                        {formLabel(t, chip, m, locale)}
-                    </Tag>
-                ) : null}
-                {projectLabel != null ? <ProjectChip name={projectLabel} className="mt-lib-card-proj-vis" /> : null}
-                {!renaming ? (
-                    <div className="mt-lib-card-acts">
-                        {!asked && (open != null || plan != null) ? (
-                            <MoltenButton
-                                type="button"
-                                variant="primary"
-                                className="mt-lib-mat-go rounded-4 px-2.5 py-1"
-                                tabIndex={selected ? 0 : -1}
-                                data-testid="library-material-open"
-                                onClick={(e) => {
-                                    e.stopPropagation();
-                                    handlers.onOpen(m, plan);
-                                }}
-                            >
-                                {primaryLabel(t, open, plan)}
-                            </MoltenButton>
-                        ) : null}
-                        <button
-                            type="button"
-                            className="mt-lib-mat-more"
-                            data-tip={t("library.materials.actions")}
-                            aria-label={t("library.materials.actions")}
-                            tabIndex={selected ? 0 : -1}
-                            data-testid="library-material-more"
-                            onClick={(e) => {
-                                e.stopPropagation();
-                                onSelect();
-                                showMaterialMenu(e, m, handlers, locale);
-                            }}
-                        >
-                            <i className={makeIconClass("ellipsis", true)} aria-hidden />
-                        </button>
-                    </div>
-                ) : null}
-            </div>
-            <div className="mt-lib-card-body">
-                {renaming ? (
-                    <RenameField m={m} onDone={onRenameDone} />
-                ) : (
-                    <div className="mt-lib-card-head">
-                        <b className="mt-lib-card-title mt-lib-mat-title">{title}</b>
-                        {m.pinned ? (
-                            <i
-                                className={cn(makeIconClass("thumbtack", true), "mt-lib-mat-pin")}
-                                data-tip={t("library.materials.pinned")}
-                                aria-label={t("library.materials.pinned")}
-                            />
-                        ) : null}
-                    </div>
-                )}
-                <MaterialPlaceLine m={m} open={open} />
-                <span className="mt-lib-card-origin">
-                    <MaterialFacts m={m} timeOnly={timeOnly} withKind={false} />
-                </span>
-                {children}
-            </div>
-        </div>
-    );
-}
-
-function MaterialRow({
-    m,
-    timeOnly,
-    selected,
-    renaming,
-    open,
-    handlers,
-    onSelect,
-    onRenameDone,
-    asked,
-    projectLabel,
-}: {
-    m: Material;
-    timeOnly: boolean;
-    selected: boolean;
-    renaming: boolean;
-    open: ShownPanel;
-    handlers: RowHandlers;
-    onSelect: () => void;
-    onRenameDone: () => void;
-    // A question is open under the row: its own buttons answer, the row's orange one steps aside.
-    asked: boolean;
-    projectLabel?: string;
-}) {
-    const t = useT();
-    const locale = useLocale();
-    const form = materialForm(m);
-    const plan = materialOpenPlan(m);
-    const formText = formLabel(t, form, m, locale);
-    const primary = primaryLabel(t, open, plan);
-    return (
-        <div
-            role="option"
-            tabIndex={selected ? 0 : -1}
-            aria-selected={selected}
-            className={cn("mt-lib-mat", selected && "is-sel")}
-            data-tip={m.link || m.copypath || m.original || m.title}
-            data-testid="library-material"
-            data-material-id={m.id}
-            onClick={onSelect}
-            onDoubleClick={(e) => {
-                if ((e.target as HTMLElement).closest?.(".mt-lib-mat-title")) {
-                    handlers.onRename(m);
-                    return;
-                }
-                if (plan != null) {
-                    handlers.onOpen(m, plan);
-                }
-            }}
-            onContextMenu={(e) => {
-                onSelect();
-                showMaterialMenu(e, m, handlers, locale);
-            }}
-        >
             <RowThumb m={m} />
-            {renaming ? (
-                <RenameField m={m} onDone={onRenameDone} />
-            ) : (
-                <span className="mt-lib-mat-tx">
-                    <b className="mt-lib-mat-title">{shownTitle(t, m)}</b>
+            <span className="mt-row-main">
+                <span className="mt-row-title">
+                    {open != null ? <StateMark kind="ready" /> : null}
+                    {renaming ? (
+                        <RenameField m={m} onDone={onRenameDone} />
+                    ) : (
+                        <b className="mt-lib-mat-title">{shownTitle(t, m)}</b>
+                    )}
+                    {m.pinned ? (
+                        <Pin
+                            className="mt-lib-mat-pin"
+                            data-tip={t("library.materials.pinned")}
+                            aria-label={t("library.materials.pinned")}
+                        />
+                    ) : null}
+                </span>
+                <span className="mt-row-sub">
                     <MaterialFacts m={m} timeOnly={timeOnly} />
                 </span>
-            )}
-            {projectLabel != null ? <ProjectChip name={projectLabel} /> : null}
-            {m.pinned ? (
-                <i
-                    className={cn(makeIconClass("thumbtack", true), "mt-lib-mat-pin")}
-                    data-tip={t("library.materials.pinned")}
-                    aria-label={t("library.materials.pinned")}
-                />
-            ) : null}
-            {open ? (
-                <OpenInPill m={m} tabId={open.tabId} />
-            ) : (
-                <Tag tone={form.warn ? "warning" : "neutral"} data-testid="library-material-form">
-                    {form.key === "linkCopy" ? <i className={makeIconClass("cloud", true)} aria-hidden /> : null}
-                    {formText}
-                </Tag>
-            )}
-            {!renaming && !asked && (open != null || plan != null) ? (
-                <MoltenButton
-                    type="button"
-                    variant="primary"
-                    className="mt-lib-mat-go rounded-4 px-2.5 py-1"
-                    tabIndex={selected ? 0 : -1}
-                    data-testid="library-material-open"
-                    onClick={(e) => {
-                        e.stopPropagation();
-                        handlers.onOpen(m, plan);
-                    }}
-                >
-                    {primary}
-                </MoltenButton>
-            ) : null}
-            {!renaming ? (
-                <button
-                    type="button"
-                    className="mt-lib-mat-more"
-                    data-tip={t("library.materials.actions")}
-                    aria-label={t("library.materials.actions")}
-                    tabIndex={selected ? 0 : -1}
-                    data-testid="library-material-more"
-                    onClick={(e) => {
-                        e.stopPropagation();
-                        onSelect();
-                        showMaterialMenu(e, m, handlers, locale);
-                    }}
-                >
-                    <i className={makeIconClass("ellipsis", true)} aria-hidden />
-                </button>
-            ) : null}
+            </span>
+            <span className="mt-row-end">
+                {projectLabel != null ? <ProjectChip name={projectLabel} /> : null}
+                {open ? (
+                    <OpenInPill m={m} tabId={open.tabId} />
+                ) : (
+                    <MaterialFormTag m={m} testId="library-material-form" />
+                )}
+                {!renaming ? (
+                    <MoltenButton
+                        type="button"
+                        variant="icon"
+                        size="sm"
+                        data-tip={t("library.materials.actions")}
+                        aria-label={t("library.materials.actions")}
+                        tabIndex={selected ? 0 : -1}
+                        data-testid="library-material-more"
+                        onClick={(e) => {
+                            e.stopPropagation();
+                            onSelect();
+                            showMaterialMenu(e, m, handlers, locale);
+                        }}
+                    >
+                        <Ellipsis aria-hidden />
+                    </MoltenButton>
+                ) : null}
+            </span>
         </div>
     );
 }
@@ -1334,167 +1134,6 @@ function ScopeBar({
     );
 }
 
-// ---------- The selected material's panel (FR-MAT-002 AC17) ----------
-
-function MaterialDetail({
-    m,
-    open,
-    handlers,
-    projectName,
-    renaming,
-    onRenameDone,
-    onClose,
-    children,
-}: {
-    m: Material;
-    open: ShownPanel;
-    handlers: RowHandlers;
-    projectName: string;
-    renaming: boolean;
-    onRenameDone: () => void;
-    onClose: () => void;
-    children?: React.ReactNode;
-}) {
-    const t = useT();
-    const locale = useLocale();
-    const chip = materialStateChip(m);
-    const plan = materialOpenPlan(m);
-    const title = shownTitle(t, m);
-    const folder = materialFolderPath(m);
-    const keep = materialKeepOffer(m);
-    const asked = children != null;
-    return (
-        <aside
-            className="mt-lib-detail"
-            aria-label={t("library.materials.detail.label")}
-            data-testid="library-material-detail"
-            data-material-id={m.id}
-            data-lib-escape="local"
-            onKeyDown={(e) => {
-                if (e.key === "Escape") {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    onClose();
-                }
-            }}
-        >
-            <div className="mt-lib-detail-vis">
-                <MaterialVisualBox m={m} large />
-                <span className={cn("mt-lib-card-kind", `is-${m.kind}`)}>
-                    <i className={makeIconClass(KindIcons[m.kind] ?? "file", true)} aria-hidden />
-                    {t(`library.materials.kind.${m.kind}`)}
-                </span>
-                <button
-                    type="button"
-                    className="mt-lib-detail-close cursor-pointer"
-                    data-tip={t("library.materials.detail.close")}
-                    aria-label={t("library.materials.detail.close")}
-                    data-testid="library-detail-close"
-                    onClick={onClose}
-                >
-                    <i className={makeIconClass("xmark", true)} aria-hidden />
-                </button>
-            </div>
-            <div className="mt-lib-detail-body">
-                {renaming ? (
-                    <RenameField m={m} onDone={onRenameDone} />
-                ) : (
-                    <b className="mt-lib-detail-title" data-testid="library-detail-title">
-                        {title}
-                    </b>
-                )}
-                <div className="mt-lib-detail-chips">
-                    {projectName ? <ProjectChip name={projectName} /> : null}
-                    {chip ? <Tag tone={chip.warn ? "warning" : "neutral"}>{formLabel(t, chip, m, locale)}</Tag> : null}
-                </div>
-                <MaterialPlaceLine m={m} open={open} />
-                <span className="mt-lib-card-origin is-wrap">
-                    <MaterialFacts m={m} timeOnly={false} withKind={false} />
-                </span>
-                {m.link ? <span className="mt-lib-detail-link">{m.link}</span> : null}
-                {children}
-                {!asked ? (
-                    <div className="mt-lib-detail-acts">
-                        {open != null || plan != null ? (
-                            <MoltenButton
-                                type="button"
-                                variant="primary"
-                                className="mt-lib-mat-go rounded-4"
-                                data-testid="library-detail-open"
-                                onClick={() => handlers.onOpen(m, plan)}
-                            >
-                                {primaryLabel(t, open, plan)}
-                            </MoltenButton>
-                        ) : null}
-                        <button
-                            type="button"
-                            className="mt-lib-btn cursor-pointer"
-                            data-testid="library-detail-pin"
-                            onClick={() => fireAndForget(() => pinMaterial(m, !m.pinned))}
-                        >
-                            {t(m.pinned ? "library.materials.menu.unpin" : "library.materials.menu.pin")}
-                        </button>
-                        <button
-                            type="button"
-                            className="mt-lib-btn cursor-pointer"
-                            data-testid="library-detail-rename"
-                            onClick={() => handlers.onRename(m)}
-                        >
-                            {t("library.materials.menu.rename")}
-                        </button>
-                        {folder ? (
-                            <button
-                                type="button"
-                                className="mt-lib-btn cursor-pointer"
-                                onClick={() => showInFolder(folder)}
-                            >
-                                {t("library.materials.menu.showInFolder")}
-                            </button>
-                        ) : null}
-                        {m.link ? (
-                            <button
-                                type="button"
-                                className="mt-lib-btn cursor-pointer"
-                                onClick={() => fireAndForget(() => copyText(m.link, "library.materials.linkCopied"))}
-                            >
-                                {t("library.materials.menu.copyLink")}
-                            </button>
-                        ) : null}
-                        {keep != null ? (
-                            <button
-                                type="button"
-                                className="mt-lib-btn cursor-pointer"
-                                onClick={() => fireAndForget(() => keepCopy(m, keep === "keepanyway"))}
-                            >
-                                {keep === "keepanyway"
-                                    ? t("library.materials.menu.keepAnyway")
-                                    : t("library.materials.menu.keepCopy", {
-                                          size: materialSizeText(m.size, locale) || "?",
-                                      })}
-                            </button>
-                        ) : null}
-                        <button
-                            type="button"
-                            className="mt-lib-btn cursor-pointer"
-                            data-testid="library-detail-delete"
-                            onClick={() => handlers.onDelete(m)}
-                        >
-                            {t("library.materials.menu.delete")}
-                        </button>
-                    </div>
-                ) : null}
-            </div>
-        </aside>
-    );
-}
-
-const ArrowMoves: Record<string, GridMove> = {
-    ArrowUp: "up",
-    ArrowDown: "down",
-    ArrowLeft: "left",
-    ArrowRight: "right",
-};
-
 export function MaterialsSection({ view, failed, query }: { view: MaterialsView; failed: boolean; query: string }) {
     const t = useT();
     const locale = useLocale();
@@ -1503,15 +1142,20 @@ export function MaterialsSection({ view, failed, query }: { view: MaterialsView;
     const findOpenPanel = useMemo(() => makeOpenPanelLookup(panels), [panels]);
     const workspaceProjectName = useWorkspaceProjectName();
     const [selected, setSelected] = useState<string>(null);
-    const [detailOpen, setDetailOpen] = useState(false);
+    const [paneOpen, setPaneOpen] = useState(false);
+    // Side by side, Escape closes the viewer (the column keeps the selection and says so); a row, an arrow key or a
+    // question that needs the viewer opens it again.
+    const [closed, setClosed] = useState(false);
+    const [infoOpen, setInfoOpen] = useState(true);
+    const [quick, setQuick] = useState(false);
     const [renaming, setRenaming] = useState<string>(null);
     const [asking, setAsking] = useState<{ id: string; plan: MaterialOpen }>(null);
     const [deleting, setDeleting] = useState<string>(null);
     const [recover, runRecover, dismissRecover] = useRecover(workspaceId);
     const listRef = useRef<HTMLDivElement>(null);
+    const zoomRef = useRef<ImageZoom>(null);
     const [rootEl, setRootEl] = useState<HTMLDivElement>(null);
-    const cards = useWideEnough(rootEl, MaterialsCardsMinWidth);
-    const detailRoom = useWideEnough(rootEl, MaterialsDetailMinWidth);
+    const wide = useWideEnough(rootEl, MaterialsViewerMinWidth);
     // The default is always the workspace's project; the choice lasts while the section stays open.
     const [scopeChoice, setScopeChoice] = useState<MaterialsScope>(ActiveScope);
     const workspace = useAtomValue(atoms.workspace);
@@ -1538,7 +1182,16 @@ export function MaterialsSection({ view, failed, query }: { view: MaterialsView;
     const order = groups.flatMap((g) => g.items);
     // The first row stands selected until the developer picks another.
     const current = order.find((m) => m.id === selected) ?? order[0] ?? null;
-    const detail = detailOpen && detailRoom && cards && current != null;
+    // Side by side the viewer follows the selection until it is closed; in a narrow section it covers the list once a row
+    // is chosen.
+    const viewerShown = current != null && (wide ? !closed : paneOpen);
+    const hasCurrent = current != null;
+    useEffect(() => {
+        if (!hasCurrent) {
+            setQuick(false);
+            setPaneOpen(false);
+        }
+    }, [hasCurrent]);
     if (failed && view == null) {
         return (
             <div className="mt-lib-empty" data-testid="library-materials-failed">
@@ -1563,16 +1216,50 @@ export function MaterialsSection({ view, failed, query }: { view: MaterialsView;
             : materialProjectName(m, activeKey, named, projects) || m.project.slice(0, 6);
     const projectLabel = (m: Material): string => (scope.kind === "all" ? projectLabelOf(m) : undefined);
     const scopeEmpty = (scoped?.length ?? 0) === 0;
-    const focusRow = (id: string) =>
-        requestAnimationFrame(() =>
-            listRef.current?.querySelector<HTMLElement>(`[data-material-id="${CSS.escape(id)}"]`)?.focus()
-        );
+    // Back to where the keys act: the row when the list is on screen, the section itself when the viewer covers it.
+    const focusBack = (id: string) =>
+        requestAnimationFrame(() => {
+            const row = listRef.current?.querySelector<HTMLElement>(`[data-material-id="${CSS.escape(id)}"]`);
+            if (row != null && row.offsetParent != null) {
+                row.focus();
+                return;
+            }
+            rootEl?.focus();
+        });
+    const closeQuick = () => {
+        setQuick(false);
+        if (current != null) {
+            focusBack(current.id);
+        }
+    };
+    const closePane = () => {
+        if (wide) {
+            setClosed(true);
+        } else {
+            setPaneOpen(false);
+        }
+        if (current != null) {
+            focusBack(current.id);
+        }
+    };
+    const choose = (id: string) => {
+        setSelected(id);
+        setClosed(false);
+    };
+    const resetAsks = () => {
+        setAsking(null);
+        setDeleting(null);
+        setRenaming(null);
+    };
     const handlers: RowHandlers = {
         onRename: (m) => {
             setAsking(null);
             setDeleting(null);
-            setSelected(m.id);
+            choose(m.id);
             setRenaming(m.id);
+            if (!wide) {
+                setPaneOpen(true);
+            }
         },
         onOpen: (m, plan) => {
             setDeleting(null);
@@ -1584,46 +1271,95 @@ export function MaterialsSection({ view, failed, query }: { view: MaterialsView;
             if (plan == null || openOutsideView(plan)) {
                 return;
             }
-            setSelected(m.id);
+            choose(m.id);
             setAsking({ id: m.id, plan });
+            if (!wide) {
+                setPaneOpen(true);
+            }
         },
         onDelete: (m) => {
             setAsking(null);
-            setSelected(m.id);
+            choose(m.id);
             setDeleting(m.id);
+            if (!wide) {
+                setPaneOpen(true);
+            }
         },
     };
-    const onListKey = (e: React.KeyboardEvent) => {
-        if (renaming != null || (e.target as HTMLElement).closest?.("[data-lib-escape]")) {
-            return;
-        }
-        const move = ArrowMoves[e.key];
-        if (move != null && (cards || move === "up" || move === "down")) {
-            e.preventDefault();
-            if (order.length === 0) {
-                return;
-            }
-            const i = Math.max(
-                0,
-                order.findIndex((m) => m.id === current?.id)
-            );
-            let j: number;
-            if (cards) {
-                const rects: CardRect[] = order.map((m) => {
-                    const el = listRef.current?.querySelector<HTMLElement>(`[data-material-id="${CSS.escape(m.id)}"]`);
-                    const r = el?.getBoundingClientRect();
-                    return { left: r?.left ?? 0, top: r?.top ?? 0, width: r?.width ?? 0, height: r?.height ?? 0 };
-                });
-                j = gridNeighbor(rects, i, move);
-            } else {
-                j = Math.min(order.length - 1, Math.max(0, i + (move === "down" ? 1 : -1)));
-            }
-            const next = order[j];
-            setSelected(next.id);
-            focusRow(next.id);
-            return;
-        }
+    const moveSelection = (dir: 1 | -1) => {
         if (current == null) {
+            return;
+        }
+        const id = neighborId(
+            order.map((m) => m.id),
+            current.id,
+            dir
+        );
+        if (id === current.id) {
+            return;
+        }
+        choose(id);
+        if (!quick) {
+            focusBack(id);
+        }
+    };
+    const onRootKey = (e: React.KeyboardEvent<HTMLDivElement>) => {
+        const target = e.target as HTMLElement;
+        const inner = target.closest?.("[data-lib-escape]");
+        const inMain = target === e.currentTarget || target.closest?.(".mt-mat-main") != null;
+        const typing =
+            renaming != null ||
+            !inMain ||
+            (inner != null && inner !== e.currentTarget) ||
+            target.closest?.("input, textarea, select") != null;
+        const action = viewerKeyAction(e, {
+            quickLook: quick,
+            paneOpen: viewerShown,
+            typing,
+            activating: target.closest?.("button, a") != null,
+            zoomable: viewerShown && !quick && zoomRef.current != null,
+        });
+        switch (action) {
+            case "previous":
+            case "quicklook-previous":
+                e.preventDefault();
+                moveSelection(-1);
+                return;
+            case "next":
+            case "quicklook-next":
+                e.preventDefault();
+                moveSelection(1);
+                return;
+            case "quicklook-open":
+                if (current != null) {
+                    e.preventDefault();
+                    setQuick(true);
+                }
+                return;
+            case "quicklook-close":
+                e.preventDefault();
+                e.stopPropagation();
+                closeQuick();
+                return;
+            case "pane-close":
+                e.preventDefault();
+                e.stopPropagation();
+                closePane();
+                return;
+            case "zoom-in":
+                e.preventDefault();
+                zoomRef.current?.step(1);
+                return;
+            case "zoom-out":
+                e.preventDefault();
+                zoomRef.current?.step(-1);
+                return;
+            case "zoom-fit":
+                e.preventDefault();
+                zoomRef.current?.fit();
+                return;
+        }
+        if (typing || current == null) {
             return;
         }
         if (e.key === "F2") {
@@ -1631,7 +1367,7 @@ export function MaterialsSection({ view, failed, query }: { view: MaterialsView;
             handlers.onRename(current);
             return;
         }
-        if (e.key === "Enter" && (e.target as HTMLElement).getAttribute?.("role") === "option") {
+        if (e.key === "Enter" && target.getAttribute?.("role") === "option") {
             e.preventDefault();
             handlers.onOpen(current, materialOpenPlan(current));
         }
@@ -1644,7 +1380,7 @@ export function MaterialsSection({ view, failed, query }: { view: MaterialsView;
                     plan={asking.plan}
                     onCancel={() => {
                         setAsking(null);
-                        focusRow(m.id);
+                        focusBack(m.id);
                     }}
                 />
             ) : null}
@@ -1653,7 +1389,7 @@ export function MaterialsSection({ view, failed, query }: { view: MaterialsView;
                     m={m}
                     onCancel={() => {
                         setDeleting(null);
-                        focusRow(m.id);
+                        focusBack(m.id);
                     }}
                     onConfirm={() => {
                         setDeleting(null);
@@ -1663,25 +1399,44 @@ export function MaterialsSection({ view, failed, query }: { view: MaterialsView;
             ) : null}
         </>
     );
+    const viewerActions = (m: Material): ViewerActions => {
+        const folder = materialFolderPath(m);
+        return {
+            onBack: closePane,
+            onPin: () => fireAndForget(() => pinMaterial(m, !m.pinned)),
+            onCopyPath: () => fireAndForget(() => copyText(folder, "library.materials.pathCopied")),
+            onCopyLink: () => fireAndForget(() => copyText(m.link, "library.materials.linkCopied")),
+            onShowInFolder: () => showInFolder(folder),
+            onOpen: () => handlers.onOpen(m, materialOpenPlan(m)),
+            onMenu: (e) => showMaterialMenu(e, m, handlers, locale),
+            onInfoToggle: () => setInfoOpen((v) => !v),
+            onRename: () => handlers.onRename(m),
+        };
+    };
     const onlyActiveEmpty = scopeEmpty && scope.kind === "active";
+    const localEscape = quick || viewerShown;
     return (
         <div
             ref={setRootEl}
-            className="flex flex-col gap-2"
+            className="mt-mat"
+            tabIndex={-1}
             data-testid="library-materials"
             data-project={view.project?.key}
-            data-layout={cards ? "cards" : "rows"}
+            data-layout={wide ? "split" : "pane"}
+            data-pane={paneOpen ? "viewer" : "list"}
             data-scope={scope.kind}
-            data-detail={detail ? "open" : "closed"}
+            data-lib-escape={localEscape ? "local" : undefined}
+            onKeyDown={onRootKey}
         >
             <ScopeBar
                 scope={scope}
                 onScope={(next) => {
                     setScopeChoice(next);
                     setSelected(null);
-                    setAsking(null);
-                    setDeleting(null);
-                    setRenaming(null);
+                    setClosed(false);
+                    setPaneOpen(false);
+                    setQuick(false);
+                    resetAsks();
                 }}
                 activeLabel={activeLabel}
                 activeCount={view.materials?.length ?? 0}
@@ -1699,7 +1454,7 @@ export function MaterialsSection({ view, failed, query }: { view: MaterialsView;
                         data-testid="library-materials-menu"
                         onClick={(e) => showSectionMenu(e, recover.running, runRecover)}
                     >
-                        <i className={makeIconClass("ellipsis", true)} aria-hidden />
+                        <Ellipsis className="h-3.5 w-3.5" aria-hidden />
                     </button>
                 ) : null}
             </ScopeBar>
@@ -1734,13 +1489,12 @@ export function MaterialsSection({ view, failed, query }: { view: MaterialsView;
                     ) : null}
                 </div>
             ) : (
-                <div className={cn("mt-lib-mat-main", detail && "has-detail")}>
+                <div className="mt-mat-main">
                     <div
                         ref={listRef}
-                        className="mt-lib-mat-list flex flex-col gap-0.5"
+                        className="mt-mat-list"
                         role="listbox"
                         aria-label={t("library.sections.materials.title")}
-                        onKeyDown={onListKey}
                     >
                         {groups.map((g) => (
                             <div
@@ -1750,71 +1504,75 @@ export function MaterialsSection({ view, failed, query }: { view: MaterialsView;
                             >
                                 <GroupHeader
                                     form="label"
-                                    className="px-2.5"
+                                    className="px-2"
                                     title={g.labelKey ? t(`library.materials.day.${g.labelKey}`) : g.label}
                                 />
-                                <div className={cards ? "mt-lib-cards" : "contents"}>
-                                    {g.items.map((m) => {
-                                        // The panel carries the questions and the title field of the material it shows.
-                                        const inPanel = detail && m.id === current?.id;
-                                        const props = {
-                                            m,
-                                            timeOnly: g.timeOnly,
-                                            selected: m.id === current?.id,
-                                            renaming: renaming === m.id && !inPanel,
-                                            asked: asking?.id === m.id || deleting === m.id,
-                                            open: findOpenPanel(m) as ShownPanel,
-                                            handlers,
-                                            projectLabel: projectLabel(m),
-                                            onSelect: () => {
-                                                setSelected(m.id);
-                                                setDetailOpen(true);
-                                            },
-                                            onRenameDone: () => {
-                                                setRenaming(null);
-                                                focusRow(m.id);
-                                            },
-                                        };
-                                        if (cards) {
-                                            return (
-                                                <MaterialCard key={m.id} {...props}>
-                                                    {inPanel ? null : asksFor(m)}
-                                                </MaterialCard>
-                                            );
-                                        }
-                                        return (
-                                            <div key={m.id} className="flex flex-col">
-                                                <MaterialRow {...props} />
-                                                {asksFor(m)}
-                                            </div>
-                                        );
-                                    })}
-                                </div>
+                                {g.items.map((m) => {
+                                    // The viewer carries the questions and the title field of the material it shows.
+                                    const inViewer = viewerShown && m.id === current?.id;
+                                    return (
+                                        <div key={m.id} className="flex flex-col">
+                                            <MaterialRow
+                                                m={m}
+                                                timeOnly={g.timeOnly}
+                                                selected={m.id === current?.id}
+                                                renaming={renaming === m.id && !inViewer}
+                                                open={findOpenPanel(m) as ShownPanel}
+                                                handlers={handlers}
+                                                projectLabel={projectLabel(m)}
+                                                onSelect={() => {
+                                                    choose(m.id);
+                                                    if (!wide) {
+                                                        setPaneOpen(true);
+                                                        requestAnimationFrame(() => rootEl?.focus());
+                                                    }
+                                                }}
+                                                onRenameDone={() => {
+                                                    setRenaming(null);
+                                                    focusBack(m.id);
+                                                }}
+                                            />
+                                            {inViewer ? null : asksFor(m)}
+                                        </div>
+                                    );
+                                })}
                             </div>
                         ))}
                     </div>
-                    {detail ? (
-                        <MaterialDetail
-                            key={current.id}
-                            m={current}
-                            open={findOpenPanel(current) as ShownPanel}
-                            handlers={handlers}
-                            projectName={projectLabelOf(current)}
-                            renaming={renaming === current.id}
-                            onRenameDone={() => {
-                                setRenaming(null);
-                                focusRow(current.id);
-                            }}
-                            onClose={() => {
-                                setDetailOpen(false);
-                                focusRow(current.id);
-                            }}
-                        >
-                            {asking?.id === current.id || deleting === current.id ? asksFor(current) : null}
-                        </MaterialDetail>
-                    ) : null}
+                    <div className="mt-mat-view">
+                        {viewerShown ? (
+                            <MaterialViewer
+                                key={current.id}
+                                m={current}
+                                panelOpen={findOpenPanel(current) != null}
+                                title={
+                                    renaming === current.id ? (
+                                        <RenameField
+                                            m={current}
+                                            onDone={() => {
+                                                setRenaming(null);
+                                                focusBack(current.id);
+                                            }}
+                                        />
+                                    ) : (
+                                        shownTitle(t, current)
+                                    )
+                                }
+                                place={<MaterialPlaceLine m={current} open={findOpenPanel(current) as ShownPanel} />}
+                                projectName={projectLabelOf(current)}
+                                asks={asking?.id === current.id || deleting === current.id ? asksFor(current) : null}
+                                infoOpen={infoOpen}
+                                pane={!wide}
+                                zoomRef={zoomRef}
+                                actions={viewerActions(current)}
+                            />
+                        ) : wide ? (
+                            <ViewerClosed />
+                        ) : null}
+                    </div>
                 </div>
             )}
+            {quick && current != null ? <QuickLook key={current.id} m={current} onClose={closeQuick} /> : null}
         </div>
     );
 }
