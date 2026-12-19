@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
 	"github.com/wavetermdev/waveterm/pkg/molten/agentqueue"
@@ -393,5 +394,77 @@ func TestAnAutomaticStartNotifiesTheDeveloper(t *testing.T) {
 	if !strings.Contains(note.Title, "#42") || !strings.Contains(note.Title, "Claude Code") || note.TitleText == nil ||
 		note.BlockId != "new-block" || len(note.Actions) != 1 || note.Actions[0].BlockId != "new-block" {
 		t.Fatalf("note %+v", note)
+	}
+}
+
+// #3021 (FR-MC-057): a queue file that could not be read is told as one card of Brokk's notification flow, by wavesrv.
+func TestAnUnreadableQueueFileIsToldInTheNotificationFlow(t *testing.T) {
+	t.Parallel()
+	f, _ := makeQueueLaunchFixture(t)
+	file := filepath.Join(f.dataDir, "agentqueue", "queue.json.corrupt-1766000000000")
+	f.r.NotifyAside(context.Background(), agentqueue.Aside{File: file, Count: 3})
+	if len(f.notes) != 1 {
+		t.Fatalf("notes %+v", f.notes)
+	}
+	note := f.notes[0]
+	if note.Source != "agentqueue" || note.Kind != "error" || note.Quiet || !strings.Contains(note.Key, filepath.Base(file)) {
+		t.Fatalf("the card is its source's, an error and told aloud, keyed to its file: %+v", note)
+	}
+	if note.Title == "" || note.TitleText == nil || note.TitleText.Code != "notif.agentqueue.asideTitle" {
+		t.Fatalf("the title is worded by a code: %+v", note)
+	}
+	if !strings.Contains(note.Message, "3 launches") || !strings.Contains(note.Message, file) ||
+		note.MessageText == nil || note.MessageText.Code != "notif.agentqueue.aside.other" ||
+		note.MessageText.Vars["count"] != "3" || note.MessageText.Vars["path"] != file {
+		t.Fatalf("the message names the launches and where they went: %+v", note)
+	}
+	if len(note.Actions) != 1 {
+		t.Fatalf("actions %+v", note.Actions)
+	}
+	reveal := note.Actions[0]
+	if reveal.Label != "Show in folder" || reveal.Kind != "gesture" || reveal.Gesture != "path:reveal" || reveal.Args["path"] != file ||
+		!reveal.Lasting || reveal.LabelText == nil || reveal.LabelText.Code != "notif.agentqueue.showInFolder" {
+		t.Fatalf("the action shows the file's folder: %+v", reveal)
+	}
+}
+
+func TestTheSetAsideNoticeSaysWhatIsKnownOfTheCount(t *testing.T) {
+	t.Parallel()
+	file := filepath.Join(t.TempDir(), "queue.json.corrupt-1")
+	cases := []struct {
+		aside   agentqueue.Aside
+		code    string
+		message string
+	}{
+		{agentqueue.Aside{File: file, Count: 1}, "notif.agentqueue.aside.one", "1 launch was set aside"},
+		{agentqueue.Aside{File: file, Count: 5}, "notif.agentqueue.aside.other", "5 launches were set aside"},
+		{agentqueue.Aside{File: file, Count: 2, Partial: true}, "notif.agentqueue.aside.atLeast", "2 or more launches"},
+		{agentqueue.Aside{File: file, Partial: true}, "notif.agentqueue.aside.unknown", "could not be counted"},
+	}
+	for _, c := range cases {
+		note := queueAsideNotice(c.aside)
+		if note.MessageText == nil || note.MessageText.Code != c.code || !strings.Contains(note.Message, c.message) || !strings.Contains(note.Message, file) {
+			t.Errorf("%+v: %q %+v", c.aside, note.Message, note.MessageText)
+		}
+		if note.Kind == "warning" {
+			t.Errorf("a warning opens the panel unasked: %+v", note)
+		}
+	}
+}
+
+// One unreadable file is one situation of the notification center: told again, it changes nothing.
+func TestTheSetAsideNoticeIsKeptOnceInTheCenter(t *testing.T) {
+	t.Parallel()
+	note := queueAsideNotice(agentqueue.Aside{File: filepath.Join(t.TempDir(), "queue.json.corrupt-1"), Count: 3})
+	meta := waveobj.MetaMapType{}
+	update := molten.NotificationPublishUpdate(meta, note, time.UnixMilli(1000), "a")
+	if len(update) != 1 {
+		t.Fatalf("first publish: %+v", update)
+	}
+	for k, v := range update {
+		meta[k] = v
+	}
+	if again := molten.NotificationPublishUpdate(meta, note, time.UnixMilli(2000), "b"); again != nil {
+		t.Fatalf("the same file told twice: %+v", again)
 	}
 }

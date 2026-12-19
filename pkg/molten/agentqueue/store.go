@@ -33,9 +33,9 @@ const (
 // moves a launch from waiting to starting only once, whoever asks.
 //
 // A file that cannot be read is moved aside (queue.json.corrupt-<time>) and the queue starts empty, so nothing is
-// overwritten; when it cannot even be moved aside, the store refuses every write. A launch the file holds that fails the
-// checks a new one passes (its id, its branch, its provider, its brief inside BriefDir, its state) is held for the
-// developer and never started.
+// overwritten, and TakeAside hands the Aside to the runner once, to tell the developer (FR-MC-057); when it cannot even
+// be moved aside, the store refuses every write. A launch the file holds that fails the checks a new one passes (its
+// id, its branch, its provider, its brief inside BriefDir, its state) is held for the developer and never started.
 type Store struct {
 	lock     sync.Mutex
 	file     string
@@ -47,6 +47,9 @@ type Store struct {
 	loaded bool
 	// broken: the file could not be read nor moved aside; no write is made over it.
 	broken error
+	// aside: the file set aside at the load, until TakeAside hands it over. The file is read once, so one unreadable file
+	// is one Aside, whatever the number of reads after it.
+	aside *Aside
 }
 
 type queueFile struct {
@@ -121,6 +124,20 @@ func copyFile(f queueFile) queueFile {
 	return rtn
 }
 
+// TakeAside is the file the store set aside when it could not read its own, once: the second call, and every later one,
+// finds nothing. It reads the queue's file first when nobody has yet.
+func (s *Store) TakeAside() (Aside, bool) {
+	s.lock.Lock()
+	defer s.lock.Unlock()
+	s.readLocked()
+	if s.aside == nil {
+		return Aside{}, false
+	}
+	taken := *s.aside
+	s.aside = nil
+	return taken, true
+}
+
 // readLocked is a copy of what the store holds, which the caller may change and write back.
 func (s *Store) readLocked() queueFile {
 	if !s.loaded {
@@ -137,6 +154,7 @@ func (s *Store) load() queueFile {
 	if errors.Is(err, os.ErrNotExist) {
 		return f
 	}
+	readErr := err
 	if err == nil {
 		err = json.Unmarshal(data, &f)
 	}
@@ -148,6 +166,9 @@ func (s *Store) load() queueFile {
 			return queueFile{}
 		}
 		log.Printf("%s the agent queue's file could not be read (%v): it was kept as %s and the queue starts empty\n", logPrefix, err, aside)
+		if set, tell := asideOf(aside, data, readErr); tell {
+			s.aside = &set
+		}
 		return queueFile{}
 	}
 	kept := f.Launches[:0:0]

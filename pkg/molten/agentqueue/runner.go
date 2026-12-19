@@ -80,9 +80,12 @@ type Env struct {
 	// BranchPattern is the project's naming of a feature branch (workflow.branchNaming.feature), "" for the default.
 	BranchPattern func(dir string) string
 	// Notify tells the developer that the queue started a launch on its own (no surprise in the UI).
-	Notify  func(ctx context.Context, l Launch)
-	Publish func(Snapshot)
-	Now     func() time.Time
+	Notify func(ctx context.Context, l Launch)
+	// NotifyAside tells the developer, once, that the queue's file could not be read and where its launches were set
+	// aside (FR-MC-057). Only wavesrv's own runner calls it: an agent's `molten agent queue` command never reaches it.
+	NotifyAside func(ctx context.Context, a Aside)
+	Publish     func(Snapshot)
+	Now         func() time.Time
 	// Every: how often the loop looks; 0 runs no loop (the tests call Tick).
 	Every time.Duration
 }
@@ -177,6 +180,7 @@ func (r *Runner) hasWork() bool {
 // by a stop are settled, old started ones dropped, and as many launches started as the budget has room for.
 func (r *Runner) Tick(ctx context.Context) {
 	r.learn(ctx)
+	r.tellAside(ctx)
 	r.pass.Lock()
 	defer r.pass.Unlock()
 	r.resume(ctx)
@@ -195,6 +199,15 @@ func (r *Runner) Tick(ctx context.Context) {
 		r.start(ctx, next, false, false)
 	}
 	r.publishIfBudgetChanged()
+}
+
+// tellAside hands the developer's notification the file the store set aside, the one time the store gives it.
+func (r *Runner) tellAside(ctx context.Context) {
+	aside, ok := r.env.Store.TakeAside()
+	if !ok || r.env.NotifyAside == nil {
+		return
+	}
+	r.env.NotifyAside(ctx, aside)
 }
 
 // resume settles, once, the launches a stop of MoltenTerm left claimed: one whose terminal is there started; any other

@@ -92,6 +92,7 @@ func startAgentQueue(restarter *Restarter) *agentqueue.Runner {
 		ProjectRoot:   agentqueue.ProjectRootWith(mission.ExecRunner),
 		BranchPattern: liveBranchPattern,
 		Notify:        restarter.NotifyQueued,
+		NotifyAside:   restarter.NotifyAside,
 		Publish:       publishQueue,
 		Every:         agentqueue.DefaultEvery,
 	})

@@ -139,7 +139,9 @@ type fixture struct {
 	closed    map[string]bool
 	ticketErr error
 	notified  []string
-	lock      sync.Mutex
+	// setAside: what the queue told the developer it set aside, one entry per notification it raised.
+	setAside []Aside
+	lock     sync.Mutex
 }
 
 func makeFixture(t *testing.T) *fixture {
@@ -193,8 +195,19 @@ func (f *fixture) open() {
 			defer f.lock.Unlock()
 			f.notified = append(f.notified, l.Id)
 		},
+		NotifyAside: func(ctx context.Context, a Aside) {
+			f.lock.Lock()
+			defer f.lock.Unlock()
+			f.setAside = append(f.setAside, a)
+		},
 		Now: f.clock.now,
 	})
+}
+
+func (f *fixture) asides() []Aside {
+	f.lock.Lock()
+	defer f.lock.Unlock()
+	return append([]Aside{}, f.setAside...)
 }
 
 func (f *fixture) setClosed(dir string, ticket int) {
