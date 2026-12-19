@@ -365,8 +365,12 @@ the line in one atomic push, deleted with it by `unfreeze` and by the close of t
 Never the shape of a branch: the pull-request flow leaves an `rc-X.Y.Z` branch of its own on origin, at its tag after a candidate, which looks
 like a line and is not one. A project that never froze takes every step as it always did: its `rc-X.Y.Z` branch is made again from the trunk
 and replaced, `promote` needs no tag, no other version is refused, and no milestone is read for it. A line cut before the record existed has
-none: unfreeze it (`molten release unfreeze`) and freeze it again to release it from the line. A freeze whose line is gone from origin is an
-error for the chain, never a line made again from the trunk; `unfreeze` clears the record.
+none, and `ready` and `prepare` warn of an `rc-X.Y.Z` on origin with no record of its freeze, since it looks like the pull-request flow's own
+branch: record its freeze in place, at the commit it was cut from, which touches neither the line nor its fixes
+(`git merge-base origin/rc-X.Y.Z origin/develop` prints the commit, then `git push origin <commit>:refs/molten/freeze/X.Y.Z`). `unfreeze`
+and freezing again is the way only for a line that holds nothing the trunk lacks: `unfreeze` refuses a line holding a fix the trunk has no
+equivalent of, until `molten release carry` has carried it. A freeze whose line is gone from origin is an error for the chain, never a line
+made again from the trunk; `unfreeze` clears the record.
 
 - **Candidate** (`promote`, `prepare`, `notes`, `finalize` of `X.Y.Z-N`): `promote --tag` requires the line's own workflows green on its head (one
   run is dispatched on the line when none qualifies) and notes that commit; the candidate is then prepared in the release worktree from
@@ -378,7 +382,8 @@ error for the chain, never a line made again from the trunk; `unfreeze` clears t
   to AI Testing. The release workflow admits a candidate tag on the line (`origin/rc-X.Y.Z`) as on `main`; a public tag is on `main` only.
 - **Public release**: `promote --tag X.Y.Z` brings the line onto the release branch (a fast-forward, else a merge commit whose tree is exactly the
   line's) once the workflows are green on the line's own head (the line's branch carries the runs, one is dispatched on it when none
-  qualifies). Refused, nothing pushed, when the release branch holds a change the line lacks. `prepare`, `notes` and `finalize` then run on the
+  qualifies). Refused, nothing pushed, when the release branch holds a change the line lacks, and when the line holds commits past its last
+  candidate (a fix merged since is cut into another candidate first, as the pull-request flow requires). `prepare`, `notes` and `finalize` then run on the
   release branch as without a line, after checking that its tree is the line's (`promote` again when it is not). `promote` without `--tag`
   refuses while a line the freeze recorded is open: it would release the trunk.
 - **Pull-request flow** (`prepare --pr`): the RC branch is the line itself: it is continued from its head, never made again from the trunk

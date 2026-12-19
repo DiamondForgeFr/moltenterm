@@ -360,8 +360,8 @@ func TestCiNeverFetchesAWordThatIsNoBranchName(t *testing.T) {
 		return plain(ctx, dir, name, args...)
 	}
 	for _, word := range []string{"rc-1.2.0..develop", "rc-1.2.0.lock", "rc-1.2.0/"} {
-		if _, ok := c.resolveRemoteOnly(context.Background(), dir, word); ok {
-			t.Fatalf("%q was read as a branch only the remote holds", word)
+		if _, ok, err := c.resolveRemoteOnly(context.Background(), dir, word); ok || err != nil {
+			t.Fatalf("%q was read as a branch only the remote holds: %v", word, err)
 		}
 	}
 	if len(fetches) != 0 {

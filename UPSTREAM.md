@@ -325,7 +325,11 @@ files, so a `develop` commit made after the freeze and not carried is in no cand
 
 - A version is frozen when the freeze's record is on origin (`refs/molten/freeze/X.Y.Z`, pushed with the line, deleted with it), never
   because an `rc-X.Y.Z` branch exists: the pull-request flow leaves one of its own, which a project that never froze keeps using as
-  before. A line cut before the record existed is unfrozen and frozen again.
+  before. A line cut before the record existed has none: `ready` and `prepare` warn of an `rc-X.Y.Z` with no record, and its freeze
+  is recorded in place (`git push origin <git merge-base origin/rc-X.Y.Z origin/develop>:refs/molten/freeze/X.Y.Z`), which touches
+  neither the line nor its fixes (`unfreeze` refuses a line holding a fix `develop` lacks).
+- A public release is refused, in the direct flow at `promote --tag` as in the pull-request flow at `ready`, while the line holds
+  commits past its last candidate: a fix merged since is cut into another candidate first.
 - A candidate `X.Y.Z-N` is prepared from `origin/rc-X.Y.Z`, committed and tagged on the line, and the line and the tag are pushed
   together (`--atomic`, the line with `--force-with-lease` on the head read, so a line that moved says to prepare again). `main`
   and `develop` are untouched; its `promote` requires the line's CI green on its head and the cut is made on that commit only, its

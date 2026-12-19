@@ -198,9 +198,14 @@ func TestAProjectThatNeverFrozeKeepsItsPullRequestFlow(t *testing.T) {
 		t.Fatalf("another version is held back by a line that was never frozen: %v", err)
 	}
 	mustRun(t, f, "prepare the public release", e.PreparePr(ctx, "v1.0.0"))
-	if strings.Contains(f.out.String(), "release line") {
-		t.Fatalf("a project that never froze talks of a release line:\n%s", f.out.String())
+	// Its readiness only warns that the branch it finds has no freeze behind it (the second review's L3): nothing the chain does
+	// is read from a line.
+	for _, line := range []string{"is released from its line", "goes on from its head on origin", "moved past its last candidate", "release line rc-1.0.0 is open"} {
+		if strings.Contains(f.out.String(), line) {
+			t.Fatalf("a project that never froze reads its branch as a release line (%q):\n%s", line, f.out.String())
+		}
 	}
+	wantOutput(t, f, "warning", "no freeze of 1.0.0 is recorded there", "rc-1.0.0 will be made from develop")
 }
 
 // milestoneReads is how many times a fake gh was asked for the open milestones.
@@ -482,5 +487,113 @@ func TestATrialMergeThatFailsWithoutAConflictSaysSo(t *testing.T) {
 	mustFail(t, f, "a trial merge of unrelated histories", err, "failed without a conflict")
 	if strings.Contains(err.Error(), "conflicts in") {
 		t.Fatalf("a merge with no conflict is said to conflict: %v", err)
+	}
+}
+
+// The second review of #3008.
+
+// M-new: in the direct flow, a public release must not ship commits no candidate carried. A fix merged on the line after its
+// last candidate has been through no candidate's cut and no gold: promoting the line would put it on the release branch,
+// and the release that follows would ship it. The promotion and the readiness refuse it as the pull-request flow does, and
+// a candidate cut since lets the release go on.
+func TestADirectPublicReleaseIsRefusedWhileTheLineHoldsAFixNoCandidateCarried(t *testing.T) {
+	t.Parallel()
+	f, _ := makeChainFixture(t)
+	ctx := context.Background()
+	pr := &fakePrGitHub{t: t, f: f, checks: []string{"pass"}, state: "CLEAN"}
+	e := f.lineEnv(pr)
+	mustRun(t, f, "prepare the candidate", e.Prepare(ctx, "v1.1.0-1"))
+	mustRun(t, f, "finalize the candidate", e.Finalize(ctx, "v1.1.0-1"))
+	f.commitOnBranch(t, lineName, "fix-10.txt", "fixed\n", "fix(#10): a crash on the line")
+	main := f.originRef(t, "main")
+
+	err := e.Promote(ctx, PromoteOptions{Workflows: []string{"ci.yml"}, Tag: "v1.1.0"})
+	mustFail(t, f, "the public promotion after an untested fix", err, "rc-1.1.0 moved past its last candidate v1.1.0-1 by 1 commit(s)")
+	mustFail(t, f, "the public promotion after an untested fix", err, "fix(#10): a crash on the line")
+	mustFail(t, f, "the public promotion after an untested fix", err, "cut another release candidate first")
+	mustFail(t, f, "the public promotion after an untested fix", err, "nothing was pushed")
+	if f.originRef(t, "main") != main {
+		t.Fatalf("main moved on a refused promotion")
+	}
+	mustFail(t, f, "ready of the public release", e.Ready(ctx, "v1.1.0", false), "rc-1.1.0 moved past its last candidate v1.1.0-1")
+
+	mustRun(t, f, "prepare the second candidate", e.Prepare(ctx, "v1.1.0-2"))
+	mustRun(t, f, "finalize the second candidate", e.Finalize(ctx, "v1.1.0-2"))
+	f.out.Reset()
+	mustRun(t, f, "ready of the public release", e.Ready(ctx, "v1.1.0", false))
+	wantOutput(t, f, "rc-1.1.0 is where its last candidate v1.1.0-2 left it")
+	mustRun(t, f, "promote the public release", e.Promote(ctx, PromoteOptions{Workflows: []string{"ci.yml"}, Tag: "v1.1.0"}))
+	if got := f.originRef(t, "main"); got != f.originRef(t, lineName) {
+		t.Fatalf("main is at %s, want the line's head after its last candidate", got)
+	}
+}
+
+// L1: the last candidate of a line is the commit origin's tag points to. A local tag of the same name that points elsewhere
+// (a stale one, or one moved by hand) decides nothing.
+func TestAStaleLocalTagDoesNotDecideTheLastCandidate(t *testing.T) {
+	t.Parallel()
+	f, s := makeChainFixture(t)
+	ctx := context.Background()
+	e := f.lineEnv(&fakePrGitHub{t: t, f: f, checks: []string{"pass"}, state: "CLEAN"})
+	mustRun(t, f, "prepare the candidate", e.Prepare(ctx, "v1.1.0-1"))
+	mustRun(t, f, "finalize the candidate", e.Finalize(ctx, "v1.1.0-1"))
+	gitIn(t, f.checkout, "tag", "-f", "v1.1.0-1", s.third)
+
+	p, err := e.LoadProject(ctx)
+	mustRun(t, f, "load", err)
+	line, err := e.liveLine(ctx, p, mustBase("1.1.0"))
+	mustRun(t, f, "line", err)
+	tag, after, err := e.movedPastLastCandidate(ctx, p, line)
+	mustRun(t, f, "moved past", err)
+	if tag != "v1.1.0-1" || len(after) != 0 {
+		t.Fatalf("the stale local tag decided: the line is read as %d commit(s) past %s, origin's tag is at the line's head", len(after), tag)
+	}
+}
+
+// L3: a line `molten release freeze` cut before the freeze was recorded looks like the pull-request flow's own branch. `ready`
+// says so and how to record its freeze in place, without touching the line; once recorded, the chain reads it as a line.
+// A frozen line, and a version with no branch at all, get no such warning.
+func TestAPreRecordLineIsWarnedOfAndAdoptedInPlace(t *testing.T) {
+	t.Parallel()
+	f, _ := makeChainFixture(t)
+	ctx := context.Background()
+	e := f.lineEnv(&fakePrGitHub{t: t, f: f, checks: []string{"pass"}, state: "CLEAN"})
+	const warning = "no freeze of 1.1.0 is recorded there"
+
+	f.out.Reset()
+	mustRun(t, f, "ready of a frozen line", e.Ready(ctx, "v1.1.0-1", false))
+	if strings.Contains(f.out.String(), warning) {
+		t.Fatalf("a recorded freeze is warned of:\n%s", f.out.String())
+	}
+
+	line := f.originRef(t, lineName)
+	cut := f.originRef(t, "refs/molten/freeze/1.1.0")
+	gitIn(t, f.origin, "update-ref", "-d", "refs/molten/freeze/1.1.0")
+	f.out.Reset()
+	_ = e.Ready(ctx, "v1.1.0-1", false)
+	wantOutput(t, f, "warning", warning, "git merge-base origin/rc-1.1.0 origin/develop", ":refs/molten/freeze/1.1.0")
+	if strings.Contains(f.out.String(), "is released from its line") {
+		t.Fatalf("a branch with no record is read as a line:\n%s", f.out.String())
+	}
+
+	// A version with no branch on origin has no line that predates anything.
+	f.out.Reset()
+	_ = e.Ready(ctx, "v1.3.0-1", false)
+	if strings.Contains(f.out.String(), "no freeze of") {
+		t.Fatalf("a version with no branch is warned of:\n%s", f.out.String())
+	}
+
+	// The advice: the commit the line was cut from, pushed as the record.
+	gitIn(t, f.checkout, "fetch", "--quiet", "origin")
+	base := gitIn(t, f.checkout, "merge-base", "origin/rc-1.1.0", "origin/develop")
+	if base != cut {
+		t.Fatalf("the merge base %s is not the commit the freeze cut the line at, %s", base, cut)
+	}
+	gitIn(t, f.checkout, "push", "--quiet", "origin", base+":refs/molten/freeze/1.1.0")
+	f.out.Reset()
+	mustRun(t, f, "ready once the freeze is recorded", e.Ready(ctx, "v1.1.0-1", false))
+	wantOutput(t, f, "v1.1.0-1 is released from its line rc-1.1.0")
+	if strings.Contains(f.out.String(), warning) || f.originRef(t, lineName) != line {
+		t.Fatalf("recording the freeze in place warned again or touched the line:\n%s", f.out.String())
 	}
 }

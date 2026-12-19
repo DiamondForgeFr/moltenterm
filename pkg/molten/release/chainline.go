@@ -5,7 +5,9 @@ package release
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -27,7 +29,8 @@ import (
 // freezeRefPrefix is where `molten release freeze` records a freeze on origin: one ref per version, at the commit the
 // line was cut at, pushed with the line in one atomic push and deleted with it. It is no branch and no tag: no workflow
 // starts on it and no branch list shows it. A line cut by a version of MoltenTerm that did not record it is read as no
-// line by the chain (unfreeze it and freeze it again to release it from the line).
+// line by the chain, and `ready` warns of it (warnLinePredatesRecord): its freeze is recorded in place, at the commit it
+// was cut from, without touching the line.
 const freezeRefPrefix = "refs/molten/freeze/"
 
 func freezeRef(v versions.Version) string {
@@ -140,25 +143,38 @@ func (e *Env) openLineOtherThan(ctx context.Context, p *Project, v versions.Vers
 	return nil, nil
 }
 
-// originReleaseTags are the release tags origin holds: a tag only this checkout has (left by an interrupted step) is no
-// release.
-func (e *Env) originReleaseTags(ctx context.Context, p *Project) []string {
-	out, err := e.git(ctx, p.Root, "ls-remote", "--tags", "--refs", "origin")
+// originReleaseTagCommits are the release tags origin holds and the commit each one points to there (an annotated tag's
+// peeled commit): a tag only this checkout has (left by an interrupted step), or one this checkout has moved, is not what
+// origin has, and never decides.
+func (e *Env) originReleaseTagCommits(ctx context.Context, p *Project) map[string]string {
+	out, err := e.git(ctx, p.Root, "ls-remote", "--tags", "origin")
 	if err != nil {
 		return nil
 	}
-	tags := []string{}
+	commits := map[string]string{}
+	peeled := map[string]bool{}
 	for _, line := range strings.Split(out, "\n") {
-		_, ref, ok := strings.Cut(strings.TrimSpace(line), "\t")
-		tag, isTag := strings.CutPrefix(ref, "refs/tags/")
-		if !ok || !isTag {
+		sha, ref, ok := strings.Cut(strings.TrimSpace(line), "\t")
+		name, isTag := strings.CutPrefix(ref, "refs/tags/")
+		if !ok || !isTag || sha == "" {
 			continue
 		}
-		if _, release := p.Rules.ReleaseOf(tag); release {
-			tags = append(tags, tag)
+		isPeeled := strings.HasSuffix(name, "^{}")
+		name = strings.TrimSuffix(name, "^{}")
+		if _, release := p.Rules.ReleaseOf(name); !release {
+			continue
+		}
+		if isPeeled || !peeled[name] {
+			commits[name] = sha
+			peeled[name] = peeled[name] || isPeeled
 		}
 	}
-	return tags
+	return commits
+}
+
+// originReleaseTags are the release tags origin holds.
+func (e *Env) originReleaseTags(ctx context.Context, p *Project) []string {
+	return slices.Sorted(maps.Keys(e.originReleaseTagCommits(ctx, p)))
 }
 
 // errOtherLine refuses a release of a version while another one is on its line.
@@ -205,12 +221,14 @@ func (e *Env) requireLinePromoted(ctx context.Context, p *Project, line *Release
 // number them, and only the ones origin holds count.
 func (e *Env) lastCandidateOn(ctx context.Context, p *Project, line *ReleaseLine) (string, string) {
 	best, bestTag, bestCommit := versions.Version{}, "", ""
-	for _, tag := range e.originReleaseTags(ctx, p) {
+	for tag, originCommit := range e.originReleaseTagCommits(ctx, p) {
 		tv, ok := p.Rules.ReleaseOf(tag)
 		if !ok || !tv.IsRc() || tv.Base().String() != line.Version {
 			continue
 		}
-		commit := e.revParse(ctx, p.Root, "refs/tags/"+tag)
+		// The commit is the one origin's tag points to, as a commit this checkout has: a local tag of the same name that
+		// points elsewhere (a stale one, or one moved by hand) decides nothing.
+		commit := e.revParse(ctx, p.Root, originCommit)
 		if commit == "" || !(e.isAncestor(ctx, p.Root, commit, line.Commit) || (line.cut != "" && e.isAncestor(ctx, p.Root, line.cut, commit))) {
 			continue
 		}
@@ -233,6 +251,37 @@ func (e *Env) movedPastLastCandidate(ctx context.Context, p *Project, line *Rele
 		return tag, nil, err
 	}
 	return tag, after, nil
+}
+
+// movedPastMessage is what a public release of a line is refused for when the line holds commits no candidate carried:
+// what ships must be what a candidate was cut from and tested as, in the pull-request flow and in the direct one.
+func movedPastMessage(line *ReleaseLine, tag string, after []string) string {
+	return fmt.Sprintf("%s moved past its last candidate %s by %d commit(s) (%s): cut another release candidate first", line.Name, tag, len(after), listCommits(after))
+}
+
+// refuseStableAfterCandidate is nil when the line is where its last candidate left it, or has no candidate.
+func (e *Env) refuseStableAfterCandidate(ctx context.Context, p *Project, line *ReleaseLine) error {
+	tag, after, err := e.movedPastLastCandidate(ctx, p, line)
+	if err != nil {
+		return err
+	}
+	if len(after) > 0 {
+		return errors.New(movedPastMessage(line, tag, after))
+	}
+	return nil
+}
+
+// warnLinePredatesRecord says that origin holds the branch of a version for which no freeze is recorded: the chain takes it
+// for the pull-request flow's own branch, which is made again from the trunk, never for a release line. A line that
+// `molten release freeze` cut before the record existed looks the same, so the warning says how to record its freeze in
+// place: the line and its commits are not touched, and unfreezing it would refuse while it holds a fix the trunk lacks.
+func (e *Env) warnLinePredatesRecord(ctx context.Context, r *readiness, p *Project, v versions.Version) {
+	branch, err := e.lineBranch(ctx, p, v)
+	if err != nil || branch == nil {
+		return
+	}
+	r.warn("%s is on origin, but no freeze of %s is recorded there: it is taken for the pull-request flow's own branch, which is made again from %s, and not for a release line. If molten release freeze cut it before the freeze was recorded (the line predates the record), record the freeze in place, at the commit the line was cut from, so that %s is released from it: git push origin <the commit printed by git merge-base origin/%s origin/%s>:%s",
+		branch.Name, v.Base(), p.Trunk, v.Base(), branch.Name, p.Trunk, freezeRef(v))
 }
 
 // listCommits writes commits for a message: at most maxListedCommits of them, the rest counted.

@@ -667,7 +667,11 @@ func (c *Ci) remoteOf(ctx context.Context, project string, branch string) string
 func (c *Ci) resolveBranch(ctx context.Context, project string, branch string) (ciTarget, error) {
 	sha, tree, err := c.resolveRev(ctx, project, branch)
 	if err != nil {
-		if target, ok := c.resolveRemoteOnly(ctx, project, branch); ok {
+		target, ok, remoteErr := c.resolveRemoteOnly(ctx, project, branch)
+		if remoteErr != nil {
+			return ciTarget{}, remoteErr
+		}
+		if ok {
 			return target, nil
 		}
 		return ciTarget{}, err
@@ -709,25 +713,31 @@ func (c *Ci) resolveBranch(ctx context.Context, project string, branch string) (
 var remoteBranchRegex = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/-]*$`)
 
 // resolveRemoteOnly is a branch that only the remote holds, such as a release line (rc-X.Y.Z, FR-REL-007) nobody
-// checked out: its head on the remote is what a run tests, fetched first, since a line is cut and moved by pushes.
-func (c *Ci) resolveRemoteOnly(ctx context.Context, project string, branch string) (ciTarget, bool) {
+// checked out: its head on the remote is what a run tests, fetched first, since a line is cut and moved by pushes. A fetch
+// that fails is no reason to test the last head this computer knew: a line deleted on the remote, or a remote out of
+// reach, leaves a stale remote ref behind, and the error says so. With no such ref the branch is just unknown (false, nil).
+func (c *Ci) resolveRemoteOnly(ctx context.Context, project string, branch string) (ciTarget, bool, error) {
 	if !remoteBranchRegex.MatchString(branch) || commitIdRegex.MatchString(branch) || strings.Contains(branch, "..") || strings.HasSuffix(branch, ".lock") || strings.HasSuffix(branch, "/") {
-		return ciTarget{}, false
+		return ciTarget{}, false, nil
 	}
 	remoteName := c.remoteOf(ctx, project, branch)
 	remoteRef := "refs/remotes/" + remoteName + "/" + branch
 	fetchCtx, cancel := context.WithTimeout(ctx, ciStatusesTimeout)
-	c.git(fetchCtx, project, "fetch", "--quiet", "--no-tags", remoteName, "+refs/heads/"+branch+":"+remoteRef)
+	_, fetchErr := c.git(fetchCtx, project, "fetch", "--quiet", "--no-tags", remoteName, "+refs/heads/"+branch+":"+remoteRef)
 	cancel()
 	remote, err := c.git(ctx, project, "rev-parse", "--verify", "--quiet", remoteRef+"^{commit}")
 	if err != nil || remote == "" {
-		return ciTarget{}, false
+		return ciTarget{}, false, nil
+	}
+	if fetchErr != nil {
+		return ciTarget{}, false, uimsg.Errorf(uimsg.Make("mission.ci.remoteBranchNotFetched", "branch", branch, "remote", remoteName, "head", shortSha(remote)),
+			"%s could not be fetched from %s (deleted there, or %s cannot be reached): the last head this computer knew, %s, is not tested", branch, remoteName, remoteName, shortSha(remote))
 	}
 	sha, tree, err := c.resolveRev(ctx, project, remote)
 	if err != nil {
-		return ciTarget{}, false
+		return ciTarget{}, false, nil
 	}
-	return ciTarget{sha: sha, tree: tree, branch: branch}, true
+	return ciTarget{sha: sha, tree: tree, branch: branch}, true, nil
 }
 
 func (c *Ci) gitCommonDir(ctx context.Context, dir string) string {
