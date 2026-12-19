@@ -125,7 +125,7 @@ describe("the folded card (AC-1, AC-2, AC-3)", () => {
         expect(unknown).not.toContain('data-testid="provider-mark"');
     });
 
-    it("leaves the account tag's place empty until its ticket fills it (#2906)", () => {
+    it("leaves the account tag's place empty while no agent has two accounts (#2906)", () => {
         const card = cardOf(render([agent("a1", "Clara", "idle")]), "a1");
         expect(card).toContain('<span class="mt-sb-acard-l1"><span class="mt-sb-agent-nm">Clara</span></span>');
     });

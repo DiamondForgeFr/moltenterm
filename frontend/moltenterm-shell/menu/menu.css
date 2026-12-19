@@ -95,6 +95,10 @@
     font-size: var(--mt-text-11);
     color: var(--mt-text-muted);
 }
+/* An account's tag and name (#2906) read in the row's own text colour, whatever state the row is in. */
+.molten-menu-label .df-acct-named {
+    color: inherit;
+}
 /* An action at the row's end (#2688): the row's own click does it. */
 .molten-menu-trail {
     margin-left: 16px;

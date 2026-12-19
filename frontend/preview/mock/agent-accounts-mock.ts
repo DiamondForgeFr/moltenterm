@@ -8,9 +8,11 @@
 // Code has Perso and Work, and a sign-in runs for Work: the sign-in sheet's, #2904), "workdone" (the same, signed in). Nothing is
 // written anywhere: a write answers and changes only this page's copy.
 
+import { atom } from "jotai";
 import {
     AccountAddCommand,
     AccountBindCommand,
+    AccountIdentityCommand,
     AccountPaneCommand,
     AccountRemoveCommand,
     AccountRenameCommand,
@@ -20,6 +22,8 @@ import {
     AccountsList,
     AccountsListCommand,
     AccountTerminalCommand,
+    defaultAccountColor,
+    defaultAccountLabel,
     type AccountInfo,
 } from "../../moltenterm-shell/settings/agent-accounts-model";
 import { AgentAccounts, setAccountsTransport } from "../../moltenterm-shell/settings/agent-accounts-store";
@@ -50,10 +54,31 @@ function account(
         folder,
         var: found.var,
         defaultfolder: folder === "",
+        color: "",
+        label: "",
         state: "signedin",
         usedby: {},
         ...over,
     };
+}
+
+// What wavesrv does when it serves the list (ResolveIdentities in pkg/molten/agentaccounts/identity.go): an account with no
+// colour or label of its own takes the first colour its agent's earlier accounts do not use and its name's initial.
+function withIdentities(accounts: AccountInfo[]): AccountInfo[] {
+    const taken = new Map<string, string[]>();
+    for (const a of accounts) {
+        if (a.color) {
+            taken.set(a.agent, [...(taken.get(a.agent) ?? []), a.color]);
+        }
+    }
+    return accounts.map((a) => {
+        if (!a.color) {
+            const color = defaultAccountColor(taken.get(a.agent) ?? []);
+            taken.set(a.agent, [...(taken.get(a.agent) ?? []), color]);
+            a = { ...a, color };
+        }
+        return { ...a, label: a.label || defaultAccountLabel(a.name) };
+    });
 }
 
 export function accountsFor(scenario: AccountsScenario): AccountsList {
@@ -86,12 +111,16 @@ export function accountsFor(scenario: AccountsScenario): AccountsList {
             const count = accounts.filter((a) => a.agent === agent.id).length;
             return { ...agent, accounts: count, active: count >= 2 };
         }),
-        accounts,
+        accounts: withIdentities(accounts),
     };
 }
 
+// The accounts the agents of some panes really run on, as wavesrv reads them from the folder their launcher reported: a
+// pane that is not named answers with no account, as an agent whose folder is not known yet does.
+export type PaneAccounts = Record<string, { agent: string; accountid: string }>;
+
 // The answers of the route, over a copy of the scenario's list that a write changes.
-export function installAgentAccountsMock(scenario: AccountsScenario): void {
+export function installAgentAccountsMock(scenario: AccountsScenario, panes: PaneAccounts = {}): void {
     let list = accountsFor(scenario);
     let created = 0;
     setAccountsTransport(async (command, data: any) => {
@@ -107,10 +136,13 @@ export function installAgentAccountsMock(scenario: AccountsScenario): void {
                     data.folder || `${Home}/.${data.agent}-${data.name.toLowerCase()}`,
                     {
                         state: "notsignedin",
+                        color: data.color,
+                        label: data.label,
+                        icon: data.icon,
                     }
                 );
-                list = { ...list, accounts: [...list.accounts, added] };
-                return { account: added };
+                list = { ...list, accounts: withIdentities([...list.accounts, added]) };
+                return { account: list.accounts.find((a) => a.id === added.id) };
             }
             case AccountRenameCommand:
                 list = {
@@ -118,6 +150,17 @@ export function installAgentAccountsMock(scenario: AccountsScenario): void {
                     accounts: list.accounts.map((a) => (a.id === data.id ? { ...a, name: data.name } : a)),
                 };
                 return null;
+            case AccountIdentityCommand: {
+                list = {
+                    ...list,
+                    accounts: list.accounts.map((a) =>
+                        a.id === data.id
+                            ? { ...a, color: data.color, label: data.label, icon: data.icon || undefined }
+                            : a
+                    ),
+                };
+                return list.accounts.find((a) => a.id === data.id);
+            }
             case AccountRemoveCommand:
                 list = { ...list, accounts: list.accounts.filter((a) => a.id !== data.id) };
                 return { removed: true };
@@ -128,7 +171,7 @@ export function installAgentAccountsMock(scenario: AccountsScenario): void {
             case AccountReopenCommand:
                 return { reopened: true };
             case AccountPaneCommand:
-                return { blockid: data.blockid };
+                return { blockid: data.blockid, ...panes[data.blockid], source: "launcher" };
             case AccountSignInCommand:
                 return { meta: {} };
             case AccountSignInDoneCommand:
@@ -137,4 +180,7 @@ export function installAgentAccountsMock(scenario: AccountsScenario): void {
         return null;
     });
     AgentAccounts.resetInstance();
+    // The cards and the companion mount their account view only while the setting the window holds gives an agent two
+    // accounts, and the preview window follows no settings: the scenario's list says it instead.
+    AgentAccounts.getInstance().activeAtom = atom(list.agents.some((agent) => agent.active));
 }

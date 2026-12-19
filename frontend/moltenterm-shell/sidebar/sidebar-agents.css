@@ -228,6 +228,12 @@
     color: var(--color-secondary);
 }
 
+/* An agent on another account than its workspace's (#2906) says so on its state line, in the warning tone whatever its
+   state: the words are the message, the tone only marks it. */
+.mt-sb-acard[data-state] .mt-sb-agent-ss[data-tone="warning"] {
+    color: var(--mt-state-warning);
+}
+
 /* A lead that works only through its sub-agents (#2502): its turn ended, so the line says it in the action colour. */
 .mt-sb-acard.is-subs .mt-sb-agent-ss {
     color: var(--mt-accent);
@@ -411,6 +417,19 @@
     color: var(--color-secondary);
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+
+/* The Account row (#2906) is a facts list of its own after the others: it runs on from them as one more row. */
+.mt-sb-acard-facts + .mt-sb-acard-facts {
+    padding-top: 0;
+}
+
+.mt-sb-acard-facts:has(+ .mt-sb-acard-facts) {
+    padding-bottom: 0;
+}
+
+.mt-sb-acard-facts > dd .df-acct-named {
+    vertical-align: middle;
 }
 
 /* The developer's note, whole and wrapped, on the same column (#2008). */
@@ -627,10 +646,12 @@
 }
 
 /* The two actions of the card (AC-5): its terminal, and everything about it. */
+/* Wraps: a mismatch adds "Reopen on …" (#2906) to a row that already fills a narrow panel. */
 .mt-sb-acard-acts {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 4px;
+    gap: 2px 4px;
     padding: 6px 10px 2px 41px;
     white-space: nowrap;
 }

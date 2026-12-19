@@ -60,6 +60,8 @@ const work: AccountInfo = {
     folder: "/h/.claude-work",
     var: "CLAUDE_CONFIG_DIR",
     defaultfolder: false,
+    color: "2",
+    label: "W",
     state: "notsignedin",
     usedby: {},
 };

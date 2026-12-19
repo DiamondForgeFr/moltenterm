@@ -83,12 +83,52 @@ describe("a row that only says something", () => {
     });
 });
 
+describe("the tag of an account in a row (FR-ACCT-015, #2906)", () => {
+    const tag = (over: Partial<NonNullable<ContextMenuItem["account"]>> = {}) => ({
+        color: "2",
+        label: "P",
+        tag: "Account: Pro",
+        ...over,
+    });
+
+    it("draws the tag before the account's name, named for assistive technology", () => {
+        const html = draw([{ label: "Pro", type: "checkbox", checked: false, account: tag() }]);
+        expect(html).toMatch(
+            /<span class="df-acct-named"><span aria-label="Account: Pro" class="df-acct-tag" role="img" data-acct="2">P<\/span><span class="df-acct-name">Pro<\/span><\/span>/
+        );
+    });
+
+    it("draws the icon the account chose in place of its label", () => {
+        const html = draw([{ label: "Pro", account: tag({ icon: "briefcase" }) }]);
+        expect(html).toContain("<svg");
+        expect(html).not.toMatch(/data-acct="2"[^>]*>P</);
+    });
+
+    it("puts the tag and the name of a note's account after its words, on the same line", () => {
+        const html = draw([
+            {
+                label: "Default account of this workspace:",
+                icon: "circle-info",
+                enabled: false,
+                note: true,
+                account: tag({ name: "Personal" }),
+            },
+        ]);
+        expect(html).toContain('class="molten-menu-label" data-inline=""');
+        expect(html).toMatch(/workspace:<\/span><span class="df-acct-named">.*<span class="df-acct-name">Personal</);
+    });
+
+    it("leaves a row with no account as it was", () => {
+        expect(draw([{ label: "Copy" }])).not.toContain("df-acct");
+    });
+});
+
 describe("a native menu", () => {
     it("folds the hint and the action into the sublabel, which it draws", async () => {
         // contextmenu.ts is Wave's, patched for this: the line is the whole of the patch.
         const code = readFileSync(join(Root, "frontend/app/store/contextmenu.ts"), "utf8");
         expect(code).toContain(
-            'item.sublabel ?? ([item.hint, item.trail].filter((s) => !!s).join(" · ") || undefined)'
+            '([item.hint, item.trail, item.account?.name].filter((s) => !!s).join(" · ") || undefined)'
         );
     });
 });

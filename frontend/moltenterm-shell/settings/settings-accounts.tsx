@@ -21,10 +21,11 @@ import { anchoredMenuEvent, buttonMenuAnchor } from "../menu/menu-anchor";
 import { MoltenButton } from "../suite/button";
 import { SelectField, TextField } from "../suite/fields";
 import { GroupHeader } from "../suite/group-header";
-import { Callout, Tag } from "../suite/labels";
+import { AccountTag, Callout, Tag } from "../suite/labels";
 import { BlockRows, SectionBlock } from "../suite/suite";
 import { suiteIcon } from "../suite/suite-icons";
 import { workspaceShownName } from "../workspace-default-name";
+import { AccountIdentityEditor } from "./agent-accounts-identity";
 import {
     AccountAgent,
     accountBindingsText,
@@ -53,12 +54,23 @@ import { BlockScopeTag } from "./settings-scope";
 type RowActions = {
     signIn: (account: AccountInfo) => void;
     rename: (account: AccountInfo) => void;
+    identity: (account: AccountInfo) => void;
     remove: (account: AccountInfo) => void;
 };
 
-function rowMenuItems(account: AccountInfo, t: ReturnType<typeof useT>, actions: RowActions): ContextMenuItem[] {
+// "Colour and label…" follows "Rename…": both change how the account is named. It is offered where the account has a tag,
+// which is once its agent has two accounts (FR-ACCT-015).
+export function rowMenuItems(
+    account: AccountInfo,
+    t: ReturnType<typeof useT>,
+    actions: RowActions,
+    tagged: boolean
+): ContextMenuItem[] {
     return [
         { label: t("accounts.row.rename"), icon: "pen", click: () => actions.rename(account) },
+        ...(tagged
+            ? [{ label: t("accounts.row.identity"), icon: "palette", click: () => actions.identity(account) }]
+            : []),
         {
             label: t("accounts.signIn.again"),
             icon: "right-to-bracket",
@@ -225,6 +237,15 @@ function AccountRow({
         >
             <div className="mt-acct-name">
                 <div className="mt-acct-title">
+                    {group.multi ? (
+                        <AccountTag
+                            color={account.color}
+                            label={account.label}
+                            icon={account.icon}
+                            size="md"
+                            aria-label={t("accounts.tag.label", { name: account.name })}
+                        />
+                    ) : null}
                     {renaming ? (
                         <RenameField account={account} onDone={onRenameDone} onFailed={setError} />
                     ) : (
@@ -301,7 +322,7 @@ function AccountRow({
                     data-tip={t("accounts.row.more", { name: account.name })}
                     onClick={(e) =>
                         ContextMenuModel.getInstance().showContextMenu(
-                            rowMenuItems(shown, t, actions),
+                            rowMenuItems(shown, t, actions, group.multi),
                             anchoredMenuEvent(e, buttonMenuAnchor(e.currentTarget))
                         )
                     }
@@ -484,10 +505,12 @@ export function AgentAccountsCard({ glow, id }: { glow?: boolean; id?: string })
     const groups = accountGroups(list);
     const [adding, setAdding] = useState<string>(null);
     const [renaming, setRenaming] = useState<string>(null);
+    const [editing, setEditing] = useState<string>(null);
     const [removing, setRemoving] = useState<AccountInfo>(null);
     const actions: RowActions = {
         signIn: (account) => fireAndForget(() => AccountSignIn.getInstance().start(account)),
         rename: (account) => setRenaming(account.id),
+        identity: (account) => setEditing(account.id),
         remove: (account) => setRemoving(account),
     };
     return (
@@ -539,16 +562,24 @@ export function AgentAccountsCard({ glow, id }: { glow?: boolean; id?: string })
                                 />
                             ) : (
                                 group.accounts.map((account) => (
-                                    <AccountRow
-                                        key={account.id}
-                                        list={list}
-                                        account={account}
-                                        group={group}
-                                        renaming={renaming === account.id}
-                                        onRenameDone={() => setRenaming(null)}
-                                        onAddSecond={() => setAdding(group.agent.id)}
-                                        actions={actions}
-                                    />
+                                    <Fragment key={account.id}>
+                                        <AccountRow
+                                            list={list}
+                                            account={account}
+                                            group={group}
+                                            renaming={renaming === account.id}
+                                            onRenameDone={() => setRenaming(null)}
+                                            onAddSecond={() => setAdding(group.agent.id)}
+                                            actions={actions}
+                                        />
+                                        {editing === account.id && group.multi ? (
+                                            <AccountIdentityEditor
+                                                list={list}
+                                                account={account}
+                                                onDone={() => setEditing(null)}
+                                            />
+                                        ) : null}
+                                    </Fragment>
                                 ))
                             )}
                             {adding === group.agent.id ? (

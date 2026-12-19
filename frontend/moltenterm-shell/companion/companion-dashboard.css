@@ -399,6 +399,12 @@
     white-space: nowrap;
 }
 
+/* The account the main agent runs on (FR-ACCT-015, #2906): after the provider, in the provider's own size. */
+.mt-cdash-account {
+    flex: 0 1 auto;
+    font-size: var(--mt-text-11);
+}
+
 .mt-cdash-badges {
     display: flex;
     flex-wrap: wrap;

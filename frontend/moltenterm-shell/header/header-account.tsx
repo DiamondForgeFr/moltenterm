@@ -3,7 +3,8 @@
 
 // The account of a pane in its header (FR-ACCT-007, #2688): once an agent has two accounts or more, every pane of that agent
 // shows its account after the agent's name, the account of the agent's own folder included, so the developer always knows
-// which account is on. A pane that is not on the account its workspace names shows the name framed. The name opens the
+// which account is on, as its tag and its name (FR-ACCT-015). A pane that is not on the account its workspace names shows the
+// warning mark after the name, and a tip that names both. The tag and the name open the
 // pane's account menu: reopen this terminal on another account, open a new terminal on one, change the workspace's account,
 // add an account. The rule of what shows is paneAccountView (settings/agent-accounts-model.ts).
 
@@ -17,10 +18,11 @@ import { anchoredMenuEvent, buttonMenuAnchor } from "../menu/menu-anchor";
 import { currentNewViewChoices } from "../newview/new-view";
 import { openAddAccount, openTerminalOnAccount, reopenOnAccount } from "../settings/agent-accounts-actions";
 import { paneAccountMenuItems } from "../settings/agent-accounts-menu";
-import { agentOf, PaneAccountView } from "../settings/agent-accounts-model";
+import { accountTagProps, agentOf, PaneAccountView } from "../settings/agent-accounts-model";
 import { AccountSignIn } from "../settings/agent-accounts-signin";
 import { useAgentAccounts } from "../settings/agent-accounts-store";
 import { agentCommandOf } from "../sidebar/plus-menu-model";
+import { AccountOffMark, AccountTag } from "../suite/labels";
 import { openWorkspaceEditor } from "../workspace-edit";
 
 export function HeaderAccount({ blockId, account }: { blockId: string; account: PaneAccountView }) {
@@ -41,6 +43,7 @@ export function HeaderAccount({ blockId, account }: { blockId: string; account: 
             paneAccountId: account.accountId,
             spaceAccountId: account.spaceAccountId,
             spaceName: account.spaceName,
+            spaceAccount: account.spaceAccount,
             reopen: (target) => reopenOnAccount(blockId, agent, target),
             open: (target) => openTerminalOnAccount(agent, target, agentCommandOf(currentNewViewChoices(), agent.id)),
             changeSpace: () => openWorkspaceEditor(ws?.oid),
@@ -63,6 +66,7 @@ export function HeaderAccount({ blockId, account }: { blockId: string; account: 
                 type="button"
                 className="molten-header-account"
                 data-framed={account.framed ? "" : undefined}
+                data-tagged={account.account ? "" : undefined}
                 data-tip={account.title}
                 aria-label={account.title}
                 aria-haspopup="menu"
@@ -71,7 +75,9 @@ export function HeaderAccount({ blockId, account }: { blockId: string; account: 
                 onMouseDown={(e) => e.stopPropagation()}
                 onClick={onClick}
             >
-                {account.name}
+                {account.account ? <AccountTag {...accountTagProps(account.account, t)} /> : null}
+                <span className="df-acct-name">{account.name}</span>
+                {account.framed ? <AccountOffMark aria-label={t("accounts.tag.off")} /> : null}
             </button>
         </span>
     );

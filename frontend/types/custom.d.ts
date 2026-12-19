@@ -240,6 +240,10 @@ declare global {
         live?: jotai.Atom<ContextMenuItem>;
         action?: { label: string; kind?: "primary" | "secondary" | "busy" | "done"; icon?: "rotate" | "plug" };
         tone?: "muted" | "danger";
+        // MOLTENTERM-PATCH (#2906): the tag of an account (FR-ACCT-015) before the label, which is the account's name; with
+        // name set, the tag and that name come after the label (a row that says "the account of this workspace is"). tag is the
+        // tag's accessible name. A native menu has no tag: it folds the name into the sublabel.
+        account?: { color: string; label: string; icon?: string; tag: string; name?: string };
     };
 
     type KeyPressDecl = {
