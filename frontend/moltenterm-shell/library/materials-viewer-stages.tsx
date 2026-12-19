@@ -24,6 +24,7 @@ import {
     fitScale,
     nextZoom,
     pdfPageUrl,
+    pinchStep,
     stripFrontMatter,
     ViewerMaxLines,
     ViewerPlan,
@@ -149,6 +150,8 @@ function ImageStage({ path, name, version, zoom }: { path: string; name: string;
     const roomRef = useRef<HTMLDivElement>(null);
     const [failed, setFailed] = useState(false);
     const { setBox } = zoom;
+    const stepRef = useRef(zoom.step);
+    stepRef.current = zoom.step;
     useLayoutEffect(() => {
         const room = roomRef.current;
         if (room == null) {
@@ -159,7 +162,28 @@ function ImageStage({ path, name, version, zoom }: { path: string; name: string;
         const observer = new ResizeObserver(measure);
         observer.observe(room);
         return () => observer.disconnect();
-    }, [setBox]);
+    }, [setBox, failed]);
+    // A listener of its own: React's onWheel is passive, and the pinch must not zoom the page behind the picture.
+    useEffect(() => {
+        const room = roomRef.current;
+        if (room == null) {
+            return;
+        }
+        let carry = 0;
+        const onWheel = (e: WheelEvent) => {
+            if (!e.ctrlKey) {
+                return;
+            }
+            e.preventDefault();
+            const next = pinchStep(carry, e.deltaY);
+            carry = next.carry;
+            if (next.dir !== 0) {
+                stepRef.current(next.dir);
+            }
+        };
+        room.addEventListener("wheel", onWheel, { passive: false });
+        return () => room.removeEventListener("wheel", onWheel);
+    }, [failed]);
     useEffect(() => {
         setFailed(false);
     }, [path]);
@@ -260,12 +284,14 @@ function DataStage({ text, format }: { text: LocalText; format: DataFormat }) {
                 {doc.lines.map((line) => (
                     <div key={line.n} className="mt-vw-line">
                         <span className="mt-vw-ln">{line.n}</span>
-                        {line.tokens.map((token, i) => (
-                            <span key={i} className={TokenClass[token.kind]}>
-                                {token.text}
-                            </span>
-                        ))}
-                        {line.cut ? <span className="is-punct">…</span> : null}
+                        <span className="mt-vw-code">
+                            {line.tokens.map((token, i) => (
+                                <span key={i} className={TokenClass[token.kind]}>
+                                    {token.text}
+                                </span>
+                            ))}
+                            {line.cut ? <span className="is-punct">…</span> : null}
+                        </span>
                     </div>
                 ))}
             </pre>

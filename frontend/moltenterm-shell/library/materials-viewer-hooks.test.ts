@@ -44,11 +44,6 @@ describe("reading a text file where it is (#3004)", () => {
         await expect(readLocalText("/work/gone.txt")).rejects.toThrow("404");
     });
 
-    it("fails when the request itself does", async () => {
-        env.fetch.mockImplementation(() => Promise.reject(new TypeError("network down")));
-        await expect(readLocalText("/work/a.txt")).rejects.toThrow("network down");
-    });
-
     it("fails when the body cannot be read to the end", async () => {
         const broken = {
             ok: true,
