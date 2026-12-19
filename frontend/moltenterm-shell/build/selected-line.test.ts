@@ -50,6 +50,7 @@ export const CssSurfaces: [string, string, string][] = [
 
 // Surfaces that draw it in a class string take the shared class: file → [classes, one of which it must hold].
 export const ClassSurfaces: [string, string[]][] = [
+    ["frontend/moltenterm-shell/library/materials-section.tsx", ["mt-selected-action"]],
     ["frontend/moltenterm-shell/sidebar/sidebar-tiles.tsx", ["mt-sb-selected", "mt-selected "]],
     ["frontend/moltenterm-shell/sidebar/sidebar-views.tsx", ["mt-sb-selected", "mt-selected "]],
     ["frontend/moltenterm-shell/sidebar/sidebar-top-row.tsx", ["mt-sb-selected", "mt-selected "]],

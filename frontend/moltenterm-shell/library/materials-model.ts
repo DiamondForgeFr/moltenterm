@@ -451,15 +451,7 @@ export function recoveredParts(r: MaterialsRecovered): RecoveredPart[] {
     return parts;
 }
 
-// ---------- Cards (#1546, DS-MAT-010) ----------
-
-// From this width the section lays its days out as cards, which fill the width in as many columns as fit; below it keeps
-// the rows. A window about 1000 px wide leaves the section near 820 px.
-export const MaterialsCardsMinWidth = 520;
-
-// From this width a selected material opens in a panel at the right of the grid (a window about 1000 px wide leaves
-// the grid two columns); in a narrower section its actions stay on the card.
-export const MaterialsDetailMinWidth = 760;
+// ---------- Readable titles and places (#1546, DS-MAT-010) ----------
 
 function decodeSegment(segment: string): string {
     try {
@@ -580,16 +572,7 @@ export function materialPlaceText(
     return { key: "library.materials.place.lastOpen", vars: { place: placeName(shown(last.workspace), last.view) } };
 }
 
-// The one state chip of a card: none for a plain link, whose kind chip already says it.
-export function materialStateChip(m: Material): MaterialForm {
-    const form = materialForm(m);
-    if (form.key === "link" && m.kind === MaterialKindLink) {
-        return null;
-    }
-    return form;
-}
-
-// What fills a card's visual: a local image (its preview, else the image itself), a capture, or the kind icon.
+// What fills a row's thumbnail: a local image (its preview, else the image itself), a capture, or the kind icon.
 export type MaterialVisual = { path?: string; version?: number };
 
 function materialOriginal(m: Material): string {
@@ -623,24 +606,6 @@ export function materialVisual(m: Material): MaterialVisual {
         }
     }
     return materialCapture(m);
-}
-
-// The larger preview of the panel that opens on a selected material: an image shows the kept copy or the original
-// before its small preview, a page or a link the same capture as its card.
-export function materialLargeVisual(m: Material): MaterialVisual {
-    if (m == null) {
-        return {};
-    }
-    if (m.kind === MaterialKindImage) {
-        if (materialCopied(m) && m.copypath) {
-            return { path: m.copypath };
-        }
-        const original = materialOriginal(m);
-        if (original) {
-            return { path: original };
-        }
-    }
-    return materialVisual(m);
 }
 
 // ---------- Which project's materials (#1816, FR-MAT-002 AC15) ----------
@@ -719,38 +684,4 @@ export function materialProjectName(
         return activeName;
     }
     return projectDisplayName((projects ?? []).find((p) => p.key === m.project));
-}
-
-export type CardRect = { left: number; top: number; width: number; height: number };
-export type GridMove = "up" | "down" | "left" | "right";
-
-// The card the arrow keys go to: left and right in reading order, up and down to the nearest card of the row above or
-// below. The day headings break the columns, so it is read from where the cards stand.
-export function gridNeighbor(rects: CardRect[], index: number, move: GridMove): number {
-    const n = rects?.length ?? 0;
-    if (n === 0 || index < 0 || index >= n) {
-        return index;
-    }
-    if (move === "left" || move === "right") {
-        return Math.min(n - 1, Math.max(0, index + (move === "right" ? 1 : -1)));
-    }
-    const cur = rects[index];
-    const cx = cur.left + cur.width / 2;
-    const cy = cur.top + cur.height / 2;
-    let best = index;
-    let bestDy = Infinity;
-    let bestDx = Infinity;
-    rects.forEach((r, i) => {
-        const dy = move === "down" ? r.top + r.height / 2 - cy : cy - (r.top + r.height / 2);
-        if (i === index || dy <= cur.height / 2) {
-            return;
-        }
-        const dx = Math.abs(r.left + r.width / 2 - cx);
-        if (dy < bestDy - 1 || (Math.abs(dy - bestDy) <= 1 && dx < bestDx)) {
-            best = i;
-            bestDy = dy;
-            bestDx = dx;
-        }
-    });
-    return best;
 }
