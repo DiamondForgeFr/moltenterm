@@ -448,6 +448,19 @@ describe("the matched words are marked, and one place names where they were foun
         expect(hit.snippet.slice(s, e)).toBe("décor");
     });
 
+    it("brings a match to the front of a short text too, since the line is clipped by its column", () => {
+        const short = mat("short", { title: "x", about: "Fixtures of the work folder: materials groups of the day" });
+        const hit = hitOf(short, ["groups"]);
+        expect(hit.place).toBe("about");
+        expect(hit.snippet.startsWith("…")).toBe(true);
+        expect(hit.snippet.endsWith("…")).toBe(false);
+        const [[s, e]] = hit.marks;
+        expect(hit.snippet.slice(s, e)).toBe("groups");
+        expect(s).toBeLessThan(20);
+        const early = hitOf(mat("early", { title: "x", about: "Groups of the day, written early" }), ["groups"]);
+        expect(early.snippet).toBe("Groups of the day, written early");
+    });
+
     it("quotes the one word of a text where the match is, as the index keeps the first distinct words", () => {
         const hit = hitOf(Rapport, ["bibliotheque"]);
         expect(hit.place).toBe("text");
