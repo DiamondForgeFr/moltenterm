@@ -116,7 +116,7 @@ func (e *Env) checkPreparation(ctx context.Context, r *readiness, p *Project, ta
 	} else {
 		r.ok("%s is the next release of its channel", tag)
 	}
-	line := e.checkLine(ctx, r, p, tag, v)
+	line := e.checkLine(ctx, r, p, tag, v, pr)
 	if e.revParse(ctx, p.Root, "origin/"+p.Release) == "" {
 		r.problem("%v", p.releaseBranchMissing())
 	} else {
@@ -145,8 +145,10 @@ func (e *Env) checkPreparation(ctx context.Context, r *readiness, p *Project, ta
 }
 
 // checkLine reads the release line the tag is cut on (FR-REL-007) and refuses a release of another version while one is
-// open. nil: the tag has no line, and every step is what it always was.
-func (e *Env) checkLine(ctx context.Context, r *readiness, p *Project, tag string, v versions.Version) *ReleaseLine {
+// open. nil: the tag has no line, and every step is what it always was. A version with a branch on origin and no freeze
+// behind it is warned of in the direct flow only: the pull-request flow leaves an rc-X.Y.Z of its own on origin after each
+// candidate, so there the branch is expected and the warning would be noise.
+func (e *Env) checkLine(ctx context.Context, r *readiness, p *Project, tag string, v versions.Version, pr bool) *ReleaseLine {
 	if err := e.refuseOtherLine(ctx, p, tag, v); err != nil {
 		r.problem("%v", err)
 		return nil
@@ -158,7 +160,7 @@ func (e *Env) checkLine(ctx context.Context, r *readiness, p *Project, tag strin
 	}
 	if line != nil {
 		r.ok("%s is released from its line %s (%s), never from %s", tag, line.Name, shortSha(line.Commit), p.Trunk)
-	} else {
+	} else if !pr {
 		e.warnLinePredatesRecord(ctx, r, p, v)
 	}
 	return line
