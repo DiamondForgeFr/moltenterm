@@ -11,6 +11,12 @@ import { CompanionFile, CompanionView } from "./companion-model";
 import { RecentTopicsSection } from "./companion-recap";
 import { agentsView, branchTicket, finishedLabel, mainAgentRow, topicRows } from "./companion-recap-model";
 
+vi.mock("@/app/store/global", async (importOriginal) => ({
+    ...(await importOriginal<Record<string, unknown>>()),
+    getSettingsKeyAtom: () => {
+        throw new Error("no settings in a test");
+    },
+}));
 vi.mock("@/app/store/wos", () => ({ makeORef: (t: string, id: string) => `${t}:${id}` }));
 vi.mock("@/app/store/wps", () => ({ waveEventSubscribeSingle: () => () => {} }));
 vi.mock("@/app/store/wshrpcutil", () => ({ TabRpcClient: { wshRpcCall: vi.fn() } }));

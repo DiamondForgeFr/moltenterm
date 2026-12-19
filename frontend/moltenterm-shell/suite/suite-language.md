@@ -410,7 +410,39 @@ surface's stylesheet: `build/companion-suite-block.test.ts` fails when one does.
   `box-shadow` ring of a surface's colour round a mark: it shows as a halo on any ground but that surface.
   `sidebar-agent-card.test.tsx` fails when a fill turns opaque again ("the card follows the sidebar's ground").
 - The card stays flat inside: the unfolded body is rows under `GroupHeader form="label"` heads, no bordered box. The account
-  tag of an agent (#2906) has its slot on the first line (`AgentAccountSlot`), empty until that ticket fills it.
+  of an agent (#2906, "The account tag" below) has its tag after the first name (`AgentAccountSlot place="tag"`, with a
+  warning mark when the agent is not on its workspace's account), an "Account" row among the unfolded facts
+  (`place="row"`), and, on that mismatch, the state line says "On Work · this workspace uses Personal" in the warning tone
+  (`AgentStateLine`) and the actions end on "Reopen on Personal". The card reads its agent's account once, in an
+  `AgentAccountScope` (`settings/agent-accounts-view.tsx`), mounted only while an agent has two accounts: a window without
+  that reads no list and asks wavesrv nothing.
+
+### The account tag (#2906)
+
+- An account has an identity (FR-ACCT-015): one colour of the palette's eight, a label of 1 to 3 characters (by default the
+  first letter of its name) or one of eight icons. It is drawn by `AccountTag` (`labels.tsx` over `labels.css`), a key tag:
+  a rounded body whose leading edge is cut to a point and punched with a hole (a `clip-path` and a mask, so the fill is
+  one colour with nothing drawn over it), in the colour's own text (`--df-acct-N-fg`). Two sizes: `sm` (16 px, in headers,
+  cards, menus and fields) and `md` (20 px, in Settings and its editor). No other mark has that shape: the workspace keeps
+  its liseré and its dots, a context its ribbon, a state the heat scale, and orange stays the action.
+- The palette is eight pairs of tokens, `--mt-acct-N` and `--mt-acct-N-fg`, in `tokens.css`: dark in the root, light on
+  `.mt-light`, and the dark values again in the island the light theme keeps for the surfaces that stay dark; the kit reads
+  them as `--df-acct-N` slots. It holds no orange and none of the heat scale's colours, its text reads on its fill at 4.5:1
+  in each theme, and no free colour can be typed: the data holds the key ("1" to "8"), never a colour.
+- The pieces, all in `labels.tsx`: `AccountTag` (the label or the icon; its `aria-label`, "Account: Work", is required, so
+  the colour is never the only signal), `AccountNamed` (the tag, then the name in the secondary text, then the off mark;
+  a narrow host hides `.df-acct-name` and keeps the tag and the mark), `AccountOffMark` (a triangle in the warning tone:
+  the agent is not on the account its workspace names) and `AccountSwatch` (a colour of the palette in the editor, a radio;
+  one that another account of the agent has is dimmed, never refused). A surface hands an account to the tag through
+  `accountTagProps` and never draws a mark, a class (`df-acct-*`, `data-acct`) or a colour slot of its own;
+  `build/account-tag.test.ts` guards it, and the palette's contrast and hues.
+- A menu row carries `account` (`{ color, label, icon, tag, name? }`) and the menu surface draws the tag before the name; a
+  native menu cannot draw it and folds the account's name into the sublabel. The tag shows once an agent has two accounts
+  or more, on every surface, Settings included, and never for an agent with fewer.
+- The identity is edited in Settings, under the account's row ("Colour and label…", saved with Save) and in the add form
+  (it follows the name until the developer changes it), by `AccountIdentityFields`. wavesrv keeps it with the account, on
+  this computer only, like the name (`pkg/molten/agentaccounts/identity.go`); the add form's defaults are the twins of the
+  Go ones (`addFormIdentities`).
 
 ### Buttons (#145, #2639)
 

@@ -49,6 +49,8 @@ const Surfaces: Record<string, string> = {
     [`${Shell}/contexts/context-accounts.tsx`]: "Manage contexts",
     [`${Shell}/sidebar/sidebar-footer-buttons.tsx`]: "the + menu",
     [`${Shell}/header/header-account.tsx`]: "a pane's header",
+    [`${Shell}/sidebar/sidebar-agent-card.tsx`]: "an agent's card",
+    [`${Shell}/companion/companion-hero.tsx`]: "the companion",
 };
 
 function filesWith(pattern: RegExp, except: (path: string) => boolean): string[] {
@@ -119,8 +121,12 @@ describe("the add form is written once", () => {
 });
 
 describe("the account a pane's header names comes from one rule", () => {
-    it("is paneAccountView, called by the header alone", () => {
-        expect(filesWith(/\bpaneAccountView\(/, (p) => p === Model)).toEqual([`${Shell}/header/panel-header.tsx`]);
+    // The agent's card and the companion read the same rule once, through the account view they share (#2906).
+    it("is paneAccountView, called by the header and by the view the card and the companion share", () => {
+        expect(filesWith(/\bpaneAccountView\(/, (p) => p === Model).sort()).toEqual([
+            `${Shell}/header/panel-header.tsx`,
+            `${Shell}/settings/agent-accounts-view.tsx`,
+        ]);
     });
 
     it("is asked of wavesrv only while an agent has two accounts or more", () => {
@@ -179,7 +185,12 @@ describe("every text of the accounts", () => {
     });
 
     it("calls no account default: the word only says a choice is the default one, in the labels that name the agent and in the callout", () => {
-        const labels = ["accounts.context.label", "accounts.header.info", "accounts.sheet.label"];
+        const labels = [
+            "accounts.context.label",
+            "accounts.header.info",
+            "accounts.header.infoLead",
+            "accounts.sheet.label",
+        ];
         const allowed = [...labels, "accounts.sheet.callout"].sort();
         const english = EnglishTexts.filter(([, value]) => /\bdefault\b/i.test(value));
         expect(english.map(([key]) => key).sort()).toEqual(allowed);

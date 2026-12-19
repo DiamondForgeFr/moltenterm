@@ -35,6 +35,8 @@ const Claude: AccountInfo = {
     folder: `${Home}/.claude-work`,
     var: "CLAUDE_CONFIG_DIR",
     defaultfolder: false,
+    color: "2",
+    label: "W",
     state: "checking",
     usedby: {},
 };

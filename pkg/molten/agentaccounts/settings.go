@@ -106,6 +106,11 @@ func ConfigStore() SettingsStore {
 				if a.CreatedAt != 0 {
 					entry["createdat"] = a.CreatedAt
 				}
+				for key, value := range map[string]string{"color": a.Color, "label": a.Label, "icon": a.Icon} {
+					if value != "" {
+						entry[key] = value
+					}
+				}
 				list[i] = entry
 			}
 			return wconfig.SetBaseConfigValue(waveobj.MetaMapType{wconfig.ConfigKey_AgentAccounts: list})

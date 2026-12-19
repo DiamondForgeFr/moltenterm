@@ -17,6 +17,7 @@ import {
     accountNeedsSignIn,
     AccountsList,
     accountsOf,
+    accountTagProps,
     agentOf,
     agentShortName,
     defaultAccountOf,
@@ -49,6 +50,12 @@ export function accountRowHint(
     return account.defaultfolder ? t("accounts.hint.usual") : accountFolder(list, account);
 }
 
+// The tag of an account in a menu row (FR-ACCT-015): the identity the menu surface draws, and the tag's accessible name.
+function menuTag(account: AccountInfo, t: TFunction): ContextMenuItem["account"] {
+    const props = accountTagProps(account, t);
+    return { color: props.color, label: props.label, icon: props.icon, tag: props["aria-label"] };
+}
+
 type RowOptions = {
     checked?: boolean;
     chosenForSpace?: boolean;
@@ -68,6 +75,7 @@ export function accountRowItem(
         label: account.name,
         type: "checkbox",
         checked: !!opts.checked,
+        account: menuTag(account, t),
         dot: account.state === "checking" ? undefined : accountMarkKind(account),
         hint: accountRowHint(list, account, t, opts.chosenForSpace),
         trail: needsSignIn ? t("accounts.signIn.action") : undefined,
@@ -208,6 +216,8 @@ export function paneAccountMenuItems(input: {
     paneAccountId: string;
     spaceAccountId: string;
     spaceName: string;
+    // The account the space names, for its tag: undefined when no account names the agent's own folder.
+    spaceAccount?: AccountInfo;
     reopen: (account: AccountInfo) => void;
     open: (account: AccountInfo) => void;
     changeSpace: () => void;
@@ -215,13 +225,22 @@ export function paneAccountMenuItems(input: {
     t: TFunction;
 }): ContextMenuItem[] {
     const { list, agent, actions, t } = input;
+    const note: ContextMenuItem = input.spaceAccount
+        ? {
+              label: t("accounts.header.infoLead", { agent: agent.name }),
+              icon: "circle-info",
+              enabled: false,
+              note: true,
+              account: { ...menuTag(input.spaceAccount, t), name: input.spaceName },
+          }
+        : {
+              label: t("accounts.header.info", { agent: agent.name, name: input.spaceName }),
+              icon: "circle-info",
+              enabled: false,
+              note: true,
+          };
     return [
-        {
-            label: t("accounts.header.info", { agent: agent.name, name: input.spaceName }),
-            icon: "circle-info",
-            enabled: false,
-            note: true,
-        },
+        note,
         { type: "separator" },
         {
             label: t("accounts.header.reopen"),

@@ -16,19 +16,27 @@ import { MenuSelect } from "../menu/menu-select";
 import { StateMark } from "../state-mark";
 import { MoltenButton } from "../suite/button";
 import { TextField } from "../suite/fields";
-import { Callout } from "../suite/labels";
+import { AccountTag, Callout } from "../suite/labels";
 import { DominoLoader } from "../suite/suite";
 import { chooseMoltentermPath } from "../workspace-project-store";
 import { AccountsDialogs, closeAddAccount } from "./agent-accounts-actions";
+import { AccountIdentityFields } from "./agent-accounts-identity";
 import {
+    AccountAddRequest,
     AccountAgent,
+    AccountIdentity,
     AccountInfo,
     accountMarkKind,
     AccountsList,
     accountsOf,
+    addFormIdentities,
     agentOf,
+    applyIdentity,
+    defaultAccountLabel,
+    IdentityDraft,
     proposedFolder,
     shortFolder,
+    validAccountLabel,
 } from "./agent-accounts-model";
 import { AccountSignIn } from "./agent-accounts-signin";
 import { AgentAccounts, useAgentAccounts } from "./agent-accounts-store";
@@ -45,16 +53,35 @@ export function AccountStateMark({ account }: { account: AccountInfo }) {
     return account.state === "checking" ? <DominoLoader /> : <StateMark kind={accountMarkKind(account)} />;
 }
 
-// An account's sign-in as the value of a select: its mark and its name.
+// An account as the value of a select: its tag (FR-ACCT-015, which takes the place the sign-in's mark had; the menu rows keep
+// that mark in their own column) and its name.
 export function AccountValue({ account, text, suffix }: { account?: AccountInfo; text: string; suffix?: string }) {
+    const t = useT();
     return (
         <>
-            {account ? <AccountStateMark account={account} /> : null}
+            {account ? (
+                <AccountTag
+                    color={account.color}
+                    label={account.label}
+                    icon={account.icon}
+                    aria-label={t("accounts.tag.label", { name: account.name })}
+                />
+            ) : null}
             <span className="min-w-0 truncate">{text}</span>
             {suffix ? <span className="df-select-note shrink-0">{suffix}</span> : null}
         </>
     );
 }
+
+// One account's identity in the add form: what the tag shows, the colours the others take, and whether its editor is unfolded.
+export type AddIdentityPart = {
+    value: AccountIdentity;
+    used: Map<string, string[]>;
+    invalid: boolean;
+    open: boolean;
+    toggle: () => void;
+    change: (next: AccountIdentity) => void;
+};
 
 export type AddAccountState = {
     agent: AccountAgent;
@@ -65,6 +92,9 @@ export type AddAccountState = {
     setName: (name: string) => void;
     currentName: string;
     setCurrentName: (name: string) => void;
+    // The identity of the new account, and of the usual folder's when the add names it too (FR-ACCT-015).
+    identity: AddIdentityPart;
+    currentIdentity: AddIdentityPart;
     folder: string;
     shownFolder: string;
     usualFolder: string;
@@ -92,9 +122,40 @@ export function useAddAccount(
     const [folder, setFolder] = useState("");
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string>(null);
+    const [draft, setDraft] = useState<IdentityDraft>({});
+    const [currentDraft, setCurrentDraft] = useState<IdentityDraft>({});
+    const [open, setOpen] = useState<"new" | "current">(null);
     const usualFolder = shortFolder(list, agent.defaultfolder);
     const shownFolder = folder || proposedFolder(usualFolder, name) || `${usualFolder}-…`;
-    const ready = name.trim() !== "" && (!first || currentName.trim() !== "");
+    const shown = addFormIdentities({
+        list,
+        agentId: agent.id,
+        first,
+        name,
+        currentName,
+        shownName: name.trim() || t("accounts.add.name"),
+        shownCurrentName: currentName.trim() || t("accounts.defaultName"),
+        draft,
+        currentDraft,
+    });
+    const identity: AddIdentityPart = {
+        value: shown.identity,
+        used: shown.used,
+        invalid: draft.label != null && !validAccountLabel(draft.label),
+        open: open === "new",
+        toggle: () => setOpen((o) => (o === "new" ? null : "new")),
+        change: (next) => setDraft((d) => applyIdentity(d, shown.identity, next)),
+    };
+    const currentPart: AddIdentityPart = {
+        value: shown.currentIdentity,
+        used: shown.currentUsed,
+        invalid: first && currentDraft.label != null && !validAccountLabel(currentDraft.label),
+        open: open === "current",
+        toggle: () => setOpen((o) => (o === "current" ? null : "current")),
+        change: (next) => setCurrentDraft((d) => applyIdentity(d, shown.currentIdentity, next)),
+    };
+    const ready =
+        name.trim() !== "" && (!first || currentName.trim() !== "") && !identity.invalid && !currentPart.invalid;
     const chooseFolder = () =>
         fireAndForget(async () => {
             const dir = await chooseMoltentermPath({
@@ -120,6 +181,8 @@ export function useAddAccount(
                     folder: folder || undefined,
                     defaultname: first ? currentName.trim() : undefined,
                     restrict: true,
+                    ...requestedIdentity(draft),
+                    ...(first ? requestedIdentity(currentDraft, "default") : {}),
                 });
                 fireAndForget(() => AccountSignIn.getInstance().start(rtn.account, { workspaceId }));
                 onDone(rtn.account);
@@ -138,6 +201,8 @@ export function useAddAccount(
         setName,
         currentName,
         setCurrentName,
+        identity,
+        currentIdentity: currentPart,
         folder,
         shownFolder,
         usualFolder,
@@ -147,6 +212,85 @@ export function useAddAccount(
         error,
         submit,
     };
+}
+
+// What the add request says of an identity: only what the developer changed, so wavesrv chooses the rest the same way the
+// form showed it.
+function requestedIdentity(draft: IdentityDraft, prefix: "" | "default" = ""): Partial<AccountAddRequest> {
+    const rtn: Record<string, string> = {};
+    if (draft.color != null) {
+        rtn[`${prefix}color`] = draft.color;
+    }
+    if (draft.label != null) {
+        rtn[`${prefix}label`] = draft.label.trim();
+    }
+    if (draft.icon != null && draft.icon !== "") {
+        rtn[`${prefix}icon`] = draft.icon;
+    }
+    return rtn;
+}
+
+// The line of a name in the add form (FR-ACCT-015): the tag the account will have, proposed from the name and the colours
+// already taken, the field, and "Colour and label…", which unfolds the same editor Settings has under a row.
+function AddNameLine({
+    part,
+    name,
+    field,
+    agentName,
+    testid,
+}: {
+    part: AddIdentityPart;
+    name: string;
+    field: React.ReactNode;
+    agentName: string;
+    testid: string;
+}) {
+    const t = useT();
+    const panelId = useId();
+    const shownName = name.trim() || t("accounts.add.name");
+    const label = part.value.label.trim() || defaultAccountLabel(name);
+    return (
+        <>
+            <div className="mt-acct-addline" data-testid={`${testid}-line`}>
+                <AccountTag
+                    color={part.value.color}
+                    label={label}
+                    icon={part.value.icon}
+                    size="md"
+                    aria-label={t("accounts.tag.label", { name: shownName })}
+                />
+                {field}
+                <MoltenButton
+                    variant="link"
+                    type="button"
+                    className="shrink-0"
+                    aria-expanded={part.open}
+                    aria-controls={part.open ? panelId : undefined}
+                    data-testid={`${testid}-identity`}
+                    onClick={part.toggle}
+                >
+                    {t("accounts.identity.menu")}
+                </MoltenButton>
+            </div>
+            {part.open ? (
+                <div
+                    className="mt-acct-identity"
+                    id={panelId}
+                    role="group"
+                    aria-label={t("accounts.identity.title", { name: shownName })}
+                >
+                    <AccountIdentityFields
+                        agentName={agentName}
+                        name={shownName}
+                        value={part.value}
+                        used={part.used}
+                        labelInvalid={part.invalid}
+                        onChange={part.change}
+                    />
+                </div>
+            ) : null}
+        </>
+    );
 }
 
 export function AddAccountFields({ form }: { form: AddAccountState }) {
@@ -162,14 +306,22 @@ export function AddAccountFields({ form }: { form: AddAccountState }) {
                     <label htmlFor={currentId} className={FormLabelClass}>
                         {t("accounts.add.currentName")}
                     </label>
-                    <TextField
-                        id={currentId}
-                        fill="sunk"
-                        value={form.currentName}
-                        maxLength={MaxNameChars}
-                        className="w-full"
-                        data-testid="account-add-current"
-                        onChange={(e) => form.setCurrentName(e.target.value)}
+                    <AddNameLine
+                        part={form.currentIdentity}
+                        name={form.currentName}
+                        agentName={agent.name}
+                        testid="account-add-current"
+                        field={
+                            <TextField
+                                id={currentId}
+                                fill="sunk"
+                                value={form.currentName}
+                                maxLength={MaxNameChars}
+                                className="min-w-0 flex-1"
+                                data-testid="account-add-current"
+                                onChange={(e) => form.setCurrentName(e.target.value)}
+                            />
+                        }
                     />
                     <p className="mt-1 mb-0 text-12 text-muted">
                         {t("accounts.add.currentHint", { folder: form.usualFolder, agent: agent.name })}
@@ -179,16 +331,24 @@ export function AddAccountFields({ form }: { form: AddAccountState }) {
             <label htmlFor={nameId} className={FormLabelClass}>
                 {t("accounts.add.name")}
             </label>
-            <TextField
-                id={nameId}
-                fill="sunk"
-                value={form.name}
-                maxLength={MaxNameChars}
-                autoFocus
-                placeholder={t("accounts.add.namePlaceholder")}
-                className="w-full"
-                data-testid="account-add-name"
-                onChange={(e) => form.setName(e.target.value)}
+            <AddNameLine
+                part={form.identity}
+                name={form.name}
+                agentName={agent.name}
+                testid="account-add-name"
+                field={
+                    <TextField
+                        id={nameId}
+                        fill="sunk"
+                        value={form.name}
+                        maxLength={MaxNameChars}
+                        autoFocus
+                        placeholder={t("accounts.add.namePlaceholder")}
+                        className="min-w-0 flex-1"
+                        data-testid="account-add-name"
+                        onChange={(e) => form.setName(e.target.value)}
+                    />
+                }
             />
             <label htmlFor={folderId} className={FormLabelClass + " mt-3"}>
                 {t("accounts.add.folder")}

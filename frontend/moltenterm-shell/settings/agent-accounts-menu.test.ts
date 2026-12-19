@@ -8,6 +8,7 @@ import {
     accountChoiceItems,
     accountPickItems,
     accountRowHint,
+    accountRowItem,
     newTerminalAccountItems,
     paneAccountMenuItems,
 } from "./agent-accounts-menu";
@@ -31,6 +32,8 @@ const account = (id: string, name: string, folder: string, over: Partial<Account
     folder,
     var: "CLAUDE_CONFIG_DIR",
     defaultfolder: folder === "",
+    color: "1",
+    label: name.slice(0, 1).toUpperCase(),
     state: "signedin",
     usedby: {},
     ...over,
@@ -55,6 +58,43 @@ describe("the row of an account", () => {
     it("says what the space chose, unless the account needs a sign-in first", () => {
         expect(accountRowHint(list, pro, t, true)).toBe("chosen for this workspace");
         expect(accountRowHint(list, orbe, t, true)).toBe("Not connected");
+    });
+});
+
+describe("the tag of an account's row (FR-ACCT-015)", () => {
+    const rowOf = (account: AccountInfo) => accountRowItem(list, account, t, { signIn: vi.fn() }, { click: vi.fn() });
+
+    it("carries the account's identity and the tag's name for assistive technology, the row's label staying its name", () => {
+        const work = { ...pro, color: "5", label: "WK", icon: "briefcase" };
+        const row = rowOf(work);
+        expect(row.label).toBe("Pro");
+        expect(row.account).toEqual({ color: "5", label: "WK", icon: "briefcase", tag: "Account: Pro" });
+    });
+
+    it("tags every account of the choice, the one that needs a sign-in too", () => {
+        const all = accountChoiceItems({ list, agent: claude, selected: "pro", actions: actions(), t });
+        const accounts = all.filter((i) => i.type === "checkbox").map((i) => i.account);
+        expect(accounts).toHaveLength(3);
+        expect(accounts.every((a) => a != null && a.tag.startsWith("Account: "))).toBe(true);
+    });
+
+    it("keeps the sign-in's mark in the icon column beside the tag", () => {
+        const row = rowOf(perso);
+        expect(row.dot).toBe("ready");
+        expect(row.account).toBeDefined();
+    });
+
+    it("tags the rows of the + menu's submenu, and leaves the agent's own entry untagged", () => {
+        const entries = newTerminalAccountItems({
+            list,
+            agents: [claude],
+            spaceAccounts: {},
+            open: vi.fn(),
+            actions: actions(),
+            t,
+        });
+        expect(entries[0].account).toBeUndefined();
+        expect(entries[0].submenu.filter((i) => i.type === "checkbox").every((i) => i.account != null)).toBe(true);
     });
 });
 
@@ -241,6 +281,32 @@ describe("the menu of a pane's header (FR-ACCT-003, FR-ACCT-007)", () => {
             "Add a Claude account…",
         ]);
         expect(entries[0]).toMatchObject({ enabled: false, note: true });
+    });
+
+    it("tags the space's account in the note, after its words, when an account names it (FR-ACCT-015)", () => {
+        const entries = paneAccountMenuItems({
+            list,
+            agent: claude,
+            paneAccountId: "pro",
+            spaceAccountId: "pro",
+            spaceName: "Pro",
+            spaceAccount: { ...pro, color: "4", label: "PR" },
+            reopen: vi.fn(),
+            open: vi.fn(),
+            changeSpace: vi.fn(),
+            actions: actions(),
+            t,
+        });
+        expect(entries[0]).toMatchObject({
+            label: "Default Claude Code account of this workspace:",
+            enabled: false,
+            note: true,
+            account: { color: "4", label: "PR", tag: "Account: Pro", name: "Pro" },
+        });
+    });
+
+    it("keeps the note as one sentence, with no tag, while no account names the space's account", () => {
+        expect(build().entries[0].account).toBeUndefined();
     });
 
     it("reopens on another account than the one the pane runs on", () => {

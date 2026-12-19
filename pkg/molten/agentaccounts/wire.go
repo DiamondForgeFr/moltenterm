@@ -20,8 +20,10 @@ const (
 	ListCommand = "agentaccountslist"
 	// Writes: MoltenTerm's windows only, as Sign in on an agent's card is (#1723): neither an agent, a hook, wsh nor the
 	// network can add an account, bind one, or start a sign-in.
-	AddCommand        = "agentaccountadd"
-	RenameCommand     = "agentaccountrename"
+	AddCommand    = "agentaccountadd"
+	RenameCommand = "agentaccountrename"
+	// The colour, label and icon of an account (FR-ACCT-015): the account tag.
+	IdentityCommand   = "agentaccountidentity"
 	RemoveCommand     = "agentaccountremove"
 	BindCommand       = "agentaccountbind"
 	ResolveCommand    = "agentaccountresolve"
@@ -108,6 +110,11 @@ type AccountInfo struct {
 	State         string `json:"state"`
 	Problem       string `json:"problem,omitempty"`
 	UsedBy        UsedBy `json:"usedby"`
+	// Color, Label and Icon are the account's identity as the account tag draws it (FR-ACCT-015): the effective one, the
+	// default included when the entry holds none. Color is a key of the palette ("1" to "8"); Icon is "" or one of Icons.
+	Color string `json:"color"`
+	Label string `json:"label"`
+	Icon  string `json:"icon,omitempty"`
 }
 
 // ListResult is the answer of ListCommand.
@@ -136,6 +143,15 @@ type AddRequest struct {
 	DefaultName string `json:"defaultname,omitempty"`
 	// Restrict: an existing folder others can read is restricted to the developer (0700), as the dialog asked.
 	Restrict bool `json:"restrict,omitempty"`
+	// Color, Label and Icon are the new account's identity (FR-ACCT-015); what is empty takes its default: the first
+	// colour no other account of the agent uses, the first letter of the name. The Default* ones are the identity of the
+	// default folder's account that DefaultName makes.
+	Color        string `json:"color,omitempty"`
+	Label        string `json:"label,omitempty"`
+	Icon         string `json:"icon,omitempty"`
+	DefaultColor string `json:"defaultcolor,omitempty"`
+	DefaultLabel string `json:"defaultlabel,omitempty"`
+	DefaultIcon  string `json:"defaulticon,omitempty"`
 }
 
 type AddResult struct {
@@ -147,6 +163,15 @@ type AddResult struct {
 type RenameRequest struct {
 	Id   string `json:"id"`
 	Name string `json:"name"`
+}
+
+// IdentityRequest sets the identity of an account: a colour of the palette, a label of 1 to 3 characters (kept while an
+// icon replaces it) and an icon of Icons or "".
+type IdentityRequest struct {
+	Id    string `json:"id"`
+	Color string `json:"color"`
+	Label string `json:"label"`
+	Icon  string `json:"icon,omitempty"`
 }
 
 type RemoveRequest struct {

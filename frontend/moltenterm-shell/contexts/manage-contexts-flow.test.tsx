@@ -164,6 +164,8 @@ const account = (id: string, name: string, folder: string) => ({
     folder,
     var: "CLAUDE_CONFIG_DIR",
     defaultfolder: folder === "",
+    color: "1",
+    label: name.slice(0, 1).toUpperCase(),
     state: "signedin",
     usedby: {},
 });
