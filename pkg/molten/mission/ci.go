@@ -711,7 +711,7 @@ var remoteBranchRegex = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/-]*$`)
 // resolveRemoteOnly is a branch that only the remote holds, such as a release line (rc-X.Y.Z, FR-REL-007) nobody
 // checked out: its head on the remote is what a run tests, fetched first, since a line is cut and moved by pushes.
 func (c *Ci) resolveRemoteOnly(ctx context.Context, project string, branch string) (ciTarget, bool) {
-	if !remoteBranchRegex.MatchString(branch) || commitIdRegex.MatchString(branch) {
+	if !remoteBranchRegex.MatchString(branch) || commitIdRegex.MatchString(branch) || strings.Contains(branch, "..") || strings.HasSuffix(branch, ".lock") || strings.HasSuffix(branch, "/") {
 		return ciTarget{}, false
 	}
 	remoteName := c.remoteOf(ctx, project, branch)

@@ -345,6 +345,30 @@ func TestCiRunOnAReleaseLineThatOnlyTheRemoteHolds(t *testing.T) {
 	}
 }
 
+// A branch name a remote cannot hold is never fetched: a revision expression (`a..b`), a lock file or a trailing slash is
+// no branch (#3008, review).
+func TestCiNeverFetchesAWordThatIsNoBranchName(t *testing.T) {
+	t.Parallel()
+	c, dir := makeCiFixture(t, `{"jobs":[{"name":"check","run":"true"}]}`)
+	makeCiWithOrigin(t, dir)
+	var fetches []string
+	plain := c.run
+	c.run = func(ctx context.Context, dir string, name string, args ...string) ([]byte, error) {
+		if name == "git" && len(args) > 0 && args[0] == "fetch" {
+			fetches = append(fetches, strings.Join(args, " "))
+		}
+		return plain(ctx, dir, name, args...)
+	}
+	for _, word := range []string{"rc-1.2.0..develop", "rc-1.2.0.lock", "rc-1.2.0/"} {
+		if _, ok := c.resolveRemoteOnly(context.Background(), dir, word); ok {
+			t.Fatalf("%q was read as a branch only the remote holds", word)
+		}
+	}
+	if len(fetches) != 0 {
+		t.Fatalf("a word that is no branch name was fetched: %v", fetches)
+	}
+}
+
 // #2949 (review L1): with --only, only the jobs asked for are carried over and named.
 func TestCiCarryOverWithOnlyCarriesTheJobsAskedFor(t *testing.T) {
 	t.Parallel()
