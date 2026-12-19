@@ -19,6 +19,7 @@ import { cn, fireAndForget, makeIconClass } from "@/util/util";
 import { atom, useAtomValue } from "jotai";
 import { Ellipsis, Pin } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { BrowserActiveMetaKey, MoltentermBrowserView, readBrowserState } from "../browser/browser-model";
 import { openInBrowserPanel } from "../browser/browser-routing";
 import { TFunction, t as tNow, useLocale, useT, useTCount } from "../i18n/i18n";
@@ -43,7 +44,6 @@ import { libraryAddAsk } from "./library-model";
 import { LibraryPrefs } from "./library-prefs";
 import {
     ActiveScope,
-    filterMaterials,
     groupMaterials,
     linkHost,
     makeOpenPanelLookup,
@@ -89,6 +89,20 @@ import {
     ScopeProject,
     validScope,
 } from "./materials-model";
+import {
+    EmptySearch,
+    markRanges,
+    type MaterialsSearch,
+    narrowGroups,
+    searchAgents,
+    type SearchHit,
+    searchIsActive,
+    searchMaterials,
+    searchQuery,
+    searchSummary,
+} from "./materials-search";
+import { MaterialsSearchField } from "./materials-search-field";
+import { HitLine, Marked, NoMatch, SearchSummary } from "./materials-search-parts";
 import { kindIconOf, MaterialViewer, QuickLook, ViewerActions, ViewerClosed } from "./materials-viewer";
 import { MaterialsViewerMinWidth, neighborId, viewerKeyAction } from "./materials-viewer-model";
 import { type KeywordCount, knownKeywords, MaterialInfo } from "./materials-viewer-seam";
@@ -727,6 +741,7 @@ function MaterialRow({
     onSelect,
     onRenameDone,
     projectLabel,
+    searched,
 }: {
     m: Material;
     timeOnly: boolean;
@@ -737,16 +752,20 @@ function MaterialRow({
     onSelect: () => void;
     onRenameDone: () => void;
     projectLabel?: string;
+    // The words searched and where this row matched them (FR-MAT-018): the title marks them, one line says where.
+    searched?: { words: string[]; hit: SearchHit };
 }) {
     const t = useT();
     const locale = useLocale();
     const plan = materialOpenPlan(m);
+    const title = shownTitle(t, m);
+    const hit = searched?.hit;
     return (
         <div
             role="option"
             tabIndex={selected ? 0 : -1}
             aria-selected={selected}
-            className={cn("mt-row", selected && "is-sel mt-selected-action")}
+            className={cn("mt-row", selected && "is-sel mt-selected-action", hit != null && "has-hit")}
             data-tip={m.link || m.copypath || m.original || m.title}
             data-testid="library-material"
             data-material-id={m.id}
@@ -776,7 +795,13 @@ function MaterialRow({
                     {renaming ? (
                         <RenameField m={m} onDone={onRenameDone} />
                     ) : (
-                        <b className="mt-lib-mat-title">{shownTitle(t, m)}</b>
+                        <b className="mt-lib-mat-title">
+                            {searched != null ? (
+                                <Marked text={title} ranges={markRanges(title, searched.words)} />
+                            ) : (
+                                title
+                            )}
+                        </b>
                     )}
                     {m.pinned ? (
                         <Pin
@@ -789,6 +814,7 @@ function MaterialRow({
                 <span className="mt-row-sub">
                     <MaterialFacts m={m} timeOnly={timeOnly} />
                 </span>
+                {hit != null ? <HitLine hit={hit} /> : null}
             </span>
             <span className="mt-row-end">
                 {projectLabel != null ? <ProjectChip name={projectLabel} /> : null}
@@ -1134,7 +1160,16 @@ function ScopeBar({
     );
 }
 
-export function MaterialsSection({ view, failed, query }: { view: MaterialsView; failed: boolean; query: string }) {
+export function MaterialsSection({
+    view,
+    failed,
+    searchSlot,
+}: {
+    view: MaterialsView;
+    failed: boolean;
+    // Where the search field is drawn: the library's header (the field lives in the section, which holds what it counts).
+    searchSlot?: HTMLElement;
+}) {
     const t = useT();
     const locale = useLocale();
     const workspaceId = useAtomValue(atoms.workspaceId);
@@ -1177,8 +1212,23 @@ export function MaterialsSection({ view, failed, query }: { view: MaterialsView;
                   ),
         [view, scopedView, scope.kind, scopeKey, activeKey]
     );
-    const shown = useMemo(() => filterMaterials(scoped, query), [scoped, query]);
-    const groups = useMemo(() => groupMaterials(shown, Date.now(), locale), [shown, locale]);
+    const [search, setSearch] = useState<MaterialsSearch>(EmptySearch);
+    const [typing, setTyping] = useState(false);
+    const searchContext = useMemo(
+        () => ({
+            agents: searchAgents(scoped),
+            kindWord: (kind: string) => t(`library.materials.kind.${kind}`),
+        }),
+        [scoped, t]
+    );
+    // The search runs over the materials already held, on this computer: no call (FR-MAT-018 AC8). The groups are made from
+    // the whole scope and only then narrowed, so the search moves neither the pinned ones nor the group of no ticket.
+    const result = useMemo(() => searchMaterials(scoped, search, typing), [scoped, search, typing]);
+    const groups = useMemo(
+        () => narrowGroups(groupMaterials(scoped, Date.now(), locale), result),
+        [scoped, result, locale]
+    );
+    const shown = result.matches;
     const order = groups.flatMap((g) => g.items);
     // The first row stands selected until the developer picks another.
     const current = order.find((m) => m.id === selected) ?? order[0] ?? null;
@@ -1416,6 +1466,21 @@ export function MaterialsSection({ view, failed, query }: { view: MaterialsView;
     };
     const onlyActiveEmpty = scopeEmpty && scope.kind === "active";
     const localEscape = quick || viewerShown;
+    const searching = searchIsActive(search, typing);
+    const searchField =
+        searchSlot != null
+            ? createPortal(
+                  <MaterialsSearchField
+                      materials={scoped}
+                      search={search}
+                      context={searchContext}
+                      typing={typing}
+                      onTyping={setTyping}
+                      onSearch={setSearch}
+                  />,
+                  searchSlot
+              )
+            : null;
     return (
         <div
             ref={setRootEl}
@@ -1429,6 +1494,7 @@ export function MaterialsSection({ view, failed, query }: { view: MaterialsView;
             data-lib-escape={localEscape ? "local" : undefined}
             onKeyDown={onRootKey}
         >
+            {searchField}
             <ScopeBar
                 scope={scope}
                 onScope={(next) => {
@@ -1460,17 +1526,14 @@ export function MaterialsSection({ view, failed, query }: { view: MaterialsView;
                 ) : null}
             </ScopeBar>
             <RecoverStatus state={recover} onDismiss={dismissRecover} />
-            {shown.length === 0 ? (
+            {searching && shown.length > 0 ? (
+                <SearchSummary count={shown.length} parts={searchSummary(search, typing, searchContext.kindWord)} />
+            ) : null}
+            {shown.length === 0 && searching && !scopeEmpty ? (
+                <NoMatch query={searchQuery(search, searchContext.kindWord)} onClear={() => setSearch(EmptySearch)} />
+            ) : shown.length === 0 ? (
                 <div className="mt-lib-empty" data-testid="library-materials-empty">
-                    <b>
-                        {t(
-                            onlyActiveEmpty
-                                ? "library.materials.emptyTitle"
-                                : scopeEmpty
-                                  ? "library.materials.scopeEmptyTitle"
-                                  : "library.nothingFound"
-                        )}
-                    </b>
+                    <b>{t(onlyActiveEmpty ? "library.materials.emptyTitle" : "library.materials.scopeEmptyTitle")}</b>
                     {onlyActiveEmpty ? <span>{t("library.materials.empty")}</span> : null}
                     {scopeEmpty && !onlyActiveEmpty ? <span>{t("library.materials.scopeEmpty")}</span> : null}
                     {onlyActiveEmpty && !noProject ? (
@@ -1507,6 +1570,14 @@ export function MaterialsSection({ view, failed, query }: { view: MaterialsView;
                                     form="label"
                                     className="px-2"
                                     title={g.labelKey ? t(`library.materials.day.${g.labelKey}`) : g.label}
+                                    count={
+                                        result.active
+                                            ? t("library.materials.search.countOf", {
+                                                  shown: g.items.length,
+                                                  total: g.total,
+                                              })
+                                            : undefined
+                                    }
                                 />
                                 {g.items.map((m) => {
                                     // The viewer carries the questions and the title field of the material it shows.
@@ -1521,6 +1592,11 @@ export function MaterialsSection({ view, failed, query }: { view: MaterialsView;
                                                 open={findOpenPanel(m) as ShownPanel}
                                                 handlers={handlers}
                                                 projectLabel={projectLabel(m)}
+                                                searched={
+                                                    result.words.length > 0
+                                                        ? { words: result.words, hit: result.hits.get(m.id) }
+                                                        : undefined
+                                                }
                                                 onSelect={() => {
                                                     choose(m.id);
                                                     if (!wide) {

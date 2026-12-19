@@ -1,0 +1,153 @@
+/* Copyright 2026, DiamondForge */
+/* SPDX-License-Identifier: AGPL-3.0-only */
+
+/* The search of the Materials section (FR-MAT-018, #3003), after the validated mockup of #2969. Tokens only. */
+
+.mt-mat-search-slot {
+    min-width: 0;
+    margin-left: auto;
+    width: min(420px, 48%);
+}
+
+.mt-mat-search-slot .df-search {
+    width: 100%;
+}
+
+/* A label of the field: a filter the words became. The kit's tag is its shape; the remove control is the kit's icon button
+   at the tag's metrics, as a keyword's is (material-info.css). */
+.mt-mat-label {
+    max-width: 100%;
+    font-family: var(--df-font-mono);
+}
+
+.mt-mat-label-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.mt-mat-label-x {
+    width: 16px;
+    height: 16px;
+    margin-right: -4px;
+}
+
+.mt-mat-label-x svg {
+    width: 10px;
+    height: 10px;
+}
+
+/* The matched words, in the row's title and in the line that names where they were found. */
+.mt-mat-mark {
+    padding: 0 1px;
+    border-radius: 2px;
+    background: color-mix(in srgb, var(--mt-state-warning) 32%, transparent);
+    color: inherit;
+}
+
+/* A row that names where its match is has one line more. */
+.mt-row.has-hit {
+    height: 66px;
+}
+
+.mt-mat-hit {
+    display: block;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--mt-text-3);
+    font-size: var(--mt-text-11);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.mt-mat-hit-src {
+    color: var(--mt-text-2);
+    font-weight: var(--mt-weight-medium);
+}
+
+.mt-mat-summary {
+    display: flex;
+    min-width: 0;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 2px;
+    margin: 0;
+    padding: 0 8px;
+    color: var(--mt-text-3);
+    font-size: var(--mt-text-12);
+}
+
+.mt-mat-summary b {
+    color: var(--mt-text-1);
+    font-weight: var(--mt-weight-medium);
+}
+
+/* No match: one line and one button, no picture. */
+.mt-mat-noresult {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    padding: 18px 10px;
+    color: var(--mt-text-2);
+    font-size: var(--mt-text-13);
+}
+
+.mt-mat-noresult > span {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+/* The suggestions: the popover of the suite, a head that says what the list completes, a row per ticket, agent or kind. */
+.mt-mat-suggest {
+    min-width: 240px;
+    max-width: min(420px, 90vw);
+    padding: 2px 0 4px;
+}
+
+.mt-mat-suggest-option {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 10px;
+    color: var(--mt-text-1);
+    font-size: var(--mt-text-12);
+    cursor: pointer;
+}
+
+.mt-mat-suggest-option:hover,
+.mt-mat-suggest-option[data-active] {
+    background: color-mix(in srgb, var(--mt-veil) 8%, transparent);
+}
+
+.mt-mat-suggest-option > svg {
+    width: 13px;
+    height: 13px;
+    flex: none;
+    color: var(--mt-text-2);
+}
+
+.mt-mat-suggest-name {
+    flex: none;
+}
+
+.mt-mat-suggest-name.is-ticket {
+    font-family: var(--df-font-mono);
+}
+
+.mt-mat-suggest-detail {
+    min-width: 0;
+    overflow: hidden;
+    color: var(--mt-text-3);
+    font-size: var(--mt-text-11);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.mt-mat-suggest-count {
+    margin-left: auto;
+    flex: none;
+    color: var(--mt-text-3);
+    font-size: var(--mt-text-11);
+}
