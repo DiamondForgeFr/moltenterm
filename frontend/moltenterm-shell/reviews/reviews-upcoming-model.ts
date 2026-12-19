@@ -766,6 +766,8 @@ export function upcomingResumeOutcome(result: UpcomingResumeResult, error?: Phra
             );
         case "nothingtoresume":
             return phrase("reviewsAgents.upcoming.resume.nothing");
+        case "branchmerged":
+            return serverPhrase(result.messagetext, result.message ?? "");
     }
     return phrase("reviewsAgents.upcoming.resume.failed", {
         message: serverPhrase(result.messagetext, result.message ?? ""),

@@ -11999,6 +11999,7 @@
             "readpr": "La pull request n'a pas pu être lue sur GitHub : {detail}",
             "headnotcommit": "La tête {head} n'est pas un identifiant de commit.",
             "headmissing": "Le commit de tête {head} de la PR n'est pas dans le projet, même après avoir récupéré {branch}.",
+            "resumemerged": "La pull request #{pr} de cette branche est fusionnée et la branche ne contient rien après elle : rien n'a été envoyé. Nettoyer les branches retire ce qu'il en reste.",
             "queue": {
                 "merging": "#{number} est déjà en cours de fusion.",
                 "notqueued": "#{number} n'est pas dans la file de fusion."
