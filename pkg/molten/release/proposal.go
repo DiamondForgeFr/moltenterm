@@ -15,8 +15,10 @@ import (
 // station of the Project panel (the collector computes it for the snapshot, so the window words it and decides nothing).
 //
 //  1. With a release line open, the line's version: fixed by the line's name, for both channels.
-//  2. Without one, the open milestone that names the lowest version above the last public release and is not tagged yet,
-//     whatever its due date or its open issues (#2976: versions go up, a due date dates a station and never picks it).
+//  2. Without one, the next open milestone, in the order #2971 settled: among the open milestones that name a version above
+//     the last public release and are not tagged yet, the lowest version when it is dated or finished, otherwise the lowest
+//     finished one, and when none is finished the lowest version (#2976: versions go up, a dated milestone above it never
+//     jumps over it). See NextMilestone.
 //  3. Without a milestone, what the commits since the last public release call for.
 //
 // What the commits alone would suggest is a note beside the proposal, never a second proposal and never a confirmation.
@@ -80,7 +82,8 @@ type Proposals struct {
 	Public    Proposal       `json:"public"`
 	Rc        Proposal       `json:"rc"`
 	Milestone *OpenMilestone `json:"milestone,omitempty"`
-	// Following are the open milestones that come after the proposed version, by the same rule and lowest first: the station
+	// Following are the open milestones that name a version above the proposed one, each the one the rule would propose
+	// once the one before it is released (the next one, then the one after it): the station
 	// that comes next, and the one after it. Empty when none does, and when nothing is proposed.
 	Following []OpenMilestone `json:"following,omitempty"`
 }
@@ -102,16 +105,40 @@ func ProposeBoth(in ProposalInput) *Proposals {
 	return rtn
 }
 
-// NextMilestone is the open milestone the next release goes to: the one that names the lowest public version above the
-// last public release, not tagged yet and not below versions.firstpublic. nil when none does. A milestone whose title names
-// no version (Later, Backlog) never counts. Its open issues and its due date do not matter here: they date it and block
-// its release, which say so.
+// NextMilestone is the open milestone the next release goes to, chosen among the ones that name a public version above the
+// last public release, not tagged yet and not below versions.firstpublic; nil when none does. A milestone whose title names
+// no version (Later, Backlog) never counts. The order is the one #2971 settled, and every reader of the rule shares it:
+//
+//  1. The lowest version wins when it is dated (a due date is the developer's commitment to that version) or finished
+//     (no open issue).
+//  2. Otherwise the lowest finished milestone wins, as before #2971 (#416).
+//  3. When none is finished, the lowest version wins, whatever its open issues (#2976): an open milestone without a due date
+//     is still the next station, and a dated milestone above it does not jump over it.
+//
+// A due date never orders two milestones: a higher version due earlier than a lower one waits behind it.
 func NextMilestone(list []OpenMilestone, rules versions.Rules, tags []string) (*OpenMilestone, versions.Version) {
-	above := rankedMilestonesAbove(list, rules, tags, nil)
-	if len(above) == 0 {
+	next := pickNext(rankedMilestonesAbove(list, rules, tags, nil))
+	if next == nil {
 		return nil, versions.Version{}
 	}
-	return above[0].milestone, above[0].version
+	return next.milestone, next.version
+}
+
+// pickNext applies the order of NextMilestone to milestones sorted by version, lowest first; nil for none.
+func pickNext(above []rankedMilestone) *rankedMilestone {
+	if len(above) == 0 {
+		return nil
+	}
+	next := &above[0]
+	if next.milestone.DueOn != "" || next.milestone.OpenIssues == 0 {
+		return next
+	}
+	for i := 1; i < len(above); i++ {
+		if above[i].milestone.OpenIssues == 0 {
+			return &above[i]
+		}
+	}
+	return next
 }
 
 type rankedMilestone struct {
@@ -151,14 +178,18 @@ func rankedMilestonesAbove(list []OpenMilestone, rules versions.Rules, tags []st
 	return rtn
 }
 
-// milestonesAbove are the first max open milestones above a version, lowest first.
+// milestonesAbove are the next max open milestones above a version, each picked as NextMilestone would pick it once the
+// version before it is released: what comes after the proposal is what the rule would propose next.
 func milestonesAbove(list []OpenMilestone, rules versions.Rules, tags []string, floor *versions.Version, max int) []OpenMilestone {
 	var rtn []OpenMilestone
-	for _, ranked := range rankedMilestonesAbove(list, rules, tags, floor) {
-		if len(rtn) >= max {
+	for len(rtn) < max {
+		next := pickNext(rankedMilestonesAbove(list, rules, tags, floor))
+		if next == nil {
 			break
 		}
-		rtn = append(rtn, *ranked.milestone)
+		rtn = append(rtn, *next.milestone)
+		picked := next.version
+		floor = &picked
 	}
 	return rtn
 }

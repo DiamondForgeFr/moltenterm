@@ -15,7 +15,7 @@
             "rc": { "tag": "v1.0.1-1", "how": "milestone", "source": "v1.0.1", "commitssuggest": "1.1.0" }
         },
         {
-            "name": "the lowest version wins whatever the due date and the open issues",
+            "name": "a dated lowest version wins, even over a finished milestone above it (the case of #2971)",
             "tags": ["v1.5.0"],
             "commits": ["fix(#2960): a crash", "fix(#2961): a typo"],
             "milestones": [
@@ -29,7 +29,7 @@
             "rc": { "tag": "v1.6.0-1", "how": "milestone", "source": "v1.6.0", "commitssuggest": "1.5.1" }
         },
         {
-            "name": "an undated open milestone above the last release is the proposal as well",
+            "name": "with no due date and nothing finished, the lowest open version is the proposal",
             "tags": ["v1.5.0"],
             "commits": ["fix(#2965): a crash"],
             "milestones": [
@@ -52,6 +52,60 @@
             "next": "v1.5.1",
             "public": { "tag": "v1.5.1", "how": "milestone", "source": "v1.5.1" },
             "rc": { "tag": "v1.5.1-1", "how": "milestone", "source": "v1.5.1" }
+        },
+        {
+            "name": "a finished lowest version wins, even over a dated milestone above it",
+            "tags": ["v1.5.0"],
+            "commits": ["fix(#2966): a crash"],
+            "milestones": [
+                { "title": "v1.6.0", "open_issues": 3, "due_on": "2026-12-15T00:00:00Z" },
+                { "title": "v1.5.1", "open_issues": 0 }
+            ],
+            "next": "v1.5.1",
+            "after": "v1.6.0",
+            "public": { "tag": "v1.5.1", "how": "milestone", "source": "v1.5.1" },
+            "rc": { "tag": "v1.5.1-1", "how": "milestone", "source": "v1.5.1" }
+        },
+        {
+            "name": "a higher version due earlier does not jump over a dated lowest one",
+            "tags": ["v1.5.0"],
+            "commits": ["fix(#2967): a crash"],
+            "milestones": [
+                { "title": "v1.7.0", "open_issues": 3, "due_on": "2026-12-15T00:00:00Z" },
+                { "title": "v1.6.0", "open_issues": 5, "due_on": "2026-12-31T00:00:00Z" }
+            ],
+            "next": "v1.6.0",
+            "after": "v1.7.0",
+            "public": { "tag": "v1.6.0", "how": "milestone", "source": "v1.6.0", "commitssuggest": "1.5.1" },
+            "rc": { "tag": "v1.6.0-1", "how": "milestone", "source": "v1.6.0", "commitssuggest": "1.5.1" }
+        },
+        {
+            "name": "an open milestone without a due date gives way to the lowest finished one above it",
+            "tags": ["v1.5.0"],
+            "commits": ["fix(#2968): a crash"],
+            "milestones": [
+                { "title": "v1.8.0", "open_issues": 0 },
+                { "title": "v1.6.0", "open_issues": 9 },
+                { "title": "v1.7.0", "open_issues": 0 }
+            ],
+            "next": "v1.7.0",
+            "after": "v1.8.0",
+            "public": { "tag": "v1.7.0", "how": "milestone", "source": "v1.7.0", "commitssuggest": "1.5.1" },
+            "rc": { "tag": "v1.7.0-1", "how": "milestone", "source": "v1.7.0", "commitssuggest": "1.5.1" }
+        },
+        {
+            "name": "a dated milestone above an undated open one does not outrank a finished one",
+            "tags": ["v1.5.0"],
+            "commits": ["fix(#2969): a crash"],
+            "milestones": [
+                { "title": "v1.6.0", "open_issues": 4 },
+                { "title": "v1.7.0", "open_issues": 2, "due_on": "2026-12-20T00:00:00Z" },
+                { "title": "v1.8.0", "open_issues": 0 }
+            ],
+            "next": "v1.8.0",
+            "after": "",
+            "public": { "tag": "v1.8.0", "how": "milestone", "source": "v1.8.0", "commitssuggest": "1.5.1" },
+            "rc": { "tag": "v1.8.0-1", "how": "milestone", "source": "v1.8.0", "commitssuggest": "1.5.1" }
         },
         {
             "name": "a milestone is proposed when the commits justify no release",
@@ -139,6 +193,22 @@
             "after": "",
             "public": { "tag": "v1.1.0", "how": "line", "source": "rc-1.1.0", "commitssuggest": "2.0.0" },
             "rc": { "tag": "v1.1.0-1", "how": "line", "source": "rc-1.1.0", "commitssuggest": "2.0.0" }
+        },
+        {
+            "name": "under a line, the milestone that follows is the one the rule would propose once the line is released",
+            "tags": ["v1.1.0"],
+            "commits": ["feat(#2970): a feature"],
+            "milestones": [
+                { "title": "v1.2.0", "open_issues": 2 },
+                { "title": "v1.3.0", "open_issues": 6 },
+                { "title": "v1.4.0", "open_issues": 0 },
+                { "title": "v1.5.0", "open_issues": 8 }
+            ],
+            "line": { "version": "1.2.0", "name": "rc-1.2.0", "trunk": "develop" },
+            "next": "v1.4.0",
+            "after": "v1.4.0",
+            "public": { "tag": "v1.2.0", "how": "line", "source": "rc-1.2.0" },
+            "rc": { "tag": "v1.2.0-1", "how": "line", "source": "rc-1.2.0" }
         },
         {
             "name": "a line whose commits agree has no note",

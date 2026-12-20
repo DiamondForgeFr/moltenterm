@@ -134,6 +134,29 @@ func TestProposeBothNamesTheMilestoneThatFollows(t *testing.T) {
 	}
 }
 
+func TestProposeBothNamesTheTwoMilestonesAfterTheProposalInTheOrderOfTheRule(t *testing.T) {
+	t.Parallel()
+	table := readProposalVectors(t)
+	checked := false
+	for _, v := range table.Vectors {
+		if v.Name != "under a line, the milestone that follows is the one the rule would propose once the line is released" {
+			continue
+		}
+		checked = true
+		got := ProposeBoth(v.input(table.Rules))
+		var titles []string
+		for _, m := range got.Following {
+			titles = append(titles, m.Title)
+		}
+		if strings.Join(titles, " ") != "v1.4.0 v1.5.0" {
+			t.Errorf("the milestones after the line: %v, want v1.4.0 then v1.5.0 (v1.3.0 gives way to the finished v1.4.0)", titles)
+		}
+	}
+	if !checked {
+		t.Fatal("the vector of the milestones after a line is gone")
+	}
+}
+
 func TestProposeSaysHowBigTheStepIsFromTheLastRelease(t *testing.T) {
 	t.Parallel()
 	table := readProposalVectors(t)
@@ -166,7 +189,7 @@ func TestProposeSaysBothNumbersWhenTheCommitsNeedMoreThanTheMilestone(t *testing
 			if got.Mismatch != want {
 				t.Fatalf("mismatch:\n got %q\nwant %q", got.Mismatch, want)
 			}
-		case "the lowest version wins whatever the due date and the open issues":
+		case "a dated lowest version wins, even over a finished milestone above it (the case of #2971)":
 			got := Propose(v.input(table.Rules), "public")
 			if got.Reason != "Milestone v1.6.0 is open and due 2026-12-31 (35 open issue(s))." {
 				t.Fatalf("reason: %q", got.Reason)
