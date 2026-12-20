@@ -456,7 +456,8 @@ describe("the matched words are marked, and one place names where they were foun
         expect(hit.snippet.endsWith("…")).toBe(false);
         const [[s, e]] = hit.marks;
         expect(hit.snippet.slice(s, e)).toBe("groups");
-        expect(s).toBeLessThan(20);
+        expect(s).toBeLessThan(14);
+        expect(hit.snippet.slice(0, 12)).toBe("…materials g");
         const early = hitOf(mat("early", { title: "x", about: "Groups of the day, written early" }), ["groups"]);
         expect(early.snippet).toBe("Groups of the day, written early");
     });
