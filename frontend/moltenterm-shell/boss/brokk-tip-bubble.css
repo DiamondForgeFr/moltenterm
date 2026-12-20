@@ -79,3 +79,16 @@
     margin-top: 6px;
     padding-left: 24px;
 }
+
+/* His question about the queue (FR-MC-055, #2986): his line, and under it, smaller, what the click does. The whole bubble
+   answers, so it looks like what it is. */
+.mt-brokk-ask-bubble {
+    cursor: pointer;
+}
+
+.mt-brokk-ask-sub {
+    display: block;
+    margin-top: 2px;
+    font-size: var(--mt-text-11);
+    color: var(--mt-text-3);
+}

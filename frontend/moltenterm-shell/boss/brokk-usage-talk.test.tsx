@@ -826,7 +826,9 @@ describe("the field to talk to him (FR-BOSS-009, AC9 and AC15)", () => {
 
         it("scrolls to what follows once the card is gone", () => {
             const source = readFileSync(join(__dirname, "brokk-talk.tsx"), "utf8");
-            expect(source).toContain("}, [open, convoShown, items, state.phase, confirming, text, ask, queued]);");
+            expect(source).toContain(
+                "}, [open, convoShown, items, state.phase, confirming, text, ask, queued, queueCard]);"
+            );
         });
     });
 

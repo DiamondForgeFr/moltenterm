@@ -12,9 +12,10 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/app/store/jotaiStore", async () => ({ globalStore: (await import("jotai")).createStore() }));
 
+import type { QueueQuestion } from "../agent-queue/queue-model";
 import { translate } from "../i18n/i18n-core";
 import { formatShortcutById } from "../shortcuts/format";
-import { BrokkTipBubble, TipContent, turnOffClick } from "./brokk-tip-bubble";
+import { AskContent, BrokkTipBubble, TipContent, turnOffClick } from "./brokk-tip-bubble";
 import { tipMarkText, tipWords } from "./brokk-tip-words";
 import { BrokkTipCatalogue, TipBubble, TipEntry } from "./brokk-tips";
 
@@ -152,12 +153,80 @@ describe("what a tip puts in the bubble", () => {
     it("draws nothing where there is no page: the bubble is drawn over the page, in the body", () => {
         const html = renderToStaticMarkup(
             <BrokkTipBubble
-                tip={{ bubble: tip("menu"), dismiss: () => {}, turnOff: () => {} }}
+                tip={{ bubble: tip("menu"), dismiss: () => {}, answer: () => {}, turnOff: () => {} }}
                 anchor={{ current: null }}
                 name="Brokk"
             />
         );
         expect(html).toBe("");
+    });
+});
+
+describe("Brokk's question about the queue (FR-MC-055)", () => {
+    const Priorities: QueueQuestion = { ask: "priorities", dir: "", ticket: 0, projects: 3, tasks: 9 };
+    const Notes: QueueQuestion = { ask: "project:/work/notes", dir: "/work/notes", ticket: 12, projects: 1, tasks: 1 };
+    const ask = (question: QueueQuestion): TipBubble => ({ kind: "ask", question });
+
+    it("asks for the priorities in the words of the mockup, with what a click does under them", () => {
+        expect(tipWords(ask(Priorities), en, "Brokk")).toEqual({
+            kind: "ask",
+            text: "Work waits in 3 projects and I don't know what comes first. Tell me your priorities?",
+            sub: "9 tasks wait for room · click to answer",
+            plain: "Work waits in 3 projects and I don't know what comes first. Tell me your priorities? 9 tasks wait for room · click to answer",
+        });
+    });
+
+    it("asks where a project that joined the queue goes, naming it with its first ticket", () => {
+        const words = tipWords(ask(Notes), en, "Brokk");
+        expect(words).toMatchObject({
+            kind: "ask",
+            text: "notes #12 just joined the queue, and notes is in none of your priorities. With the rest?",
+            sub: "",
+        });
+        expect(tipWords(ask({ ...Notes, ticket: 0 }), en, "Brokk").plain).toBe(
+            "notes just joined the queue, and notes is in none of your priorities. With the rest?"
+        );
+    });
+
+    it("reads in French, with the no-break space before the question mark", () => {
+        expect(tipWords(ask(Priorities), fr, "Brokk").plain).toBe(
+            "Du travail attend dans 3 projets et je ne sais pas ce qui passe en premier. Quelles sont vos priorités ? 9 tâches attendent de la place · cliquez pour répondre"
+        );
+        expect(tipWords(ask(Notes), fr, "Brokk").plain).toBe(
+            "notes #12 vient d'entrer dans la file, et notes n'est dans aucune de vos priorités. Avec le reste ?"
+        );
+    });
+
+    it("is a line, its sub-line and a close button that means later", () => {
+        const html = renderToStaticMarkup(
+            <AskContent
+                words={tipWords(ask(Priorities), en, "Brokk") as any}
+                closeLabel={en("boss.queue.close")}
+                onClose={() => {}}
+            />
+        );
+        expect(html).toContain('data-testid="brokk-ask-text"');
+        expect(html).toContain('<span class="mt-brokk-ask-sub">9 tasks wait for room · click to answer</span>');
+        expect(html).toContain('aria-label="Later"');
+        expect(html.match(/<button/g)).toHaveLength(1);
+    });
+
+    it("leaves out the sub-line of the question about a project", () => {
+        const html = renderToStaticMarkup(
+            <AskContent words={tipWords(ask(Notes), en, "Brokk") as any} closeLabel="Later" onClose={() => {}} />
+        );
+        expect(html).not.toContain("mt-brokk-ask-sub");
+    });
+
+    it("keeps the close button from answering: it stops the click before the bubble's own", () => {
+        const source = readFileSync(join(__dirname, "brokk-tip-bubble.tsx"), "utf8");
+        expect(source).toMatch(/e\.stopPropagation\(\);\s*onClose\(\);/);
+        expect(source).toMatch(/onDismiss=\{asking \? tip\.answer : tip\.dismiss\}/);
+    });
+
+    it("is named for a screen reader as a question, not a tip", () => {
+        expect(en("boss.queue.label", { name: "Brokk" })).toBe("Question from Brokk");
+        expect(fr("boss.queue.label", { name: "Brokk" })).toBe("Question de Brokk");
     });
 });
 

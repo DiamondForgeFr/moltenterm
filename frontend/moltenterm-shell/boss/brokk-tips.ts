@@ -7,6 +7,7 @@
 //
 // It is part of the avatar's up-front JavaScript: it imports nothing of the portrait.
 
+import type { QueueQuestion } from "../agent-queue/queue-model";
 import { helloDayKey } from "./brokk-colleague";
 
 // A tip may carry one mark, drawn as code inside its line: a shortcut (the id of the shortcut registry, shown with the
@@ -17,8 +18,10 @@ export type TipMark = { shortcut: string } | { code: string };
 // talks about, when that is not shipped yet: the tip waits in the catalogue until it is.
 export type TipEntry = { id: string; key: string; feature?: string; mark?: TipMark };
 
-// What the bubble holds: a tip, or the line that says the tips are off.
-export type TipBubble = { kind: "tip"; entry: TipEntry } | { kind: "off" };
+// What the bubble holds: a tip, the line that says the tips are off, or Brokk's question about the queue (FR-MC-055,
+// #2986). The question is no tip: it is asked when the queue needs the developer's priorities, once per situation, and
+// it speaks under the same calm rules.
+export type TipBubble = { kind: "tip"; entry: TipEntry } | { kind: "off" } | { kind: "ask"; question: QueueQuestion };
 
 // In the order they are told: the developer chooses which one comes first.
 export const BrokkTipCatalogue: TipEntry[] = [
@@ -46,10 +49,11 @@ export const IdleCheckMs = 10000;
 export const UpCheckMs = 250;
 
 // The memory of the tips, kept once for every window of this computer (brokk-marks.ts, TipsMetaKey): the day of the last
-// tip seen (the day turns at 05:00, like the hello's), the last one told, and the ones told in this round.
-export type TipMemory = { day: string; last: string; seen: string[] };
+// tip seen (the day turns at 05:00, like the hello's), the last one told, and the ones told in this round. `asked` is
+// what Brokk asked about the queue (a question's `ask`): it is never part of a round, so that a question is never asked twice.
+export type TipMemory = { day: string; last: string; seen: string[]; asked: string[] };
 
-export const EmptyTips: TipMemory = { day: "", last: "", seen: [] };
+export const EmptyTips: TipMemory = { day: "", last: "", seen: [], asked: [] };
 
 const MaxSeen = 64;
 
@@ -74,14 +78,23 @@ export function decodeTips(raw: unknown): TipMemory {
     if (memory.v !== 1) {
         return EmptyTips;
     }
-    const seen = Array.isArray(memory.seen)
-        ? [...new Set(memory.seen.filter((id): id is string => typeof id === "string" && id !== ""))].slice(-MaxSeen)
-        : [];
-    return { day: textOf(memory.day), last: textOf(memory.last), seen };
+    return {
+        day: textOf(memory.day),
+        last: textOf(memory.last),
+        seen: wordsOf(memory.seen),
+        asked: wordsOf(memory.asked),
+    };
+}
+
+function wordsOf(list: unknown): string[] {
+    if (!Array.isArray(list)) {
+        return [];
+    }
+    return [...new Set(list.filter((id): id is string => typeof id === "string" && id !== ""))].slice(-MaxSeen);
 }
 
 export function encodeTips(memory: TipMemory): string {
-    return JSON.stringify({ v: 1, day: memory.day, last: memory.last, seen: memory.seen });
+    return JSON.stringify({ v: 1, day: memory.day, last: memory.last, seen: memory.seen, asked: memory.asked });
 }
 
 // The tips that may be told: the ones whose feature exists.
@@ -116,7 +129,14 @@ export function afterTipSeen(
 ): TipMemory {
     const seen = [...memory.seen.filter((told) => told !== id), id];
     const roundOver = tipsToTell(catalogue, shipped).every((entry) => seen.includes(entry.id));
-    return { day: helloDayKey(now), last: id, seen: roundOver ? [] : seen.slice(-MaxSeen) };
+    return { day: helloDayKey(now), last: id, seen: roundOver ? [] : seen.slice(-MaxSeen), asked: memory.asked };
+}
+
+// The question was put to the developer, answered or closed: it is not put again. It is Brokk's word of the day, so no tip
+// follows it at once; the round of tips is left as it was.
+export function afterAsked(memory: TipMemory, ask: string, now: number): TipMemory {
+    const asked = memory.asked.includes(ask) ? memory.asked : [...memory.asked, ask].slice(-MaxSeen);
+    return { ...memory, day: helloDayKey(now), asked };
 }
 
 // What decides whether a tip may show itself. Most of it is read again at every look, as the world changes without an event.
@@ -145,6 +165,8 @@ export type TipFacts = {
     // The last keystroke, and the last input of any kind, on this page (Unix ms); null before any.
     lastKeyAt: number;
     lastInputAt: number;
+    // What the queue needs him to answer (FR-MC-055), or null; read once the queue's snapshot is in.
+    queue: QueueQuestion;
 };
 
 // Nothing else is up or waiting, so that a tip never speaks over something. `ignoreOff`: the confirmation that tips are
@@ -168,33 +190,44 @@ export function tipsCalm(facts: TipFacts, options: { ignoreOff?: boolean } = {})
 export type TipCue = {
     // The tip to show now, or null.
     tip: TipEntry;
+    // The question about the queue to put now, or null: it goes before a tip.
+    ask: QueueQuestion;
     // When to look again for a reason that ends at a known time (the typing), or null.
     wakeAt: number;
 };
 
-// The tip to show now: only when nothing else is up (tipsCalm), none was seen today, the developer is here and is not
-// typing, and one is left to tell.
+// The question that waits for its turn: the queue has one and it was not put yet. The question is part of the queue's
+// snapshot, which the developer's own priorities answer, so asking it once is enough.
+export function questionToAsk(memory: TipMemory, facts: TipFacts): QueueQuestion {
+    const question = facts.queue;
+    return question != null && !memory.asked.includes(question.ask) ? question : null;
+}
+
+// The bubble to show now: only when nothing else is up (tipsCalm), the developer is here and is not typing, and either the
+// queue has a question not put yet, or none tip was seen today and one is left to tell. The question goes first and
+// spends no day of the tips.
 export function tipCue(
     memory: TipMemory,
     facts: TipFacts,
     catalogue: TipEntry[] = BrokkTipCatalogue,
     shipped: ReadonlySet<string> = ShippedFeatures
 ): TipCue {
-    const none: TipCue = { tip: null, wakeAt: null };
-    if (!tipsCalm(facts) || memory.day === helloDayKey(facts.now)) {
+    const none: TipCue = { tip: null, ask: null, wakeAt: null };
+    if (!tipsCalm(facts)) {
         return none;
     }
     if (facts.lastInputAt == null || facts.now - facts.lastInputAt >= PresenceMs) {
         return none;
     }
-    const next = nextTip(memory, catalogue, shipped);
-    if (next == null) {
+    const question = questionToAsk(memory, facts);
+    const next = memory.day === helloDayKey(facts.now) ? null : nextTip(memory, catalogue, shipped);
+    if (question == null && next == null) {
         return none;
     }
     if (facts.lastKeyAt != null && facts.now - facts.lastKeyAt < TypingQuietMs) {
-        return { tip: null, wakeAt: facts.lastKeyAt + TypingQuietMs };
+        return { tip: null, ask: null, wakeAt: facts.lastKeyAt + TypingQuietMs };
     }
-    return { tip: next, wakeAt: null };
+    return question != null ? { tip: null, ask: question, wakeAt: null } : { tip: next, ask: null, wakeAt: null };
 }
 
 // A translated line carries its mark where the dictionary puts `{mark}`: the view asks for the line with this stand-in

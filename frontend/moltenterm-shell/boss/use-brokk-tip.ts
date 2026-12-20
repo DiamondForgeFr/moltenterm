@@ -10,9 +10,12 @@
 import { globalStore } from "@/app/store/jotaiStore";
 import { useAtomValue } from "jotai";
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { QueueQuestion } from "../agent-queue/queue-model";
+import { QueueManager } from "../agent-queue/queue-store";
 import { useT } from "../i18n/i18n";
 import { prefersReducedMotion } from "../molten-motion";
 import { BossBubbleModel } from "./boss-store";
+import { AgentsViewModel } from "./brokk-agents-view";
 import { BubbleLeaveMs, speechDuration } from "./brokk-bubble-model";
 import { BrokkColleagueModel } from "./brokk-colleague-store";
 import { BrokkExpressionsModel } from "./brokk-expressions";
@@ -26,6 +29,9 @@ export type TipShowDeps = {
     memory: () => TipMemory;
     // The tip was seen: its day is spent and the round moves on.
     seen: (entry: TipEntry, now: number) => void;
+    // The question about the queue was put (answered or closed): it is not put again. `answer` opens what answers it.
+    asked: (question: QueueQuestion, now: number) => void;
+    answer: (question: QueueQuestion) => void;
     turnOff: () => void;
     smile: () => void;
     // Reduced motion keeps the bubble and drops the smile and the leave animation.
@@ -82,15 +88,19 @@ export class TipShow {
         this.checkTimer = this.clear(this.checkTimer);
         const facts = this.deps.facts();
         if (this.bubble != null) {
-            if (tipsCalm(facts, { ignoreOff: this.bubble.kind === "off" })) {
+            if (tipsCalm(facts, { ignoreOff: this.bubble.kind === "off" }) && !this.questionGone(facts)) {
                 this.armCheck(UpCheckMs);
                 return;
             }
             this.leave();
         }
         const cue = tipCue(this.deps.memory(), facts);
+        if (cue.ask != null) {
+            this.show({ kind: "ask", question: cue.ask });
+            return;
+        }
         if (cue.tip != null) {
-            this.show(cue.tip);
+            this.show({ kind: "tip", entry: cue.tip });
             return;
         }
         if (!facts.on || !facts.visible) {
@@ -99,9 +109,14 @@ export class TipShow {
         this.armCheck(cue.wakeAt != null ? Math.max(cue.wakeAt - facts.now, 0) + 1 : IdleCheckMs);
     }
 
-    private show(entry: TipEntry): void {
+    // The question that is up was answered somewhere else (the priorities were set): the bubble has nothing left to ask.
+    private questionGone(facts: TipFacts): boolean {
+        return this.bubble?.kind === "ask" && facts.queue?.ask !== this.bubble.question.ask;
+    }
+
+    private show(bubble: TipBubble): void {
         this.leaveTimer = this.clear(this.leaveTimer);
-        this.bubble = { kind: "tip", entry };
+        this.bubble = bubble;
         this.deps.onUp(true);
         this.deps.onBubble(this.bubble);
         if (this.deps.motion()) {
@@ -138,7 +153,22 @@ export class TipShow {
         if (this.bubble.kind === "tip") {
             this.deps.seen(this.bubble.entry, this.deps.now());
         }
+        if (this.bubble.kind === "ask") {
+            this.deps.asked(this.bubble.question, this.deps.now());
+        }
         this.leave();
+        this.update();
+    }
+
+    // The developer clicked his question: it is answered where the answer is given, and it is not put again.
+    answer(): void {
+        if (this.bubble?.kind !== "ask") {
+            return;
+        }
+        const question = this.bubble.question;
+        this.deps.asked(question, this.deps.now());
+        this.leave();
+        this.deps.answer(question);
         this.update();
     }
 
@@ -165,7 +195,7 @@ export class TipShow {
     }
 }
 
-export type BrokkTip = { bubble: TipBubble; dismiss: () => void; turnOff: () => void };
+export type BrokkTip = { bubble: TipBubble; dismiss: () => void; answer: () => void; turnOff: () => void };
 
 // Escape closes the bubble that is up. It is only read: the key goes on to the terminal that owns it.
 export function escapeCloses(close: () => void) {
@@ -187,6 +217,8 @@ export function useBrokkTip(surface: TipSurfaceFacts): BrokkTip {
     const groupOpen = useAtomValue(boss.cardOpenAtom, { store: globalStore });
     const talking = useAtomValue(boss.talkingAtom, { store: globalStore });
     const moments = useAtomValue(BrokkColleagueModel.getInstance().momentsAtom, { store: globalStore });
+    // The question is part of what a look at the tips reads: it moves the look when it appears or goes.
+    const queueAsk = useAtomValue(QueueManager.getInstance().questionAtom, { store: globalStore })?.ask ?? "";
     const [bubble, setBubble] = useState<TipBubble>(null);
     const latest = useRef({ surface, t, name });
     latest.current = { surface, t, name };
@@ -197,6 +229,8 @@ export function useBrokkTip(surface: TipSurfaceFacts): BrokkTip {
             facts: () => model.facts(latest.current.surface),
             memory: () => model.memory(),
             seen: (entry, at) => model.noteSeen(entry, at),
+            asked: (question, at) => model.noteAsked(question, at),
+            answer: (question) => AgentsViewModel.getInstance().answer(question),
             turnOff: () => model.turnOff(),
             smile: () => BrokkExpressionsModel.getInstance().ask("smile"),
             motion: () => !prefersReducedMotion(),
@@ -211,7 +245,17 @@ export function useBrokkTip(surface: TipSurfaceFacts): BrokkTip {
 
     useEffect(() => {
         show.current.update();
-    }, [surface.visible, surface.sceneUp, surface.cue, surface.helloUp, on, groupOpen, talking, helloWaiting]);
+    }, [
+        surface.visible,
+        surface.sceneUp,
+        surface.cue,
+        surface.helloUp,
+        on,
+        groupOpen,
+        talking,
+        helloWaiting,
+        queueAsk,
+    ]);
 
     useEffect(() => () => show.current.dispose(), []);
 
@@ -226,6 +270,7 @@ export function useBrokkTip(surface: TipSurfaceFacts): BrokkTip {
     }, [up]);
 
     const dismiss = useCallback(() => show.current.close(), []);
+    const answer = useCallback(() => show.current.answer(), []);
     const turnOff = useCallback(() => show.current.turnOff(), []);
-    return { bubble, dismiss, turnOff };
+    return { bubble, dismiss, answer, turnOff };
 }
