@@ -246,6 +246,9 @@ export type CicdJob = {
     if?: string;
     needs?: string[];
     uses?: string;
+    // A workflow's job that asks for the project's own machine with runs-on (#2982): the machine's label. The Jobs tab says
+    // it where it says GitHub.
+    runner?: string;
     trigger: CicdTrigger;
     // Every event that starts it (a workflow's on:); a job started by hand has none.
     triggers: WorkflowTrigger[];

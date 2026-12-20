@@ -65,6 +65,8 @@ export const MissionCiCancelCommand = "moltenmissioncicancel";
 // must match CiPlacementsCommand and CiPlacementCommand in pkg/molten/mission/collector.go
 export const MissionCiPlacementsCommand = "moltenmissionciplacements";
 export const MissionCiPlacementCommand = "moltenmissionciplacement";
+// must match CiRunnersCommand in pkg/molten/mission/collector.go
+export const MissionCiRunnersCommand = "moltenmissioncirunners";
 export const MissionCiEvent = "molten:mission:ci";
 export const MissionBuildsCommand = "moltenmissionbuilds";
 export const MissionBuildSourceCommand = "moltenmissionbuildsource";

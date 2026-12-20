@@ -773,6 +773,15 @@ describe("a job's row", () => {
         expect(row.status.tip).toBe("Last run of the workflow CI\nLast run: fix: export");
     });
 
+    it("names the project's own machine on a workflow job that runs on it, and no other row (#2982)", () => {
+        expect(jobRow({ ...Lint, runner: "vps-atelier" }, context())).toMatchObject({
+            place: "github",
+            runner: "vps-atelier",
+        });
+        expect(jobRow(Lint, context()).runner).toBeUndefined();
+        expect(jobRow({ ...Ledger, runner: "vps-atelier" }, context()).runner).toBeUndefined();
+    });
+
     it("offers the agent a job of a workflow or of the local CI with no description, and no other", () => {
         expect(jobRow(Lint, context()).ask).toEqual({ kind: "workflow", file: "ci.yml", job: "lint" });
         expect(jobRow(Ledger, context()).ask).toEqual({ kind: "local", file: undefined, job: "ledger" });

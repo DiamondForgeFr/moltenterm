@@ -161,6 +161,18 @@ describe("the Jobs tab's page (#2698)", () => {
         expect(count(html, 'class="df-fact-row"')).toBe(Jobs.length);
     });
 
+    it("names the project's own machine where a workflow job would say GitHub, and draws the Remote CI block first (#2982)", () => {
+        const onMachine = Jobs.map((j) => (j.id === "gh:ci.yml:lint" ? { ...j, runner: "vps-atelier" } : j));
+        const html = render({ plan: { ...Plan, jobs: onMachine }, remote: <section data-testid="remote-ci" /> });
+        const row = html.split('data-testid="ci-job"').find((part) => part.includes('df-fact-title">Lint'));
+        expect(row).toContain("vps-atelier");
+        expect(row).not.toMatch(/>GitHub</);
+        expect(html.indexOf('data-testid="remote-ci"')).toBeLessThan(
+            html.indexOf('data-testid="ci-jobs-block-schedule"')
+        );
+        expect(render()).not.toContain("vps-atelier");
+    });
+
     it("heads the groups of the manual and event blocks with band heads, and not the periodic one", () => {
         const html = render();
         const bands = [

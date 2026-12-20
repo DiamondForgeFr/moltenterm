@@ -25,6 +25,7 @@ import {
     MessageSquare,
     Play,
     Rocket,
+    Server,
     ShieldCheck,
     Tag as TagIcon,
     Wand2,
@@ -81,6 +82,7 @@ import {
     summarize,
 } from "./ci-jobs-page-model";
 import { CiRunRecord } from "./ci-model";
+import { RemoteCiBlock, useCiRunners } from "./ci-runners-block";
 import { CicdPlan, CicdTrigger, useCicdPlan } from "./cicd-live-client";
 import { WorkflowRun } from "./github";
 import { MissionRouteId, useCiState, useMissionRuns } from "./mission-client";
@@ -278,7 +280,13 @@ function JobRowView({
             title={model.title}
             meta={
                 <>
-                    {model.place ? <Tag icon={PlaceIcon}>{t(`mc.jobs.page.place.${model.place}`)}</Tag> : null}
+                    {model.runner ? (
+                        <Tag icon={Server} data-tip={t("mc.runners.placeTip", { label: model.runner })}>
+                            {model.runner}
+                        </Tag>
+                    ) : model.place ? (
+                        <Tag icon={PlaceIcon}>{t(`mc.jobs.page.place.${model.place}`)}</Tag>
+                    ) : null}
                     <code className="text-(length:--df-text-meta) font-mono text-muted" data-tip={model.idTip}>
                         {model.idText}
                     </code>
@@ -382,6 +390,8 @@ export type CiJobsPageProps = {
     onRun: (job: CicdPlan["jobs"][number], kind: JobRowModel["launch"], event: React.MouseEvent) => void;
     // A failure to say above the blocks (a launch that did not start).
     notice?: React.ReactNode;
+    // The Remote CI block (#2982), first in the tab: where the jobs that leave this computer run.
+    remote?: React.ReactNode;
 };
 
 function bandTitleKey(id: JobBandId): string {
@@ -559,6 +569,7 @@ export function CiJobsPage(props: CiJobsPageProps) {
                 onFilter={props.onFilter}
             />
             <div className="df-tile-room flex min-w-0 flex-col gap-6 py-5">
+                {props.remote}
                 {notices.length > 0 ? <div className="flex flex-col gap-2">{notices}</div> : null}
                 {plan.jobs.length === 0 ? <EmptyLine pad="lg">{t("mc.jobs.page.none")}</EmptyLine> : null}
                 {plan.jobs.length > 0 && blocks.length === 0 ? (
@@ -641,6 +652,7 @@ export function CiJobsTab({
         runsStamp(ci?.runs),
     ].join("|");
     const { plan } = useCicdPlan(dir, planStamp);
+    const runners = useCiRunners(dir, [workflowsStamp, pipelineKey].join("|"));
     useEffect(() => {
         if (!dir) {
             return;
@@ -696,6 +708,16 @@ export function CiJobsTab({
                 onQuery={setQuery}
                 onFilter={setFilter}
                 onRun={(job, kind, event) => launcher.run(job, kind, event)}
+                remote={
+                    <RemoteCiBlock
+                        state={runners}
+                        dir={dir}
+                        blockId={blockId}
+                        now={now}
+                        pipelinePath={snapshot?.pipeline?.path ?? ""}
+                        workflows={(catalogue?.workflows ?? []).map((wf) => ({ file: wf.file, path: wf.path }))}
+                    />
+                }
                 notice={
                     launcher.error ? (
                         <Callout tone="danger" compact>

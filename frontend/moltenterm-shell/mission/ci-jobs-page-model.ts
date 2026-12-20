@@ -269,6 +269,8 @@ export type JobRowModel = {
     lane?: string;
     // Where it runs, as a tag after the name: a local CI job's place is its band's.
     place?: "local" | "github";
+    // The label of the project's own machine the job runs on (#2982): the tag says it where it would say GitHub.
+    runner?: string;
     idText: string;
     idTip?: string;
     description?: string;
@@ -696,6 +698,7 @@ export function jobRow(job: CicdJob, ctx: JobRowContext): JobRowModel {
         title,
         lane: job.kind === "local" ? job.lane : undefined,
         place: job.kind === "local" ? undefined : job.place,
+        runner: job.kind === "workflow" ? job.runner || undefined : undefined,
         idText: idOf(job),
         idTip: idTip || undefined,
         description: description || undefined,
