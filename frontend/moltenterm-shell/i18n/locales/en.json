@@ -6615,6 +6615,7 @@
             "unusedOpen": "Open {file}",
             "exposed": "{jobs} can be started by a pull request, which would run its code on {label}: anyone who can open one here reaches the machine. An if on the job only keeps your own workflows from sending a fork there by mistake (see the guide).",
             "exposedPublic": "{jobs} can be started by a pull request, and this repository is public: a fork's pull request runs its own copy of the workflow, so it can drop any if and run its code on {label}. Use no self-hosted runner on a public repository, or require approval for all outside collaborators (see the guide).",
+            "exposedUnknown": "{jobs} can be started by a pull request, and this repository's visibility could not be read, so it is treated as public: a fork's pull request runs its own copy of the workflow, so it can drop any if and run its code on {label}. Use no self-hosted runner on a public repository, or require approval for all outside collaborators (see the guide).",
             "sfNote": "MoltenTerm sends the overflow of a SaaSFoundryAI project to GitHub's runners only, not yet to the machines of its manifest. A job runs on a machine through the runs-on of its workflow.",
             "noneNote": "No machine of the project's own. A server or a spare computer can run the remote jobs instead of GitHub's runners, on minutes you do not pay for.",
             "addOne": "How to add one",

@@ -11,8 +11,8 @@ import {
     CiRunners,
     exposedNames,
     handedJobName,
-    isPublicRepository,
     listWords,
+    repositoryExposure,
     runnerJobTitles,
     runnerMark,
     runnerSource,
@@ -98,7 +98,7 @@ describe("the words taken from the answer", () => {
         expect(handedJobName(runner({ handed: [{ run: "7", job: "gotest" }] }))).toBe("gotest");
     });
 
-    it("warns strongly only on a repository known to be public", () => {
+    it("softens the warning only on a repository known to be private or internal: an unknown visibility counts as public", () => {
         const answer = (visibility?: string): CiRunners => ({
             dir: "/p",
             saasfoundry: false,
@@ -106,10 +106,13 @@ describe("the words taken from the answer", () => {
             runners: [],
             visibility,
         });
-        expect(isPublicRepository(answer("public"))).toBe(true);
-        for (const visibility of ["private", "internal", "", undefined]) {
-            expect(isPublicRepository(answer(visibility)), String(visibility)).toBe(false);
+        expect(repositoryExposure(answer("public"))).toBe("public");
+        expect(repositoryExposure(answer("private"))).toBe("closed");
+        expect(repositoryExposure(answer("internal"))).toBe("closed");
+        for (const visibility of ["unknown", "", undefined]) {
+            expect(repositoryExposure(answer(visibility)), String(visibility)).toBe("unknown");
         }
+        expect(repositoryExposure(null)).toBe("unknown");
     });
 
     it("shortens the jobs a fork could start to their file and name", () => {
