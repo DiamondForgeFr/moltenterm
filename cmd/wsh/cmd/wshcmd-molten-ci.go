@@ -51,7 +51,9 @@ type moltenCiJob struct {
 	Place string `json:"place,omitempty"`
 	Why   string `json:"why,omitempty"`
 	Where string `json:"where,omitempty"`
-	Url   string `json:"url,omitempty"`
+	// Runner is the label of the project's own machine that ran the job's remote jobs (#2982), when they ran there.
+	Runner string `json:"runner,omitempty"`
+	Url    string `json:"url,omitempty"`
 	// The job did not run: its green verdict on the same tree was kept (#2988), made on ReusedFrom when known.
 	Reused     bool   `json:"reused,omitempty"`
 	ReusedFrom string `json:"reusedfrom,omitempty"`
@@ -63,6 +65,7 @@ type moltenCiJobVerdict struct {
 	RunId  string `json:"runid,omitempty"`
 	Place  string `json:"place,omitempty"`
 	Where  string `json:"where,omitempty"`
+	Runner string `json:"runner,omitempty"`
 	Url    string `json:"url,omitempty"`
 	Why    string `json:"why,omitempty"`
 }

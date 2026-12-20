@@ -63,6 +63,7 @@ const (
 	CiStatusCommand         = "moltenmissioncistatus"
 	CiPlacementsCommand     = "moltenmissionciplacements"
 	CiPlacementCommand      = "moltenmissionciplacement"
+	CiRunnersCommand        = "moltenmissioncirunners"
 	BuildsCommand           = "moltenmissionbuilds"
 	BuildSourceCommand      = "moltenmissionbuildsource"
 	FreezePreviewCommand    = "moltenmissionfreezepreview"

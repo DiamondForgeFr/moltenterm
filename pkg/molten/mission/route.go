@@ -101,6 +101,12 @@ func (l *routeLink) handleCi(command string, data any) (any, error) {
 			return nil, err
 		}
 		return l.ci.SetPlacement(req)
+	case CiRunnersCommand:
+		var req CiRunnersRequest
+		if err := utilfn.ReUnmarshal(&req, data); err != nil {
+			return nil, err
+		}
+		return l.ci.Runners(req)
 	}
 	return nil, fmt.Errorf("unknown mission control command %q", command)
 }

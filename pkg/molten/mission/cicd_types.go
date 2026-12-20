@@ -314,6 +314,9 @@ type CicdJob struct {
 	If          string   `json:"if,omitempty"`
 	Needs       []string `json:"needs,omitempty"`
 	Uses        string   `json:"uses,omitempty"`
+	// Runner is the label of the project's own machine that a workflow's job asks for with `runs-on` (#2982): the Jobs tab
+	// says it where it says GitHub.
+	Runner string `json:"runner,omitempty"`
 	// Where the Jobs tab files it, and every event that starts it (a workflow's `on:`); a job started by hand has none.
 	Trigger  string            `json:"trigger"`
 	Triggers []WorkflowTrigger `json:"triggers"`

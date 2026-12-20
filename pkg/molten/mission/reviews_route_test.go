@@ -12,7 +12,7 @@ import (
 
 var localCommands = []string{
 	GetCommand, RefreshCommand, RunCommand, RunsCommand, LogCommand, CancelCommand, CloseCommand, CiStateCommand, CiRunCommand,
-	CiLogCommand, CiCancelCommand, CiStatusCommand, CiPlacementsCommand, CiPlacementCommand, BuildsCommand, ReleaseCommand, ReleaseEndCommand, ReleaseFactsCommand,
+	CiLogCommand, CiCancelCommand, CiStatusCommand, CiPlacementsCommand, CiPlacementCommand, CiRunnersCommand, BuildsCommand, ReleaseCommand, ReleaseEndCommand, ReleaseFactsCommand,
 	ReleaseNotesCommand, ReleaseMilestoneCommand, BranchesPlanCommand, WorkCommand, SpawnsCommand, JobsCommand, DepsCommand,
 	DepSyncCommand, GroupsCommand, GithubRunLogCommand, PaneCommand, ReviewsCommand, WorktreePlanCommand,
 	ServedVersionsCommand,

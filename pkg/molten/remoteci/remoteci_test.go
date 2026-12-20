@@ -486,7 +486,7 @@ func TestEveryReasonHasItsSentence(t *testing.T) {
 	t.Parallel()
 	codes := []string{ReasonBadSha, ReasonNoRepo, ReasonNoGh, ReasonLoggedOut, ReasonRateLimited, ReasonUnreachable, ReasonNoRun,
 		ReasonPartialOnly, ReasonFailed, ReasonCancelled, ReasonNoRequired, ReasonRulesUnreadable, ReasonJobsUnreadable,
-		ReasonRequiredMissing, ReasonRequiredSkipped, ReasonRequiredNotGreen, ReasonPlatformNotCovered}
+		ReasonRequiredMissing, ReasonRequiredSkipped, ReasonRequiredNotGreen, ReasonPlatformNotCovered, ReasonNoAdmin}
 	for _, code := range codes {
 		english, text := makeReason(code, "sha", "69c7639", "run", "7", "check", "Gate", "conclusion", "failure", "branch", "develop").Describe()
 		if english == "" || text == nil || text.Code != "mission.build.github."+code {
