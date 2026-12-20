@@ -89,12 +89,12 @@ func proposalNotice(n scheduler.ProposalNotice) molten.NotificationInput {
 	case n.By != "":
 		input.Title = "A proposal for your priorities waits"
 		input.TitleText = uimsg.Make("notif.queue.proposedTitle")
-		input.Message = n.By + " proposes a new order for the queue. Open Brokk to confirm or cancel it: nothing changes until you confirm."
+		input.Message = n.By + " proposes a new order for the queue. Open the Queue view of the Agents panel to confirm or cancel it: nothing changes until you confirm."
 		input.MessageText = uimsg.Make("notif.queue.proposed", "name", n.By)
 	default:
 		input.Title = "A proposal for your priorities waits"
 		input.TitleText = uimsg.Make("notif.queue.proposedTitle")
-		input.Message = "An agent proposes a new order for the queue. Open Brokk to confirm or cancel it: nothing changes until you confirm."
+		input.Message = "An agent proposes a new order for the queue. Open the Queue view of the Agents panel to confirm or cancel it: nothing changes until you confirm."
 		input.MessageText = uimsg.Make("notif.queue.proposedAnon")
 	}
 	return input

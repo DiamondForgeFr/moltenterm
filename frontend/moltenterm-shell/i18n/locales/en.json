@@ -13071,8 +13071,8 @@
                 "prioritiesAsideTitle": "The queue's priorities could not be read",
                 "prioritiesAside": "The file of the priorities was set aside in `{path}` and there are no priorities now: the queue runs in the order it had before them. Set them again if you still need them.",
                 "proposedTitle": "A proposal for your priorities waits",
-                "proposed": "{name} proposes a new order for the queue. Open Brokk to confirm or cancel it: nothing changes until you confirm.",
-                "proposedAnon": "An agent proposes a new order for the queue. Open Brokk to confirm or cancel it: nothing changes until you confirm.",
+                "proposed": "{name} proposes a new order for the queue. Open the Queue view of the Agents panel to confirm or cancel it: nothing changes until you confirm.",
+                "proposedAnon": "An agent proposes a new order for the queue. Open the Queue view of the Agents panel to confirm or cancel it: nothing changes until you confirm.",
                 "expiredTitle": "A proposal for your priorities expired",
                 "expired": "{name}'s proposal was not answered in time, so it was dropped and nothing changed. Ask again if you still want it.",
                 "expiredAnon": "An agent's proposal was not answered in time, so it was dropped and nothing changed. Ask again if you still want it."

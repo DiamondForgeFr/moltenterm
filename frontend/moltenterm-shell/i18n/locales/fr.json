@@ -13071,8 +13071,8 @@
                 "prioritiesAsideTitle": "Les priorités de la file n'ont pas pu être lues",
                 "prioritiesAside": "Le fichier des priorités a été mis de côté dans `{path}` et il n'y a plus de priorités : la file reprend l'ordre qu'elle avait avant elles. Redéfinissez-les si vous en avez encore besoin.",
                 "proposedTitle": "Une proposition pour vos priorités attend",
-                "proposed": "{name} propose un nouvel ordre pour la file. Ouvrez Brokk pour la confirmer ou l'annuler : rien ne change tant que vous ne confirmez pas.",
-                "proposedAnon": "Un agent propose un nouvel ordre pour la file. Ouvrez Brokk pour la confirmer ou l'annuler : rien ne change tant que vous ne confirmez pas.",
+                "proposed": "{name} propose un nouvel ordre pour la file. Ouvrez la vue File du panneau Agents pour la confirmer ou l'annuler : rien ne change tant que vous ne confirmez pas.",
+                "proposedAnon": "Un agent propose un nouvel ordre pour la file. Ouvrez la vue File du panneau Agents pour la confirmer ou l'annuler : rien ne change tant que vous ne confirmez pas.",
                 "expiredTitle": "Une proposition pour vos priorités a expiré",
                 "expired": "La proposition de {name} n'a pas reçu de réponse à temps : elle a été abandonnée et rien n'a changé. Redemandez-la si vous la voulez encore.",
                 "expiredAnon": "La proposition d'un agent n'a pas reçu de réponse à temps : elle a été abandonnée et rien n'a changé. Redemandez-la si vous la voulez encore."
