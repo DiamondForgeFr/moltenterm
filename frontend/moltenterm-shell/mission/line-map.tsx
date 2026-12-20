@@ -3,7 +3,7 @@
 
 // The line map (FR-MC-022, DS-MC-014): one inline SVG, time left to right, main on top, develop in the chart steel blue,
 // the branches under it, every version tag a station on main, and the route to the next public release. The data
-// is line-map-model.ts, the pixels line-map-geometry.ts; this file only draws and explains. Hovering or focusing a
+// is line-map-model.ts (computed by line-map-build.ts), the pixels line-map-geometry.ts; this file only draws and explains. Hovering or focusing a
 // mark opens its detail (portalled, so no pane edge clips it); clicking opens it on GitHub.
 //
 // The motion (FR-MC-023, DS-MC-015) is CSS only, keyed on the frame's data-motion / data-intro / data-paused and on
@@ -33,6 +33,7 @@ import { branchSourceText } from "./branch-source";
 import { CiBranch } from "./ci-model";
 import { releaseNotesText } from "./github";
 import { HandToAgentButton } from "./line-carry-actions";
+import { buildLineMap, gitFingerprint, lineFingerprint, prsFingerprint, worktreeHover } from "./line-map-build";
 import { BuildMarker } from "./line-map-builds";
 import {
     GeometryBranch,
@@ -45,12 +46,9 @@ import {
     LineMapGeometry,
 } from "./line-map-geometry";
 import {
-    buildLineMap,
     canSetUpRelease,
     commitUrl,
     FullLineMapDayChoices,
-    gitFingerprint,
-    lineFingerprint,
     LineMapBranch,
     LineMapCommit,
     LineMapDayChoices,
@@ -58,9 +56,7 @@ import {
     LineMapLineStation,
     LineMapModel,
     LineMapStation,
-    prsFingerprint,
     widerWindow,
-    worktreeHover,
 } from "./line-map-model";
 import {
     delayStyle,

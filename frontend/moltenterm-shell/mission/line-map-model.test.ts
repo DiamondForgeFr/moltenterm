@@ -6,17 +6,19 @@ import { PullRequest } from "./github";
 import {
     branchTicket,
     buildLineMap,
-    DefaultFullLineMapDays,
-    DefaultLineMapDays,
     gitFingerprint,
-    LineMapDayChoices,
-    lineMapDays,
     mergedBranchName,
     stationKind,
     stationSource,
+    worktreeHover,
+} from "./line-map-build";
+import {
+    DefaultFullLineMapDays,
+    DefaultLineMapDays,
+    LineMapDayChoices,
+    lineMapDays,
     widerWindow,
     withLineMapDays,
-    worktreeHover,
 } from "./line-map-model";
 import { MissionGit, RawCommit } from "./mission-model";
 

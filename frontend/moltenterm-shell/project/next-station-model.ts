@@ -72,7 +72,7 @@ export type RunCiTarget = {
 };
 
 // The next station of the header, which the line map's terminus also reads (buildLineMap in
-// ../mission/line-map-model.ts), so the header and the map name the same next version in the same state. Given the
+// ../mission/line-map-build.ts), so the header and the map name the same next version in the same state. Given the
 // milestones, a dated station shows its schedule in the chip and keeps what the chip said in its note.
 export function nextStation(
     git: MissionGit,
