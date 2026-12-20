@@ -458,6 +458,8 @@ describe("the band's code stays out of the entry bundle (#2188)", () => {
             "mission/cicd-history-model.ts",
             "mission/cicd-history.tsx",
             "mission/cicd-live-model.ts",
+            "mission/cicd-where-model.ts",
+            "mission/cicd-where.tsx",
             "mission/release-run-row.tsx",
             "mission/run-row.tsx",
             "project/running-band-view.tsx",

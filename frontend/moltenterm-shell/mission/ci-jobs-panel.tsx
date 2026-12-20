@@ -22,6 +22,7 @@ import {
     Hand,
     Laptop,
     ListChecks,
+    Lock,
     MessageSquare,
     Play,
     Rocket,
@@ -81,9 +82,11 @@ import {
     RelationSymbol,
     summarize,
 } from "./ci-jobs-page-model";
+import { PlacementApi, useJobPlacements, WhereChangeRow, WhereMenuButton, WhereTag } from "./ci-jobs-where";
+import { bandDefaultNote } from "./ci-jobs-where-model";
 import { CiRunRecord } from "./ci-model";
 import { RemoteCiBlock, useCiRunners } from "./ci-runners-block";
-import { CicdPlan, CicdTrigger, useCicdPlan } from "./cicd-live-client";
+import { CicdJob, CicdPlan, CicdTrigger, useCicdPlan } from "./cicd-live-client";
 import { WorkflowRun } from "./github";
 import { MissionRouteId, useCiState, useMissionRuns } from "./mission-client";
 import { MissionSnapshot, PipelineDef } from "./mission-model";
@@ -105,6 +108,9 @@ const FactSymbols: Record<FactSymbol, SuiteIcon> = {
     workflow: Workflow,
     event: Zap,
     condition: Filter,
+    here: Laptop,
+    pinned: Lock,
+    remote: Cloud,
 };
 
 const RelationSymbols: Record<RelationSymbol, SuiteIcon> = {
@@ -114,6 +120,7 @@ const RelationSymbols: Record<RelationSymbol, SuiteIcon> = {
     release: Rocket,
     tag: TagIcon,
     ci: ListChecks,
+    verdict: Cloud,
 };
 
 const BlockIcons: Record<CicdTrigger, SuiteIcon> = {
@@ -250,6 +257,8 @@ function StatusText({ status }: { status: JobStatus }) {
 
 function JobRowView({
     model,
+    job,
+    placement,
     dir,
     blockId,
     agents,
@@ -257,6 +266,9 @@ function JobRowView({
     onRun,
 }: {
     model: JobRowModel;
+    job: CicdJob;
+    // Where each job of the local CI goes, and the means to change it (#2984).
+    placement?: PlacementApi;
     dir: string;
     blockId: string;
     agents: AgentStateInfo[];
@@ -274,100 +286,113 @@ function JobRowView({
             ? t("mc.jobs.page.runAsksTip")
             : t("mc.jobs.page.runTip");
     return (
-        <FactRow
-            density={model.compact ? "compact" : "comfortable"}
-            lead={model.lane ? <Tag>{model.lane}</Tag> : null}
-            title={model.title}
-            meta={
-                <>
-                    {model.runner ? (
-                        <Tag icon={Server} data-tip={t("mc.runners.placeTip", { label: model.runner })}>
-                            {model.runner}
-                        </Tag>
-                    ) : model.place ? (
-                        <Tag icon={PlaceIcon}>{t(`mc.jobs.page.place.${model.place}`)}</Tag>
-                    ) : null}
-                    <code className="text-(length:--df-text-meta) font-mono text-muted" data-tip={model.idTip}>
-                        {model.idText}
-                    </code>
-                </>
-            }
-            description={
-                model.description ??
-                (model.ask ? (
-                    <span className="flex flex-col items-start gap-1.5">
-                        <span className="text-muted italic">{t("mc.jobs.ui.noDescription")}</span>
-                        <AskAgent dir={dir} target={model.ask} agents={agents} />
-                    </span>
-                ) : undefined)
-            }
-            facts={model.facts.map((fact) => {
-                const Icon = FactSymbols[fact.symbol];
-                return {
-                    icon: <Icon className={IconClass} aria-hidden />,
-                    text: fact.code ? (
-                        <>
-                            {fact.text} <code className="text-(length:--df-text-meta) font-mono">{fact.code}</code>
-                        </>
-                    ) : (
-                        fact.text
-                    ),
-                    tip: fact.tip,
-                };
-            })}
-            relations={
-                model.relations.length > 0 ? (
+        <>
+            <FactRow
+                density={model.compact ? "compact" : "comfortable"}
+                lead={model.lane ? <Tag>{model.lane}</Tag> : null}
+                title={model.title}
+                meta={
                     <>
-                        {model.relations.map((relation) => (
-                            <Tag key={relation.text} icon={RelationSymbols[relation.symbol]} data-tip={relation.tip}>
-                                {relation.text}
+                        {model.runner ? (
+                            <Tag icon={Server} data-tip={t("mc.runners.placeTip", { label: model.runner })}>
+                                {model.runner}
                             </Tag>
-                        ))}
+                        ) : model.place ? (
+                            <Tag icon={PlaceIcon}>{t(`mc.jobs.page.place.${model.place}`)}</Tag>
+                        ) : null}
+                        {model.where ? <WhereTag where={model.where} /> : null}
+                        <code className="text-(length:--df-text-meta) font-mono text-muted" data-tip={model.idTip}>
+                            {model.idText}
+                        </code>
                     </>
-                ) : undefined
-            }
-            status={
-                <>
-                    <StatusText status={model.status} />
-                    {model.usual ? (
-                        <span className="text-muted" data-tip={t("mc.jobs.page.status.usualTip")}>
-                            · {model.usual}
+                }
+                description={
+                    model.description ??
+                    (model.ask ? (
+                        <span className="flex flex-col items-start gap-1.5">
+                            <span className="text-muted italic">{t("mc.jobs.ui.noDescription")}</span>
+                            <AskAgent dir={dir} target={model.ask} agents={agents} />
                         </span>
-                    ) : null}
-                </>
-            }
-            actions={
-                <>
-                    {model.launch ? (
+                    ) : undefined)
+                }
+                facts={model.facts.map((fact) => {
+                    const Icon = FactSymbols[fact.symbol];
+                    return {
+                        icon: <Icon className={IconClass} aria-hidden />,
+                        text: fact.code ? (
+                            <>
+                                {fact.text} <code className="text-(length:--df-text-meta) font-mono">{fact.code}</code>
+                            </>
+                        ) : (
+                            fact.text
+                        ),
+                        tip: fact.tip,
+                    };
+                })}
+                relations={
+                    model.relations.length > 0 ? (
+                        <>
+                            {model.relations.map((relation) => (
+                                <Tag
+                                    key={relation.text}
+                                    icon={RelationSymbols[relation.symbol]}
+                                    data-tip={relation.tip}
+                                >
+                                    {relation.text}
+                                </Tag>
+                            ))}
+                        </>
+                    ) : undefined
+                }
+                status={
+                    <>
+                        <StatusText status={model.status} />
+                        {model.usual ? (
+                            <span className="text-muted" data-tip={t("mc.jobs.page.status.usualTip")}>
+                                · {model.usual}
+                            </span>
+                        ) : null}
+                    </>
+                }
+                actions={
+                    <>
+                        {model.where && placement ? (
+                            <WhereMenuButton job={job} where={model.where} api={placement} />
+                        ) : null}
+                        {model.launch ? (
+                            <MoltenButton
+                                variant="secondary"
+                                size="sm"
+                                type="button"
+                                disabled={running}
+                                onClick={onRun}
+                                className="inline-flex items-center gap-1.5"
+                                data-tip={runTip}
+                                data-testid="ci-job-run"
+                            >
+                                <Play className="size-3" aria-hidden />
+                                {t(model.launchAsks ? "mc.jobs.page.runAsks" : "mc.jobs.page.run")}
+                            </MoltenButton>
+                        ) : null}
                         <MoltenButton
-                            variant="secondary"
-                            size="sm"
+                            variant="icon"
                             type="button"
-                            disabled={running}
-                            onClick={onRun}
-                            className="inline-flex items-center gap-1.5"
-                            data-tip={runTip}
-                            data-testid="ci-job-run"
+                            disabled={!model.open}
+                            onClick={() => model.open && openAt(model.open.path, model.open.line, blockId)}
+                            aria-label={t("mc.jobs.ui.openFile")}
+                            data-tip={t("mc.jobs.ui.openFile")}
+                            data-testid="ci-job-open"
                         >
-                            <Play className="size-3" aria-hidden />
-                            {t(model.launchAsks ? "mc.jobs.page.runAsks" : "mc.jobs.page.run")}
+                            <FileCode className={IconClass} aria-hidden />
                         </MoltenButton>
-                    ) : null}
-                    <MoltenButton
-                        variant="icon"
-                        type="button"
-                        disabled={!model.open}
-                        onClick={() => model.open && openAt(model.open.path, model.open.line, blockId)}
-                        aria-label={t("mc.jobs.ui.openFile")}
-                        data-tip={t("mc.jobs.ui.openFile")}
-                        data-testid="ci-job-open"
-                    >
-                        <FileCode className={IconClass} aria-hidden />
-                    </MoltenButton>
-                </>
-            }
-            data-testid="ci-job"
-        />
+                    </>
+                }
+                data-testid="ci-job"
+            />
+            {model.where && placement ? (
+                <WhereChangeRow change={placement.changes[job.key]} where={model.where} />
+            ) : null}
+        </>
     );
 }
 
@@ -392,6 +417,8 @@ export type CiJobsPageProps = {
     notice?: React.ReactNode;
     // The Remote CI block (#2982), first in the tab: where the jobs that leave this computer run.
     remote?: React.ReactNode;
+    // Where each job of the local CI goes and the means to change it (#2984, FR-MC-053).
+    placement?: PlacementApi;
 };
 
 function bandTitleKey(id: JobBandId): string {
@@ -467,7 +494,11 @@ export function CiJobsPage(props: CiJobsPageProps) {
     const { plan, catalogue, ciRuns, workflowRuns, pipeline, pipelinePath, now, agents, dir, blockId, query, filter } =
         props;
     const t = useT();
-    const shown = useMemo(() => filterJobs(plan.jobs, query, filter), [plan.jobs, query, filter]);
+    const placements = props.placement?.placements;
+    const shown = useMemo(
+        () => filterJobs(plan.jobs, query, filter, placements),
+        [plan.jobs, query, filter, placements]
+    );
     const blocks = useMemo(() => groupJobs(shown), [shown]);
     const ctx: JobRowContext = useMemo(
         () => ({
@@ -480,8 +511,9 @@ export function CiJobsPage(props: CiJobsPageProps) {
             pipelinePath,
             securityChecks: pipeline?.ci?.security?.checks ?? [],
             hasRelease: (pipeline?.release?.rc?.length ?? 0) + (pipeline?.release?.public?.length ?? 0) > 0,
+            placements,
         }),
-        [now, plan, catalogue, workflowRuns, ciRuns, pipelinePath, pipeline]
+        [now, plan, catalogue, workflowRuns, ciRuns, pipelinePath, pipeline, placements]
     );
     const models = useMemo(() => new Map(shown.map((job) => [job.id, jobRow(job, ctx)] as const)), [shown, ctx]);
     const localNote = useMemo(
@@ -493,6 +525,7 @@ export function CiJobsPage(props: CiJobsPageProps) {
             ),
         [plan]
     );
+    const defaultNote = bandDefaultNote(placements);
     const unreadable = (catalogue?.workflows ?? []).filter((wf) => wf.error);
     const undescribed = [...models.values()].some((model) => model.ask);
     const notices = [
@@ -520,6 +553,8 @@ export function CiJobsPage(props: CiJobsPageProps) {
             <JobRowView
                 key={jobId}
                 model={model}
+                job={job}
+                placement={props.placement}
                 dir={dir}
                 blockId={blockId}
                 agents={agents}
@@ -552,6 +587,14 @@ export function CiJobsPage(props: CiJobsPageProps) {
                 {head}
                 <p className="pt-3 pb-3 text-(length:--df-text-row) text-secondary" data-testid="ci-jobs-local-note">
                     {localNote}
+                    {defaultNote ? (
+                        <>
+                            {" "}
+                            <span className="text-primary" data-testid="ci-jobs-default-note">
+                                {defaultNote}
+                            </span>
+                        </>
+                    ) : null}
                 </p>
                 {rows}
             </div>
@@ -653,6 +696,7 @@ export function CiJobsTab({
     ].join("|");
     const { plan } = useCicdPlan(dir, planStamp);
     const runners = useCiRunners(dir, [workflowsStamp, pipelineKey].join("|"));
+    const placement = useJobPlacements(dir, planStamp);
     useEffect(() => {
         if (!dir) {
             return;
@@ -718,6 +762,7 @@ export function CiJobsTab({
                         workflows={(catalogue?.workflows ?? []).map((wf) => ({ file: wf.file, path: wf.path }))}
                     />
                 }
+                placement={placement}
                 notice={
                     launcher.error ? (
                         <Callout tone="danger" compact>

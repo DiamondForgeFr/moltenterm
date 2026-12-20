@@ -58,11 +58,13 @@ import {
     type TrunkLine,
     trunkPhases,
 } from "./cicd-history-model";
-import type { CicdPlace, CicdStepStatus } from "./cicd-live-client";
+import type { CicdStepStatus } from "./cicd-live-client";
 import type { CicdRunLog } from "./cicd-live-log";
 import { cicdBandRow, cicdCompactRow, cicdStateMark, cicdStepsTitle } from "./cicd-live-model";
 import { RunMark } from "./cicd-run-mark";
 import { type HistoryFilter, HistoryFilters, type HistoryFocus } from "./cicd-tabs";
+import { RemoteRunLink, RunPlaceTags, RunWhyLines } from "./cicd-where";
+import { handedContext } from "./cicd-where-model";
 import { describeCron } from "./github";
 import { RowInsetClass, RunLogArea, RunRow, RunSteps, RunUnfolded } from "./run-row";
 import { saysOf } from "./run-row-model";
@@ -97,21 +99,14 @@ const FilterMarks: Record<HistoryFilter, SuiteIcon> = {
     failed: TriangleAlert,
 };
 
-function PlaceTag({ place }: { place: CicdPlace }) {
-    const t = useT();
-    return (
-        <Tag icon={place === "local" ? Laptop : Cloud}>
-            {place === "local" ? t("mc.cicd.live.here") : t("mc.cicd.live.github")}
-        </Tag>
-    );
-}
-
 // The log of a run: this computer's as it goes, a GitHub run's once it ended, which says whether it is the whole log or the
 // steps that failed. While a GitHub job runs, the row says when its log will be there. bare: it sits in a cell of RunUnfolded.
 function HistoryLog({ run, job, bare }: { run: HistoryRun; job?: string; bare?: boolean }) {
     const t = useT();
-    const log = useHistoryEnv().useLog(run, job);
+    const env = useHistoryEnv();
+    const log = env.useLog(run, job);
     const place = bare ? undefined : cn("mt-3", RowInsetClass);
+    const step = job ? run.steps?.find((s) => s.id === job) : undefined;
     if (!log.shown) {
         return (
             <p className={cn("text-12 text-muted", place)} data-testid="cicd-history-no-log">
@@ -127,7 +122,12 @@ function HistoryLog({ run, job, bare }: { run: HistoryRun; job?: string; bare?: 
                     {log.truncated ? t("mc.remote.itsEnd") : ""}
                 </p>
             ) : null}
-            <RunLogArea log={log.text} testId="cicd-history-log" bare />
+            <RunLogArea
+                log={log.text}
+                testId="cicd-history-log"
+                bare
+                more={step ? <RemoteRunLink step={step} open={env.open} /> : undefined}
+            />
         </div>
     );
 }
@@ -181,7 +181,9 @@ function CiDetail({ run, now }: { run: HistoryRun; now: number }) {
             <p className={cn("mt-2 text-12 text-muted", RowInsetClass)} data-testid="cicd-history-facts">
                 {when(run.startedat, "dayClock")} · {duration((run.finishedat || now) - run.startedat)} ·{" "}
                 {t("mc.ciLocal.tree")} {shortSha(run.tree)} · {run.ref}
+                {handedContext(run) ? ` · ${handedContext(run)}` : ""}
             </p>
+            <RunWhyLines run={run} />
             {reusedJobs(run.steps).map((group) => (
                 <p
                     key={group.sha}
@@ -306,7 +308,7 @@ function HistoryRow({
             rowRef={rowRef}
             testId="cicd-history-run"
             mark={<RunMark state={run.state} />}
-            place={<PlaceTag place={run.place} />}
+            place={<RunPlaceTags run={run} />}
             timeText={historyTimeText(run, now, line, compact.timeText)}
             age={compact.age}
             actions={

@@ -21,10 +21,13 @@ import {
     triggerWords,
     WorkflowTrigger,
 } from "./ci-jobs-model";
-import { ciRunLabel, CiRunRecord, CiStatus } from "./ci-model";
+import { jobWhere, placeFits, type JobWhere } from "./ci-jobs-where-model";
+import { CiJobRecord, ciRunLabel, CiRunRecord, CiStatus } from "./ci-model";
 import { cicdProgress, type CicdAction, type CicdJob, type CicdLast, type CicdTrigger } from "./cicd-live-client";
+import { placeName } from "./cicd-where-model";
 import { isProductionLike } from "./deploy-model";
 import { nextRuns, parseCron, WorkflowRun } from "./github";
+import type { CiPlacements } from "./mission-model";
 
 export type JobFilter = "all" | "local" | "github";
 
@@ -60,8 +63,9 @@ const UsualRoundMs = 10_000;
 
 // ---- Filing ----
 
-export function jobMatches(job: CicdJob, query: string, filter: JobFilter): boolean {
-    if (filter !== "all" && job.place !== filter) {
+// placements: where wavesrv puts each job of the local CI (#2984): a job that can go to the remote CI is under "GitHub" too.
+export function jobMatches(job: CicdJob, query: string, filter: JobFilter, placements?: CiPlacements): boolean {
+    if (!placeFits(job, filter, placements)) {
         return false;
     }
     const needle = (query ?? "").trim().toLowerCase();
@@ -85,8 +89,13 @@ export function jobMatches(job: CicdJob, query: string, filter: JobFilter): bool
     return needle.split(/\s+/).every((word) => text.includes(word));
 }
 
-export function filterJobs(jobs: readonly CicdJob[], query: string, filter: JobFilter): CicdJob[] {
-    return (jobs ?? []).filter((job) => jobMatches(job, query, filter));
+export function filterJobs(
+    jobs: readonly CicdJob[],
+    query: string,
+    filter: JobFilter,
+    placements?: CiPlacements
+): CicdJob[] {
+    return (jobs ?? []).filter((job) => jobMatches(job, query, filter, placements));
 }
 
 function isTagPush(trigger: WorkflowTrigger): boolean {
@@ -244,9 +253,12 @@ export type FactSymbol =
     | "comment"
     | "workflow"
     | "event"
-    | "condition";
+    | "condition"
+    | "here"
+    | "pinned"
+    | "remote";
 
-export type RelationSymbol = "after" | "call" | "security" | "release" | "tag" | "ci";
+export type RelationSymbol = "after" | "call" | "security" | "release" | "tag" | "ci" | "verdict";
 
 // code: an expression the words cannot say, shown after the text as it is.
 export type JobFact = { symbol: FactSymbol; text: string; tip?: string; code?: string };
@@ -267,10 +279,12 @@ export type JobRowModel = {
     title: string;
     // A local job's lane, before its name.
     lane?: string;
-    // Where it runs, as a tag after the name: a local CI job's place is its band's.
+    // Where it runs, as a tag after the name: a local CI job's place is `where`'s.
     place?: "local" | "github";
     // The label of the project's own machine the job runs on (#2982): the tag says it where it would say GitHub.
     runner?: string;
+    // A local CI job's place, where that comes from and the choices of its menu (#2984).
+    where?: JobWhere;
     idText: string;
     idTip?: string;
     description?: string;
@@ -455,6 +469,8 @@ export type JobRowContext = {
     // ci.security's checks.
     securityChecks: readonly string[];
     hasRelease: boolean;
+    // Where each job of the local CI goes (#2984); absent while it is not read.
+    placements?: CiPlacements;
 };
 
 // The job before this one in its lane: a lane's jobs run in order and a failure stops the rest of it.
@@ -589,7 +605,14 @@ export function lastStatus(last: CicdLast, now: number, tip?: string, url?: stri
 
 // The status each local job ended with in the most recent run that ran it. A job that has not started is "waiting" only
 // in a run that goes on: a finished run that stopped before it says nothing about it, so the run before speaks.
-export type LocalJobLast = { status: CiStatus; run: CiRunRecord; startedat?: number; finishedat?: number };
+export type LocalJobLast = {
+    status: CiStatus;
+    run: CiRunRecord;
+    startedat?: number;
+    finishedat?: number;
+    // The record of the job in that run: where it ran, and the remote run that gave its verdict (#2984).
+    job?: CiJobRecord;
+};
 
 export function localJobLasts(runs: readonly CiRunRecord[]): Map<string, LocalJobLast> {
     const out = new Map<string, LocalJobLast>();
@@ -599,36 +622,52 @@ export function localJobLasts(runs: readonly CiRunRecord[]): Map<string, LocalJo
             if (out.has(job.name) || (job.status === "queued" && !going)) {
                 continue;
             }
-            out.set(job.name, { status: job.status, run, startedat: job.startedat, finishedat: job.finishedat });
+            out.set(job.name, { status: job.status, run, startedat: job.startedat, finishedat: job.finishedat, job });
         }
     }
     return out;
+}
+
+// Where a job's last run ran, in the words of "green on …": the branch for a job that ran here, the remote CI and its run for
+// one that was handed over (#2984).
+function ranOn(last: LocalJobLast): string {
+    if (last.job?.place !== "remote") {
+        return ciRunLabel(last.run, t);
+    }
+    const run = last.job.remote?.find((remote) => remote.runid > 0)?.runid;
+    const place = placeName();
+    return run ? t("mc.jobs.page.status.onRun", { place, run }) : place;
 }
 
 export function localStatus(last: LocalJobLast, now: number): JobStatus {
     if (last == null) {
         return { kind: "draft", text: t("mc.jobs.page.status.never") };
     }
-    const on = ciRunLabel(last.run, t);
+    const on = ranOn(last);
+    const url = last.job?.place === "remote" ? last.job.url || undefined : undefined;
     const tip = last.finishedat ? ago(last.finishedat, now, "compact") : undefined;
     switch (last.status) {
         case "running": {
-            const running = t("mc.jobs.page.status.running");
+            const running =
+                last.job?.place === "remote"
+                    ? t("mc.jobs.page.status.runningOn", { place: placeName() })
+                    : t("mc.jobs.page.status.running");
             return {
                 kind: "running",
                 text: last.startedat ? `${running} · ${duration(now - last.startedat, "precise")}` : running,
+                url,
             };
         }
         case "queued":
             return { kind: "draft", text: t("mc.jobs.page.status.waiting") };
         case "success":
-            return { kind: "ready", text: t("mc.jobs.page.status.localGreen", { on }), tip };
+            return { kind: "ready", text: t("mc.jobs.page.status.localGreen", { on }), tip, url };
         case "failure":
-            return { kind: "blocked", text: t("mc.jobs.page.status.localRed", { on }), tip };
+            return { kind: "blocked", text: t("mc.jobs.page.status.localRed", { on }), tip, url };
         case "cancelled":
-            return { kind: "draft", text: t("mc.jobs.page.status.localCancelled", { on }), tip };
+            return { kind: "draft", text: t("mc.jobs.page.status.localCancelled", { on }), tip, url };
     }
-    return { kind: "waiting", text: t("mc.jobs.page.status.localInterrupted", { on }), tip };
+    return { kind: "waiting", text: t("mc.jobs.page.status.localInterrupted", { on }), tip, url };
 }
 
 // ---- The row ----
@@ -661,6 +700,29 @@ const LaunchKinds: Record<string, JobLaunch> = {
     release: "release",
 };
 
+const WhereFactSymbols: Record<JobWhere["kind"], FactSymbol> = {
+    here: "here",
+    pinned: "pinned",
+    remote: "remote",
+    loaded: "remote",
+};
+
+// The line that says where the placement of a local CI job comes from; its symbol is the place the job goes to.
+function whereFacts(where: JobWhere | undefined): JobFact[] {
+    if (where == null) {
+        return [];
+    }
+    return [{ symbol: WhereFactSymbols[where.kind], text: where.fact.text, tip: where.fact.tip }];
+}
+
+function whereRelations(where: JobWhere | undefined): JobRelation[] {
+    return (where?.verdicts ?? []).map((text) => ({
+        symbol: "verdict",
+        text: t("mc.jobs.page.where.verdict", { job: text }),
+        tip: t("mc.jobs.page.where.verdictTip", { place: placeName() }),
+    }));
+}
+
 export function jobRow(job: CicdJob, ctx: JobRowContext): JobRowModel {
     const workflow = job.kind === "workflow" ? ctx.workflows.get(job.file) : undefined;
     const action = ctx.actions.find((a) => a.id === job.actionid);
@@ -685,6 +747,7 @@ export function jobRow(job: CicdJob, ctx: JobRowContext): JobRowModel {
         status = lastStatus(job.last, ctx.now);
     }
     const launch = job.trigger === "manual" ? LaunchKinds[job.kind] : undefined;
+    const where = jobWhere(job, ctx.placements);
     const path = job.kind === "workflow" ? workflow?.path : ctx.pipelinePath;
     const idTip = [
         workflow?.name && workflow.name !== job.file ? workflow.name : "",
@@ -699,6 +762,7 @@ export function jobRow(job: CicdJob, ctx: JobRowContext): JobRowModel {
         lane: job.kind === "local" ? job.lane : undefined,
         place: job.kind === "local" ? undefined : job.place,
         runner: job.kind === "workflow" ? job.runner || undefined : undefined,
+        where,
         idText: idOf(job),
         idTip: idTip || undefined,
         description: description || undefined,
@@ -706,8 +770,8 @@ export function jobRow(job: CicdJob, ctx: JobRowContext): JobRowModel {
             describable && !description
                 ? { kind: job.kind as "workflow" | "local", file: job.file, job: job.key }
                 : undefined,
-        facts: triggerFacts(job, ctx.now, action),
-        relations: jobRelations(job, ctx),
+        facts: [...whereFacts(where), ...triggerFacts(job, ctx.now, action)],
+        relations: [...jobRelations(job, ctx), ...whereRelations(where)],
         status,
         usual: usualWords(job.usualms) || undefined,
         launch,

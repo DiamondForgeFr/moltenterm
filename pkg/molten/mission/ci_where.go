@@ -1,0 +1,99 @@
+// Copyright 2026, DiamondForge
+// SPDX-License-Identifier: AGPL-3.0-only
+
+package mission
+
+import (
+	"path"
+	"slices"
+
+	"github.com/wavetermdev/waveterm/pkg/molten"
+	"github.com/wavetermdev/waveterm/pkg/molten/remoteci"
+)
+
+// Where each job of a local CI run ran, and why (#2984, FR-MC-053). The place of a job and its reason are the run record's
+// own (CiJobRecord.Place, Why, Where, Url); what this file adds is the remote jobs that gave a job its verdict, kept in the
+// record so that the History still names them once the run is over, and the fact that a job started remote and came back.
+
+// CiRemoteJob is a job of the remote CI that stands for a local job: its workflow file, its own name, its run and its page.
+// Status is the job's state in the words of every source (CicdStep*), Conclusion GitHub's own word when it says more.
+type CiRemoteJob struct {
+	File       string `json:"file,omitempty"`
+	Name       string `json:"name"`
+	RunId      int64  `json:"runid"`
+	Url        string `json:"url,omitempty"`
+	Status     string `json:"status"`
+	Conclusion string `json:"conclusion,omitempty"`
+}
+
+func (j CiRemoteJob) sameJob(other CiRemoteJob) bool {
+	return j.File == other.File && j.Name == other.Name && j.RunId == other.RunId
+}
+
+// isSeed is a remote job listed when the local job was handed over, before any run of it was seen.
+func (j CiRemoteJob) isSeed(other CiRemoteJob) bool {
+	return j.RunId == 0 && j.File == other.File && j.Name == other.Name
+}
+
+func remoteJobOf(job remoteci.CommitJob) CiRemoteJob {
+	return CiRemoteJob{
+		File:       path.Base(job.Path),
+		Name:       job.Name,
+		RunId:      job.RunId,
+		Url:        job.Url,
+		Status:     ghStepStatus(job.Status, job.Conclusion),
+		Conclusion: job.Conclusion,
+	}
+}
+
+// mergeRemoteJobs puts what the last read saw of the remote jobs over what the record knows: a job seen going and later
+// over is one job, and one the last read no longer lists (a going read lists only the jobs not over) stays as it was.
+func mergeRemoteJobs(known []CiRemoteJob, seen []remoteci.CommitJob) []CiRemoteJob {
+	rtn := slices.Clone(known)
+	for _, job := range seen {
+		next := remoteJobOf(job)
+		at := slices.IndexFunc(rtn, next.sameJob)
+		if at < 0 {
+			at = slices.IndexFunc(rtn, func(known CiRemoteJob) bool { return known.isSeed(next) })
+		}
+		if at < 0 {
+			rtn = append(rtn, next)
+			continue
+		}
+		rtn[at] = next
+	}
+	return rtn
+}
+
+// seed lists the remote jobs a job waits for as soon as it is handed over, each still to do with no run: a record read before
+// the remote run starts already says which jobs will give the verdict.
+func (f *ciRemoteFollow) seed(job molten.PipelineJob) {
+	var seeded []CiRemoteJob
+	for _, entry := range job.RemoteJobs {
+		file, name, ok := molten.SplitRemoteJob(entry)
+		if !ok {
+			continue
+		}
+		seeded = append(seeded, CiRemoteJob{File: path.Base(file), Name: name, Status: CicdStepTodo})
+	}
+	if len(seeded) == 0 {
+		return
+	}
+	f.progress.setJob(job.Name, func(j *CiJobRecord) { j.Remote = seeded })
+}
+
+// remember keeps the remote jobs a job's coverage lists in its record. It writes only when they changed: the follower reads
+// the commit's runs every few seconds.
+func (f *ciRemoteFollow) remember(name string, cover remoteci.Coverage) {
+	known := f.progress.job(name).Remote
+	merged := mergeRemoteJobs(known, cover.Jobs)
+	if slices.Equal(known, merged) {
+		return
+	}
+	f.progress.setJob(name, func(j *CiJobRecord) { j.Remote = merged })
+}
+
+// cameBack records that a job started remote and runs here now: the remote jobs it waited for are no longer its own.
+func (f *ciRemoteFollow) cameBack(name string) {
+	f.progress.setJob(name, func(j *CiJobRecord) { j.Remote, j.Back = nil, true })
+}

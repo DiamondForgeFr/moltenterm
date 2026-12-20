@@ -5828,6 +5828,18 @@
                 "approval": "approval",
                 "since": "for {age}",
                 "noLog": "GitHub gives the log of a job once it has ended.",
+                "remoteRun": "Run {run} on {place}",
+                "place": {
+                    "count": "{place} · {count}"
+                },
+                "step": {
+                    "remote": "{place} · {job}",
+                    "pinned": "here · needs this computer",
+                    "here": "here",
+                    "notStarted": "run not started",
+                    "queuedRemote": "queued on {place}",
+                    "waitingRemote": "waiting for {place}"
+                },
                 "jobsGreen": {
                     "one": "{count} job green",
                     "other": "{count} jobs green"
@@ -5844,6 +5856,10 @@
                     "github": {
                         "one": "{count} on GitHub",
                         "other": "{count} on GitHub"
+                    },
+                    "handed": {
+                        "one": "{count} job handed to {place}",
+                        "other": "{count} jobs handed to {place}"
                     },
                     "lastEnded": "last ended {age}",
                     "waitingOldest": "the oldest for {age}",
@@ -5870,9 +5886,16 @@
                 "ctx": {
                     "branchSha": "{branch} @ {sha}",
                     "branch": "branch {branch}",
-                    "tag": "tag {tag}"
+                    "tag": "tag {tag}",
+                    "onPlace": "{count} on {place}",
+                    "gives": {
+                        "one": "gives {count} verdict to the local CI",
+                        "other": "gives {count} verdicts to the local CI"
+                    }
                 },
                 "action": {
+                    "remoteLog": "Remote log",
+                    "remoteLogTip": "Open the failed job's log on {place}",
                     "rerunFailed": "Rerun the failure",
                     "rerunFailedTip": "Rerun the failed jobs on GitHub",
                     "dismiss": "Dismiss",
@@ -6845,6 +6868,58 @@
                     "local": "This computer",
                     "github": "GitHub"
                 },
+                "where": {
+                    "default": "Project default: {note}",
+                    "set": "Set for this job: {note}",
+                    "pinned": "Needs this computer: it always runs here",
+                    "here": "Here: {note}",
+                    "tag": {
+                        "loaded": "{place} when loaded"
+                    },
+                    "tip": {
+                        "here": "This job runs on this computer.",
+                        "pinned": "This job needs this computer: it always runs here.",
+                        "remote": "This job runs on {place} at every run.",
+                        "loaded": "This job runs here while a heavy-work slot is open, else on {place}."
+                    },
+                    "verdict": "verdict: {job}",
+                    "verdictTip": "This remote job gives the job's verdict when it goes to {place}.",
+                    "button": "Where it runs",
+                    "pinnedButton": "Pinned here",
+                    "pinnedTip": "This job needs this computer: it always runs here.",
+                    "noRemoteTip": "No remote job runs its commands (remotejobs).",
+                    "menu": {
+                        "title": "Where {job} runs",
+                        "selected": "Selected",
+                        "default": "Project default",
+                        "defaultNote": {
+                            "public": "On {place} at every run: the repository is public.",
+                            "private": "On {place} while this computer is loaded: the repository is not public.",
+                            "overflow": "On {place} while this computer is loaded: ci.overflow of the working branch lets it.",
+                            "noOverflow": "Here: ci.overflow of the working branch declares nothing.",
+                            "unknown": "Here: the repository's visibility could not be read."
+                        },
+                        "localNote": "Always here; {verdicts} is not used.",
+                        "remote": "{place}, every run",
+                        "remoteNote": "{verdicts} gives its verdict on every run.",
+                        "loaded": "{place} when this computer is loaded",
+                        "loadedNote": "Here while a heavy-work slot is open, else on {place}.",
+                        "noVerdict": "no remote job",
+                        "trust": "Changes {file}: the next run asks you to trust its commands again."
+                    },
+                    "band": {
+                        "public": "Where they run: the repository is public, so a job with remote jobs goes to {place} at every run, unless it says otherwise.",
+                        "private": "Where they run: the repository is not public, so a job with remote jobs goes to {place} while this computer is loaded, unless it says otherwise.",
+                        "overflow": "Where they run: ci.overflow of the working branch lets a job with remote jobs go to {place} while this computer is loaded, unless it says otherwise.",
+                        "noOverflow": "Where they run: ci.overflow of the working branch declares nothing, so no job goes to {place}.",
+                        "unknown": "Where they run: the repository's visibility could not be read, so every job runs on this computer."
+                    },
+                    "result": {
+                        "same": "{file} already says it: nothing changed.",
+                        "written": "Written to {file}. The next run asks you to trust its commands again.",
+                        "writtenCheckout": "Written to {file} of this checkout. Runs read {folder}, so it applies once it is there; the next run then asks you to trust its commands again."
+                    }
+                },
                 "summary": {
                     "jobs": {
                         "one": "{count} job",
@@ -6930,6 +7005,8 @@
                     "cancelled": "cancelled {when}",
                     "interrupted": "interrupted {when}",
                     "neutral": "ended without a verdict {when}",
+                    "onRun": "{place} run {run}",
+                    "runningOn": "running on {place}",
                     "localGreen": "green on {on}",
                     "localRed": "red on {on}",
                     "localCancelled": "cancelled on {on}",

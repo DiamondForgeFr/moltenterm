@@ -79,6 +79,10 @@ type CiJobRecord struct {
 	// verdict was made on, empty when an older verdict did not keep it.
 	Reused     bool   `json:"reused,omitempty"`
 	ReusedFrom string `json:"reusedfrom,omitempty"`
+	// The remote jobs that stand for the job (#2984, FR-MC-053), kept for the History; Back: it started remote and runs here
+	// now, its Why says why.
+	Remote []CiRemoteJob `json:"remote,omitempty"`
+	Back   bool          `json:"back,omitempty"`
 }
 
 type CiRunRecord struct {

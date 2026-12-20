@@ -468,6 +468,9 @@ func (c *Ci) followRemote(progress *ciRunProgress, rec CiRunRecord, prepare *mol
 		j.Status = CiStateRunning
 		j.StartedAt = f.started.UnixMilli()
 	})
+	for _, job := range jobs {
+		f.seed(job)
+	}
 	// Posted before the first read and waited for: a pending status never lands after the verdict's.
 	for _, job := range jobs {
 		if statuses(job.Name) {
@@ -510,6 +513,7 @@ func (f *ciRemoteFollow) look(ctx context.Context, gh remoteci.Gh, repo string) 
 	for _, job := range slices.Clone(f.pending) {
 		cover := remoteci.Cover(runs, job.RemoteJobs)
 		f.last[job.Name] = cover
+		f.remember(job.Name, cover)
 		switch cover.State {
 		case remoteci.CoverGreen:
 			f.finish(job, CiStateSuccess, cover, "", "", nil)
@@ -726,6 +730,7 @@ func (f *ciRemoteFollow) hereAll(why string, text *uimsg.Text) {
 func (f *ciRemoteFollow) here(job molten.PipelineJob, why string, text *uimsg.Text) {
 	f.drop(job)
 	f.say(job.Name, why)
+	f.cameBack(job.Name)
 	f.progress.setJob(job.Name, func(j *CiJobRecord) {
 		j.Status, j.StartedAt = CiStateQueued, 0
 		j.Place, j.Why, j.WhyText = CiPlaceLocal, why, text

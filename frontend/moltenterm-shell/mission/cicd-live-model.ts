@@ -14,6 +14,7 @@ import { summaryLine as line, type SummaryWords } from "../summary-line";
 import { ago, duration } from "../time-format";
 import { verifyLine } from "./builds-model";
 import type { CicdLive, CicdPlace, CicdRun, CicdState, CicdStep } from "./cicd-live-client";
+import { handedContext, handedSummary, servesContext, stepMeta, stepWhere } from "./cicd-where-model";
 import { githubStateMessage, type MissionGithub } from "./mission-model";
 import type { PhaseStatus } from "./release-run";
 import { type BandRow, type RowPhase, type RowTone, saysOf } from "./run-row-model";
@@ -76,6 +77,7 @@ function placesLine(w: SummaryWords, runs: readonly CicdRun[]): (string | false)
     return [
         here > 0 && w.tc("mc.cicd.live.summary.here", here),
         github > 0 && w.tc("mc.cicd.live.summary.github", github),
+        handedSummary(runs),
     ];
 }
 
@@ -215,6 +217,7 @@ export function cicdRunContext(run: CicdRun): string {
             return joined([
                 eventWord(run.event),
                 run.pr != null && !isScheduledOrByHand(run) ? run.branch : whereOf(run),
+                servesContext(run),
             ]);
         case "release":
             return joined([
@@ -286,9 +289,10 @@ export function cicdPhases(run: CicdRun, now: number): RowPhase[] {
         const status = step.status as PhaseStatus;
         const running = status === "running";
         const current = running || status === "failed" || status === "waiting";
+        const meta = run.source === "ci" ? stepMeta(step, now) : "";
         let progress = "";
         if (running) {
-            progress = runningProgress(run, step, index, now);
+            progress = meta || runningProgress(run, step, index, now);
         } else if (current) {
             progress = saysOf(status);
         }
@@ -301,6 +305,8 @@ export function cicdPhases(run: CicdRun, now: number): RowPhase[] {
             progress,
             says: saysOf(status),
             lane: run.source === "ci" ? step.lane || undefined : undefined,
+            where: run.source === "ci" ? stepWhere(step) : undefined,
+            meta: meta || undefined,
         };
     });
 }
@@ -347,7 +353,7 @@ function cicdCompactContext(run: CicdRun): string {
         return joined([whereOf(run), t("mc.cicd.live.cancelled")]);
     }
     if (run.source === "ci") {
-        return joined([shortSha(run.sha), jobsGreen(run)]);
+        return joined([shortSha(run.sha), jobsGreen(run), handedContext(run)]);
     }
     return joined([whereOf(run), run.source === "github" ? (run.title ?? "") : ""]);
 }

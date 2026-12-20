@@ -8,9 +8,12 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { AgentStateInfo } from "../agent-state-model";
+import { I18nModel } from "../i18n/i18n";
 import type { CatalogueWorkflow } from "./ci-jobs-model";
 import { CiJobsPage, CiJobsPageProps } from "./ci-jobs-panel";
+import type { PlacementApi } from "./ci-jobs-where";
 import type { CicdJob, CicdPlan } from "./cicd-live-client";
+import type { CiPlacements } from "./mission-model";
 
 const Now = new Date(2026, 0, 14, 22, 0, 0).getTime();
 const Dir = "/p";
@@ -296,5 +299,127 @@ describe("the Jobs tab's page (#2698)", () => {
         const html = render();
         expect(html).toContain("sticky top-0");
         expect(html).toContain("df-tile-room");
+    });
+});
+
+describe("where each job of the local CI runs (#2984)", () => {
+    const Placements: CiPlacements = {
+        dir: Dir,
+        default: "visibility",
+        visibility: "private",
+        jobs: [
+            {
+                name: "ledger",
+                effective: "local",
+                source: "noremotejobs",
+                note: "no remote job runs this job's commands",
+                notetext: { code: "mission.ci.placement.noRemoteJobs" },
+            },
+            {
+                name: "vitest",
+                placement: "remote",
+                remotejobs: [".github/workflows/ci.yml / Frontend"],
+                effective: "remote",
+                source: "placement",
+                note: "placed on the remote CI",
+                notetext: { code: "mission.ci.placement.placedRemote" },
+            },
+        ],
+    };
+
+    function api(more: Partial<PlacementApi> = {}): PlacementApi {
+        return { placements: Placements, changes: {}, busy: "", choose: () => {}, ...more };
+    }
+
+    // One job's row: from its test id to the next job's.
+    function rowOf(html: string, title: string): string {
+        const starts = [...html.matchAll(/data-testid="ci-job"/g)].map((m) => m.index);
+        const rows = starts.map((start, i) => html.slice(start, starts[i + 1] ?? html.length));
+        return rows.find((row) => row.includes(`>${title}<`)) ?? "";
+    }
+
+    // The opening tag of a row's "Where it runs" button.
+    const buttonOf = (row: string) => row.match(/<button[^>]*data-testid="ci-job-where-button"[^>]*>/)?.[0] ?? "";
+
+    it("tags each local job with its place, the line that says where it comes from, and its menu button", () => {
+        const html = render({ placement: api() });
+        const vitest = rowOf(html, "Vitest");
+        expect(vitest).toContain('data-testid="ci-job-where"');
+        expect(vitest).toContain('data-where="remote"');
+        expect(vitest).toContain("Set for this job: placed on the remote CI");
+        expect(vitest).toContain("verdict: ci.yml › Frontend");
+        expect(buttonOf(vitest)).not.toBe("");
+        expect(buttonOf(vitest)).not.toContain("disabled");
+        expect(count(html, 'data-testid="ci-job-where"')).toBe(2);
+    });
+
+    it("locks the button of a job that no remote job runs, and says why", () => {
+        const ledger = rowOf(render({ placement: api() }), "Ledger");
+        expect(ledger).toContain('data-where="here"');
+        expect(ledger).toContain("Here: no remote job runs this job&#x27;s commands");
+        expect(buttonOf(ledger)).toContain("disabled");
+        expect(buttonOf(ledger)).toContain("No remote job runs its commands (remotejobs).");
+    });
+
+    it("says nothing of a place, and offers no menu, for a job of any other kind or while the placements are not read", () => {
+        expect(rowOf(render({ placement: api() }), "Gold build")).not.toContain("ci-job-where");
+        expect(rowOf(render({ placement: api() }), "Lint")).not.toContain("ci-job-where");
+        const unread = render({ placement: api({ placements: undefined }) });
+        expect(unread).not.toContain('data-testid="ci-job-where"');
+        expect(unread).not.toContain('data-testid="ci-job-where-button"');
+        expect(render()).not.toContain("ci-job-where");
+    });
+
+    it("adds the project's default to the note of the local CI's group", () => {
+        const html = render({ placement: api() });
+        expect(html).toContain('data-testid="ci-jobs-default-note"');
+        expect(html).toContain("the repository is not public");
+        expect(render()).not.toContain('data-testid="ci-jobs-default-note"');
+    });
+
+    it("lists under GitHub the jobs that go there, through the place filter", () => {
+        const github = render({ placement: api(), filter: "github" });
+        expect(rowOf(github, "Vitest")).not.toBe("");
+        expect(rowOf(github, "Ledger")).toBe("");
+        const local = render({ placement: api(), filter: "local" });
+        expect(rowOf(local, "Ledger")).not.toBe("");
+        expect(rowOf(local, "Vitest")).toBe("");
+    });
+
+    it("says under a job's row what its last change did, and why the engine refused one", () => {
+        const written = render({
+            placement: api({
+                changes: {
+                    vitest: {
+                        result: {
+                            dir: Dir,
+                            job: "vitest",
+                            changed: true,
+                            file: "/p/.molten/project.json",
+                            folder: Dir,
+                            inproject: true,
+                        },
+                    },
+                },
+            }),
+        });
+        expect(written).toContain('data-testid="ci-job-where-result"');
+        expect(written).toContain("Written to .molten/project.json");
+        const refused = render({
+            placement: api({ changes: { vitest: { error: "the pipeline file is unreadable" } } }),
+        });
+        expect(refused).toContain('data-testid="ci-job-where-error"');
+        expect(refused).toContain("the pipeline file is unreadable");
+    });
+
+    it("says it in French too, with no operating system or machine named", () => {
+        I18nModel.getInstance().setLanguageSetting("fr");
+        try {
+            const html = render({ placement: api() });
+            expect(rowOf(html, "Vitest")).toContain("Où il tourne");
+            expect(html).not.toMatch(/\b(Mac|macOS|Windows|Linux|Finder)\b/);
+        } finally {
+            I18nModel.getInstance().setLanguageSetting("en");
+        }
     });
 });

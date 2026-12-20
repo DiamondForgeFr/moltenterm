@@ -48,6 +48,7 @@ func ciJobSteps(jobs []CiJobRecord, usual map[string]int64) []CicdStep {
 		default:
 			step.Status = CicdStepTodo
 		}
+		ciStepWhere(&step, job)
 		rtn = append(rtn, step)
 	}
 	return rtn
@@ -142,6 +143,7 @@ func ciRunToCicd(rec CiRunRecord, usual map[string]int64) CicdRun {
 	}
 	if state == CicdStateFailure || state == CicdStateInterrupted {
 		rtn.Failure = failureOf(rtn.Steps)
+		ciRemoteFailure(rtn.Failure, rtn.Steps)
 		if rec.Error != "" {
 			if rtn.Failure == nil {
 				rtn.Failure = &CicdFailure{}
@@ -159,7 +161,7 @@ func ciWaitOf(jobs []CiJobRecord) (string, *uimsg.Text) {
 			return job.Wait, job.WaitText
 		}
 	}
-	return "", nil
+	return ciRemoteWaitOf(jobs)
 }
 
 func runRunState(state string) string {

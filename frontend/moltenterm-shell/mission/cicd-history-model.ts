@@ -15,6 +15,7 @@ import { CiPrepareJob, shortSha, type CiJobRecord, type CiRunRecord, type CiStat
 import type { CicdRun, CicdState, CicdStep } from "./cicd-live-client";
 import { cicdIsGoing, cicdIsRed } from "./cicd-live-model";
 import type { HistoryFilter } from "./cicd-tabs";
+import { runPlaces } from "./cicd-where-model";
 import { githubOnlySchedules, nextRuns, scheduledWorkflows, type WorkflowRun } from "./github";
 import type { MissionGithub, PipelineReport, RunRecord, RunState } from "./mission-model";
 import type { PhaseStatus } from "./release-run";
@@ -48,6 +49,14 @@ function ciJobStep(job: CiJobRecord): CicdStep {
         lane: job.lane,
         startedat: job.startedat,
         finishedat: job.finishedat,
+        // Where the job ran and why, as the record kept it (#2984): the row of a finished run says it as the live one does.
+        place: job.place,
+        why: job.why,
+        whytext: job.whytext,
+        where: job.where,
+        url: job.url,
+        back: job.back,
+        remote: job.remote,
     };
     switch (job.status) {
         case "running":
@@ -279,12 +288,15 @@ export function historyRunForSha<T extends CicdRun>(runs: readonly T[], sha: str
     return newest;
 }
 
+// A run of the local CI that handed jobs to the remote CI is under GitHub too, and it stays under this computer while it ran
+// a job here, or handed none: a run with jobs on both sides is in both (#2984).
 export function runMatches(run: CicdRun, filter: HistoryFilter): boolean {
+    const { here, remote } = runPlaces(run);
     switch (filter) {
         case "local":
-            return run.place === "local";
+            return run.place === "local" && (here > 0 || remote === 0);
         case "github":
-            return run.place === "github";
+            return run.place === "github" || remote > 0;
         case "failed":
             return cicdIsRed(run);
         default:
