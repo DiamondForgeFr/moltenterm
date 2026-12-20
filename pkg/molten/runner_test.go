@@ -138,7 +138,9 @@ func TestTheWorkflowsOfTheRepositoryAreCheckedForTheRunnerLabel(t *testing.T) {
 }
 
 // AC-3 (security notes): a job on the project's machine that a pull request from a fork can start runs that fork's code
-// there, so the validator says so unless the job's own condition keeps forks off it.
+// there. The validator says so for every such job: when no condition of the job keeps your own workflows from sending forks
+// there, and, in a second wording, when one does, since a fork's pull request runs its own copy of the workflow file and can
+// drop the condition. Only a job no pull request reaches goes without a word.
 func TestAJobOnTheRunnerThatAForkCanStartIsWarned(t *testing.T) {
 	t.Parallel()
 	workflow := func(on string, condition string) string {
@@ -147,13 +149,15 @@ func TestAJobOnTheRunnerThatAForkCanStartIsWarned(t *testing.T) {
 	cases := map[string]struct {
 		workflow string
 		warns    bool
+		// second: the job has a guard, and the warning says the guard is a second line only.
+		second bool
 	}{
 		"pushes only":                     {workflow: workflow("push", "")},
 		"a pull request":                  {workflow: workflow("pull_request", ""), warns: true},
 		"a pull request target":           {workflow: workflow("[push, pull_request_target]", ""), warns: true},
 		"a mapping of events":             {workflow: workflow("\n  pull_request:\n    branches: [develop]", ""), warns: true},
-		"guarded by the head repository":  {workflow: workflow("pull_request", "    if: github.event.pull_request.head.repo.full_name == github.repository\n")},
-		"guarded to pushes":               {workflow: workflow("[push, pull_request]", "    if: github.event_name == 'push'\n")},
+		"guarded by the head repository":  {workflow: workflow("pull_request", "    if: github.event.pull_request.head.repo.full_name == github.repository\n"), second: true},
+		"guarded to pushes":               {workflow: workflow("[push, pull_request]", "    if: github.event_name == 'push'\n"), second: true},
 		"a condition on the owner is not": {workflow: workflow("pull_request", "    if: github.repository_owner == 'acme'\n"), warns: true},
 		"a schedule":                      {workflow: workflow("\n  schedule:\n    - cron: '0 3 * * *'", "")},
 
@@ -166,11 +170,11 @@ func TestAJobOnTheRunnerThatAForkCanStartIsWarned(t *testing.T) {
 		"anything but a pull request":             {workflow: workflow("[push, pull_request]", "    if: github.event_name != 'pull_request'\n"), warns: true},
 		"a head repository that is only named":    {workflow: workflow("pull_request", "    if: contains(github.event.pull_request.head.repo.full_name, 'acme')\n"), warns: true},
 		// The forms that do guard, in the shapes a project writes them.
-		"the head repository, turned around":     {workflow: workflow("pull_request", "    if: github.repository == github.event.pull_request.head.repo.full_name\n")},
-		"the head repository in an expression":   {workflow: workflow("pull_request", "    if: ${{ github.event.pull_request.head.repo.full_name == github.repository }}\n")},
-		"the head repository and another":        {workflow: workflow("pull_request", "    if: github.actor != 'dependabot[bot]' && github.event.pull_request.head.repo.full_name == github.repository\n")},
-		"pushes or the head repository":          {workflow: workflow("[push, pull_request]", "    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository\n")},
-		"a guard in parentheses":                 {workflow: workflow("pull_request", "    if: (github.event.pull_request.head.repo.full_name == github.repository)\n")},
+		"the head repository, turned around":     {workflow: workflow("pull_request", "    if: github.repository == github.event.pull_request.head.repo.full_name\n"), second: true},
+		"the head repository in an expression":   {workflow: workflow("pull_request", "    if: ${{ github.event.pull_request.head.repo.full_name == github.repository }}\n"), second: true},
+		"the head repository and another":        {workflow: workflow("pull_request", "    if: github.actor != 'dependabot[bot]' && github.event.pull_request.head.repo.full_name == github.repository\n"), second: true},
+		"pushes or the head repository":          {workflow: workflow("[push, pull_request]", "    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository\n"), second: true},
+		"a guard in parentheses":                 {workflow: workflow("pull_request", "    if: (github.event.pull_request.head.repo.full_name == github.repository)\n"), second: true},
 		"a guard that is only one side of an or": {workflow: workflow("[push, pull_request]", "    if: github.event_name == 'push' || github.actor == 'octocat'\n"), warns: true},
 		"pushes or pull requests":                {workflow: workflow("[push, pull_request]", "    if: github.event_name == 'push' || github.event_name == 'pull_request'\n"), warns: true},
 		"a guard under a negation":               {workflow: workflow("[push, pull_request]", "    if: ${{ !(github.event_name == 'push') }}\n"), warns: true},
@@ -184,6 +188,44 @@ func TestAJobOnTheRunnerThatAForkCanStartIsWarned(t *testing.T) {
 			}
 			if got := hasMessage(report.Warnings, "from a fork would run its code on that machine"); got != tc.warns {
 				t.Fatalf("warnings %v, want the fork warning: %v", report.Warnings, tc.warns)
+			}
+			if got := hasMessage(report.Warnings, "by a condition that is only a second line"); got != tc.second {
+				t.Fatalf("warnings %v, want the warning about a guard that is a second line: %v", report.Warnings, tc.second)
+			}
+		})
+	}
+}
+
+// The warning never says that a condition keeps a fork out: it names what does (no self-hosted runner on a public repository,
+// or the approval of outside collaborators' workflows), and calls the condition a second line.
+func TestTheForkWarningNamesWhatKeepsAForkOutAndNotACondition(t *testing.T) {
+	t.Parallel()
+	workflow := func(condition string) string {
+		return "name: CI\non: pull_request\njobs:\n  backend:\n    runs-on: [self-hosted, vps-atelier]\n" + condition + "    steps:\n      - run: go test ./...\n"
+	}
+	guard := "    if: github.event.pull_request.head.repo.full_name == github.repository\n"
+	for name, condition := range map[string]string{"an open job": "", "a guarded job": guard} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			report := runnerReport(t, `"runner":"vps-atelier",`, map[string]string{".github/workflows/ci.yml": workflow(condition)})
+			if len(report.Warnings) != 1 {
+				t.Fatalf("warnings %v, want one", report.Warnings)
+			}
+			warning := report.Warnings[0]
+			for _, want := range []string{
+				"use no self-hosted runner on a public repository",
+				`"Require approval for all outside collaborators"`,
+				"its own copy of the workflow file",
+				"can drop",
+			} {
+				if !strings.Contains(warning, want) {
+					t.Errorf("warning %q lacks %q", warning, want)
+				}
+			}
+			for _, banned := range []string{"guard it with", "or keep it to pushes", "keeps forks off", "is safe"} {
+				if strings.Contains(warning, banned) {
+					t.Errorf("warning %q still suggests a condition is a protection (%q)", warning, banned)
+				}
 			}
 		})
 	}
@@ -247,6 +289,8 @@ func TestAJobOfAReusableWorkflowIsReachedByThePullRequestsOfItsCaller(t *testing
 	cases := map[string]struct {
 		files map[string]string
 		warns string
+		// second: the way a pull request reaches the job has a condition, and the warning says it is a second line only.
+		second string
 	}{
 		"a caller on a pull request": {
 			files: map[string]string{".github/workflows/test.yml": callee(""), ".github/workflows/ci.yml": caller("pull_request", "", test)},
@@ -260,10 +304,12 @@ func TestAJobOfAReusableWorkflowIsReachedByThePullRequestsOfItsCaller(t *testing
 			files: map[string]string{".github/workflows/test.yml": callee(""), ".github/workflows/ci.yml": caller("push", "", test)},
 		},
 		"a call guarded on the caller's job": {
-			files: map[string]string{".github/workflows/test.yml": callee(""), ".github/workflows/ci.yml": caller("pull_request", guard, test)},
+			files:  map[string]string{".github/workflows/test.yml": callee(""), ".github/workflows/ci.yml": caller("pull_request", guard, test)},
+			second: "is reached from .github/workflows/ci.yml › call",
 		},
 		"a job guarded in the reusable workflow": {
-			files: map[string]string{".github/workflows/test.yml": callee(guard), ".github/workflows/ci.yml": caller("pull_request", "", test)},
+			files:  map[string]string{".github/workflows/test.yml": callee(guard), ".github/workflows/ci.yml": caller("pull_request", "", test)},
+			second: "is reached from .github/workflows/ci.yml › call",
 		},
 		"a reusable workflow nothing calls": {
 			files: map[string]string{".github/workflows/test.yml": callee("")},
@@ -305,16 +351,77 @@ func TestAJobOfAReusableWorkflowIsReachedByThePullRequestsOfItsCaller(t *testing
 			if !report.Valid {
 				t.Fatalf("errors: %v", report.Errors)
 			}
-			if tc.warns == "" {
-				if hasMessage(report.Warnings, "from a fork would run its code on that machine") {
-					t.Fatalf("warnings %v, want none about forks", report.Warnings)
-				}
-				return
+			const open = "from a fork would run its code on that machine"
+			const secondLine = "by a condition that is only a second line"
+			if got := hasMessage(report.Warnings, open); got != (tc.warns != "") {
+				t.Fatalf("warnings %v, want the fork warning: %v", report.Warnings, tc.warns != "")
 			}
-			if !hasMessage(report.Warnings, tc.warns) || !hasMessage(report.Warnings, "from a fork would run its code on that machine") {
+			if tc.warns != "" && !hasMessage(report.Warnings, tc.warns) {
 				t.Fatalf("warnings %v, want one saying %q", report.Warnings, tc.warns)
 			}
+			if got := hasMessage(report.Warnings, secondLine); got != (tc.second != "") {
+				t.Fatalf("warnings %v, want the warning about a second line: %v", report.Warnings, tc.second != "")
+			}
+			if tc.second != "" && !hasMessage(report.Warnings, tc.second) {
+				t.Fatalf("warnings %v, want one saying %q", report.Warnings, tc.second)
+			}
 		})
+	}
+}
+
+// A reusable workflow called as owner/repo/.github/workflows/x.yml@ref is one of this repository's files when owner/repo is
+// this repository (GitHub's names have no case), and another repository's workflow when it is not.
+func TestACallThatNamesThisRepositoryReachesTheReusableWorkflow(t *testing.T) {
+	t.Parallel()
+	callee := "name: Test\non: workflow_call\njobs:\n  backend:\n    runs-on: [self-hosted, vps-atelier]\n    steps:\n      - run: go test ./...\n"
+	caller := func(uses string) string {
+		return "name: CI\non: pull_request\njobs:\n  call:\n    uses: " + uses + "\n"
+	}
+	cases := map[string]struct {
+		uses    string
+		repo    string
+		reached bool
+	}{
+		"this repository":                 {uses: "acme/app/.github/workflows/test.yml@main", repo: "acme/app", reached: true},
+		"this repository, another case":   {uses: "Acme/App/.github/workflows/test.yml@v2", repo: "acme/app", reached: true},
+		"this repository on a host":       {uses: "acme/app/.github/workflows/test.yml@abc123", repo: "github.example.com/acme/app", reached: true},
+		"the local form":                  {uses: "./.github/workflows/test.yml", repo: "acme/app", reached: true},
+		"another repository":              {uses: "acme/tools/.github/workflows/test.yml@main", repo: "acme/app"},
+		"a name that starts like it":      {uses: "acme/app-tools/.github/workflows/test.yml@main", repo: "acme/app"},
+		"another file of this repository": {uses: "acme/app/.github/workflows/other.yml@main", repo: "acme/app"},
+		"this repository, when not known": {uses: "acme/app/.github/workflows/test.yml@main", repo: ""},
+		"the name under another owner":    {uses: "other/app/.github/workflows/test.yml@main", repo: "acme/app"},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			writeProjectFile(t, dir, ".github/workflows/test.yml", callee)
+			writeProjectFile(t, dir, ".github/workflows/ci.yml", caller(tc.uses))
+			scan := ScanRunnerUseIn(dir, "vps-atelier", tc.repo)
+			if len(scan.Uses) != 1 {
+				t.Fatalf("uses %v, want the one job of test.yml", scan.Uses)
+			}
+			use := scan.Uses[0]
+			if use.OnPullRequest != tc.reached || (tc.reached && (use.Guarded || use.Via != ".github/workflows/ci.yml › call")) {
+				t.Fatalf("use %+v, want reached by a pull request through ci.yml: %v", use, tc.reached)
+			}
+		})
+	}
+}
+
+// The validator reads the repository's name from origin, so a call that names this repository is followed there too.
+func TestTheValidatorReadsThisRepositoryFromOrigin(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	gitIn(t, dir, "init", "-q", "-b", "main")
+	gitIn(t, dir, "remote", "add", "origin", "git@github.com:acme/app.git")
+	writeProjectFile(t, dir, ".molten/project.json", runnerPipeline(`"runner":"vps-atelier",`))
+	writeProjectFile(t, dir, ".github/workflows/test.yml", "name: Test\non: workflow_call\njobs:\n  backend:\n    runs-on: [self-hosted, vps-atelier]\n    steps:\n      - run: go test ./...\n")
+	writeProjectFile(t, dir, ".github/workflows/ci.yml", "name: CI\non: pull_request\njobs:\n  call:\n    uses: acme/app/.github/workflows/test.yml@main\n")
+	report := ValidatePipeline(dir)
+	if !hasMessage(report.Warnings, "is reached from .github/workflows/ci.yml › call, which starts on a pull request") {
+		t.Fatalf("warnings %v, want the job reached through the call that names this repository", report.Warnings)
 	}
 }
 

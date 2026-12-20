@@ -6613,7 +6613,8 @@
             "unknownNote": "{reason} : ses jobs tournent sur cet ordinateur tant que l’état ne peut pas être lu.",
             "unused": "Aucun workflow du dépôt ne tourne sur {label} : ses jobs distants tournent toujours sur les runners de GitHub.",
             "unusedOpen": "Ouvrir {file}",
-            "exposed": "{jobs} peut être lancé par une pull request d’un fork, qui ferait tourner son code sur {label}. Protégez le job par un if (voir le guide).",
+            "exposed": "{jobs} peut être lancé par une pull request, qui ferait tourner son code sur {label} : toute personne qui peut en ouvrir une ici atteint la machine. Un if sur le job empêche seulement vos propres workflows d’y envoyer un fork par erreur (voir le guide).",
+            "exposedPublic": "{jobs} peut être lancé par une pull request, et ce dépôt est public : la pull request d’un fork exécute sa propre copie du workflow, elle peut donc supprimer n’importe quel if et faire tourner son code sur {label}. N’utilisez aucun runner auto-hébergé sur un dépôt public, ou exigez l’approbation de tous les collaborateurs extérieurs (voir le guide).",
             "sfNote": "MoltenTerm envoie le débordement d’un projet SaaSFoundryAI vers les runners de GitHub seulement, pas encore vers les machines de son manifeste. Un job tourne sur une machine par le runs-on de son workflow.",
             "noneNote": "Aucune machine propre au projet. Un serveur ou un ordinateur de côté peut faire tourner les jobs distants à la place des runners de GitHub, sur des minutes que vous ne payez pas.",
             "addOne": "Comment en ajouter une",
@@ -6637,10 +6638,10 @@
                 "title": "Avant de commencer",
                 "userLead": "Un utilisateur dédié",
                 "user": " sur la machine, sans droits d’administrateur : le runner exécute tout ce que disent les workflows.",
-                "forksLead": "Jamais sur les pull requests de forks d’un dépôt public",
-                "forks": " : n’importe qui pourrait faire tourner du code sur votre machine, et GitHub déconseille tout à fait les runners auto-hébergés sur les dépôts publics. Réservez les jobs qui utilisent le runner aux pushs et aux pull requests du dépôt lui-même.",
-                "approvalLead": "Exiger une approbation pour les workflows des collaborateurs extérieurs",
-                "approval": " : dans les paramètres du dépôt, sous Actions, pour que la pull request d’un inconnu ne lance jamais un job toute seule.",
+                "forksLead": "Aucun runner auto-hébergé sur un dépôt public",
+                "forks": " : GitHub le déconseille, et c’est la seule protection complète. La pull request d’un fork exécute le fichier de workflow qu’elle porte : elle peut supprimer n’importe quel if: que vous avez écrit, ou ajouter runs-on à n’importe quel workflow, et son code tourne sur votre machine. Une condition dans un workflow n’est pas une frontière de sécurité.",
+                "approvalLead": "Si le dépôt est public malgré tout, exiger l’approbation de tous les collaborateurs extérieurs",
+                "approval": " : dans les paramètres du dépôt, sous Actions, General, « Fork pull request workflows from outside collaborators », pour que la pull request d’un inconnu ne lance jamais un job avant que quelqu’un l’ait lue. Lisez ses changements dans .github/workflows avant de l’approuver.",
                 "ephemeralLead": "Préférez un runner éphémère",
                 "ephemeral": " quand la machine peut être inscrite de nouveau pour chaque job (config.sh --ephemeral) : il prend un job puis se retire, et ce qu’un job laisse derrière lui n’atteint jamais le suivant.",
                 "keep": "Gardez la machine à jour, et ne lui donnez que ce dont les jobs ont besoin : aucune clé personnelle, rien d’un autre projet."
@@ -6659,7 +6660,7 @@
             },
             "run": {
                 "title": "Y faire tourner les jobs",
-                "intro": "Dans les workflows dont les jobs donnent leurs verdicts à la CI locale, nommez le label, et tenez les forks à l’écart :"
+                "intro": "Dans les workflows dont les jobs donnent leurs verdicts à la CI locale, nommez le label. Si un workflow démarre aussi sur des pull requests, ajoutez une condition en seconde ligne : elle empêche vos propres workflows d’envoyer par erreur l’exécution d’un fork vers la machine, et elle n’arrête pas un fork, dont la pull request porte sa propre copie du workflow :"
             },
             "name": {
                 "title": "La nommer dans le projet",

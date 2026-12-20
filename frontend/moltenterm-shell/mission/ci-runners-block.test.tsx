@@ -151,10 +151,40 @@ describe("the Remote CI block (#2982)", () => {
         expect(words).toContain("Open ci.yml");
     });
 
-    it("warns about a job that a pull request from a fork can start on the machine", () => {
+    it("warns about a job that a pull request can start on the machine, and calls an if on the job a second line only", () => {
         const markup = render(state([runner({ exposed: [".github/workflows/ci.yml › Backend"] })], { problems: 1 }));
-        expect(text(markup)).toContain("ci.yml › Backend can be started by a pull request from a fork");
-        expect(text(markup)).toContain("1 to fix");
+        const words = text(markup);
+        expect(words).toContain(
+            "ci.yml › Backend can be started by a pull request, which would run its code on vps-atelier"
+        );
+        expect(words).toContain("An if on the job only keeps your own workflows from sending a fork there by mistake");
+        expect(words).toContain("1 to fix");
+        expect(markup).not.toContain("data-public");
+    });
+
+    it("warns strongly on a public repository, where a fork's pull request can drop any if of the workflow", () => {
+        const markup = render(
+            state([runner({ exposed: [".github/workflows/ci.yml › Backend"] })], { problems: 1, visibility: "public" })
+        );
+        const words = text(markup);
+        expect(words).toContain("ci.yml › Backend can be started by a pull request, and this repository is public");
+        expect(words).toContain("a fork's pull request runs its own copy of the workflow, so it can drop any if");
+        expect(words).toContain(
+            "Use no self-hosted runner on a public repository, or require approval for all outside collaborators"
+        );
+        expect(words).not.toContain("only keeps your own workflows");
+        expect(markup).toContain('data-public="true"');
+        expect(markup).toContain('data-tone="danger"');
+    });
+
+    it("keeps the softer note on a private repository, or when its visibility is not known", () => {
+        for (const visibility of ["private", "internal", undefined]) {
+            const markup = render(
+                state([runner({ exposed: [".github/workflows/ci.yml › Backend"] })], { problems: 1, visibility })
+            );
+            expect(text(markup), String(visibility)).toContain("anyone who can open one here reaches the machine");
+            expect(markup, String(visibility)).not.toContain("data-public");
+        }
     });
 
     it("invites to add a machine when the project has none, with a way to the guide and no field", () => {
@@ -240,7 +270,7 @@ describe("the guide (#2982)", () => {
         ).toBe(true);
         expect([...order].sort((a, b) => a - b)).toEqual(order);
         expect(words).toContain("A dedicated user");
-        expect(words).toContain("Never on pull requests from forks of a public repository");
+        expect(words).toContain("No self-hosted runner on a public repository");
         expect(words).toContain("no personal keys");
     });
 
@@ -289,10 +319,30 @@ describe("the guide (#2982)", () => {
 
     it("gives GitHub's advice on self-hosted runners: public repositories, approval, ephemeral runners", () => {
         const words = text(page());
-        expect(words).toContain("GitHub advises against self-hosted runners on public repositories");
-        expect(words).toContain("Require approval for workflows from outside collaborators");
+        expect(words).toContain("No self-hosted runner on a public repository");
+        expect(words).toContain("GitHub advises against it, and it is the only complete protection");
+        expect(words).toContain("If it is public all the same, require approval for all outside collaborators");
+        expect(words).toContain(
+            'under Actions, General, "Fork pull request workflows from outside collaborators"'.replace(/"/g, "&quot;")
+        );
         expect(words).toContain("Prefer an ephemeral runner");
         expect(words).toContain("config.sh --ephemeral");
+    });
+
+    // A condition in a workflow is no protection: on a pull request GitHub runs the workflow file of the pull request's own
+    // merge commit, so a fork can delete the condition or add runs-on to any workflow. The guide says so, and presents the
+    // condition as a second line that only keeps the project's own workflows from sending a fork there by mistake.
+    it("says that a condition in a workflow is not a security boundary, and shows it as a second line", () => {
+        const words = text(page());
+        expect(words).toContain(
+            "it can delete any if: you wrote, or add runs-on to any workflow, and its code runs on your machine"
+        );
+        expect(words).toContain("A condition in a workflow is not a security boundary.");
+        expect(words).toContain("add a condition as a second line");
+        expect(words).toContain("it keeps your own workflows from sending a fork's run to the machine by mistake");
+        expect(words).toContain("it does not stop a fork, whose pull request carries its own copy of the workflow");
+        expect(words).not.toContain("keep forks out");
+        expect(words).not.toContain("Keep the jobs that use the runner to pushes");
     });
 
     it("gives a button to copy each well of commands", () => {

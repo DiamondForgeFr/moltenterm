@@ -35,6 +35,7 @@ import {
     CiRunners,
     exposedNames,
     handedJobName,
+    isPublicRepository,
     listWords,
     runnerJobTitles,
     runnerMark,
@@ -181,6 +182,7 @@ function RunnerStatus({ runner, now }: { runner: CiRunner; now: number }) {
 
 type RunnerRowsProps = {
     runner: CiRunner;
+    publicRepository: boolean;
     dir: string;
     blockId: string;
     now: number;
@@ -189,7 +191,7 @@ type RunnerRowsProps = {
 };
 
 // One machine: its row, then what it says in flat rows with a rail (a banner is flat inside a block).
-function RunnerRows({ runner, dir, blockId, now, pipelinePath, workflows }: RunnerRowsProps) {
+function RunnerRows({ runner, publicRepository, dir, blockId, now, pipelinePath, workflows }: RunnerRowsProps) {
     const t = useT();
     const jobs = runnerJobTitles(runner);
     const files = runner.files?.map((file) => pathBaseName(file.file)) ?? [];
@@ -265,8 +267,16 @@ function RunnerRows({ runner, dir, blockId, now, pipelinePath, workflows }: Runn
                 </Callout>
             ) : null}
             {exposed.length > 0 ? (
-                <Callout tone="warning" compact data-testid="runner-exposed-note">
-                    {t("mc.runners.exposed", { jobs: listWords(exposed), label: runner.label })}
+                <Callout
+                    tone={publicRepository ? "danger" : "warning"}
+                    compact
+                    data-testid="runner-exposed-note"
+                    data-public={publicRepository ? "true" : undefined}
+                >
+                    {t(publicRepository ? "mc.runners.exposedPublic" : "mc.runners.exposed", {
+                        jobs: listWords(exposed),
+                        label: runner.label,
+                    })}
                 </Callout>
             ) : null}
         </div>
@@ -351,6 +361,7 @@ export function RemoteCiBlock({ state, dir, blockId, now, pipelinePath, workflow
                     <RunnerRows
                         key={runner.label}
                         runner={runner}
+                        publicRepository={answer ? isPublicRepository(answer) : false}
                         dir={dir}
                         blockId={blockId}
                         now={now}

@@ -40,6 +40,8 @@ export type CiRunner = {
     unused?: boolean;
     // The workflow file to open when no workflow runs on the label.
     open?: string;
+    // The jobs a pull request can start on the machine, which a fork's pull request would run there: those with no condition
+    // on the job and, on a public repository, those with one too (a fork's pull request runs its own copy of the workflow).
     exposed?: string[];
     handed: CiRunnerHanded[];
 };
@@ -50,6 +52,9 @@ export type CiRunners = {
     at?: number;
     saasfoundry: boolean;
     problems: number;
+    // The repository's visibility, read only when a pull request can start a job on a machine: "public", "private" or
+    // "internal", absent when it was not or could not be read.
+    visibility?: string;
     runners: CiRunner[];
 };
 
@@ -100,9 +105,15 @@ export function runnerSource(runner: CiRunner): string {
     return `${runner.file} › ${runner.field}`;
 }
 
-// A job of a workflow that a pull request from a fork can start on the machine: "ci.yml › Backend" for the sentence.
+// A job of a workflow that a pull request can start on the machine: "ci.yml › Backend" for the sentence.
 export function exposedNames(runner: CiRunner): string[] {
     return (runner.exposed ?? []).map((entry) => entry.replace(/^[^›]*\//, ""));
+}
+
+// A public repository is open to a fork's pull request, which can drop any condition of a workflow: its warning is the strong
+// one, and a repository of any other visibility, or one whose visibility is not known, keeps the softer note.
+export function isPublicRepository(answer: CiRunners): boolean {
+    return answer?.visibility === "public";
 }
 
 // "A, B and C" in the interface language's way of listing. Intl.ListFormat is in every engine MoltenTerm runs on, not yet in

@@ -335,7 +335,10 @@ type CiRunner struct {
 	// workflow file to look at then, when the project's remote jobs name one.
 	Unused bool   `json:"unused,omitempty"`
 	Open   string `json:"open,omitempty"`
-	// Exposed: jobs on the machine that a pull request from a fork can start (the validator's warning).
+	// Exposed: jobs on the machine that a pull request can start, which a fork's pull request would run there: those with no
+	// condition keeping your own workflows from sending a fork to the machine and, on a public repository, those with one
+	// too, since a fork's pull request runs its own copy of the workflow file and can drop the condition (the validator's
+	// warning).
 	Exposed []string `json:"exposed,omitempty"`
 	// Handed: the jobs of this computer's run in progress that run on the machine.
 	Handed []CiRunnerHanded `json:"handed"`
@@ -350,8 +353,12 @@ type CiRunners struct {
 	// sends them to its machines (SaasFoundryAI#1415).
 	SaaSFoundry bool `json:"saasfoundry"`
 	// Problems counts what the validator would fix: a label no workflow runs on, a job a fork can start.
-	Problems int        `json:"problems"`
-	Runners  []CiRunner `json:"runners"`
+	Problems int `json:"problems"`
+	// Visibility is the repository's (remoteci.VisibilityPublic, VisibilityPrivate or VisibilityInternal), read only when a
+	// pull request can start a job on a machine, empty when it was not or could not be: the block's warning is the strong one
+	// on a public repository, where anyone can open a pull request, and the softer one on any other.
+	Visibility string     `json:"visibility,omitempty"`
+	Runners    []CiRunner `json:"runners"`
 }
 
 // lineOfIn is the 1-based line of the first line of the file that matches, 0 when there is none.
@@ -418,6 +425,17 @@ func (c *Ci) Runners(req CiRunnersRequest) (CiRunners, error) {
 		return found
 	}
 	handed := c.handedJobs(req.Dir)
+	repo := c.pinnedRepo(ctx, project)
+	// A condition on a job is no protection against a fork on a public repository, so the visibility decides what is
+	// exposed. It is read once, and only when a pull request can start a job on a machine.
+	visibilityRead := false
+	visibility := func() string {
+		if !visibilityRead {
+			visibilityRead = true
+			rtn.Visibility, _ = c.repoVisibility(ctx, project)
+		}
+		return rtn.Visibility
+	}
 	for _, runner := range declared {
 		state := c.runnerStateOf(ctx, project, runner.Label, ciRunnersTTL, req.Refresh)
 		if !state.at.IsZero() && state.at.UnixMilli() > rtn.At {
@@ -433,12 +451,16 @@ func (c *Ci) Runners(req CiRunnersRequest) (CiRunners, error) {
 				entry.Jobs = append(entry.Jobs, CiRunnerJob{Name: job.Name, Title: job.Title})
 			}
 		}
-		scan := molten.ScanRunnerUse(root, runner.Label)
+		scan := molten.ScanRunnerUseIn(root, runner.Label, repo)
 		for _, use := range scan.Uses {
 			if !slices.ContainsFunc(entry.Files, func(file CiRunnerFile) bool { return file.File == use.File }) {
 				entry.Files = append(entry.Files, CiRunnerFile{File: use.File, Line: use.Line})
 			}
-			if use.OnPullRequest && !use.Guarded {
+			if !use.OnPullRequest {
+				continue
+			}
+			public := visibility() == remoteci.VisibilityPublic
+			if !use.Guarded || public {
 				entry.Exposed = append(entry.Exposed, use.File+" › "+use.Name)
 			}
 		}

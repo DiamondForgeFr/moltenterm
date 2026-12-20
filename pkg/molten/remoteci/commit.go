@@ -62,10 +62,13 @@ type CommitRuns struct {
 // Coverage is the state of the remote jobs named for a local job. Jobs are the ones that stand for it (every one when
 // green or red, those still going when going), Failed the one that ended badly, Missing the names no run ran, Ambiguous
 // a name that matches jobs of more than one workflow. PullRequest: a pull request's run is among them, whose verdict
-// holds for this commit only (it tests the merge of the commit into its base).
+// holds for this commit only (it tests the merge of the commit into its base). All are the jobs that stand for it, the ones
+// that are over included, which Jobs leaves out when going: a matrix leg already over on a machine says that the machine took
+// the job.
 type Coverage struct {
 	State       string
 	Jobs        []CommitJob
+	All         []CommitJob
 	Failed      *CommitJob
 	Missing     []string
 	Ambiguous   string
@@ -216,7 +219,7 @@ func Cover(runs CommitRuns, names []string) Coverage {
 		}
 		chosen = append(chosen, matched...)
 	}
-	rtn := Coverage{Jobs: chosen, Missing: missing}
+	rtn := Coverage{Jobs: chosen, All: chosen, Missing: missing}
 	for _, job := range chosen {
 		rtn.PullRequest = rtn.PullRequest || job.Event == EventPullRequest
 		rtn.Going = rtn.Going || !job.over()
