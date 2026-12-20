@@ -27,6 +27,10 @@ import (
 const (
 	// How long a read of the repository's visibility is kept: a repository changes it rarely, and each run would ask.
 	ciVisibilityTTL = 10 * time.Minute
+	// How long a read of the visibility that failed stands for the Remote CI block's poll: gh missing, signed out or out of
+	// reach answers the same for minutes, and asking again every minute would only spend the rate limit, as for a runners
+	// read GitHub refused (ciRunnersRefusedTTL). A run's placement is not held back by it (repoVisibility).
+	ciVisibilityRefusedTTL = 5 * time.Minute
 
 	// Where a job's placement comes from, as `molten ci placement` tells it.
 	CiSourceNeedsComputer = "needscomputer"
@@ -37,9 +41,11 @@ const (
 	CiSourceUnavailable   = "unavailable"
 )
 
+// ciVisibility is a read of the repository's visibility at a time: its value, or why it could not be read.
 type ciVisibility struct {
-	value string
-	at    time.Time
+	value  string
+	reason *remoteci.Reason
+	at     time.Time
 }
 
 // ciWhere is where a job is placed before a run's own conditions are looked at: mode is molten.PipelinePlacementLocal,
@@ -231,38 +237,50 @@ func (c *Ci) placeRemoteMode(ctx context.Context, req ciPlaceAsk, where ciWhere)
 	return c.placeAlways(ctx, req, "remote: placed on the remote CI", uimsg.Make("mission.ci.placement.remote"))
 }
 
-func (c *Ci) cachedVisibility(repo string) (string, bool) {
+func (c *Ci) knownVisibility(repo string) (ciVisibility, bool) {
 	c.lock.Lock()
 	defer c.lock.Unlock()
 	known, ok := c.visibility[repo]
-	if !ok || c.now().Sub(known.at) >= ciVisibilityTTL {
-		return "", false
-	}
-	return known.value, true
+	return known, ok
 }
 
-func (c *Ci) keepVisibility(repo string, value string) {
+func (c *Ci) keepVisibility(repo string, value string, reason *remoteci.Reason) {
 	c.lock.Lock()
 	defer c.lock.Unlock()
 	if c.visibility == nil {
 		c.visibility = map[string]ciVisibility{}
 	}
-	c.visibility[repo] = ciVisibility{value: value, at: c.now()}
+	c.visibility[repo] = ciVisibility{value: value, reason: reason, at: c.now()}
 }
 
-// repoVisibility is the visibility of the project's GitHub repository, through the developer's gh. A read that fails is
-// not kept: the next run asks again, and the job's default is this computer meanwhile.
+// repoVisibility is the visibility of the project's GitHub repository, through the developer's gh, for a run's placement. A
+// read that fails is not held: the next run asks again, since the developer may have fixed gh since, and the job's default is
+// this computer meanwhile.
 func (c *Ci) repoVisibility(ctx context.Context, project string) (string, *remoteci.Reason) {
+	return c.readVisibility(ctx, project, false, false)
+}
+
+// polledVisibility is repoVisibility for the Remote CI block's poll: a read that failed stands for ciVisibilityRefusedTTL, so
+// that a poll every minute does not ask again for an answer that has not changed. refresh, the panel's own button, asks again
+// once ciRunnersMinGap has passed, as it does for the runners.
+func (c *Ci) polledVisibility(ctx context.Context, project string, refresh bool) (string, *remoteci.Reason) {
+	return c.readVisibility(ctx, project, true, refresh)
+}
+
+func (c *Ci) readVisibility(ctx context.Context, project string, holdFailure bool, refresh bool) (string, *remoteci.Reason) {
 	repo := c.pinnedRepo(ctx, project)
-	if value, ok := c.cachedVisibility(repo); ok {
-		return value, nil
+	if known, ok := c.knownVisibility(repo); ok {
+		age := c.now().Sub(known.at)
+		switch {
+		case known.reason == nil && age < ciVisibilityTTL:
+			return known.value, nil
+		case known.reason != nil && holdFailure && (age < ciRunnersMinGap || (!refresh && age < ciVisibilityRefusedTTL)):
+			return "", known.reason
+		}
 	}
 	value, reason := remoteci.RepoVisibility(ctx, c.remoteGh(project, repo), repo)
-	if reason != nil {
-		return "", reason
-	}
-	c.keepVisibility(repo, value)
-	return value, nil
+	c.keepVisibility(repo, value, reason)
+	return value, reason
 }
 
 type CiPlacementsRequest struct {

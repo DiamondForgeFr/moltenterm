@@ -474,6 +474,9 @@ func TestWhatTheValidatorFindsIsInTheAnswer(t *testing.T) {
 	}
 	guarded := makeRunnerFixture(t, strings.Replace(runnerWorkflow, "on:\n  push:\n    branches: [develop]", "on: workflow_call", 1), projectRunner("online", false))
 	guarded.commitOnTop(t, map[string]string{".github/workflows/call.yml": "name: Call\non: pull_request\njobs:\n  call:\n    if: github.event.pull_request.head.repo.full_name == github.repository\n    uses: ./.github/workflows/ci.yml\n"})
+	// The condition is a second line that the answer counts only on a repository read as private: with no visibility read, the
+	// job is exposed all the same (TestAConditionDoesNotKeepAForkOffAJobOfAPublicRepository).
+	guarded.gh.set(func(g *fakeRemoteGh) { g.visibility = "private" })
 	answer, err = guarded.c.Runners(CiRunnersRequest{Dir: guarded.dir})
 	if err != nil || len(answer.Runners) != 1 || len(answer.Runners[0].Exposed) != 0 || answer.Problems != 0 {
 		t.Fatalf("the call keeps your own workflows from sending forks there: %+v %v", answer, err)
@@ -482,8 +485,9 @@ func TestWhatTheValidatorFindsIsInTheAnswer(t *testing.T) {
 
 // A condition on a job is no protection against a fork's pull request, which runs its own copy of the workflow file: on a
 // public repository a job a pull request reaches is exposed whatever its condition says, and the answer says the repository
-// is public so that the block warns strongly. On any other repository, or when its visibility cannot be read, the condition
-// is a second line that the answer still counts.
+// is public so that the block warns strongly. A visibility gh cannot read fails safe: it is "unknown" in the answer and counts
+// as public, so a public repository never shows no warning because gh could not say. Only a private or internal repository
+// has the condition as a second line that the answer does not count.
 func TestAConditionDoesNotKeepAForkOffAJobOfAPublicRepository(t *testing.T) {
 	t.Parallel()
 	guard := "    if: github.event.pull_request.head.repo.full_name == github.repository\n"
@@ -492,16 +496,20 @@ func TestAConditionDoesNotKeepAForkOffAJobOfAPublicRepository(t *testing.T) {
 	cases := map[string]struct {
 		workflow   string
 		visibility string
-		exposed    bool
-		reads      int
+		// answered is the visibility the answer carries: what gh said, "unknown" when it could not say.
+		answered string
+		exposed  bool
+		reads    int
 	}{
-		"a public repository, an open job":          {workflow: open, visibility: "public", exposed: true, reads: 1},
-		"a public repository, a guarded job":        {workflow: guarded, visibility: "public", exposed: true, reads: 1},
-		"a private repository, an open job":         {workflow: open, visibility: "private", exposed: true, reads: 1},
-		"a private repository, a guarded job":       {workflow: guarded, visibility: "private", reads: 1},
-		"an internal repository, a guarded job":     {workflow: guarded, visibility: "internal", reads: 1},
-		"a visibility that cannot be read, guarded": {workflow: guarded, reads: 1},
+		"a public repository, an open job":          {workflow: open, visibility: "public", answered: "public", exposed: true, reads: 1},
+		"a public repository, a guarded job":        {workflow: guarded, visibility: "public", answered: "public", exposed: true, reads: 1},
+		"a private repository, an open job":         {workflow: open, visibility: "private", answered: "private", exposed: true, reads: 1},
+		"a private repository, a guarded job":       {workflow: guarded, visibility: "private", answered: "private", reads: 1},
+		"an internal repository, a guarded job":     {workflow: guarded, visibility: "internal", answered: "internal", reads: 1},
+		"a visibility that cannot be read, guarded": {workflow: guarded, answered: CiVisibilityUnknown, exposed: true, reads: 1},
+		"a visibility that cannot be read, an open": {workflow: open, answered: CiVisibilityUnknown, exposed: true, reads: 1},
 		"a public repository, pushes only":          {workflow: runnerWorkflow, visibility: "public"},
+		"a visibility that cannot be read, pushes":  {workflow: runnerWorkflow},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -518,14 +526,71 @@ func TestAConditionDoesNotKeepAForkOffAJobOfAPublicRepository(t *testing.T) {
 			if (answer.Problems == 1) != tc.exposed {
 				t.Fatalf("problems %d, want %v", answer.Problems, tc.exposed)
 			}
-			if tc.reads > 0 && answer.Visibility != tc.visibility {
-				t.Fatalf("visibility %q, want %q", answer.Visibility, tc.visibility)
+			if answer.Visibility != tc.answered {
+				t.Fatalf("visibility %q, want %q", answer.Visibility, tc.answered)
 			}
 			if got := f.gh.visibilityReadCount(); got != tc.reads {
 				t.Fatalf("the repository's visibility was read %d times, want %d: nothing is asked when no pull request reaches a job, and once when one does", got, tc.reads)
 			}
 		})
 	}
+}
+
+// The block polls every minute: a visibility gh could not read stands for ciVisibilityRefusedTTL, as a runners read GitHub
+// refused does, so the poll does not ask again for an answer that has not changed. The panel's own refresh asks again once
+// ciRunnersMinGap has passed, and an answer that arrives is kept for the usual time.
+func TestAFailedVisibilityReadIsHeldForThePollsOfTheBlock(t *testing.T) {
+	t.Parallel()
+	guard := "    if: github.event.pull_request.head.repo.full_name == github.repository\n"
+	open := strings.Replace(runnerWorkflow, "on:\n  push:\n    branches: [develop]", "on: [push, pull_request]", 1)
+	f := makeRunnerFixture(t, strings.Replace(open, "    runs-on:", guard+"    runs-on:", 1), projectRunner("online", false))
+	advance := runnerClock(f.c)
+	poll := func(refresh bool) CiRunners {
+		t.Helper()
+		answer, err := f.c.Runners(CiRunnersRequest{Dir: f.dir, Refresh: refresh})
+		if err != nil || len(answer.Runners) != 1 {
+			t.Fatalf("%+v %v", answer, err)
+		}
+		return answer
+	}
+	reads := func(want int, why string) {
+		t.Helper()
+		if got := f.gh.visibilityReadCount(); got != want {
+			t.Fatalf("%s: %d reads of the visibility, want %d", why, got, want)
+		}
+	}
+	if got := poll(false); got.Visibility != CiVisibilityUnknown || len(got.Runners[0].Exposed) != 1 {
+		t.Fatalf("gh cannot say, so the job is exposed all the same: %+v", got)
+	}
+	reads(1, "the first poll")
+	for range 4 {
+		advance(time.Minute)
+		if got := poll(false); got.Visibility != CiVisibilityUnknown || len(got.Runners[0].Exposed) != 1 {
+			t.Fatalf("the failure stands: %+v", got)
+		}
+	}
+	reads(1, "four minutes of polls every minute")
+	advance(ciVisibilityRefusedTTL)
+	poll(false)
+	reads(2, "the hold is over")
+	poll(true)
+	reads(2, "a refresh before the shortest gap")
+	advance(ciRunnersMinGap)
+	poll(true)
+	reads(3, "a refresh after the shortest gap asks again, held or not")
+	f.gh.set(func(g *fakeRemoteGh) { g.visibility = "private" })
+	advance(ciRunnersMinGap)
+	if got := poll(false); got.Visibility != CiVisibilityUnknown {
+		t.Fatalf("a poll is held while the failure stands: %+v", got)
+	}
+	reads(3, "a poll inside the hold")
+	if got := poll(true); got.Visibility != "private" || len(got.Runners[0].Exposed) != 0 {
+		t.Fatalf("the refresh reads what gh says now: %+v", got)
+	}
+	reads(4, "the refresh")
+	advance(time.Minute)
+	poll(false)
+	reads(4, "an answer that arrived is kept")
 }
 
 func TestAProjectThatNamesNoMachineReadsNothing(t *testing.T) {

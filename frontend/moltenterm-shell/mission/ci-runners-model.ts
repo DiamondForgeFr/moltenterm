@@ -53,7 +53,7 @@ export type CiRunners = {
     saasfoundry: boolean;
     problems: number;
     // The repository's visibility, read only when a pull request can start a job on a machine: "public", "private" or
-    // "internal", absent when it was not or could not be read.
+    // "internal", "unknown" when gh could not say, absent when it was not read.
     visibility?: string;
     runners: CiRunner[];
 };
@@ -110,10 +110,22 @@ export function exposedNames(runner: CiRunner): string[] {
     return (runner.exposed ?? []).map((entry) => entry.replace(/^[^›]*\//, ""));
 }
 
-// A public repository is open to a fork's pull request, which can drop any condition of a workflow: its warning is the strong
-// one, and a repository of any other visibility, or one whose visibility is not known, keeps the softer note.
-export function isPublicRepository(answer: CiRunners): boolean {
-    return answer?.visibility === "public";
+// How open the repository is to a fork's pull request, which can drop any condition of a workflow: "closed" for a private or
+// internal repository, whose warning is the softer note; "public" for a public one, whose warning is the strong one; and
+// "unknown" for a visibility that could not be read, which counts as public (the strong warning, saying it could not be read):
+// a public repository must never show no warning, or the soft one, because gh could not say.
+export type RepositoryExposure = "closed" | "public" | "unknown";
+
+export function repositoryExposure(answer: CiRunners): RepositoryExposure {
+    switch (answer?.visibility) {
+        case "private":
+        case "internal":
+            return "closed";
+        case "public":
+            return "public";
+        default:
+            return "unknown";
+    }
 }
 
 // "A, B and C" in the interface language's way of listing. Intl.ListFormat is in every engine MoltenTerm runs on, not yet in

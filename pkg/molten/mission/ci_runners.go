@@ -37,6 +37,8 @@ const (
 	ciRunnersMinGap = 5 * time.Second
 	// The largest workflow file read for where its jobs run.
 	maxWorkflowBytes = 1 << 20
+	// CiVisibilityUnknown is the visibility of a repository that gh could not read (CiRunners.Visibility).
+	CiVisibilityUnknown = "unknown"
 )
 
 // ciRunnerRead is what GitHub listed of a repository's runners at a time, or why it did not.
@@ -336,9 +338,9 @@ type CiRunner struct {
 	Unused bool   `json:"unused,omitempty"`
 	Open   string `json:"open,omitempty"`
 	// Exposed: jobs on the machine that a pull request can start, which a fork's pull request would run there: those with no
-	// condition keeping your own workflows from sending a fork to the machine and, on a public repository, those with one
-	// too, since a fork's pull request runs its own copy of the workflow file and can drop the condition (the validator's
-	// warning).
+	// condition keeping your own workflows from sending a fork to the machine and, on a repository that is not read as private
+	// or internal (a public one, or one whose visibility could not be read), those with one too, since a fork's pull request
+	// runs its own copy of the workflow file and can drop the condition (the validator's warning).
 	Exposed []string `json:"exposed,omitempty"`
 	// Handed: the jobs of this computer's run in progress that run on the machine.
 	Handed []CiRunnerHanded `json:"handed"`
@@ -354,9 +356,11 @@ type CiRunners struct {
 	SaaSFoundry bool `json:"saasfoundry"`
 	// Problems counts what the validator would fix: a label no workflow runs on, a job a fork can start.
 	Problems int `json:"problems"`
-	// Visibility is the repository's (remoteci.VisibilityPublic, VisibilityPrivate or VisibilityInternal), read only when a
-	// pull request can start a job on a machine, empty when it was not or could not be: the block's warning is the strong one
-	// on a public repository, where anyone can open a pull request, and the softer one on any other.
+	// Visibility is the repository's (remoteci.VisibilityPublic, VisibilityPrivate or VisibilityInternal), or
+	// CiVisibilityUnknown when gh could not say; empty when it was not read, which it is only when a pull request can start a
+	// job on a machine. The block's warning is the strong one on a public repository, where anyone can open a pull request,
+	// and on one whose visibility is not known, which counts as public (and the warning says it could not be read); only a
+	// private or internal repository keeps the softer one.
 	Visibility string     `json:"visibility,omitempty"`
 	Runners    []CiRunner `json:"runners"`
 }
@@ -427,12 +431,18 @@ func (c *Ci) Runners(req CiRunnersRequest) (CiRunners, error) {
 	handed := c.handedJobs(req.Dir)
 	repo := c.pinnedRepo(ctx, project)
 	// A condition on a job is no protection against a fork on a public repository, so the visibility decides what is
-	// exposed. It is read once, and only when a pull request can start a job on a machine.
+	// exposed. It is read once, and only when a pull request can start a job on a machine. A visibility that cannot be read
+	// is CiVisibilityUnknown and is treated as public: the warning must not be missing on a public repository because gh
+	// could not say.
 	visibilityRead := false
 	visibility := func() string {
 		if !visibilityRead {
 			visibilityRead = true
-			rtn.Visibility, _ = c.repoVisibility(ctx, project)
+			value, reason := c.polledVisibility(ctx, project, req.Refresh)
+			if reason != nil {
+				value = CiVisibilityUnknown
+			}
+			rtn.Visibility = value
 		}
 		return rtn.Visibility
 	}
@@ -459,8 +469,8 @@ func (c *Ci) Runners(req CiRunnersRequest) (CiRunners, error) {
 			if !use.OnPullRequest {
 				continue
 			}
-			public := visibility() == remoteci.VisibilityPublic
-			if !use.Guarded || public {
+			closed := visibility() == remoteci.VisibilityPrivate || rtn.Visibility == remoteci.VisibilityInternal
+			if !use.Guarded || !closed {
 				entry.Exposed = append(entry.Exposed, use.File+" › "+use.Name)
 			}
 		}

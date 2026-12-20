@@ -152,7 +152,9 @@ describe("the Remote CI block (#2982)", () => {
     });
 
     it("warns about a job that a pull request can start on the machine, and calls an if on the job a second line only", () => {
-        const markup = render(state([runner({ exposed: [".github/workflows/ci.yml › Backend"] })], { problems: 1 }));
+        const markup = render(
+            state([runner({ exposed: [".github/workflows/ci.yml › Backend"] })], { problems: 1, visibility: "private" })
+        );
         const words = text(markup);
         expect(words).toContain(
             "ci.yml › Backend can be started by a pull request, which would run its code on vps-atelier"
@@ -177,14 +179,46 @@ describe("the Remote CI block (#2982)", () => {
         expect(markup).toContain('data-tone="danger"');
     });
 
-    it("keeps the softer note on a private repository, or when its visibility is not known", () => {
-        for (const visibility of ["private", "internal", undefined]) {
+    it("keeps the softer note on a private or internal repository only", () => {
+        for (const visibility of ["private", "internal"]) {
             const markup = render(
                 state([runner({ exposed: [".github/workflows/ci.yml › Backend"] })], { problems: 1, visibility })
             );
-            expect(text(markup), String(visibility)).toContain("anyone who can open one here reaches the machine");
-            expect(markup, String(visibility)).not.toContain("data-public");
+            expect(text(markup), visibility).toContain("anyone who can open one here reaches the machine");
+            expect(markup, visibility).not.toContain("data-public");
+            expect(markup, visibility).not.toContain("data-visibility-unknown");
+            expect(markup, visibility).toContain('data-tone="warning"');
         }
+    });
+
+    it("treats a visibility that could not be read as public: the strong warning, which says it could not be read", () => {
+        for (const visibility of ["unknown", undefined, ""]) {
+            const markup = render(
+                state([runner({ exposed: [".github/workflows/ci.yml › Backend"] })], { problems: 1, visibility })
+            );
+            const words = text(markup);
+            expect(words, String(visibility)).toContain(
+                "ci.yml › Backend can be started by a pull request, and this repository's visibility could not be read, so it is treated as public"
+            );
+            expect(words, String(visibility)).toContain(
+                "a fork's pull request runs its own copy of the workflow, so it can drop any if"
+            );
+            expect(words, String(visibility)).toContain(
+                "Use no self-hosted runner on a public repository, or require approval for all outside collaborators"
+            );
+            expect(words, String(visibility)).not.toContain("only keeps your own workflows");
+            expect(markup, String(visibility)).toContain('data-public="true"');
+            expect(markup, String(visibility)).toContain('data-visibility-unknown="true"');
+            expect(markup, String(visibility)).toContain('data-tone="danger"');
+        }
+    });
+
+    it("does not say the visibility could not be read on a repository known to be public", () => {
+        const markup = render(
+            state([runner({ exposed: [".github/workflows/ci.yml › Backend"] })], { problems: 1, visibility: "public" })
+        );
+        expect(text(markup)).not.toContain("could not be read");
+        expect(markup).not.toContain("data-visibility-unknown");
     });
 
     it("invites to add a machine when the project has none, with a way to the guide and no field", () => {

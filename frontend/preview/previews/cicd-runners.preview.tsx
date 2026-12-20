@@ -4,8 +4,9 @@
 // A machine of the project's own as a runner of its remote CI (#2982, mockup validated 2026-12-20): the Remote CI block of the
 // CI/CD panel's Jobs tab, in the states of the mockup, and the guide opened beside the panel. Invented data (the project
 // atelier, the machine vps-atelier); the clock is fixed, so "first seen 12 min ago" reads the same every time.
-// ?state=online|busy|offline|none|sf|unused|unknown|exposed|exposedpublic picks the block's state (default online; exposed is
-// a private repository, exposedpublic a public one); ?state=guide draws the guide instead. ?w=N the width in px (default 760), ?theme=light, ?lang=fr.
+// ?state=online|busy|offline|none|sf|unused|unknown|exposed|exposedpublic|exposedunknown picks the block's state (default
+// online; exposed is a private repository, exposedpublic a public one, exposedunknown one whose visibility could not be read);
+// ?state=guide draws the guide instead. ?w=N the width in px (default 760), ?theme=light, ?lang=fr.
 
 import { useEffect, useState } from "react";
 import { I18nModel } from "../../moltenterm-shell/i18n/i18n";
@@ -92,6 +93,7 @@ function runnersOf(name: string): CiRunner[] {
             return [machine(), machine(Unknown)];
         case "exposed":
         case "exposedpublic":
+        case "exposedunknown":
             return [machine({ exposed: [".github/workflows/ci.yml › Backend"] })];
         default:
             return [machine()];
@@ -103,8 +105,8 @@ const answer: CiRunners = {
     dir: Dir,
     at: Now - 20_000,
     saasfoundry: name === "sf" || name === "unknown",
-    problems: name === "unused" || name === "exposed" || name === "exposedpublic" ? 1 : 0,
-    visibility: name === "exposedpublic" ? "public" : name === "exposed" ? "private" : undefined,
+    problems: ["unused", "exposed", "exposedpublic", "exposedunknown"].includes(name) ? 1 : 0,
+    visibility: { exposedpublic: "public", exposed: "private", exposedunknown: "unknown" }[name],
     runners: runnersOf(name),
 };
 const state: CiRunnersState = { answer, error: null, reading: false, refresh: () => {} };

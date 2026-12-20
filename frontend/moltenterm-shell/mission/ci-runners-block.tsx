@@ -35,8 +35,9 @@ import {
     CiRunners,
     exposedNames,
     handedJobName,
-    isPublicRepository,
     listWords,
+    RepositoryExposure,
+    repositoryExposure,
     runnerJobTitles,
     runnerMark,
     runnerSource,
@@ -52,6 +53,12 @@ const RunnersPollMs = 60000;
 const RunnersTimeoutMs = 20000;
 
 const IconClass = "size-3.5 shrink-0";
+
+const ExposedNoteKeys: Record<RepositoryExposure, string> = {
+    closed: "mc.runners.exposed",
+    public: "mc.runners.exposedPublic",
+    unknown: "mc.runners.exposedUnknown",
+};
 
 function readRunners(dir: string, refresh: boolean): Promise<CiRunners> {
     return TabRpcClient.wshRpcCall(
@@ -182,7 +189,7 @@ function RunnerStatus({ runner, now }: { runner: CiRunner; now: number }) {
 
 type RunnerRowsProps = {
     runner: CiRunner;
-    publicRepository: boolean;
+    exposure: RepositoryExposure;
     dir: string;
     blockId: string;
     now: number;
@@ -191,7 +198,7 @@ type RunnerRowsProps = {
 };
 
 // One machine: its row, then what it says in flat rows with a rail (a banner is flat inside a block).
-function RunnerRows({ runner, publicRepository, dir, blockId, now, pipelinePath, workflows }: RunnerRowsProps) {
+function RunnerRows({ runner, exposure, dir, blockId, now, pipelinePath, workflows }: RunnerRowsProps) {
     const t = useT();
     const jobs = runnerJobTitles(runner);
     const files = runner.files?.map((file) => pathBaseName(file.file)) ?? [];
@@ -268,15 +275,13 @@ function RunnerRows({ runner, publicRepository, dir, blockId, now, pipelinePath,
             ) : null}
             {exposed.length > 0 ? (
                 <Callout
-                    tone={publicRepository ? "danger" : "warning"}
+                    tone={exposure === "closed" ? "warning" : "danger"}
                     compact
                     data-testid="runner-exposed-note"
-                    data-public={publicRepository ? "true" : undefined}
+                    data-public={exposure === "closed" ? undefined : "true"}
+                    data-visibility-unknown={exposure === "unknown" ? "true" : undefined}
                 >
-                    {t(publicRepository ? "mc.runners.exposedPublic" : "mc.runners.exposed", {
-                        jobs: listWords(exposed),
-                        label: runner.label,
-                    })}
+                    {t(ExposedNoteKeys[exposure], { jobs: listWords(exposed), label: runner.label })}
                 </Callout>
             ) : null}
         </div>
@@ -361,7 +366,7 @@ export function RemoteCiBlock({ state, dir, blockId, now, pipelinePath, workflow
                     <RunnerRows
                         key={runner.label}
                         runner={runner}
-                        publicRepository={answer ? isPublicRepository(answer) : false}
+                        exposure={repositoryExposure(answer)}
                         dir={dir}
                         blockId={blockId}
                         now={now}
