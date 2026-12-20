@@ -4,6 +4,7 @@
 package mission
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -258,6 +259,43 @@ func TestTheRunnersAreReadOnASlowCadenceAndOnDemand(t *testing.T) {
 	}
 }
 
+// A caller that saw a read gone stale, and then waited for another caller's flight, must not start a flight of its own on
+// the heels of the one that just read: the flight looks at the cache again, so two reads are never closer than the gap.
+func TestTwoReadsOfTheRunnersAreNeverCloserThanTheGap(t *testing.T) {
+	t.Parallel()
+	f := makeRunnerFixture(t, runnerWorkflow, projectRunner("online", false))
+	var clock sync.Mutex
+	now := time.Date(2026, 12, 20, 14, 0, 0, 0, time.UTC)
+	f.c.now = func() time.Time {
+		clock.Lock()
+		defer clock.Unlock()
+		return now
+	}
+	advance := func(d time.Duration) {
+		clock.Lock()
+		defer clock.Unlock()
+		now = now.Add(d)
+	}
+	project := canonicalRunDir(f.dir)
+	repo := f.c.pinnedRepo(context.Background(), project)
+	if repo != "acme/app" {
+		t.Fatalf("the fixture's repository is %q", repo)
+	}
+	f.c.fetchRunners(project, repo)
+	if f.gh.runnerReadCount() != 1 {
+		t.Fatalf("the first flight reads: %d", f.gh.runnerReadCount())
+	}
+	advance(ciRunnersMinGap - time.Second)
+	if read := f.c.fetchRunners(project, repo); f.gh.runnerReadCount() != 1 || len(read.runners) != 1 {
+		t.Fatalf("a flight that starts within the gap of a read answers with it: %d reads, %+v", f.gh.runnerReadCount(), read)
+	}
+	advance(time.Second)
+	f.c.fetchRunners(project, repo)
+	if f.gh.runnerReadCount() != 2 {
+		t.Fatalf("a flight that starts once the gap has passed reads: %d", f.gh.runnerReadCount())
+	}
+}
+
 // What GitHub refuses stands longer: the same answer comes back until the account changes, and asking again every half
 // minute would only spend the rate limit.
 func TestARefusalOfGitHubStandsLongerThanAnAnswer(t *testing.T) {
@@ -424,6 +462,22 @@ func TestWhatTheValidatorFindsIsInTheAnswer(t *testing.T) {
 	if got := answer.Runners[0]; got.Unused || len(got.Exposed) != 1 || got.Exposed[0] != ".github/workflows/ci.yml › Backend" || answer.Problems != 1 {
 		t.Fatalf("a pull request from a fork can start the job: %+v (problems %d)", got, answer.Problems)
 	}
+	// A job of a reusable workflow is started by the pull requests of the workflow that calls it; a guard on the call keeps them off.
+	reusable := makeRunnerFixture(t, strings.Replace(runnerWorkflow, "on:\n  push:\n    branches: [develop]", "on: workflow_call", 1), projectRunner("online", false))
+	reusable.commitOnTop(t, map[string]string{".github/workflows/call.yml": "name: Call\non: pull_request\njobs:\n  call:\n    uses: ./.github/workflows/ci.yml\n"})
+	answer, err = reusable.c.Runners(CiRunnersRequest{Dir: reusable.dir})
+	if err != nil || len(answer.Runners) != 1 {
+		t.Fatalf("%+v %v", answer, err)
+	}
+	if got := answer.Runners[0]; len(got.Exposed) != 1 || got.Exposed[0] != ".github/workflows/ci.yml › Backend" || answer.Problems != 1 {
+		t.Fatalf("a pull request reaches the job through the workflow that calls it: %+v (problems %d)", got, answer.Problems)
+	}
+	guarded := makeRunnerFixture(t, strings.Replace(runnerWorkflow, "on:\n  push:\n    branches: [develop]", "on: workflow_call", 1), projectRunner("online", false))
+	guarded.commitOnTop(t, map[string]string{".github/workflows/call.yml": "name: Call\non: pull_request\njobs:\n  call:\n    if: github.event.pull_request.head.repo.full_name == github.repository\n    uses: ./.github/workflows/ci.yml\n"})
+	answer, err = guarded.c.Runners(CiRunnersRequest{Dir: guarded.dir})
+	if err != nil || len(answer.Runners) != 1 || len(answer.Runners[0].Exposed) != 0 || answer.Problems != 0 {
+		t.Fatalf("the call keeps forks off: %+v %v", answer, err)
+	}
 }
 
 func TestAProjectThatNamesNoMachineReadsNothing(t *testing.T) {
@@ -483,15 +537,17 @@ func TestWhatCarriesAMachineToTheWindowHoldsNoAddressOrCredential(t *testing.T) 
 func TestNoCodeAsksForARunnerTokenOrRegistersOne(t *testing.T) {
 	t.Parallel()
 	forbidden := []string{"registration-token", "remove-token", "actions/runners/", "config.sh", "svc.sh", "ssh-keygen", "ssh-copy-id"}
-	roots := []string{filepath.Join("..", "..", ".."), ""}
-	_ = roots
+	// Where code reaches a runner from: the molten packages, the wsh commands, the RPC layer and Electron's main process.
+	roots := []string{filepath.Join("..", "..", "molten"), filepath.Join("..", "..", "..", "cmd", "wsh"), filepath.Join("..", "..", "wshrpc"), filepath.Join("..", "..", "..", "emain")}
 	var seen int
-	for _, root := range []string{filepath.Join("..", "..", "molten"), filepath.Join("..", "..", "..", "cmd", "wsh")} {
+	for _, root := range roots {
 		err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 			if err != nil {
 				return err
 			}
-			if d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+			isCode := strings.HasSuffix(path, ".go") || strings.HasSuffix(path, ".ts") || strings.HasSuffix(path, ".tsx")
+			isTest := strings.HasSuffix(path, "_test.go") || strings.Contains(filepath.Base(path), ".test.")
+			if d.IsDir() || !isCode || isTest {
 				return nil
 			}
 			data, err := os.ReadFile(path)
@@ -586,6 +642,140 @@ func TestAFailedJobOnTheMachineSaysWhereAndKeepsItsPage(t *testing.T) {
 	gotest := jobOf(rec, "gotest")
 	if rec.Status != CiStateFailure || gotest.Status != CiStateFailure || gotest.Runner != runnerLabel || gotest.Url == "" || !strings.Contains(gotest.Why, "self-hosted vps-atelier run 42") {
 		t.Fatalf("red, on the machine, with its page: %+v", gotest)
+	}
+}
+
+// remoteJobStateOnJson is a job of a run that is not over, with the labels it asked its runner for.
+func remoteJobStateOnJson(name string, status string, sha string, run int64, labels ...string) string {
+	quoted := make([]string, 0, len(labels))
+	for _, label := range labels {
+		quoted = append(quoted, fmt.Sprintf("%q", label))
+	}
+	return fmt.Sprintf(`{"name":%q,"status":%q,"conclusion":"","head_sha":%q,"html_url":"https://github.example/acme/app/actions/runs/%d/job/7","labels":[%s]}`,
+		name, status, sha, run, strings.Join(quoted, ","))
+}
+
+// runnerClock puts the run's clock in the test's hands and returns how it moves forward.
+func runnerClock(c *Ci) func(d time.Duration) {
+	var lock sync.Mutex
+	now := time.Date(2026, 12, 20, 14, 0, 0, 0, time.UTC)
+	c.now = func() time.Time {
+		lock.Lock()
+		defer lock.Unlock()
+		return now
+	}
+	return func(d time.Duration) {
+		lock.Lock()
+		defer lock.Unlock()
+		now = now.Add(d)
+	}
+}
+
+// waitingOnTheMachine: a run on a loaded computer whose Backend job (gotest) GitHub holds in the given state for the
+// project's machine, and whose Lint job (lint) is done on GitHub's runners.
+func waitingOnTheMachine(t *testing.T, status string, runner string) (*overflowFixture, CiRunRecord, func(d time.Duration)) {
+	t.Helper()
+	f := makeRunnerFixture(t, runnerWorkflow, runner)
+	advance := runnerClock(f.c)
+	f.gh.set(func(g *fakeRemoteGh) {
+		g.pushed = true
+		g.runs = []string{remoteRunJsonOf(42, "push", "in_progress", "", f.sha)}
+		g.jobs[42] = []string{
+			remoteJobStateOnJson("Backend", status, f.sha, 42, "self-hosted", runnerLabel),
+			remoteJobOnJson("Lint", "success", f.sha, 42, "ubuntu-latest"),
+		}
+	})
+	f.load(t)
+	started := f.start(t)
+	if job := jobOf(started, "gotest"); job.Place != CiPlaceRemote {
+		t.Fatalf("handed to the machine, which was up: %+v", job)
+	}
+	f.waitJob(t, started.Id, "gotest", func(job CiJobRecord) bool { return job.Wait == "waiting for self-hosted vps-atelier run 42" })
+	return f, started, advance
+}
+
+// finishOnTheMachine: GitHub's run ends, the machine's job green.
+func (f *overflowFixture) finishOnTheMachine() {
+	f.gh.set(func(g *fakeRemoteGh) {
+		g.runs = []string{remoteRunJsonOf(42, "push", "completed", "success", f.sha)}
+		g.jobs[42] = []string{
+			remoteJobOnJson("Backend", "success", f.sha, 42, "self-hosted", runnerLabel),
+			remoteJobOnJson("Lint", "success", f.sha, 42, "ubuntu-latest"),
+		}
+	})
+}
+
+// AC-2, "nothing waits": the machine went offline after the job was handed to it, and GitHub keeps the job queued for a
+// runner that is not there. The job is taken back here, with the reason, instead of waiting out the limit to end red.
+func TestAJobStillQueuedForAMachineThatWentOfflineIsTakenBackHere(t *testing.T) {
+	t.Parallel()
+	f, started, advance := waitingOnTheMachine(t, "queued", projectRunner("online", false))
+	f.gh.set(func(g *fakeRemoteGh) { g.runners = []string{projectRunner("offline", false)} })
+	advance(ciRunnersTTL + time.Second)
+	f.waitJob(t, started.Id, "gotest", func(job CiJobRecord) bool { return job.Place == CiPlaceLocal })
+	f.unload()
+	rec := waitCi(t, f.c, f.dir, started.Id)
+	gotest := jobOf(rec, "gotest")
+	if rec.Status != CiStateSuccess || !f.ranHere("gotest") || f.ranHere("lint") {
+		t.Fatalf("gotest ran here, and lint stayed remote: %+v", rec)
+	}
+	if gotest.Place != CiPlaceLocal || gotest.Runner != "" || gotest.Wait != "" || gotest.Why != "local: the project's runner vps-atelier went offline before it started the job" ||
+		gotest.WhyText == nil || gotest.WhyText.Code != "mission.ci.overflow.runnerLost" {
+		t.Fatalf("the job ran here and says why: %+v", gotest)
+	}
+	if chunk, err := f.c.ReadLog(f.dir, rec.Id, "gotest", 0); err != nil || !strings.Contains(chunk.Text, "went offline before it started the job") {
+		t.Fatalf("the log says why: %+v %v", chunk, err)
+	}
+}
+
+// A job the machine has started stays with it: a started job is not taken back mid-run, even when the machine reads offline.
+func TestAJobTheMachineStartedStaysWithItWhenItGoesOffline(t *testing.T) {
+	t.Parallel()
+	f, started, advance := waitingOnTheMachine(t, "in_progress", projectRunner("online", true))
+	f.gh.set(func(g *fakeRemoteGh) { g.runners = []string{projectRunner("offline", false)} })
+	advance(ciRunnersTTL + time.Second)
+	// Two more reads of the commit's runs: a whole poll has looked at the job after the machine went offline.
+	reads := f.gh.readCount()
+	completionPoll(t, func() bool { return f.gh.readCount() >= reads+2 })
+	f.finishOnTheMachine()
+	f.unload()
+	rec := waitCi(t, f.c, f.dir, started.Id)
+	gotest := jobOf(rec, "gotest")
+	if rec.Status != CiStateSuccess || f.ranHere("gotest") || gotest.Place != CiPlaceRemote || gotest.Runner != runnerLabel {
+		t.Fatalf("the machine gave the verdict: %+v", gotest)
+	}
+}
+
+// Only a machine that reads offline takes a queued job back: one that is online or busy will start it, and one whose state
+// is not known (no admin role, gh signed out) says nothing about the job.
+func TestAJobQueuedForAMachineThatIsNotOfflineKeepsWaiting(t *testing.T) {
+	t.Parallel()
+	cases := map[string]struct {
+		runners []string
+		err     error
+	}{
+		"online":  {runners: []string{projectRunner("online", false)}},
+		"busy":    {runners: []string{projectRunner("online", true)}},
+		"unknown": {err: errors.New("gh: Must have admin rights to Repository. (HTTP 403)")},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f, started, advance := waitingOnTheMachine(t, "queued", projectRunner("online", false))
+			f.gh.set(func(g *fakeRemoteGh) { g.runners, g.runnersErr = tc.runners, tc.err })
+			advance(ciRunnersRefusedTTL + time.Second)
+			// The poll asked again for the machine's state, and the job stayed where it was.
+			completionPoll(t, func() bool { return f.gh.runnerReadCount() >= 2 })
+			reads := f.gh.readCount()
+			completionPoll(t, func() bool { return f.gh.readCount() >= reads+2 })
+			f.finishOnTheMachine()
+			f.unload()
+			rec := waitCi(t, f.c, f.dir, started.Id)
+			gotest := jobOf(rec, "gotest")
+			if rec.Status != CiStateSuccess || f.ranHere("gotest") || gotest.Place != CiPlaceRemote || gotest.Runner != runnerLabel {
+				t.Fatalf("the machine gave the verdict: %+v", gotest)
+			}
+		})
 	}
 }
 

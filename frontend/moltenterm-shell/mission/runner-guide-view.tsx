@@ -102,6 +102,7 @@ export function RunnerGuidePage({ name, repo, repoUrl }: { name: string; repo: s
     const commands = guideCommands(repo, "", {
         token: t("mc.runnerGuide.register.tokenComment"),
         machine: t("mc.runnerGuide.register.machineComment"),
+        service: t("mc.runnerGuide.register.serviceComment"),
         pipeline: "# .molten/project.json",
         manifest: t("mc.runnerGuide.name.orComment"),
     });
@@ -134,6 +135,18 @@ export function RunnerGuidePage({ name, repo, repoUrl }: { name: string; repo: s
                             </strong>
                             {t("mc.runnerGuide.before.forks")}
                         </li>
+                        <li>
+                            <strong className="font-semibold text-primary">
+                                {t("mc.runnerGuide.before.approvalLead")}
+                            </strong>
+                            {t("mc.runnerGuide.before.approval")}
+                        </li>
+                        <li>
+                            <strong className="font-semibold text-primary">
+                                {t("mc.runnerGuide.before.ephemeralLead")}
+                            </strong>
+                            {t("mc.runnerGuide.before.ephemeral")}
+                        </li>
                         <li>{t("mc.runnerGuide.before.keep")}</li>
                     </ul>
                 </Step>
@@ -156,8 +169,11 @@ export function RunnerGuidePage({ name, repo, repoUrl }: { name: string; repo: s
                     </p>
                     <p className="m-0">{t("mc.runnerGuide.register.token")}</p>
                     <CodeWell lines={commands.token} testId="runner-guide-token" />
+                    <p className="m-0">{t("mc.runnerGuide.register.machine")}</p>
                     <CodeWell lines={commands.machine} testId="runner-guide-machine" />
-                    <p className="m-0">{t("mc.runnerGuide.register.carry")}</p>
+                    <p className="m-0">{t("mc.runnerGuide.register.service")}</p>
+                    <CodeWell lines={commands.service} testId="runner-guide-service" />
+                    <p className="m-0">{t("mc.runnerGuide.register.serviceUser")}</p>
                 </Step>
                 <Step n={3} title={t("mc.runnerGuide.run.title")} icon={FileText} testId="runner-guide-run">
                     <p className="m-0">{t("mc.runnerGuide.run.intro")}</p>

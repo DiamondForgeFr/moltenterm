@@ -18,6 +18,7 @@ export function newRunnerPage(repoUrl: string): string {
 export type GuideCommands = {
     token: string[];
     machine: string[];
+    service: string[];
     workflow: string[];
     pipeline: string[];
     manifest: string[];
@@ -27,21 +28,28 @@ export type GuideCommands = {
 // The commands the guide shows, for the repository ("<owner>/<repo>" when it is not known) and the label ("<label>" when
 // the project names none yet). They stay English: a command is typed as it is. A line that starts with # is a comment, and
 // the caller words it.
+//
+// The registration token is never on a command line: it goes from gh to the clipboard, in a terminal that is not one of
+// MoltenTerm's (whose scrollback MoltenTerm and the agents can read), and config.sh asks for it, which also keeps it out of
+// the shell's history. config.sh runs as the dedicated user; the service is installed from an administrator account, in a
+// well of its own so that pasting one well never answers config.sh's prompt with the next line.
 export function guideCommands(
     repo: string,
     label: string,
-    comments: Record<"token" | "machine" | "pipeline" | "manifest", string>
+    comments: Record<"token" | "machine" | "service" | "pipeline" | "manifest", string>
 ): GuideCommands {
     const slug = repo || "<owner>/<repo>";
     const name = label || "<label>";
     return {
-        token: [comments.token, `gh api -X POST repos/${slug}/actions/runners/registration-token --jq .token`],
+        token: [
+            comments.token,
+            `gh api -X POST repos/${slug}/actions/runners/registration-token --jq .token | <clipboard tool>`,
+        ],
         machine: [
             comments.machine,
-            `./config.sh --url https://github.com/${slug} --labels ${name} --token <token>`,
-            "sudo ./svc.sh install <dedicated user>",
-            "sudo ./svc.sh start",
+            `sudo -u <dedicated user> ./config.sh --url https://github.com/${slug} --labels ${name}`,
         ],
+        service: [comments.service, "sudo ./svc.sh install <dedicated user>", "sudo ./svc.sh start"],
         workflow: [
             "# .github/workflows/ci.yml",
             "jobs:",

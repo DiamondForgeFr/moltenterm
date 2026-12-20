@@ -83,18 +83,26 @@ func (c *Ci) readRunners(project string, repo string, maxAge time.Duration, forc
 			return known
 		}
 	}
-	value, _, _ := c.runnerFlight.Do(repo, func() (any, error) {
-		runners, reason := remoteci.RepoRunners(context.Background(), c.remoteGh(project, repo), repo)
-		read := ciRunnerRead{at: c.now(), runners: runners, reason: reason}
-		c.lock.Lock()
-		defer c.lock.Unlock()
-		if c.runnerReads == nil {
-			c.runnerReads = map[string]ciRunnerRead{}
-		}
-		c.runnerReads[repo] = read
-		return read, nil
-	})
+	value, _, _ := c.runnerFlight.Do(repo, func() (any, error) { return c.fetchRunners(project, repo), nil })
 	return value.(ciRunnerRead)
+}
+
+// fetchRunners asks GitHub for the repository's runners, and keeps the answer. A caller that saw a read gone stale and then
+// waited for another caller's flight to end would otherwise start a flight of its own at once: the cache is looked at again
+// here, inside the flight, so two reads are never closer than ciRunnersMinGap.
+func (c *Ci) fetchRunners(project string, repo string) ciRunnerRead {
+	if known, ok := c.cachedRunners(repo); ok && c.now().Sub(known.at) < ciRunnersMinGap {
+		return known
+	}
+	runners, reason := remoteci.RepoRunners(context.Background(), c.remoteGh(project, repo), repo)
+	read := ciRunnerRead{at: c.now(), runners: runners, reason: reason}
+	c.lock.Lock()
+	defer c.lock.Unlock()
+	if c.runnerReads == nil {
+		c.runnerReads = map[string]ciRunnerRead{}
+	}
+	c.runnerReads[repo] = read
+	return read
 }
 
 // runnerStateOf is the state of a label in the project's repository. A repository GitHub does not list to the developer, a

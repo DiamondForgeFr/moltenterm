@@ -6638,17 +6638,24 @@
                 "userLead": "A dedicated user",
                 "user": " on the machine, without administrator rights: the runner runs everything the workflows say.",
                 "forksLead": "Never on pull requests from forks of a public repository",
-                "forks": ": anyone could run code on your machine. Keep the jobs that use the runner to pushes and to pull requests from the repository itself.",
+                "forks": ": anyone could run code on your machine, and GitHub advises against self-hosted runners on public repositories altogether. Keep the jobs that use the runner to pushes and to pull requests from the repository itself.",
+                "approvalLead": "Require approval for workflows from outside collaborators",
+                "approval": ": in the repository's settings, under Actions, so that a stranger's pull request never starts a job by itself.",
+                "ephemeralLead": "Prefer an ephemeral runner",
+                "ephemeral": " when the machine can be registered again for each job (config.sh --ephemeral): it takes one job and removes itself, so what a job leaves behind never reaches the next one.",
                 "keep": "Keep the machine up to date, and give it only what the jobs need: no personal keys, nothing of another project."
             },
             "register": {
                 "title": "Register the runner, on the machine",
                 "files": "The runner's files come from the repository's page of new self-hosted runners.",
                 "page": "Open the page on GitHub",
-                "token": "Ask for a registration token with your own gh, in a terminal of this computer (your account never goes onto the machine):",
-                "tokenComment": "# in a terminal of this computer: prints a token that lasts one hour",
-                "machineComment": "# on the remote machine, as the dedicated user, in the runner's folder",
-                "carry": "You carry the token from your terminal to the machine yourself. It never passes through MoltenTerm, and once used it is worth nothing."
+                "token": "Ask for a registration token with your own gh, in a terminal that is not one of MoltenTerm's: what a MoltenTerm terminal prints stays in its scrollback, where MoltenTerm and the agents of your workspace can read it. The token goes to the clipboard and never to the screen; put your computer's clipboard tool where the command says so:",
+                "tokenComment": "# in a terminal outside MoltenTerm: the token goes to the clipboard, and lasts one hour",
+                "machine": "Then, on the machine, from an administrator account and in the runner's folder, register the runner as the dedicated user. config.sh asks for the token: paste it there, so it is never in a command line or in the shell's history.",
+                "machineComment": "# on the remote machine, in the runner's folder",
+                "service": "Then install the runner as a service, still from the administrator account:",
+                "serviceComment": "# once config.sh is done",
+                "serviceUser": "The user that svc.sh takes is read on Linux only. On another system the service runs as the account that installs it: sign in as the dedicated user to install it."
             },
             "run": {
                 "title": "Run the jobs there",
@@ -12678,7 +12685,8 @@
                     "notCoveredInTime": "Here: no remote run ran {jobs} on {sha} within {minutes} min.",
                     "followFailed": "The remote CI could not be followed: {detail}.",
                     "runnerOffline": "Here: the project's runner {runner} is offline, so nothing is handed to it.",
-                    "runnerUnknown": "Here: the state of the project's runner {runner} is not known ({detail}), so nothing is handed to it."
+                    "runnerUnknown": "Here: the state of the project's runner {runner} is not known ({detail}), so nothing is handed to it.",
+                    "runnerLost": "Here: the project's runner {runner} went offline before it started this job, so it runs here."
                 },
                 "placement": {
                     "remote": "Remote: this job is placed on the remote CI.",

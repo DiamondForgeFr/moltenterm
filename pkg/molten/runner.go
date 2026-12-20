@@ -146,6 +146,8 @@ type WorkflowJob struct {
 	Matrix []string
 	// If is the job's own condition, as written.
 	If string
+	// Uses is the reusable workflow the job calls (`uses: ./.github/workflows/test.yml`), "" for a job that runs steps.
+	Uses string
 	// Line is where the job starts in the file.
 	Line int
 }
@@ -187,6 +189,9 @@ func ParseWorkflowRuns(data []byte) (WorkflowRuns, error) {
 		}
 		if cond := yamlMember(body, "if"); cond != nil && cond.Kind == yaml.ScalarNode {
 			job.If = strings.TrimSpace(cond.Value)
+		}
+		if uses := yamlMember(body, "uses"); uses != nil && uses.Kind == yaml.ScalarNode {
+			job.Uses = strings.TrimSpace(uses.Value)
 		}
 		job.RunsOn, job.Exprs = runsOnOf(yamlMember(body, "runs-on"))
 		if strategy := yamlMember(body, "strategy"); strategy != nil {
@@ -301,17 +306,106 @@ func (j WorkflowJob) RunsOnLabel(label string) bool {
 	return false
 }
 
-// A job's own condition that keeps a fork's pull request off it: it compares the head repository with this one, or it lets
-// pushes only through. Whether it does cannot be proved from the text, so it is read generously and the warning that
-// follows says what to check.
+// A job's own condition keeps a fork's pull request off it in two ways only: it compares the pull request's head repository
+// with the repository the workflow runs in (a fork's head is another repository), or it lets pushes through and nothing
+// else. Every other condition is read as not guarding, a look-alike included: `github.repository == 'acme/app'` is true on a
+// fork's pull request too, since github.repository is the base repository there, and a `!=` on the head repository, or on
+// the event name, lets exactly the runs it should keep out. The text of a condition cannot prove more than that, so the
+// warning that follows says what to write.
 var (
-	forkGuardRe = regexp.MustCompile(`head\.repo\.full_name|github\.repository([^_A-Za-z0-9]|$)|github\.event_name\s*==\s*['"]push['"]|github\.event_name\s*!=\s*['"]pull_request`)
-	forkEvents  = []string{"pull_request", "pull_request_target"}
+	forkGuardAtoms = []*regexp.Regexp{
+		regexp.MustCompile(`^github\.event\.pull_request\.head\.repo\.full_name\s*==\s*github\.repository$`),
+		regexp.MustCompile(`^github\.repository\s*==\s*github\.event\.pull_request\.head\.repo\.full_name$`),
+		regexp.MustCompile(`^github\.event_name\s*==\s*['"]push['"]$`),
+		regexp.MustCompile(`^['"]push['"]\s*==\s*github\.event_name$`),
+	}
+	forkEvents = []string{"pull_request", "pull_request_target"}
 )
 
 // GuardsForks tells whether the job's condition keeps a pull request from a fork off it.
 func (j WorkflowJob) GuardsForks() bool {
-	return forkGuardRe.MatchString(j.If)
+	expr := strings.TrimSpace(j.If)
+	if strings.HasPrefix(expr, "${{") && strings.HasSuffix(expr, "}}") {
+		expr = expr[3 : len(expr)-2]
+	}
+	return conditionGuardsForks(expr)
+}
+
+// conditionGuardsForks reads a condition as a boolean expression, cautiously: an `||` guards when each of its sides does, an
+// `&&` when one of its sides does, and a lone comparison when it is one of forkGuardAtoms. Anything it does not read, `!`, a
+// function, a context it does not know, does not guard.
+func conditionGuardsForks(expr string) bool {
+	expr = trimOuterParens(strings.TrimSpace(expr))
+	if expr == "" || strings.Contains(expr, "${{") || strings.Contains(expr, "}}") {
+		return false
+	}
+	if parts := splitOutsideParens(expr, "||"); len(parts) > 1 {
+		return !slices.ContainsFunc(parts, func(part string) bool { return !conditionGuardsForks(part) })
+	}
+	if parts := splitOutsideParens(expr, "&&"); len(parts) > 1 {
+		return slices.ContainsFunc(parts, conditionGuardsForks)
+	}
+	return slices.ContainsFunc(forkGuardAtoms, func(atom *regexp.Regexp) bool { return atom.MatchString(expr) })
+}
+
+// splitOutsideParens splits an expression at each op that is neither between parentheses nor inside a string.
+func splitOutsideParens(expr string, op string) []string {
+	var parts []string
+	depth, start := 0, 0
+	var quote byte
+	for i := 0; i < len(expr); i++ {
+		ch := expr[i]
+		switch {
+		case quote != 0:
+			if ch == quote {
+				quote = 0
+			}
+		case ch == '\'' || ch == '"':
+			quote = ch
+		case ch == '(':
+			depth++
+		case ch == ')':
+			depth--
+		case depth == 0 && strings.HasPrefix(expr[i:], op):
+			parts = append(parts, expr[start:i])
+			start = i + len(op)
+			i += len(op) - 1
+		}
+	}
+	return append(parts, expr[start:])
+}
+
+// trimOuterParens removes the parentheses that wrap a whole expression, "(a && b)" but not "(a) && (b)".
+func trimOuterParens(expr string) string {
+	for strings.HasPrefix(expr, "(") && strings.HasSuffix(expr, ")") && wrapsWhole(expr) {
+		expr = strings.TrimSpace(expr[1 : len(expr)-1])
+	}
+	return expr
+}
+
+// wrapsWhole: the opening parenthesis of the expression closes at its last character.
+func wrapsWhole(expr string) bool {
+	depth := 0
+	var quote byte
+	for i := 0; i < len(expr); i++ {
+		ch := expr[i]
+		switch {
+		case quote != 0:
+			if ch == quote {
+				quote = 0
+			}
+		case ch == '\'' || ch == '"':
+			quote = ch
+		case ch == '(':
+			depth++
+		case ch == ')':
+			depth--
+			if depth == 0 {
+				return i == len(expr)-1
+			}
+		}
+	}
+	return false
 }
 
 // StartsOnPullRequest: the workflow can start on a pull request, whose head may be a fork's.
@@ -338,9 +432,59 @@ type RunnerUse struct {
 	Key  string
 	Name string
 	Line int
-	// OnPullRequest: the workflow starts on a pull request. Guarded: the job's condition keeps forks off it.
+	// OnPullRequest: the job can start on a pull request, by its own workflow's events or through a workflow that calls it.
+	// Guarded: every way a pull request reaches it is kept off by a condition (the job's own, or the calling job's). Via is
+	// the calling job ("ci.yml › call-tests") when a reusable workflow's job is reached by a pull request through it.
 	OnPullRequest bool
 	Guarded       bool
+	Via           string
+}
+
+// maxCallerDepth is how many reusable workflows deep a pull request is followed to the job it reaches (GitHub allows four).
+const maxCallerDepth = 5
+
+// forkReach is how a pull request reaches a workflow: at all, and through a path no condition guards.
+type forkReach struct {
+	onPullRequest bool
+	exposed       bool
+	via           string
+}
+
+func (r *forkReach) add(other forkReach) {
+	r.onPullRequest = r.onPullRequest || other.onPullRequest
+	if !r.exposed && other.exposed {
+		r.exposed, r.via = true, other.via
+	}
+}
+
+// reachedByPullRequest follows how a pull request reaches the jobs of a workflow file: by its own events, and, for a reusable
+// workflow (`on: workflow_call`), through each job of the repository's workflows that calls it with `uses: ./<file>`, since
+// the events that start the caller start it. guarded: a condition on the way (the job's own, a calling job's) keeps forks off.
+func reachedByPullRequest(workflows map[string]WorkflowRuns, order []string, file string, guarded bool, via string, depth int, visiting map[string]bool) forkReach {
+	var rtn forkReach
+	workflow := workflows[file]
+	if workflow.StartsOnPullRequest() {
+		rtn.onPullRequest = true
+		rtn.exposed = !guarded
+		if rtn.exposed {
+			rtn.via = via
+		}
+	}
+	if depth >= maxCallerDepth || visiting[file] || !slices.Contains(workflow.Events, "workflow_call") {
+		return rtn
+	}
+	visiting[file] = true
+	defer delete(visiting, file)
+	for _, callerFile := range order {
+		for _, job := range workflows[callerFile].Jobs {
+			if strings.TrimPrefix(job.Uses, "./") != file {
+				continue
+			}
+			caller := callerFile + " › " + job.Label()
+			rtn.add(reachedByPullRequest(workflows, order, callerFile, guarded || job.GuardsForks(), caller, depth+1, visiting))
+		}
+	}
+	return rtn
 }
 
 // RunnerScan is where a label is used among the repository's workflow files.
@@ -358,6 +502,7 @@ func ScanRunnerUse(root string, label string) RunnerScan {
 	if err != nil {
 		return rtn
 	}
+	workflows := map[string]WorkflowRuns{}
 	for _, entry := range entries {
 		ext := strings.ToLower(path.Ext(entry.Name()))
 		if entry.IsDir() || (ext != ".yml" && ext != ".yaml") || len(rtn.Files) >= maxWorkflowFiles {
@@ -381,11 +526,16 @@ func ScanRunnerUse(root string, label string) RunnerScan {
 			rtn.Unreadable = append(rtn.Unreadable, file)
 			continue
 		}
-		for _, job := range workflow.Jobs {
-			if job.RunsOnLabel(label) {
-				rtn.Uses = append(rtn.Uses, RunnerUse{File: file, Key: job.Key, Name: job.Label(), Line: job.Line,
-					OnPullRequest: workflow.StartsOnPullRequest(), Guarded: job.GuardsForks()})
+		workflows[file] = workflow
+	}
+	for _, file := range rtn.Files {
+		for _, job := range workflows[file].Jobs {
+			if !job.RunsOnLabel(label) {
+				continue
 			}
+			reach := reachedByPullRequest(workflows, rtn.Files, file, job.GuardsForks(), "", 0, map[string]bool{})
+			rtn.Uses = append(rtn.Uses, RunnerUse{File: file, Key: job.Key, Name: job.Label(), Line: job.Line,
+				OnPullRequest: reach.onPullRequest, Guarded: reach.onPullRequest && !reach.exposed, Via: reach.via})
 		}
 	}
 	return rtn
@@ -412,9 +562,15 @@ func (c *pipelineChecker) checkRunner(label string) {
 		return
 	}
 	for _, use := range scan.Uses {
-		if use.OnPullRequest && !use.Guarded {
-			c.warnf("ci.runner: %s job %q runs on %q and starts on a pull request: on a public repository a pull request from a fork would run its code on that machine; "+
-				"guard it with `if: github.event.pull_request.head.repo.full_name == github.repository`, or keep it to pushes (see molten docs: ci-runner.md)", use.File, use.Name, label)
+		if !use.OnPullRequest || use.Guarded {
+			continue
 		}
+		started := "starts on a pull request"
+		if use.Via != "" {
+			started = "is reached from " + use.Via + ", which starts on a pull request"
+		}
+		c.warnf("ci.runner: %s job %q runs on %q and %s: on a public repository a pull request from a fork would run its code on that machine; "+
+			"guard it with `if: github.event.pull_request.head.repo.full_name == github.repository` (a condition on github.repository alone does not: it names the base repository on a fork's pull request), "+
+			"or keep it to pushes (see molten docs: ci-runner.md)", use.File, use.Name, label, started)
 	}
 }
