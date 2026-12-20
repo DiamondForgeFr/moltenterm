@@ -13,8 +13,9 @@ import { useMemo, useRef, useState } from "react";
 import { AgentNameLockMark } from "../agent-name-lock-mark";
 import { AgentMini } from "../agent-queue/agent-mini";
 import { useArrival, useQueueClock, useQueueLaunches } from "../agent-queue/agent-queue-hooks";
-import { projectLine } from "../agent-queue/agent-queue-model";
+import { placeOf, projectLine } from "../agent-queue/agent-queue-model";
 import { NumberedText } from "../agent-queue/numbered-text";
+import { SeeQueue, usePlacesText } from "../agent-queue/see-queue";
 import { WaitingLine } from "../agent-queue/waiting-launch";
 import {
     agentCallName,
@@ -28,7 +29,7 @@ import {
 import { useWorkspaceAgentsData } from "../agent-state-reads";
 import { agentWorkText, batchOriginOf } from "../agent-work-model";
 import { useCompanionFollow } from "../companion/companion-follow";
-import { useLocale, useT } from "../i18n/i18n";
+import { useLocale, useT, useTCount } from "../i18n/i18n";
 import { AdapterSteps } from "../mission/adapter-steps";
 import { deliveredBy } from "../mission/builds-model";
 import { latestRun, MissionSnapshot, toTreeData } from "../mission/mission-model";
@@ -333,6 +334,8 @@ function AgentSubagents({
 // The count beside the heading only appears when a launch waits: with no queue the card is what it always was.
 function Agents({ workspaceId, dir }: { workspaceId: string; dir: string }) {
     const t = useT();
+    const tc = useTCount();
+    const placesText = usePlacesText();
     const data = useWorkspaceAgentsData(workspaceId);
     const agents = useMemo(() => workspaceAgents(data.states, workspaceId), [data, workspaceId]);
     const launches = useQueueLaunches();
@@ -397,6 +400,15 @@ function Agents({ workspaceId, dir }: { workspaceId: string; dir: string }) {
                                 {t(showAll ? "agentQueue.showFewer" : "agentQueue.showAll")}
                             </MoltenButton>
                         </div>
+                    ) : null}
+                    {view.line.length > 0 ? (
+                        <SeeQueue
+                            dir={dir}
+                            testId="project-queue-link"
+                            text={tc("queue.entry.mine", view.line.length, {
+                                places: placesText(view.line.map((launch) => placeOf(launch, "computer"))),
+                            })}
+                        />
                     ) : null}
                 </div>
             )}

@@ -5066,6 +5066,46 @@
                 "replyNo": "No reply is expected."
             }
         },
+        "queue": {
+            "label": "Question from {name}",
+            "close": "Later",
+            "ask": {
+                "priorities": "Work waits in {projects} projects and I don't know what comes first. Tell me your priorities?",
+                "prioritiesSub": "{tasks} tasks wait for room · click to answer",
+                "project": "{what} just joined the queue, and {project} is in none of your priorities. With the rest?",
+                "projectTalk": "{what} just joined the queue, and {project} is in none of your priorities. Where does it go?",
+                "withRest": "With the rest",
+                "before": "Before {name}",
+                "edit": "Edit the priorities",
+                "kept": "Noted: {project} comes with the rest.",
+                "placed": "Noted: {project} comes before {name}.",
+                "failed": "I could not write your priorities: {reason}",
+                "changed": "Your priorities changed meanwhile, so I wrote nothing. Ask me again."
+            },
+            "card": {
+                "change": "Change your priorities to: {list}.",
+                "listEnd": "then the rest",
+                "none": "none, everything in turns between projects",
+                "up": {
+                    "one": "{count} task moves up",
+                    "other": "{count} tasks move up"
+                },
+                "down": {
+                    "one": "{count} task moves down",
+                    "other": "{count} tasks move down"
+                },
+                "noMove": "No task changes place",
+                "nothingStops": "nothing running stops",
+                "summary": "{moves}; {stops}.",
+                "confirm": "Confirm",
+                "cancel": "Cancel",
+                "label": "Priorities proposed by {name}",
+                "applied": "Done: your priorities are changed.",
+                "kept": "Nothing changed: the queue keeps the order it had.",
+                "conflict": "Your priorities changed meanwhile, so I wrote nothing. Ask me again.",
+                "failed": "The priorities were not written: {reason}"
+            }
+        },
         "tips": {
             "lead": "Did you know:",
             "label": "Tip from {name}",
@@ -13947,6 +13987,183 @@
         },
         "noWorkspaceGroup": "Not in a workspace",
         "noWorkspaceHint": "Link a workspace to this project: it starts by itself then."
+    },
+    "queue": {
+        "view": {
+            "label": "Agents or queue",
+            "agents": "Agents",
+            "queue": "Queue"
+        },
+        "waiting": "{count} waiting",
+        "priorities": "Priorities",
+        "proposed": "Proposed",
+        "prioritiesNone": "none yet: arrival order",
+        "edit": "Edit",
+        "set": "Set priorities",
+        "undo": "Undo",
+        "seeQueue": "See the queue",
+        "rest": "The rest",
+        "restLong": "The rest, in turns between projects",
+        "tryAgain": "Try again",
+        "remove": "Remove",
+        "removeAsk": "Remove it from the line? Its brief goes with it.",
+        "keep": "Keep",
+        "failed": "Could not start",
+        "unreachable": "The queue did not answer. This is its last known order.",
+        "loading": "Reading the queue",
+        "draft": "Here is a draft from your milestones' due dates and what waits. Change it, or apply it as it is.",
+        "empty": {
+            "title": "Nothing waits.",
+            "body": "Every task got its room as it asked."
+        },
+        "band": {
+            "running": "Running now",
+            "inLine": "In line",
+            "yours": "Waits for you"
+        },
+        "note": {
+            "running": "never stopped to make room",
+            "inLine": "in run order",
+            "arrival": "arrival order, in turns between projects",
+            "proposed": "if you confirm",
+            "folded": "folded",
+            "show": "show",
+            "hide": "hide"
+        },
+        "more": "and {count} more",
+        "showAll": "Show all",
+        "showFewer": "Show fewer",
+        "eta": {
+            "after": "after #{ticket}",
+            "next": "Next",
+            "in": "≈ {time}"
+        },
+        "tag": {
+            "arrival": "Arrival",
+            "none": "No priority yet"
+        },
+        "why": {
+            "developer": "Your own run: it goes before everything else.",
+            "after": "Starts after #{ticket} is merged; it keeps its place.",
+            "gate": "Work that finishes goes before a new agent: it waits for that.",
+            "retry": "Its last start failed: it tries again soon.",
+            "ticket": "Starts once its ticket is read on GitHub.",
+            "finishing": "Its pull request waits for review: work that finishes goes before a new agent.",
+            "pin": "You put it here.",
+            "share": "Its turn: {name} takes {share} % of the starts, the others share the rest."
+        },
+        "who": {
+            "agent": "Agent · {provider}",
+            "agentBare": "Agent",
+            "yours": "Your run",
+            "run": "{agent}'s run"
+        },
+        "room": {
+            "slots": "{count} of {max} heavy-work slots taken",
+            "agents": {
+                "one": "room for {count} agent",
+                "other": "room for {count} agents"
+            },
+            "no": {
+                "loaded": "no room for an agent: this computer is loaded",
+                "memory": "no room for an agent: this computer is short of memory",
+                "agentlimit": "no room for an agent: its agents fill their places"
+            }
+        },
+        "run": {
+            "slot": "slot {n} of {max}",
+            "starting": "Starting"
+        },
+        "moved": {
+            "up": {
+                "one": "{count} task moves up",
+                "other": "{count} tasks move up"
+            },
+            "down": {
+                "one": "{count} task goes down",
+                "other": "{count} tasks go down"
+            },
+            "first": "first",
+            "after": "right after {name}",
+            "priority": "{name} moved from {from} to {to}: I put it in your priorities {where}. {others}; nothing running stopped.",
+            "priorityAlone": "{name} moved from {from} to {to}: I put it in your priorities {where}; nothing running stopped.",
+            "order": "{name} now goes {place}, within {priority}.",
+            "edit": "Your priorities changed: {summary}; nothing running stopped.",
+            "editNone": "Your priorities changed; the order stays as it was."
+        },
+        "drop": {
+            "order": "Drop here: {name} goes {place}, within {priority}.",
+            "priority": "Drop here: {name} goes {place}. I'll add it to your priorities, {where}.",
+            "refused": {
+                "locked": "{name} is running or starting: it cannot be moved.",
+                "before": "{name} cannot go before {other}: it starts after it is merged.",
+                "after": "{name} cannot go after {other}: {other} waits for it.",
+                "noticket": "{name} names no ticket: it can only move within its own priority.",
+                "full": "Your priorities hold twenty entries: remove one to add this one."
+            }
+        },
+        "row": {
+            "grip": "Move {name}",
+            "gripHelp": "Drag, or press Alt with the up and down arrows",
+            "place": "Place {n}",
+            "held": "Waiting for you",
+            "agentSeat": "Waits for an agent's place",
+            "slotSeat": "Waits for a heavy-work slot",
+            "ticket": "Open #{ticket}",
+            "movedTo": "{name} is now {place}"
+        },
+        "editor": {
+            "title": "Your priorities",
+            "hint": "What runs is never stopped.",
+            "note": "Agents read these; only you change them.",
+            "kind": {
+                "project": "Project",
+                "milestone": "Milestone",
+                "ticket": "Ticket",
+                "rest": "Then"
+            },
+            "share": "Share %",
+            "shareFor": "Share of the starts for {name}",
+            "shareRange": "A share is a whole percent, {max} at most.",
+            "shareTotal": "Shares add up to 90 % at most, so the rest always moves.",
+            "full": "Twenty priorities at most: remove one to add another.",
+            "add": "Add a project, a milestone or a ticket",
+            "addLabel": "Search the projects, milestones and tickets",
+            "none": "Nothing found.",
+            "waiting": "{count} waiting",
+            "due": "due {date}",
+            "removeEntry": "Remove {name}",
+            "move": "Move {name}",
+            "apply": "Apply",
+            "cancel": "Cancel",
+            "saving": "Saving",
+            "rank": "Rank {n}"
+        },
+        "answer": {
+            "conflict": "Your priorities changed elsewhere in the meantime. The list is up to date: apply again.",
+            "invalid": "These priorities cannot be applied: {message}",
+            "unreadable": "The priorities file could not be read. Nothing was changed.",
+            "failed": "The priorities could not be saved. Nothing was changed."
+        },
+        "entry": {
+            "slots": {
+                "one": "{count} task waits for a slot",
+                "other": "{count} tasks wait for a slot"
+            },
+            "agents": {
+                "one": "{count} for an agent's place",
+                "other": "{count} for an agent's place"
+            },
+            "agentsAlone": {
+                "one": "{count} launch waits for an agent's place",
+                "other": "{count} launches wait for an agent's place"
+            },
+            "mine": {
+                "one": "This project's launch is {places} on this computer",
+                "other": "This project's {count} launches are {places} on this computer"
+            },
+            "and": "{list} and {last}"
+        }
     },
     "agentWorks": {
         "follows": "MoltenTerm follows:",

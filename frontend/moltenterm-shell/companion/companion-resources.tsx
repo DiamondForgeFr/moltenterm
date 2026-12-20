@@ -14,6 +14,9 @@ import { cn } from "@/util/util";
 import { ChevronDown, ChevronUp, Cpu, ListTree, MemoryStick } from "lucide-react";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { readResources, ResourcesPollMs, watchResources } from "../activity/resources-watch";
+import { useQueueLaunches } from "../agent-queue/agent-queue-hooks";
+import { lineOf } from "../agent-queue/agent-queue-model";
+import { SeeQueue, useWaitingText } from "../agent-queue/see-queue";
 import type { AgentStatesData, ResourcesView } from "../agent-state-model";
 import { useAgentsSelect } from "../agent-state-reads";
 import { sameStrings } from "../agent-state-slices";
@@ -191,6 +194,19 @@ export function AgentsLine({ block, defaultOpen = false }: { block: ResourcesBlo
     );
 }
 
+// What waits for room, in a sentence, and the way to the Queue view (FR-MC-055, #2986): the heavy runs that wait for a slot
+// are the block's own rows, the launches that wait for an agent's place the agent queue's.
+function ResourcesQueueLink({ block }: { block: ResourcesBlock }) {
+    const launches = useQueueLaunches();
+    const waitingText = useWaitingText();
+    const slots = block.heavy.rows.filter((row) => row.kind === "queued").length;
+    return (
+        <BlockRows className="mt-cres-rows">
+            <SeeQueue text={waitingText(slots, lineOf(launches).length)} testId="companion-resources-queue" />
+        </BlockRows>
+    );
+}
+
 // The body of the block for a reading: what the model worked out, drawn with the suite's pieces.
 export function ResourcesBody({ block, howOpen }: { block: ResourcesBlock; howOpen?: boolean }) {
     const t = useT();
@@ -249,6 +265,7 @@ export function ResourcesBody({ block, howOpen }: { block: ResourcesBlock; howOp
                     </ul>
                 </BlockRows>
             )}
+            <ResourcesQueueLink block={block} />
             <GroupHeader form="band" className="mt-cres-band" title={t("companion.resources.agents.title")} />
             <AgentsLine block={block} defaultOpen={howOpen} />
         </>
