@@ -6578,6 +6578,93 @@
             "running": "Running…",
             "noRun": "No run yet: start one above, or run molten ci run in a terminal of the project."
         },
+        "runners": {
+            "title": "Remote CI",
+            "hint": "Where the jobs that leave this computer run.",
+            "hosted": "GitHub's hosted runners",
+            "hostedNote": {
+                "default": "Jobs that name no runner of the project.",
+                "only": "Every remote job runs there.",
+                "overflow": "ci.overflow goes here today."
+            },
+            "alwaysThere": "always there",
+            "selfHosted": "self-hosted",
+            "runs": "Runs {jobs} (runs-on: {label})",
+            "runsFiles": "Runs the jobs of {files} (runs-on: {label})",
+            "state": {
+                "online": "online · idle",
+                "busy": "busy",
+                "busyJob": "busy · {job}",
+                "offline": "offline",
+                "offlineSeen": "offline · first seen {age}",
+                "unknown": "state unknown"
+            },
+            "stateTip": {
+                "online": "GitHub lists {label} as online, with no job to run.",
+                "busy": "GitHub lists {label} as busy: it is running a job.",
+                "offline": "GitHub lists {label} as offline, or lists no runner with this label.",
+                "offlineSince": "GitHub lists {label} as offline, or lists no runner with this label. This computer first read it this way {age}: GitHub gives no date of its own.",
+                "unknown": "The state of {label} is not known: it counts as offline, so nothing is handed to it."
+            },
+            "offlineTag": "{count} offline",
+            "fixTag": "{count} to fix",
+            "offlineNote": "While {label} is offline, {jobs} run on this computer, and each run says why. Nothing waits for it.",
+            "offlineNoteAll": "While {label} is offline, its jobs run on this computer, and each run says why. Nothing waits for it.",
+            "unknownNote": "{reason}: its jobs run on this computer until the state can be read.",
+            "unused": "No workflow of the repository runs on {label}: its remote jobs still run on GitHub's runners.",
+            "unusedOpen": "Open {file}",
+            "exposed": "{jobs} can be started by a pull request from a fork, which would run its code on {label}. Guard the job with an if (see the guide).",
+            "sfNote": "MoltenTerm sends the overflow of a SaaSFoundryAI project to GitHub's runners only, not yet to the machines of its manifest. A job runs on a machine through the runs-on of its workflow.",
+            "noneNote": "No machine of the project's own. A server or a spare computer can run the remote jobs instead of GitHub's runners, on minutes you do not pay for.",
+            "addOne": "How to add one",
+            "guide": "Guide",
+            "guideTip": "How to add a machine of the project's own",
+            "refresh": "Read the runners again",
+            "readAt": "Read {age}",
+            "openFile": "Open {file}",
+            "sourceTip": "Where the label is named: {file}, line {line}",
+            "openRun": "Open the run on GitHub",
+            "loading": "Reading the project's runners…",
+            "loadFailed": "The runners could not be read: {error}",
+            "placeTip": "Runs on {label}, the project's own machine, through GitHub Actions."
+        },
+        "runnerGuide": {
+            "viewName": "Remote CI runner",
+            "title": "A machine of your own for the remote jobs",
+            "copy": "Copy",
+            "intro": "A server or a spare computer, registered as a self-hosted runner of the repository, runs the jobs that MoltenTerm sends away when this computer is loaded. You install and secure it; MoltenTerm only reads its state. It never asks for a token, a key or an address: the runner is registered on the machine itself, and the project names it by a label.",
+            "before": {
+                "title": "Before you start",
+                "userLead": "A dedicated user",
+                "user": " on the machine, without administrator rights: the runner runs everything the workflows say.",
+                "forksLead": "Never on pull requests from forks of a public repository",
+                "forks": ": anyone could run code on your machine. Keep the jobs that use the runner to pushes and to pull requests from the repository itself.",
+                "keep": "Keep the machine up to date, and give it only what the jobs need: no personal keys, nothing of another project."
+            },
+            "register": {
+                "title": "Register the runner, on the machine",
+                "files": "The runner's files come from the repository's page of new self-hosted runners.",
+                "page": "Open the page on GitHub",
+                "token": "Ask for a registration token with your own gh, in a terminal of this computer (your account never goes onto the machine):",
+                "tokenComment": "# in a terminal of this computer: prints a token that lasts one hour",
+                "machineComment": "# on the remote machine, as the dedicated user, in the runner's folder",
+                "carry": "You carry the token from your terminal to the machine yourself. It never passes through MoltenTerm, and once used it is worth nothing."
+            },
+            "run": {
+                "title": "Run the jobs there",
+                "intro": "In the workflows whose jobs give the local CI its verdicts, name the label, and keep forks out:"
+            },
+            "name": {
+                "title": "Name it in the project",
+                "intro": "Only the label: never an address, a user or a key.",
+                "orComment": "# or, in a SaaSFoundryAI project, .saasfoundry.json"
+            },
+            "check": {
+                "title": "Check",
+                "intro": "Run this in the project:",
+                "outro": "It checks that the workflows use the label. The Remote CI block of the CI/CD panel then shows the machine's state."
+            }
+        },
         "jobs": {
             "ui": {
                 "noDescription": "No description yet",
@@ -8501,6 +8588,7 @@
             "reviews": "Integration",
             "review": "Review",
             "pipeline": "Pipeline setup",
+            "runnerGuide": "Remote CI runner",
             "morphDesign": "Mod design",
             "companion": "Companion",
             "system": "System",
@@ -12542,6 +12630,7 @@
                     "requiredSkipped": "the required check {check} was skipped in GitHub's run {run}",
                     "requiredNotGreen": "the required check {check} ended in {conclusion} in GitHub's run {run}",
                     "platformNotCovered": "GitHub's run did not test this computer's kind of system",
+                    "noAdmin": "GitHub does not show this repository's runners to your account (listing them needs the admin role)",
                     "localChosen": "the pipeline asks for the local CI",
                     "hereChosen": "you chose to verify here instead",
                     "stalled": "its run made no progress for {minutes} minutes"
@@ -12587,7 +12676,9 @@
                     "waitLane": "Waiting for {job}, which runs in its lane.",
                     "ambiguous": "Here: {job} matches jobs of more than one workflow on {sha}.",
                     "notCoveredInTime": "Here: no remote run ran {jobs} on {sha} within {minutes} min.",
-                    "followFailed": "The remote CI could not be followed: {detail}."
+                    "followFailed": "The remote CI could not be followed: {detail}.",
+                    "runnerOffline": "Here: the project's runner {runner} is offline, so nothing is handed to it.",
+                    "runnerUnknown": "Here: the state of the project's runner {runner} is not known ({detail}), so nothing is handed to it."
                 },
                 "placement": {
                     "remote": "Remote: this job is placed on the remote CI.",

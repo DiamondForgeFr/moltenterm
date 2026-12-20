@@ -6,7 +6,7 @@
 // fixed on a Wednesday at 22:00 on this computer, so "next in 6 h" and "next in 4 d" read the same every time.
 // ?w=N the panel's width in px (default 1180; "fluid" follows the window, for moltenterm-jobs-toolbar-sweep.mjs), ?theme=light, ?lang=fr, ?query=text and ?filter=local|github narrow the list,
 // ?agents=0 has no coding agent in the workspace, ?empty=1 a project with no job, ?problems=1 an unreadable workflow and a
-// pipeline with problems.
+// pipeline with problems, ?runner=label the jobs of ci.yml running on the project's own machine of that label.
 
 import { Activity, Boxes, History, ListChecks } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -16,6 +16,7 @@ import type { CatalogueWorkflow, CiCatalogue, WorkflowTrigger } from "../../molt
 import type { JobFilter } from "../../moltenterm-shell/mission/ci-jobs-page-model";
 import { CiJobsPage } from "../../moltenterm-shell/mission/ci-jobs-panel";
 import type { CiRunRecord } from "../../moltenterm-shell/mission/ci-model";
+import { RemoteCiBlock, type CiRunnersState } from "../../moltenterm-shell/mission/ci-runners-block";
 import type { CicdAction, CicdJob, CicdLast, CicdPlan } from "../../moltenterm-shell/mission/cicd-live-client";
 import type { PipelineDef } from "../../moltenterm-shell/mission/mission-model";
 import "../../moltenterm-shell/molten-button.css";
@@ -280,7 +281,11 @@ const events: CicdJob[] = [
     }),
 ];
 
-const jobs: CicdJob[] = [...periodic, ...localCi, ...pipeline, ...events];
+// ?runner=label names a machine of the project's own on the jobs of ci.yml (#2982): the place tag shows its label.
+const runner = query.get("runner") ?? "";
+const jobs: CicdJob[] = [...periodic, ...localCi, ...pipeline, ...events].map((job) =>
+    runner && job.kind === "workflow" && job.file === "ci.yml" ? { ...job, runner } : job
+);
 
 const actions: CicdAction[] = [
     { id: "step:deploy-prod", kind: "deploy", place: "local", targetid: "deploy-prod", environment: "production" },
@@ -377,6 +382,33 @@ const Tabs = [
     { value: "builds", label: "Builds et releases", icon: Boxes },
 ];
 
+const remoteState: CiRunnersState = {
+    answer: {
+        dir: Dir,
+        at: Now - 20_000,
+        saasfoundry: false,
+        problems: 0,
+        runners: [
+            {
+                label: runner,
+                from: "pipeline",
+                file: ".molten/project.json",
+                field: "ci.runner",
+                line: 7,
+                state: "online",
+                registered: 1,
+                since: Now - 12 * Min,
+                jobs: ["lint", "typecheck", "vitest", "gotest", "build"].map((name) => ({ name })),
+                files: [{ file: ".github/workflows/ci.yml", line: 14 }],
+                handed: [],
+            },
+        ],
+    },
+    error: null,
+    reading: false,
+    refresh: () => {},
+};
+
 function Panel() {
     const [text, setText] = useState(query.get("query") ?? "");
     const [filter, setFilter] = useState<JobFilter>((query.get("filter") as JobFilter) ?? "all");
@@ -418,6 +450,18 @@ function Panel() {
                 onQuery={setText}
                 onFilter={setFilter}
                 onRun={() => {}}
+                remote={
+                    runner ? (
+                        <RemoteCiBlock
+                            state={remoteState}
+                            dir={Dir}
+                            blockId="preview-block"
+                            now={Now}
+                            pipelinePath={`${Dir}/.molten/project.json`}
+                            workflows={[{ file: "ci.yml", path: `${Dir}/.github/workflows/ci.yml` }]}
+                        />
+                    ) : undefined
+                }
             />
         </div>
     );
