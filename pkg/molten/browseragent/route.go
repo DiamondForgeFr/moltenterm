@@ -7,7 +7,6 @@ import (
 	"context"
 	"fmt"
 	"log"
-	"path/filepath"
 	"sync"
 	"time"
 
@@ -190,7 +189,7 @@ func Start() {
 	startOnce.Do(func() {
 		manager := MakeManager(MakeWaveEnv())
 		setRunningManager(manager)
-		if err := manager.UseCaptureDir(filepath.Join(wavebase.GetWaveDataDir(), "molten", CaptureDirName)); err != nil {
+		if err := manager.UseCaptureDir(mcpbrowser.CaptureDir(wavebase.GetWaveDataDir())); err != nil {
 			log.Printf("molten: browser pictures not kept, the commands that take one will say so: %v\n", err)
 		}
 		if _, err := localroute.Register(wshutil.DefaultRouter, (&routeLink{manager: manager}).route()); err != nil {

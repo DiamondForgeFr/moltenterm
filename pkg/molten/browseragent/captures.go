@@ -26,18 +26,22 @@ import (
 // in to see, so it never piles up and never lands in the project: the files are MoltenTerm's, in a folder of its own
 // data for each agent session, and MoltenTerm deletes them itself,
 //   - when the agent forgets them (`molten browser forget`), or asked for it with --forget-after-read, which has them
-//     deleted when the terminal runs its next browser command, by which time the agent has read them;
+//     deleted when the terminal runs a browser command once they are a minute old: a sub-agent shares its lead's token,
+//     so a command that runs in parallel must not delete a picture its sibling has not read yet;
 //   - 10 minutes after they were written;
 //   - when the session ends, its folder with them;
 //   - at start, whatever an earlier run left.
 // The store tells time from its own clock, which the tests replace, never by waiting.
 
 const (
-	// CaptureDirName is the folder of the data folder's `molten` folder that holds the pictures.
-	CaptureDirName = "browser-captures"
+	// CaptureDirName is the folder of the data folder's `molten` folder that holds the pictures (mcpbrowser.CaptureDir
+	// names it for the launcher too).
+	CaptureDirName = mcpbrowser.CaptureDirName
 
 	captureTtl        = 10 * time.Minute
 	captureSweepEvery = time.Minute
+	// captureReadAge is how old a picture asked to go once read must be before a command deletes it: the time to read it.
+	captureReadAge = time.Minute
 
 	captureDirMode  = 0o700
 	captureFileMode = 0o600
@@ -58,6 +62,8 @@ type captureStore struct {
 	root string
 	now  func() time.Time
 	ttl  time.Duration
+	// readAge: forgetRead leaves a picture younger than this alone.
+	readAge time.Duration
 
 	lock  sync.Mutex
 	files map[string]*captureFile
@@ -65,7 +71,7 @@ type captureStore struct {
 }
 
 func makeCaptureStore(root string, now func() time.Time) *captureStore {
-	return &captureStore{root: filepath.Clean(root), now: now, ttl: captureTtl, files: make(map[string]*captureFile)}
+	return &captureStore{root: filepath.Clean(root), now: now, ttl: captureTtl, readAge: captureReadAge, files: make(map[string]*captureFile)}
 }
 
 // clear deletes what an earlier run of MoltenTerm left in the folder, and makes it ready. It refuses a folder that is
@@ -156,13 +162,16 @@ func (c *captureStore) removeLocked(path string) bool {
 	return err == nil
 }
 
-// forgetRead deletes the pictures of a terminal that asked to go once read. It runs at the start of the terminal's next
-// command: the agent asked for the picture before it, and has read it.
+// forgetRead deletes the pictures of a terminal that asked to go once read and that are at least readAge old. It runs at
+// the start of the terminal's commands. The next command is not proof that the picture was read: a sub-agent runs its
+// commands with its lead's token, so a command that starts while a sibling is still reading would delete the picture
+// under it. A younger picture stays, and goes with a later command, or with its lifetime at the latest.
 func (c *captureStore) forgetRead(block string) {
 	c.lock.Lock()
 	defer c.lock.Unlock()
+	cutoff := c.now().Add(-c.readAge)
 	for path, f := range c.files {
-		if f.block == block && f.forgetNext {
+		if f.block == block && f.forgetNext && !f.written.After(cutoff) {
 			c.removeLocked(path)
 		}
 	}

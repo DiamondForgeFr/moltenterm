@@ -7,11 +7,22 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
 	"unicode"
 )
+
+// CaptureDirName is the folder of the data folder's `molten` folder that holds the pictures of the command line: the
+// files MoltenTerm writes for screenshots and zooms, and deletes itself.
+const CaptureDirName = "browser-captures"
+
+// CaptureDir is that folder in a MoltenTerm data folder. wavesrv writes the pictures there; the launcher of a Claude Code
+// run allows reading it, and only it, without a question (agentlaunch).
+func CaptureDir(dataDir string) string {
+	return filepath.Join(dataDir, "molten", CaptureDirName)
+}
 
 // The command line over the same tools (#2596, #3044, first step of #2508: CLI and skill first, MCP an adapter). `molten
 // browser <command>` gives an agent that can run a command, whatever its provider, every tool of the browser panel of its
@@ -66,8 +77,8 @@ type CliBinding struct {
 
 const (
 	cliTabFlag = "tab"
-	// CliForgetAfterReadFlag is the flag of the commands that bring a picture back, which has MoltenTerm delete it when
-	// the agent has read it.
+	// CliForgetAfterReadFlag is the flag of the commands that bring a picture back, which has MoltenTerm delete it at a
+	// later command, once the picture is old enough for the agent to have read it.
 	CliForgetAfterReadFlag = "forget-after-read"
 )
 
@@ -211,22 +222,59 @@ func CliBindings() []CliBinding {
 }
 
 // CliOnly is a command of the group that runs no tool of the server: it handles what only the command line has.
+// Switches are its boolean flags: the command, its help and the guide all read them from here.
 type CliOnly struct {
-	Command string
-	Short   string
-	Args    []CliArg
+	Command  string
+	Short    string
+	Args     []CliArg
+	Switches []CliSwitch
 }
+
+type CliSwitch struct {
+	Name  string
+	Usage string
+}
+
+// CliForgetAllFlag is the switch of `molten browser forget` that forgets every picture of the terminal.
+const CliForgetAllFlag = "all"
 
 // CliOnlyCommands are the commands built by hand, with the reason they have no tool: a picture is a file of the
 // command line's, which the MCP server never writes.
 func CliOnlyCommands() []CliOnly {
 	return []CliOnly{
 		{
-			Command: "browser forget",
-			Short:   "delete pictures that screenshot, zoom or batch wrote, once you have read them (--all: every one of this terminal's)",
-			Args:    []CliArg{{Property: "file", Name: "file", Optional: true, Rest: true}},
+			Command:  "browser forget",
+			Short:    "delete pictures that " + CliPictureCommandWords() + " wrote, once you have read them (--" + CliForgetAllFlag + ": every one of this terminal's)",
+			Args:     []CliArg{{Property: "file", Name: "file", Optional: true, Rest: true}},
+			Switches: []CliSwitch{{Name: CliForgetAllFlag, Usage: "forget every picture this terminal's session holds"}},
 		},
 	}
+}
+
+// CliOnlySyntax is the line the molten help gives for a command of CliOnlyCommands: its words, its arguments and its
+// switches, written once for the help, the guide and the command's own use.
+func CliOnlySyntax(only CliOnly) string {
+	line := CliSyntax(CliBinding{Command: only.Command, Args: only.Args})
+	for _, s := range only.Switches {
+		line += " [--" + s.Name + "]"
+	}
+	return line
+}
+
+// CliPictureCommandWords names the commands that can bring a picture back, as a sentence part ("screenshot, zoom or
+// batch"): they are the bindings that carry Pictures, so a command that gains the flag is named by itself.
+func CliPictureCommandWords() string {
+	var names []string
+	for _, b := range CliBindings() {
+		if b.Pictures {
+			words := strings.Fields(b.Command)
+			names = append(names, words[len(words)-1])
+		}
+	}
+	if len(names) < 2 {
+		return strings.Join(names, "")
+	}
+	return strings.Join(names[:len(names)-1], ", ") + " or " + names[len(names)-1]
 }
 
 // CliBindingFor returns the binding of the command whose words are command ("browser list").

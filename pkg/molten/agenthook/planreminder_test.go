@@ -28,16 +28,17 @@ type sessionStartAnswer struct {
 	} `json:"hookSpecificOutput"`
 }
 
-// #2790: a compaction or a resume gets the plan reminder, with the agent's own task tool and the exact plan commands;
-// a startup and a /clear (a new, empty plan) get nothing, nor does an agent MoltenTerm does not integrate.
+// #2790, #3044: every start of a session tells an integrated agent who it is in MoltenTerm, and a compaction or a resume
+// also gets the plan reminder, with the agent's own task tool and the exact plan commands. A source the agent did not
+// name, an agent MoltenTerm does not integrate and an event that is not a SessionStart get nothing.
 func TestSessionStartPlanReminder(t *testing.T) {
 	tools := map[string]string{"claude": "TodoWrite, or TaskCreate / TaskUpdate", "codex": "update_plan", "kimi": "TodoList"}
 	for _, agent := range []string{"claude", "codex", "kimi", "gemini", ""} {
 		for _, source := range []string{"startup", "resume", "clear", "compact", ""} {
 			out, ok := SessionStartOutput(ReadHookInput(strings.NewReader(sessionStartPayload(agent, source))), agent)
-			want := tools[agent] != "" && (source == "compact" || source == "resume")
+			want := tools[agent] != "" && source != ""
 			if ok != want {
-				t.Errorf("%s %q: reminder %v, want %v", agent, source, ok, want)
+				t.Errorf("%s %q: printed %v, want %v", agent, source, ok, want)
 				continue
 			}
 			if !ok {
@@ -51,8 +52,18 @@ func TestSessionStartPlanReminder(t *testing.T) {
 				t.Fatalf("%s %q: %v in %q", agent, source, err, out)
 			}
 			text := answer.HookSpecificOutput.AdditionalContext
-			if answer.HookSpecificOutput.HookEventName != "SessionStart" || text != PlanReminder(agent) {
+			if answer.HookSpecificOutput.HookEventName != "SessionStart" {
 				t.Errorf("%s %q: %+v", agent, source, answer)
+			}
+			wantPlan := source == "compact" || source == "resume"
+			if strings.Contains(text, PlanReminder(agent)) != wantPlan {
+				t.Errorf("%s %q: the plan reminder is there: %v, want %v: %q", agent, source, !wantPlan, wantPlan, text)
+			}
+			if !strings.Contains(text, IdentityReminder) {
+				t.Errorf("%s %q: no word on who the agent is: %q", agent, source, text)
+			}
+			if !wantPlan {
+				continue
 			}
 			for _, part := range []string{tools[agent], `molten agent plan set "<step>" "<step>" ...`, "molten agent plan start <n>", "molten agent plan done <n>"} {
 				if !strings.Contains(text, part) {
@@ -80,7 +91,7 @@ func TestRunFastHookPrintsPlanReminder(t *testing.T) {
 		t.Fatalf("handled %v code %d err %q", handled, code, stderr)
 	}
 	var answer sessionStartAnswer
-	if err := json.Unmarshal(stdout.Bytes(), &answer); err != nil || answer.HookSpecificOutput.AdditionalContext != PlanReminder("claude") {
+	if err := json.Unmarshal(stdout.Bytes(), &answer); err != nil || answer.HookSpecificOutput.AdditionalContext != SessionStartText("compact", "claude") {
 		t.Fatalf("stdout %q (%v)", stdout, err)
 	}
 	reqs := s.requests()
@@ -93,14 +104,27 @@ func TestRunFastHookPrintsPlanReminder(t *testing.T) {
 	if handled, code = RunFast([]string{"agent", "hook", "--agent=codex"}, env); !handled || code != 1 || !strings.Contains(stderr.String(), "not a terminal") {
 		t.Fatalf("error: handled %v code %d err %q", handled, code, stderr)
 	}
-	if err := json.Unmarshal(stdout.Bytes(), &answer); err != nil || answer.HookSpecificOutput.AdditionalContext != PlanReminder("codex") {
+	if err := json.Unmarshal(stdout.Bytes(), &answer); err != nil || answer.HookSpecificOutput.AdditionalContext != SessionStartText("resume", "codex") {
 		t.Fatalf("stdout after an error %q (%v)", stdout, err)
 	}
 
-	// A startup prints nothing, as before.
+	// A startup says who the agent is and nothing about a plan: a new session starts with an empty one.
 	s.answer = nil
 	env, stdout, _ = envFrom(map[string]string{jwtVarName: token}, sessionStartPayload("kimi", "startup"))
-	if handled, code = RunFast([]string{"agent", "hook", "--agent", "kimi"}, env); !handled || code != 0 || stdout.Len() != 0 {
+	if handled, code = RunFast([]string{"agent", "hook", "--agent", "kimi"}, env); !handled || code != 0 {
 		t.Fatalf("startup: handled %v code %d out %q", handled, code, stdout)
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &answer); err != nil || answer.HookSpecificOutput.AdditionalContext != IdentityReminder {
+		t.Fatalf("startup stdout %q (%v)", stdout, err)
+	}
+}
+
+// What the reminder gives an agent that never opens a page: where its first name is read, and the two commands that
+// sign its work. They are the commands the browser server's instructions and the mt-browser skill give too.
+func TestIdentityReminderNamesTheCommandsThatSign(t *testing.T) {
+	for _, part := range []string{"molten agent whoami", "molten agent whoami --trailer", "molten agent sign-pr <number>", "molten agent list --active", "molten agent send <first-name>"} {
+		if !strings.Contains(IdentityReminder, part) {
+			t.Errorf("the reminder lacks %q: %q", part, IdentityReminder)
+		}
 	}
 }

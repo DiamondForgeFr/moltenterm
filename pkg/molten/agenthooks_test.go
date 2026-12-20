@@ -215,7 +215,8 @@ func TestAgentStateHooksShareOneHandler(t *testing.T) {
 // #2790: the plan reminder after a compaction or a resume rides on the SessionStart hook every agent already gets, so it
 // is installed and refreshed with the others: that hook runs the handler, with no matcher that would leave out a
 // compaction or a resume, in the launcher's hooks, the Hooks offer's snippets and Kimi Code's block alike; and every
-// agent MoltenTerm gives hooks has its reminder.
+// agent MoltenTerm gives hooks has its reminder. The same hook tells the agent who it is at every start (#3044): that is
+// how an agent that never opens a page, with no MCP server and no skill, learns that it has a first name and signs.
 func TestSessionStartHookCarriesThePlanReminder(t *testing.T) {
 	for _, agent := range []string{AgentIdClaude, AgentIdCodex, AgentIdKimi} {
 		i := slices.IndexFunc(AgentStateHooks(agent), func(e AgentHookEntry) bool { return e.Event == agenthook.HookEventSessionStart })
@@ -227,6 +228,9 @@ func TestSessionStartHookCarriesThePlanReminder(t *testing.T) {
 		}
 		if agenthook.PlanReminder(agent) == "" {
 			t.Errorf("%s: no plan reminder", agent)
+		}
+		if got := agenthook.SessionStartText("startup", agent); got != agenthook.IdentityReminder {
+			t.Errorf("%s: a startup says %q, not who the agent is", agent, got)
 		}
 	}
 	for name, snippet := range map[string]string{"claude": claudeHooksSnippet, "codex": codexHooksSnippet} {

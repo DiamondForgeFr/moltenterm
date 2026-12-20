@@ -49,7 +49,7 @@ func TestBrowserGuideTeachesEveryCommandOfTheBindings(t *testing.T) {
 			}
 		}
 		for _, only := range mcpbrowser.CliOnlyCommands() {
-			if want := "molten " + only.Command; !strings.Contains(content, want) {
+			if want := "molten " + mcpbrowser.CliOnlySyntax(only); !strings.Contains(content, want) {
 				t.Errorf("%s: the mt-browser guide does not teach `%s`", id, want)
 			}
 		}

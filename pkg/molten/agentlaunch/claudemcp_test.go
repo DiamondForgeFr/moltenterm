@@ -104,15 +104,26 @@ func TestClaudePlanAddsBrowser(t *testing.T) {
 	}
 }
 
-// With nothing else to add (managed hooks only, managed status line), the browser alone is added and the user's own
-// --settings stays where it was.
+// With no hook and no status line to add (managed hooks only, managed status line), the browser and the permission to read
+// its pictures are what the run gets: the user's own --settings is folded into the generated one. When the organization
+// also allows only its own permission rules, the browser is alone and the user's own --settings stays where it was.
 func TestClaudePlanBrowserOnly(t *testing.T) {
 	tree := makeFakeTree(t)
 	tree.write(t, tree.managed, `{"statusLine":{"type":"command","command":"corp"},"allowManagedHooksOnly":true}`)
 	tree.write(t, filepath.Join(tree.project, "mine.json"), `{"model":"x"}`)
-	plan, _, _ := planOf(t, tree.browserCtx("--settings", "mine.json", "-p", "hi"))
+	plan, _, raw := planOf(t, tree.browserCtx("--settings", "mine.json", "-p", "hi"))
 	browserAdded(t, plan)
-	if len(plan.Files) != 1 {
+	if len(plan.Files) != 2 || plan.Files[0].Kind != FileSettings || itemOf(plan.Added, molten.IntegrationBrowserPictures) == nil || string(raw["model"]) != `"x"` {
+		t.Fatalf("files %+v, settings %s", plan.Files, plan.Files[0].Data)
+	}
+	if got := plan.MakeArgs(fakePaths(plan)); !slices.Equal(got, []string{"--mcp-config=/gen/mcpconfig.json", "--settings", "/gen/settings.json", "-p", "hi"}) {
+		t.Fatalf("args %q", got)
+	}
+
+	tree.write(t, tree.managed, `{"statusLine":{"type":"command","command":"corp"},"allowManagedHooksOnly":true,"allowManagedPermissionRulesOnly":true}`)
+	plan, _, _ = planOf(t, tree.browserCtx("--settings", "mine.json", "-p", "hi"))
+	browserAdded(t, plan)
+	if len(plan.Files) != 1 || itemOf(plan.Skipped, molten.IntegrationBrowserPictures) == nil {
 		t.Fatalf("files %+v", plan.Files)
 	}
 	if got := plan.MakeArgs(fakePaths(plan)); !slices.Equal(got, []string{"--mcp-config=/gen/mcpconfig.json", "--settings", "mine.json", "-p", "hi"}) {

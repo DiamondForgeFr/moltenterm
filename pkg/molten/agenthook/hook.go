@@ -22,7 +22,8 @@ import (
 // It prints nothing: the agents may add a hook's standard output to the model's context. The exceptions are
 // PreToolUse on a Bash call, answered with the changed call: a sub-agent's plan call named after it (Claude Code,
 // pretool.go, #2585) and the heavy commands run through a slot (Claude Code and Codex, heavyhook.go, #2772); and
-// SessionStart after a compaction or a resume, answered with the plan reminder (planreminder.go, #2790).
+// SessionStart, answered with who the agent is, and after a compaction or a resume with the plan reminder as well
+// (planreminder.go, #2790, #3044).
 
 // must match pkg/molten (checked by its tests)
 const (

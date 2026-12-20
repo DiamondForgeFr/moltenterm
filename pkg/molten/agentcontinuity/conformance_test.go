@@ -60,6 +60,9 @@ var (
 	// the browser all the same (#3044), and the mt-browser skill carries what the server's instructions tell.
 	browserCommandsConf   = "pkg/molten/mcpbrowser:TestEveryToolOfTheServerHasACommand"
 	instructionsGuideConf = refMolten + "TestBrowserGuideCarriesWhatTheServerInstructionsTell"
+	// Who the agent is reaches it by the SessionStart hook at every start, whether or not it browses (#3044).
+	identityHookConf = refHook + "TestSessionStartPlanReminder"
+	identityHookWire = refMolten + "TestSessionStartHookCarriesThePlanReminder"
 )
 
 // conformanceCases: for every agent of the matrix, the tests of its native and adapted cells (process-only cells may
@@ -75,7 +78,7 @@ var conformanceCases = map[string]map[string][]string{
 		FeatApprovals:     {launchConf, refLaunch + "TestClaudePlanCoffeeApprovalHook", "pkg/molten/keepawake:TestDecidePermission"},
 		FeatTurnNotify:    {hookConf, launchConf},
 		FeatBrowserMcp:    {launchConf, refLaunch + "TestClaudePlanAddsBrowser", browserCommandsConf},
-		FeatInstructions:  {launchConf, "pkg/molten/mcpbrowser:TestInitializeTellsTheAgentItsFirstName", guideConf, instructionsGuideConf},
+		FeatInstructions:  {launchConf, identityHookConf, identityHookWire, "pkg/molten/mcpbrowser:TestInitializeTellsTheAgentItsFirstName", guideConf, instructionsGuideConf},
 		FeatHandoff:       {"pkg/molten/agenthandoff:TestBriefFilesLinksAndSnapshots", "pkg/molten/agentnames:TestTakeGivesDistinctNames"},
 		FeatSignature:     {"pkg/molten/agentsign:TestTrailerRoundTrip"},
 		FeatMaterials:     {"pkg/molten/materials:TestClaudePublicationFixture"},
@@ -103,7 +106,7 @@ var conformanceCases = map[string]map[string][]string{
 		FeatApprovals:     {launchConf, refLaunch + "TestCodexPlanPermissionHook", "pkg/molten/keepawake:TestDenyListCodexPatch"},
 		FeatTurnNotify:    {launchConf, "cmd/wsh/cmd:TestRunMoltenAgentNotifyRunsTheUsersProgram"},
 		FeatBrowserMcp:    {launchConf, refLaunch + "TestCodexPlanStock", browserCommandsConf},
-		FeatInstructions:  {launchConf, "pkg/molten/mcpbrowser:TestInitializeTellsTheAgentItsFirstName", guideConf, instructionsGuideConf},
+		FeatInstructions:  {launchConf, identityHookConf, identityHookWire, "pkg/molten/mcpbrowser:TestInitializeTellsTheAgentItsFirstName", guideConf, instructionsGuideConf},
 		FeatHandoff:       {"pkg/molten/agenthandoff:TestBriefReplyLinePerReceiver", "pkg/molten/agentnames:TestTakeGivesDistinctNames"},
 		FeatSignature:     {"pkg/molten/agentsign:TestTrailerRoundTrip"},
 		FeatMaterials:     {"pkg/molten/materials:TestCodexPatchFixture"},
@@ -135,7 +138,7 @@ var conformanceCases = map[string]map[string][]string{
 		FeatHooksOffer:   {refMolten + "TestKimiHooksDetection", refMolten + "TestHookOfferRules", refMolten + "TestKimiManagedInstallLifecycle", refMolten + "TestKimiManagedMutationPreservesUserBytesAndPermissions", refMolten + "TestKimiManagedDriftAndCompatibilityPrecedeReports", refMolten + "TestKimiManagedFailsClosedWithoutMutation"},
 		FeatUsage:        {adapterConf, "pkg/molten/usage:TestKimiOAuthRequestWindowsAndCredits", "pkg/molten/companion:TestKimiUsageRequiresBothOptIns"},
 		FeatTurnNotify:   {hookConf},
-		FeatInstructions: {guideConf, instructionsGuideConf},
+		FeatInstructions: {identityHookConf, identityHookWire, guideConf, instructionsGuideConf},
 		FeatHandoff:      {"pkg/molten/agenthandoff:TestBriefFilesLinksAndSnapshots", "pkg/molten/agentnames:TestTakeGivesDistinctNames"},
 		FeatSignature:    {"pkg/molten/agentsign:TestTrailerRoundTrip"},
 		FeatMaterials:    {guideConf, "pkg/molten/materials:TestCodexPatchFixture"},
@@ -578,8 +581,8 @@ var noneProofs = map[string]func(t *testing.T, id string, exe string){
 		}
 	},
 	FeatInstructions: func(t *testing.T, id string, exe string) {
-		if agentlaunch.FindAdapter(id) != nil {
-			t.Errorf("%s has per-run MCP instructions", id)
+		if agentlaunch.FindAdapter(id) != nil || molten.AgentStateHooks(id) != nil {
+			t.Errorf("%s has per-run MCP instructions or a SessionStart hook that says who it is", id)
 		}
 	},
 	FeatBriefing: func(t *testing.T, id string, exe string) {

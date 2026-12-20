@@ -234,8 +234,8 @@ type CliRequest struct {
 	Token string          `json:"token"`
 	Tool  string          `json:"tool"`
 	Args  json.RawMessage `json:"args,omitempty"`
-	// ForgetAfterRead: the call's pictures are deleted when this terminal runs its next browser command, by which time
-	// the agent has read them.
+	// ForgetAfterRead: the call's pictures are deleted when this terminal runs a browser command once they are a minute
+	// old, by which time the agent has read them.
 	ForgetAfterRead bool `json:"forgetafterread,omitempty"`
 }
 

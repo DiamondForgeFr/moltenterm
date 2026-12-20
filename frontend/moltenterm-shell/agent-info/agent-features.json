@@ -61,7 +61,10 @@
         },
         {
             "id": "instructions",
-            "name": "MoltenTerm instructions (first name, signature, materials), by the MCP server or the mt-browser skill"
+            "name": "MoltenTerm instructions: who the agent is (first name, signature) at every start by the SessionStart hook; materials, files and bookmarks by the MCP server or the mt-browser skill",
+            "requires": [
+                "hooks"
+            ]
         },
         {
             "id": "handoff",
@@ -222,8 +225,8 @@
                 },
                 "instructions": {
                     "level": "adapted",
-                    "note": "carried by the MCP server's instructions, and by the mt-browser skill (the first name by molten agent whoami, signing, materials, files, bookmarks, hand-offs), which the agent loads from its description when the server dropped",
-                    "adapter": "mcpbrowser/agenttools.go (AgentInstructions), agentdocs/mt-browser.md"
+                    "note": "who the agent is (its first name, read with molten agent whoami, and how it signs) is said by the SessionStart hook of the run's --settings at every start, with no MCP server and no skill to load; the name itself comes with the server's instructions, since it is given once the agent started; materials, files and bookmarks come with the server's instructions, or from the mt-browser skill when the server dropped; no hook when disableAllHooks or managed hooks only",
+                    "adapter": "agenthook/planreminder.go (IdentityReminder), agentlaunch/claude.go, mcpbrowser/agenttools.go (AgentInstructions), agentdocs/mt-browser.md"
                 },
                 "launcher": {
                     "level": "native",
@@ -262,8 +265,8 @@
                 },
                 "signature": {
                     "level": "adapted",
-                    "note": "molten agent whoami --trailer and sign-pr, which the agent must remember; model and effort from the companion",
-                    "adapter": "agentsign/agentsign.go"
+                    "note": "molten agent whoami --trailer and sign-pr, which the SessionStart hook tells the agent at every start; model and effort from the companion",
+                    "adapter": "agentsign/agentsign.go, agenthook/planreminder.go"
                 },
                 "state": {
                     "level": "native",
@@ -368,8 +371,8 @@
                 },
                 "instructions": {
                     "level": "adapted",
-                    "note": "carried by the MCP server's instructions, and by the mt-browser skill (the first name by molten agent whoami, signing, materials, files, bookmarks, hand-offs), which the agent loads from its description when the server dropped",
-                    "adapter": "mcpbrowser/agenttools.go (AgentInstructions), agentdocs/mt-browser.md"
+                    "note": "who the agent is (its first name, read with molten agent whoami, and how it signs) is said by the SessionStart hook given with -c hooks.*, which Codex runs once the developer trusted it in /hooks, with no MCP server and no skill to load; before that trust, and with the hook off, only the server's instructions (name included) and the mt-browser skill carry it; materials, files and bookmarks come the same way",
+                    "adapter": "agenthook/planreminder.go (IdentityReminder), agentlaunch/codexhooks.go, mcpbrowser/agenttools.go (AgentInstructions), agentdocs/mt-browser.md"
                 },
                 "launcher": {
                     "level": "adapted",
@@ -408,8 +411,8 @@
                 },
                 "signature": {
                     "level": "adapted",
-                    "note": "molten agent whoami --trailer and sign-pr, which the agent must remember",
-                    "adapter": "agentsign/agentsign.go"
+                    "note": "molten agent whoami --trailer and sign-pr, which the SessionStart hook tells the agent once trusted",
+                    "adapter": "agentsign/agentsign.go, agenthook/planreminder.go"
                 },
                 "state": {
                     "level": "adapted",
@@ -516,8 +519,8 @@
                 },
                 "instructions": {
                     "level": "adapted",
-                    "note": "no per-run instructions: the mt-browser skill (/skill:mt-browser) carries the first name (molten agent whoami), signing, materials, files, bookmarks and hand-offs, which the agent loads from its description",
-                    "adapter": "agentdocs/mt-browser.md, agents.go"
+                    "note": "no per-run injection: who the agent is (its first name, read with molten agent whoami, and how it signs) is said by the SessionStart hook of the managed hooks block, once the developer accepted the hooks offer; without it, nothing reaches an agent that does not load the mt-browser skill (/skill:mt-browser), which also carries materials, files and bookmarks",
+                    "adapter": "agenthook/planreminder.go (IdentityReminder), kimihooks.go, agentdocs/mt-browser.md, agents.go"
                 },
                 "launcher": {
                     "level": "none",
@@ -556,8 +559,8 @@
                 },
                 "signature": {
                     "level": "adapted",
-                    "note": "molten agent whoami --trailer and sign-pr, which the agent must remember; model and effort from the companion",
-                    "adapter": "agentsign/agentsign.go"
+                    "note": "molten agent whoami --trailer and sign-pr, which the SessionStart hook tells the agent once the hooks offer is accepted; model and effort from the companion",
+                    "adapter": "agentsign/agentsign.go, agenthook/planreminder.go"
                 },
                 "state": {
                     "level": "native",
@@ -1710,8 +1713,8 @@
                 },
                 "instructions": {
                     "level": "adapted",
-                    "note": "carried by the MCP server's instructions, and by the mt-browser skill (the first name by molten agent whoami, signing, materials, files, bookmarks, hand-offs), which the agent loads from its description when the server dropped",
-                    "adapter": "mcpbrowser/agenttools.go (AgentInstructions), agentdocs/mt-browser.md"
+                    "note": "who the agent is (its first name, read with molten agent whoami, and how it signs) is said by the SessionStart hook of the run's --settings at every start, with no MCP server and no skill to load; the name itself comes with the server's instructions, since it is given once the agent started; materials, files and bookmarks come with the server's instructions, or from the mt-browser skill when the server dropped; no hook when disableAllHooks or managed hooks only",
+                    "adapter": "agenthook/planreminder.go (IdentityReminder), agentlaunch/claude.go, mcpbrowser/agenttools.go (AgentInstructions), agentdocs/mt-browser.md"
                 },
                 "launcher": {
                     "level": "native",
@@ -1750,8 +1753,8 @@
                 },
                 "signature": {
                     "level": "adapted",
-                    "note": "molten agent whoami --trailer and sign-pr, which the agent must remember; model and effort from the companion",
-                    "adapter": "agentsign/agentsign.go"
+                    "note": "molten agent whoami --trailer and sign-pr, which the SessionStart hook tells the agent at every start; model and effort from the companion",
+                    "adapter": "agentsign/agentsign.go, agenthook/planreminder.go"
                 },
                 "state": {
                     "level": "native",
@@ -1853,8 +1856,8 @@
                 },
                 "instructions": {
                     "level": "adapted",
-                    "note": "carried by the MCP server's instructions, and by the mt-browser skill (the first name by molten agent whoami, signing, materials, files, bookmarks, hand-offs), which the agent loads from its description when the server dropped",
-                    "adapter": "mcpbrowser/agenttools.go (AgentInstructions), agentdocs/mt-browser.md"
+                    "note": "who the agent is (its first name, read with molten agent whoami, and how it signs) is said by the SessionStart hook of the run's --settings at every start, with no MCP server and no skill to load; the name itself comes with the server's instructions, since it is given once the agent started; materials, files and bookmarks come with the server's instructions, or from the mt-browser skill when the server dropped; no hook when disableAllHooks or managed hooks only",
+                    "adapter": "agenthook/planreminder.go (IdentityReminder), agentlaunch/claude.go, mcpbrowser/agenttools.go (AgentInstructions), agentdocs/mt-browser.md"
                 },
                 "launcher": {
                     "level": "native",
@@ -1893,8 +1896,8 @@
                 },
                 "signature": {
                     "level": "adapted",
-                    "note": "molten agent whoami --trailer and sign-pr, which the agent must remember; model and effort from the companion",
-                    "adapter": "agentsign/agentsign.go"
+                    "note": "molten agent whoami --trailer and sign-pr, which the SessionStart hook tells the agent at every start; model and effort from the companion",
+                    "adapter": "agentsign/agentsign.go, agenthook/planreminder.go"
                 },
                 "state": {
                     "level": "native",

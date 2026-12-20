@@ -73,7 +73,52 @@ func TestEveryToolOfTheServerHasItsCommand(t *testing.T) {
 		cmd := moltenCommandByWords(only.Command)
 		if cmd == nil || cmd.RunE == nil || cmd.Annotations[moltenBrowserOnlyAnnotation] != only.Command || cmd.Flags().Lookup("json") == nil {
 			t.Errorf("the command `molten %s` does not exist or is not built from its entry", only.Command)
+			continue
 		}
+		for _, s := range only.Switches {
+			if flag := cmd.Flags().Lookup(s.Name); flag == nil || flag.Value.Type() != "bool" || flag.Usage != s.Usage {
+				t.Errorf("`molten %s` takes --%s as its entry says: %+v", only.Command, s.Name, flag)
+			}
+		}
+	}
+}
+
+// `molten agent send` is the command of send_to_agent (it exists already, with its own code): it must take every property
+// of the tool's brief, so that an agent whose server dropped hands work over as completely as the tool does.
+func TestMoltenAgentSendTakesEveryPropertyOfSendToAgent(t *testing.T) {
+	flagOf := map[string]string{"goal": "goal", "context": "context", "files": "file", "links": "link", "reply": "reply"}
+	cmd := moltenCommandByWords("agent send")
+	if cmd == nil || !strings.Contains(cmd.Use, "<first-name>") {
+		t.Fatalf("`molten agent send` takes the receiver's first name, the tool's name: %v", cmd)
+	}
+	if _, ok := mcpbrowser.CliProperty(mcpbrowser.ToolSendToAgent, "name"); !ok {
+		t.Fatalf("send_to_agent has no name")
+	}
+	brief, ok := mcpbrowser.CliProperty(mcpbrowser.ToolSendToAgent, "brief")
+	if !ok {
+		t.Fatalf("send_to_agent has no brief")
+	}
+	properties, _ := brief["properties"].(map[string]any)
+	if len(properties) == 0 {
+		t.Fatalf("the brief of send_to_agent has no properties")
+	}
+	for property := range properties {
+		name, known := flagOf[property]
+		if !known {
+			t.Errorf("send_to_agent's brief gained %q: give `molten agent send` a flag for it, and name it here", property)
+			continue
+		}
+		if cmd.Flags().Lookup(name) == nil {
+			t.Errorf("`molten agent send` has no --%s for the brief's %q", name, property)
+		}
+	}
+	for property := range flagOf {
+		if _, ok := properties[property]; !ok {
+			t.Errorf("the brief of send_to_agent has no %q any more: drop --%s from the parity table", property, flagOf[property])
+		}
+	}
+	if cmd.Flags().Lookup("brief") == nil {
+		t.Errorf("`molten agent send --brief` takes the whole brief, as the tool does")
 	}
 }
 
@@ -190,8 +235,8 @@ func TestMoltenHelpListsTheBrowserCommands(t *testing.T) {
 		}
 	}
 	for _, only := range mcpbrowser.CliOnlyCommands() {
-		if !strings.Contains(help, only.Command) {
-			t.Errorf("molten help misses `molten %s`", only.Command)
+		if !strings.Contains(help, mcpbrowser.CliOnlySyntax(only)) {
+			t.Errorf("molten help misses the line of `molten %s`", only.Command)
 		}
 	}
 	if strings.Contains(help, moltenBrowserHelpMarker) {

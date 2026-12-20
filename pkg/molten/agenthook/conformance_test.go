@@ -62,8 +62,24 @@ func TestHookPayloadConformance(t *testing.T) {
 				s.token = token
 				env, stdout, stderr := envFrom(map[string]string{jwtVarName: token}, tc.payload)
 				handled, code := RunFast([]string{"agent", "hook", "--agent", agent}, env)
-				if !handled || code != 0 || stdout.Len() != 0 || stderr.Len() != 0 {
+				if !handled || code != 0 || stderr.Len() != 0 {
 					t.Fatalf("handled %v code %d out %q err %q", handled, code, stdout, stderr)
+				}
+				// Stdout holds only what the agent adds to the model's context: who it is at a session start, never a report.
+				wantOut := ""
+				if tc.name == "session start" || tc.name == "session start without transcript" {
+					wantOut = IdentityReminder
+				}
+				var answer sessionStartAnswer
+				gotOut := ""
+				if stdout.Len() != 0 {
+					if err := json.Unmarshal(stdout.Bytes(), &answer); err != nil {
+						t.Fatalf("stdout %q: %v", stdout, err)
+					}
+					gotOut = answer.HookSpecificOutput.AdditionalContext
+				}
+				if gotOut != wantOut {
+					t.Fatalf("stdout %q, want the text %q", stdout, wantOut)
 				}
 				var states []AgentStateRequest
 				for _, req := range s.requests() {

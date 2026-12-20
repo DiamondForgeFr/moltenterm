@@ -1408,8 +1408,7 @@ func withBrowserHelp(lines [][2]string) [][2]string {
 		browser = append(browser, [2]string{mcpbrowser.CliSyntax(b), b.Short})
 	}
 	for _, only := range mcpbrowser.CliOnlyCommands() {
-		syntax := mcpbrowser.CliSyntax(mcpbrowser.CliBinding{Command: only.Command, Args: only.Args}) + " [--all]"
-		browser = append(browser, [2]string{syntax, only.Short})
+		browser = append(browser, [2]string{mcpbrowser.CliOnlySyntax(only), only.Short})
 	}
 	var rtn [][2]string
 	for _, line := range lines {

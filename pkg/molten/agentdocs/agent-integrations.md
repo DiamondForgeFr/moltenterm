@@ -13,11 +13,16 @@ your settings files are only read, and what is added lives in MoltenTerm's data 
 
 | Agent | Added to the run | How |
 | --- | --- | --- |
-| Claude Code | Agent state hooks (working, waiting, done; the `Notification` hook only for the notifications that wait for you, not the idle reminder a minute after a turn ends), the session link (`SessionStart`), the sub-agents (`SubagentStart`, `SubagentStop`), a sub-agent's own `molten agent plan` and the heavy commands (`PreToolUse` on the `Bash` calls that run them: see "Heavy commands" below), the status line relay around your own status line (for the plan usage gauges), the coffee approvals hook, the MoltenTerm browser server | `--settings <file>` and `--mcp-config <file>`, added before your arguments |
+| Claude Code | Agent state hooks (working, waiting, done; the `Notification` hook only for the notifications that wait for you, not the idle reminder a minute after a turn ends), the session link (`SessionStart`), the sub-agents (`SubagentStart`, `SubagentStop`), a sub-agent's own `molten agent plan` and the heavy commands (`PreToolUse` on the `Bash` calls that run them: see "Heavy commands" below), the status line relay around your own status line (for the plan usage gauges), the coffee approvals hook, the MoltenTerm browser server, and the permission to read the pictures of the `molten browser` commands (one `Read` rule for their folder, `<data>/molten/browser-captures/`, which gives no write access; it joins the rules you allow) | `--settings <file>` and `--mcp-config <file>`, added before your arguments |
 | Codex | The same state hooks (`SessionStart`, `UserPromptSubmit`, `PostToolUse`, `Stop`, `SubagentStart`, `SubagentStop`), a `PreToolUse` hook on the shell calls that runs the heavy commands through a heavy-work slot ("Heavy commands" below) and the coffee approvals hook, which Codex runs once you trust them in `/hooks`; until then, a notify wrapper that runs your own `notify` first, then reports done and links the session; Codex's own notifications for what waits for you (approvals, questions), sent to the pane whatever the focus; the MoltenTerm browser server | `-c hooks.<Event>=...`, `-c notify=...`, `-c tui.notifications=...` and `-c mcp_servers.molten-browser...`, added before your arguments |
 
+Codex needs no such rule: its sandbox modes read files anywhere and its approvals are for writes and commands, so a picture
+of `molten browser` is read without a question.
+
 Both agents' hooks run the same command, `molten agent hook --agent <claude|codex>`: Claude Code and Codex give a
-hook the same JSON input, and the handler reads the event from it (`hook_event_name`). Codex trusts a hook against
+hook the same JSON input, and the handler reads the event from it (`hook_event_name`). At each `SessionStart` it also
+tells the agent who it is in MoltenTerm: that it has a first name (`molten agent whoami` prints it), and how it signs
+its commits and pull requests. That does not depend on the browser server or on a skill. Codex trusts a hook against
 its exact definition, which MoltenTerm never changes: trust MoltenTerm's hooks once in Codex's `/hooks` (the first
 run warns that hooks need review) and every later run uses them. MoltenTerm never trusts them for you and never
 passes `--dangerously-bypass-hook-trust`.

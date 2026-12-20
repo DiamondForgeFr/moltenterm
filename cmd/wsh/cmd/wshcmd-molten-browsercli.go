@@ -104,7 +104,7 @@ func makeMoltenBrowserCommand(b mcpbrowser.CliBinding) *cobra.Command {
 	}
 	if b.Pictures {
 		cmd.Flags().Bool(mcpbrowser.CliForgetAfterReadFlag, false,
-			"have MoltenTerm delete the picture file when you run your next molten browser command, once you have read it")
+			"have MoltenTerm delete the picture file at a molten browser command you run once it is a minute old, so after you have read it")
 	}
 	cmd.Flags().BoolVar(&moltenJson, "json", false, "print the result as JSON")
 	return cmd
@@ -147,7 +147,7 @@ func makeMoltenBrowserOnlyCommand(only mcpbrowser.CliOnly) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   mcpbrowser.CliUse(b),
 		Short: only.Short,
-		Long: only.Short + ".\n\nA picture that molten browser screenshot, zoom or batch wrote is a file in a folder MoltenTerm keeps for this terminal's\n" +
+		Long: only.Short + ".\n\nA picture that molten browser " + mcpbrowser.CliPictureCommandWords() + " wrote is a file in a folder MoltenTerm keeps for this terminal's\n" +
 			"session. Read it, then forget it: MoltenTerm deletes what you forgot at once, what you left after 10 minutes, and\n" +
 			"the whole folder when the session ends. Only files molten browser printed can be forgotten.",
 		Args:        args,
@@ -155,7 +155,9 @@ func makeMoltenBrowserOnlyCommand(only mcpbrowser.CliOnly) *cobra.Command {
 		PreRunE:     moltenBrowserPreRun,
 		Annotations: map[string]string{moltenBrowserOnlyAnnotation: only.Command},
 	}
-	cmd.Flags().Bool("all", false, "forget every picture this terminal's session holds")
+	for _, s := range only.Switches {
+		cmd.Flags().Bool(s.Name, false, s.Usage)
+	}
 	cmd.Flags().BoolVar(&moltenJson, "json", false, "print the result as JSON")
 	return cmd
 }
@@ -165,8 +167,13 @@ func moltenBrowserForget(cmd *cobra.Command, files []string) error {
 	if err != nil {
 		return err
 	}
-	all, _ := cmd.Flags().GetBool("all")
-	resp, err := moltenBrowserSend(mcpbrowser.CliForgetCommand, mcpbrowser.CliForgetRequest{Token: token, Files: files, All: all},
+	all, _ := cmd.Flags().GetBool(mcpbrowser.CliForgetAllFlag)
+	// wavesrv does not know the terminal's folder, and a picture is kept under its absolute path.
+	paths, err := moltenBrowserAbsPaths(files)
+	if err != nil {
+		return err
+	}
+	resp, err := moltenBrowserSend(mcpbrowser.CliForgetCommand, mcpbrowser.CliForgetRequest{Token: token, Files: paths, All: all},
 		&wshrpc.RpcOpts{Route: mcpbrowser.RouteId, Timeout: moltenBrowserCliTimeoutMs})
 	if err != nil {
 		return fmt.Errorf("%s", strings.TrimSpace(err.Error()))
@@ -184,6 +191,18 @@ func moltenBrowserForget(cmd *cobra.Command, files []string) error {
 	}
 	WriteStdout("%s\n", text)
 	return nil
+}
+
+func moltenBrowserAbsPaths(files []string) ([]string, error) {
+	var rtn []string
+	for _, f := range files {
+		abs, err := filepath.Abs(f)
+		if err != nil {
+			return nil, fmt.Errorf("%q is not a path of a picture", f)
+		}
+		rtn = append(rtn, abs)
+	}
+	return rtn, nil
 }
 
 func moltenBrowserToken() (string, error) {

@@ -166,15 +166,16 @@ func TestParseHookArgs(t *testing.T) {
 	}
 }
 
-// The small program runs `molten agent hook` itself: one connection for a SessionStart's two reports, and nothing on
-// stdout (Codex adds a SessionStart hook's output to the model's context).
+// The small program runs `molten agent hook` itself: one connection for a SessionStart's two reports, and on stdout
+// only what the agent should add to the model's context (who it is at a SessionStart: planreminder.go), never a report.
 func TestRunFastHook(t *testing.T) {
 	s := startFakeServer(t, "")
 	token := testToken(s.sock, "block-1")
 	s.token = token
 	env, stdout, stderr := envFrom(map[string]string{jwtVarName: token}, `{"hook_event_name":"SessionStart","source":"startup","session_id":"s","transcript_path":"/t.jsonl"}`)
 	handled, code := RunFast([]string{"agent", "hook", "--agent", "codex"}, env)
-	if !handled || code != 0 || stdout.Len() != 0 || stderr.Len() != 0 {
+	var answer sessionStartAnswer
+	if !handled || code != 0 || stderr.Len() != 0 || json.Unmarshal(stdout.Bytes(), &answer) != nil || answer.HookSpecificOutput.AdditionalContext != IdentityReminder {
 		t.Fatalf("handled %v code %d out %q err %q", handled, code, stdout, stderr)
 	}
 	reqs := s.requests()
