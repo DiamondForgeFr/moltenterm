@@ -99,6 +99,7 @@ func CliBindings() []CliBinding {
 			Tool:    ToolTabsContext,
 			Command: "browser list",
 			Short:   "list the tabs you hold in MoltenTerm's browser, and the other pages open in this workspace",
+			Flags:   []CliFlag{{Name: "create-if-empty", Property: "createIfEmpty"}},
 		},
 		{
 			Tool:    ToolTabsCreate,

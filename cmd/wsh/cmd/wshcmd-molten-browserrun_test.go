@@ -392,8 +392,8 @@ func TestBrowserBatchReadsItsStepsFromAFileOrTheStandardInput(t *testing.T) {
 	t.Cleanup(func() { os.Stdin = oldStdin })
 	run.run("batch", "-")
 	want := []string{
-		`batch {"actions":[{"input":{"query":"search","tabId":3},"name":"find"},{"input":{"action":"screenshot","tabId":3},"name":"computer"}]}`,
-		`batch {"actions":[{"input":{"query":"search"},"name":"find"},{"input":{"action":"screenshot"},"name":"computer"}]}`,
+		`browser_batch {"actions":[{"input":{"query":"search","tabId":3},"name":"find"},{"input":{"action":"screenshot","tabId":3},"name":"computer"}]}`,
+		`browser_batch {"actions":[{"input":{"query":"search"},"name":"find"},{"input":{"action":"screenshot"},"name":"computer"}]}`,
 	}
 	if got := run.tools(); strings.Join(got, "|") != strings.Join(want, "|") {
 		t.Fatalf("requests:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))

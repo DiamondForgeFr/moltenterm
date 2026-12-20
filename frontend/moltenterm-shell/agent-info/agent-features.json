@@ -54,17 +54,14 @@
         },
         {
             "id": "browsermcp",
-            "name": "molten-browser MCP (browser, list_agents, send_to_agent)",
+            "name": "molten-browser MCP server (browser, list_agents, send_to_agent): an adapter of the molten browser commands",
             "requires": [
                 "mcp"
             ]
         },
         {
             "id": "instructions",
-            "name": "MoltenTerm instructions (first name, signature, materials)",
-            "requires": [
-                "mcp"
-            ]
+            "name": "MoltenTerm instructions (first name, signature, materials), by the MCP server or the mt-browser skill"
         },
         {
             "id": "handoff",
@@ -84,7 +81,7 @@
         },
         {
             "id": "guides",
-            "name": "/mt-morph, mods, /mt-pipeline, /mt-bug"
+            "name": "/mt-morph, mods, /mt-pipeline, /mt-bug, /mt-browser"
         },
         {
             "id": "modparts",
@@ -175,8 +172,8 @@
                 },
                 "browsermcp": {
                     "level": "adapted",
-                    "note": "stdio server molten mcp browser added for the run with --mcp-config",
-                    "adapter": "mcpbrowser/agenttools.go, agentlaunch/claudemcp.go"
+                    "note": "stdio server molten mcp browser added for the run with --mcp-config; every tool is also a molten browser command, which carries on when the server dropped (a stdio server that stopped is not restarted)",
+                    "adapter": "mcpbrowser/agenttools.go, mcpbrowser/cli.go, agentlaunch/claudemcp.go"
                 },
                 "busyclose": {
                     "level": "native",
@@ -225,8 +222,8 @@
                 },
                 "instructions": {
                     "level": "adapted",
-                    "note": "carried by the MCP server's instructions; without the MCP the agent knows neither its first name nor to sign",
-                    "adapter": "mcpbrowser/agenttools.go (AgentInstructions)"
+                    "note": "carried by the MCP server's instructions, and by the mt-browser skill (the first name by molten agent whoami, signing, materials, files, bookmarks, hand-offs), which the agent loads from its description when the server dropped",
+                    "adapter": "mcpbrowser/agenttools.go (AgentInstructions), agentdocs/mt-browser.md"
                 },
                 "launcher": {
                     "level": "native",
@@ -321,8 +318,8 @@
                 },
                 "browsermcp": {
                     "level": "adapted",
-                    "note": "-c mcp_servers.molten-browser for the run",
-                    "adapter": "mcpbrowser/agenttools.go, agentlaunch/codex.go"
+                    "note": "-c mcp_servers.molten-browser for the run; every tool is also a molten browser command, which carries on when the server dropped",
+                    "adapter": "mcpbrowser/agenttools.go, mcpbrowser/cli.go, agentlaunch/codex.go"
                 },
                 "busyclose": {
                     "level": "native",
@@ -371,8 +368,8 @@
                 },
                 "instructions": {
                     "level": "adapted",
-                    "note": "carried by the MCP server's instructions",
-                    "adapter": "mcpbrowser/agenttools.go (AgentInstructions)"
+                    "note": "carried by the MCP server's instructions, and by the mt-browser skill (the first name by molten agent whoami, signing, materials, files, bookmarks, hand-offs), which the agent loads from its description when the server dropped",
+                    "adapter": "mcpbrowser/agenttools.go (AgentInstructions), agentdocs/mt-browser.md"
                 },
                 "launcher": {
                     "level": "adapted",
@@ -469,7 +466,7 @@
                 "browsermcp": {
                     "level": "none",
                     "reason": "agentspecific",
-                    "note": "MCP is documented, but no per-run molten-browser server is added and this Story does not write MCP configuration"
+                    "note": "MCP is documented, but no per-run molten-browser server is added and this Story does not write MCP configuration; Kimi Code drives the browser with the molten browser commands, which the mt-browser skill teaches"
                 },
                 "busyclose": {
                     "level": "native",
@@ -518,9 +515,9 @@
                     "adapter": "agenthooks.go, kimihooks.go, attention/agenthookoffer.go"
                 },
                 "instructions": {
-                    "level": "none",
-                    "reason": "nomcp",
-                    "note": "without the molten-browser MCP integration there are no per-run MoltenTerm instructions"
+                    "level": "adapted",
+                    "note": "no per-run instructions: the mt-browser skill (/skill:mt-browser) carries the first name (molten agent whoami), signing, materials, files, bookmarks and hand-offs, which the agent loads from its description",
+                    "adapter": "agentdocs/mt-browser.md, agents.go"
                 },
                 "launcher": {
                     "level": "none",
@@ -1662,8 +1659,8 @@
                 },
                 "browsermcp": {
                     "level": "adapted",
-                    "note": "stdio server molten mcp browser added for the run with --mcp-config",
-                    "adapter": "mcpbrowser/agenttools.go, agentlaunch/claudemcp.go"
+                    "note": "stdio server molten mcp browser added for the run with --mcp-config; every tool is also a molten browser command, which carries on when the server dropped (a stdio server that stopped is not restarted)",
+                    "adapter": "mcpbrowser/agenttools.go, mcpbrowser/cli.go, agentlaunch/claudemcp.go"
                 },
                 "busyclose": {
                     "level": "native",
@@ -1713,8 +1710,8 @@
                 },
                 "instructions": {
                     "level": "adapted",
-                    "note": "carried by the MCP server's instructions; without the MCP the agent knows neither its first name nor to sign",
-                    "adapter": "mcpbrowser/agenttools.go (AgentInstructions)"
+                    "note": "carried by the MCP server's instructions, and by the mt-browser skill (the first name by molten agent whoami, signing, materials, files, bookmarks, hand-offs), which the agent loads from its description when the server dropped",
+                    "adapter": "mcpbrowser/agenttools.go (AgentInstructions), agentdocs/mt-browser.md"
                 },
                 "launcher": {
                     "level": "native",
@@ -1805,8 +1802,8 @@
                 },
                 "browsermcp": {
                     "level": "adapted",
-                    "note": "stdio server molten mcp browser added for the run with --mcp-config",
-                    "adapter": "mcpbrowser/agenttools.go, agentlaunch/claudemcp.go"
+                    "note": "stdio server molten mcp browser added for the run with --mcp-config; every tool is also a molten browser command, which carries on when the server dropped (a stdio server that stopped is not restarted)",
+                    "adapter": "mcpbrowser/agenttools.go, mcpbrowser/cli.go, agentlaunch/claudemcp.go"
                 },
                 "busyclose": {
                     "level": "native",
@@ -1856,8 +1853,8 @@
                 },
                 "instructions": {
                     "level": "adapted",
-                    "note": "carried by the MCP server's instructions; without the MCP the agent knows neither its first name nor to sign",
-                    "adapter": "mcpbrowser/agenttools.go (AgentInstructions)"
+                    "note": "carried by the MCP server's instructions, and by the mt-browser skill (the first name by molten agent whoami, signing, materials, files, bookmarks, hand-offs), which the agent loads from its description when the server dropped",
+                    "adapter": "mcpbrowser/agenttools.go (AgentInstructions), agentdocs/mt-browser.md"
                 },
                 "launcher": {
                     "level": "native",
