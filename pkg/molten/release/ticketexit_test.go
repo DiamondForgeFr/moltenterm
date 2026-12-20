@@ -15,11 +15,12 @@ import (
 // keeps the calls it was asked: nothing here reaches GitHub.
 
 const (
-	// 1.1.0 is the milestone a freeze would set aside; Later and 2.0.0 are listed before 1.2.0, which is still the next one.
+	// 1.1.0 is the milestone a freeze would set aside: the lowest version, and dated, which NextMilestone prefers to the
+	// finished milestones above it. Later and 2.0.0 are listed before 1.2.0, which is still the next one after it.
 	exitMilestones = `[{"number":7,"title":"Later","html_url":"https://m/7","open_issues":0},` +
 		`{"number":14,"title":"2.0.0","html_url":"https://m/14","open_issues":0},` +
 		`{"number":13,"title":"1.2.0","html_url":"https://m/13","open_issues":0},` +
-		`{"number":12,"title":"1.1.0","html_url":"https://m/12","open_issues":3}]`
+		`{"number":12,"title":"1.1.0","html_url":"https://m/12","open_issues":3,"due_on":"2026-12-31T00:00:00Z"}]`
 	exitIssues = `[{"number":41,"title":"An open bug","html_url":"https://i/41"},` +
 		`{"number":43,"title":"Another open bug","html_url":"https://i/43"},` +
 		`{"number":44,"title":"A pull request","html_url":"https://i/44","pull_request":{"url":"x"}}]`
@@ -60,6 +61,22 @@ func TestFreezePreviewOffersTheMilestonesAnOpenTicketCanMoveTo(t *testing.T) {
 	}
 	if !slices.Equal(titles, []string{"1.2.0", "2.0.0", "Later"}) {
 		t.Fatalf("the later versions come first, the lowest first, then the others; the frozen milestone is not offered: %v", titles)
+	}
+}
+
+// The freeze sets aside the milestone the proposal names (release.NextMilestone): one rule for the Release menu, the next
+// station, `molten release plan` and the gold's freeze.
+func TestFreezePreviewTakesTheMilestoneTheProposalNames(t *testing.T) {
+	t.Parallel()
+	f := makeExitFixture(t)
+	f.gh.milestones = `[{"number":13,"title":"1.2.0","html_url":"https://m/13","open_issues":0},` +
+		`{"number":12,"title":"1.1.0","html_url":"https://m/12","open_issues":3}]`
+	got, err := f.env().FreezePreview(context.Background(), false)
+	if err != nil || got == nil {
+		t.Fatalf("preview: %+v %v", got, err)
+	}
+	if got.Milestone != "1.2.0" || got.Version != "1.2.0" {
+		t.Fatalf("an open milestone without a due date gives way to the finished one above it: %+v", got)
 	}
 }
 

@@ -156,8 +156,10 @@ func TestPlanSaysBothWhenTheCommitsNeedMoreThanTheMilestone(t *testing.T) {
 	}
 }
 
-// A due date dates a station and never picks it (#2976): the lowest version above the last release is the proposal.
-func TestPlanProposesTheLowestMilestoneWhateverItsDueDate(t *testing.T) {
+// The order of #2971 and #2976, as `molten release plan` says it: a due date never lets a higher version jump over the lowest
+// one, an open milestone without a due date is still the proposal when none is finished, and a finished one above it takes
+// its place.
+func TestPlanProposesTheNextMilestoneInTheOrderOfTheSharedRule(t *testing.T) {
 	t.Parallel()
 	f := makeFixesOnlyFixture(t, "fix(#2965): a crash")
 	f.gh.milestones = `[
@@ -176,6 +178,20 @@ func TestPlanProposesTheLowestMilestoneWhateverItsDueDate(t *testing.T) {
 	if reports[0].Tag != "v1.6.0" || reports[0].How != HowMilestone || reports[0].CommitsSuggest != "1.5.1" ||
 		reports[0].Reason != "Milestone v1.6.0 is open (9 open issue(s))." {
 		t.Fatalf("an undated open milestone is the proposal, the commits a note: %+v", reports[0])
+	}
+
+	f.gh.milestones = `[
+        {"number": 13, "title": "v1.6.0", "html_url": "https://m/13", "open_issues": 9, "due_on": null},
+        {"number": 14, "title": "v1.7.0", "html_url": "https://m/14", "open_issues": 0, "due_on": null}
+    ]`
+	reports, err = f.env().Plan(context.Background(), []string{"public"}, "")
+	mustRun(t, f, "plan", err)
+	if reports[0].Tag != "v1.7.0" || reports[0].How != HowMilestone || reports[0].CommitsSuggest != "1.5.1" ||
+		reports[0].Reason != "Milestone v1.7.0 is finished and not tagged yet." {
+		t.Fatalf("an open milestone without a due date gives way to a finished one above it: %+v", reports[0])
+	}
+	if reports[0].Milestone == nil || reports[0].Milestone.Title != "v1.7.0" {
+		t.Fatalf("the plan ships the milestone it proposes: %+v", reports[0].Milestone)
 	}
 }
 
