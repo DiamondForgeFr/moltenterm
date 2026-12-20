@@ -71,6 +71,8 @@ export const MissionFreezePreviewCommand = "moltenmissionfreezepreview";
 export const MissionFreezeLineCommand = "moltenmissionfreezeline";
 export const MissionUnfreezeLineCommand = "moltenmissionunfreezeline";
 export const MissionCarryLineCommand = "moltenmissioncarryline";
+export const MissionMoveTicketsCommand = "moltenmissionmovetickets";
+export const MissionCancelTicketCommand = "moltenmissioncancelticket";
 export const MissionReleaseCommand = "moltenmissionrelease";
 export const MissionReleaseStartCommand = "moltenmissionreleasestart";
 export const MissionReleaseEndCommand = "moltenmissionreleaseend";
@@ -552,6 +554,28 @@ export function missionUnfreezeLine(dir: string, version: string): Promise<void>
 export function missionCarryToLine(dir: string, ticket: number): Promise<CarryToLineResult> {
     return TabRpcClient.wshRpcCall(
         MissionCarryLineCommand,
+        { dir, ticket },
+        { route: MissionRouteId, timeout: 300000 }
+    );
+}
+
+// Must match release.TicketsMoved.
+export type TicketsMoved = { milestone: string; moved: number[]; pulls?: number[] };
+
+// Moves an open ticket of the milestone a freeze would set aside (ticket 0: every one) to another open milestone: the one
+// titled `to`, the next one without it. The ticket's open pull requests go with it. Refused as the engine refuses it.
+export function missionMoveTickets(dir: string, ticket: number, to?: string): Promise<TicketsMoved> {
+    return TabRpcClient.wshRpcCall(
+        MissionMoveTicketsCommand,
+        { dir, ticket: ticket || undefined, to: to || undefined },
+        { route: MissionRouteId, timeout: 300000 }
+    );
+}
+
+// Closes an open ticket of that milestone as not planned.
+export function missionCancelTicket(dir: string, ticket: number): Promise<void> {
+    return TabRpcClient.wshRpcCall(
+        MissionCancelTicketCommand,
         { dir, ticket },
         { route: MissionRouteId, timeout: 300000 }
     );

@@ -135,10 +135,11 @@ describe("the header band with an RC open (AC-2)", () => {
         expect(html).toContain("lane-swatch-develop");
     });
 
-    it("says the RC by its number, its public version, when it was frozen and where", () => {
+    it("says the RC by its number, its public version and the commit it was cut from, never a freeze time the record lacks", () => {
         expect(html).toContain("RC 1.2.0");
         expect(html).toContain(">v1.2.0<");
-        expect(html).toMatch(/Frozen on [^<]*10[^<]* at a3f9c21/);
+        expect(html).toMatch(/Cut from the commit of [^<]*10[^<]* \(a3f9c21\)/);
+        expect(html).not.toMatch(/Frozen on/);
         expect(html).toContain("due in 4 days");
     });
 

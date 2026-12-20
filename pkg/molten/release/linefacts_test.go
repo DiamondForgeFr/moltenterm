@@ -44,6 +44,9 @@ func TestLineFactsListEachFixWithTheStateOfItsCarry(t *testing.T) {
 	if facts.CutDate == "" {
 		t.Fatalf("the cut commit has a date: %+v", facts)
 	}
+	if facts.CommitDate == "" || facts.CommitSubject != "fix(#5): a hotfix pushed straight" {
+		t.Fatalf("the head of the line has its date and subject, for the build that was made from it: %+v", facts)
+	}
 	if len(facts.Fixes) != 4 {
 		t.Fatalf("four fixes since the freeze: %+v", facts.Fixes)
 	}
@@ -79,6 +82,56 @@ func TestLineFactsListEachFixWithTheStateOfItsCarry(t *testing.T) {
 	}
 	if facts.Fixes[0].Carry.State != "MERGED" || facts.Fixes[1].Carry.State != "OPEN" {
 		t.Fatalf("the carry says whether it merged: %+v %+v", facts.Fixes[0].Carry, facts.Fixes[1].Carry)
+	}
+	if facts.Waiting != 0 || facts.WaitingKinds != (WaitingKinds{}) || len(facts.WaitingShas) != 0 {
+		t.Fatalf("the fix carried to the trunk is a fix of the line, not a change waiting on the trunk: %+v", facts)
+	}
+}
+
+// A fix the trunk holds by a carry is counted once, as a fix of the line; what else landed on the trunk still waits.
+func TestLineFactsDoNotCountACarriedFixAsWaitingOnTheTrunk(t *testing.T) {
+	t.Parallel()
+	f, h, e, _, s := makeLineFixture(t)
+	recordFreeze(t, f, s.third)
+	h.landSquash(t, hubLine, 50, 2, "fix(#2): the crash on start", "a.txt", "a\n")
+	ctx := context.Background()
+	carry, err := e.Carry(ctx, "50", CarryOptions{})
+	mustRun(t, f, "carry 50", err)
+	h.mergeCarry(t, carry.Pr)
+	f.commitOnDevelop(t, "feat(#10): after the cut")
+
+	facts, err := e.LineFacts(ctx)
+	mustRun(t, f, "line facts", err)
+	if len(facts.Fixes) != 1 || facts.Fixes[0].State != LineFixCarried {
+		t.Fatalf("the fix is carried: %+v", facts.Fixes)
+	}
+	if facts.Waiting != 1 || facts.WaitingKinds != (WaitingKinds{Feat: 1}) || len(facts.WaitingShas) != 1 || facts.WaitingShas[0] != f.originRef(t, "develop") {
+		t.Fatalf("only the feature that landed on the trunk after the cut waits on it: %+v", facts)
+	}
+	sources, err := e.GoldSources(ctx, false)
+	mustRun(t, f, "gold sources", err)
+	if sources.TrunkChanges != facts.Waiting {
+		t.Fatalf("the build menu and the panel count the same: %d and %d", sources.TrunkChanges, facts.Waiting)
+	}
+}
+
+// A fix pushed straight to the line has no pull request to name its carry: the watch notes a conflict under its commit.
+func TestLineFactsFindTheConflictOfAFixPushedStraightToTheLineByItsCommit(t *testing.T) {
+	t.Parallel()
+	f, h, e, _, s := makeLineFixture(t)
+	recordFreeze(t, f, s.third)
+	pushed := h.landPush(t, hubLine, "fix(#5): a hotfix pushed straight", "hot.txt", "hot\n")
+	NoteCarryConflict(f.checkout, carryCommitKey(pushed), &CarryConflictFacts{Files: []string{"hot.txt"}, Branch: "fix/5-carry-to-develop", Commits: []string{pushed}})
+	t.Cleanup(func() { ForgetCarryConflicts(f.checkout) })
+
+	facts, err := e.LineFacts(context.Background())
+	mustRun(t, f, "line facts", err)
+	if len(facts.Fixes) != 1 {
+		t.Fatalf("one fix since the freeze: %+v", facts.Fixes)
+	}
+	fix := facts.Fixes[0]
+	if fix.Source != LineSourcePush || fix.State != LineFixConflict || fix.Conflict == nil || fix.Conflict.Branch != "fix/5-carry-to-develop" || len(fix.Conflict.Files) != 1 {
+		t.Fatalf("a push whose carry conflicts says so, with what hands it to the agent: %+v", fix)
 	}
 }
 

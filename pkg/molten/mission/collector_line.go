@@ -5,6 +5,7 @@ package mission
 
 import (
 	"context"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -20,11 +21,13 @@ import (
 const lineReadEvery = time.Minute
 
 // lineMemo is what the project's line was read from and when, so that a refresh that finds the same refs a moment later
-// keeps the answer.
+// keeps the answer. read tells a read that found no line (a leftover rc branch with no freeze record) from no read at all,
+// so that answer is kept too: without it every refresh would ask origin again.
 type lineMemo struct {
 	key   string
 	at    time.Time
 	facts *release.LineFacts
+	read  bool
 }
 
 // lineRefs reads the rc branches origin held at the last fetch and the trunk's, as one text that names the refs and where
@@ -75,7 +78,7 @@ func (c *Collector) refreshLine(ctx context.Context, dir string, snap Snapshot) 
 		c.keepLine(dir, lineMemo{})
 		return nil
 	}
-	if prev.key == key && prev.facts != nil && c.now().Sub(prev.at) < lineReadEvery {
+	if prev.read && prev.key == key && c.now().Sub(prev.at) < lineReadEvery {
 		return prev.facts
 	}
 	env := &release.Env{Dir: dir, Run: release.Runner(c.run)}
@@ -83,8 +86,21 @@ func (c *Collector) refreshLine(ctx context.Context, dir string, snap Snapshot) 
 	if err != nil {
 		facts = prev.facts
 	}
-	c.keepLine(dir, lineMemo{key: key, at: c.now(), facts: facts})
+	// A failed read that has no line to keep is tried again at the next refresh, so a line that appears while offline is not
+	// missed for a minute.
+	c.keepLine(dir, lineMemo{key: key, at: c.now(), facts: facts, read: err == nil || facts != nil})
 	return facts
+}
+
+// ForgetLine drops what the project's line was read from, so that the next refresh reads it again whatever the refs say.
+// A carry pull request opened from the panel changes the line's offers without moving a ref the memo is keyed on; the
+// snapshot keeps its line until that read answers, so the panel does not blink.
+func (c *Collector) ForgetLine(dir string) {
+	c.lock.Lock()
+	defer c.lock.Unlock()
+	if state := c.projects[filepath.Clean(dir)]; state != nil {
+		state.line = lineMemo{}
+	}
 }
 
 func (c *Collector) keepLine(dir string, memo lineMemo) {

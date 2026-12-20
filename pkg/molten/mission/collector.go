@@ -69,6 +69,8 @@ const (
 	FreezeLineCommand       = "moltenmissionfreezeline"
 	UnfreezeLineCommand     = "moltenmissionunfreezeline"
 	CarryLineCommand        = "moltenmissioncarryline"
+	MoveTicketsCommand      = "moltenmissionmovetickets"
+	CancelTicketCommand     = "moltenmissioncancelticket"
 	ReleaseCommand          = "moltenmissionrelease"
 	ReleaseStartCommand     = "moltenmissionreleasestart"
 	ReleaseEndCommand       = "moltenmissionreleaseend"

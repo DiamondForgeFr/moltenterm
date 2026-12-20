@@ -460,6 +460,9 @@ function splitLine(
             closed: false,
             forkAt,
             cut: facts.cut ?? "",
+            head: Number.isFinite(time(facts.commitdate))
+                ? { sha: facts.commit, at: time(facts.commitdate), subject: facts.commitsubject ?? "" }
+                : null,
             closedAt: NaN,
             mergeSha: null,
             fixes: (facts.fixes ?? []).map((f) => {
@@ -495,6 +498,7 @@ function splitLine(
         closed: true,
         forkAt: closed.forkKnown ? closed.fork : NaN,
         cut: "",
+        head: null,
         closedAt: closed.merge,
         mergeSha: closed.mergeSha,
         fixes: [],
@@ -517,6 +521,11 @@ function openLineCommits(line: LineMapLine): PlaceBuildsInput["line"] {
     }
     for (const f of line.fixes) {
         bySha.set(f.sha, { sha: f.sha, at: f.at, subject: f.title, fix: true });
+    }
+    // The head is no fix when a carry pull request merged into the line brought it, and no candidate tags it: the gold built
+    // from it still stands on the lane, as current.
+    if (line.head != null && !bySha.has(line.head.sha)) {
+        bySha.set(line.head.sha, { sha: line.head.sha, at: line.head.at, subject: line.head.subject, fix: false });
     }
     return { name: line.name, commits: [...bySha.values()].sort((a, b) => a.at - b.at) };
 }

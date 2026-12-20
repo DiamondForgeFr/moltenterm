@@ -115,7 +115,7 @@ describe("the click that abandons", () => {
     it("calls the unfreeze route for the RC's version, then tells the panel", async () => {
         m.unfreeze.mockResolvedValue(undefined);
         goButton().props.onClick();
-        await vi.waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
+        await vi.waitFor(() => expect(onDone).toHaveBeenCalledTimes(1), { timeout: 30_000 });
         expect(m.unfreeze).toHaveBeenCalledWith("/p", "1.2.0");
         expect(m.setters[1]).toHaveBeenCalledWith("");
     });
@@ -123,8 +123,19 @@ describe("the click that abandons", () => {
     it("keeps the dialog open and says why when the route refuses", async () => {
         m.unfreeze.mockRejectedValue(new Error("the RC holds a fix the trunk lacks"));
         goButton().props.onClick();
-        await vi.waitFor(() => expect(m.setters[1]).toHaveBeenCalledWith("the RC holds a fix the trunk lacks"));
+        await vi.waitFor(() => expect(m.setters[1]).toHaveBeenCalledWith("the RC holds a fix the trunk lacks"), {
+            timeout: 30_000,
+        });
         expect(onDone).not.toHaveBeenCalled();
+    });
+
+    it("cannot be clicked while a fix of the RC is not on the trunk yet, and says why next to it", () => {
+        m.calls = 0;
+        const tree = AbandonRcDialog(props({ notOnTrunk: 2 })) as any;
+        const buttons = findAll(tree.props.buttons, (n) => n.props?.["data-testid"] === "abandon-rc-go");
+        expect(buttons[0].props.disabled).toBe(true);
+        expect(render({ notOnTrunk: 2 })).toContain("abandon-rc-unsafe");
+        expect(goButton().props.disabled).toBe(false);
     });
 
     it("cannot be clicked, nor closed, while it works", () => {

@@ -112,6 +112,40 @@ func (r *Runs) CarryToLine(req LineCarryRequest) (*release.CarryResult, error) {
 	return env.Carry(ctx, "", release.CarryOptions{To: release.CarryToLine})
 }
 
+// TicketsMoveRequest moves the open tickets of the milestone a freeze would set aside to another open milestone: one
+// ticket, or all of them for ticket 0, to the milestone titled To, the next one without it.
+type TicketsMoveRequest struct {
+	Dir    string `json:"dir"`
+	Ticket int    `json:"ticket,omitempty"`
+	To     string `json:"to,omitempty"`
+}
+
+// TicketCancelRequest closes an open ticket of that milestone as not planned.
+type TicketCancelRequest struct {
+	Dir    string `json:"dir"`
+	Ticket int    `json:"ticket"`
+}
+
+// MoveOpenTickets moves the open tickets that keep a milestone from being frozen (FR-REL-006) to another milestone.
+func (r *Runs) MoveOpenTickets(req TicketsMoveRequest) (*release.TicketsMoved, error) {
+	if err := checkDir(req.Dir); err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), lineActionTimeout)
+	defer cancel()
+	return r.releaseEnv(filepath.Clean(req.Dir), io.Discard).MoveOpenTickets(ctx, req.Ticket, req.To)
+}
+
+// CancelOpenTicket closes an open ticket of the milestone to freeze as not planned.
+func (r *Runs) CancelOpenTicket(req TicketCancelRequest) error {
+	if err := checkDir(req.Dir); err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), lineActionTimeout)
+	defer cancel()
+	return r.releaseEnv(filepath.Clean(req.Dir), io.Discard).CancelOpenTicket(ctx, req.Ticket)
+}
+
 // forgetLine drops the sources of the builds read for the project, so that the Build menu and the marker read the line again.
 func (r *Runs) forgetLine(dir string) {
 	r.lock.Lock()

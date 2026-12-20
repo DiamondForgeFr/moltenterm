@@ -22,6 +22,15 @@ func (l *lineBuild) cutLine(t *testing.T) string {
 	return cut
 }
 
+// cutBranchWithoutFreezeRecord pushes rc-1.2.0 to origin at the trunk's head and no record of a freeze with it.
+func (l *lineBuild) cutBranchWithoutFreezeRecord(t *testing.T) {
+	t.Helper()
+	gitIn(t, l.dir, "fetch", "-q", "origin")
+	cut := gitIn(t, l.dir, "rev-parse", "origin/develop")
+	gitIn(t, l.dir, "push", "-q", "origin", cut+":refs/heads/rc-1.2.0")
+	gitIn(t, l.dir, "fetch", "-q", "origin")
+}
+
 func (l *lineBuild) freezeRecord(t *testing.T) string {
 	t.Helper()
 	return gitIn(t, l.origin, "for-each-ref", "--format=%(objectname)", "refs/molten/freeze/1.2.0")

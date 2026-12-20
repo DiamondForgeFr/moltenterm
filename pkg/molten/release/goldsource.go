@@ -98,13 +98,14 @@ func (e *Env) GoldSources(ctx context.Context, fetch bool) (*GoldSources, error)
 }
 
 // trunkChangesSince counts the trunk's commits since the commit its line was cut at, which the freeze's record holds: the
-// cut is read where the freeze wrote it, not inferred from the history the line and the trunk have grown since.
+// cut is read where the freeze wrote it, not inferred from the history the line and the trunk have grown since. A fix
+// carried to the trunk is the line's already, so it does not count (waitingRange).
 func (e *Env) trunkChangesSince(ctx context.Context, p *Project, line *ReleaseLine) int {
 	trunkRef := "origin/" + p.Trunk
 	if line.cut == "" || e.revParse(ctx, p.Root, line.cut) == "" || e.revParse(ctx, p.Root, trunkRef) == "" {
 		return -1
 	}
-	out, err := e.git(ctx, p.Root, "rev-list", "--count", "--no-merges", line.cut+".."+trunkRef)
+	out, err := e.git(ctx, p.Root, append([]string{"rev-list", "--count"}, e.waitingRange(ctx, p.Root, line.cut, line.Name, p.Trunk)...)...)
 	if err != nil {
 		return -1
 	}
@@ -171,6 +172,8 @@ type FreezePreview struct {
 	// The milestone's open issues, pull requests not counted: while any is open the freeze is refused (FR-REL-006).
 	Open      []MilestoneIssue `json:"open"`
 	OpenCount int              `json:"opencount"`
+	// The open milestones an open ticket can move to, the next one first (MoveOpenTickets).
+	Moves []MilestoneTarget `json:"moves,omitempty"`
 	// What a freeze asks for (FreezeChoice, FR-REL-010): the commit a freeze takes when none is named (FR-REL-006) and
 	// where it comes from (FreezeKindGold, FreezeKindRelease, FreezeKindHead), the trunk's head when it is another commit
 	// and how many commits it holds past the default one. Commit is the one the tickets were read for.
@@ -224,7 +227,7 @@ func (e *Env) freezePreviewAt(ctx context.Context, fetch bool, at string, choice
 	}
 	commit := head
 	rtn := &FreezePreview{Version: v.String(), Line: line, Milestone: next.Title, Url: next.HtmlUrl,
-		Since: p.Rules.LastPublic(tags), Tickets: []FrozenTicket{}, Open: []MilestoneIssue{}}
+		Since: p.Rules.LastPublic(tags), Tickets: []FrozenTicket{}, Open: []MilestoneIssue{}, Moves: moveTargets(list, next)}
 	if choice {
 		cut, err := e.freezeCommit(ctx, p, v, FreezeOptions{At: at}, tags)
 		if err != nil {

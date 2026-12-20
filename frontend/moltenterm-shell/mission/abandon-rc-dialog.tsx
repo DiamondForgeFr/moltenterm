@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 // The confirmation of "Abandon the RC" (FR-REL-010 AC-3): it says before anything is deleted what goes (the branch of the
-// RC, its freeze record) and what stays (the fixes, which are on the trunk). The server refuses as `molten release
-// unfreeze` does (FR-REL-006) while the RC holds a fix the trunk lacks; its sentence is shown, nothing is hidden or forced.
+// RC, its freeze record) and what stays (the fixes, which are on the trunk). While the RC holds a fix the trunk lacks
+// (FR-REL-006) the button is off and the warning says why; the server refuses all the same, as `molten release unfreeze`
+// does, and its sentence is shown when a fix reached the RC since the panel last read it.
 
 import { fireAndForget } from "@/util/util";
 import { Snowflake } from "lucide-react";
@@ -71,7 +72,7 @@ export function AbandonRcDialog({
                     <MoltenButton
                         variant="destructive"
                         type="button"
-                        disabled={busy}
+                        disabled={busy || notOnTrunk > 0}
                         aria-busy={busy}
                         onClick={abandon}
                         data-testid="abandon-rc-go"

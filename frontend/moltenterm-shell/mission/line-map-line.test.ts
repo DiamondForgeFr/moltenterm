@@ -295,6 +295,40 @@ describe("a local build made from a commit of the RC", () => {
         expect(model.builds[0]).toMatchObject({ place: "line", fixesSince: 0 });
     });
 
+    it("stands on the lane, up to date, when it was made from a head that a carry merged into the RC", () => {
+        const carried = line({
+            commit: "c4000aaaaaaa",
+            commitdate: "2026-12-16T08:00:00Z",
+            commitsubject: "Merge pull request #3030 from acme/fix/2998-carry-to-rc",
+        });
+        const fromHead = buildLineMap({
+            git: makeGit(),
+            line: carried,
+            builds: [gold("c4000aaaaaaa")],
+            now: NOW,
+            days: 14,
+        });
+        expect(fromHead.builds[0]).toMatchObject({
+            place: "line",
+            line: "rc-1.2.0",
+            fixesSince: 0,
+            subject: "Merge pull request #3030 from acme/fix/2998-carry-to-rc",
+        });
+        const fromFix = buildLineMap({
+            git: makeGit(),
+            line: carried,
+            builds: [gold("f3024aaaaaaa")],
+            now: NOW,
+            days: 14,
+        });
+        expect(fromFix.builds[0]).toMatchObject({ place: "line", fixesSince: 0 });
+    });
+
+    it("has no head to place a build by when the collector did not read its date", () => {
+        const model = buildLineMap({ git: makeGit(), line: line({ commit: "c4000aaaaaaa" }), now: NOW, days: 14 });
+        expect(model.line.head).toBeNull();
+    });
+
     it("stays on develop when it was made from a commit develop holds", () => {
         const model = buildLineMap({
             git: makeGit(),

@@ -80,6 +80,8 @@ type fakeGh struct {
 	openIssues string
 	// The issues `issue create` made, by number, which GitHub answers when asked for one by its number.
 	created map[int]string
+	// The edits (issue edit, issue close, pr edit) the fake accepts; one whose call holds this text fails.
+	failWrite string
 	// Called with each call before it is answered, outside the lock.
 	onCall func(joined string)
 }
@@ -208,6 +210,11 @@ func (f *fakeGh) answer(args []string) ([]byte, error) {
 		return []byte(f.prs), nil
 	case strings.HasPrefix(joined, "pr create"):
 		return []byte("https://github.example/pr/9\n"), nil
+	case strings.HasPrefix(joined, "issue edit"), strings.HasPrefix(joined, "issue close"), strings.HasPrefix(joined, "pr edit"):
+		if f.failWrite != "" && strings.Contains(joined, f.failWrite) {
+			return nil, fmt.Errorf("gh: HTTP 502")
+		}
+		return nil, nil
 	case strings.HasPrefix(joined, "release view"):
 		if f.noRelease {
 			return nil, fmt.Errorf("gh release view: release not found")

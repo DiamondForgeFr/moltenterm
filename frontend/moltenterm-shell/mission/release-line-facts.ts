@@ -51,6 +51,9 @@ export type LineFacts = {
     version: string;
     trunk: string;
     commit: string;
+    // The head's date (RFC 3339) and subject: a build made from it is placed by them when no fix or candidate names it.
+    commitdate?: string;
+    commitsubject?: string;
     cut: string;
     cutdate?: string;
     milestone?: string;

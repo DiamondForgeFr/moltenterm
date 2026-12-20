@@ -67,13 +67,14 @@ type MenuState = {
     plan: ReleasePlan;
     planned: PlannedRelease;
     freezeVersion?: string;
+    canFreeze?: boolean;
     freezing?: boolean;
     line?: { version: string; name: string };
     onFrozen?: () => void;
 };
 
 // The menu's useState calls, in order: open, plan, planned, choice, fromPlan, confirming, confirmedTag, version, busy,
-// error, setupError, untrusted, drift, anchor, setupState, milestone, freezing, freezeVersion.
+// error, setupError, untrusted, drift, anchor, setupState, milestone, freezing, freezeVersion, canFreeze.
 function renderMenu(s: MenuState): any {
     mocks.setters = [];
     mocks.states = [
@@ -95,6 +96,7 @@ function renderMenu(s: MenuState): any {
         null,
         s.freezing ?? false,
         s.freezeVersion ?? "",
+        s.canFreeze ?? true,
     ];
     return ReleaseMenu({
         dir: "/tmp/synthetic",
@@ -176,6 +178,13 @@ describe("the Release menu offers to freeze the next milestone (AC-3)", () => {
         const problem = await freezeDialog(tree).props.onConfirm({ version: "1.1.1" }, "");
         expect(problem).toContain("1.1.1 has open tickets");
         expect(onFrozen).not.toHaveBeenCalled();
+    });
+
+    it("offers no Freeze off GitHub or without an open milestone, where the dialog could only show an error", () => {
+        const tree = renderMenu({ plan, planned, freezeVersion: "1.1.1", canFreeze: false, onFrozen: vi.fn() });
+        expect(byTestId(tree, "release-freeze")).toBeUndefined();
+        expect(byTestId(tree, "release-rc-heading")).toBeUndefined();
+        expect(channelTitles(tree)[0]).toBe("Release candidate v1.1.1-1");
     });
 
     it("offers no Freeze to a caller that cannot read the project again: the CI/CD panel's menu is as it was", () => {

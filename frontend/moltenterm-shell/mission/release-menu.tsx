@@ -113,6 +113,8 @@ export function ReleaseMenu({
     const [freezing, setFreezing] = useState(false);
     // The version of the milestone a freeze would set aside, when the next station names it.
     const [freezeVersion, setFreezeVersion] = useState("");
+    // A freeze needs the project on GitHub (the milestone and its tickets) and an open milestone to set aside.
+    const [canFreeze, setCanFreeze] = useState(false);
 
     // The numbers are computed when the menu opens, from the remote as it is now.
     useEffect(() => {
@@ -154,6 +156,7 @@ export function ReleaseMenu({
                         ? station.tag.slice((next.prefix ?? "").length)
                         : ""
                 );
+                setCanFreeze(Boolean(snap.git.remoteurl) && (milestonesRef.current?.length ?? 0) > 0);
                 setVersion(next.publicVersion ?? "");
             } catch (e) {
                 if (!cancelled) {
@@ -361,7 +364,7 @@ export function ReleaseMenu({
                     ) : null}
                     {plan != null ? (
                         <>
-                            {line || onFrozen == null ? null : (
+                            {line || onFrozen == null || !canFreeze ? null : (
                                 <>
                                     <MenuSection testId="release-rc-heading">
                                         {t("mc.releaseMenu.rcSection")}

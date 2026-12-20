@@ -5379,7 +5379,7 @@
             "rcLane": "RC {version}",
             "lineClosed": "RC {version} · closed",
             "frozenAt": "frozen · {sha}",
-            "frozenOn": "Frozen {when} at {sha}, from {trunk}.",
+            "frozenOn": "Cut from the commit of {when} ({sha}) of {trunk}.",
             "closedOn": "Closed {when}, back on {trunk}.",
             "fromLine": "from RC {version}",
             "lineFixes": {
@@ -6135,6 +6135,23 @@
                 "blockedTip": {
                     "one": "1 open ticket first",
                     "other": "{count} open tickets first"
+                },
+                "exits": {
+                    "moveAll": "Move all to {milestone}",
+                    "moveAllTip": "Moves every open ticket of this milestone, with its open pull requests, to {milestone}.",
+                    "move": "Move",
+                    "moveTip": "Moves #{number} and its open pull requests to {milestone}.",
+                    "moveNowhere": "No other milestone is open to move it to.",
+                    "cancel": "Cancel",
+                    "cancelTip": "Closes #{number} as not planned, after you confirm.",
+                    "cancelAsk": "Cancel #{number}? It is closed as “not planned”.",
+                    "cancelNo": "No",
+                    "cancelGo": "Cancel the ticket",
+                    "finish": "Finish",
+                    "finishTip": "Opens #{number} on GitHub, where it can be finished. The freeze waits.",
+                    "openTip": "Open #{number} on GitHub",
+                    "noteMove": "Move sends a ticket to {milestone}, the next open milestone, with its open pull requests. Cancel closes it as not planned.",
+                    "noteFinish": "Finish opens the ticket on GitHub, where it advances. The freeze waits for it."
                 },
                 "nothingBefore": "Nothing is created before your click.",
                 "go": "Freeze {version} and build",
@@ -8651,7 +8668,7 @@
         "rc": {
             "eyebrow": "RC {version}",
             "title": "RC {version}",
-            "frozenOn": "Frozen on {date} at {sha}",
+            "frozenOn": "Cut from the commit of {date} ({sha})",
             "frozenAt": "Frozen at {sha}",
             "ships": {
                 "eyebrow": "What {tag} ships",
