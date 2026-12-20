@@ -1,8 +1,9 @@
 // Copyright 2026, DiamondForge
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// The Release menu offers the planned next version first (FR-MC-015, #2268), on synthetic data: last tag v1.1.0, the
-// next station is milestone v1.1.1 (due first, its issues closed), develop carries 2 features.
+// The Release menu words the number the collector proposes and decides none (FR-REL-011, AC-3 and AC-4): a milestone's or
+// the open RC's number, the commits' suggestion as a note beside it, and no second choice. Synthetic data: last tag
+// v1.1.0, the next open milestone is 1.2.0, develop carries 2 features.
 
 import { describe, expect, it, vi } from "vitest";
 
@@ -23,12 +24,13 @@ vi.mock("react", async (original) => ({
 }));
 vi.mock("../i18n/i18n", async (original) => {
     const real = await original<typeof import("../i18n/i18n")>();
-    return { ...real, useT: () => real.t };
+    return { ...real, useT: () => real.t, useTCount: () => real.tCount };
 });
 vi.mock("./release-setup-client", () => ({ setupCheck: vi.fn() }));
 vi.mock("./mission-client", () => ({
     missionTrust: vi.fn(),
     missionRefresh: vi.fn(),
+    missionLineShips: vi.fn(),
     releaseMilestone: vi.fn(),
     releaseStart: mocks.releaseStart,
     MissionRouteId: "molten:mission",
@@ -37,54 +39,64 @@ vi.mock("./runs-view", () => ({ TrustPrompt: () => null }));
 vi.mock("./pipeline-tab-open", () => ({ openSetupTab: vi.fn() }));
 
 import { MoltenButton } from "../suite/button";
-import { RawTag } from "./mission-model";
+import { TextField } from "../suite/fields";
+import type { ReleaseProposal, ReleaseProposals } from "./next-release";
 import { ReleaseMenu } from "./release-menu";
-import { PlannedRelease, plannedRelease, ReleaseChannel, releasePlan, ReleasePlan } from "./release-model";
-import { releaseState } from "./versions";
+import { releasePlan, ReleasePlan } from "./release-model";
+import type { ShipsReport } from "./release-ships";
 
 const Steps = [{ id: "prepare", run: "true" }] as any[];
-const Station = { tag: "v1.1.1", milestonefirst: true, bigger: true };
+const Names = ["v1.1.0"];
+const Commits = [{ subject: "feat(#1): a tour" }, { subject: "feat(#2): help pages" }];
 
-function planOf(names: string[]): ReleasePlan {
-    const features = ["feat(#1): a tour", "feat(#2): help pages"].map((subject, i) => ({
-        sha: `f${i}`,
-        date: "2026-11-05",
-        subject,
-    }));
-    const tags: RawTag[] = names.map((name) => ({
-        name,
-        date: "2026-11-01",
-        sha: "c" + name,
-        notes: null,
-        notesInternal: null,
-    }));
-    return releasePlan(releaseState(tags, features, features), names);
+function proposal(over: Partial<ReleaseProposal>): ReleaseProposal {
+    return { channel: "public", how: "derived", reason: "", ...over };
 }
+
+function proposals(publicOver: Partial<ReleaseProposal>, rcOver: Partial<ReleaseProposal> = {}): ReleaseProposals {
+    return { public: proposal(publicOver), rc: proposal({ channel: "rc", ...publicOver, ...rcOver }) };
+}
+
+const Milestone = proposals(
+    {
+        how: "milestone",
+        base: "1.2.0",
+        version: "1.2.0",
+        tag: "v1.2.0",
+        level: "minor",
+        source: "1.2.0",
+        lastpublic: "v1.1.0",
+        commitssuggest: "1.1.1",
+        commitslevel: "patch",
+    },
+    { version: "1.2.0-1", tag: "v1.2.0-1" }
+);
+const Derived = proposals(
+    { how: "derived", base: "1.2.0", version: "1.2.0", tag: "v1.2.0", level: "minor", lastpublic: "v1.1.0" },
+    { version: "1.2.0-1", tag: "v1.2.0-1" }
+);
+const FirstPublic = proposals(
+    { how: "decision", base: "1.0.0", version: "1.0.0", tag: "v1.0.0" },
+    { version: "1.0.0-1", tag: "v1.0.0-1" }
+);
 
 type MenuState = {
     plan: ReleasePlan;
-    planned: PlannedRelease;
-    choice?: ReleaseChannel;
-    fromPlan?: boolean;
-    confirming?: boolean;
-    confirmedTag?: string;
+    choice?: "rc" | "public";
+    version?: string;
+    ships?: ShipsReport;
+    onShowShips?: () => void;
 };
 
-// The menu's useState calls, in order: open, plan, planned, choice, fromPlan, confirming, confirmedTag, version, busy,
-// error, setupError, untrusted, drift, anchor, setupState, milestone.
-const Setter = { confirming: 5, confirmedTag: 6 };
-
+// The menu's useState calls, in order: open, plan, choice, version, busy, error, setupError, untrusted, drift, anchor,
+// setupState, milestone, freezing, freezeVersion, canFreeze, ships.
 function renderMenu(s: MenuState): any {
     mocks.setters = [];
     mocks.states = [
         true,
         s.plan,
-        s.planned,
         s.choice ?? null,
-        s.fromPlan ?? false,
-        s.confirming ?? false,
-        s.confirmedTag ?? null,
-        s.plan.publicVersion ?? "",
+        s.version ?? s.plan?.publicVersion ?? "",
         false,
         null,
         null,
@@ -93,6 +105,10 @@ function renderMenu(s: MenuState): any {
         null,
         null,
         null,
+        false,
+        "",
+        false,
+        s.ships ?? null,
     ];
     return ReleaseMenu({
         dir: "/tmp/synthetic",
@@ -103,6 +119,8 @@ function renderMenu(s: MenuState): any {
         milestones: [],
         onStarted: vi.fn(),
         onShowRelease: vi.fn(),
+        line: s.ships ? { version: "1.2.0", name: "rc-1.2.0" } : undefined,
+        onShowShips: s.onShowShips,
     });
 }
 
@@ -129,82 +147,78 @@ const startButton = (tree: any) => findAll(tree, (n) => n.type === MoltenButton 
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-describe("the Release menu offers the planned next version (FR-MC-015, #2268)", () => {
-    const plan = planOf(["v1.1.0"]);
-    const planned = plannedRelease(plan, Station);
+describe("the Release menu words the collector's number (FR-REL-011)", () => {
+    const plan = releasePlan(Milestone, Names, {}, Commits);
 
-    it("offers the station's RC and public release first, then the computed number with its reason", () => {
-        const tree = renderMenu({ plan, planned });
-        expect(channelTitles(tree)).toEqual([
-            "Release candidate v1.1.1-1",
-            "Public release v1.1.1",
-            "Release candidate v1.2.0-1",
-            "Public release v1.2.0",
-        ]);
-        expect(byTestId(tree, "release-planned-heading").props.children).toBe("Planned: next station v1.1.1");
-        expect(byTestId(tree, "release-computed-reason").props.children).toBe(
-            "v1.2.0 follows the commits: 2 new features, a minor version."
-        );
-    });
-
-    it("asks for a confirmation before starting the planned number, and nothing starts meanwhile", async () => {
-        mocks.releaseStart.mockReset();
-        const tree = renderMenu({ plan, planned, choice: "public", fromPlan: true });
-        expect(startButton(tree).props.children).toContain("Start v1.1.1");
-        startButton(tree).props.onClick();
-        await settle();
-        expect(mocks.setters[Setter.confirming]).toHaveBeenCalledWith(true);
-        expect(mocks.releaseStart).not.toHaveBeenCalled();
-    });
-
-    it("starts the planned tag once confirmed, through the same release steps", async () => {
-        mocks.releaseStart.mockReset();
-        mocks.releaseStart.mockResolvedValue({ session: { tag: "v1.1.1" } });
-        const tree = renderMenu({ plan, planned, choice: "public", fromPlan: true, confirming: true });
-        const confirm = findAll(tree, (n) => n.type?.name === "PlannedConfirm")[0];
-        expect(confirm.props.text).toBe(
-            "The commits call for a minor version (v1.2.0): 2 new features. Start v1.1.1 as planned all the same?"
-        );
-        expect(startButton(tree).props.disabled).toBe(true);
-        confirm.props.onStart();
-        await settle();
-        expect(mocks.setters[Setter.confirmedTag]).toHaveBeenCalledWith("v1.1.1");
-        expect(mocks.releaseStart).toHaveBeenCalledExactlyOnceWith("/tmp/synthetic", "public", "v1.1.1", false);
-    });
-
-    it("does not ask again for a tag already confirmed, and starts the planned RC", async () => {
-        mocks.releaseStart.mockReset();
-        mocks.releaseStart.mockResolvedValue({});
-        const tree = renderMenu({ plan, planned, choice: "rc", fromPlan: true, confirmedTag: "v1.1.1-1" });
-        startButton(tree).props.onClick();
-        await settle();
-        expect(mocks.releaseStart).toHaveBeenCalledExactlyOnceWith("/tmp/synthetic", "rc", "v1.1.1-1", undefined);
-    });
-
-    it("starts the computed number without a confirmation", async () => {
-        mocks.releaseStart.mockReset();
-        mocks.releaseStart.mockResolvedValue({});
-        const tree = renderMenu({ plan, planned, choice: "public", fromPlan: false });
-        startButton(tree).props.onClick();
-        await settle();
-        expect(mocks.setters[Setter.confirming]).not.toHaveBeenCalledWith(true);
-        expect(mocks.releaseStart).toHaveBeenCalledExactlyOnceWith("/tmp/synthetic", "public", "v1.2.0", undefined);
-    });
-
-    it("is unchanged without a planned version: the station is the computed number, or there is no milestone", () => {
-        for (const station of [{ tag: "v1.2.0", milestonefirst: true }, null]) {
-            const tree = renderMenu({ plan, planned: plannedRelease(plan, station) });
-            expect(channelTitles(tree)).toEqual(["Release candidate v1.2.0-1", "Public release v1.2.0"]);
-            expect(byTestId(tree, "release-planned-heading")).toBeUndefined();
-        }
-    });
-
-    it("does not offer the station's number once it is tagged, and says why", () => {
-        const tagged = { ...plan, tags: ["v1.1.0", "v1.1.1"] };
-        const tree = renderMenu({ plan: tagged, planned: plannedRelease(tagged, Station) });
+    it("offers the milestone's RC and public release, and no number of its own", () => {
+        const tree = renderMenu({ plan });
         expect(channelTitles(tree)).toEqual(["Release candidate v1.2.0-1", "Public release v1.2.0"]);
-        expect(byTestId(tree, "release-planned-refused").props.children).toBe(
-            "v1.1.1, the next station, is already tagged: only the computed number is offered."
+    });
+
+    it("says where the number comes from, and what the commits alone would suggest only as a note", () => {
+        const tree = renderMenu({ plan });
+        expect(byTestId(tree, "release-version-source").props.children).toBe("The number of milestone 1.2.0.");
+        expect(byTestId(tree, "release-commits-note").props.children).toBe(
+            "The commits alone would suggest v1.1.1 (a patch version)."
         );
+    });
+
+    it("notes a number that understates the changes, and writes every version as a tag", () => {
+        const understated = releasePlan(
+            proposals(
+                { ...Milestone.public, commitssuggest: "2.0.0", commitslevel: "major", understates: true },
+                { version: "1.2.0-1", tag: "v1.2.0-1" }
+            ),
+            Names
+        );
+        const tree = renderMenu({ plan: understated });
+        expect(byTestId(tree, "release-commits-note").props.children).toBe(
+            "The commits alone would suggest v2.0.0 (a major version): this number understates the changes."
+        );
+        expect(channelTitles(tree)).toEqual(["Release candidate v1.2.0-1", "Public release v1.2.0"]);
+    });
+
+    it("draws no version note for a number the commits derive: the hint is the reason", () => {
+        const derived = releasePlan(Derived, Names, {}, Commits);
+        const tree = renderMenu({ plan: derived });
+        expect(byTestId(tree, "release-version-note")).toBeUndefined();
+        expect(channelTitles(tree)).toEqual(["Release candidate v1.2.0-1", "Public release v1.2.0"]);
+    });
+
+    it("starts the proposed tag of the chosen channel, through the same release steps, without a confirmation", async () => {
+        mocks.releaseStart.mockReset();
+        mocks.releaseStart.mockResolvedValue({});
+        const tree = renderMenu({ plan, choice: "public" });
+        expect(startButton(tree).props.children).toContain("Start v1.2.0");
+        startButton(tree).props.onClick();
+        await settle();
+        expect(mocks.releaseStart).toHaveBeenCalledExactlyOnceWith("/tmp/synthetic", "public", "v1.2.0", undefined);
+        mocks.releaseStart.mockClear();
+        const rc = renderMenu({ plan, choice: "rc" });
+        startButton(rc).props.onClick();
+        await settle();
+        expect(mocks.releaseStart).toHaveBeenCalledExactlyOnceWith("/tmp/synthetic", "rc", "v1.2.0-1", undefined);
+    });
+
+    it("asks for the first public number when it is a choice, and starts only a number the project can release", async () => {
+        mocks.releaseStart.mockReset();
+        mocks.releaseStart.mockResolvedValue({});
+        const first = releasePlan(FirstPublic, [], { tagprefix: "v", firstpublic: "1.0.0" });
+        const typing = renderMenu({ plan: first, choice: "public", version: "1.0.0" });
+        expect(findAll(typing, (n) => n.type === TextField)).toHaveLength(1);
+        expect(startButton(typing).props.disabled).toBe(false);
+        const below = renderMenu({ plan: first, choice: "public", version: "0.9.0" });
+        expect(startButton(below).props.disabled).toBe(true);
+        startButton(typing).props.onClick();
+        await settle();
+        expect(mocks.releaseStart).toHaveBeenCalledExactlyOnceWith("/tmp/synthetic", "public", "v1.0.0", undefined);
+    });
+
+    it("offers nothing to start when no release is worth one", () => {
+        const nothing = releasePlan(proposals({ how: "refused", lastpublic: "v1.1.0", reason: "nothing" }), Names);
+        const tree = renderMenu({ plan: nothing });
+        expect(byTestId(tree, "release-rc").props.disabled).toBe(true);
+        expect(byTestId(tree, "release-public").props.disabled).toBe(true);
+        expect(startButton(tree).props.disabled).toBe(true);
     });
 });

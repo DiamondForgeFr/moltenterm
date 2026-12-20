@@ -4,6 +4,7 @@
 import { describe, expect, it } from "vitest";
 import type { Milestone } from "./github";
 import type { MissionGit, RawCommit } from "./mission-model";
+import type { ReleaseProposals } from "./next-release";
 import type { LineFacts, LineFix } from "./release-line-facts";
 import {
     developCounts,
@@ -97,20 +98,37 @@ describe("the RC's station of the header band (AC-2)", () => {
 });
 
 describe("develop's station while an RC is open (AC-2)", () => {
-    const milestones = [milestone("1.2.0", "2026-12-19T00:00:00Z"), milestone("1.3.0", "2027-01-16T00:00:00Z", 11)];
+    const milestones = [
+        milestone("1.2.0", "2026-12-19T00:00:00Z"),
+        milestone("1.3.0", "2027-01-16T00:00:00Z", 11),
+        milestone("1.4.0", "2027-02-13T00:00:00Z", 4),
+    ];
+
+    // The collector's answer (Proposals.Following): the window ranks no milestone, it shows what it is handed.
+    function proposals(following: Milestone[]): ReleaseProposals {
+        const refused = { channel: "public", how: "line" as const, reason: "" };
+        return { public: refused, rc: refused, following };
+    }
 
     it("is the milestone after the RC's, with what waits on develop since the fork", () => {
-        const station = developStation(line(), "v", milestones, Now);
+        const station = developStation(line(), "v", milestones, proposals([milestones[1], milestones[2]]), Now);
         expect(station.tag).toBe("v1.3.0");
         expect(station.milestone.title).toBe("1.3.0");
         expect(station.waiting).toBe(9);
         expect([station.features, station.fixes, station.other]).toEqual([5, 3, 1]);
     });
 
-    it("has no version when no milestone follows the RC's", () => {
-        const station = developStation(line(), "v", [milestones[0]], Now);
-        expect(station.tag).toBeNull();
-        expect(station.milestone).toBeNull();
+    it("says the one after it as the 'then' of its schedule, from the collector's list", () => {
+        const station = developStation(line(), "v", milestones, proposals([milestones[1], milestones[2]]), Now);
+        expect(station.schedule.then.label).toContain("v1.4.0");
+    });
+
+    it("has no version when the collector names no milestone after the RC's, whatever milestones the window holds", () => {
+        const none = developStation(line(), "v", milestones, proposals([]), Now);
+        expect(none.tag).toBeNull();
+        expect(none.milestone).toBeNull();
+        const unknown = developStation(line(), "v", milestones, undefined, Now);
+        expect(unknown.tag).toBeNull();
     });
 
     it("counts the changes since the fork in the shape of the Waiting block, never the frozen ones", () => {

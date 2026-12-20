@@ -6060,7 +6060,87 @@
             "noNotes": "No notes found for this tag.",
             "noRc": "No release candidate yet.",
             "lastPublic": "Last public release",
-            "noneYet": "None yet."
+            "noneYet": "None yet.",
+            "ships": {
+                "title": "What {tag} ships",
+                "titleReading": "What the RC ships",
+                "reading": "Reading what the RC ships…",
+                "failed": "What the RC ships could not be read: {error}",
+                "noLine": "No RC is open: there is nothing to list.",
+                "gitOnly": "GitHub could not be read: the list comes from git alone (commit subjects grouped by #N). Milestones and closed tickets are not shown.",
+                "gitOnlyWhy": "GitHub said: {error}",
+                "blockTitle": "Blocks the release",
+                "blockSummary": "While one is left, the public release waits; a candidate can still leave.",
+                "blocked": {
+                    "one": "Milestone {milestone} has an open ticket: the release waits until it is moved, cancelled or finished.",
+                    "other": "Milestone {milestone} has {count} open tickets: the release waits until each is moved, cancelled or finished."
+                },
+                "openedNobody": "Opened {when} · nobody on it",
+                "openedAssigned": "Opened {when} · {names} on it",
+                "exits": {
+                    "moveAll": "Move all to {milestone}",
+                    "moveAllTip": "Moves every open ticket of this milestone, with its open pull requests, to {milestone}.",
+                    "move": "Move",
+                    "moveTip": "Moves #{number} and its open pull requests to {milestone}.",
+                    "moveNowhere": "No other milestone is open to move it to.",
+                    "cancel": "Cancel",
+                    "cancelTip": "Closes #{number} as not planned, after you confirm.",
+                    "cancelAsk": "Cancel #{number}? It is closed as “not planned”.",
+                    "cancelNo": "No",
+                    "cancelGo": "Cancel the ticket",
+                    "finish": "Finish",
+                    "finishTip": "Opens #{number} on GitHub, where it can be finished. The release waits.",
+                    "openTip": "Open #{number} on GitHub",
+                    "noteMove": "Move sends a ticket to {milestone}, the next open milestone, with its open pull requests. Cancel closes it as not planned.",
+                    "noteFinish": "Finish opens the ticket on GitHub, where it advances. The release waits for it."
+                },
+                "checkTitle": "To check",
+                "checkSummary": "Warnings: the release can leave all the same.",
+                "leavesTitle": "What leaves",
+                "leavesSummary": "Since {tag}, candidates included.",
+                "leavesSummaryStart": "From the start of the history, candidates included.",
+                "tickets": {
+                    "one": "1 ticket",
+                    "other": "{count} tickets"
+                },
+                "commits": {
+                    "one": "1 commit",
+                    "other": "{count} commits"
+                },
+                "empty": "No commit of the RC ships anything yet since the last release.",
+                "groupMilestone": "Milestone {milestone}",
+                "groupOther": "Another milestone",
+                "groupFixes": "Fixes since the freeze",
+                "groupAll": "Tickets",
+                "groupUnread": "Milestone not read",
+                "more": {
+                    "one": "and 1 more ticket",
+                    "other": "and {count} more tickets"
+                },
+                "commitsIn": "{commits} · in {candidate}",
+                "kind": {
+                    "breaking": "breaking",
+                    "feat": "feature",
+                    "fix": "fix",
+                    "other": "change"
+                },
+                "milestoneTag": "milestone {milestone}",
+                "noMilestoneTag": "no milestone",
+                "fixTag": "RC fix",
+                "warn": {
+                    "othermilestone": "Merged before the freeze: it ships in {version}.",
+                    "notonline": "Merged on {trunk} after the freeze: it is not in the RC.",
+                    "closed": "Closed with no commit on the RC: nothing of it ships.",
+                    "noticket": "A commit of the RC that names no ticket.",
+                    "noticketFix": "A commit of the RC that names no ticket, and {trunk} lacks it too.",
+                    "notontrunk": "Not on {trunk} yet."
+                },
+                "untrackedMore": {
+                    "one": "and 1 more commit with no ticket",
+                    "other": "and {count} more commits with no ticket"
+                },
+                "footer": "Milestones are read from GitHub; without it the list comes from git alone and says so."
+            }
         },
         "releaseMenu": {
             "noMilestone": "No open milestone for {version}.",
@@ -6091,21 +6171,29 @@
             "driftBase": "The pipeline (.molten/project.json) differs from {base}, which the release branch is made from.",
             "driftHint": "Commit and push it, or bring this checkout up to date, then start again. Nothing started yet.",
             "startAnyway": "Start anyway",
-            "plannedHeading": "Planned: next station {tag}",
-            "computedHeading": "Or the number computed from the commits",
-            "computedReason": "{tag} follows the commits: {reason}, a {level} version.",
-            "computedReasonPlain": "{tag} follows the commits: a {level} version.",
-            "plannedTagged": "{tag}, the next station, is already tagged: only the computed number is offered.",
+            "commitsNote": "The commits alone would suggest {tag} (a {level} version).",
+            "commitsNotePlain": "The commits alone would suggest {tag}.",
+            "commitsNoteUnder": "The commits alone would suggest {tag} (a {level} version): this number understates the changes.",
+            "commitsNoteUnderPlain": "The commits alone would suggest {tag}: this number understates the changes.",
+            "sourceLine": "The number frozen on {line}.",
+            "sourceMilestone": "The number of milestone {milestone}.",
+            "noProposal": "No number has been worked out for this project yet: try again in a moment.",
+            "publicBlocked": {
+                "one": "1 open ticket of milestone {milestone}: the public release waits.",
+                "other": "{count} open tickets of milestone {milestone}: the public release waits."
+            },
+            "ships": "What {tag} ships",
+            "shipsOpen": {
+                "one": "What ships · 1 open ticket",
+                "other": "What ships · {count} open tickets"
+            },
             "lineTagged": "{tag} is already published: the RC has nothing left to release.",
             "releaseLine": "Release {version}",
             "rcSection": "RC",
             "freeze": "Freeze {version}",
             "freezeNext": "Freeze the next milestone",
             "freezeHint": "Sets the milestone aside as an RC at the commit you confirm: the release leaves from the RC, and the trunk goes on with the next version.",
-            "lineHeading": "From the RC {version}",
-            "plannedConfirm": "The commits call for a {level} version ({derived}): {reason}. Start {tag} as planned all the same?",
-            "plannedConfirmPlain": "The commits call for a {level} version ({derived}). Start {tag} as planned all the same?",
-            "plannedBack": "Back"
+            "lineHeading": "From the RC {version}"
         },
         "builds": {
             "neverBuilt": "Never built",
@@ -8730,18 +8818,7 @@
             "ships": {
                 "eyebrow": "What {tag} ships",
                 "scope": "tickets",
-                "openTitle": "List what {tag} ships",
-                "title": "What {tag} ships",
-                "tickets": {
-                    "one": "1 ticket",
-                    "other": "{count} tickets"
-                },
-                "fixes": {
-                    "one": "1 fix since the freeze",
-                    "other": "{count} fixes since the freeze"
-                },
-                "uncounted": "Git could not count the tickets of the RC: its history is not read in full.",
-                "fixesHeading": "Fixes on the RC"
+                "openTitle": "List what {tag} ships"
             },
             "sinceFreeze": {
                 "one": "of which 1 fix since the freeze",
@@ -8816,11 +8893,8 @@
             "onItsWay": "The public release {tag} is on its way.",
             "nothing": "Nothing to release yet.",
             "noScheme": "No version yet: the project has no version tag and no version settings. The first tag sets the numbering.",
-            "planned": "Planned — {tag}, {open} in its milestone, nothing on {trunk} yet",
-            "nextVersionUp": "{tag} is the next version up; the changes on {trunk} fit in it.",
+            "planned": "{tag} is the number of the next open milestone, with {open}.",
             "datesOutOfOrder": "The milestone dates contradict the versions: {later} is due before {tag}.",
-            "biggerBump": "{reason} on {trunk}: the changes call for a {level} version ({derived}). The release planned as {tag} can still go out under that number.",
-            "biggerBumpPlain": "The changes on {trunk} call for a {level} version ({derived}). The release planned as {tag} can still go out under that number.",
             "open": {
                 "one": "{count} open",
                 "other": "{count} open"
@@ -12704,7 +12778,10 @@
                 "lineChangeUnread": "Pull request #{pr} could not be read: {detail}",
                 "linePrsUnread": "{detail}: the line's changes are read as commits.",
                 "lineCarryUnseen": "{detail}: an open carry pull request is not seen.",
-                "linePrsWindow": "Only the latest {count} pull requests merged into {line} were read: an older change is read as a commit."
+                "linePrsWindow": "Only the latest {count} pull requests merged into {line} were read: an older change is read as a commit.",
+                "shipsNoMilestone": "Milestone {version} is closed or has no title of that version: no ticket is read from it.",
+                "shipsIssuesUnread": "The tickets of milestone {milestone} were not read: {detail}",
+                "shipsLookups": "Only {count} tickets of other milestones were looked up: the milestone of the others is not read."
             },
             "branches": {
                 "noneToDelete": "No branch to delete.",

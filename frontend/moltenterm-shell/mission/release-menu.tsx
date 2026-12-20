@@ -2,18 +2,19 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 // The Project header's Release menu (FR-MC-015), as Notulia's ReleaseLauncher: the next release candidate and the next
-// public release with their numbers, computed when the menu opens; a click starts the preparation on its own and every
-// later phase waits for its own click in the Project tab. While a release is on its way the button says which. When
-// the header's next station is a milestone's other number, that planned version comes first and the computed one
-// stays beside it (#2268).
+// public release with their numbers, as the collector proposes them when the menu opens (FR-REL-011: the one rule of
+// `molten release plan`, in Go); a click starts the preparation on its own and every later phase waits for its own click
+// in the Project tab. While a release is on its way the button says which. The number is a milestone's or the open RC's;
+// what the commits alone would suggest is a note beside it, never a second choice. While an RC is open, an open ticket of
+// its milestone keeps the public release from leaving (the menu says which, and the list of what the RC ships has the three
+// ways out); a candidate leaves with them listed.
 
 import { cn, fireAndForget } from "@/util/util";
-import { Snowflake } from "lucide-react";
+import { List, Snowflake } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { useT } from "../i18n/i18n";
+import { useT, useTCount } from "../i18n/i18n";
 import { serverErrorText } from "../i18n/server-text";
 import { MenuPopover, type MenuTrigger } from "../menu/menu-popover";
-import { nextStation } from "../project/next-station-model";
 import { MoltenButton } from "../suite/button";
 import { TextField } from "../suite/fields";
 import { Callout } from "../suite/labels";
@@ -23,6 +24,7 @@ import { Milestone } from "./github";
 import { GoldForReleaseDialog } from "./gold-release-dialog";
 import {
     missionFreezeLine,
+    missionLineShips,
     missionRefresh,
     missionTrust,
     PipelineDrift,
@@ -32,13 +34,9 @@ import {
 import { PipelineReleaseStep, toTreeData, UntrustedInfo } from "./mission-model";
 import { openSetupTab } from "./pipeline-tab-open";
 import {
-    computedReasonText,
-    lineRelease,
+    lineRefusal,
     milestoneWarning,
     MilestoneWarning,
-    plannedConfirmText,
-    PlannedRelease,
-    plannedRelease,
     releaseBaseOf,
     ReleaseChannel,
     releaseChoiceTag,
@@ -50,9 +48,10 @@ import {
 import { setupCheck } from "./release-setup-client";
 import { needsReleaseSetup, SetupCheck, setupReasonText, SetupUpdateReason } from "./release-setup-model";
 import type { StepperStep } from "./release-setup-stepper";
+import { shipsBlock, type ShipsReport } from "./release-ships";
 import { TechDocLinkButton } from "./release-techdoc-link";
 import { TrustPrompt } from "./runs-view";
-import { releaseState, treeRules } from "./versions";
+import { treeRules } from "./versions";
 
 const MilestoneReadDelayMs = 300;
 
@@ -69,13 +68,14 @@ export function ReleaseMenu({
     line,
     trunk,
     onFrozen,
+    onShowShips,
 }: {
     dir: string;
     projectName: string;
     session: ReleaseSession;
     rcSteps: PipelineReleaseStep[];
     publicSteps: PipelineReleaseStep[];
-    // The project's open milestones, as the header reads them: the next station's number is offered first (#2268).
+    // The project's open milestones, as the header reads them: the freeze needs one.
     milestones?: readonly Milestone[];
     onStarted: () => void;
     onShowRelease: () => void;
@@ -88,16 +88,14 @@ export function ReleaseMenu({
     // Without a line, a caller that gives it gets "Freeze" at the head of the menu; called once a freeze went through, for
     // the caller to read the project again.
     onFrozen?: () => void;
+    // With a line, the caller that owns the list of what the RC ships (FR-REL-011) gets its entry in the menu.
+    onShowShips?: () => void;
 }) {
     const t = useT();
+    const tCount = useTCount();
     const [open, setOpen] = useState(false);
     const [plan, setPlan] = useState<ReleasePlan>(null);
-    const [planned, setPlanned] = useState<PlannedRelease>(null);
     const [choice, setChoice] = useState<ReleaseChannel>(null);
-    // The choice is the planned version's rather than the computed one's.
-    const [fromPlan, setFromPlan] = useState(false);
-    const [confirming, setConfirming] = useState(false);
-    const [confirmedTag, setConfirmedTag] = useState<string>(null);
     // Read when the menu opens, not followed: a snapshot refresh must not reset a choice in progress.
     const milestonesRef = useRef(milestones);
     milestonesRef.current = milestones;
@@ -111,24 +109,23 @@ export function ReleaseMenu({
     const [setupState, setSetupState] = useState<SetupCheck>(null);
     const [milestone, setMilestone] = useState<{ version: string; warning: MilestoneWarning; error: string }>(null);
     const [freezing, setFreezing] = useState(false);
-    // The version of the milestone a freeze would set aside, when the next station names it.
+    // The version of the milestone a freeze would set aside, when the proposal is a milestone's.
     const [freezeVersion, setFreezeVersion] = useState("");
     // A freeze needs the project on GitHub (the milestone and its tickets) and an open milestone to set aside.
     const [canFreeze, setCanFreeze] = useState(false);
+    // What the open RC ships, read once when the menu opens: its open tickets keep the public release from leaving.
+    const [ships, setShips] = useState<ShipsReport>(null);
 
-    // The numbers are computed when the menu opens, from the remote as it is now.
+    // The numbers are the collector's proposal, read when the menu opens, from the remote as it is now.
     useEffect(() => {
         if (!open) {
             return;
         }
         setPlan(null);
-        setPlanned(null);
         setChoice(null);
-        setFromPlan(false);
-        setConfirming(false);
-        setConfirmedTag(null);
         setError(null);
         setDrift(null);
+        setShips(null);
         let cancelled = false;
         fireAndForget(async () => {
             try {
@@ -142,20 +139,18 @@ export function ReleaseMenu({
                 }
                 const tree = toTreeData(snap.git);
                 const rules = treeRules(tree);
-                const state = releaseState(tree.tags, snap.git.ahead ?? [], snap.git.sincepublic ?? [], rules);
                 const next = releasePlan(
-                    state,
+                    snap.nextrelease,
                     tree.tags.map((tagRef) => tagRef.name),
-                    rules
+                    rules,
+                    (snap.git.sincepublic ?? []).map((c) => ({ subject: c.subject }))
                 );
-                const station = line ? null : nextStation(snap.git, null, milestonesRef.current);
+                if (next == null) {
+                    setError(t("mc.releaseMenu.noProposal"));
+                    return;
+                }
                 setPlan(next);
-                setPlanned(line ? lineRelease(next, line.version) : plannedRelease(next, station));
-                setFreezeVersion(
-                    station?.tag && (station.milestonefirst || station.state === "planned")
-                        ? station.tag.slice((next.prefix ?? "").length)
-                        : ""
-                );
+                setFreezeVersion(line || next.how !== "milestone" ? "" : next.publicVersion);
                 setCanFreeze(Boolean(snap.git.remoteurl) && (milestonesRef.current?.length ?? 0) > 0);
                 setVersion(next.publicVersion ?? "");
             } catch (e) {
@@ -168,6 +163,28 @@ export function ReleaseMenu({
             cancelled = true;
         };
     }, [open, dir]);
+
+    // One read of what the RC ships when the menu opens, to say which open tickets keep the public release back. A read
+    // that fails leaves the menu as it is: the release's own check refuses all the same.
+    useEffect(() => {
+        if (!open || !line) {
+            return;
+        }
+        let cancelled = false;
+        fireAndForget(async () => {
+            try {
+                const report = await missionLineShips(dir);
+                if (!cancelled) {
+                    setShips(report);
+                }
+            } catch {
+                // The menu stays usable: the report only adds the reason.
+            }
+        });
+        return () => {
+            cancelled = true;
+        };
+    }, [open, dir, line?.version]);
 
     // A pipeline set up before: checked again each time the menu opens, the release branch's protection included (#1086).
     // A pipeline missing a channel is checked too: its technical documentation is linked all the same (FR-MC-043), and
@@ -194,20 +211,16 @@ export function ReleaseMenu({
         };
     }, [open, dir, missingSetup]);
 
-    const offered = planned?.refused ? null : planned;
-    const tag =
-        fromPlan && offered
-            ? choice === "rc"
-                ? offered.rc
-                : choice === "public"
-                  ? offered.tag
-                  : null
-            : releaseChoiceTag(plan, choice, version);
+    // Under an open RC the menu offers its version and no other: when the proposal is not the RC's, nothing is offered.
+    const refusal = line ? lineRefusal(plan, line.version) : null;
+    const blocking = shipsBlock(ships);
+    const tag = refusal ? null : releaseChoiceTag(plan, choice, version);
     const shipped = releaseBaseOf(plan?.rules, tag);
 
-    // The milestone the chosen release ships, read once the choice is made: its open issues are listed, never blocking.
+    // The milestone the chosen release ships, read once the choice is made: outside an RC its open issues are listed,
+    // never blocking (an RC's are the list of what it ships).
     useEffect(() => {
-        if (!open || !shipped) {
+        if (!open || !shipped || line) {
             setMilestone(null);
             return;
         }
@@ -248,25 +261,11 @@ export function ReleaseMenu({
     }
 
     const steps = choice === "rc" ? rcSteps : publicSteps;
-    const pick = (channel: ReleaseChannel, planOffer: boolean) => {
-        setChoice(channel);
-        setFromPlan(planOffer);
-        setConfirming(false);
-    };
-    const launch = (force?: boolean, confirmed?: boolean) =>
+    const launch = (force?: boolean) =>
         fireAndForget(async () => {
             if (!tag || !choice) {
                 return;
             }
-            // The commits call for a bigger bump than the planned number: said once, never blocking (#2268).
-            if (fromPlan && offered?.confirm && !confirmed && confirmedTag !== tag) {
-                setConfirming(true);
-                return;
-            }
-            if (confirmed) {
-                setConfirmedTag(tag);
-            }
-            setConfirming(false);
             setBusy(true);
             setError(null);
             setDrift(null);
@@ -306,9 +305,18 @@ export function ReleaseMenu({
         openSetupTab(dir, projectName, openAt, setSetupError);
     };
     const publicTitle =
-        plan?.publicVersion && !plan.publicIsDecision
-            ? t("mc.releaseMenu.publicTitle", { tag: plan.prefix + plan.publicVersion })
+        plan?.publicTag && !plan.publicIsDecision
+            ? t("mc.releaseMenu.publicTitle", { tag: plan.publicTag })
             : t("mc.releaseMenu.public");
+    const publicBlocked = blocking > 0;
+    const publicHint =
+        publicSteps.length === 0
+            ? t("mc.releaseMenu.noPublicSteps")
+            : publicBlocked
+              ? tCount("mc.releaseMenu.publicBlocked", blocking, { milestone: ships?.milestone ?? "" })
+              : plan?.publicVersion
+                ? t("mc.releaseMenu.publicHint")
+                : plan?.reason;
     return (
         <div ref={setAnchor} className="relative">
             {trigger ? (
@@ -389,85 +397,67 @@ export function ReleaseMenu({
                                     <div className="h-px bg-border" aria-hidden />
                                 </>
                             )}
-                            {offered ? (
-                                <>
-                                    <MenuSection testId="release-planned-heading">
-                                        {line
-                                            ? t("mc.releaseMenu.lineHeading", { version: line.version })
-                                            : t("mc.releaseMenu.plannedHeading", { tag: offered.tag })}
-                                    </MenuSection>
-                                    <ChannelButton
-                                        channel="rc"
-                                        selected={choice === "rc" && fromPlan}
-                                        disabled={!offered.rc || rcSteps.length === 0}
-                                        onPick={() => pick("rc", true)}
-                                        title={t("mc.releaseMenu.rcTitle", { tag: offered.rc ?? "" })}
-                                        hint={
-                                            rcSteps.length ? t("mc.releaseMenu.rcHint") : t("mc.releaseMenu.noRcSteps")
-                                        }
-                                        testId="release-planned-rc"
-                                    />
-                                    <ChannelButton
-                                        channel="public"
-                                        selected={choice === "public" && fromPlan}
-                                        disabled={publicSteps.length === 0}
-                                        onPick={() => pick("public", true)}
-                                        title={t("mc.releaseMenu.publicTitle", { tag: offered.tag })}
-                                        hint={
-                                            publicSteps.length === 0
-                                                ? t("mc.releaseMenu.noPublicSteps")
-                                                : t("mc.releaseMenu.publicHint")
-                                        }
-                                        testId="release-planned-public"
-                                    />
-                                    {line ? null : (
-                                        <>
-                                            <MenuSection testId="release-computed-heading">
-                                                {t("mc.releaseMenu.computedHeading")}
-                                            </MenuSection>
-                                            <div
-                                                className="px-1 text-11 text-muted"
-                                                data-testid="release-computed-reason"
-                                            >
-                                                {computedReasonText(plan)}
-                                            </div>
-                                        </>
-                                    )}
-                                </>
+                            {line ? (
+                                <MenuSection testId="release-line-heading">
+                                    {t("mc.releaseMenu.lineHeading", { version: line.version })}
+                                </MenuSection>
                             ) : null}
-                            {planned?.refused ? (
-                                <div className="px-1 text-11 text-muted" data-testid="release-planned-refused">
-                                    {planned.refused}
+                            {plan.sourceText || plan.commitsNote ? (
+                                <div
+                                    className="flex flex-col gap-0.5 px-1 text-11 text-muted"
+                                    data-testid="release-version-note"
+                                >
+                                    {plan.sourceText ? (
+                                        <span data-testid="release-version-source">{plan.sourceText}</span>
+                                    ) : null}
+                                    {plan.commitsNote ? (
+                                        <span data-testid="release-commits-note">{plan.commitsNote}</span>
+                                    ) : null}
                                 </div>
                             ) : null}
-                            {line ? null : (
-                                <>
-                                    <ChannelButton
-                                        channel="rc"
-                                        selected={choice === "rc" && !fromPlan}
-                                        disabled={!plan.rc || rcSteps.length === 0}
-                                        onPick={() => pick("rc", false)}
-                                        title={t("mc.releaseMenu.rcTitle", { tag: plan.rc ?? "" })}
-                                        hint={
-                                            rcSteps.length ? t("mc.releaseMenu.rcHint") : t("mc.releaseMenu.noRcSteps")
-                                        }
-                                    />
-                                    <ChannelButton
-                                        channel="public"
-                                        selected={choice === "public" && !fromPlan}
-                                        disabled={!plan.publicVersion || publicSteps.length === 0}
-                                        onPick={() => pick("public", false)}
-                                        title={publicTitle}
-                                        hint={
-                                            publicSteps.length === 0
-                                                ? t("mc.releaseMenu.noPublicSteps")
-                                                : plan.publicVersion
-                                                  ? t("mc.releaseMenu.publicHint")
-                                                  : plan.reason
-                                        }
-                                    />
-                                </>
-                            )}
+                            {refusal ? (
+                                <div className="px-1 text-11 text-muted" data-testid="release-line-refused">
+                                    {refusal}
+                                </div>
+                            ) : null}
+                            <ChannelButton
+                                channel="rc"
+                                selected={choice === "rc"}
+                                disabled={!plan.rc || rcSteps.length === 0 || refusal != null}
+                                onPick={() => setChoice("rc")}
+                                title={t("mc.releaseMenu.rcTitle", { tag: plan.rc ?? "" })}
+                                hint={rcSteps.length ? t("mc.releaseMenu.rcHint") : t("mc.releaseMenu.noRcSteps")}
+                                testId="release-rc"
+                            />
+                            <ChannelButton
+                                channel="public"
+                                selected={choice === "public"}
+                                disabled={
+                                    !plan.publicVersion || publicSteps.length === 0 || publicBlocked || refusal != null
+                                }
+                                onPick={() => setChoice("public")}
+                                title={publicTitle}
+                                hint={publicHint}
+                                testId="release-public"
+                            />
+                            {line && onShowShips ? (
+                                <MoltenButton
+                                    variant="secondary"
+                                    size="sm"
+                                    type="button"
+                                    onClick={() => {
+                                        setOpen(false);
+                                        onShowShips();
+                                    }}
+                                    className="flex items-center justify-center gap-1.5"
+                                    data-testid="release-ships"
+                                >
+                                    <List className="size-3" aria-hidden />
+                                    {publicBlocked
+                                        ? tCount("mc.releaseMenu.shipsOpen", blocking)
+                                        : t("mc.releaseMenu.ships", { tag: plan.prefix + line.version })}
+                                </MoltenButton>
+                            ) : null}
                             {!line && choice === "public" && plan.publicIsDecision ? (
                                 <label className="flex flex-col gap-1 text-11 text-muted">
                                     {t("mc.releaseMenu.firstNumber")}
@@ -490,19 +480,10 @@ export function ReleaseMenu({
                             {drift ? (
                                 <PipelineDriftNote drift={drift} busy={busy} onStart={() => launch(true)} />
                             ) : null}
-                            {confirming && tag ? (
-                                <PlannedConfirm
-                                    text={plannedConfirmText(plan, tag)}
-                                    tag={tag}
-                                    busy={busy}
-                                    onStart={() => launch(false, true)}
-                                    onBack={() => setConfirming(false)}
-                                />
-                            ) : null}
                             <MoltenButton
                                 variant="primary"
                                 type="button"
-                                disabled={!tag || busy || confirming}
+                                disabled={!tag || busy}
                                 onClick={() => launch()}
                             >
                                 {busy ? <DominoLoader className="mr-1.5" /> : null}
@@ -598,51 +579,6 @@ function ChannelButton({
             </div>
             <div className="text-11 text-muted">{hint}</div>
         </button>
-    );
-}
-
-// The planned number is smaller than the commits call for: the reason, then the developer's word (#2268).
-function PlannedConfirm({
-    text,
-    tag,
-    busy,
-    onStart,
-    onBack,
-}: {
-    text: string;
-    tag: string;
-    busy: boolean;
-    onStart: () => void;
-    onBack: () => void;
-}) {
-    const t = useT();
-    return (
-        <Callout tone="warning" compact plain data-testid="release-planned-confirm">
-            <div className="flex flex-col gap-2">
-                <span className="text-primary">{text}</span>
-                <div className="flex justify-end gap-2">
-                    <MoltenButton
-                        variant="ghost"
-                        type="button"
-                        onClick={onBack}
-                        className="px-2 py-1"
-                        data-testid="release-planned-back"
-                    >
-                        {t("mc.releaseMenu.plannedBack")}
-                    </MoltenButton>
-                    <MoltenButton
-                        variant="secondary"
-                        type="button"
-                        disabled={busy}
-                        onClick={onStart}
-                        className="px-2 py-1"
-                        data-testid="release-planned-start"
-                    >
-                        {t("mc.releaseMenu.start", { tag })}
-                    </MoltenButton>
-                </div>
-            </div>
-        </Callout>
     );
 }
 

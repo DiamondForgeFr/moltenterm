@@ -8,7 +8,6 @@
 
 import { t, tCount } from "../i18n/i18n";
 import {
-    followingMilestone,
     type NextStation,
     stationSchedule,
     type StationSchedule,
@@ -18,6 +17,7 @@ import { DefaultTagPrefix } from "../releases/versions";
 import type { StatusDotState } from "../suite/labels";
 import { type Milestone, milestoneKey } from "./github";
 import type { MissionGit, RawCommit } from "./mission-model";
+import type { ProposedMilestone, ReleaseProposals } from "./next-release";
 import type { LineCarry, LineFacts, LineFix, LineFixState, LineOffer } from "./release-line-facts";
 
 // The heat scale's mark of a fix's carry (the same on the map and in the block): done, on its way, or waiting. A carry
@@ -89,7 +89,7 @@ export function rcStation(line: LineFacts, prefix: string, milestones: readonly 
 export type DevelopStation = {
     // The version of the milestone that follows the line's; null when none does.
     tag: string;
-    milestone: Milestone;
+    milestone: ProposedMilestone;
     schedule: StationSchedule;
     // What waits on the trunk since the line forked from it, never what the freeze holds (-1 when git could not count).
     waiting: number;
@@ -98,18 +98,23 @@ export type DevelopStation = {
     other: number;
 };
 
+// Develop's station while a line is open: the milestone that follows the line's version, which the collector names with the
+// rule of the proposal (Proposals.Following), and the one after it for the schedule's "then".
 export function developStation(
     line: LineFacts,
     prefix: string,
     milestones: readonly Milestone[],
+    proposals: ReleaseProposals,
     now?: number
 ): DevelopStation {
-    const milestone = followingMilestone(milestones, line.version);
+    const milestone = proposals?.following?.[0] ?? null;
     const tag = milestone ? (prefix || DefaultTagPrefix) + milestoneKey(milestone.title) : null;
     return {
         tag,
         milestone,
-        schedule: tag ? stationSchedule({ tag } as NextStation, milestones, prefix, now) : null,
+        schedule: tag
+            ? stationSchedule({ tag } as NextStation, milestones, prefix, now, proposals.following?.[1])
+            : null,
         waiting: line.waiting ?? -1,
         features: line.waitingkinds?.feat ?? 0,
         fixes: line.waitingkinds?.fix ?? 0,

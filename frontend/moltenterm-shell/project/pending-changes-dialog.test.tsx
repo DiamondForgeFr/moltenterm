@@ -8,6 +8,7 @@ vi.mock("../dialog-frame", () => ({ DialogFrame: ({ children }: { children: Reac
 
 import type { Milestone } from "../mission/github";
 import type { MissionGit } from "../mission/mission-model";
+import type { ReleaseProposals } from "../mission/next-release";
 import { nextStation, waitingCounts } from "./next-station-model";
 import { PendingChangesDialog } from "./pending-changes-dialog";
 
@@ -35,6 +36,13 @@ const Milestone1_1_1: Milestone = {
     html_url: "https://github.com/o/r/milestone/13",
 };
 
+// The collector's answer: the number is the open milestone's (pkg/molten/release/proposal.go).
+const Proposals: ReleaseProposals = {
+    public: { channel: "public", how: "milestone", base: "1.1.1", tag: "v1.1.1", level: "patch", reason: "" },
+    rc: { channel: "rc", how: "milestone", base: "1.1.1", tag: "v1.1.1-1", level: "patch", reason: "" },
+    milestone: { number: 13, title: "v1.1.1", open_issues: 27, html_url: Milestone1_1_1.html_url },
+};
+
 function dialog(planned: ReturnType<typeof nextStation>) {
     return renderToStaticMarkup(
         <PendingChangesDialog
@@ -50,19 +58,19 @@ function dialog(planned: ReturnType<typeof nextStation>) {
 
 describe("the Waiting dialog of a planned station (#1751)", () => {
     it("says the version is planned, with its milestone's open count and due date, instead of an empty list", () => {
-        const planned = nextStation(Git, null, [Milestone1_1_1], Oct13);
+        const planned = nextStation(Git, null, Proposals, [Milestone1_1_1], Oct13);
         expect(planned.state).toBe("planned");
         const html = dialog(planned);
         expect(html).toContain('data-testid="pending-changes-planned"');
-        expect(html).toContain("Planned — v1.1.1, 27 open in its milestone, nothing on develop yet");
+        expect(html).toContain("v1.1.1 is the number of the next open milestone, with 27 open.");
         expect(html).toContain("Due 16 Oct (milestone v1.1.1)");
         expect(html).not.toContain("pending-changes-empty");
     });
 
     it("says the planned version has no due date when its milestone has none", () => {
-        const planned = nextStation(Git, null, [{ ...Milestone1_1_1, due_on: undefined }], Oct13);
+        const planned = nextStation(Git, null, Proposals, [{ ...Milestone1_1_1, due_on: undefined }], Oct13);
         const html = dialog(planned);
-        expect(html).toContain("Planned — v1.1.1, 27 open in its milestone, nothing on develop yet");
+        expect(html).toContain("v1.1.1 is the number of the next open milestone, with 27 open.");
         expect(html).not.toContain("Due ");
     });
 

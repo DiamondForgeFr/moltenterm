@@ -21,6 +21,7 @@ import {
     withLineMapDays,
 } from "./line-map-model";
 import { MissionGit, RawCommit } from "./mission-model";
+import type { ReleaseProposals } from "./next-release";
 
 const NOW = new Date("2026-10-05T12:00:00Z").getTime();
 
@@ -368,11 +369,36 @@ describe("where develop was pushed to main", () => {
     });
 });
 
+// The collector's answer (pkg/molten/release/proposal.go): the map words it and works out no number of its own.
+const FirstPublic: ReleaseProposals = {
+    public: { channel: "public", how: "decision", base: "1.0.0", version: "1.0.0", tag: "v1.0.0", reason: "" },
+    rc: { channel: "rc", how: "decision", base: "1.0.0", version: "1.0.0-2", tag: "v1.0.0-2", reason: "" },
+};
+const Minor: ReleaseProposals = {
+    public: {
+        channel: "public",
+        how: "derived",
+        base: "1.3.0",
+        version: "1.3.0",
+        tag: "v1.3.0",
+        level: "minor",
+        lastpublic: "v1.2.0",
+        reason: "",
+    },
+    rc: { channel: "rc", how: "derived", base: "1.3.0", version: "1.3.0-1", tag: "v1.3.0-1", reason: "" },
+};
+
 describe("the terminus", () => {
     it("is a decision before the first public release", () => {
         const git = makeGit({ tags: [{ name: "v1.0.0-1", sha: "t", date: "2026-10-01T00:00:00Z" }] });
-        const model = buildLineMap({ git, now: NOW, days: 21 });
+        const model = buildLineMap({ git, nextrelease: FirstPublic, now: NOW, days: 21 });
         expect(model.terminus).toMatchObject({ state: "decision", chip: "to decide" });
+    });
+
+    it("has no number of its own: without the collector's proposal there is no terminus tag", () => {
+        const git = makeGit({ tags: [{ name: "v1.0.0-1", sha: "t", date: "2026-10-01T00:00:00Z" }] });
+        const model = buildLineMap({ git, now: NOW, days: 21 });
+        expect(model.terminus.tag ?? null).toBeNull();
     });
 
     it("shows its milestone's due date as the header's chip, 'to decide' kept in the note", () => {
@@ -387,11 +413,12 @@ describe("the terminus", () => {
                 due_on: "2026-10-05T07:00:00Z",
             },
         ];
-        const model = buildLineMap({ git, milestones, now: NOW, days: 21 });
+        const model = buildLineMap({ git, nextrelease: FirstPublic, milestones, now: NOW, days: 21 });
         expect(model.terminus).toMatchObject({ state: "decision", chip: "due today", urgent: true });
         expect(model.terminus.note).toContain("the number is a choice");
         const later = buildLineMap({
             git,
+            nextrelease: FirstPublic,
             milestones: [{ ...milestones[0], due_on: "2026-10-08T07:00:00Z" }],
             now: NOW,
             days: 21,
@@ -407,7 +434,7 @@ describe("the terminus", () => {
             ahead: [feat],
             sincepublic: [feat],
         });
-        const model = buildLineMap({ git, now: NOW, days: 21 });
+        const model = buildLineMap({ git, nextrelease: Minor, now: NOW, days: 21 });
         expect(model.terminus).toMatchObject({ state: "derived", chip: "minor", tag: "v1.3.0", waiting: 1 });
     });
 });

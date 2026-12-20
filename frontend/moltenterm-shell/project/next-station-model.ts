@@ -9,9 +9,18 @@ import { t, tCount } from "../i18n/i18n";
 import { CiState } from "../mission/ci-model";
 import { Milestone, milestoneKey } from "../mission/github";
 import { MissionGit, PipelineDef, RawCommit, toTreeData } from "../mission/mission-model";
+import { commitsNoteText, levelWord, ProposedMilestone, ReleaseProposals } from "../mission/next-release";
 import { ReleaseSession } from "../mission/release-model";
-import { readableSubject, releaseState, tagVersion, treeRules } from "../mission/versions";
-import { compareVersions, DefaultTagPrefix, parseBase, Version } from "../releases/versions";
+import { planReasonText, readableSubject, treeRules } from "../mission/versions";
+import {
+    compareVersions,
+    DefaultTagPrefix,
+    lastPublic,
+    lastRc,
+    parseBase,
+    PlanResult,
+    Version,
+} from "../releases/versions";
 import { when } from "../time-format";
 import { commitKind, pendingCommits } from "./overview-cards-model";
 
@@ -35,19 +44,14 @@ export type NextStation = {
     // The bump level and the commits' reason of a derived station, so a dated one can word its note again.
     level?: string;
     reason?: string;
-    // The station is the milestone of the next version up rather than the derived version (#2069, #2976): its note is
-    // final.
-    milestonefirst?: boolean;
     // The milestones' due dates contradict their versions: a higher version is due before the station's (#2976). The
     // station stays the next version up; this only warns.
     warning?: string;
-    // The number the commits give, when the station is a milestone's instead (#2268): the Release menu keeps it as an
-    // alternative.
-    derivedtag?: string;
+    // What the commits alone would suggest when the number is a milestone's or the line's, said as a note: never a second
+    // proposal and never a confirmation (FR-REL-011).
+    commitsnote?: string;
     // The project has no version scheme yet: no tag, no settings (#2556).
     noscheme?: boolean;
-    // The commits call for a bigger bump than the station's number: starting it asks for a confirmation (#2268).
-    bigger?: boolean;
 };
 
 export type WaitingCounts = {
@@ -72,19 +76,23 @@ export type RunCiTarget = {
 };
 
 // The next station of the header, which the line map's terminus also reads (buildLineMap in
-// ../mission/line-map-build.ts), so the header and the map name the same next version in the same state. Given the
-// milestones, a dated station shows its schedule in the chip and keeps what the chip said in its note.
+// ../mission/line-map-build.ts), so the header and the map name the same next version in the same state. The version is
+// the collector's proposal (FR-REL-011: one rule, in Go, the one `molten release plan` reads); this words it and decides
+// nothing. Null while the snapshot holds no proposal. Given the milestones, a dated station shows its schedule in the chip
+// and keeps what the chip said in its note.
 export function nextStation(
     git: MissionGit,
     session: ReleaseSession,
+    proposals: ReleaseProposals,
     milestones?: readonly Milestone[],
     now: number = Date.now()
 ): NextStation {
-    const station = plainStation(git, session, milestones);
+    const station = plainStation(git, session, proposals);
     if (station == null || milestones == null) {
         return station;
     }
-    const scheduled = scheduledStation(station, stationSchedule(station, milestones, git.tagprefix, now));
+    const schedule = stationSchedule(station, milestones, git.tagprefix, now, proposals?.following?.[0]);
+    const scheduled = scheduledStation(station, schedule);
     const warning = datesWarning(scheduled, milestones, git.tagprefix);
     return warning ? { ...scheduled, warning } : scheduled;
 }
@@ -119,7 +127,7 @@ function scheduledStation(station: NextStation, schedule: StationSchedule): Next
     let note = station.note;
     if (station.state === "decision") {
         note = t("project.station.decisionNote");
-    } else if (station.state === "derived" && station.chip && !station.milestonefirst) {
+    } else if (station.state === "derived" && station.chip) {
         note = station.reason
             ? t("project.station.levelDerivedReason", { level: station.chip, reason: station.reason })
             : t("project.station.levelDerived", { level: station.chip });
@@ -127,144 +135,88 @@ function scheduledStation(station: NextStation, schedule: StationSchedule): Next
     return { ...station, chip: schedule.chip, urgent: schedule.urgent, chiptitle: schedule.title, note };
 }
 
-function plainStation(git: MissionGit, session: ReleaseSession, milestones?: readonly Milestone[]): NextStation {
-    if (git == null) {
+function plainStation(git: MissionGit, session: ReleaseSession, proposals: ReleaseProposals): NextStation {
+    if (git == null || proposals?.public == null) {
         return null;
     }
     const tree = toTreeData(git);
     const rules = treeRules(tree);
     const prefix = rules.tagprefix || DefaultTagPrefix;
-    const { next, lastPublic: last, lastRc } = releaseState(tree.tags, git.ahead ?? [], git.sincepublic ?? [], rules);
+    const proposal = proposals.public;
     // Picking the number happens in the Release menu: a public release on its way carries the chosen one.
     if (session?.channel === "public" && session.tag) {
-        const decided = next.how !== "derived" || next.version !== session.version;
+        const decided = proposal.how === "decision" || proposal.base !== session.version;
         return {
             tag: session.tag,
             state: decided ? "chosen" : "derived",
-            chip: decided ? t("project.station.chosen") : levelLabel(next.level),
+            chip: decided ? t("project.station.chosen") : levelLabel(proposal.level),
             note: decided
                 ? t("project.station.chosenNote", { tag: session.tag })
                 : t("project.station.onItsWay", { tag: session.tag }),
         };
     }
-    if (next.how === "nothing" || !next.version) {
-        const floor = last ? parseBase(tagVersion(last.name.trim(), prefix)) : null;
-        return (
-            plannedStation(git, prefix, milestones, floor) ?? {
-                tag: null,
-                state: "nothing",
-                chip: null,
-                note: next.reason || t("project.station.nothing"),
-            }
-        );
-    }
-    if (next.how === "decision" && last == null && lastRc == null && !git.versionsdeclared) {
-        // No tag and no settings: the project has no version scheme, and no first number is made up (#2556).
-        return (
-            plannedStation(git, prefix, milestones, null) ?? {
-                tag: null,
-                state: "nothing",
-                chip: null,
-                note: t("project.station.noScheme"),
-                noscheme: true,
-            }
-        );
-    }
-    if (next.how === "decision") {
+    if (proposal.how === "refused" || !proposal.tag) {
         return {
-            tag: prefix + next.version,
-            state: "decision",
-            chip: t("project.station.toDecide"),
-            note: next.reason || t("project.station.choice"),
+            tag: null,
+            state: "nothing",
+            chip: null,
+            note: proposal.lastpublic
+                ? t("mc.versionReason.nothingVisible", { tag: proposal.lastpublic })
+                : t("project.station.nothing"),
         };
     }
-    const floor = last ? parseBase(tagVersion(last.name.trim(), prefix)) : null;
-    const first = nextVersionMilestone(milestones, floor);
-    if (first != null && milestoneKey(first.title) !== next.version) {
-        return milestoneFirstStation(git, prefix, first, floor, prefix + next.version, next.level, next.reason);
+    if (proposal.how === "milestone") {
+        return milestoneStation(proposals, prefix);
     }
+    const commits = (git.sincepublic ?? []).map((c) => ({ subject: c.subject }));
+    const commitsReason = proposal.how === "derived" || proposal.how === "decision";
+    const reason = commitsReason ? planReasonText(proposal as PlanResult, rules, commits) : "";
+    if (proposal.how === "decision") {
+        const names = tree.tags.map((tag) => tag.name);
+        if (!lastPublic(rules, names) && !lastRc(rules, names) && !git.versionsdeclared) {
+            // No tag and no settings: the project has no version scheme, and no first number is made up (#2556).
+            return { tag: null, state: "nothing", chip: null, note: t("project.station.noScheme"), noscheme: true };
+        }
+        return {
+            tag: proposal.tag,
+            state: "decision",
+            chip: t("project.station.toDecide"),
+            note: reason || t("project.station.choice"),
+        };
+    }
+    const note = commitsNoteText(proposal, prefix);
     return {
-        tag: prefix + next.version,
+        tag: proposal.tag,
         state: "derived",
-        chip: levelLabel(next.level),
-        note: next.reason ? t("project.station.derivedReason", { reason: next.reason }) : t("project.station.derived"),
-        level: next.level,
-        reason: next.reason,
+        chip: levelLabel(proposal.level),
+        note: reason ? t("project.station.derivedReason", { reason }) : t("project.station.derived"),
+        level: proposal.level,
+        reason,
+        ...(note ? { commitsnote: note } : {}),
     };
 }
 
 function levelLabel(level: string): string {
-    return level ? t(`project.station.levels.${level}`) : null;
+    return level ? levelWord(level) : null;
 }
 
-// When the commits justify no release, the station is the open milestone that names the next version up (FR-MC-021,
-// #1751, #2976): the lowest version above the last tag, whatever the due dates. Buckets like "Later" name no version
-// and never count.
-function plannedStation(
-    git: MissionGit,
-    prefix: string,
-    milestones: readonly Milestone[],
-    floor: Version
-): NextStation {
-    const milestone = nextVersionMilestone(milestones, floor);
-    if (milestone == null) {
-        return null;
-    }
-    const tag = prefix + milestoneKey(milestone.title);
+// The next open milestone is the number (FR-REL-011, #2976): the lowest version above the last release whose milestone is
+// open, whatever its due date, and the commits are a note beside it. The collector chose it with the rule of
+// `molten release plan`; the station words it.
+function milestoneStation(proposals: ReleaseProposals, prefix: string): NextStation {
+    const proposal = proposals.public;
+    const note = commitsNoteText(proposal, prefix);
     return {
-        tag,
+        tag: proposal.tag,
         state: "planned",
-        chip: t("project.station.toDecide"),
+        chip: levelLabel(proposal.level),
         note: t("project.station.planned", {
-            tag,
-            open: tCount("project.station.open", milestone.open_issues ?? 0),
-            trunk: git.trunk || t("project.theTrunk"),
+            tag: proposal.tag,
+            open: tCount("project.station.open", proposals.milestone?.open_issues ?? 0),
         }),
+        level: proposal.level,
+        ...(note ? { commitsnote: note } : {}),
     };
-}
-
-const BumpRank: Record<string, number> = { patch: 1, minor: 2, major: 3 };
-
-// A derived release goes to the milestone of the next version up (FR-MC-021, #2069, #2976), not to the later milestone
-// its derived number happens to match. When the commits call for a bigger bump than that milestone, the note says so
-// as advice; the Release menu offers the milestone's number first and the computed one beside it (#2268).
-function milestoneFirstStation(
-    git: MissionGit,
-    prefix: string,
-    milestone: Milestone,
-    floor: Version,
-    derivedTag: string,
-    derivedLevel: string,
-    reason: string
-): NextStation {
-    const tag = prefix + milestoneKey(milestone.title);
-    const level = bumpLevel(floor, parseBase(milestoneKey(milestone.title)));
-    const trunk = git.trunk || t("project.theTrunk");
-    let note = t("project.station.nextVersionUp", { tag, trunk });
-    const bigger = (BumpRank[derivedLevel] ?? 0) > (BumpRank[level] ?? 0);
-    if (bigger) {
-        const vars = { tag, derived: derivedTag, level: levelLabel(derivedLevel), trunk, reason };
-        note = reason ? t("project.station.biggerBump", vars) : t("project.station.biggerBumpPlain", vars);
-    }
-    return {
-        tag,
-        state: "derived",
-        chip: levelLabel(level),
-        note,
-        level,
-        reason,
-        milestonefirst: true,
-        derivedtag: derivedTag,
-        bigger,
-    };
-}
-
-// The bump from the last public version to a milestone's; a first release counts as major.
-function bumpLevel(from: Version, to: Version): string {
-    if (from == null || to == null || to.major > from.major) {
-        return "major";
-    }
-    return to.minor > from.minor ? "minor" : "patch";
 }
 
 function namedMilestones(milestones: readonly Milestone[], floor: Version): { m: Milestone; version: Version }[] {
@@ -272,13 +224,6 @@ function namedMilestones(milestones: readonly Milestone[], floor: Version): { m:
         .filter((m) => m != null)
         .map((m) => ({ m, version: parseBase(milestoneKey(m.title)) }))
         .filter(({ version }) => version != null && (floor == null || compareVersions(version, floor) > 0));
-}
-
-// Versions go up (#2976): the open milestone whose title names the smallest version above the floor. A due date never
-// picks it; null when no open milestone names a version above the floor.
-function nextVersionMilestone(milestones: readonly Milestone[], floor: Version): Milestone {
-    const lowest = namedMilestones(milestones, floor).sort((a, b) => compareVersions(a.version, b.version));
-    return lowest[0]?.m ?? null;
 }
 
 export type StationSchedule = {
@@ -349,28 +294,20 @@ export function stationMilestone(milestones: readonly Milestone[], version: stri
     );
 }
 
-// The milestone after the station's, by the station's rule (#2976): the open milestone that names the next version up
-// after the station's version, whatever the due dates. Buckets like "Later" name no version and never count.
-export function followingMilestone(milestones: readonly Milestone[], version: string): Milestone {
-    const floor = parseBase(version);
-    if (floor == null) {
-        return null;
-    }
-    return nextVersionMilestone(milestones, floor);
-}
-
+// The schedule of a station: its milestone's due date, and the milestone that follows it. The collector names the
+// following one with the rule of the proposal (Proposals.Following), so the window never ranks milestones itself.
 export function stationSchedule(
     station: NextStation,
     milestones: readonly Milestone[],
     prefix: string,
-    now: number = Date.now()
+    now: number = Date.now(),
+    next?: ProposedMilestone
 ): StationSchedule {
     const version = station?.tag ? station.tag.slice((prefix || DefaultTagPrefix).length) : "";
     const current = stationMilestone(milestones, version);
     if (current == null && !station?.tag) {
         return null;
     }
-    const next = followingMilestone(milestones, version);
     const due = current?.due_on ? shortDate(current.due_on) : "";
     const days = due ? daysUntil(current.due_on, now) : null;
     const rtn: StationSchedule = {

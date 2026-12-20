@@ -19,6 +19,7 @@ import {
     RunRecord,
     RunStateLabels,
 } from "../mission/mission-model";
+import { proposedTag, type ReleaseProposal, type ReleaseProposals } from "../mission/next-release";
 import type { ReleaseRun } from "../mission/release-run";
 import { ReleaseState } from "../mission/versions";
 import { ago, duration, when } from "../time-format";
@@ -151,17 +152,18 @@ export function pendingCommits(git: Pick<MissionGit, "trunk" | "release" | "ahea
     return (singleBranch ? git.sincepublic : git.ahead) ?? [];
 }
 
-// The next version itself lives in the header band (DS-MC-012: one home); the card shows what it is made of.
+// The next version itself lives in the header band (DS-MC-012: one home); the card shows what it is made of. The milestone
+// it draws progress for is the one the collector's proposal is (FR-REL-011), else the one that names the proposal's version.
 export function nextReleaseView(
     state: ReleaseState,
     git: Pick<MissionGit, "trunk" | "release" | "ahead" | "sincepublic" | "lastpublic">,
     milestones: readonly Milestone[],
-    githubState: GithubState
+    githubState: GithubState,
+    proposals?: ReleaseProposals
 ): NextReleaseView {
     if (state == null || git == null) {
         return null;
     }
-    const { next } = state;
     const singleBranch = !git.release || git.release === git.trunk;
     const { total, bars } = releaseBars(pendingCommits(git));
     const scope = singleBranch
@@ -169,7 +171,10 @@ export function nextReleaseView(
             ? t("project.overview.scope.since", { tag: git.lastpublic })
             : t("project.overview.scope.on", { branch: git.trunk || t("project.theTrunk") })
         : t("project.overview.scope.notYetOn", { trunk: git.trunk, release: git.release });
-    const m = milestoneView(pickMilestone(milestones, next.version));
+    const proposed = proposals?.milestone
+        ? (milestones ?? []).find((m) => m?.number === proposals.milestone.number)
+        : null;
+    const m = milestoneView(proposed ?? pickMilestone(milestones, proposals?.public?.base ?? ""));
     return {
         scope,
         total,
@@ -200,19 +205,18 @@ function releaseOf(tag: RawTag): ReleaseView {
 }
 
 // Both come from the repository's tags (the collector reads them with git), so a project without GitHub shows them too.
-export function releasesView(state: ReleaseState, tagPrefix = "v"): ReleasesView {
+// The number of the first public release is the collector's proposal (FR-REL-011), the same one the Release menu offers.
+export function releasesView(state: ReleaseState, proposal?: ReleaseProposal): ReleasesView {
     if (state == null) {
         return null;
     }
     const rc = releaseOf(state.lastRc);
     const pub = releaseOf(state.lastPublic);
+    const first = proposedTag(proposal);
     return {
         rc,
         public: pub,
-        firstPublic:
-            pub == null && state.next.version
-                ? t("project.overview.firstPublic", { tag: `${tagPrefix}${state.next.version}` })
-                : "",
+        firstPublic: pub == null && first ? t("project.overview.firstPublic", { tag: first }) : "",
     };
 }
 
