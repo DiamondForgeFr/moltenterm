@@ -1,0 +1,775 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Maquette #2986 — Brokk range la file d'après vos priorités (FR-MC-055)</title>
+<style>
+/* Tokens copied from frontend/moltenterm-shell/tokens.css (dark :root, then :root.mt-light), as in the validated mockups #2091 and #2995. */
+.mt {
+    --mt-text-11: 11px; --mt-text-12: 12px; --mt-text-13: 13px;
+    --mt-weight-regular: 400; --mt-weight-medium: 500; --mt-weight-semibold: 600;
+    --mt-radius-control: 4px; --mt-radius-panel: 6px; --mt-radius-bubble: 12px;
+    --mt-surface-0: #141210; --mt-surface-1: #1a1815; --mt-surface-2: #23201c; --mt-surface-3: #2b2723;
+    --mt-text-1: #f2ede6; --mt-text-2: #c3bbb1; --mt-text-3: #a0968b;
+    --mt-state-blocked: #ee4f6b; --mt-state-blocked-text: #ff8a9a; --mt-state-running: #ffb547;
+    --mt-state-ready: #4cc38a; --mt-state-draft: #8e8780; --mt-state-waiting: #b59cf5;
+    --mt-state-warning: #e8d46a;
+    --mt-line-1: rgba(242, 237, 230, 0.08); --mt-line-2: rgba(242, 237, 230, 0.14); --mt-line-control: #857b70;
+    --mt-veil: #ffffff; --mt-sink: #000000;
+    --mt-action: #ff7c0d; --mt-action-fg: #1c0f04; --mt-action-text: #ff9442;
+    --mt-focus: #ffa45c;
+    --mt-shadow-highlight: inset 0 1px 0 rgb(255 255 255 / 0.04);
+    --mt-shadow-command: var(--mt-shadow-highlight), 0 16px 40px rgb(0 0 0 / 0.5);
+    --mt-shadow-e2: 0 8px 22px rgb(0 0 0 / 0.42);
+    --df-line: var(--mt-line-2);
+    --df-tile-heat: var(--mt-state-running);
+    --df-tile-edge: color-mix(in srgb, var(--df-tile-heat) 45%, transparent);
+    --df-tile-from: color-mix(in srgb, var(--df-tile-heat) 26%, var(--mt-surface-3));
+    --df-tile-to: color-mix(in srgb, var(--df-tile-heat) 12%, var(--mt-surface-2));
+    --df-tile-fg: color-mix(in srgb, var(--df-tile-heat) 80%, var(--mt-text-1));
+    --mono: ui-monospace, "SF Mono", Menlo, monospace;
+    color: var(--mt-text-1);
+    font-family: Inter, -apple-system, "Segoe UI", system-ui, sans-serif;
+    font-size: var(--mt-text-13);
+}
+.mt.mt-light {
+    --mt-surface-0: #efeae3; --mt-surface-1: #f8f5f0; --mt-surface-2: #ffffff; --mt-surface-3: #ffffff;
+    --mt-text-1: #1f1a15; --mt-text-2: #4d453d; --mt-text-3: #6b6158;
+    --mt-line-1: rgba(31, 26, 21, 0.09); --mt-line-2: rgba(31, 26, 21, 0.16); --mt-line-control: #8c8278;
+    --mt-action-text: #a84a00; --mt-focus: #c25600;
+    --mt-state-blocked: #b42e4a; --mt-state-blocked-text: #b42e4a; --mt-state-running: #b86e00;
+    --mt-state-ready: #1e7f52; --mt-state-draft: #77706a; --mt-state-waiting: #6e52c8; --mt-state-warning: #765a00;
+    --mt-veil: #1f1a15; --mt-sink: #b5aca2;
+    --mt-shadow-highlight: inset 0 1px 0 rgb(255 255 255 / 0.6);
+    --mt-shadow-command: var(--mt-shadow-highlight), 0 16px 40px rgb(31 26 21 / 0.2);
+    --mt-shadow-e2: 0 8px 22px rgb(31 26 21 / 0.18);
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: #0b0a09; }
+svg.i { width: 1em; height: 1em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+
+/* ---------- Mockup document ---------- */
+.doc { width: 1400px; padding: 36px 36px 56px; color: #e9e3da; font-family: Inter, -apple-system, system-ui, sans-serif; }
+.doc h1 { margin: 0 0 6px; font-size: 24px; font-weight: 600; }
+.doc .lead { margin: 0 0 4px; color: #b9b0a5; font-size: 14px; line-height: 1.55; max-width: 1300px; }
+code { font-family: var(--mono, ui-monospace, monospace); font-size: 12px; color: #e0d6c8; }
+.frame { margin-top: 44px; }
+.frame > h2 { display: flex; align-items: baseline; gap: 12px; margin: 0 0 6px; font-size: 18px; font-weight: 600; }
+.frame > h2 .n { color: #8e8780; }
+.frame > h2 .ac { color: #8e8780; font-size: 13px; font-weight: 500; }
+.frame > p.cap { margin: 0 0 16px; color: #b9b0a5; font-size: 13px; line-height: 1.55; max-width: 1320px; }
+.row { display: flex; gap: 26px; align-items: flex-start; }
+.col { display: flex; flex-direction: column; gap: 8px; }
+.lab { color: #8e8780; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
+.annot { max-width: 360px; color: #b9b0a5; font-size: 12px; line-height: 1.5; }
+.annot b { color: #f2ede6; font-weight: 600; }
+.decisions { margin-top: 48px; padding: 18px 22px; border-radius: 8px; background: #151311; box-shadow: inset 0 0 0 1px #2e2a26; }
+.decisions h2 { margin: 0 0 10px; font-size: 18px; }
+.decisions ol { margin: 0; padding-left: 22px; color: #cfc7bc; font-size: 13px; line-height: 1.6; columns: 2; column-gap: 40px; }
+.decisions li { margin-bottom: 8px; break-inside: avoid; }
+.decisions b { color: #f2ede6; }
+.keys { margin-top: 18px; color: #a89f94; font-size: 12px; line-height: 1.6; }
+
+/* ---------- Brokk's group panel (boss/brokk-group.css, brokk-agents.css after #2091) ---------- */
+.gp { position: relative; display: flex; flex-direction: column; width: 420px; padding: 0 12px 10px; overflow: hidden; background: var(--mt-surface-1); border: 1px solid color-mix(in srgb, var(--mt-action) 60%, transparent); border-radius: var(--mt-radius-panel); box-shadow: var(--mt-shadow-command); }
+.gp-head { display: flex; align-items: center; gap: 8px; min-height: 40px; margin: 0 -12px; padding: 0 8px 0 12px; border-bottom: 1px solid var(--mt-line-1); }
+.gp-title { margin: 0; color: var(--mt-text-1); font-size: 13px; font-weight: var(--mt-weight-semibold); }
+.gp-count { color: var(--mt-text-3); font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.gp-count b { color: var(--mt-text-2); font-weight: var(--mt-weight-medium); }
+.sp { flex: 1; }
+.bi { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: var(--mt-radius-control); color: var(--mt-text-2); font-size: 13px; }
+
+/* New: the view switch in the header (SegmentedControl compact; the chosen segment carries the action liseré) */
+.seg { display: inline-flex; gap: 2px; padding: 2px; border-radius: var(--mt-radius-control); background: color-mix(in srgb, var(--mt-sink) 25%, transparent); box-shadow: inset 0 0 0 1px var(--mt-line-1); }
+.mt-light .seg { background: color-mix(in srgb, var(--mt-sink) 22%, transparent); }
+.sg { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px; border-radius: 3px; color: var(--mt-text-3); font-size: 11.5px; white-space: nowrap; }
+.sg svg { font-size: 12px; }
+.sg.on { background: color-mix(in srgb, var(--mt-veil) 8%, transparent); color: var(--mt-text-1); box-shadow: inset 0 -2px 0 var(--mt-action); }
+.cb { display: inline-grid; place-items: center; min-width: 16px; height: 15px; padding: 0 4px; border-radius: 9999px; background: color-mix(in srgb, var(--mt-veil) 12%, transparent); color: var(--mt-text-1); font-size: 10px; font-weight: var(--mt-weight-semibold); font-variant-numeric: tabular-nums; }
+
+/* Tools bar (from #2091) */
+.tools { display: flex; flex-direction: column; gap: 8px; margin: 0 -12px; padding: 10px 12px; border-bottom: 1px solid var(--mt-line-1); }
+.search { display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 8px; border-radius: var(--mt-radius-control); background: color-mix(in srgb, var(--mt-sink) 25%, transparent); box-shadow: inset 0 0 0 1px var(--mt-line-2); color: var(--mt-text-3); font-size: 12px; }
+.mt-light .search { background: var(--mt-surface-2); }
+.search .ph { flex: 1; }
+.search .kbd { padding: 1px 5px; border-radius: 3px; box-shadow: inset 0 0 0 1px var(--mt-line-2); color: var(--mt-text-3); font-size: 10.5px; font-family: var(--mono); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.fc { display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 8px; border-radius: 9999px; box-shadow: inset 0 0 0 1px var(--mt-line-2); color: var(--mt-text-2); font-size: 11.5px; white-space: nowrap; }
+.fc .c { color: var(--mt-text-3); font-variant-numeric: tabular-nums; }
+
+/* New: the queue's tools: the priorities in one line, and what the computer has room for */
+.prio { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12px; color: var(--mt-text-3); }
+.prio .pl { color: var(--mt-text-2); font-weight: var(--mt-weight-medium); margin-right: 2px; }
+.tag { display: inline-flex; align-items: center; gap: 4px; height: 19px; padding: 0 6px; border-radius: var(--mt-radius-control); box-shadow: inset 0 0 0 1px var(--mt-line-2); color: var(--mt-text-2); font-size: 11px; white-space: nowrap; }
+.tag .rk { color: var(--mt-text-3); font-variant-numeric: tabular-nums; }
+.tag.none { box-shadow: inset 0 0 0 1px var(--mt-line-1); color: var(--mt-text-3); }
+.tag.blocked { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mt-state-blocked) 55%, transparent); color: var(--mt-state-blocked-text); }
+.lnk { display: inline-flex; align-items: center; gap: 4px; color: var(--mt-action-text); font-size: 12px; font-weight: var(--mt-weight-medium); white-space: nowrap; }
+.room { display: flex; align-items: center; gap: 6px; color: var(--mt-text-3); font-size: 11.5px; }
+.room b { color: var(--mt-text-2); font-weight: var(--mt-weight-medium); }
+
+/* GroupHeader form="band" */
+.band { display: flex; align-items: center; gap: 8px; height: 26px; margin: 0 -12px; padding: 0 12px; background: color-mix(in srgb, var(--mt-veil) 4%, transparent); border-bottom: 1px solid var(--mt-line-1); color: var(--mt-text-3); font-size: 10.5px; font-weight: var(--mt-weight-semibold); letter-spacing: .07em; text-transform: uppercase; }
+.band .bc { color: var(--mt-text-2); font-variant-numeric: tabular-nums; }
+.band .note { margin-left: auto; font-size: 10.5px; font-weight: var(--mt-weight-regular); letter-spacing: 0; text-transform: none; }
+
+/* Main agent row (#2091) */
+.ag { display: grid; grid-template-columns: 20px minmax(0, 1fr); column-gap: 8px; align-items: start; margin: 0 -12px; padding: 7px 12px; border-bottom: 1px solid var(--mt-line-1); }
+.ag .l1 { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.ag .nm { color: var(--mt-text-1); font-size: 12.5px; font-weight: var(--mt-weight-medium); white-space: nowrap; }
+.ag .cli { color: var(--mt-text-3); font-size: 11.5px; white-space: nowrap; }
+.ag .state, .hr .state { margin-left: auto; font-size: 11px; font-weight: var(--mt-weight-semibold); white-space: nowrap; }
+.state.working { color: var(--mt-state-running); }
+.state.waiting { color: var(--mt-state-waiting); }
+.state.failed { color: var(--mt-state-blocked-text); }
+.state.idle { color: var(--mt-text-3); font-weight: var(--mt-weight-medium); }
+.ag .l2, .hr .l2 { display: flex; align-items: center; gap: 6px; min-width: 0; margin-top: 2px; color: var(--mt-text-2); font-size: 12px; }
+.tk { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tk b { color: var(--mt-text-1); font-weight: var(--mt-weight-regular); }
+.subn { flex: none; color: var(--mt-text-3); font-size: 11px; }
+.wsd { display: inline-block; width: 7px; height: 7px; border-radius: 50%; flex: none; }
+.mini { position: relative; isolation: isolate; display: inline-flex; flex: none; align-items: center; justify-content: center; width: 20px; height: 20px; color: var(--df-tile-fg); font-size: 11px; font-weight: var(--mt-weight-semibold); line-height: 1; }
+.mini::before { content: ""; position: absolute; z-index: -1; inset: 0; border: 1px solid var(--df-tile-edge); border-radius: 9999px; background: linear-gradient(to bottom right, var(--df-tile-from), var(--df-tile-to)); mask: radial-gradient(circle at 18px 18px, transparent 5.5px, #000 6px); }
+.mini .ms { position: absolute; right: -2px; bottom: -2px; display: flex; line-height: 0; }
+
+/* Workspace folders of the Agents view (#2091, unchanged) */
+.list { margin: 0; padding: 0; list-style: none; }
+.ws { margin: 0 -12px; border-bottom: 1px solid var(--mt-line-1); }
+.ws:last-child { border-bottom: 0; }
+.wsh { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 12px 0 8px; color: var(--mt-text-1); font-size: 12px; font-weight: var(--mt-weight-medium); }
+.chev { display: inline-grid; place-items: center; width: 16px; height: 16px; color: var(--mt-text-3); font-size: 12px; }
+.wsh .wsd { width: 8px; height: 8px; }
+.wsh .cur { color: var(--mt-text-3); font-size: 11px; font-weight: var(--mt-weight-regular); }
+.cnts { display: inline-flex; align-items: center; gap: 10px; color: var(--mt-text-3); font-size: 11px; font-weight: var(--mt-weight-regular); font-variant-numeric: tabular-nums; }
+.cnts > span { display: inline-flex; align-items: center; gap: 4px; }
+.wsh.idle { color: var(--mt-text-2); }
+.wsb { padding: 0 12px 6px 12px; }
+.ag2 { display: grid; grid-template-columns: 16px 20px minmax(0, 1fr); column-gap: 8px; align-items: start; margin: 0 -6px; padding: 7px 6px; border-radius: var(--mt-radius-control); }
+.ag2 .l1 { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.ag2 .l2 { display: flex; align-items: center; gap: 8px; min-width: 0; margin-top: 2px; color: var(--mt-text-2); font-size: 12px; }
+.ag2 .nm { color: var(--mt-text-1); font-size: 12.5px; font-weight: var(--mt-weight-medium); white-space: nowrap; }
+.ag2 .cli { color: var(--mt-text-3); font-size: 11.5px; }
+.ag2 .state { margin-left: auto; font-size: 11px; font-weight: var(--mt-weight-semibold); }
+.ag2 .chev { margin-top: 2px; }
+.ag2 .chev.none { visibility: hidden; }
+.qc { display: grid; grid-template-columns: 20px minmax(0, 1fr); column-gap: 8px; margin: 3px -6px; padding: 9px 6px 9px 30px; border-radius: var(--mt-radius-control); background: color-mix(in srgb, var(--mt-sink) 22%, transparent); font-size: 12px; }
+.qc .qs { color: var(--mt-text-3); font-size: 11px; font-weight: var(--mt-weight-semibold); }
+.qc .qt { color: var(--mt-text-2); margin-top: 2px; }
+.qc .qt b { color: var(--mt-text-1); font-weight: var(--mt-weight-medium); }
+.qc .qd { color: var(--mt-text-3); font-size: 11.5px; margin-top: 2px; }
+.qc .qa { display: flex; align-items: center; gap: 10px; margin-top: 6px; }
+.qc .qa .end { margin-left: auto; display: inline-flex; gap: 8px; color: var(--mt-text-3); }
+
+/* Status dot (suite/labels.css) */
+.sd { display: inline-block; flex: none; width: 8px; height: 8px; border-radius: 9999px; }
+.sd.running { border: 2px solid var(--mt-state-running); border-right-color: color-mix(in srgb, var(--mt-state-running) 25%, transparent); }
+.sd.ready { background: var(--mt-state-ready); }
+.sd.draft { border: 1.5px solid var(--mt-state-draft); }
+.sd.waiting { background: var(--mt-state-waiting); box-shadow: 0 0 0 2px color-mix(in srgb, var(--mt-state-waiting) 30%, transparent); }
+.sd.blocked { border-radius: 0; transform: rotate(45deg) scale(.82); background: var(--mt-state-blocked); }
+
+/* Running heavy work (a held slot) */
+.hr { display: grid; grid-template-columns: 20px minmax(0, 1fr); column-gap: 8px; align-items: start; margin: 0 -12px; padding: 7px 12px; border-bottom: 1px solid var(--mt-line-1); }
+.hr .slot { display: grid; place-items: center; width: 20px; height: 20px; }
+.hr .l1 { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--mt-text-1); font-size: 12.5px; }
+.hr .l1 svg { color: var(--mt-text-3); font-size: 12px; }
+.hr .dur { margin-left: auto; color: var(--mt-text-3); font-size: 11px; font-variant-numeric: tabular-nums; }
+
+/* New: a waiting task (flat rows divided by hairlines, BlockRows) */
+.qr { position: relative; display: grid; grid-template-columns: 12px 20px minmax(0, 1fr); column-gap: 7px; align-items: start; margin: 0 -12px; padding: 8px 12px 8px 6px; border-bottom: 1px solid var(--mt-line-1); }
+.qr .grip { margin-top: 3px; color: var(--mt-text-3); font-size: 12px; opacity: 0; }
+.qr.hov { background: color-mix(in srgb, var(--mt-veil) 5%, transparent); }
+.qr.hov .grip { opacity: 1; }
+.qseat { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border: 1px dashed var(--mt-line-control); border-radius: 9999px; color: var(--mt-text-3); font-size: 10.5px; font-weight: var(--mt-weight-semibold); font-variant-numeric: tabular-nums; }
+.qseat.sq { border-radius: 5px; }
+.qseat.held { border-color: color-mix(in srgb, var(--mt-state-blocked) 70%, transparent); color: var(--mt-state-blocked-text); }
+.qr .l1 { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.qr .kd { color: var(--mt-text-3); font-size: 12px; }
+.qr .ti { flex: 1; min-width: 0; color: var(--mt-text-2); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.qr .ti b { color: var(--mt-text-1); font-weight: var(--mt-weight-medium); }
+.eta { display: inline-flex; align-items: center; gap: 4px; flex: none; color: var(--mt-text-2); font-size: 11.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.eta svg { color: var(--mt-text-3); font-size: 11px; }
+.eta.next { color: var(--mt-text-1); font-weight: var(--mt-weight-semibold); }
+.eta.dep { color: var(--mt-text-3); }
+.qr .l2 { display: flex; align-items: center; gap: 6px; min-width: 0; margin-top: 3px; color: var(--mt-text-3); font-size: 11.5px; white-space: nowrap; }
+.qr .l2 .pj { display: inline-flex; align-items: center; gap: 5px; color: var(--mt-text-2); }
+.qr .l2 .tag { margin-left: auto; }
+.qr .l3 { margin-top: 3px; color: var(--mt-text-3); font-size: 11.5px; line-height: 1.4; }
+.qr .l3.blocked { color: var(--mt-state-blocked-text); }
+.qr .acts { display: flex; align-items: center; gap: 12px; margin-top: 6px; }
+.qr .acts .q2 { color: var(--mt-text-2); font-size: 12px; }
+.qr.flash { background: color-mix(in srgb, var(--mt-veil) 7%, transparent); }
+.mv { display: inline-flex; align-items: center; gap: 2px; color: var(--mt-text-1); font-size: 11px; font-weight: var(--mt-weight-semibold); }
+
+/* Drag */
+.qr.drag { z-index: 3; margin: 4px -4px 4px -8px; background: var(--mt-surface-3); border-radius: var(--mt-radius-control); border-bottom-color: transparent; box-shadow: var(--mt-shadow-e2), inset 0 0 0 1px var(--mt-line-2); }
+.qr.drag .grip { opacity: 1; color: var(--mt-text-1); }
+.drophint { grid-column: 3; margin-top: 6px; color: var(--mt-text-2); font-size: 11.5px; line-height: 1.4; }
+.dropline { position: relative; height: 2px; margin: -1px -12px -1px 6px; background: var(--mt-action); z-index: 4; }
+.dropline::before { content: ""; position: absolute; left: -4px; top: -3px; width: 8px; height: 8px; border-radius: 50%; background: var(--mt-action); }
+.hole { margin: 4px -6px 4px 12px; height: 38px; border: 1px dashed var(--mt-line-control); border-radius: var(--mt-radius-control); opacity: .7; }
+
+/* Brokk's one line in the panel: his brass portrait, his words, Undo */
+.bl { display: flex; align-items: flex-start; gap: 8px; margin: 0 -12px; padding: 8px 12px; border-bottom: 1px solid var(--mt-line-1); box-shadow: inset 2px 0 0 var(--mt-state-running); color: var(--mt-text-1); font-size: 12px; line-height: 1.45; }
+.bl .t { flex: 1; }
+.bface { position: relative; display: inline-grid; place-items: center; flex: none; width: 18px; height: 18px; border-radius: 9999px; border: 1px solid var(--df-tile-edge); background: linear-gradient(to bottom right, var(--df-tile-from), var(--df-tile-to)); color: var(--df-tile-fg); font-size: 9.5px; font-weight: var(--mt-weight-semibold); }
+
+/* New: the priority editor, in place of the priorities' line */
+.pe { display: flex; flex-direction: column; gap: 0; }
+.pe .ph { display: flex; align-items: baseline; gap: 8px; margin-bottom: 4px; }
+.pe .ph .tt { color: var(--mt-text-1); font-size: 12.5px; font-weight: var(--mt-weight-semibold); }
+.pe .ph .hint { color: var(--mt-text-3); font-size: 11.5px; }
+.per { display: grid; grid-template-columns: 12px 14px 64px minmax(0, 1fr) 58px 20px; column-gap: 7px; align-items: center; margin: 0 -12px; padding: 6px 12px 6px 8px; border-bottom: 1px solid var(--mt-line-1); font-size: 12px; }
+.per:first-of-type { border-top: 1px solid var(--mt-line-1); }
+.per .grip { color: var(--mt-text-3); font-size: 12px; }
+.per .rk { color: var(--mt-text-3); font-variant-numeric: tabular-nums; font-size: 11.5px; text-align: right; }
+.per .kn { color: var(--mt-text-3); font-size: 11px; }
+.per .nm { min-width: 0; color: var(--mt-text-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.per .nm i { color: var(--mt-text-3); font-style: normal; }
+.per .x { color: var(--mt-text-3); font-size: 12px; }
+.per.rest .nm { color: var(--mt-text-2); }
+.inp { display: inline-flex; align-items: center; height: 24px; padding: 0 7px; border-radius: var(--mt-radius-control); background: color-mix(in srgb, var(--mt-sink) 25%, transparent); box-shadow: inset 0 0 0 1px var(--mt-line-2); color: var(--mt-text-1); font-size: 12px; font-variant-numeric: tabular-nums; }
+.mt-light .inp { background: var(--mt-surface-2); }
+.inp.ph0 { color: var(--mt-text-3); }
+.inp.focus { box-shadow: inset 0 0 0 1px var(--mt-focus); }
+.addrow { display: flex; align-items: center; gap: 8px; margin-top: 8px; position: relative; }
+.addrow .inp { flex: 1; gap: 6px; }
+.caret { display: inline-block; width: 1px; height: 13px; margin-left: 1px; background: var(--mt-text-1); vertical-align: -2px; }
+.menu { position: absolute; left: 0; right: 0; top: 30px; z-index: 5; padding: 4px; border-radius: var(--mt-radius-panel); background: var(--mt-surface-3); box-shadow: var(--mt-shadow-command), inset 0 0 0 1px var(--mt-line-2); }
+.mi { display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 8px; border-radius: var(--mt-radius-control); font-size: 12px; color: var(--mt-text-1); }
+.mi.on { background: color-mix(in srgb, var(--mt-veil) 8%, transparent); }
+.mi .k { color: var(--mt-text-3); font-size: 11px; margin-left: auto; }
+.mark { background: color-mix(in srgb, var(--mt-focus) 28%, transparent); color: inherit; border-radius: 2px; }
+.pebtns { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+.pebtns .note { color: var(--mt-text-3); font-size: 11px; flex: 1; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 26px; padding: 0 11px; border-radius: var(--mt-radius-control); font-size: 12px; font-weight: var(--mt-weight-medium); white-space: nowrap; }
+.btn.pri { background: var(--mt-action); color: var(--mt-action-fg); }
+.btn.sec { box-shadow: inset 0 0 0 1px var(--mt-line-control); color: var(--mt-text-1); }
+.btn.sm { height: 24px; padding: 0 9px; font-size: 11.5px; }
+
+/* Empty and error */
+.empty { padding: 22px 8px 16px; color: var(--mt-text-3); font-size: 12px; text-align: center; line-height: 1.5; }
+.empty b { color: var(--mt-text-1); font-weight: var(--mt-weight-medium); }
+.callrow { display: flex; align-items: center; gap: 8px; margin: 0 -12px; padding: 9px 12px; border-bottom: 1px solid var(--mt-line-1); box-shadow: inset 2px 0 0 var(--mt-state-blocked); color: var(--mt-text-1); font-size: 12px; }
+.callrow .t { flex: 1; }
+.more { display: flex; align-items: center; gap: 8px; margin: 0 -12px; padding: 8px 12px 8px 45px; color: var(--mt-text-3); font-size: 12px; border-bottom: 1px solid var(--mt-line-1); }
+
+/* ---------- Title bar and Brokk's bubble (boss/brokk-bubble.css) ---------- */
+.tb { position: relative; display: flex; align-items: center; gap: 10px; width: 600px; height: 40px; padding: 0 12px; background: var(--mt-surface-0); border-radius: 8px 8px 0 0; box-shadow: inset 0 0 0 1px var(--mt-line-1); color: var(--mt-text-3); font-size: 12px; }
+.tb .wsp { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 8px; border-radius: var(--mt-radius-control); color: var(--mt-text-2); }
+.tb .wsp.on { background: color-mix(in srgb, var(--mt-veil) 6%, transparent); color: var(--mt-text-1); box-shadow: inset 0 -2px 0 #d9822b; }
+.tb .bell { font-size: 15px; color: var(--mt-text-2); }
+.bk { position: relative; display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 9999px; border: 1px solid var(--df-tile-edge); background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--df-tile-heat) 40%, var(--mt-surface-3)), var(--df-tile-to)); color: var(--df-tile-fg); font-size: 13px; font-weight: var(--mt-weight-semibold); }
+.bk .bdg { position: absolute; right: -4px; top: -3px; min-width: 15px; height: 15px; padding: 0 4px; border-radius: 9999px; background: var(--mt-action); color: var(--mt-action-fg); font-size: 9.5px; font-weight: var(--mt-weight-semibold); display: grid; place-items: center; }
+.under { position: relative; width: 600px; height: 150px; background: var(--mt-surface-1); border-radius: 0 0 8px 8px; box-shadow: inset 0 0 0 1px var(--mt-line-1); }
+.under .ghost { position: absolute; left: 16px; top: 18px; right: 300px; display: flex; flex-direction: column; gap: 10px; }
+.under .ghost span { display: block; height: 9px; border-radius: 3px; background: color-mix(in srgb, var(--mt-veil) 6%, transparent); }
+.bub { position: absolute; right: 22px; top: 10px; max-width: 280px; padding: 8px 13px; border: 1px solid color-mix(in oklab, var(--mt-state-running) 42%, transparent); border-radius: var(--mt-radius-bubble); border-top-right-radius: var(--mt-radius-panel); background: var(--mt-surface-3); color: var(--mt-text-1); font-size: 13px; font-weight: var(--mt-weight-medium); line-height: 1.45; box-shadow: 0 4px 16px rgb(0 0 0 / 0.25); }
+.bub .tail { position: absolute; right: -1px; top: -8px; width: 18px; height: 8px; }
+.bub .tail path:first-child { fill: var(--mt-surface-3); }
+.bub .tail path:last-child { fill: none; stroke: color-mix(in oklab, var(--mt-state-running) 42%, transparent); }
+.bub .sub { display: block; margin-top: 4px; color: var(--mt-text-3); font-size: 11.5px; font-weight: var(--mt-weight-regular); }
+
+/* ---------- Brokk's talk window (boss/brokk-talk.tsx, brokk-exchange.tsx) ---------- */
+.tw { display: flex; flex-direction: column; gap: 10px; width: 420px; padding: 12px; background: var(--mt-surface-1); border: 1px solid color-mix(in srgb, var(--mt-action) 60%, transparent); border-radius: var(--mt-radius-panel); box-shadow: var(--mt-shadow-command); }
+.msg { font-size: 12.5px; line-height: 1.5; }
+.msg.b { padding-left: 10px; box-shadow: inset 2px 0 0 var(--mt-state-running); color: var(--mt-text-1); }
+.msg.b .who { display: flex; align-items: center; gap: 6px; margin-bottom: 2px; color: var(--mt-text-3); font-size: 11px; }
+.msg.d { align-self: flex-end; max-width: 80%; padding: 6px 10px; border-radius: var(--mt-radius-panel); background: color-mix(in srgb, var(--mt-veil) 7%, transparent); color: var(--mt-text-1); }
+.replies { display: flex; flex-wrap: wrap; gap: 6px; padding-left: 10px; }
+.auth { margin-left: 10px; padding: 8px 10px; border-radius: var(--mt-radius-control); box-shadow: inset 2px 0 0 var(--mt-action); background: color-mix(in srgb, var(--mt-veil) 4%, transparent); font-size: 12px; line-height: 1.45; }
+.auth .btns { display: flex; gap: 6px; margin-top: 8px; }
+.comp { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 8px; background: color-mix(in srgb, var(--mt-sink) 25%, transparent); box-shadow: inset 0 0 0 1px var(--mt-line-2); color: var(--mt-text-3); font-size: 12.5px; }
+.comp .t { flex: 1; }
+.comp .send { display: grid; place-items: center; width: 24px; height: 24px; border-radius: var(--mt-radius-control); color: var(--mt-text-2); }
+
+/* ---------- Section blocks for the entry points (suite.tsx SectionBlock, simplified) ---------- */
+.sbk { position: relative; width: 440px; margin: 18px 0 0 14px; padding: 18px 14px 4px; border: 1px solid var(--mt-line-2); border-radius: var(--mt-radius-panel); background: var(--mt-surface-1); }
+.sbk .tile { position: absolute; left: -12px; top: -15px; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 7px; border: 1px solid var(--df-tile-edge); background: linear-gradient(to bottom right, var(--df-tile-from), var(--df-tile-to)); color: var(--df-tile-fg); font-size: 15px; }
+.sbk .chip { position: absolute; left: 28px; top: -10px; height: 20px; padding: 0 8px; border-radius: var(--mt-radius-control); background: var(--mt-surface-2); box-shadow: inset 0 0 0 1px var(--mt-line-2); color: var(--mt-text-2); font-size: 10.5px; font-weight: var(--mt-weight-semibold); letter-spacing: .07em; text-transform: uppercase; display: flex; align-items: center; gap: 6px; }
+.sbk .chip .n { color: var(--mt-text-3); letter-spacing: 0; }
+.sbk .same { margin: 0 0 8px; padding: 10px; border: 1px dashed var(--mt-line-2); border-radius: var(--mt-radius-control); color: var(--mt-text-3); font-size: 11.5px; }
+.sbk .band { margin: 0 -14px; padding: 0 14px; }
+.brow { display: flex; align-items: center; gap: 8px; margin: 0 -14px; padding: 8px 14px; border-bottom: 1px solid var(--mt-line-1); font-size: 12px; color: var(--mt-text-2); }
+.brow b { color: var(--mt-text-1); font-weight: var(--mt-weight-medium); }
+.brow .r { margin-left: auto; color: var(--mt-text-3); font-size: 11.5px; }
+.brow.new { box-shadow: inset 2px 0 0 var(--mt-line-control); }
+.newmark { display: inline-block; margin-left: 6px; padding: 0 5px; border-radius: 3px; background: #2c4a35; color: #b4e3c2; font-size: 10px; font-weight: 600; letter-spacing: .04em; vertical-align: 1px; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+  <symbol id="i-cd" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-cr" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
+  <symbol id="i-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M10 12h11"/><path d="M10 18h11"/><path d="M10 6h11"/><path d="M4 10h2"/><path d="M4 6h1v4"/><path d="M6 18H4c0-1 2-2 2-3s-1-1.5-2-1"/></symbol>
+  <symbol id="i-grip" viewBox="0 0 24 24"><circle cx="9" cy="5" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="9" cy="19" r="1"/><circle cx="15" cy="5" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="15" cy="19" r="1"/></symbol>
+  <symbol id="i-bot" viewBox="0 0 24 24"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></symbol>
+  <symbol id="i-flask" viewBox="0 0 24 24"><path d="M10 2v7.527a2 2 0 0 1-.211.896L4.72 20.55a1 1 0 0 0 .9 1.45h12.76a1 1 0 0 0 .9-1.45l-5.069-10.127A2 2 0 0 1 14 9.527V2"/><path d="M8.5 2h7"/><path d="M7 16h10"/></symbol>
+  <symbol id="i-hammer" viewBox="0 0 24 24"><path d="m15 12-8.373 8.373a1 1 0 1 1-3-3L12 9"/><path d="m18 15 4-4"/><path d="m21.5 11.5-1.914-1.914A2 2 0 0 1 19 8.172V7l-2.26-1.13a6 6 0 0 0-2.516-.585H13l.343.343A2 2 0 0 1 14 7.328V9l2 2"/></symbol>
+  <symbol id="i-pr" viewBox="0 0 24 24"><circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M13 6h3a2 2 0 0 1 2 2v7"/><path d="M6 9v12"/></symbol>
+  <symbol id="i-cpu" viewBox="0 0 24 24"><rect width="16" height="16" x="4" y="4" rx="2"/><rect width="6" height="6" x="9" y="9" rx="1"/><path d="M15 2v2"/><path d="M15 20v2"/><path d="M2 15h2"/><path d="M2 9h2"/><path d="M20 15h2"/><path d="M20 9h2"/><path d="M9 2v2"/><path d="M9 20v2"/></symbol>
+  <symbol id="i-seat" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M5 21a7 7 0 0 1 14 0"/></symbol>
+  <symbol id="i-pencil" viewBox="0 0 24 24"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z"/><path d="m21.854 2.147-10.94 10.939"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></symbol>
+  <symbol id="i-rotate" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></symbol>
+</svg>
+
+<div class="doc">
+  <h1>#2986 — Brokk range la file d'après vos priorités (FR-MC-055)</h1>
+  <p class="lead">Tout ce qui demande de la place à cet ordinateur attend dans deux files : les lancements d'agents (FR-MC-054, #2985) et le travail lourd qui attend une place (FR-SHELL-161 : CI locale, builds, tests des agents). Avec ce ticket, un seul ordonnanceur range les deux d'après vos priorités. Le gestionnaire de file n'est pas une nouvelle surface : c'est le panneau Agents de Brokk (#2091, tel qu'il est), qui gagne une seconde vue « Queue » à côté de « Agents ». Brokk demande vos priorités dans sa bulle, jamais par une fenêtre ouverte sans vous. Données synthétiques ; l'interface en anglais, une légende française par cadre.</p>
+
+  <!-- ============================== Frame 1: the question ============================== -->
+  <section class="frame">
+    <h2><span class="n">1</span> Brokk demande vos priorités, une fois, dans sa bulle <span class="ac">AC1</span></h2>
+    <p class="cap">La file contient du travail de trois projets et aucune priorité n'est posée : Brokk pose une question dans sa bulle (#2941), sans rien ouvrir. Un clic sur la bulle ouvre son groupe sur le panneau Agents, vue Queue, l'éditeur de priorités déjà rempli de son brouillon (les jalons par date d'échéance, puis les projets par travail en attente). Rien ne change tant que vous n'appliquez pas ; la réponse est gardée jusqu'à ce que vous la changiez. Fermer la bulle = « plus tard » : il ne redemande qu'à la prochaine situation nouvelle.</p>
+    <div class="row">
+      <div class="col">
+        <span class="lab">La bulle, sous son visage dans la barre de titre</span>
+        <div class="mt">
+          <div class="tb"><span class="wsp on"><span class="wsd" style="background:#d9822b"></span>Atelier</span><span class="wsp"><span class="wsd" style="background:#4c8fd9"></span>Billing</span><span class="wsp"><span class="wsd" style="background:#5fae6e"></span>Site</span><span class="sp"></span><svg class="i bell"><use href="#i-bell"/></svg><span class="bk">B<span class="bdg">3</span></span></div>
+          <div class="under"><div class="ghost"><span style="width:70%"></span><span style="width:90%"></span><span style="width:55%"></span><span style="width:80%"></span></div>
+            <div class="bub"><svg class="tail" viewBox="0 0 18 8"><path d="M0 8 L18 0 L18 8 Z"/><path d="M0 8 L17.5 0.5"/></svg>Work waits in three projects and I don't know what comes first. Tell me your priorities?<span class="sub">9 tasks wait for room · click to answer</span></div>
+          </div>
+        </div>
+        <div class="annot" style="margin-top:8px"><b>Quand il demande</b> : la file tient du travail d'au moins deux projets et aucune priorité n'est posée ; ou un projet entre dans la file sans être nommé par vos priorités (une fois par projet, cadre 1b). Jamais deux fois la même question, jamais une fenêtre.</div>
+      </div>
+      <div class="col">
+        <span class="lab">Après le clic : la vue Queue, son brouillon ouvert</span>
+        <div class="mt">
+          <div class="gp">
+            <div class="gp-head"><h2 class="gp-title">Agents</h2><span class="gp-count"><b>9</b> waiting</span><span class="seg"><span class="sg"><svg class="i"><use href="#i-users"/></svg>Agents</span><span class="sg on"><svg class="i"><use href="#i-list"/></svg>Queue <span class="cb">9</span></span></span><span class="sp"></span><span class="bi"><svg class="i"><use href="#i-x"/></svg></span></div>
+            <div class="bl"><span class="bface">B</span><span class="t">Here is a draft from your milestones' due dates and what waits. Change it, or apply it as it is.</span></div>
+            <div class="tools">
+              <div class="pe">
+                <div class="ph"><span class="tt">Your priorities</span><span class="hint">What runs is never stopped.</span></div>
+                <div class="per"><svg class="i grip"><use href="#i-grip"/></svg><span class="rk">1</span><span class="kn">Milestone</span><span class="nm">Atelier 2.4.0 <i>· due Dec 31</i></span><span class="inp ph0">Share</span><svg class="i x"><use href="#i-x"/></svg></div>
+                <div class="per"><svg class="i grip"><use href="#i-grip"/></svg><span class="rk">2</span><span class="kn">Project</span><span class="nm">Billing <i>· 3 waiting</i></span><span class="inp ph0">Share</span><svg class="i x"><use href="#i-x"/></svg></div>
+                <div class="per rest"><span></span><span class="rk">3</span><span class="kn">Then</span><span class="nm">The rest, in turns between projects</span><span></span><span></span></div>
+                <div class="addrow"><span class="inp ph0"><svg class="i"><use href="#i-plus"/></svg>Add a project, a milestone or a ticket</span></div>
+                <div class="pebtns"><span class="note">Agents read these; only you change them.</span><span class="btn sec">Cancel</span><span class="btn pri">Apply</span></div>
+              </div>
+            </div>
+            <div class="band">In line <span class="bc">9</span><span class="note">arrival order, in turns between projects</span></div>
+            <div class="qr"><svg class="i grip"><use href="#i-grip"/></svg><span class="qseat sq">1</span><div><div class="l1"><svg class="i kd"><use href="#i-pr"/></svg><span class="ti"><b>#412</b> Release line in the Project panel</span><span class="eta next">Next</span></div><div class="l2"><span class="pj"><span class="wsd" style="background:#d9822b"></span>Atelier</span>· Local CI<span class="tag none">No priority yet</span></div></div></div>
+            <div class="qr"><svg class="i grip"><use href="#i-grip"/></svg><span class="qseat">2</span><div><div class="l1"><svg class="i kd"><use href="#i-bot"/></svg><span class="ti"><b>#93</b> Monthly statement e-mail</span><span class="eta"><svg class="i"><use href="#i-seat"/></svg>≈ 6 min</span></div><div class="l2"><span class="pj"><span class="wsd" style="background:#4c8fd9"></span>Billing</span>· Agent · Codex<span class="tag none">No priority yet</span></div></div></div>
+            <div class="more">and 7 more</div>
+          </div>
+        </div>
+      </div>
+      <div class="col" style="padding-top:22px">
+        <div class="annot"><b>Le brouillon</b> : les jalons qui ont une date d'échéance d'abord (le plus proche en tête), puis les projets par travail en attente, puis « The rest ». Chaque ligne se glisse, se retire, et peut porter une part (« 60 % »).</div>
+        <div class="annot"><b>« The rest »</b> est toujours la dernière ligne et ne se retire pas : ce qu'aucune priorité ne nomme y passe, à tour de rôle entre projets.</div>
+        <div class="annot"><b>Sans priorité</b>, chaque tâche porte « No priority yet » et la file suit l'ordre d'arrivée, à tour de rôle entre projets (le comportement d'aujourd'hui).</div>
+        <div class="annot"><b>Le bouton orange</b> est la seule action : Apply. Cancel ferme l'éditeur sans rien changer.</div>
+      </div>
+    </div>
+
+    <div class="row" style="margin-top:26px">
+      <div class="col">
+        <span class="lab">1b · Un projet nouveau dans la file, hors de vos priorités</span>
+        <div class="mt">
+          <div class="tb" style="width:600px"><span class="wsp on"><span class="wsd" style="background:#d9822b"></span>Atelier</span><span class="wsp"><span class="wsd" style="background:#a77bd4"></span>Notes</span><span class="sp"></span><svg class="i bell"><use href="#i-bell"/></svg><span class="bk">B<span class="bdg">1</span></span></div>
+          <div class="under" style="height:118px"><div class="ghost"><span style="width:70%"></span><span style="width:90%"></span><span style="width:55%"></span></div>
+            <div class="bub"><svg class="tail" viewBox="0 0 18 8"><path d="M0 8 L18 0 L18 8 Z"/><path d="M0 8 L17.5 0.5"/></svg>Notes #12 just joined the queue, and Notes is in none of your priorities. With the rest?</div>
+          </div>
+        </div>
+      </div>
+      <div class="col">
+        <span class="lab">Le clic ouvre sa fenêtre de conversation : ses réponses en boutons</span>
+        <div class="mt">
+          <div class="tw">
+            <div class="msg b"><div class="who"><span class="bface">B</span>Brokk</div>Notes #12 just joined the queue, and Notes is in none of your priorities. Where does it go?</div>
+            <div class="replies"><span class="btn sec sm">With the rest</span><span class="btn sec sm">Before Billing</span><span class="btn sec sm">Edit the priorities</span></div>
+            <div class="comp"><span class="t">Write to Brokk</span><span class="send"><svg class="i"><use href="#i-send"/></svg></span></div>
+          </div>
+        </div>
+      </div>
+      <div class="col" style="padding-top:22px">
+        <div class="annot"><b>« With the rest »</b> est retenu pour ce projet : il ne redemande plus pour Notes. <b>« Before Billing »</b> ajoute Notes à vos priorités, à ce rang, et Brokk dit en une ligne ce qui a bougé. <b>« Edit the priorities »</b> ouvre la vue Queue sur l'éditeur.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================== Frame 2: the queue view ============================== -->
+  <section class="frame">
+    <h2><span class="n">2</span> Le panneau Agents : sa vue d'aujourd'hui, et la vue Queue <span class="ac">AC2, AC3</span></h2>
+    <p class="cap">À gauche, le panneau tel que #2091 l'a livré, rien en moins : seul l'en-tête gagne l'interrupteur « Agents | Queue ». À droite, la vue Queue : vos priorités en une ligne et ce que l'ordinateur peut prendre ; au-dessus ce qui tourne, jamais arrêté pour faire de la place ; puis chaque tâche en attente de chaque projet, dans l'ordre où elle partira : son genre, son projet, son ticket (lien), la priorité dont elle tient sa place, sa position et son départ prévu. Les lancements qui n'ont pas pu partir attendent à part, sous « Waits for you ».</p>
+    <div class="row">
+      <div class="col">
+        <span class="lab">Vue Agents (#2091, inchangée sauf l'en-tête)</span>
+        <div class="mt">
+          <div class="gp">
+            <div class="gp-head"><h2 class="gp-title">Agents</h2><span class="gp-count"><b>14</b> · <b>5</b> waiting</span><span class="seg"><span class="sg on"><svg class="i"><use href="#i-users"/></svg>Agents</span><span class="sg"><svg class="i"><use href="#i-list"/></svg>Queue <span class="cb">9</span></span></span><span class="sp"></span><span class="bi"><svg class="i"><use href="#i-x"/></svg></span></div>
+            <div class="tools">
+              <div class="search"><svg class="i"><use href="#i-search"/></svg><span class="ph">Search an agent or a workspace</span><span class="kbd">/</span></div>
+              <div class="chips"><span class="fc"><span class="sd running"></span>Working <span class="c">5</span></span><span class="fc"><span class="sd waiting"></span>Waiting <span class="c">2</span></span><span class="fc"><span class="sd blocked"></span>Failed <span class="c">1</span></span><span class="fc"><span class="sd draft"></span>Idle <span class="c">6</span></span></div>
+            </div>
+            <ul class="list">
+              <li class="ws">
+                <div class="wsh"><span class="chev"><svg class="i"><use href="#i-cd"/></svg></span><span class="wsd" style="background:#d9822b"></span>Atelier<span class="cur">· this workspace</span><span class="sp"></span><span class="cnts"><span><span class="sd waiting"></span>1</span><span><span class="sd running"></span>2</span></span></div>
+                <div class="wsb">
+                  <div class="ag2"><span class="chev"><svg class="i"><use href="#i-cr"/></svg></span><span class="mini">B<span class="ms"><span class="sd waiting"></span></span></span><div><div class="l1"><span class="nm">Basile</span><span class="cli">Codex</span><span class="state waiting">Waiting for you</span></div><div class="l2"><span class="tk"><b>#415</b> Retry the upload of a large file</span><span class="subn">1 sub-agent</span></div></div></div>
+                  <div class="ag2"><span class="chev"><svg class="i"><use href="#i-cr"/></svg></span><span class="mini">C<span class="ms"><span class="sd running"></span></span></span><div><div class="l1"><span class="nm">Clara</span><span class="cli">Claude Code</span><span class="state working">Working</span></div><div class="l2"><span class="tk"><b>#410</b> Freeze a milestone</span><span class="subn">3 sub-agents</span></div></div></div>
+                  <div class="ag2"><span class="chev none"></span><span class="mini">I<span class="ms"><span class="sd running"></span></span></span><div><div class="l1"><span class="nm">Inès</span><span class="cli">Claude Code</span><span class="state working">Working</span></div><div class="l2"><span class="tk"><b>#407</b> Invoice as a PDF</span></div></div></div>
+                  <div class="qc"><span class="qseat">2</span><div><div class="qs">In line · 2 of 5</div><div class="qt"><b>#418</b> Export the usage as CSV</div><div class="qd">Atelier · Starts when this computer has room</div><div class="qa"><span class="lnk">▶ Start now</span><span class="end"><svg class="i"><use href="#i-up"/></svg><svg class="i"><use href="#i-down"/></svg><svg class="i"><use href="#i-x"/></svg></span></div></div></div>
+                </div>
+              </li>
+              <li class="ws">
+                <div class="wsh"><span class="chev"><svg class="i"><use href="#i-cd"/></svg></span><span class="wsd" style="background:#4c8fd9"></span>Billing<span class="sp"></span><span class="cnts"><span><span class="sd waiting"></span>1</span><span><span class="sd blocked"></span>1</span><span><span class="sd running"></span>1</span></span></div>
+                <div class="wsb">
+                  <div class="ag2"><span class="chev none"></span><span class="mini">L<span class="ms"><span class="sd waiting"></span></span></span><div><div class="l1"><span class="nm">Léonie</span><span class="cli">Codex</span><span class="state waiting">Waiting for you</span></div><div class="l2"><span class="tk"><b>#91</b> Credit notes in the export</span></div></div></div>
+                  <div class="ag2"><span class="chev"><svg class="i"><use href="#i-cr"/></svg></span><span class="mini" style="--df-tile-heat: var(--mt-state-blocked)">H<span class="ms"><span class="sd blocked"></span></span></span><div><div class="l1"><span class="nm">Hugo</span><span class="cli">Claude Code</span><span class="state failed">Failed</span></div><div class="l2"><span class="tk"><b>#88</b> VAT rounding on small amounts</span><span class="subn">2 sub-agents</span></div></div></div>
+                </div>
+              </li>
+              <li class="ws"><div class="wsh idle"><span class="chev"><svg class="i"><use href="#i-cr"/></svg></span><span class="wsd" style="background:#5fae6e"></span>Site<span class="sp"></span><span class="cnts"><span><span class="sd draft"></span>4 idle</span></span></div></li>
+              <li class="ws"><div class="wsh idle"><span class="chev"><svg class="i"><use href="#i-cr"/></svg></span><span class="wsd" style="background:#a77bd4"></span>Notes<span class="sp"></span><span class="cnts"><span><span class="sd draft"></span>2 idle</span></span></div></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <div class="col">
+        <span class="lab">Vue Queue (nouvelle)</span>
+        <div class="mt">
+          <div class="gp">
+            <div class="gp-head"><h2 class="gp-title">Agents</h2><span class="gp-count"><b>9</b> waiting</span><span class="seg"><span class="sg"><svg class="i"><use href="#i-users"/></svg>Agents</span><span class="sg on"><svg class="i"><use href="#i-list"/></svg>Queue <span class="cb">9</span></span></span><span class="sp"></span><span class="bi"><svg class="i"><use href="#i-x"/></svg></span></div>
+            <div class="tools">
+              <div class="prio"><span class="pl">Priorities</span><span class="tag"><span class="rk">1</span>Atelier 2.4.0 · 60 %</span><span class="tag"><span class="rk">2</span>Billing #93</span><span class="tag"><span class="rk">3</span>The rest</span><span class="sp"></span><span class="lnk"><svg class="i"><use href="#i-pencil"/></svg>Edit</span></div>
+              <div class="room"><svg class="i"><use href="#i-cpu"/></svg><span><b>2 of 2</b> heavy-work slots taken · no room for an agent: this computer is loaded</span></div>
+            </div>
+            <div class="band">Running now <span class="bc">5</span><span class="note">never stopped to make room</span></div>
+            <div class="ag"><span class="mini">C<span class="ms"><span class="sd running"></span></span></span><div><div class="l1"><span class="nm">Clara</span><span class="cli">Claude Code</span><span class="state working">Working</span></div><div class="l2"><span class="wsd" style="background:#d9822b"></span><span class="tk"><b>#410</b> Freeze a milestone</span><span class="subn">3 sub-agents</span></div></div></div>
+            <div class="ag"><span class="mini">I<span class="ms"><span class="sd running"></span></span></span><div><div class="l1"><span class="nm">Inès</span><span class="cli">Claude Code</span><span class="state working">Working</span></div><div class="l2"><span class="wsd" style="background:#d9822b"></span><span class="tk"><b>#407</b> Invoice as a PDF</span></div></div></div>
+            <div class="ag"><span class="mini">M<span class="ms"><span class="sd running"></span></span></span><div><div class="l1"><span class="nm">Maël</span><span class="cli">Kimi Code</span><span class="state working">Working</span></div><div class="l2"><span class="wsd" style="background:#4c8fd9"></span><span class="tk"><b>#90</b> Monthly totals</span></div></div></div>
+            <div class="hr"><span class="slot"><span class="sd running"></span></span><div><div class="l1"><svg class="i"><use href="#i-flask"/></svg>Tests · vitest<span class="dur">3 min</span></div><div class="l2"><span class="wsd" style="background:#d9822b"></span><span class="tk">Inès · <b>#407</b> · slot 1 of 2</span></div></div></div>
+            <div class="hr"><span class="slot"><span class="sd running"></span></span><div><div class="l1"><svg class="i"><use href="#i-pr"/></svg>Local CI · lane 2 of 3<span class="dur">6 min</span></div><div class="l2"><span class="wsd" style="background:#4c8fd9"></span><span class="tk"><b>#90</b> Monthly totals · slot 2 of 2</span></div></div></div>
+            <div class="band">In line <span class="bc">9</span><span class="note">in run order</span></div>
+            <div class="qr"><svg class="i grip"><use href="#i-grip"/></svg><span class="qseat sq">1</span><div><div class="l1"><svg class="i kd"><use href="#i-pr"/></svg><span class="ti"><b>#412</b> Release line in the Project panel</span><span class="eta next"><svg class="i"><use href="#i-cpu"/></svg>Next</span></div><div class="l2"><span class="pj"><span class="wsd" style="background:#d9822b"></span>Atelier</span>· Local CI<span class="tag"><span class="rk">1</span>Atelier 2.4.0</span></div><div class="l3">Its pull request waits for review: work that finishes goes before a new agent.</div></div></div>
+            <div class="qr hov"><svg class="i grip"><use href="#i-grip"/></svg><span class="qseat">2</span><div><div class="l1"><svg class="i kd"><use href="#i-bot"/></svg><span class="ti"><b>#418</b> Export the usage as CSV</span><span class="eta"><svg class="i"><use href="#i-seat"/></svg>≈ 6 min</span></div><div class="l2"><span class="pj"><span class="wsd" style="background:#d9822b"></span>Atelier</span>· Agent · Claude Code<span class="tag"><span class="rk">1</span>Atelier 2.4.0</span></div></div></div>
+            <div class="qr"><svg class="i grip"><use href="#i-grip"/></svg><span class="qseat">3</span><div><div class="l1"><svg class="i kd"><use href="#i-bot"/></svg><span class="ti"><b>#93</b> Monthly statement e-mail</span><span class="eta"><svg class="i"><use href="#i-seat"/></svg>≈ 14 min</span></div><div class="l2"><span class="pj"><span class="wsd" style="background:#4c8fd9"></span>Billing</span>· Agent · Codex<span class="tag"><span class="rk">2</span>Billing #93</span></div><div class="l3">Its turn: Atelier 2.4.0 takes 60 % of the starts, the others share the rest.</div></div></div>
+            <div class="qr"><svg class="i grip"><use href="#i-grip"/></svg><span class="qseat sq">4</span><div><div class="l1"><svg class="i kd"><use href="#i-flask"/></svg><span class="ti">Tests · go test · <b>#88</b> VAT rounding</span><span class="eta"><svg class="i"><use href="#i-cpu"/></svg>≈ 7 min</span></div><div class="l2"><span class="pj"><span class="wsd" style="background:#4c8fd9"></span>Billing</span>· Hugo's tests<span class="tag"><span class="rk">3</span>The rest</span></div></div></div>
+            <div class="qr"><svg class="i grip"><use href="#i-grip"/></svg><span class="qseat">5</span><div><div class="l1"><svg class="i kd"><use href="#i-bot"/></svg><span class="ti"><b>#421</b> Rename a workspace from its dot</span><span class="eta"><svg class="i"><use href="#i-seat"/></svg>≈ 22 min</span></div><div class="l2"><span class="pj"><span class="wsd" style="background:#d9822b"></span>Atelier</span>· Agent · Claude Code<span class="tag"><span class="rk">1</span>Atelier 2.4.0</span></div></div></div>
+            <div class="qr"><svg class="i grip"><use href="#i-grip"/></svg><span class="qseat">6</span><div><div class="l1"><svg class="i kd"><use href="#i-bot"/></svg><span class="ti"><b>#423</b> Keyboard order of the side panel</span><span class="eta dep">after #421</span></div><div class="l2"><span class="pj"><span class="wsd" style="background:#d9822b"></span>Atelier</span>· Agent · Claude Code<span class="tag"><span class="rk">1</span>Atelier 2.4.0</span></div><div class="l3">Starts after #421 is merged; it keeps its place.</div></div></div>
+            <div class="qr"><svg class="i grip"><use href="#i-grip"/></svg><span class="qseat sq">7</span><div><div class="l1"><svg class="i kd"><use href="#i-hammer"/></svg><span class="ti">Build · frontend</span><span class="eta"><svg class="i"><use href="#i-cpu"/></svg>≈ 25 min</span></div><div class="l2"><span class="pj"><span class="wsd" style="background:#5fae6e"></span>Site</span>· Build<span class="tag"><span class="rk">3</span>The rest</span></div></div></div>
+            <div class="qr"><svg class="i grip"><use href="#i-grip"/></svg><span class="qseat">8</span><div><div class="l1"><svg class="i kd"><use href="#i-bot"/></svg><span class="ti"><b>#57</b> Pricing page in three languages</span><span class="eta"><svg class="i"><use href="#i-seat"/></svg>≈ 40 min</span></div><div class="l2"><span class="pj"><span class="wsd" style="background:#5fae6e"></span>Site</span>· Agent · Codex<span class="tag"><span class="rk">3</span>The rest</span></div></div></div>
+            <div class="qr"><svg class="i grip"><use href="#i-grip"/></svg><span class="qseat sq">9</span><div><div class="l1"><svg class="i kd"><use href="#i-flask"/></svg><span class="ti">Tests · vitest · <b>#12</b> Search in notes</span><span class="eta"><svg class="i"><use href="#i-cpu"/></svg>≈ 31 min</span></div><div class="l2"><span class="pj"><span class="wsd" style="background:#a77bd4"></span>Notes</span>· Kai's tests<span class="tag"><span class="rk">3</span>The rest</span></div></div></div>
+            <div class="band">Waits for you <span class="bc">1</span></div>
+            <div class="qr"><span></span><span class="qseat held">!</span><div><div class="l1"><svg class="i kd"><use href="#i-bot"/></svg><span class="ti"><b>#95</b> Credit notes in the export</span><span class="tag blocked">Could not start</span></div><div class="l2"><span class="pj"><span class="wsd" style="background:#4c8fd9"></span>Billing</span>· Agent · Codex</div><div class="l3 blocked">Codex is not installed on this computer. Install it, or remove this launch.</div><div class="acts"><span class="lnk"><svg class="i"><use href="#i-rotate"/></svg>Try again</span><span class="q2">Remove</span></div></div></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="col" style="padding-top:22px">
+        <div class="annot"><b>L'interrupteur</b> (SegmentedControl compact, le liseré d'action sous la vue choisie) : le panneau s'ouvre sur Agents comme aujourd'hui ; sur Queue quand vous demandez « Brokk, show me the queue » ou depuis un lien (cadre 6). Le compte de Queue est le nombre de tâches en attente.</div>
+        <div class="annot"><b>Une seule liste</b>, dans l'ordre de départ que donnent vos priorités. Une place libérée de travail lourd va à la première tâche « slot » de la liste ; une place d'agent, au premier lancement. D'où l'icône avant le départ prévu : <svg class="i" style="vertical-align:-2px"><use href="#i-cpu"/></svg> attend une place de travail lourd, <svg class="i" style="vertical-align:-2px"><use href="#i-seat"/></svg> attend la place d'un agent. Les deux se libèrent séparément : un départ prévu peut donc être plus tôt qu'au-dessus (#88, 4ᵉ, ≈ 7 min).</div>
+        <div class="annot"><b>La place</b> : ronde et pointillée pour un agent qui va s'asseoir (celle de #2995), carrée pour une place de travail lourd. Le numéro est la position dans la liste.</div>
+        <div class="annot"><b>Les genres</b> : Agent (lancement en file), Local CI, Build, Tests (les tests d'un agent qui tourne, via <code>molten slot run</code> : vitest, go test, affected, browser tests).</div>
+        <div class="annot"><b>La priorité d'origine</b> en Tag à droite (« 1 · Atelier 2.4.0 », « 3 · The rest »), et en dessous, quand l'ordre n'est pas évident, la raison en une phrase : travail qui finit d'abord, part de 60 %, dépendance.</div>
+        <div class="annot"><b>Le départ prévu</b> : « Next », « ≈ 6 min » (des durées apprises par genre et des agents qui tournent), « after #421 », ou rien quand on ne sait pas.</div>
+        <div class="annot"><b>Running now</b> reprend les lignes d'agents de la vue Agents (au travail seulement) et les places de travail lourd prises. Rien n'est arrêté pour faire de la place.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================== Frame 3: drag ============================== -->
+  <section class="frame">
+    <h2><span class="n">3</span> Glisser pour réordonner ; Brokk dit en une ligne ce qui a bougé <span class="ac">AC3</span></h2>
+    <p class="cap">La poignée apparaît au survol et au focus. Glisser une tâche entre deux tâches de même priorité change seulement l'ordre. La glisser au-dessus d'une autre priorité change vos priorités : le ticket y est ajouté au rang du dépôt, et l'indication sous la ligne le dit avant que vous lâchiez. Après le dépôt, Brokk dit en une ligne ce qui a bougé, avec Annuler. Au clavier : Alt+↑ / Alt+↓ sur la ligne qui a le focus.</p>
+    <div class="row">
+      <div class="col">
+        <span class="lab">Pendant le glisser : #57 monte au-dessus de #93</span>
+        <div class="mt">
+          <div class="gp">
+            <div class="gp-head"><h2 class="gp-title">Agents</h2><span class="gp-count"><b>9</b> waiting</span><span class="seg"><span class="sg"><svg class="i"><use href="#i-users"/></svg>Agents</span><span class="sg on"><svg class="i"><use href="#i-list"/></svg>Queue <span class="cb">9</span></span></span><span class="sp"></span><span class="bi"><svg class="i"><use href="#i-x"/></svg></span></div>
+            <div class="tools"><div class="prio"><span class="pl">Priorities</span><span class="tag"><span class="rk">1</span>Atelier 2.4.0 · 60 %</span><span class="tag"><span class="rk">2</span>Billing #93</span><span class="tag"><span class="rk">3</span>The rest</span><span class="sp"></span><span class="lnk"><svg class="i"><use href="#i-pencil"/></svg>Edit</span></div></div>
+            <div class="band">In line <span class="bc">9</span><span class="note">in run order</span></div>
+            <div class="qr"><svg class="i grip"><use href="#i-grip"/></svg><span class="qseat sq">1</span><div><div class="l1"><svg class="i kd"><use href="#i-pr"/></svg><span class="ti"><b>#412</b> Release line in the Project panel</span><span class="eta next"><svg class="i"><use href="#i-cpu"/></svg>Next</span></div><div class="l2"><span class="pj"><span class="wsd" style="background:#d9822b"></span>Atelier</span>· Local CI<span class="tag"><span class="rk">1</span>Atelier 2.4.0</span></div></div></div>
+            <div class="qr"><svg class="i grip"><use href="#i-grip"/></svg><span class="qseat">2</span><div><div class="l1"><svg class="i kd"><use href="#i-bot"/></svg><span class="ti"><b>#418</b> Export the usage as CSV</span><span class="eta"><svg class="i"><use href="#i-seat"/></svg>≈ 6 min</span></div><div class="l2"><span class="pj"><span class="wsd" style="background:#d9822b"></span>Atelier</span>· Agent · Claude Code<span class="tag"><span class="rk">1</span>Atelier 2.4.0</span></div></div></div>
+            <div class="dropline"></div>
+            <div class="qr drag"><svg class="i grip"><use href="#i-grip"/></svg><span class="qseat">8</span><div><div class="l1"><svg class="i kd"><use href="#i-bot"/></svg><span class="ti"><b>#57</b> Pricing page in three languages</span><span class="eta"><svg class="i"><use href="#i-seat"/></svg>≈ 40 min</span></div><div class="l2"><span class="pj"><span class="wsd" style="background:#5fae6e"></span>Site</span>· Agent · Codex<span class="tag"><span class="rk">3</span>The rest</span></div><div class="drophint">Drop here: #57 goes 3rd, before Billing #93. I'll add it to your priorities, right after Atelier 2.4.0.</div></div></div>
+            <div class="qr"><svg class="i grip"><use href="#i-grip"/></svg><span class="qseat">3</span><div><div class="l1"><svg class="i kd"><use href="#i-bot"/></svg><span class="ti"><b>#93</b> Monthly statement e-mail</span><span class="eta"><svg class="i"><use href="#i-seat"/></svg>≈ 14 min</span></div><div class="l2"><span class="pj"><span class="wsd" style="background:#4c8fd9"></span>Billing</span>· Agent · Codex<span class="tag"><span class="rk">2</span>Billing #93</span></div></div></div>
+            <div class="qr"><svg class="i grip"><use href="#i-grip"/></svg><span class="qseat sq">4</span><div><div class="l1"><svg class="i kd"><use href="#i-flask"/></svg><span class="ti">Tests · go test · <b>#88</b> VAT rounding</span><span class="eta"><svg class="i"><use href="#i-cpu"/></svg>≈ 7 min</span></div><div class="l2"><span class="pj"><span class="wsd" style="background:#4c8fd9"></span>Billing</span>· Hugo's tests<span class="tag"><span class="rk">3</span>The rest</span></div></div></div>
+            <div class="more">#421, #423, the Site build</div>
+            <div class="hole"></div>
+            <div class="qr"><svg class="i grip"><use href="#i-grip"/></svg><span class="qseat sq">9</span><div><div class="l1"><svg class="i kd"><use href="#i-flask"/></svg><span class="ti">Tests · vitest · <b>#12</b> Search in notes</span><span class="eta"><svg class="i"><use href="#i-cpu"/></svg>≈ 31 min</span></div><div class="l2"><span class="pj"><span class="wsd" style="background:#a77bd4"></span>Notes</span>· Kai's tests<span class="tag"><span class="rk">3</span>The rest</span></div></div></div>
+          </div>
+        </div>
+      </div>
+      <div class="col">
+        <span class="lab">Après le dépôt : la ligne de Brokk, Annuler</span>
+        <div class="mt">
+          <div class="gp">
+            <div class="gp-head"><h2 class="gp-title">Agents</h2><span class="gp-count"><b>9</b> waiting</span><span class="seg"><span class="sg"><svg class="i"><use href="#i-users"/></svg>Agents</span><span class="sg on"><svg class="i"><use href="#i-list"/></svg>Queue <span class="cb">9</span></span></span><span class="sp"></span><span class="bi"><svg class="i"><use href="#i-x"/></svg></span></div>
+            <div class="tools"><div class="prio"><span class="pl">Priorities</span><span class="tag"><span class="rk">1</span>Atelier 2.4.0 · 60 %</span><span class="tag"><span class="rk">2</span>Site #57</span><span class="tag"><span class="rk">3</span>Billing #93</span><span class="tag"><span class="rk">4</span>The rest</span><span class="sp"></span><span class="lnk"><svg class="i"><use href="#i-pencil"/></svg>Edit</span></div></div>
+            <div class="bl"><span class="bface">B</span><span class="t">#57 moved from 8th to 3rd: I put it in your priorities after Atelier 2.4.0. #93 and four others go one place down; nothing running stopped.</span><span class="lnk"><svg class="i"><use href="#i-undo"/></svg>Undo</span></div>
+            <div class="band">In line <span class="bc">9</span><span class="note">in run order</span></div>
+            <div class="qr"><svg class="i grip"><use href="#i-grip"/></svg><span class="qseat sq">1</span><div><div class="l1"><svg class="i kd"><use href="#i-pr"/></svg><span class="ti"><b>#412</b> Release line in the Project panel</span><span class="eta next"><svg class="i"><use href="#i-cpu"/></svg>Next</span></div><div class="l2"><span class="pj"><span class="wsd" style="background:#d9822b"></span>Atelier</span>· Local CI<span class="tag"><span class="rk">1</span>Atelier 2.4.0</span></div></div></div>
+            <div class="qr"><svg class="i grip"><use href="#i-grip"/></svg><span class="qseat">2</span><div><div class="l1"><svg class="i kd"><use href="#i-bot"/></svg><span class="ti"><b>#418</b> Export the usage as CSV</span><span class="eta"><svg class="i"><use href="#i-seat"/></svg>≈ 6 min</span></div><div class="l2"><span class="pj"><span class="wsd" style="background:#d9822b"></span>Atelier</span>· Agent · Claude Code<span class="tag"><span class="rk">1</span>Atelier 2.4.0</span></div></div></div>
+            <div class="qr flash"><svg class="i grip"><use href="#i-grip"/></svg><span class="qseat">3</span><div><div class="l1"><svg class="i kd"><use href="#i-bot"/></svg><span class="ti"><b>#57</b> Pricing page in three languages</span><span class="eta"><svg class="i"><use href="#i-seat"/></svg>≈ 14 min</span></div><div class="l2"><span class="pj"><span class="wsd" style="background:#5fae6e"></span>Site</span>· Agent · Codex<span class="tag"><span class="rk">2</span>Site #57</span></div></div></div>
+            <div class="qr"><svg class="i grip"><use href="#i-grip"/></svg><span class="qseat">4</span><div><div class="l1"><svg class="i kd"><use href="#i-bot"/></svg><span class="ti"><b>#93</b> Monthly statement e-mail</span><span class="eta"><svg class="i"><use href="#i-seat"/></svg>≈ 22 min</span></div><div class="l2"><span class="pj"><span class="wsd" style="background:#4c8fd9"></span>Billing</span>· Agent · Codex<span class="tag"><span class="rk">3</span>Billing #93</span></div></div></div>
+            <div class="more">and 5 more</div>
+          </div>
+        </div>
+      </div>
+      <div class="col" style="padding-top:22px">
+        <div class="annot"><b>Dans une même priorité</b> (#423 au-dessus de #421, tous deux « Atelier 2.4.0 ») : l'ordre change, vos priorités non. Brokk : « #423 now goes before #421 within Atelier 2.4.0. »</div>
+        <div class="annot"><b>Ce qui ne se glisse pas</b> : ce qui tourne, et une tâche au-dessus de celle dont elle dépend (#423 ne passe pas avant #421 tant que #421 n'est pas fusionné : l'indication le dit et le dépôt est refusé).</div>
+        <div class="annot"><b>La ligne de Brokk</b> reste en tête de la liste jusqu'au prochain changement ou à la fermeture du panneau ; « Undo » remet l'ordre et les priorités d'avant. Elle ne dit que ce qui a bougé, jamais une notification.</div>
+        <div class="annot"><b>La ligne qui a bougé</b> s'éclaire un instant (le voile du thème), puis reprend son fond ; sans animation si le mouvement réduit est demandé.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================== Frame 4: priority editor ============================== -->
+  <section class="frame">
+    <h2><span class="n">4</span> Modifier vos priorités <span class="ac">AC1, AC3</span></h2>
+    <p class="cap">« Edit » ouvre l'éditeur à la place de la ligne des priorités, au-dessus de la liste, qui reste visible. Une ligne par priorité : sa poignée, son rang, son genre (projet, jalon, ticket), son nom, sa part facultative, ✕. Le champ d'ajout cherche les projets, jalons et tickets de cet ordinateur ; ce qui attend dans la file vient en premier.</p>
+    <div class="row">
+      <div class="col">
+        <span class="lab">Ajouter : « si »</span>
+        <div class="mt">
+          <div class="gp" style="overflow:visible">
+            <div class="gp-head"><h2 class="gp-title">Agents</h2><span class="gp-count"><b>9</b> waiting</span><span class="seg"><span class="sg"><svg class="i"><use href="#i-users"/></svg>Agents</span><span class="sg on"><svg class="i"><use href="#i-list"/></svg>Queue <span class="cb">9</span></span></span><span class="sp"></span><span class="bi"><svg class="i"><use href="#i-x"/></svg></span></div>
+            <div class="tools">
+              <div class="pe">
+                <div class="ph"><span class="tt">Your priorities</span><span class="hint">What runs is never stopped.</span></div>
+                <div class="per"><svg class="i grip"><use href="#i-grip"/></svg><span class="rk">1</span><span class="kn">Milestone</span><span class="nm">Atelier 2.4.0 <i>· due Dec 31</i></span><span class="inp">60 %</span><svg class="i x"><use href="#i-x"/></svg></div>
+                <div class="per"><svg class="i grip"><use href="#i-grip"/></svg><span class="rk">2</span><span class="kn">Ticket</span><span class="nm">Billing #93 <i>Monthly statement e-mail</i></span><span class="inp ph0">Share</span><svg class="i x"><use href="#i-x"/></svg></div>
+                <div class="per rest"><span></span><span class="rk">3</span><span class="kn">Then</span><span class="nm">The rest, in turns between projects</span><span></span><span></span></div>
+                <div class="addrow"><span class="inp focus"><svg class="i"><use href="#i-search"/></svg>si<span class="caret"></span></span>
+                  <div class="menu">
+                    <div class="mi on"><span class="wsd" style="background:#5fae6e"></span><span><span class="mark">Si</span>te 1.1</span><span class="k">Milestone · due Jan 15 · 2 waiting</span></div>
+                    <div class="mi"><span class="wsd" style="background:#5fae6e"></span><span><span class="mark">Si</span>te</span><span class="k">Project · 2 waiting</span></div>
+                    <div class="mi"><span class="wsd" style="background:#5fae6e"></span><span>#58 <span class="mark">Si</span>gn-up page</span><span class="k">Ticket · Site</span></div>
+                  </div>
+                </div>
+                <div class="pebtns" style="margin-top:104px"><span class="note">Agents read these; only you change them.</span><span class="btn sec">Cancel</span><span class="btn pri">Apply</span></div>
+              </div>
+            </div>
+            <div class="band">In line <span class="bc">9</span><span class="note">in run order</span></div>
+            <div class="qr"><svg class="i grip"><use href="#i-grip"/></svg><span class="qseat sq">1</span><div><div class="l1"><svg class="i kd"><use href="#i-pr"/></svg><span class="ti"><b>#412</b> Release line in the Project panel</span><span class="eta next"><svg class="i"><use href="#i-cpu"/></svg>Next</span></div><div class="l2"><span class="pj"><span class="wsd" style="background:#d9822b"></span>Atelier</span>· Local CI<span class="tag"><span class="rk">1</span>Atelier 2.4.0</span></div></div></div>
+            <div class="more">and 8 more</div>
+          </div>
+        </div>
+      </div>
+      <div class="col">
+        <span class="lab">Appliqué : ce qui a bougé</span>
+        <div class="mt">
+          <div class="gp">
+            <div class="gp-head"><h2 class="gp-title">Agents</h2><span class="gp-count"><b>9</b> waiting</span><span class="seg"><span class="sg"><svg class="i"><use href="#i-users"/></svg>Agents</span><span class="sg on"><svg class="i"><use href="#i-list"/></svg>Queue <span class="cb">9</span></span></span><span class="sp"></span><span class="bi"><svg class="i"><use href="#i-x"/></svg></span></div>
+            <div class="tools"><div class="prio"><span class="pl">Priorities</span><span class="tag"><span class="rk">1</span>Atelier 2.4.0 · 60 %</span><span class="tag"><span class="rk">2</span>Billing #93</span><span class="tag"><span class="rk">3</span>Site 1.1</span><span class="tag"><span class="rk">4</span>The rest</span><span class="sp"></span><span class="lnk"><svg class="i"><use href="#i-pencil"/></svg>Edit</span></div></div>
+            <div class="bl"><span class="bface">B</span><span class="t">Site 1.1 comes before the rest now: the Site build and #57 move up two places, Hugo's and Kai's tests go after them.</span><span class="lnk"><svg class="i"><use href="#i-undo"/></svg>Undo</span></div>
+            <div class="band">In line <span class="bc">9</span><span class="note">in run order</span></div>
+            <div class="qr"><svg class="i grip"><use href="#i-grip"/></svg><span class="qseat sq">1</span><div><div class="l1"><svg class="i kd"><use href="#i-pr"/></svg><span class="ti"><b>#412</b> Release line in the Project panel</span><span class="eta next"><svg class="i"><use href="#i-cpu"/></svg>Next</span></div><div class="l2"><span class="pj"><span class="wsd" style="background:#d9822b"></span>Atelier</span>· Local CI<span class="tag"><span class="rk">1</span>Atelier 2.4.0</span></div></div></div>
+            <div class="more">#418, #93, #421, #423</div>
+            <div class="qr flash"><svg class="i grip"><use href="#i-grip"/></svg><span class="qseat sq">6</span><div><div class="l1"><svg class="i kd"><use href="#i-hammer"/></svg><span class="ti">Build · frontend</span><span class="eta"><svg class="i"><use href="#i-cpu"/></svg>≈ 9 min</span></div><div class="l2"><span class="pj"><span class="wsd" style="background:#5fae6e"></span>Site</span>· Build<span class="tag"><span class="rk">3</span>Site 1.1</span></div></div></div>
+            <div class="qr flash"><svg class="i grip"><use href="#i-grip"/></svg><span class="qseat">7</span><div><div class="l1"><svg class="i kd"><use href="#i-bot"/></svg><span class="ti"><b>#57</b> Pricing page in three languages</span><span class="eta"><svg class="i"><use href="#i-seat"/></svg>≈ 30 min</span></div><div class="l2"><span class="pj"><span class="wsd" style="background:#5fae6e"></span>Site</span>· Agent · Codex<span class="tag"><span class="rk">3</span>Site 1.1</span></div></div></div>
+            <div class="qr"><svg class="i grip"><use href="#i-grip"/></svg><span class="qseat sq">8</span><div><div class="l1"><svg class="i kd"><use href="#i-flask"/></svg><span class="ti">Tests · go test · <b>#88</b> VAT rounding</span><span class="eta"><svg class="i"><use href="#i-cpu"/></svg>≈ 18 min</span></div><div class="l2"><span class="pj"><span class="wsd" style="background:#4c8fd9"></span>Billing</span>· Hugo's tests<span class="tag"><span class="rk">4</span>The rest</span></div></div></div>
+            <div class="more">and 1 more</div>
+          </div>
+        </div>
+      </div>
+      <div class="col" style="padding-top:22px">
+        <div class="annot"><b>Une priorité</b> nomme un projet (« Site »), un jalon d'un projet (« Site 1.1 ») ou un ticket (« Billing #93 »). Une tâche prend la plus haute priorité qui la nomme : son ticket, le jalon de son ticket, ou son projet ; sinon « The rest ».</div>
+        <div class="annot"><b>La part</b> est facultative : une priorité qui a une part prend cette part des départs tant qu'elle a du travail en attente ; les autres partent dans l'ordre avec ce qui reste. Les parts s'additionnent à 90 % au plus, pour que le reste avance toujours.</div>
+        <div class="annot"><b>Les jalons</b> se lisent sur GitHub (le jalon du ticket de la tâche). Une tâche sans ticket (un build lancé à la main) prend la priorité de son projet.</div>
+        <div class="annot"><b>Ce que Brokk dit</b> après Apply compte ce qui a bougé, en une ligne ; Undo remet les priorités d'avant.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================== Frame 5: talk it through ============================== -->
+  <section class="frame">
+    <h2><span class="n">5</span> En parler avec Brokk <span class="ac">AC4</span></h2>
+    <p class="cap">Dans sa fenêtre de conversation, vous demandez pourquoi une tâche est loin ou comment changer l'ordre. Brokk explique l'ordre à partir de vos priorités, propose le changement de priorités qui donne l'ordre demandé, et le panneau montre à l'avance ce qui monterait. Rien ne change sans votre confirmation, demandée une fois de plus comme toute autorisation dans sa fenêtre.</p>
+    <div class="row">
+      <div class="col">
+        <span class="lab">Sa fenêtre de conversation</span>
+        <div class="mt">
+          <div class="tw">
+            <div class="msg d">Brokk, why is #57 so far?</div>
+            <div class="msg b"><div class="who"><span class="bface">B</span>Brokk</div>#57 is 8th because Site is in none of your priorities: it comes after Atelier 2.4.0 (60 % of the starts) and Billing #93, then takes its turn with the rest. It waits for an agent's place, about 40 minutes.<br><br>If Site 1.1 came before the rest, #57 would be 7th and start in about 30 minutes; the Site build would move up two places.</div>
+            <div class="replies"><span class="btn sec sm">Put Site 1.1 before the rest</span><span class="btn sec sm">Put #57 first</span><span class="btn sec sm">Leave it</span></div>
+            <div class="msg d">Put Site 1.1 before the rest</div>
+            <div class="auth">Change your priorities: <b>Site 1.1</b> comes 3rd, before the rest. Two tasks move up, two go down; nothing running stops.<div class="btns"><span class="btn pri sm">Confirm</span><span class="btn sec sm">Cancel</span></div></div>
+            <div class="comp"><span class="t">Write to Brokk</span><span class="send"><svg class="i"><use href="#i-send"/></svg></span></div>
+          </div>
+        </div>
+      </div>
+      <div class="col">
+        <span class="lab">Le panneau montre ce qui bougerait, en attendant la confirmation</span>
+        <div class="mt">
+          <div class="gp">
+            <div class="gp-head"><h2 class="gp-title">Agents</h2><span class="gp-count"><b>9</b> waiting</span><span class="seg"><span class="sg"><svg class="i"><use href="#i-users"/></svg>Agents</span><span class="sg on"><svg class="i"><use href="#i-list"/></svg>Queue <span class="cb">9</span></span></span><span class="sp"></span><span class="bi"><svg class="i"><use href="#i-x"/></svg></span></div>
+            <div class="tools"><div class="prio"><span class="pl">Proposed</span><span class="tag"><span class="rk">1</span>Atelier 2.4.0 · 60 %</span><span class="tag"><span class="rk">2</span>Billing #93</span><span class="tag" style="box-shadow: inset 0 0 0 1px var(--mt-text-3); color: var(--mt-text-1)"><span class="rk">3</span>Site 1.1</span><span class="tag"><span class="rk">4</span>The rest</span></div></div>
+            <div class="band">In line <span class="bc">9</span><span class="note">if you confirm</span></div>
+            <div class="more">#412, #418, #93, #421, #423</div>
+            <div class="qr flash"><svg class="i grip"><use href="#i-grip"/></svg><span class="qseat sq">6</span><div><div class="l1"><svg class="i kd"><use href="#i-hammer"/></svg><span class="ti">Build · frontend</span><span class="mv"><svg class="i"><use href="#i-up"/></svg>1</span><span class="eta"><svg class="i"><use href="#i-cpu"/></svg>≈ 9 min</span></div><div class="l2"><span class="pj"><span class="wsd" style="background:#5fae6e"></span>Site</span>· Build<span class="tag"><span class="rk">3</span>Site 1.1</span></div></div></div>
+            <div class="qr flash"><svg class="i grip"><use href="#i-grip"/></svg><span class="qseat">7</span><div><div class="l1"><svg class="i kd"><use href="#i-bot"/></svg><span class="ti"><b>#57</b> Pricing page in three languages</span><span class="mv"><svg class="i"><use href="#i-up"/></svg>1</span><span class="eta"><svg class="i"><use href="#i-seat"/></svg>≈ 30 min</span></div><div class="l2"><span class="pj"><span class="wsd" style="background:#5fae6e"></span>Site</span>· Agent · Codex<span class="tag"><span class="rk">3</span>Site 1.1</span></div></div></div>
+            <div class="qr"><svg class="i grip"><use href="#i-grip"/></svg><span class="qseat sq">8</span><div><div class="l1"><svg class="i kd"><use href="#i-flask"/></svg><span class="ti">Tests · go test · <b>#88</b> VAT rounding</span><span class="mv" style="color:var(--mt-text-3)"><svg class="i"><use href="#i-down"/></svg>4</span><span class="eta"><svg class="i"><use href="#i-cpu"/></svg>≈ 18 min</span></div><div class="l2"><span class="pj"><span class="wsd" style="background:#4c8fd9"></span>Billing</span>· Hugo's tests<span class="tag"><span class="rk">4</span>The rest</span></div></div></div>
+            <div class="qr"><svg class="i grip"><use href="#i-grip"/></svg><span class="qseat sq">9</span><div><div class="l1"><svg class="i kd"><use href="#i-flask"/></svg><span class="ti">Tests · vitest · <b>#12</b> Search in notes</span><span class="eta"><svg class="i"><use href="#i-cpu"/></svg>≈ 31 min</span></div><div class="l2"><span class="pj"><span class="wsd" style="background:#a77bd4"></span>Notes</span>· Kai's tests<span class="tag"><span class="rk">4</span>The rest</span></div></div></div>
+          </div>
+        </div>
+      </div>
+      <div class="col" style="padding-top:22px">
+        <div class="annot"><b>Brokk explique</b> avec ce que le moteur lui donne (<code>molten queue explain</code>) : la priorité de la tâche, les parts, ce qu'elle attend, sa dépendance, son départ prévu. Il n'invente pas un ordre : il demande au moteur ce que donneraient d'autres priorités (<code>molten queue propose</code>, sans rien écrire).</div>
+        <div class="annot"><b>Il propose des priorités, pas des ordres</b> : « Put #57 first » ajouterait le ticket #57 en tête de vos priorités.</div>
+        <div class="annot"><b>Confirm</b> (la seule action orange) applique par la fenêtre, jamais par l'agent de Brokk : seul vous changez les priorités. Cancel ne change rien et le panneau reprend l'ordre en vigueur.</div>
+        <div class="annot"><b>L'aperçu</b> : l'en-tête dit « Proposed » et la bande « if you confirm » ; une flèche et un nombre disent de combien de places une tâche monterait ou descendrait.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================== Frame 6: entry points ============================== -->
+  <section class="frame">
+    <h2><span class="n">6</span> Les liens vers la file : Resources et Agents at work <span class="ac">AC3</span></h2>
+    <p class="cap">Les deux blocs qui montrent déjà ce qui attend gagnent un lien qui ouvre le groupe de Brokk sur la vue Queue. Le reste des blocs ne change pas (en pointillé ici).</p>
+    <div class="row">
+      <div class="col">
+        <span class="lab">Bloc Resources du compagnon (#2769)</span>
+        <div class="mt">
+          <div class="sbk"><span class="tile"><svg class="i"><use href="#i-cpu"/></svg></span><span class="chip">Resources <span class="n">2 / 2</span></span>
+            <div class="same">This computer, the gauges and the sentence: unchanged</div>
+            <div class="band">Heavy work · 2 of 2 slots</div>
+            <div class="brow"><span class="sd running"></span><b>#407</b> Inès · tests (vitest)<span class="r">3 min</span></div>
+            <div class="brow"><span class="sd running"></span><b>#90</b> Local CI<span class="r">6 min</span></div>
+            <div class="brow"><span class="sd draft"></span><b>#412</b> Local CI · in line, 1st<span class="r">since 2 min</span></div>
+            <div class="brow new">5 tasks wait for a slot, 4 for an agent's place<span class="newmark">NEW</span><span class="r lnk">See the queue <svg class="i"><use href="#i-link"/></svg></span></div>
+          </div>
+        </div>
+      </div>
+      <div class="col">
+        <span class="lab">Bloc Agents at work de la vue Projet (#2995)</span>
+        <div class="mt">
+          <div class="sbk"><span class="tile"><svg class="i"><use href="#i-bot"/></svg></span><span class="chip">Agents at work <span class="n">2 at work · 5 waiting</span></span>
+            <div class="same">The agents and their launches in line: unchanged</div>
+            <div class="brow new">This project's 3 launches are 2nd, 5th and 6th on this computer<span class="newmark">NEW</span><span class="r lnk">See the queue <svg class="i"><use href="#i-link"/></svg></span></div>
+          </div>
+        </div>
+      </div>
+      <div class="col" style="padding-top:22px">
+        <div class="annot"><b>Le lien</b> ouvre le groupe de Brokk sur la vue Queue, défilée jusqu'aux tâches du projet du bloc (pour Agents at work). Comme tout ce qui s'ouvre, c'est un clic de votre part.</div>
+        <div class="annot"><b>« Brokk, show me the queue »</b> dans sa fenêtre fait de même.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================== Frame 7: states ============================== -->
+  <section class="frame">
+    <h2><span class="n">7</span> États : vide, sans priorité, file injoignable, beaucoup de tâches</h2>
+    <p class="cap">Vide : la vue le dit et garde vos priorités. Un seul projet en attente et aucune priorité : pas de question de Brokk, la file suit l'ordre d'arrivée. Moteur injoignable : une ligne d'erreur à rail (pas de boîte dans le panneau), et l'ordre affiché est le dernier connu. Beaucoup : les 12 premières, puis « and 36 more ».</p>
+    <div class="row">
+      <div class="col">
+        <span class="lab">Vide</span>
+        <div class="mt">
+          <div class="gp" style="width:400px">
+            <div class="gp-head"><h2 class="gp-title">Agents</h2><span class="gp-count"><b>0</b> waiting</span><span class="seg"><span class="sg"><svg class="i"><use href="#i-users"/></svg>Agents</span><span class="sg on"><svg class="i"><use href="#i-list"/></svg>Queue</span></span><span class="sp"></span><span class="bi"><svg class="i"><use href="#i-x"/></svg></span></div>
+            <div class="tools"><div class="prio"><span class="pl">Priorities</span><span class="tag"><span class="rk">1</span>Atelier 2.4.0 · 60 %</span><span class="tag"><span class="rk">2</span>The rest</span><span class="sp"></span><span class="lnk"><svg class="i"><use href="#i-pencil"/></svg>Edit</span></div><div class="room"><svg class="i"><use href="#i-cpu"/></svg><span><b>1 of 2</b> heavy-work slots taken · room for 2 agents</span></div></div>
+            <div class="band">Running now <span class="bc">3</span></div>
+            <div class="ag"><span class="mini">C<span class="ms"><span class="sd running"></span></span></span><div><div class="l1"><span class="nm">Clara</span><span class="cli">Claude Code</span><span class="state working">Working</span></div><div class="l2"><span class="wsd" style="background:#d9822b"></span><span class="tk"><b>#410</b> Freeze a milestone</span></div></div></div>
+            <div class="more" style="padding-left:12px">and 2 more</div>
+            <div class="empty"><b>Nothing waits.</b><br>Every task got its room as it asked.</div>
+          </div>
+        </div>
+      </div>
+      <div class="col">
+        <span class="lab">Sans priorité, un seul projet · injoignable</span>
+        <div class="mt">
+          <div class="gp" style="width:400px">
+            <div class="gp-head"><h2 class="gp-title">Agents</h2><span class="gp-count"><b>3</b> waiting</span><span class="seg"><span class="sg"><svg class="i"><use href="#i-users"/></svg>Agents</span><span class="sg on"><svg class="i"><use href="#i-list"/></svg>Queue <span class="cb">3</span></span></span><span class="sp"></span><span class="bi"><svg class="i"><use href="#i-x"/></svg></span></div>
+            <div class="tools"><div class="prio"><span class="pl">Priorities</span><span>none yet: arrival order</span><span class="sp"></span><span class="lnk"><svg class="i"><use href="#i-plus"/></svg>Set priorities</span></div></div>
+            <div class="callrow"><span class="t">The queue did not answer. This is its last known order.</span><span class="lnk"><svg class="i"><use href="#i-rotate"/></svg>Try again</span></div>
+            <div class="band">In line <span class="bc">3</span><span class="note">in run order</span></div>
+            <div class="qr"><svg class="i grip"><use href="#i-grip"/></svg><span class="qseat">1</span><div><div class="l1"><svg class="i kd"><use href="#i-bot"/></svg><span class="ti"><b>#418</b> Export the usage as CSV</span><span class="eta"><svg class="i"><use href="#i-seat"/></svg>≈ 6 min</span></div><div class="l2"><span class="pj"><span class="wsd" style="background:#d9822b"></span>Atelier</span>· Agent · Claude Code<span class="tag none">Arrival</span></div></div></div>
+            <div class="qr"><svg class="i grip"><use href="#i-grip"/></svg><span class="qseat sq">2</span><div><div class="l1"><svg class="i kd"><use href="#i-flask"/></svg><span class="ti">Tests · affected · <b>#407</b></span><span class="eta"><svg class="i"><use href="#i-cpu"/></svg>≈ 3 min</span></div><div class="l2"><span class="pj"><span class="wsd" style="background:#d9822b"></span>Atelier</span>· Inès's tests<span class="tag none">Arrival</span></div></div></div>
+            <div class="qr"><svg class="i grip"><use href="#i-grip"/></svg><span class="qseat">3</span><div><div class="l1"><svg class="i kd"><use href="#i-bot"/></svg><span class="ti"><b>#421</b> Rename a workspace from its dot</span><span class="eta"><svg class="i"><use href="#i-seat"/></svg>≈ 22 min</span></div><div class="l2"><span class="pj"><span class="wsd" style="background:#d9822b"></span>Atelier</span>· Agent · Claude Code<span class="tag none">Arrival</span></div></div></div>
+          </div>
+        </div>
+      </div>
+      <div class="col">
+        <span class="lab">Beaucoup : 48 en attente</span>
+        <div class="mt">
+          <div class="gp" style="width:400px">
+            <div class="gp-head"><h2 class="gp-title">Agents</h2><span class="gp-count"><b>48</b> waiting</span><span class="seg"><span class="sg"><svg class="i"><use href="#i-users"/></svg>Agents</span><span class="sg on"><svg class="i"><use href="#i-list"/></svg>Queue <span class="cb">48</span></span></span><span class="sp"></span><span class="bi"><svg class="i"><use href="#i-x"/></svg></span></div>
+            <div class="tools"><div class="prio"><span class="pl">Priorities</span><span class="tag"><span class="rk">1</span>Atelier 2.4.0 · 60 %</span><span class="tag"><span class="rk">2</span>Billing #93</span><span class="tag"><span class="rk">3</span>The rest</span><span class="sp"></span><span class="lnk"><svg class="i"><use href="#i-pencil"/></svg>Edit</span></div></div>
+            <div class="band">Running now <span class="bc">8</span><span class="note">folded · show</span></div>
+            <div class="band">In line <span class="bc">48</span><span class="note">in run order</span></div>
+            <div class="qr"><svg class="i grip"><use href="#i-grip"/></svg><span class="qseat sq">1</span><div><div class="l1"><svg class="i kd"><use href="#i-pr"/></svg><span class="ti"><b>#412</b> Release line in the Project panel</span><span class="eta next"><svg class="i"><use href="#i-cpu"/></svg>Next</span></div><div class="l2"><span class="pj"><span class="wsd" style="background:#d9822b"></span>Atelier</span>· Local CI<span class="tag"><span class="rk">1</span>Atelier 2.4.0</span></div></div></div>
+            <div class="qr"><svg class="i grip"><use href="#i-grip"/></svg><span class="qseat">2</span><div><div class="l1"><svg class="i kd"><use href="#i-bot"/></svg><span class="ti"><b>#418</b> Export the usage as CSV</span><span class="eta"><svg class="i"><use href="#i-seat"/></svg>≈ 6 min</span></div><div class="l2"><span class="pj"><span class="wsd" style="background:#d9822b"></span>Atelier</span>· Agent · Claude Code<span class="tag"><span class="rk">1</span>Atelier 2.4.0</span></div></div></div>
+            <div class="more" style="padding-left:45px">… the first 12 shown</div>
+            <div class="more" style="padding-left:45px">and 36 more · <span class="lnk">Show all</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================== Frame 8: light ============================== -->
+  <section class="frame">
+    <h2><span class="n">8</span> Thème clair</h2>
+    <div class="row">
+      <div class="col">
+        <div class="mt mt-light" style="padding:20px; background:#efeae3; border-radius:8px">
+          <div class="gp">
+            <div class="gp-head"><h2 class="gp-title">Agents</h2><span class="gp-count"><b>9</b> waiting</span><span class="seg"><span class="sg"><svg class="i"><use href="#i-users"/></svg>Agents</span><span class="sg on"><svg class="i"><use href="#i-list"/></svg>Queue <span class="cb">9</span></span></span><span class="sp"></span><span class="bi"><svg class="i"><use href="#i-x"/></svg></span></div>
+            <div class="tools">
+              <div class="prio"><span class="pl">Priorities</span><span class="tag"><span class="rk">1</span>Atelier 2.4.0 · 60 %</span><span class="tag"><span class="rk">2</span>Billing #93</span><span class="tag"><span class="rk">3</span>The rest</span><span class="sp"></span><span class="lnk"><svg class="i"><use href="#i-pencil"/></svg>Edit</span></div>
+              <div class="room"><svg class="i"><use href="#i-cpu"/></svg><span><b>2 of 2</b> heavy-work slots taken · no room for an agent: this computer is loaded</span></div>
+            </div>
+            <div class="bl"><span class="bface">B</span><span class="t">#57 moved from 8th to 3rd: I put it in your priorities after Atelier 2.4.0.</span><span class="lnk"><svg class="i"><use href="#i-undo"/></svg>Undo</span></div>
+            <div class="band">Running now <span class="bc">5</span><span class="note">never stopped to make room</span></div>
+            <div class="ag"><span class="mini">C<span class="ms"><span class="sd running"></span></span></span><div><div class="l1"><span class="nm">Clara</span><span class="cli">Claude Code</span><span class="state working">Working</span></div><div class="l2"><span class="wsd" style="background:#d9822b"></span><span class="tk"><b>#410</b> Freeze a milestone</span><span class="subn">3 sub-agents</span></div></div></div>
+            <div class="hr"><span class="slot"><span class="sd running"></span></span><div><div class="l1"><svg class="i"><use href="#i-flask"/></svg>Tests · vitest<span class="dur">3 min</span></div><div class="l2"><span class="wsd" style="background:#d9822b"></span><span class="tk">Inès · <b>#407</b> · slot 1 of 2</span></div></div></div>
+            <div class="band">In line <span class="bc">9</span><span class="note">in run order</span></div>
+            <div class="qr"><svg class="i grip"><use href="#i-grip"/></svg><span class="qseat sq">1</span><div><div class="l1"><svg class="i kd"><use href="#i-pr"/></svg><span class="ti"><b>#412</b> Release line in the Project panel</span><span class="eta next"><svg class="i"><use href="#i-cpu"/></svg>Next</span></div><div class="l2"><span class="pj"><span class="wsd" style="background:#d9822b"></span>Atelier</span>· Local CI<span class="tag"><span class="rk">1</span>Atelier 2.4.0</span></div><div class="l3">Its pull request waits for review: work that finishes goes before a new agent.</div></div></div>
+            <div class="qr hov"><svg class="i grip"><use href="#i-grip"/></svg><span class="qseat">2</span><div><div class="l1"><svg class="i kd"><use href="#i-bot"/></svg><span class="ti"><b>#418</b> Export the usage as CSV</span><span class="eta"><svg class="i"><use href="#i-seat"/></svg>≈ 6 min</span></div><div class="l2"><span class="pj"><span class="wsd" style="background:#d9822b"></span>Atelier</span>· Agent · Claude Code<span class="tag"><span class="rk">1</span>Atelier 2.4.0</span></div></div></div>
+            <div class="qr flash"><svg class="i grip"><use href="#i-grip"/></svg><span class="qseat">3</span><div><div class="l1"><svg class="i kd"><use href="#i-bot"/></svg><span class="ti"><b>#57</b> Pricing page in three languages</span><span class="eta"><svg class="i"><use href="#i-seat"/></svg>≈ 14 min</span></div><div class="l2"><span class="pj"><span class="wsd" style="background:#5fae6e"></span>Site</span>· Agent · Codex<span class="tag"><span class="rk">2</span>Site #57</span></div></div></div>
+            <div class="band">Waits for you <span class="bc">1</span></div>
+            <div class="qr"><span></span><span class="qseat held">!</span><div><div class="l1"><svg class="i kd"><use href="#i-bot"/></svg><span class="ti"><b>#95</b> Credit notes in the export</span><span class="tag blocked">Could not start</span></div><div class="l3 blocked">Codex is not installed on this computer. Install it, or remove this launch.</div><div class="acts"><span class="lnk"><svg class="i"><use href="#i-rotate"/></svg>Try again</span><span class="q2">Remove</span></div></div></div>
+          </div>
+        </div>
+      </div>
+      <div class="col">
+        <div class="mt mt-light" style="padding:20px; background:#efeae3; border-radius:8px">
+          <div class="tb" style="width:420px"><span class="wsp on"><span class="wsd" style="background:#d9822b"></span>Atelier</span><span class="sp"></span><svg class="i bell"><use href="#i-bell"/></svg><span class="bk">B<span class="bdg">3</span></span></div>
+          <div class="under" style="width:420px; height:120px"><div class="bub" style="box-shadow:0 4px 16px rgb(31 26 21 / 0.1)"><svg class="tail" viewBox="0 0 18 8"><path d="M0 8 L18 0 L18 8 Z"/><path d="M0 8 L17.5 0.5"/></svg>Work waits in three projects and I don't know what comes first. Tell me your priorities?</div></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="decisions">
+    <h2>Choix à confirmer (Choices to confirm)</h2>
+    <ol>
+      <li><b>Le gestionnaire est une seconde vue du panneau Agents</b>, choisie par « Agents | Queue » dans son en-tête (SegmentedControl compact). Le panneau s'ouvre sur Agents comme aujourd'hui ; sur Queue depuis un lien, sa bulle ou « show me the queue ». Pas de nouveau bouton dans le rail de Brokk.</li>
+      <li><b>Une seule liste</b> pour les deux files, dans l'ordre de vos priorités ; chaque ligne dit ce qu'elle attend (place de travail lourd ou place d'agent). Les deux se libèrent séparément, donc les départs prévus ne sont pas toujours croissants.</li>
+      <li><b>Position</b> = rang dans cette liste. Les lancements qui n'ont pas pu partir sortent de l'ordre, sous « Waits for you » (comme #2995).</li>
+      <li><b>Genres</b> : Agent, Local CI, Build, Tests (les tests d'un agent qui tourne). Place ronde pour un agent, carrée pour une place de travail lourd.</li>
+      <li><b>Départ prévu</b> : « Next », « ≈ N min » (durées apprises par genre, et durée médiane d'un agent), « after #N » pour une dépendance, rien quand on ne sait pas.</li>
+      <li><b>Glisser</b> dans une même priorité change l'ordre seulement ; au-dessus d'une autre priorité, le ticket entre dans vos priorités au rang du dépôt. Alt+↑/↓ au clavier. Ce qui tourne ne se glisse pas ; une tâche ne passe pas avant celle dont elle dépend.</li>
+      <li><b>Correspondance</b> : une tâche prend la plus haute priorité qui la nomme (son ticket, le jalon de son ticket, son projet) ; sinon « The rest », à tour de rôle entre projets. « The rest » reste dernier et ne se retire pas.</li>
+      <li><b>Parts</b> facultatives : une priorité avec une part prend cette part des départs (agents et places comptés séparément) tant qu'elle attend ; total 90 % au plus. Sans part, ordre strict.</li>
+      <li><b>Dans une même priorité</b>, « le travail qui finit » passe avant un nouvel agent : la CI locale d'une pull request ouverte (brouillon ou prête) et les tests d'un agent qui tourne. Une place d'agent n'est pas donnée tant qu'une CI de priorité au moins égale attend une place.</li>
+      <li><b>Vos propres lancements</b> depuis une fenêtre (#2768 : une CI, un build) passent toujours devant tout, comme aujourd'hui.</li>
+      <li><b>Brokk demande</b> dans sa bulle quand la file tient du travail de deux projets ou plus sans priorité, ou quand un projet entre dans la file sans être nommé (une fois par projet ; « With the rest » est retenu). Le clic ouvre la vue Queue avec son brouillon. Fermer la bulle = plus tard.</li>
+      <li><b>La ligne de Brokk</b> après un changement est en tête de la liste, avec Undo, jusqu'au prochain changement ou la fermeture du panneau. Elle n'est pas une notification.</li>
+      <li><b>Les priorités sont celles de cet ordinateur</b> (un fichier du dossier de données de MoltenTerm), pas d'un projet, pas synchronisées.</li>
+      <li><b>Les agents lisent seulement</b> (<code>molten queue list|priorities|explain|propose --json</code>) ; seul vous changez les priorités, depuis la fenêtre. <code>molten agent queue move</code> reste permis aux agents dans une même priorité, jamais au-delà.</li>
+      <li><b>Pas de vieillissement</b> : une tâche de « The rest » peut attendre longtemps si vos priorités sont pleines ; Brokk le signale une fois quand une tâche attend plus de 2 h (une ligne dans sa bulle), sans rien changer.</li>
+      <li><b>Liens</b> : Resources (bande de travail lourd) et Agents at work (vue Projet) gagnent chacun une ligne « See the queue ».</li>
+    </ol>
+    <p class="keys"><b>Clés proposées (en.json, fr.json en miroir)</b> : <code>queue.view.agents</code> « Agents », <code>queue.view.queue</code> « Queue », <code>queue.priorities</code> « Priorities », <code>queue.prioritiesNone</code> « none yet: arrival order », <code>queue.edit</code> « Edit », <code>queue.set</code> « Set priorities », <code>queue.rest</code> « The rest », <code>queue.restLong</code> « The rest, in turns between projects », <code>queue.share</code> « Share », <code>queue.add</code> « Add a project, a milestone or a ticket », <code>queue.apply</code> « Apply », <code>queue.cancel</code> « Cancel », <code>queue.only</code> « Agents read these; only you change them. », <code>queue.never</code> « What runs is never stopped. », <code>queue.band.running</code> « Running now », <code>queue.band.inLine</code> « In line », <code>queue.band.yours</code> « Waits for you », <code>queue.kind.{agent,moltenci,build,tests}</code>, <code>queue.eta.next</code> « Next », <code>queue.eta.minutes</code> « ≈ {n} min », <code>queue.eta.after</code> « after #{ticket} », <code>queue.why.finishing</code>, <code>queue.why.share</code>, <code>queue.room.*</code>, <code>queue.drop.*</code>, <code>queue.moved.*</code>, <code>queue.undo</code> « Undo », <code>queue.seeQueue</code> « See the queue », <code>queue.unreachable</code>, <code>queue.empty</code> « Nothing waits. », <code>boss.queue.ask.*</code>. Les mots de Brokk dans sa conversation sont les siens (son agent), dans la langue de l'interface.</p>
+  </div>
+</div>
+</body>
+</html>

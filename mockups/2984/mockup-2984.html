@@ -1,0 +1,791 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<style>
+/* Tokens copied from frontend/moltenterm-shell/tokens.css (dark :root, then :root.mt-light) and the suite slots (--df-*)
+   MoltenTerm maps on them, with the brass tile recipe (--df-tile-*). Same block as the validated mockup of #2995. */
+.mt {
+    --mt-text-11: 11px; --mt-text-12: 12px; --mt-text-13: 13px; --mt-text-15: 15px;
+    --mt-weight-regular: 400; --mt-weight-medium: 500; --mt-weight-semibold: 600;
+    --mt-radius-control: 4px; --mt-radius-panel: 6px;
+    --mt-surface-0: #141210; --mt-surface-1: #1a1815; --mt-surface-2: #23201c; --mt-surface-3: #2b2723;
+    --mt-text-1: #f2ede6; --mt-text-2: #c3bbb1; --mt-text-3: #a0968b;
+    --mt-state-blocked: #ee4f6b; --mt-state-blocked-text: #ff8a9a; --mt-state-running: #ffb547;
+    --mt-state-ready: #4cc38a; --mt-state-draft: #8e8780; --mt-state-waiting: #b59cf5;
+    --mt-state-warning: #e8d46a; --mt-state-info: #7faee6;
+    --mt-line-1: rgba(242, 237, 230, 0.08); --mt-line-2: rgba(242, 237, 230, 0.14); --mt-line-control: #857b70;
+    --mt-veil: #ffffff; --mt-sink: #000000; --mt-shade: #000000;
+    --mt-action: #ff7c0d; --mt-action-fg: #1c0f04; --mt-action-text: #ff9442; --mt-action-wash: rgba(255, 124, 13, 0.14);
+    --mt-focus: #ffa45c;
+    --mt-shadow-highlight: inset 0 1px 0 rgb(255 255 255 / 0.04);
+    --mt-shadow-command: var(--mt-shadow-highlight), 0 16px 40px rgb(0 0 0 / 0.5);
+    --mt-shadow-e2: var(--mt-shadow-highlight), 0 6px 20px -4px rgb(0 0 0 / 0.5);
+    --df-line: var(--mt-line-2); --df-surface: var(--mt-surface-2); --df-ground: var(--mt-surface-1);
+    --df-tile-heat: var(--mt-state-running);
+    --df-tile-edge: color-mix(in srgb, var(--df-tile-heat) 45%, transparent);
+    --df-tile-from: color-mix(in srgb, var(--df-tile-heat) 26%, var(--mt-surface-3));
+    --df-tile-to: color-mix(in srgb, var(--df-tile-heat) 12%, var(--mt-surface-2));
+    --df-tile-fg: color-mix(in srgb, var(--df-tile-heat) 80%, var(--mt-text-1));
+    --df-selected-line: inset 0 -2px 0 -0.5px var(--mt-action);
+    --mono: ui-monospace, "SF Mono", Menlo, monospace;
+    color: var(--mt-text-1);
+    font-family: Inter, -apple-system, "Segoe UI", system-ui, sans-serif;
+    font-size: var(--mt-text-13);
+}
+.mt.mt-light, .mt-light .mt {
+    --mt-surface-0: #efeae3; --mt-surface-1: #f8f5f0; --mt-surface-2: #ffffff; --mt-surface-3: #ffffff;
+    --mt-text-1: #1f1a15; --mt-text-2: #4d453d; --mt-text-3: #6b6158;
+    --mt-line-1: rgba(31, 26, 21, 0.09); --mt-line-2: rgba(31, 26, 21, 0.16); --mt-line-control: #8c8278;
+    --mt-action-text: #a84a00; --mt-focus: #c25600;
+    --mt-state-blocked: #b42e4a; --mt-state-blocked-text: #b42e4a; --mt-state-running: #b86e00;
+    --mt-state-ready: #1e7f52; --mt-state-draft: #77706a; --mt-state-waiting: #6e52c8;
+    --mt-state-warning: #765a00; --mt-state-info: #2f66b0;
+    --mt-veil: #1f1a15; --mt-sink: #b5aca2; --mt-shade: rgb(31 26 21 / 0.4);
+    --mt-shadow-highlight: inset 0 1px 0 rgb(255 255 255 / 0.6);
+    --mt-shadow-command: var(--mt-shadow-highlight), 0 16px 40px rgb(31 26 21 / 0.2);
+    --mt-shadow-e2: var(--mt-shadow-highlight), 0 6px 20px -4px rgb(31 26 21 / 0.18);
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; background: #0b0a09; }
+svg.i { width: 1em; height: 1em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; vertical-align: -0.125em; }
+code, .mono { font-family: var(--mono); }
+
+/* ---------- The mockup document (not the app) ---------- */
+.doc { width: 1520px; padding: 40px 40px 60px; color: #e9e3da; font-family: Inter, -apple-system, system-ui, sans-serif; }
+.doc h1 { margin: 0 0 6px; font-size: 24px; font-weight: 600; }
+.doc .lead { margin: 0 0 6px; color: #b9b0a5; font-size: 14px; line-height: 1.55; max-width: 1300px; }
+.lead code, .cap code, .decisions code, .annot code, .words code { font-family: var(--mono); font-size: 12px; color: #e0d6c8; }
+.frame { margin-top: 50px; }
+.frame > h2 { display: flex; align-items: baseline; gap: 12px; margin: 0 0 6px; font-size: 18px; font-weight: 600; }
+.frame > h2 .n { color: #8e8780; font-variant-numeric: tabular-nums; }
+.frame > p.cap { margin: 0 0 16px; color: #b9b0a5; font-size: 13px; line-height: 1.55; max-width: 1340px; }
+.row { display: flex; gap: 28px; align-items: flex-start; }
+.col { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.lab { color: #8e8780; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
+.lab .new { margin-left: 6px; padding: 1px 6px; border-radius: 4px; background: rgba(127,174,230,.14); color: #7faee6; letter-spacing: 0; text-transform: none; font-weight: 500; }
+.annot { max-width: 360px; color: #b9b0a5; font-size: 12px; line-height: 1.5; }
+.annot b { color: #f2ede6; font-weight: 600; }
+.annot + .annot { margin-top: 10px; }
+.pin { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; margin-right: 4px; border-radius: 9px; background: #7faee6; color: #0b0a09; font-size: 11px; font-weight: 700; font-family: Inter, system-ui, sans-serif; vertical-align: 1px; letter-spacing: 0; text-transform: none; }
+.mt .pin { position: absolute; z-index: 8; }
+.decisions { margin-top: 52px; padding: 18px 22px; border-radius: 8px; background: #151311; box-shadow: inset 0 0 0 1px #2e2a26; }
+.decisions h2 { margin: 0 0 4px; font-size: 18px; }
+.decisions > p { margin: 0 0 12px; color: #b9b0a5; font-size: 13px; }
+.decisions ol { margin: 0; padding-left: 22px; color: #cfc7bc; font-size: 13px; line-height: 1.6; columns: 2; column-gap: 40px; }
+.decisions li { margin-bottom: 8px; break-inside: avoid; }
+.decisions b { color: #f2ede6; }
+.decisions .alt { color: #8e8780; }
+.words { margin-top: 18px; padding-top: 14px; border-top: 1px solid #2e2a26; color: #b9b0a5; font-size: 12px; line-height: 1.6; columns: 2; column-gap: 40px; }
+.words p { margin: 0 0 6px; break-inside: avoid; }
+
+/* ---------- The CI/CD panel (MissionFrame + CicdHeader) ---------- */
+.panel { position: relative; display: flex; flex-direction: column; border-radius: var(--mt-radius-panel); background: var(--mt-surface-1); box-shadow: 0 0 0 1px #2a2622; overflow: hidden; }
+.mt-light.panel, .mt-light .panel { box-shadow: 0 0 0 1px #d8d0c5; }
+.phead { display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 12px 0 16px; border-bottom: 1px solid var(--mt-line-1); }
+.phead .proj { color: var(--mt-text-1); font-size: 13px; }
+.phead .proj span { color: var(--mt-text-3); }
+.phead .sp { flex: 1; }
+.phead .upd { color: var(--mt-text-3); font-size: 11px; white-space: nowrap; }
+.tabs { display: inline-flex; align-items: center; gap: 2px; padding: 2px; border-radius: var(--mt-radius-panel); box-shadow: inset 0 0 0 1px var(--mt-line-2); }
+.tabs > span { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 9px; border-radius: var(--mt-radius-control); color: var(--mt-text-2); font-size: 12px; white-space: nowrap; }
+.tabs > span.on { background: var(--mt-surface-3); color: var(--mt-text-1); box-shadow: var(--df-selected-line); }
+.tabs > span .i { font-size: 13px; }
+.pbody { position: relative; padding: 22px 26px 24px 30px; }
+.pbody.flat { padding: 0; }
+.pbody > .sb + .sb { margin-top: 30px; }
+
+/* Jobs tab's summary bar (PanelToolbar tone note) */
+.ptool { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 9px 16px; border-bottom: 1px solid var(--mt-line-1); background: color-mix(in srgb, var(--mt-sink) 12%, transparent); }
+.ptool .counts { flex: 1; min-width: 0; color: var(--mt-text-2); font-size: 12px; }
+.ptool .counts b { color: var(--mt-text-1); font-weight: var(--mt-weight-semibold); }
+.ptool .find { display: inline-flex; align-items: center; gap: 8px; }
+.field { display: inline-flex; align-items: center; gap: 6px; width: 190px; height: 26px; padding: 0 8px; border-radius: var(--mt-radius-control); box-shadow: inset 0 0 0 1px var(--mt-line-2); color: var(--mt-text-3); font-size: 12px; }
+
+/* SegmentedControl (suite/controls.css), size sm */
+.segc { display: inline-flex; align-items: center; gap: 2px; padding: 2px; border-radius: var(--mt-radius-panel); box-shadow: inset 0 0 0 1px var(--mt-line-2); }
+.segc > span { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px; border-radius: var(--mt-radius-control); color: var(--mt-text-2); font-size: 11.5px; white-space: nowrap; }
+.segc > span.on { background: var(--mt-surface-3); color: var(--mt-text-1); box-shadow: var(--df-selected-line); }
+.segc > span .i { font-size: 12px; }
+
+/* ---------- SectionBlock (suite.css .df-block, tile, chip, count, line) ---------- */
+.sb { position: relative; padding-top: 26px; border: 1px solid var(--df-line); border-top-color: transparent; border-radius: 4px; background: var(--df-surface); }
+.tile { position: absolute; top: -14px; left: -14px; display: flex; align-items: center; justify-content: center; width: 30px; height: 30px; border: 1px solid var(--df-tile-edge); border-radius: var(--mt-radius-panel); background: linear-gradient(to bottom right, var(--df-tile-from), var(--df-tile-to)); color: var(--df-tile-fg); font-size: 15px; z-index: 2; }
+.pocket { position: absolute; top: -13px; left: -1px; right: -1px; display: flex; align-items: center; gap: 4px; height: 24px; }
+.pocket .gap0 { width: 20px; flex: none; }
+.pocket .seg { height: 1px; background: var(--df-line); flex: none; }
+.pocket .seg.f { flex: 1; }
+.chip { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px; border: 1px solid color-mix(in srgb, color-mix(in srgb, var(--mt-text-1) 16%, var(--mt-surface-2)) 60%, transparent); border-radius: 4px; background: color-mix(in srgb, var(--mt-text-1) 16%, var(--mt-surface-2)); color: var(--mt-text-1); font-size: 11px; font-weight: var(--mt-weight-semibold); letter-spacing: .06em; text-transform: uppercase; line-height: 1; white-space: nowrap; }
+.chip .i { font-size: 11px; color: var(--mt-text-2); }
+.cnt { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; height: 22px; padding: 0 7px; border: 1px solid var(--df-line); border-radius: 11px; background: var(--df-surface); color: var(--mt-text-2); font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ltools { display: inline-flex; align-items: center; gap: 2px; height: 26px; padding: 0 3px; border: 1px solid var(--df-line); border-radius: var(--mt-radius-panel); background: var(--df-surface); }
+.ltool { display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 6px; border-radius: var(--mt-radius-control); color: var(--mt-text-2); font-size: 11.5px; white-space: nowrap; }
+.ltool .i { font-size: 12px; }
+.ltool.hot { color: var(--mt-action-text); }
+.ltool.on { background: color-mix(in srgb, var(--mt-veil) 10%, transparent); color: var(--mt-text-1); }
+.working { display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 9px; border: 1px solid var(--df-line); border-radius: 11px; background: var(--df-surface); color: var(--mt-state-running); font-size: 11px; white-space: nowrap; }
+.bsum { padding: 0 20px 12px; color: var(--mt-text-2); font-size: 12px; }
+.bdesc { padding: 4px 20px 14px; color: var(--mt-text-2); font-size: 12px; line-height: 1.5; }
+.sb[data-heat="waiting"] { --df-tile-heat: var(--mt-state-waiting); }
+
+/* GroupHeader form band, BlockRows */
+.band { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 16px; background: color-mix(in srgb, var(--mt-sink) 22%, transparent); border-top: 1px solid var(--mt-line-1); border-bottom: 1px solid var(--mt-line-1); color: var(--mt-text-3); font-size: 11px; font-weight: var(--mt-weight-semibold); letter-spacing: .07em; text-transform: uppercase; }
+.band .act { margin-left: auto; letter-spacing: 0; text-transform: none; font-weight: var(--mt-weight-regular); }
+.mt-light .band, .mt-light.band { background: color-mix(in srgb, var(--mt-sink) 18%, transparent); }
+.rows > * + * { border-top: 1px solid var(--mt-line-1); }
+.note { padding: 12px 16px; color: var(--mt-text-2); font-size: 12px; line-height: 1.5; }
+
+/* FactRow (suite/fact-row.tsx) */
+.fr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 20px; padding: 12px 16px; }
+.fr.compact { padding: 10px 16px; }
+.fr .main { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.fr .head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.fr .title { color: var(--mt-text-1); font-size: 13px; font-weight: var(--mt-weight-semibold); }
+.fr .id { color: var(--mt-text-3); font-family: var(--mono); font-size: 11px; }
+.fr .desc { color: var(--mt-text-2); font-size: 12.5px; line-height: 1.45; }
+.fr .facts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; color: var(--mt-text-3); font-size: 12px; }
+.fr .fact { display: inline-flex; align-items: center; gap: 5px; }
+.fr .fact .i { font-size: 12px; }
+.fr .side { display: flex; flex-direction: column; align-items: flex-end; justify-content: space-between; gap: 8px; }
+.fr .status { display: inline-flex; align-items: center; gap: 6px; color: var(--mt-text-2); font-size: 12px; white-space: nowrap; }
+.fr .actions { display: inline-flex; align-items: center; gap: 6px; }
+.fr .why { color: var(--mt-text-3); font-size: 12px; line-height: 1.45; }
+.fr .why b { color: var(--mt-text-2); font-weight: var(--mt-weight-medium); }
+.fr.hl { background: color-mix(in srgb, var(--mt-veil) 4%, transparent); }
+
+/* Tag (suite/labels.css .df-tag) */
+.tag { display: inline-flex; flex: none; align-items: center; gap: 4px; height: 18px; padding: 0 6px; border: 1px solid var(--df-line); border-radius: 4px; color: var(--mt-text-2); font-size: 11px; font-weight: var(--mt-weight-medium); line-height: 1; white-space: nowrap; }
+.tag .i { font-size: 10.5px; }
+.tag.warn { border-color: color-mix(in srgb, var(--mt-state-warning) 45%, transparent); background: color-mix(in srgb, var(--mt-state-warning) 10%, transparent); color: var(--mt-state-warning); }
+.tag.ok { border-color: color-mix(in srgb, var(--mt-state-ready) 45%, transparent); color: var(--mt-state-ready); }
+.tag.run { border-color: color-mix(in srgb, var(--mt-state-running) 45%, transparent); color: var(--mt-state-running); }
+.tag.danger { border-color: color-mix(in srgb, var(--mt-state-blocked) 50%, transparent); color: var(--mt-state-blocked-text); }
+.tag.mute { color: var(--mt-text-3); }
+.tag .sub { color: var(--mt-text-3); font-weight: var(--mt-weight-regular); }
+
+/* Status dot (suite/labels.css .df-status-dot) */
+.sd { display: inline-block; flex: none; width: 8px; height: 8px; border-radius: 9999px; }
+.sd.running { border: 2px solid var(--mt-state-running); border-right-color: color-mix(in srgb, var(--mt-state-running) 25%, transparent); }
+.sd.ready { background: var(--mt-state-ready); }
+.sd.draft { border: 1.5px solid var(--mt-state-draft); }
+.sd.waiting { background: var(--mt-state-waiting); box-shadow: 0 0 0 2px color-mix(in srgb, var(--mt-state-waiting) 30%, transparent); }
+.sd.blocked { border-radius: 0; transform: rotate(45deg) scale(.82); background: var(--mt-state-blocked); }
+.sd.off { border: 1.5px dashed var(--mt-state-draft); }
+
+/* Dominoes (suite.css .df-domino-loader, the still frame) */
+.dom { position: relative; display: inline-block; flex: none; width: 18px; height: 10px; color: var(--mt-state-running); vertical-align: middle; }
+.dom > span { position: absolute; top: calc(50% - 1px); width: 5px; height: 2px; background: currentColor; }
+.dom > span:nth-child(1) { left: 0; } .dom > span:nth-child(2) { left: 2px; transform: rotate(15deg); } .dom > span:nth-child(3) { left: 4px; transform: rotate(30deg); } .dom > span:nth-child(4) { left: 6px; transform: rotate(45deg); } .dom > span:nth-child(5) { left: 8px; transform: rotate(60deg); } .dom > span:nth-child(6) { left: 10px; transform: rotate(75deg); } .dom > span:nth-child(7) { left: 12px; transform: rotate(90deg); }
+
+/* MoltenButton (suite/button.css): primary, secondary, ghost, link, icon */
+.bp { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 12px; border-radius: var(--mt-radius-panel); background: var(--mt-action); color: var(--mt-action-fg); font-size: 12px; font-weight: var(--mt-weight-medium); white-space: nowrap; }
+.bs { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: var(--mt-radius-panel); box-shadow: inset 0 0 0 1px var(--mt-line-control); color: var(--mt-text-1); font-size: 12px; white-space: nowrap; }
+.bs.sm, .bp.sm { height: 22px; padding: 0 8px; font-size: 11.5px; }
+.bs.on { background: color-mix(in srgb, var(--mt-veil) 8%, transparent); }
+.bs.dis { color: var(--mt-text-3); box-shadow: inset 0 0 0 1px var(--mt-line-2); }
+.bg { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 8px; border-radius: var(--mt-radius-control); color: var(--mt-text-2); font-size: 12px; white-space: nowrap; }
+.bg.acc { color: var(--mt-action-text); }
+.bl { display: inline-flex; align-items: center; gap: 4px; color: var(--mt-action-text); font-size: 12px; white-space: nowrap; }
+.bl.neutral { color: var(--mt-text-2); }
+.bi { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: var(--mt-radius-control); color: var(--mt-text-2); font-size: 13px; }
+.bi.dis { color: color-mix(in srgb, var(--mt-text-3) 45%, transparent); }
+.bi.hov { background: color-mix(in srgb, var(--mt-veil) 10%, transparent); color: var(--mt-text-1); }
+.bp .i, .bs .i, .bg .i, .bl .i { font-size: 12px; }
+
+/* Callout (suite/labels.tsx): a box on a page's ground, a flat row with a rail inside a block */
+.cbox { display: flex; gap: 9px; padding: 9px 12px; border: 1px solid color-mix(in srgb, var(--tone) 45%, transparent); border-radius: var(--mt-radius-panel); background: color-mix(in srgb, var(--tone) 9%, transparent); color: var(--mt-text-1); font-size: 12.5px; line-height: 1.45; --tone: var(--mt-state-info); }
+.cbox > .i { margin-top: 2px; font-size: 14px; color: var(--tone); }
+.cbox .txt { flex: 1; min-width: 0; }
+.cbox .acts { display: inline-flex; align-items: center; gap: 8px; flex: none; align-self: center; }
+.cbox.warn { --tone: var(--mt-state-warning); }
+.cbox.danger { --tone: var(--mt-state-blocked); }
+.crail { position: relative; display: flex; gap: 8px; padding: 8px 16px 8px 18px; color: var(--mt-text-2); font-size: 12px; line-height: 1.5; --tone: var(--mt-state-info); }
+.crail::before { content: ""; position: absolute; top: 6px; bottom: 6px; left: 0; width: 3px; background: var(--tone); }
+.crail > .i { margin-top: 2px; font-size: 13px; color: var(--tone); }
+.crail .txt { flex: 1; min-width: 0; }
+.crail .acts { display: inline-flex; align-items: center; gap: 8px; flex: none; align-self: center; }
+.crail.warn { --tone: var(--mt-state-warning); }
+.crail.danger { --tone: var(--mt-state-blocked); }
+.crail.ready { --tone: var(--mt-state-ready); }
+
+/* ---------- Runs: RunRow (full and compact), StepBar, StepTimeline, log ---------- */
+.rr { display: grid; grid-template-columns: minmax(0, 18rem) minmax(9rem, 1fr) auto auto; align-items: center; gap: 10px 24px; padding: 12px 16px; }
+.rr .nm { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.rr .nm .mk { display: flex; justify-content: center; width: 12px; flex: none; }
+.rr .nm .t { display: flex; flex-direction: column; min-width: 0; }
+.rr .nm .l1 { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.rr .nm .name { color: var(--mt-text-1); font-size: 15px; font-weight: var(--mt-weight-semibold); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rr .nm .ctx { color: var(--mt-text-3); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rr .time { color: var(--mt-text-1); font-size: 13px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.rr .time span { color: var(--mt-text-3); }
+.rr .acts { display: flex; align-items: center; gap: 8px; justify-content: flex-end; }
+.cur { margin-top: 6px; font-size: 12px; font-weight: var(--mt-weight-semibold); color: var(--mt-state-running); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cur.fail { color: var(--mt-state-blocked-text); }
+.cur.plain { color: var(--mt-text-3); font-weight: var(--mt-weight-regular); }
+.sbar { display: flex; gap: 3px; }
+.sbar > span { flex: 1; height: 4px; border-radius: 2px; background: color-mix(in srgb, var(--mt-text-1) 14%, transparent); }
+.sbar > span.d { background: var(--mt-state-ready); }
+.sbar > span.r { background: var(--mt-state-running); }
+.sbar > span.w { background: var(--mt-state-waiting); }
+.sbar > span.f { background: repeating-linear-gradient(90deg, var(--mt-state-blocked) 0 6px, transparent 6px 9px); }
+.sbar > span.pk { box-shadow: 0 5px 0 -3px var(--mt-action); }
+.cr { display: flex; align-items: center; gap: 12px; padding: 10px 16px; }
+.cr .mk { display: flex; justify-content: center; width: 12px; flex: none; }
+.cr .t { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.cr .l1 { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.cr .name { color: var(--mt-text-1); font-size: 13px; font-weight: var(--mt-weight-medium); white-space: nowrap; }
+.cr .ctx { color: var(--mt-text-3); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cr .took { width: 80px; flex: none; text-align: right; color: var(--mt-text-2); font-size: 12px; font-variant-numeric: tabular-nums; }
+.cr .age { width: 96px; flex: none; text-align: right; color: var(--mt-text-3); font-size: 12px; }
+.cr .acts { display: flex; align-items: center; gap: 6px; flex: none; }
+.unf { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; margin: 4px 16px 14px 38px; align-items: start; }
+.unf.one { grid-template-columns: 1fr; }
+.facts-line { margin: 2px 16px 0 38px; color: var(--mt-text-3); font-size: 12px; }
+.st { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.st-head { display: flex; align-items: center; gap: 8px; color: var(--mt-text-3); font-size: 11px; font-weight: var(--mt-weight-semibold); letter-spacing: .08em; text-transform: uppercase; }
+.st-head .tm { margin-left: auto; color: var(--mt-state-running); font-weight: var(--mt-weight-medium); letter-spacing: 0; text-transform: none; }
+.st-list { position: relative; margin: 2px 0 0; padding: 0 0 4px; list-style: none; }
+.st-list::before { content: ""; position: absolute; top: 13px; bottom: 13px; left: 5.5px; width: 1px; opacity: .6; background: linear-gradient(var(--mt-state-ready) 0 var(--stop, 0%), var(--mt-state-draft) var(--stop, 0%) 100%); }
+.st-fold { display: flex; align-items: center; gap: 6px; height: 22px; padding-left: 24px; color: var(--mt-text-3); font-size: 11px; }
+.st-step { position: relative; display: flex; align-items: center; gap: 10px; min-height: 26px; padding-right: 6px; color: var(--mt-text-2); font-size: 12.5px; }
+.st-step.cur { margin: 0; font-weight: var(--mt-weight-semibold); color: var(--mt-text-1); background: linear-gradient(to right, color-mix(in srgb, var(--mt-state-running) 8%, transparent), transparent 70%); }
+.st-step.wait { font-weight: var(--mt-weight-semibold); color: var(--mt-text-1); background: linear-gradient(to right, color-mix(in srgb, var(--mt-state-waiting) 8%, transparent), transparent 70%); }
+.st-step.fail { font-weight: var(--mt-weight-semibold); color: var(--mt-text-1); background: linear-gradient(to right, color-mix(in srgb, var(--mt-state-blocked) 8%, transparent), transparent 70%); }
+.st-step.done { color: var(--mt-text-3); }
+.st-step .smk { position: relative; z-index: 1; display: flex; align-items: center; justify-content: center; width: 12px; height: 12px; flex: none; }
+.st-step .smk .ck { width: 12px; height: 12px; border-radius: 6px; background: var(--mt-state-ready); color: var(--df-surface); display: grid; place-items: center; font-size: 8px; }
+.st-step .smk .ck .i { stroke-width: 3.5; }
+.st-step .smk .todo { width: 9px; height: 9px; border: 1.5px solid var(--mt-state-draft); border-radius: 5px; background: var(--df-surface); }
+.st-step .tx { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.st-step .meta { flex: none; color: var(--mt-text-3); font-size: 11px; font-weight: var(--mt-weight-regular); white-space: nowrap; }
+.st-step.cur .meta { color: var(--mt-state-running); font-weight: var(--mt-weight-medium); }
+.st-step.fail .meta { color: var(--mt-state-blocked-text); font-weight: var(--mt-weight-medium); }
+.st-step .where { display: inline-flex; align-items: center; gap: 4px; flex: none; color: var(--mt-text-3); font-size: 11px; font-weight: var(--mt-weight-regular); }
+.st-step .where .i { font-size: 11px; }
+.log { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.logbox { padding: 10px 14px; border-radius: 4px; background: color-mix(in srgb, var(--mt-sink) 40%, transparent); color: var(--mt-text-2); font-family: var(--mono); font-size: 11.5px; line-height: 1.7; white-space: pre-wrap; word-break: break-all; }
+.logbox .last { color: var(--mt-text-1); }
+.logfoot { display: flex; align-items: center; gap: 16px; color: var(--mt-text-3); font-size: 12px; }
+.logfoot .sp { flex: 1; }
+.logcap { color: var(--mt-text-3); font-size: 12px; }
+.whyline { display: flex; align-items: flex-start; gap: 8px; margin: 0 16px 10px 38px; color: var(--mt-text-2); font-size: 12px; line-height: 1.5; }
+.whyline .i { margin-top: 2px; font-size: 13px; color: var(--mt-text-3); }
+.whyline b { color: var(--mt-text-1); font-weight: var(--mt-weight-medium); }
+
+/* Popover menu (menu/menu-popover, MenuSelect) and inline confirm */
+.pop { position: absolute; z-index: 6; padding: 6px; border-radius: var(--mt-radius-panel); background: var(--mt-surface-3); box-shadow: var(--mt-shadow-command), inset 0 0 0 1px var(--mt-line-2); font-size: 12px; color: var(--mt-text-2); }
+.pop .ph { padding: 4px 8px 6px; color: var(--mt-text-3); font-size: 11px; }
+.mi { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 2px 8px; padding: 6px 8px; border-radius: var(--mt-radius-control); }
+.mi .ck { grid-row: span 2; padding-top: 1px; color: var(--mt-text-1); font-size: 12px; }
+.mi .a { color: var(--mt-text-1); font-size: 12.5px; }
+.mi .b { color: var(--mt-text-3); font-size: 11.5px; line-height: 1.4; }
+.mi.hov { background: color-mix(in srgb, var(--mt-veil) 8%, transparent); }
+.mi.dis .a { color: var(--mt-text-3); }
+.pop .sep { height: 1px; margin: 4px 0; background: var(--mt-line-1); }
+.iconf { display: flex; align-items: center; gap: 10px; margin: 0 16px 12px; padding: 8px 0 0; color: var(--mt-text-1); font-size: 12px; line-height: 1.45; border-top: 1px dashed var(--mt-line-2); }
+.iconf .txt { flex: 1; }
+.iconf .txt span { color: var(--mt-text-3); }
+
+/* Companion block (companion-block.tsx, companion-resources.css) */
+.comp { width: 440px; padding: 0 0 6px; border-radius: var(--mt-radius-panel); background: var(--mt-surface-1); box-shadow: 0 0 0 1px #2a2622; }
+.comp .who { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px; border-bottom: 1px solid var(--mt-line-1); color: var(--mt-text-1); font-size: 13px; font-weight: var(--mt-weight-semibold); }
+.comp .who span { color: var(--mt-text-3); font-weight: var(--mt-weight-regular); }
+.comp .room { padding: 26px 16px 10px 26px; }
+.comp .sb { padding-top: 20px; }
+.say { padding: 4px 16px 10px; color: var(--mt-text-1); font-size: 13px; line-height: 1.45; }
+.say b { font-weight: var(--mt-weight-semibold); }
+.meter { padding: 2px 16px 10px; }
+.meter .mh { display: flex; align-items: center; gap: 6px; color: var(--mt-text-1); font-size: 12px; }
+.meter .mh .s { margin-left: auto; color: var(--mt-text-3); font-size: 11.5px; }
+.meter .mb { position: relative; display: flex; gap: 1px; height: 6px; margin: 6px 0 0; border-radius: 3px; overflow: hidden; background: color-mix(in srgb, var(--mt-text-1) 10%, transparent); }
+.meter .mb span { height: 100%; }
+.hrow { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: center; gap: 2px 10px; padding: 8px 16px; font-size: 12.5px; }
+.hrow .tl { color: var(--mt-text-1); font-weight: var(--mt-weight-medium); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hrow .tl .tk { color: var(--mt-action-text); margin-right: 6px; font-family: var(--mono); font-size: 12px; font-weight: var(--mt-weight-regular); }
+.hrow .mt2 { grid-column: 2; color: var(--mt-text-3); font-size: 11.5px; }
+.hrow .ag { grid-row: span 2; color: var(--mt-state-running); font-size: 12px; }
+.agl { display: flex; align-items: center; gap: 8px; padding: 10px 16px; color: var(--mt-text-2); font-size: 12.5px; }
+.agl .sp { flex: 1; }
+
+/* Guide page (opened beside the panel) */
+.gpage { padding: 26px 34px 30px 40px; }
+.gpage h3 { margin: 0 0 4px; color: var(--mt-text-1); font-size: 18px; font-weight: var(--mt-weight-semibold); }
+.gpage .gl { margin: 0 0 22px; color: var(--mt-text-2); font-size: 13px; line-height: 1.55; max-width: 720px; }
+.gstep { padding: 4px 20px 16px; color: var(--mt-text-2); font-size: 12.5px; line-height: 1.55; }
+.gstep p { margin: 0 0 8px; }
+.gstep ul { margin: 0 0 8px; padding-left: 18px; }
+.gstep li { margin-bottom: 3px; }
+.well { position: relative; margin: 4px 0 8px; padding: 9px 40px 9px 12px; border-radius: 4px; background: color-mix(in srgb, var(--mt-sink) 40%, transparent); box-shadow: inset 0 0 0 1px var(--mt-line-1); color: var(--mt-text-1); font-family: var(--mono); font-size: 11.5px; line-height: 1.65; white-space: pre; overflow: hidden; }
+.well .c { color: var(--mt-text-3); }
+.well .ph { color: var(--mt-state-info); }
+.well .cp { position: absolute; top: 6px; right: 6px; }
+.gstep code { padding: 0 3px; border-radius: 3px; background: color-mix(in srgb, var(--mt-veil) 6%, transparent); color: var(--mt-text-1); font-size: 11.5px; }
+
+.light-ground { padding: 16px; border-radius: 8px; background: #efeae3; }
+</style>
+<title>Maquette #2984 — Où chaque job a tourné, et pourquoi, dans le panneau CI/CD (FR-MC-053)</title>
+</head>
+<body>
+<div class="doc">
+  <h1>#2984 — Où chaque job a tourné, et pourquoi, dans le panneau CI/CD (FR-MC-053)</h1>
+  <p class="lead">Depuis #2980 (débordement, FR-MC-049) et #2981 (placement par job, FR-MC-050), un job de la CI locale peut tourner sur ce poste ou sur GitHub Actions. Le moteur le sait déjà (<code>place</code>, <code>where</code>, <code>url</code>, <code>why</code> dans <code>CiJobRecord</code> et <code>molten ci status --json</code>), mais le panneau CI/CD affiche encore toute la CI locale sous « This computer ». Ce ticket le montre dans les trois onglets : <b>En direct</b> (AC1), <b>Jobs</b> (AC2), <b>Historique</b> (AC3), avec des mots qui passent par i18n et ne nomment aucun système (AC4).</p>
+  <p class="lead">Tout ce qui existe reste en place : blocs « Running / Waiting / Finished recently », lignes de run, étapes dépliées, journal, filtres, blocs Periodic / Manual / On event, bandes, FactRow. Données synthétiques : projet « atelier », dépôt privé, ticket #418, runs GitHub 9154 et suivants. Les pastilles bleues numérotées renvoient aux annotations.</p>
+
+  <!-- ===================================================== Frame 1: Live ============================== -->
+  <section class="frame">
+    <h2><span class="n">1</span> En direct — une CI locale dont trois jobs sont partis sur GitHub (AC1)</h2>
+    <p class="cap">Le poste est chargé : Typecheck, Vitest et Go tests, placés « GitHub when loaded » par défaut (dépôt privé), passent sur le run GitHub Actions du même commit ; Build reste ici (il a besoin de ce poste). La ligne du run porte un Tag par lieu ; les étapes dépliées disent pour chaque job où il tourne et suivent l'avancement du job GitHub comme une ligne GitHub (« Frontend · 4/7 ») ; une ligne « pourquoi » sous le run dit la raison une seule fois. Le run GitHub qui sert la CI locale le dit dans son contexte.</p>
+    <div class="row">
+      <div class="col">
+        <span class="lab">Aujourd'hui (replié)</span>
+        <div class="mt panel" style="width:300px">
+          <div class="cr" style="padding:12px 14px">
+            <span class="mk"><span class="dom"><span></span><span></span><span></span><span></span><span></span><span></span><span></span></span></span>
+            <div class="t"><div class="l1"><span class="name" style="font-size:14px;font-weight:600">Local CI · feature/418…</span></div><span class="ctx">a1b2c3d</span></div>
+          </div>
+          <div style="padding:0 14px 12px 38px">
+            <div class="l1" style="margin-bottom:8px"><span class="tag"><svg class="i"><use href="#laptop"/></svg>This computer</span></div>
+            <div class="sbar"><span class="d"></span><span class="d"></span><span class="d"></span><span class="r"></span><span></span><span></span></div>
+            <div class="cur">Vitest · 4 min 02</div>
+          </div>
+        </div>
+        <div class="annot" style="max-width:300px">Aujourd'hui, un job parti sur GitHub ressemble à un job qui tourne ici : même Tag « This computer », même durée locale. Rien ne dit où il tourne ni pourquoi.</div>
+      </div>
+
+      <div class="col">
+        <span class="lab">Avec #2984 <span class="new">nouveau</span></span>
+        <div class="mt panel" style="width:1130px">
+          <div class="phead">
+            <span class="proj">atelier <span>· develop</span></span>
+            <span class="sp"></span>
+            <span class="bg"><svg class="i"><use href="#project"/></svg>Project</span>
+            <span class="tabs"><span class="on"><svg class="i"><use href="#activity"/></svg>Live</span><span><svg class="i"><use href="#listchecks"/></svg>Jobs</span><span><svg class="i"><use href="#history"/></svg>History</span><span><svg class="i"><use href="#boxes"/></svg>Builds and releases</span></span>
+            <span class="upd">updated just now</span><span class="bi"><svg class="i"><use href="#refresh"/></svg></span>
+          </div>
+          <div class="pbody">
+            <section class="sb">
+              <span class="tile"><svg class="i"><use href="#activity"/></svg></span>
+              <div class="pocket"><span class="gap0"></span><span class="seg" style="width:8px"></span><span class="chip">Running <svg class="i"><use href="#up"/></svg></span><span class="cnt">2</span><span class="working"><span class="dom"><span></span><span></span><span></span><span></span><span></span><span></span><span></span></span>A run is going</span><span class="seg f"></span></div>
+              <div class="bsum">1 on this computer · 1 on GitHub · 3 jobs handed to GitHub · last ended 12 min ago <span class="pin" style="position:static">1</span></div>
+              <div class="rows">
+                <div>
+                  <div class="rr">
+                    <div class="nm"><span class="mk"><span class="dom"><span></span><span></span><span></span><span></span><span></span><span></span><span></span></span></span>
+                      <div class="t"><div class="l1"><span class="name">Local CI · feature/418-ex…</span></div><span class="ctx">a1b2c3d</span>
+                        <div class="l1" style="margin-top:5px"><span class="tag"><svg class="i"><use href="#laptop"/></svg>This computer <span class="sub">· 3</span></span><span class="tag"><svg class="i"><use href="#cloud"/></svg>GitHub <span class="sub">· 3</span></span><span class="pin" style="position:static">2</span></div>
+                      </div>
+                    </div>
+                    <div></div>
+                    <div class="time">4 min 12 <span>/ ~7 min 00</span></div>
+                    <div class="acts"><span class="bs">#418</span><span class="bs on">Log <svg class="i"><use href="#up"/></svg></span><span class="bs"><svg class="i"><use href="#square"/></svg>Cancel</span></div>
+                  </div>
+                  <div class="whyline"><svg class="i"><use href="#cloud"/></svg><span><b>Typecheck, Vitest and Go tests</b> run on GitHub Actions run 9154 of this commit: this computer is loaded. <b>Build</b> stays here: it needs this computer. <span class="pin" style="position:static">3</span></span></div>
+                  <div class="unf">
+                    <div class="st">
+                      <div class="st-head"><span>Local CI · 3 / 6</span><span class="tm">in progress · 4/7</span></div>
+                      <div class="sbar"><span class="d"></span><span class="d"></span><span class="d"></span><span class="r"></span><span></span><span></span></div>
+                      <ol class="st-list" style="--stop:40%">
+                        <li class="st-step done"><span class="smk"><span class="ck"><svg class="i"><use href="#check"/></svg></span></span><span class="tx">Ledger · checks</span><span class="where"><svg class="i"><use href="#laptop"/></svg>here</span></li>
+                        <li class="st-step done"><span class="smk"><span class="ck"><svg class="i"><use href="#check"/></svg></span></span><span class="tx">Lockfile · checks</span><span class="where"><svg class="i"><use href="#laptop"/></svg>here</span></li>
+                        <li class="st-step done"><span class="smk"><span class="ck"><svg class="i"><use href="#check"/></svg></span></span><span class="tx">Typecheck · checks</span><span class="where"><svg class="i"><use href="#cloud"/></svg>GitHub · Typecheck</span><span class="meta">1 min 30</span></li>
+                        <li class="st-step cur"><span class="smk"><span class="dom" style="width:12px;transform:scale(.7)"><span></span><span></span><span></span><span></span><span></span><span></span><span></span></span></span><span class="tx">Vitest · front</span><span class="where"><svg class="i"><use href="#cloud"/></svg>GitHub · Frontend</span><span class="meta">4/7 <span class="pin" style="position:static">4</span></span></li>
+                        <li class="st-step"><span class="smk"><span class="todo"></span></span><span class="tx">Go tests · back</span><span class="where"><svg class="i"><use href="#cloud"/></svg>GitHub · Backend</span><span class="meta">queued on GitHub</span></li>
+                        <li class="st-step"><span class="smk"><span class="todo"></span></span><span class="tx">Build · back</span><span class="where"><svg class="i"><use href="#lock"/></svg>here · needs this computer</span><span class="meta">waits for a slot</span></li>
+                      </ol>
+                    </div>
+                    <div class="log">
+                      <div class="logbox">▸ ledger: green (2 s)
+▸ lockfile: green (1 s)
+▸ typecheck → remote: this computer is loaded
+▸ vitest → remote: this computer is loaded
+▸ gotest → remote: this computer is loaded
+▸ build → here: needs this computer; waiting for a heavy-work slot
+typecheck: ran on github-actions run 9154 (Typecheck, 1 min 30)
+<span class="last">vitest: github-actions run 9154 · Frontend · step 4/7 Run tests</span></div>
+                      <div class="logfoot"><span>The last lines follow by themselves</span><span class="sp"></span><span class="bl neutral">Whole log</span><span class="bl neutral">Copy</span><span class="bl"><svg class="i"><use href="#ext"/></svg>Run 9154 on GitHub</span></div>
+                    </div>
+                  </div>
+                </div>
+                <div class="rr">
+                  <div class="nm"><span class="mk"><span class="dom"><span></span><span></span><span></span><span></span><span></span><span></span><span></span></span></span>
+                    <div class="t"><div class="l1"><span class="name">GitHub Actions · CI · fe…</span><span class="tag"><svg class="i"><use href="#cloud"/></svg>GitHub</span></div><span class="ctx">push · feature/418-export-csv @ a1b2c3d · <span style="color:var(--mt-text-2)">gives 3 verdicts to the local CI</span> <span class="pin" style="position:static">5</span></span></div>
+                  </div>
+                  <div><div class="sbar"><span class="d"></span><span class="r"></span><span></span><span></span></div><div class="cur">Frontend · 4/7</div></div>
+                  <div class="time">3 min 10 <span>/ ~9 min 00</span></div>
+                  <div class="acts"><span class="bs">#418</span><span class="bs">Log <svg class="i"><use href="#down"/></svg></span><span class="bi"><svg class="i"><use href="#ext"/></svg></span></div>
+                </div>
+              </div>
+            </section>
+            <section class="sb" style="margin-top:30px">
+              <span class="tile"><svg class="i"><use href="#circlecheck"/></svg></span>
+              <div class="pocket"><span class="gap0"></span><span class="seg" style="width:8px"></span><span class="chip">Finished recently <svg class="i"><use href="#up"/></svg></span><span class="cnt">2</span><span class="seg f"></span><span class="ltools"><span class="ltool"><svg class="i"><use href="#history"/></svg>All the history</span></span><span class="seg" style="width:8px"></span></div>
+              <div class="bsum">2 succeeded · the last 12 min ago</div>
+              <div class="rows">
+                <div class="cr"><span class="mk"><span class="sd ready"></span></span><div class="t"><div class="l1"><span class="name">Local CI · develop</span><span class="tag"><svg class="i"><use href="#laptop"/></svg>This computer <span class="sub">· 4</span></span><span class="tag"><svg class="i"><use href="#cloud"/></svg>GitHub <span class="sub">· 2</span></span></div><span class="ctx">9f8e7d6 · 6 jobs green · 2 on GitHub</span></div><span class="took">6 min 40</span><span class="age">12 min ago</span><span class="acts"><span class="bg">Log</span></span></div>
+                <div class="cr"><span class="mk"><span class="sd ready"></span></span><div class="t"><div class="l1"><span class="name">Build gold</span><span class="tag"><svg class="i"><use href="#laptop"/></svg>This computer</span></div><span class="ctx">develop @ 9f8e7d6 · atelier 1.4.2-7 installed</span></div><span class="took">9 min 00</span><span class="age">2 h ago</span><span class="acts"><span class="bg">Log</span></span></div>
+              </div>
+            </section>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="row" style="margin-top:14px; padding-left:328px">
+      <div class="annot"><span class="pin" style="position:static">1</span><b>Le résumé du bloc</b> compte les jobs passés sur GitHub à côté des runs (« 3 jobs handed to GitHub ») : c'est ce qui manque aujourd'hui quand on se demande pourquoi le poste est calme.</div>
+      <div class="annot"><span class="pin" style="position:static">2</span><b>Un Tag par lieu</b>, avec le nombre de jobs quand le run est mixte. Un run entièrement parti n'a que « GitHub » ; un run tout local garde son Tag d'aujourd'hui, sans nombre.</div>
+      <div class="annot"><span class="pin" style="position:static">3</span><b>La ligne « pourquoi »</b>, une fois par raison (<code>why</code> du moteur, regroupé) : « this computer is loaded », « needs this computer », « no remote job runs its commands », « placed on this computer »… Le détail par job reste dans l'infobulle de son étape.</div>
+      <div class="annot"><span class="pin" style="position:static">4</span><b>Chaque étape dit son lieu</b> (icône + mot, puis le job GitHub qui donne son verdict) et, sur GitHub, l'étape du job GitHub où il en est, comme une ligne GitHub. Le journal de la CI locale garde ses lignes et gagne « Run 9154 on GitHub ».</div>
+      <div class="annot"><span class="pin" style="position:static">5</span><b>Le run GitHub</b> qui sert la CI locale le dit dans son contexte : on voit le lien dans les deux sens.</div>
+    </div>
+  </section>
+
+  <!-- ===================================================== Frame 2: Live states ============================== -->
+  <section class="frame">
+    <h2><span class="n">2</span> En direct — attendre le run distant, un job distant rouge, un job revenu ici (AC1)</h2>
+    <p class="cap">Trois états que le moteur produit déjà (textes <code>server.mission.ci.overflow.*</code>), dans la même ligne de run. L'attente d'un run distant n'est pas « waiting for you » : le run garde le travail en cours (dominos ambre), la ligne sous la barre dit ce qu'il attend. Un job distant rouge rend la CI locale rouge, avec le job GitHub et le lien vers son journal. Un job revenu ici dit pourquoi dans la ligne « pourquoi ».</p>
+    <div class="mt panel" style="width:1440px">
+      <div class="pbody" style="padding-top:26px">
+        <section class="sb">
+          <span class="tile"><svg class="i"><use href="#activity"/></svg></span>
+          <div class="pocket"><span class="gap0"></span><span class="seg" style="width:8px"></span><span class="chip">Running <svg class="i"><use href="#up"/></svg></span><span class="cnt">3</span><span class="seg f"></span></div>
+          <div class="bsum">1 failed · 2 on this computer · 5 jobs handed to GitHub · last ended 4 min ago</div>
+          <div class="rows">
+            <div>
+              <div class="rr">
+                <div class="nm"><span class="mk"><span class="sd blocked"></span></span>
+                  <div class="t"><div class="l1"><span class="name">Local CI · develop</span></div><span class="ctx">c3d4e5f</span><div class="l1" style="margin-top:5px"><span class="tag"><svg class="i"><use href="#laptop"/></svg>This computer <span class="sub">· 4</span></span><span class="tag"><svg class="i"><use href="#cloud"/></svg>GitHub <span class="sub">· 2</span></span></div></div>
+                </div>
+                <div><div class="sbar"><span class="d"></span><span class="d"></span><span class="d"></span><span class="d"></span><span class="f"></span><span class="d"></span></div><div class="cur fail">Go tests: the remote job Backend ended in failure in GitHub Actions run 9160.</div></div>
+                <div class="time">6 min 05</div>
+                <div class="acts"><span class="bs"><svg class="i"><use href="#ext"/></svg>Remote log</span><span class="bs">Log <svg class="i"><use href="#down"/></svg></span><span class="bi"><svg class="i"><use href="#x"/></svg></span></div>
+              </div>
+            </div>
+            <div>
+              <div class="rr">
+                <div class="nm"><span class="mk"><span class="dom"><span></span><span></span><span></span><span></span><span></span><span></span><span></span></span></span>
+                  <div class="t"><div class="l1"><span class="name">Local CI · feature/421-re…</span></div><span class="ctx">b4c5d6e</span><div class="l1" style="margin-top:5px"><span class="tag"><svg class="i"><use href="#laptop"/></svg>This computer <span class="sub">· 3</span></span><span class="tag"><svg class="i"><use href="#cloud"/></svg>GitHub <span class="sub">· 3</span></span></div></div>
+                </div>
+                <div><div class="sbar"><span class="d"></span><span class="d"></span><span></span><span></span><span></span><span></span></div><div class="cur" style="color:var(--mt-text-2);font-weight:500">Waiting for the remote run of b4c5d6e to start.</div></div>
+                <div class="time">1 min 40 <span>/ ~7 min 00</span></div>
+                <div class="acts"><span class="bs">#421</span><span class="bs on">Log <svg class="i"><use href="#up"/></svg></span><span class="bs"><svg class="i"><use href="#square"/></svg>Cancel</span></div>
+              </div>
+              <div class="whyline"><svg class="i"><use href="#cloud"/></svg><span><b>Typecheck, Vitest and Go tests</b> go to GitHub: this computer is loaded. b4c5d6e was pushed 1 min ago; if no run starts within 5 min, they run here.</span></div>
+              <div class="unf">
+                <div class="st">
+                  <div class="st-head"><span>Local CI · 2 / 6</span><span class="tm" style="color:var(--mt-text-3)">waiting for GitHub</span></div>
+                  <ol class="st-list" style="--stop:20%">
+                    <li class="st-fold">2 steps done <svg class="i"><use href="#down"/></svg></li>
+                    <li class="st-step"><span class="smk"><span class="todo"></span></span><span class="tx">Typecheck · checks</span><span class="where"><svg class="i"><use href="#cloud"/></svg>GitHub · Typecheck</span><span class="meta">run not started</span></li>
+                    <li class="st-step"><span class="smk"><span class="todo"></span></span><span class="tx">Vitest · front</span><span class="where"><svg class="i"><use href="#cloud"/></svg>GitHub · Frontend</span><span class="meta">run not started</span></li>
+                    <li class="st-step"><span class="smk"><span class="todo"></span></span><span class="tx">Go tests · back</span><span class="where"><svg class="i"><use href="#cloud"/></svg>GitHub · Backend</span><span class="meta">run not started</span></li>
+                    <li class="st-step"><span class="smk"><span class="todo"></span></span><span class="tx">Build · back</span><span class="where"><svg class="i"><use href="#lock"/></svg>here · needs this computer</span><span class="meta">waits for a slot</span></li>
+                  </ol>
+                </div>
+                <div class="log"><div class="logbox">▸ typecheck → remote: this computer is loaded
+▸ vitest → remote: this computer is loaded
+▸ gotest → remote: this computer is loaded
+<span class="last">waiting for the remote run of b4c5d6e to start (pushed 1 min ago)</span></div></div>
+              </div>
+            </div>
+            <div>
+              <div class="rr">
+                <div class="nm"><span class="mk"><span class="dom"><span></span><span></span><span></span><span></span><span></span><span></span><span></span></span></span>
+                  <div class="t"><div class="l1"><span class="name">Local CI · fix/415-upload…</span><span class="tag"><svg class="i"><use href="#laptop"/></svg>This computer</span></div><span class="ctx">c7d8e9f</span></div>
+                </div>
+                <div><div class="sbar"><span class="d"></span><span class="d"></span><span class="d"></span><span class="d"></span><span class="r"></span><span></span></div><div class="cur">Go tests · 1 min 05</div></div>
+                <div class="time">9 min 30 <span>/ ~7 min 00</span></div>
+                <div class="acts"><span class="bs">#415</span><span class="bs">Log <svg class="i"><use href="#down"/></svg></span><span class="bs"><svg class="i"><use href="#square"/></svg>Cancel</span></div>
+              </div>
+              <div class="whyline"><svg class="i"><use href="#rotate"/></svg><span><b>Go tests</b> came back to this computer: no remote run ran it on c7d8e9f within 60 min.</span></div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+    <div class="row" style="margin-top:14px">
+      <div class="annot"><b>Rouge à distance</b> : la ligne du run dit le job GitHub et son run (<code>overflow.remoteRed</code>) ; « Remote log » ouvre la page du job GitHub. « Rerun the failure » n'apparaît pas : relancer, c'est relancer la CI locale (Historique).</div>
+      <div class="annot"><b>Attente</b> : le texte d'attente du moteur (<code>waitStart</code>, <code>waitPush</code>, <code>waitRun</code>) prend la place de l'étape en cours ; l'en-tête des étapes dit « waiting for GitHub » en gris, pas en violet.</div>
+      <div class="annot"><b>Revenu ici</b> : quand un job repasse sur ce poste (<code>notCovered</code>, <code>notCoveredInTime</code>, <code>noRun</code>, <code>workflowsChanged</code>…), le run garde le Tag « This computer » seul et la ligne « pourquoi » dit pourquoi, avec l'icône de retour.</div>
+      <div class="annot"><b>Un seul lieu</b> : la CI locale de fix/415 n'a plus de job sur GitHub, donc un seul Tag, sans nombre, comme aujourd'hui.</div>
+    </div>
+  </section>
+
+  <!-- ===================================================== Frame 3: Jobs ============================== -->
+  <section class="frame">
+    <h2><span class="n">3</span> Jobs — le placement de chaque job de la CI locale, son défaut, et le filtre de lieu (AC2)</h2>
+    <p class="cap">Dans le bloc « Manual », bande « Local CI » : chaque job gagne un Tag de placement après son nom (comme les jobs GitHub ont déjà « GitHub »), une ligne de fait qui dit d'où vient ce placement (le défaut du projet et sa raison, son propre réglage, ou épinglé ici), et ses jobs distants en Tags de relation. Le bouton « Where it runs » ouvre le choix (le contrôle laissé par #2981 pour un ticket ui). La note de la bande dit le défaut du projet en une phrase.</p>
+    <div class="row">
+      <div class="mt panel" style="width:1060px; overflow:visible">
+        <div class="phead">
+          <span class="proj">atelier <span>· develop</span></span>
+          <span class="sp"></span>
+          <span class="bg"><svg class="i"><use href="#project"/></svg>Project</span>
+          <span class="tabs"><span><svg class="i"><use href="#activity"/></svg>Live</span><span class="on"><svg class="i"><use href="#listchecks"/></svg>Jobs</span><span><svg class="i"><use href="#history"/></svg>History</span><span><svg class="i"><use href="#boxes"/></svg>Builds and releases</span></span>
+          <span class="upd">updated just now</span><span class="bi"><svg class="i"><use href="#refresh"/></svg></span>
+        </div>
+        <div class="ptool">
+          <span class="counts"><b>22 jobs</b> · 2 periodic · 8 on event · 10 manual · next scheduled run: <span style="color:var(--mt-text-1)">Nightly in 6 h</span></span>
+          <span class="find"><span class="field"><svg class="i"><use href="#search"/></svg>Search a job</span><span class="segc"><span class="on">All</span><span><svg class="i"><use href="#laptop"/></svg>This computer</span><span><svg class="i"><use href="#cloud"/></svg>GitHub</span></span></span>
+        </div>
+        <div class="pbody" style="padding-top:30px">
+          <section class="sb">
+            <span class="tile"><svg class="i"><use href="#hand"/></svg></span>
+            <div class="pocket"><span class="gap0"></span><span class="seg" style="width:8px"></span><span class="chip">Manual</span><span class="cnt">10</span><span class="seg f"></span></div>
+            <div class="bdesc">Started from here (Actions), by an agent or before a build.</div>
+            <div class="band">Local CI · 6</div>
+            <div class="note">A run starts the 6 jobs in 3 lanes side by side, those of a lane in order; only the jobs not yet green for this code run again. Started from here, by an agent (molten ci run) or before the gold build; each verdict is published on GitHub (local-&lt;job&gt;).<br><span style="color:var(--mt-text-1)">Where they run: the repository is not public, so a job with remote jobs goes to GitHub while this computer is loaded, unless it says otherwise.</span> <span class="pin" style="position:static">1</span></div>
+            <div class="rows" style="border-top:1px solid var(--mt-line-1)">
+              <div class="fr compact">
+                <div class="main">
+                  <div class="head"><span class="tag">checks</span><span class="title">Ledger</span><span class="tag"><svg class="i"><use href="#laptop"/></svg>This computer</span><span class="id">ledger</span></div>
+                  <div class="desc">Every changed Wave file is ledgered and marked.</div>
+                  <div class="facts"><span class="fact"><svg class="i"><use href="#laptop"/></svg>Here: no remote job runs its commands</span></div>
+                </div>
+                <div class="side"><span class="status"><span class="sd ready"></span>green on feature/418 <span style="color:var(--mt-text-3)">· ~20 s</span></span><span class="actions"><span class="bs sm dis"><svg class="i"><use href="#sliders"/></svg>Where it runs</span><span class="bi"><svg class="i"><use href="#filecode"/></svg></span></span></div>
+              </div>
+              <div class="fr compact">
+                <div class="main">
+                  <div class="head"><span class="tag">checks</span><span class="title">Typecheck</span><span class="tag"><svg class="i"><use href="#cloud"/></svg>GitHub when loaded</span><span class="id">typecheck</span></div>
+                  <div class="desc">The TypeScript types of the frontend and Electron.</div>
+                  <div class="facts"><span class="fact"><svg class="i"><use href="#cloud"/></svg>Project default: the repository is not public</span><span class="tag"><svg class="i"><use href="#arrow"/></svg>after Lockfile</span><span class="tag"><svg class="i"><use href="#cloud"/></svg>verdict: ci.yml › Typecheck</span></div>
+                </div>
+                <div class="side"><span class="status"><span class="sd ready"></span>green on GitHub run 9154 <span style="color:var(--mt-text-3)">· ~1 min 30</span></span><span class="actions"><span class="bs sm"><svg class="i"><use href="#sliders"/></svg>Where it runs</span><span class="bi"><svg class="i"><use href="#filecode"/></svg></span></span></div>
+              </div>
+              <div class="fr compact">
+                <div class="main">
+                  <div class="head"><span class="tag">front</span><span class="title">Vitest</span><span class="tag"><svg class="i"><use href="#cloud"/></svg>GitHub</span><span class="id">vitest</span></div>
+                  <div class="desc">The frontend tests the branch touches.</div>
+                  <div class="facts"><span class="fact" style="color:var(--mt-text-2)"><svg class="i"><use href="#cloud"/></svg>Set for this job: on GitHub at every run</span><span class="tag"><svg class="i"><use href="#cloud"/></svg>verdict: ci.yml › Frontend</span></div>
+                </div>
+                <div class="side"><span class="status"><span class="dom"><span></span><span></span><span></span><span></span><span></span><span></span><span></span></span><span style="color:var(--mt-state-running)">running on GitHub · 4/7</span> <span style="color:var(--mt-text-3)">· ~2 min</span></span><span class="actions"><span class="bs sm"><svg class="i"><use href="#sliders"/></svg>Where it runs</span><span class="bi"><svg class="i"><use href="#filecode"/></svg></span></span></div>
+              </div>
+              <div class="crail" style="margin:0 0 10px 16px"><svg class="i"><use href="#info"/></svg><span class="txt">Written to .molten/project.json of this checkout (feature/418-export-csv). Runs read the project folder, so it applies once it is there; the next run then asks you to trust its commands again.</span></div>
+              <div class="fr compact hl" style="position:relative">
+                <div class="main">
+                  <div class="head"><span class="tag">back</span><span class="title">Go tests</span><span class="tag"><svg class="i"><use href="#cloud"/></svg>GitHub when loaded</span><span class="id">gotest</span></div>
+                  <div class="desc">The Go tests the branch touches.</div>
+                  <div class="facts"><span class="fact"><svg class="i"><use href="#cloud"/></svg>Project default: the repository is not public</span><span class="tag"><svg class="i"><use href="#cloud"/></svg>verdict: ci.yml › Backend</span></div>
+                </div>
+                <div class="side"><span class="status"><span class="sd draft"></span>queued on GitHub <span style="color:var(--mt-text-3)">· ~3 min</span></span><span class="actions"><span class="bs sm on"><svg class="i"><use href="#sliders"/></svg>Where it runs <svg class="i"><use href="#down"/></svg></span><span class="bi"><svg class="i"><use href="#filecode"/></svg></span></span></div>
+              </div>
+              <div class="fr compact">
+                <div class="main">
+                  <div class="head"><span class="tag">back</span><span class="title">Build</span><span class="tag"><svg class="i"><use href="#lock"/></svg>This computer</span><span class="id">build</span></div>
+                  <div class="desc">Builds the app for this computer's system.</div>
+                  <div class="facts"><span class="fact"><svg class="i"><use href="#lock"/></svg>Needs this computer: it always runs here</span><span class="tag"><svg class="i"><use href="#arrow"/></svg>after Go tests</span></div>
+                </div>
+                <div class="side"><span class="status"><span class="sd draft"></span>waiting <span style="color:var(--mt-text-3)">· ~1 min</span></span><span class="actions"><span class="bs sm dis"><svg class="i"><use href="#lock"/></svg>Pinned here</span><span class="bi"><svg class="i"><use href="#filecode"/></svg></span></span></div>
+              </div>
+            </div>
+            <div class="band">Builds, deploys and release · 4</div>
+            <div class="fr">
+              <div class="main"><div class="head"><span class="title">Build gold</span><span class="tag"><svg class="i"><use href="#laptop"/></svg>This computer</span><span class="id">builds › gold</span></div><div class="desc">Builds and installs the gold version from develop.</div><div class="facts"><span class="fact"><svg class="i"><use href="#hand"/></svg>By hand, from Actions or the Project's header</span><span class="tag"><svg class="i"><use href="#listchecks"/></svg>checks with the CI first</span></div></div>
+              <div class="side"><span class="status"><span class="sd ready"></span>passed 2 h ago <span style="color:var(--mt-text-3)">· ~9 min</span></span><span class="actions"><span class="bs sm"><svg class="i"><use href="#play"/></svg>Run</span><span class="bi"><svg class="i"><use href="#filecode"/></svg></span></span></div>
+            </div>
+          </section>
+        </div>
+        <div class="pop" style="top:640px; right:66px; width:340px">
+          <div class="ph">Where Go tests runs</div>
+          <div class="mi hov"><span class="ck"><svg class="i"><use href="#check"/></svg></span><span class="a">Project default</span><span class="b">GitHub while this computer is loaded: the repository is not public.</span></div>
+          <div class="mi"><span class="ck"></span><span class="a">This computer</span><span class="b">Always here; Backend of ci.yml is not used.</span></div>
+          <div class="mi"><span class="ck"></span><span class="a">GitHub, every run</span><span class="b">Backend of ci.yml gives its verdict on every run.</span></div>
+          <div class="mi"><span class="ck"></span><span class="a">GitHub when this computer is loaded</span><span class="b">Here while a heavy-work slot is open, else on GitHub.</span></div>
+          <div class="sep"></div>
+          <div class="ph" style="padding-top:2px">Changes .molten/project.json: the next run asks you to trust its commands again.</div>
+        </div>
+      </div>
+      <div class="col" style="padding-top:6px">
+        <span class="lab">Filtre « GitHub »</span>
+        <div class="mt panel" style="width:380px">
+          <div class="ptool" style="border-bottom:0">
+            <span class="counts"><b>11 of 22 jobs</b></span>
+            <span class="segc"><span>All</span><span><svg class="i"><use href="#laptop"/></svg>This computer</span><span class="on"><svg class="i"><use href="#cloud"/></svg>GitHub</span></span>
+          </div>
+          <div class="band">Local CI · 3</div>
+          <div class="rows">
+            <div class="fr compact"><div class="main"><div class="head"><span class="title">Typecheck</span><span class="tag"><svg class="i"><use href="#cloud"/></svg>GitHub when loaded</span></div></div><div class="side"></div></div>
+            <div class="fr compact"><div class="main"><div class="head"><span class="title">Vitest</span><span class="tag"><svg class="i"><use href="#cloud"/></svg>GitHub</span></div></div><div class="side"></div></div>
+            <div class="fr compact"><div class="main"><div class="head"><span class="title">Go tests</span><span class="tag"><svg class="i"><use href="#cloud"/></svg>GitHub when loaded</span></div></div><div class="side"></div></div>
+          </div>
+        </div>
+        <div class="annot" style="margin-top:8px"><b>Le filtre de lieu connaît les placements</b> : « GitHub » liste les jobs GitHub et les jobs de la CI locale qui peuvent y aller (GitHub, GitHub when loaded) ; « This computer » liste ceux qui peuvent tourner ici (This computer, épinglés, GitHub when loaded). Un job « when loaded » est donc dans les deux. <span class="pin" style="position:static">2</span></div>
+        <div class="annot"><b>Tags de placement</b> : <span class="mt"><span class="tag"><svg class="i"><use href="#laptop"/></svg>This computer</span></span> placé ici ou sans job distant · <span class="mt"><span class="tag"><svg class="i"><use href="#cloud"/></svg>GitHub</span></span> à chaque run · <span class="mt"><span class="tag"><svg class="i"><use href="#cloud"/></svg>GitHub when loaded</span></span> · <span class="mt"><span class="tag"><svg class="i"><use href="#lock"/></svg>This computer</span></span> épinglé (<code>needscomputer</code>).</div>
+        <div class="annot"><b>D'où vient le placement</b> : la ligne de fait dit « Project default: … » (gris) ou « Set for this job: … » (texte secondaire), et « Needs this computer » pour un job épinglé, dont le bouton est remplacé par « Pinned here » inactif. Un job sans job distant a son bouton inactif avec l'infobulle « No remote job runs its commands (remotejobs) ».</div>
+        <div class="annot"><b>Après un changement</b> : la ligne du job dit où le changement a été écrit et quand il s'appliquera (<code>inCheckout</code> de #2981). Un refus du moteur (<code>refused</code>, <code>notApplied</code>) s'affiche au même endroit, en rail rouge, et rien ne change en silence.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================== Frame 4: History ============================== -->
+  <section class="frame">
+    <h2><span class="n">4</span> Historique — chaque run terminé garde, par job, où il a tourné, avec le lien vers le journal distant (AC3)</h2>
+    <p class="cap">La ligne compacte d'une CI locale porte ses Tags de lieu et, dans son contexte, combien de jobs sont passés sur GitHub. Dépliée : la ligne de faits d'aujourd'hui, la ligne « pourquoi », les étapes avec leur lieu et leur durée, et à droite le journal du job choisi dans la barre : pour un job distant, le journal du job GitHub (comme pour une ligne GitHub) avec « Open on GitHub ».</p>
+    <div class="mt panel" style="width:1440px">
+      <div class="pbody" style="padding-top:26px">
+        <section class="sb">
+          <span class="tile"><svg class="i"><use href="#history"/></svg></span>
+          <div class="pocket"><span class="gap0"></span><span class="seg" style="width:8px"></span><span class="chip">History</span><span class="seg f"></span><span class="segc" style="background:var(--df-surface)"><span class="on">All</span><span>This computer</span><span>GitHub</span><span>Failures</span></span><span class="seg" style="width:8px"></span></div>
+          <div class="bdesc">Everything that ran for the project, here and on GitHub (CI, builds, releases, deployments).</div>
+          <div class="band">Today · 4</div>
+          <div class="rows">
+            <div>
+              <div class="cr"><span class="mk"><span class="sd ready"></span></span><div class="t"><div class="l1"><span class="name">Local CI · feature/418-export-csv</span><span class="tag"><svg class="i"><use href="#laptop"/></svg>This computer <span class="sub">· 3</span></span><span class="tag"><svg class="i"><use href="#cloud"/></svg>GitHub <span class="sub">· 3</span></span></div><span class="ctx">a1b2c3d · 6 jobs green · 3 on GitHub</span></div><span class="took">6 min 40</span><span class="age">12 min ago</span><span class="acts"><span class="bg" style="background:color-mix(in srgb,var(--mt-veil) 8%,transparent)">Log</span><span class="bi"><svg class="i"><use href="#rotate"/></svg></span><span class="bi"><svg class="i"><use href="#ext"/></svg></span></span></div>
+              <div class="facts-line">Today, 14:02 · 6 min 40 · tree 8e1f2a3 · feature/418-export-csv</div>
+              <div class="whyline" style="margin-top:6px"><svg class="i"><use href="#cloud"/></svg><span><b>Typecheck, Vitest and Go tests</b> ran on GitHub Actions run 9154: this computer was loaded. <b>Ledger and Lockfile</b> ran here: no remote job runs their commands. <b>Build</b> ran here: it needs this computer.</span></div>
+              <div class="unf">
+                <div class="st">
+                  <div class="st-head"><span>Local CI · 6 / 6</span></div>
+                  <ol class="st-list" style="--stop:100%">
+                    <li class="st-step done"><span class="smk"><span class="ck"><svg class="i"><use href="#check"/></svg></span></span><span class="tx">Ledger · checks</span><span class="where"><svg class="i"><use href="#laptop"/></svg>here</span><span class="meta">2 s</span></li>
+                    <li class="st-step done"><span class="smk"><span class="ck"><svg class="i"><use href="#check"/></svg></span></span><span class="tx">Lockfile · checks</span><span class="where"><svg class="i"><use href="#laptop"/></svg>here</span><span class="meta">1 s</span></li>
+                    <li class="st-step done"><span class="smk"><span class="ck"><svg class="i"><use href="#check"/></svg></span></span><span class="tx">Typecheck · checks</span><span class="where"><svg class="i"><use href="#cloud"/></svg>GitHub run 9154 · Typecheck</span><span class="meta">1 min 30</span></li>
+                    <li class="st-step done" style="color:var(--mt-text-1);font-weight:600"><span class="smk"><span class="ck"><svg class="i"><use href="#check"/></svg></span></span><span class="tx">Vitest · front</span><span class="where"><svg class="i"><use href="#cloud"/></svg>GitHub run 9154 · Frontend</span><span class="meta">3 min 40</span></li>
+                    <li class="st-step done"><span class="smk"><span class="ck"><svg class="i"><use href="#check"/></svg></span></span><span class="tx">Go tests · back</span><span class="where"><svg class="i"><use href="#cloud"/></svg>GitHub run 9154 · Backend</span><span class="meta">4 min 10</span></li>
+                    <li class="st-step done"><span class="smk"><span class="ck"><svg class="i"><use href="#check"/></svg></span></span><span class="tx">Build · back</span><span class="where"><svg class="i"><use href="#lock"/></svg>here</span><span class="meta">1 min 05</span></li>
+                  </ol>
+                </div>
+                <div class="log">
+                  <div class="sbar" style="margin-top:4px"><span class="d"></span><span class="d"></span><span class="d"></span><span class="d"></span><span class="d pk"></span><span class="d"></span><span class="d"></span></div>
+                  <p class="logcap" style="margin:4px 0 0">Log of Vitest · <span style="color:var(--mt-text-2)">GitHub Actions run 9154, job Frontend</span></p>
+                  <div class="logbox"> ✓ frontend/usage/export-csv.test.ts (14 tests) 212ms
+ ✓ frontend/usage/columns.test.ts (18 tests) 380ms
+ ✓ frontend/sync/queue.test.ts (9 tests) 96ms
+ Test Files  41 passed (41)
+<span class="last">      Tests  612 passed (612)</span></div>
+                  <div class="logfoot"><span>GitHub's log of the job, once it ended</span><span class="sp"></span><span class="bl neutral">Whole log</span><span class="bl"><svg class="i"><use href="#ext"/></svg>Open on GitHub</span></div>
+                </div>
+              </div>
+            </div>
+            <div class="cr"><span class="mk"><span class="sd ready"></span></span><div class="t"><div class="l1"><span class="name">CI · feature/418-export-csv (push)</span><span class="tag"><svg class="i"><use href="#cloud"/></svg>GitHub</span></div><span class="ctx">feature/418-export-csv @ a1b2c3d · gave 3 verdicts to the local CI</span></div><span class="took">7 min 20</span><span class="age">14 min ago</span><span class="acts"><span class="bg">Log</span><span class="bi"><svg class="i"><use href="#rotate"/></svg></span><span class="bi"><svg class="i"><use href="#ext"/></svg></span></span></div>
+            <div class="cr"><span class="mk"><span class="sd blocked"></span></span><div class="t"><div class="l1"><span class="name">Local CI · develop</span><span class="tag"><svg class="i"><use href="#laptop"/></svg>This computer <span class="sub">· 4</span></span><span class="tag"><svg class="i"><use href="#cloud"/></svg>GitHub <span class="sub">· 2</span></span></div><span class="ctx">c3d4e5f · <span style="color:var(--mt-state-blocked-text)">Go tests: the remote job Backend ended in failure in GitHub Actions run 9160</span></span></div><span class="took">6 min 05</span><span class="age">1 h ago</span><span class="acts"><span class="bg">Log</span><span class="bi"><svg class="i"><use href="#rotate"/></svg></span><span class="bi"><svg class="i"><use href="#ext"/></svg></span></span></div>
+            <div class="cr"><span class="mk"><span class="sd ready"></span></span><div class="t"><div class="l1"><span class="name">Local CI · fix/415-upload-retry</span><span class="tag"><svg class="i"><use href="#laptop"/></svg>This computer</span></div><span class="ctx">c7d8e9f · 6 jobs green · Go tests came back here</span></div><span class="took">11 min 02</span><span class="age">2 h ago</span><span class="acts"><span class="bg">Log</span><span class="bi"><svg class="i"><use href="#rotate"/></svg></span><span class="bi"><svg class="i"><use href="#ext"/></svg></span></span></div>
+          </div>
+        </section>
+      </div>
+    </div>
+    <div class="row" style="margin-top:14px">
+      <div class="annot"><b>Le lien distant</b> : par job, le run GitHub et le job qui ont donné son verdict, gardés dans l'enregistrement du run (<code>where</code>, <code>url</code>). L'icône « ouvrir » de la ligne reste celle d'aujourd'hui (le commit sur GitHub) ; le lien vers le journal distant est dans le journal du job.</div>
+      <div class="annot"><b>Filtres de l'historique</b> : une CI locale dont un job est passé sur GitHub apparaît sous « This computer » (c'est une CI locale) et sous « GitHub » (elle a tourné là aussi). « Failures » garde le rouge distant.</div>
+      <div class="annot"><b>Rouge distant</b> : le contexte dit le job GitHub et son run, en rouge, comme un rouge local dit son étape. Dépliée, la ligne « pourquoi » et le journal du job GitHub (les étapes en échec) suivent.</div>
+      <div class="annot"><b>Run passé pour la même CI</b> : le run GitHub dit « gave 3 verdicts to the local CI » ; une CI dont un job est revenu ici le dit dans son contexte (« Go tests came back here »).</div>
+    </div>
+  </section>
+
+  <!-- ===================================================== Frame 5: light ============================== -->
+  <section class="frame">
+    <h2><span class="n">5</span> Thème clair — étapes, Tags de lieu et lignes de placement</h2>
+    <p class="cap">Les nouveaux morceaux (Tags de lieu, lieu des étapes, ligne « pourquoi », lignes de fait, menu) n'utilisent que des jetons de thème : en clair, le gris du lieu reste lisible sur le blanc et l'ambre du job en cours garde son contraste.</p>
+    <div class="light-ground" style="width:1440px">
+      <div class="row">
+        <div class="mt mt-light panel" style="width:690px">
+          <div class="rr" style="grid-template-columns:minmax(0,1fr) auto auto">
+            <div class="nm"><span class="mk"><span class="dom"><span></span><span></span><span></span><span></span><span></span><span></span><span></span></span></span>
+              <div class="t"><div class="l1"><span class="name">Local CI · feature/418-export-csv</span></div><span class="ctx">a1b2c3d</span><div class="l1" style="margin-top:5px"><span class="tag"><svg class="i"><use href="#laptop"/></svg>This computer <span class="sub">· 3</span></span><span class="tag"><svg class="i"><use href="#cloud"/></svg>GitHub <span class="sub">· 3</span></span></div></div>
+            </div>
+            <div class="time">4 min 12 <span>/ ~7 min 00</span></div>
+            <div class="acts"><span class="bs on">Log <svg class="i"><use href="#up"/></svg></span></div>
+          </div>
+          <div class="whyline"><svg class="i"><use href="#cloud"/></svg><span><b>Typecheck, Vitest and Go tests</b> run on GitHub Actions run 9154 of this commit: this computer is loaded.</span></div>
+          <div class="unf one">
+            <div class="st">
+              <div class="st-head"><span>Local CI · 3 / 6</span><span class="tm">in progress · 4/7</span></div>
+              <div class="sbar"><span class="d"></span><span class="d"></span><span class="d"></span><span class="r"></span><span></span><span></span></div>
+              <ol class="st-list" style="--stop:50%">
+                <li class="st-fold">3 steps done · 1 on GitHub <svg class="i"><use href="#down"/></svg></li>
+                <li class="st-step cur"><span class="smk"><span class="dom" style="width:12px;transform:scale(.7)"><span></span><span></span><span></span><span></span><span></span><span></span><span></span></span></span><span class="tx">Vitest · front</span><span class="where"><svg class="i"><use href="#cloud"/></svg>GitHub · Frontend</span><span class="meta">4/7</span></li>
+                <li class="st-step"><span class="smk"><span class="todo"></span></span><span class="tx">Go tests · back</span><span class="where"><svg class="i"><use href="#cloud"/></svg>GitHub · Backend</span><span class="meta">queued on GitHub</span></li>
+                <li class="st-step"><span class="smk"><span class="todo"></span></span><span class="tx">Build · back</span><span class="where"><svg class="i"><use href="#lock"/></svg>here · needs this computer</span><span class="meta">waits for a slot</span></li>
+              </ol>
+            </div>
+          </div>
+        </div>
+        <div class="mt mt-light panel" style="width:700px">
+          <div class="band">Local CI · 6</div>
+          <div class="rows">
+            <div class="fr compact">
+              <div class="main"><div class="head"><span class="tag">checks</span><span class="title">Typecheck</span><span class="tag"><svg class="i"><use href="#cloud"/></svg>GitHub when loaded</span><span class="id">typecheck</span></div><div class="facts"><span class="fact"><svg class="i"><use href="#cloud"/></svg>Project default: the repository is not public</span><span class="tag"><svg class="i"><use href="#cloud"/></svg>verdict: ci.yml › Typecheck</span></div></div>
+              <div class="side"><span class="status"><span class="sd ready"></span>green on GitHub run 9154</span><span class="actions"><span class="bs sm"><svg class="i"><use href="#sliders"/></svg>Where it runs</span></span></div>
+            </div>
+            <div class="fr compact">
+              <div class="main"><div class="head"><span class="tag">front</span><span class="title">Vitest</span><span class="tag"><svg class="i"><use href="#cloud"/></svg>GitHub</span><span class="id">vitest</span></div><div class="facts"><span class="fact" style="color:var(--mt-text-2)"><svg class="i"><use href="#cloud"/></svg>Set for this job: on GitHub at every run</span></div></div>
+              <div class="side"><span class="status"><span class="dom"><span></span><span></span><span></span><span></span><span></span><span></span><span></span></span><span style="color:var(--mt-state-running)">running on GitHub · 4/7</span></span><span class="actions"><span class="bs sm"><svg class="i"><use href="#sliders"/></svg>Where it runs</span></span></div>
+            </div>
+            <div class="fr compact">
+              <div class="main"><div class="head"><span class="tag">back</span><span class="title">Build</span><span class="tag"><svg class="i"><use href="#lock"/></svg>This computer</span><span class="id">build</span></div><div class="facts"><span class="fact"><svg class="i"><use href="#lock"/></svg>Needs this computer: it always runs here</span></div></div>
+              <div class="side"><span class="status"><span class="sd draft"></span>waiting</span><span class="actions"><span class="bs sm dis"><svg class="i"><use href="#lock"/></svg>Pinned here</span></span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="decisions">
+    <h2>Choix à confirmer</h2>
+    <p>La FR ne tranche pas ces points ; chacun a pris l'option la plus sûre. Une alternative est notée en gris.</p>
+    <ol>
+      <li><b>Un Tag par lieu sur la ligne d'un run</b>, avec le nombre de jobs quand le run est mixte (« This computer · 3 », « GitHub · 3 »). <span class="alt">Alternative : un seul Tag « Mixed ».</span></li>
+      <li><b>Le lieu dans chaque étape</b> (icône, « here » ou « GitHub · &lt;job GitHub&gt; ») ; l'avancement d'un job distant est l'étape du job GitHub (« 4/7 »), comme une ligne GitHub. <span class="alt">Alternative : un pourcentage de la durée habituelle.</span></li>
+      <li><b>Une ligne « pourquoi » sous le run</b>, une fois par raison, les jobs regroupés ; le détail par job dans l'infobulle de l'étape. Elle n'apparaît que si un job a un lieu autre que « tout ici, sans raison particulière ».</li>
+      <li><b>L'attente d'un run distant reste du travail en cours</b> (dominos ambre, texte gris), pas le violet « waiting for you » : le développeur n'a rien à faire.</li>
+      <li><b>Un rouge distant</b> : « Remote log » (page du job GitHub) à la place de « Rerun the failure » ; relancer reste l'affaire de la CI locale.</li>
+      <li><b>Le run GitHub qui sert la CI locale le dit</b> dans son contexte (« gives / gave 3 verdicts to the local CI »).</li>
+      <li><b>Le mot du lieu distant est « GitHub »</b> tant que le CI distant est GitHub Actions ; un runner du projet est nommé par son label (#2982), jamais par une adresse.</li>
+      <li><b>Le filtre de lieu</b> : un job « GitHub when loaded » est listé sous « This computer » et sous « GitHub » ; dans l'Historique, une CI locale mixte apparaît sous les deux filtres.</li>
+      <li><b>Le contrôle de placement dans l'onglet Jobs</b> (« Where it runs », menu à 4 choix avec leur conséquence) est dessiné ici, car #2981 l'a laissé à « un ticket ui » qui n'existe pas encore. À confirmer : livré avec #2984, ou ticket à part. <span class="alt">Alternative : un SegmentedControl compact par ligne (plus lourd sur 6 lignes).</span></li>
+      <li><b>Le journal d'un job distant dans l'Historique</b> est celui de GitHub, montré sur place comme pour une ligne GitHub, avec « Open on GitHub ». <span class="alt">Alternative : seulement le lien.</span></li>
+      <li><b>La note de la bande « Local CI »</b> gagne une phrase sur le défaut du projet (visibilité ou <code>ci.overflow</code> dans un projet SaaSFoundryAI) ; sans job distant déclaré, elle ne change pas.</li>
+    </ol>
+    <div class="words">
+      <p><b>Nouvelles clés (en.json, fr.json)</b> — <code>mc.cicd.live.summary.handed</code> « {count} jobs handed to GitHub » · <code>mc.cicd.live.place.count</code> « {place} · {count} » · <code>mc.cicd.live.why.*</code> (regroupe les <code>server.mission.ci.overflow.*</code> par raison) · <code>mc.cicd.live.step.github</code> « GitHub · {job} » · <code>mc.cicd.live.step.here</code> « here » · <code>mc.cicd.live.step.pinned</code> « here · needs this computer » · <code>mc.cicd.live.step.queuedRemote</code> « queued on GitHub » · <code>mc.cicd.live.step.notStarted</code> « run not started » · <code>mc.cicd.live.ctx.gives</code> « gives {count} verdicts to the local CI » · <code>mc.cicd.live.action.remoteLog</code> « Remote log ».</p>
+      <p><code>mc.jobs.page.place.loaded</code> « GitHub when loaded » · <code>mc.jobs.page.placement.*</code> (« Project default: {reason} », « Set for this job: {what} », « Needs this computer: it always runs here », « Here: no remote job runs its commands », « verdict: {workflow} › {job} ») · <code>mc.jobs.page.placement.menu.*</code> (titre, 4 choix et leur conséquence, note de confiance) · <code>mc.jobs.page.localCi.where.*</code> · <code>mc.cicd.history.remoteLog</code> « {workflow} run {run}, job {job} » · <code>mc.cicd.history.cameBack</code> « {jobs} came back here ». Aucun mot ne nomme un système ; « GitHub » est un service, pas un système.</p>
+    </div>
+  </div>
+</div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<symbol id="laptop" viewBox="0 0 24 24"><path d="M20 16V7a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v9m16 0H4m16 0 1.28 2.55a1 1 0 0 1-.9 1.45H3.62a1 1 0 0 1-.9-1.45L4 16"/></symbol>
+<symbol id="cloud" viewBox="0 0 24 24"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></symbol>
+<symbol id="server" viewBox="0 0 24 24"><rect width="20" height="8" x="2" y="2" rx="2"/><rect width="20" height="8" x="2" y="14" rx="2"/><path d="M6 6h.01M6 18h.01"/></symbol>
+<symbol id="gauge" viewBox="0 0 24 24"><path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></symbol>
+<symbol id="play" viewBox="0 0 24 24"><polygon points="6 3 20 12 6 21 6 3"/></symbol>
+<symbol id="filecode" viewBox="0 0 24 24"><path d="M10 12.5 8 15l2 2.5"/><path d="m14 12.5 2 2.5-2 2.5"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7z"/></symbol>
+<symbol id="ext" viewBox="0 0 24 24"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></symbol>
+<symbol id="rotate" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></symbol>
+<symbol id="history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></symbol>
+<symbol id="listchecks" viewBox="0 0 24 24"><path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/></symbol>
+<symbol id="activity" viewBox="0 0 24 24"><path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/></symbol>
+<symbol id="boxes" viewBox="0 0 24 24"><path d="m7.5 4.27 9 5.15"/><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></symbol>
+<symbol id="hand" viewBox="0 0 24 24"><path d="M18 11V6a2 2 0 0 0-4 0v5"/><path d="M14 10V4a2 2 0 0 0-4 0v6"/><path d="M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></symbol>
+<symbol id="zap" viewBox="0 0 24 24"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/></symbol>
+<symbol id="arrow" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></symbol>
+<symbol id="lock" viewBox="0 0 24 24"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol>
+<symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+<symbol id="up" viewBox="0 0 24 24"><path d="m18 15-6-6-6 6"/></symbol>
+<symbol id="cog" viewBox="0 0 24 24"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></symbol>
+<symbol id="listtree" viewBox="0 0 24 24"><path d="M21 12h-8"/><path d="M21 6H8"/><path d="M21 18h-8"/><path d="M3 6v4c0 1.1.9 2 2 2h3"/><path d="M3 10v6c0 1.1.9 2 2 2h3"/></symbol>
+<symbol id="cpu" viewBox="0 0 24 24"><rect width="16" height="16" x="4" y="4" rx="2"/><rect width="6" height="6" x="9" y="9" rx="1"/><path d="M15 2v2M15 20v2M2 15h2M2 9h2M20 15h2M20 9h2M9 2v2M9 20v2"/></symbol>
+<symbol id="mem" viewBox="0 0 24 24"><path d="M6 19v-3M10 19v-3M14 19v-3M18 19v-3M8 11V9M16 11V9M12 11V9M2 15h20M2 7a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v1.1a2 2 0 0 0 0 3.837V17a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-5.1a2 2 0 0 0 0-3.837Z"/></symbol>
+<symbol id="check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+<symbol id="x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+<symbol id="info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></symbol>
+<symbol id="alert" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></symbol>
+<symbol id="book" viewBox="0 0 24 24"><path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/></symbol>
+<symbol id="circlecheck" viewBox="0 0 24 24"><path d="M21.801 10A10 10 0 1 1 17 3.335"/><path d="m9 11 3 3L22 4"/></symbol>
+<symbol id="shield" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></symbol>
+<symbol id="terminal" viewBox="0 0 24 24"><polyline points="4 17 10 11 4 5"/><line x1="12" x2="20" y1="19" y2="19"/></symbol>
+<symbol id="refresh" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></symbol>
+<symbol id="search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
+<symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></symbol>
+<symbol id="pr" viewBox="0 0 24 24"><circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M13 6h3a2 2 0 0 1 2 2v7"/><line x1="6" x2="6" y1="9" y2="21"/></symbol>
+<symbol id="square" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/></symbol>
+<symbol id="undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5 5.5 5.5 0 0 1-5.5 5.5H11"/></symbol>
+<symbol id="copy" viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c2 0 2 .9 2 2"/></symbol>
+<symbol id="trend" viewBox="0 0 24 24"><polyline points="22 17 13.5 8.5 8.5 13.5 2 7"/><polyline points="16 17 22 17 22 11"/></symbol>
+<symbol id="project" viewBox="0 0 24 24"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><path d="M10 6.5h4a2 2 0 0 1 2 2V14"/></symbol>
+<symbol id="sliders" viewBox="0 0 24 24"><line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/><line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/><line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/><line x1="14" x2="14" y1="2" y2="6"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="16" x2="16" y1="18" y2="22"/></symbol>
+<symbol id="folder" viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></symbol>
+<symbol id="user" viewBox="0 0 24 24"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></symbol>
+<symbol id="tag" viewBox="0 0 24 24"><path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z"/><circle cx="7.5" cy="7.5" r=".5"/></symbol>
+</svg>
+</body>
+</html>
