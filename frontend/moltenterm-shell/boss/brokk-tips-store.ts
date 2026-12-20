@@ -12,6 +12,8 @@ import { RpcApi } from "@/app/store/wshclientapi";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
 import { fireAndForget } from "@/util/util";
 import { atom, Atom, PrimitiveAtom } from "jotai";
+import type { QueueQuestion } from "../agent-queue/queue-model";
+import { QueueManager } from "../agent-queue/queue-store";
 import { bossSettingOn, BossTipsSettingKey } from "./boss-name";
 import { BossBubbleModel } from "./boss-store";
 import { BrokkColleagueModel } from "./brokk-colleague-store";
@@ -20,7 +22,7 @@ import { BrokkHubModel, brokkOverlayOpen } from "./brokk-hub-store";
 import { TipsMetaKey } from "./brokk-marks";
 import { BrokkMarks, pageWrites } from "./brokk-marks-store";
 import { inQuietHours } from "./brokk-mood";
-import { afterTipSeen, decodeTips, encodeTips, TipEntry, TipFacts, TipMemory } from "./brokk-tips";
+import { afterAsked, afterTipSeen, decodeTips, encodeTips, TipEntry, TipFacts, TipMemory } from "./brokk-tips";
 
 // What a surface knows that the store cannot read on its own: whether this avatar can be seen, and what its hooks hold.
 export type TipSurfaceFacts = { visible: boolean; sceneUp: boolean; cue: boolean; helloUp: boolean };
@@ -37,6 +39,8 @@ export type TipsDeps = {
     helloWaiting: () => boolean;
     lastKeyAt: () => number;
     lastInputAt: () => number;
+    // What the queue needs him to answer (agent-queue/queue-store.ts), or null.
+    queue: () => QueueQuestion;
     turnOff: () => void;
 };
 
@@ -54,6 +58,7 @@ const LiveDeps: TipsDeps = {
             .some((moment) => moment.kind === "hello" && moment.shownAt == null),
     lastKeyAt: () => globalStore.get(BrokkExpressionsModel.getInstance().lastKeyAtAtom),
     lastInputAt: () => BrokkExpressionsModel.getInstance().lastInputAt,
+    queue: () => globalStore.get(QueueManager.getInstance().questionAtom),
     turnOff: () => {
         fireAndForget(() => RpcApi.SetConfigCommand(TabRpcClient, { [BossTipsSettingKey]: false } as SettingsType));
     },
@@ -107,6 +112,13 @@ export class BrokkTipsModel {
         });
     }
 
+    // The question about the queue was put to the developer (answered or closed): it is never put again.
+    noteAsked(question: QueueQuestion, now: number): void {
+        BrokkMarks.getInstance().update({
+            [TipsMetaKey]: (raw) => encodeTips(afterAsked(decodeTips(raw), question.ask, now)),
+        });
+    }
+
     turnOff(): void {
         this.deps.turnOff();
     }
@@ -128,6 +140,7 @@ export class BrokkTipsModel {
             talking: this.deps.talking(),
             lastKeyAt: this.deps.lastKeyAt(),
             lastInputAt: this.deps.lastInputAt(),
+            queue: this.deps.queue(),
         };
     }
 }

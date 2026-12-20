@@ -35,6 +35,7 @@ import { openSettingsSection } from "../settings/settings-open";
 import { MoltenButton } from "../suite/button";
 import { DominoLoader } from "../suite/suite";
 import { BossBubbleModel } from "./boss-store";
+import { AgentsViewModel } from "./brokk-agents-view";
 import { ExchangeView } from "./brokk-exchange";
 import { afterCancel, afterClick, afterConfirm, conversationOpen, InlineAction } from "./brokk-exchange-model";
 import { BrokkSession } from "./brokk-session";
@@ -61,6 +62,7 @@ import {
     talkWayOut,
     talkWayOutKey,
 } from "./brokk-talk-model";
+import { useQueueCardShown } from "./use-queue-card";
 
 // The questions about the brainstorms (#2248) load with the brainstorm, the first time one is asked.
 const BrainstormPrompts = lazy(() =>
@@ -70,6 +72,10 @@ const BrainstormPrompts = lazy(() =>
 // His agent's requests and questions (#2257, AC100) load the first time one is asked, outside the JavaScript every view
 // loads up front (NFR-PERF-003).
 const BrokkPermissions = lazy(() => import("./brokk-permission").then((mod) => ({ default: mod.BrokkPermissions })));
+
+// What he says of the queue (FR-MC-055, #2986): his question about a project, the priorities his agent proposed with their
+// Confirm. It loads the first time there is one, as the Agents panel's Queue view does.
+const BrokkQueueCard = lazy(() => import("./brokk-queue-card").then((mod) => ({ default: mod.QueueTalkCard })));
 
 // The spacing of the open window around what it measures (brokk-group.css): the exchange's padding above and below,
 // and the composer's margin all around.
@@ -138,8 +144,10 @@ export function BrokkTalk({
     const prompted = useAtomValue(BrainstormPromptAtom, { store: globalStore }) != null;
     // The way back to the brainstorm last left (FR-BOSS-010 AC10e, #2284).
     const lastLeft = useAtomValue(BrainstormLastLeftAtom, { store: globalStore });
+    // His question about the queue and the priorities he proposed show in his conversation, where they are answered (#2986).
+    const queueCard = useQueueCardShown();
     // A message waiting for him shows in his conversation, with its Cancel (#2284).
-    const open = conversationOpen(focused, text) || brainstorming || asking || prompted || queued != null;
+    const open = conversationOpen(focused, text) || brainstorming || asking || prompted || queued != null || queueCard;
     // A Cancel or a failure gives the waiting text back to the field, before what was written meanwhile.
     useEffect(() => {
         if (returned == null) {
@@ -153,6 +161,12 @@ export function BrokkTalk({
         });
     }, [returned, session]);
     useEffect(() => onTyping(text.trim() !== ""), [text, onTyping]);
+    // What he said of the last answer about the queue goes when the developer leaves the conversation.
+    useEffect(() => {
+        if (!conversationOpen(focused, text)) {
+            AgentsViewModel.getInstance().say(null);
+        }
+    }, [focused, text]);
     useEffect(() => () => onTyping(false), [onTyping]);
     useEffect(() => {
         session.setWindowOpen(open);
@@ -385,6 +399,7 @@ export function BrokkTalk({
             queued != null ||
             asks ||
             prompted ||
+            queueCard ||
             note != null ||
             slashNote != null ||
             commandHint != null ||
@@ -423,7 +438,7 @@ export function BrokkTalk({
         if (open && scroll != null) {
             scroll.scrollTop = scroll.scrollHeight;
         }
-    }, [open, convoShown, items, state.phase, confirming, text, ask, queued]);
+    }, [open, convoShown, items, state.phase, confirming, text, ask, queued, queueCard]);
 
     // Folded, the field keeps its one row with the button at its end; open, the button stands at the end of the
     // composer's row of controls (AC103). The molten call to action, led by its icon; with nothing to send it is calm,
@@ -514,6 +529,11 @@ export function BrokkTalk({
                             onConfirm={confirm}
                             onCancel={cancel}
                         />
+                        {queueCard ? (
+                            <Suspense fallback={null}>
+                                <BrokkQueueCard name={name} />
+                            </Suspense>
+                        ) : null}
                         {queued != null ? (
                             <div className="mt-brokk-msg" data-role="you" data-testid="brokk-queued">
                                 <span className="sr-only">{t("boss.panel.talk.you")}: </span>

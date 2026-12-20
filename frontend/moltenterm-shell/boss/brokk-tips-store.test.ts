@@ -24,6 +24,11 @@ vi.mock("@/app/store/global", async () => {
     const tipsSetting = atom(undefined as unknown);
     return { globalStore, getSettingsKeyAtom: () => tipsSetting, tipsSetting };
 });
+vi.mock("../agent-queue/queue-store", async () => {
+    const { atom } = await import("jotai");
+    const model = { questionAtom: atom<unknown>(null) };
+    return { QueueManager: { getInstance: () => model } };
+});
 vi.mock("./boss-store", async () => {
     const { atom } = await import("jotai");
     const model = { cardOpenAtom: atom(false), talkingAtom: atom(false) };
@@ -48,6 +53,7 @@ vi.mock("./brokk-hub-store", async () => {
 
 import * as globalMock from "@/app/store/global";
 import { globalStore } from "@/app/store/jotaiStore";
+import { QueueManager } from "../agent-queue/queue-store";
 import { BossBubbleModel } from "./boss-store";
 import { BrokkColleagueModel } from "./brokk-colleague-store";
 import { BrokkExpressionsModel } from "./brokk-expressions";
@@ -63,6 +69,7 @@ const boss = BossBubbleModel.getInstance() as any;
 const colleague = BrokkColleagueModel.getInstance() as any;
 const expressions = BrokkExpressionsModel.getInstance() as any;
 const hub = BrokkHubModel.getInstance() as any;
+const queue = QueueManager.getInstance() as any;
 
 const at = (day: number, hour: number, minute = 0) => new Date(2026, 11, day, hour, minute, 0).getTime();
 const Surface = { visible: true, sceneUp: false, cue: false, helloUp: false };
@@ -99,6 +106,7 @@ beforeEach(() => {
     globalStore.set(colleague.momentsAtom, []);
     globalStore.set(expressions.lastKeyAtAtom, null);
     globalStore.set(hub.settingsAtom, DefaultVisitSettings);
+    globalStore.set(queue.questionAtom, null);
     expressions.lastInputAt = null;
 });
 
@@ -109,7 +117,22 @@ describe("the memory of the tips is shared by every window", () => {
         expect(tips.memory()).toEqual(EmptyTips);
         const told = { v: 1, day: "2026-12-10", last: "topfield", seen: ["topfield"] };
         f.echo({ [HeardMetaKey]: 500, [TipsMetaKey]: JSON.stringify(told) });
-        expect(tips.memory()).toEqual({ day: "2026-12-10", last: "topfield", seen: ["topfield"] });
+        expect(tips.memory()).toEqual({ day: "2026-12-10", last: "topfield", seen: ["topfield"], asked: [] });
+    });
+
+    it("writes a question put to the developer as a change of the meta, the round of tips left alone", () => {
+        const f = metaFixture({ [HeardMetaKey]: 500 });
+        const tips = BrokkTipsModel.getInstance();
+        const question = { ask: "priorities", dir: "", ticket: 0, projects: 3, tasks: 9 };
+        tips.noteAsked(question, at(10, 14));
+        expect(f.writes).toHaveLength(1);
+        expect(decodeTips(f.writes[0][TipsMetaKey])).toEqual({
+            day: "2026-12-10",
+            last: "",
+            seen: [],
+            asked: ["priorities"],
+        });
+        expect(tips.memory().asked).toEqual(["priorities"]);
     });
 
     it("writes a tip seen as a change of the meta: the day, the last tip and the round", () => {
@@ -176,6 +199,7 @@ describe("the facts a tip is decided on", () => {
             talking: false,
             lastKeyAt: at(10, 14) - 9000,
             lastInputAt: at(10, 14) - 3000,
+            queue: null,
         });
         globalStore.set(boss.cardOpenAtom, true);
         globalStore.set(boss.talkingAtom, true);
@@ -191,6 +215,14 @@ describe("the facts a tip is decided on", () => {
             cue: true,
             helloUp: true,
         });
+    });
+
+    it("tells what the queue needs him to answer", () => {
+        const tips = BrokkTipsModel.getInstance();
+        tips.useDeps({ now: () => at(10, 14), front: () => true });
+        const question = { ask: "project:/work/notes", dir: "/work/notes", ticket: 12, projects: 1, tasks: 1 };
+        globalStore.set(queue.questionAtom, question);
+        expect(tips.facts(Surface).queue).toBe(question);
     });
 
     it("tells a hello that waits to be shown, and not one that was shown", () => {

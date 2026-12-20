@@ -7,8 +7,10 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import type { QueueQuestion } from "../agent-queue/queue-model";
 import { BubbleLeaveMs, speechDuration } from "./brokk-bubble-model";
 import {
+    afterAsked,
     afterTipSeen,
     EmptyTips,
     IdleCheckMs,
@@ -36,10 +38,15 @@ const Calm: Omit<TipFacts, "now" | "lastInputAt"> = {
     helloUp: false,
     talking: false,
     lastKeyAt: null,
+    queue: null,
 };
 
 const TipText = "x".repeat(20);
 const OffText = "y".repeat(10);
+const AskText = "z".repeat(30);
+
+const Priorities: QueueQuestion = { ask: "priorities", dir: "", ticket: 0, projects: 3, tasks: 9 };
+const Notes: QueueQuestion = { ask: "project:/work/notes", dir: "/work/notes", ticket: 12, projects: 1, tasks: 1 };
 
 // The memory of the tips, the world's facts, the avatar's showing, and what reached the screen.
 function rig(motion = true) {
@@ -54,6 +61,8 @@ function rig(motion = true) {
         seen: [] as string[],
         bubbles: [] as TipBubble[],
         ups: [] as boolean[],
+        asked: [] as string[],
+        answered: [] as string[],
     };
     const timers: { at: number; run: () => void }[] = [];
     const show = new TipShow({
@@ -70,13 +79,18 @@ function rig(motion = true) {
             state.seen.push(entry.id);
             state.memory = afterTipSeen(state.memory, entry.id, when);
         },
+        asked: (question, when) => {
+            state.asked.push(question.ask);
+            state.memory = afterAsked(state.memory, question.ask, when);
+        },
+        answer: (question) => state.answered.push(question.ask),
         turnOff: () => {
             state.turnOffs++;
             state.facts = { ...state.facts, on: false };
         },
         smile: () => state.smiles++,
         motion: () => state.motion,
-        text: (bubble) => (bubble.kind === "tip" ? TipText : OffText),
+        text: (bubble) => (bubble.kind === "tip" ? TipText : bubble.kind === "ask" ? AskText : OffText),
         onBubble: (bubble) => state.bubbles.push(bubble),
         onUp: (up) => state.ups.push(up),
         setTimer: (run, ms) => {
@@ -328,6 +342,82 @@ describe("the face leaves the page", () => {
         expect(r.state.ups).toEqual([true, false]);
         r.advance(IdleCheckMs * 10);
         expect(r.shown()).toEqual(["topfield"]);
+    });
+});
+
+describe("Brokk's question about the queue shows itself (FR-MC-055)", () => {
+    it("is put in his bubble before a tip, and stays while the queue still needs the answer", () => {
+        const r = rig();
+        r.state.facts = { queue: Priorities };
+        r.show.update();
+        expect(r.shown()).toEqual(["ask"]);
+        expect(r.state.smiles).toBe(1);
+        r.advance(UpCheckMs * 3);
+        expect(r.shown()).toEqual(["ask"]);
+        expect(r.state.asked).toEqual([]);
+    });
+
+    it("is closed for later: it is never put again, no tip follows it that day, and the round of tips is untouched", () => {
+        const r = rig();
+        r.state.facts = { queue: Priorities };
+        r.show.update();
+        r.show.close();
+        r.show.close();
+        expect(r.state.asked).toEqual(["priorities"]);
+        expect(r.state.seen).toEqual([]);
+        r.advance(IdleCheckMs * 3);
+        expect(r.shown()).toEqual(["ask"]);
+        r.advance(at(11, 5, 0) - r.state.now + IdleCheckMs);
+        expect(r.shown()).toEqual(["ask", "topfield"]);
+    });
+
+    it("is answered by a click: what answers it opens, it is asked no more, and the bubble leaves", () => {
+        const r = rig();
+        r.state.facts = { queue: Notes };
+        r.show.update();
+        r.show.answer();
+        expect(r.state.answered).toEqual([Notes.ask]);
+        expect(r.state.asked).toEqual([Notes.ask]);
+        expect(r.state.bubbles.at(-1)).toBeNull();
+        r.show.answer();
+        expect(r.state.answered).toHaveLength(1);
+        r.advance(IdleCheckMs * 3);
+        expect(r.shown()[0]).toBe("ask");
+        expect(r.state.asked).toEqual([Notes.ask]);
+    });
+
+    it("is closed for later when its time ran out, as a tip is seen", () => {
+        const r = rig();
+        r.state.facts = { queue: Priorities };
+        r.show.update();
+        r.advance(speechDuration(AskText, false));
+        expect(r.state.asked).toEqual(["priorities"]);
+        expect(r.state.bubbles.at(-1)).toBeNull();
+    });
+
+    it("leaves, asking nothing, when the queue has nothing left to ask", () => {
+        const r = rig();
+        r.state.memory = afterAsked(EmptyTips, "project:/work/other", Start);
+        r.state.facts = { queue: Priorities };
+        r.show.update();
+        expect(r.shown()).toEqual(["ask"]);
+        r.state.facts = { queue: null };
+        r.advance(UpCheckMs);
+        expect(r.state.bubbles.at(-1)).toBeNull();
+        expect(r.state.asked).toEqual([]);
+    });
+
+    it("gives way to what comes up over it and comes back once things are calm, still not asked", () => {
+        const r = rig();
+        r.state.facts = { queue: Priorities };
+        r.show.update();
+        r.state.facts = { queue: Priorities, overlay: true };
+        r.advance(UpCheckMs);
+        expect(r.state.bubbles.at(-1)).toBeNull();
+        expect(r.state.asked).toEqual([]);
+        r.state.facts = { queue: Priorities };
+        r.advance(IdleCheckMs + UpCheckMs);
+        expect(r.shown()).toEqual(["ask", "ask"]);
     });
 });
 

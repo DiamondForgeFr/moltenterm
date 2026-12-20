@@ -14,6 +14,7 @@ import { MoltenButton } from "../suite/button";
 import { BrokkBubble } from "./brokk-bubble";
 import "./brokk-tip-bubble.css";
 import { tipWords, TipWords } from "./brokk-tip-words";
+import type { TipBubble } from "./brokk-tips";
 import type { BrokkTip } from "./use-brokk-tip";
 
 type Stoppable = { stopPropagation: () => void };
@@ -78,6 +79,51 @@ export function TipContent({
     );
 }
 
+function bubbleKey(shown: TipBubble): string {
+    if (shown == null) {
+        return "";
+    }
+    if (shown.kind === "off") {
+        return "off";
+    }
+    return shown.kind === "ask" ? `ask:${shown.question.ask}` : shown.entry.id;
+}
+
+// The question's line and what a click does; the close button is "later", and does not answer.
+export function AskContent({
+    words,
+    closeLabel,
+    onClose,
+}: {
+    words: { text: string; sub: string };
+    closeLabel: string;
+    onClose: () => void;
+}) {
+    return (
+        <div className="mt-brokk-tip-row mt-brokk-ask-bubble">
+            <p className="mt-brokk-tip-text" data-testid="brokk-ask-text">
+                {words.text}
+                {words.sub !== "" ? <span className="mt-brokk-ask-sub">{words.sub}</span> : null}
+            </p>
+            <MoltenButton
+                type="button"
+                variant="icon"
+                size="sm"
+                className="mt-brokk-tip-close"
+                aria-label={closeLabel}
+                data-tip={closeLabel}
+                data-testid="brokk-ask-close"
+                onClick={(e: Stoppable) => {
+                    e.stopPropagation();
+                    onClose();
+                }}
+            >
+                <X aria-hidden />
+            </MoltenButton>
+        </div>
+    );
+}
+
 export function BrokkTipBubble({
     tip,
     anchor,
@@ -90,16 +136,19 @@ export function BrokkTipBubble({
     const t = useT();
     const shown = tip.bubble;
     const words = shown != null ? tipWords(shown, t, name) : null;
+    const asking = shown?.kind === "ask";
     return (
         <BrokkBubble
             open={shown != null}
-            contentKey={shown == null ? "" : shown.kind === "off" ? "off" : shown.entry.id}
+            contentKey={bubbleKey(shown)}
             anchor={anchor}
-            label={t("boss.tips.label", { name })}
-            onDismiss={tip.dismiss}
-            testId="brokk-tip"
+            label={asking ? t("boss.queue.label", { name }) : t("boss.tips.label", { name })}
+            onDismiss={asking ? tip.answer : tip.dismiss}
+            testId={asking ? "brokk-queue-ask" : "brokk-tip"}
         >
-            {words != null ? (
+            {words?.kind === "ask" ? (
+                <AskContent words={words} closeLabel={t("boss.queue.close")} onClose={tip.dismiss} />
+            ) : words != null ? (
                 <TipContent
                     words={words}
                     closeLabel={t("boss.tips.close")}
