@@ -50,34 +50,34 @@ func TestPlanProposesTheFinishedMilestone(t *testing.T) {
 	}
 }
 
-func TestPlanWithoutAFinishedMilestoneKeepsTheCommits(t *testing.T) {
+func TestPlanProposesTheMilestoneEvenWithOpenIssuesAndSaysNothingWhenTheCommitsAgree(t *testing.T) {
 	t.Parallel()
 	f := makeReleasedFixture(t)
 	f.gh.milestones = `[{"number": 8, "title": "v1.1.0", "html_url": "https://m/8", "open_issues": 15}]`
 	reports, err := f.env().Plan(context.Background(), []string{"public"}, "")
 	mustRun(t, f, "plan", err)
-	if reports[0].Tag != "v1.1.0" || reports[0].How == HowMilestone || reports[0].Mismatch != "" {
-		t.Fatalf("a milestone with open issues must not be proposed over the commits: %+v", reports[0])
+	if reports[0].Tag != "v1.1.0" || reports[0].How != HowMilestone || reports[0].Source != "v1.1.0" || reports[0].Mismatch != "" || reports[0].CommitsSuggest != "" {
+		t.Fatalf("the next milestone is the proposal, and the commits that agree say nothing: %+v", reports[0])
 	}
 
 	f.gh.milestones = `[]`
 	reports, err = f.env().Plan(context.Background(), []string{"public"}, "")
 	mustRun(t, f, "plan", err)
-	if reports[0].Tag != "v1.1.0" {
+	if reports[0].Tag != "v1.1.0" || reports[0].How == HowMilestone {
 		t.Fatalf("without milestones, the commit-derived version: %+v", reports[0])
 	}
 
-	// An explicit version is never replaced, and a finished milestone already tagged is not proposed again.
+	// An explicit version is never replaced, and a milestone already tagged is not proposed again.
 	f.gh.milestones = board416
 	reports, err = f.env().Plan(context.Background(), []string{"public"}, "2.0.0")
 	mustRun(t, f, "plan --version", err)
-	if reports[0].Tag != "v2.0.0" {
+	if reports[0].Tag != "v2.0.0" || reports[0].How == HowMilestone {
 		t.Fatalf("explicit version: %+v", reports[0])
 	}
 	gitIn(t, f.checkout, "tag", "v1.0.1")
 	reports, err = f.env().Plan(context.Background(), []string{"public"}, "")
 	mustRun(t, f, "plan after v1.0.1", err)
-	if reports[0].How == HowMilestone {
+	if reports[0].Tag != "v1.1.0" || reports[0].Source != "v1.1.0" {
 		t.Fatalf("a tagged milestone was proposed again: %+v", reports[0])
 	}
 }
@@ -156,25 +156,42 @@ func TestPlanSaysBothWhenTheCommitsNeedMoreThanTheMilestone(t *testing.T) {
 	}
 }
 
-func TestPlanKeepsTheCommitsUnderAnUndatedNextMilestone(t *testing.T) {
+// A due date dates a station and never picks it (#2976): the lowest version above the last release is the proposal.
+func TestPlanProposesTheLowestMilestoneWhateverItsDueDate(t *testing.T) {
 	t.Parallel()
 	f := makeFixesOnlyFixture(t, "fix(#2965): a crash")
-	// The next version up has no due date: it declares nothing, and a dated milestone above it does not jump it.
 	f.gh.milestones = `[
         {"number": 12, "title": "v1.5.1", "html_url": "https://m/12", "open_issues": 4, "due_on": null},
         {"number": 13, "title": "v1.6.0", "html_url": "https://m/13", "open_issues": 9, "due_on": "2026-12-31T00:00:00Z"}
     ]`
 	reports, err := f.env().Plan(context.Background(), []string{"public"}, "")
 	mustRun(t, f, "plan", err)
-	if reports[0].Tag != "v1.5.1" || reports[0].How == HowMilestone || reports[0].Mismatch != "" {
-		t.Fatalf("the commit-derived version under an undated next milestone: %+v", reports[0])
+	if reports[0].Tag != "v1.5.1" || reports[0].How != HowMilestone || reports[0].Mismatch != "" {
+		t.Fatalf("the undated next milestone, which the commits agree with: %+v", reports[0])
 	}
 
 	f.gh.milestones = `[{"number": 13, "title": "v1.6.0", "html_url": "https://m/13", "open_issues": 9, "due_on": null}]`
 	reports, err = f.env().Plan(context.Background(), []string{"public"}, "")
 	mustRun(t, f, "plan", err)
-	if reports[0].Tag != "v1.5.1" || reports[0].How == HowMilestone {
-		t.Fatalf("an undated open milestone must not be proposed over the commits: %+v", reports[0])
+	if reports[0].Tag != "v1.6.0" || reports[0].How != HowMilestone || reports[0].CommitsSuggest != "1.5.1" ||
+		reports[0].Reason != "Milestone v1.6.0 is open (9 open issue(s))." {
+		t.Fatalf("an undated open milestone is the proposal, the commits a note: %+v", reports[0])
+	}
+}
+
+// The one rule says the same on every surface: `molten release plan` reads Propose, which the table of vectors pins.
+func TestPlanSaysWhatTheSharedRuleSaysUnderAReleaseLine(t *testing.T) {
+	t.Parallel()
+	f, _ := makeChainFixture(t)
+	f.gh.milestones = `[
+        {"number": 8, "title": "v1.0.1", "html_url": "https://m/8", "open_issues": 0},
+        {"number": 9, "title": "1.1.0", "html_url": "https://m/9", "open_issues": 3}
+    ]`
+	reports, err := f.env().Plan(context.Background(), []string{"rc", "public"}, "")
+	mustRun(t, f, "plan", err)
+	rc, public := reports[0], reports[1]
+	if public.Base != hubMilestone || public.How != HowLine || public.Source != hubLine || rc.How != HowLine || rc.Tag != "v1.1.0-1" {
+		t.Fatalf("a line carries its version over a milestone: %+v %+v", rc, public)
 	}
 }
 

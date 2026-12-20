@@ -74,7 +74,9 @@ type openToFreeze struct {
 	targets   []MilestoneTarget
 }
 
-func (e *Env) readOpenToFreeze(ctx context.Context) (*openToFreeze, error) {
+// readOpenToFreeze reads the milestone of a version, or the next one to freeze when version is "". A version names the
+// milestone of an open release line (FR-REL-011): its release ticket is not one of the tickets to set aside.
+func (e *Env) readOpenToFreeze(ctx context.Context, version string) (*openToFreeze, error) {
 	p, err := e.LoadProject(ctx)
 	if err != nil {
 		return nil, err
@@ -86,17 +88,28 @@ func (e *Env) readOpenToFreeze(ctx context.Context) (*openToFreeze, error) {
 	if err != nil {
 		return nil, fmt.Errorf("could not read the milestones: %w", err)
 	}
-	next, v := nextOpenMilestone(list, p.Rules, e.releaseTags(ctx, p.Root, p))
-	if next == nil {
-		return nil, fmt.Errorf("no open milestone names a version to come, so there is nothing to freeze")
+	var next *githubMilestone
+	ofLine := version != ""
+	if version == "" {
+		var v versions.Version
+		next, v = NextMilestone(list, p.Rules, e.releaseTags(ctx, p.Root, p))
+		if next == nil {
+			return nil, fmt.Errorf("no open milestone names a version to come, so there is nothing to freeze")
+		}
+		version = v.String()
+	} else if next = pickMilestone(list, version); next == nil || MilestoneKey(next.Title) != version {
+		return nil, fmt.Errorf("no open milestone is titled %s", version)
 	}
 	rtn := &openToFreeze{root: p.Root, milestone: *next, targets: moveTargets(list, next)}
-	m, err := e.milestoneOf(ctx, p.Root, v.String(), true)
+	m, err := e.milestoneOf(ctx, p.Root, version, true)
 	if err != nil {
 		return nil, fmt.Errorf("could not read the issues of milestone %s: %w", next.Title, err)
 	}
 	if m != nil {
 		rtn.issues = m.Issues
+		if ofLine {
+			rtn.issues = m.BlockingIssues(p, version)
+		}
 	}
 	return rtn, nil
 }
@@ -138,7 +151,13 @@ func (o *openToFreeze) target(to string) (MilestoneTarget, error) {
 // the one titled to, the next one without it. The open pull requests of a ticket move with it, so that the milestone's
 // count and the release's notes follow.
 func (e *Env) MoveOpenTickets(ctx context.Context, ticket int, to string) (*TicketsMoved, error) {
-	open, err := e.readOpenToFreeze(ctx)
+	return e.MoveOpenTicketsOf(ctx, "", ticket, to)
+}
+
+// MoveOpenTicketsOf is MoveOpenTickets for the milestone of a version, the one of an open release line (FR-REL-011); ""
+// is the next milestone to freeze.
+func (e *Env) MoveOpenTicketsOf(ctx context.Context, version string, ticket int, to string) (*TicketsMoved, error) {
+	open, err := e.readOpenToFreeze(ctx, version)
 	if err != nil {
 		return nil, err
 	}
@@ -178,10 +197,15 @@ func movedSoFar(moved []int) string {
 
 // CancelOpenTicket closes an open ticket of the milestone to freeze as not planned.
 func (e *Env) CancelOpenTicket(ctx context.Context, ticket int) error {
+	return e.CancelOpenTicketOf(ctx, "", ticket)
+}
+
+// CancelOpenTicketOf is CancelOpenTicket for the milestone of a version, the one of an open release line.
+func (e *Env) CancelOpenTicketOf(ctx context.Context, version string, ticket int) error {
 	if ticket <= 0 {
 		return fmt.Errorf("name the ticket to cancel")
 	}
-	open, err := e.readOpenToFreeze(ctx)
+	open, err := e.readOpenToFreeze(ctx, version)
 	if err != nil {
 		return err
 	}

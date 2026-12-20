@@ -1,0 +1,198 @@
+{
+    "rules": { "tagprefix": "v", "firstpublic": "1.0.0" },
+    "vectors": [
+        {
+            "name": "a finished milestone is the proposal, the commits are a note",
+            "tags": ["v1.0.0"],
+            "commits": ["fix(#880): a crash", "feat(#883): a feature"],
+            "milestones": [
+                { "title": "v1.1.0", "open_issues": 15 },
+                { "title": "v1.0.1", "open_issues": 0 }
+            ],
+            "next": "v1.0.1",
+            "after": "v1.1.0",
+            "public": { "tag": "v1.0.1", "how": "milestone", "source": "v1.0.1", "commitssuggest": "1.1.0" },
+            "rc": { "tag": "v1.0.1-1", "how": "milestone", "source": "v1.0.1", "commitssuggest": "1.1.0" }
+        },
+        {
+            "name": "the lowest version wins whatever the due date and the open issues",
+            "tags": ["v1.5.0"],
+            "commits": ["fix(#2960): a crash", "fix(#2961): a typo"],
+            "milestones": [
+                { "title": "next", "open_issues": 3 },
+                { "title": "v1.7.0", "open_issues": 0 },
+                { "title": "v1.6.0", "open_issues": 35, "due_on": "2026-12-31T08:00:00Z" }
+            ],
+            "next": "v1.6.0",
+            "after": "v1.7.0",
+            "public": { "tag": "v1.6.0", "how": "milestone", "source": "v1.6.0", "commitssuggest": "1.5.1" },
+            "rc": { "tag": "v1.6.0-1", "how": "milestone", "source": "v1.6.0", "commitssuggest": "1.5.1" }
+        },
+        {
+            "name": "an undated open milestone above the last release is the proposal as well",
+            "tags": ["v1.5.0"],
+            "commits": ["fix(#2965): a crash"],
+            "milestones": [
+                { "title": "v1.6.0", "open_issues": 9 },
+                { "title": "v1.5.1", "open_issues": 4 }
+            ],
+            "next": "v1.5.1",
+            "after": "v1.6.0",
+            "public": { "tag": "v1.5.1", "how": "milestone", "source": "v1.5.1" },
+            "rc": { "tag": "v1.5.1-1", "how": "milestone", "source": "v1.5.1" }
+        },
+        {
+            "name": "an undated next milestone is not jumped by a dated one above it",
+            "tags": ["v1.5.0"],
+            "commits": ["fix(#2965): a crash"],
+            "milestones": [
+                { "title": "v1.5.1", "open_issues": 4 },
+                { "title": "v1.6.0", "open_issues": 9, "due_on": "2026-12-31T00:00:00Z" }
+            ],
+            "next": "v1.5.1",
+            "public": { "tag": "v1.5.1", "how": "milestone", "source": "v1.5.1" },
+            "rc": { "tag": "v1.5.1-1", "how": "milestone", "source": "v1.5.1" }
+        },
+        {
+            "name": "a milestone is proposed when the commits justify no release",
+            "tags": ["v1.5.0"],
+            "commits": ["chore(#2962): bump dependencies"],
+            "milestones": [{ "title": "v1.6.0", "open_issues": 35, "due_on": "2026-12-31T08:00:00Z" }],
+            "next": "v1.6.0",
+            "public": { "tag": "v1.6.0", "how": "milestone", "source": "v1.6.0" },
+            "rc": { "tag": "v1.6.0-1", "how": "milestone", "source": "v1.6.0" }
+        },
+        {
+            "name": "breaking commits under a patch milestone are said, never dropped",
+            "tags": ["v1.5.0"],
+            "commits": ["fix(#2963): a crash", "feat(#2964)!: drop the old settings"],
+            "milestones": [{ "title": "v1.5.1", "open_issues": 2, "due_on": "2026-12-24T00:00:00Z" }],
+            "next": "v1.5.1",
+            "public": { "tag": "v1.5.1", "how": "milestone", "source": "v1.5.1", "commitssuggest": "2.0.0" },
+            "rc": { "tag": "v1.5.1-1", "how": "milestone", "source": "v1.5.1", "commitssuggest": "2.0.0" }
+        },
+        {
+            "name": "a milestone whose version the commits agree with has no note",
+            "tags": ["v1.0.0"],
+            "commits": ["feat(#883): a feature"],
+            "milestones": [{ "title": "v1.1.0", "open_issues": 15 }],
+            "next": "v1.1.0",
+            "public": { "tag": "v1.1.0", "how": "milestone", "source": "v1.1.0" },
+            "rc": { "tag": "v1.1.0-1", "how": "milestone", "source": "v1.1.0" }
+        },
+        {
+            "name": "no milestone leaves the commits",
+            "tags": ["v1.0.0"],
+            "commits": ["feat(#883): a feature"],
+            "milestones": [],
+            "next": "",
+            "public": { "tag": "v1.1.0", "how": "derived" },
+            "rc": { "tag": "v1.1.0-1", "how": "derived" }
+        },
+        {
+            "name": "a milestone already tagged, below the last release or naming no version is not the next one",
+            "tags": ["v1.0.0", "v1.0.1"],
+            "commits": ["feat(#883): a feature"],
+            "milestones": [
+                { "title": "v1.0.1", "open_issues": 0 },
+                { "title": "v0.9.0", "open_issues": 0 },
+                { "title": "Later", "open_issues": 4 }
+            ],
+            "next": "",
+            "public": { "tag": "v1.1.0", "how": "derived" },
+            "rc": { "tag": "v1.1.0-1", "how": "derived" }
+        },
+        {
+            "name": "the title may carry the word Milestone and a v",
+            "tags": ["v1.0.0"],
+            "commits": ["fix(#880): a crash"],
+            "milestones": [
+                { "title": "v1.2.0", "open_issues": 0 },
+                { "title": "Milestone v1.0.1", "open_issues": 0 },
+                { "title": "v0.9.0", "open_issues": 0 },
+                { "title": "Later", "open_issues": 0 }
+            ],
+            "next": "Milestone v1.0.1",
+            "public": { "tag": "v1.0.1", "how": "milestone", "source": "Milestone v1.0.1" },
+            "rc": { "tag": "v1.0.1-1", "how": "milestone", "source": "Milestone v1.0.1" }
+        },
+        {
+            "name": "an explicit version is never replaced by a milestone",
+            "tags": ["v1.0.0"],
+            "commits": ["fix(#880): a crash"],
+            "override": "2.0.0",
+            "milestones": [{ "title": "v1.0.1", "open_issues": 0 }],
+            "next": "v1.0.1",
+            "public": { "tag": "v2.0.0", "how": "override" },
+            "rc": { "tag": "v2.0.0-1", "how": "override" }
+        },
+        {
+            "name": "an open release line carries its version, whatever the milestones and the commits",
+            "tags": ["v1.0.0"],
+            "commits": ["fix(#880): a crash", "feat(#883)!: a break"],
+            "milestones": [
+                { "title": "v1.0.1", "open_issues": 0 },
+                { "title": "v1.1.0", "open_issues": 3 }
+            ],
+            "line": { "version": "1.1.0", "name": "rc-1.1.0", "trunk": "develop" },
+            "next": "v1.0.1",
+            "after": "",
+            "public": { "tag": "v1.1.0", "how": "line", "source": "rc-1.1.0", "commitssuggest": "2.0.0" },
+            "rc": { "tag": "v1.1.0-1", "how": "line", "source": "rc-1.1.0", "commitssuggest": "2.0.0" }
+        },
+        {
+            "name": "a line whose commits agree has no note",
+            "tags": ["v1.0.0"],
+            "commits": ["feat(#883): a feature"],
+            "milestones": [],
+            "line": { "version": "1.1.0", "name": "rc-1.1.0", "trunk": "develop" },
+            "next": "",
+            "public": { "tag": "v1.1.0", "how": "line", "source": "rc-1.1.0" },
+            "rc": { "tag": "v1.1.0-1", "how": "line", "source": "rc-1.1.0" }
+        },
+        {
+            "name": "a line is the proposal even when the commits justify no release",
+            "tags": ["v1.0.0"],
+            "commits": ["chore(#1): housekeeping"],
+            "milestones": [],
+            "line": { "version": "1.0.1", "name": "rc-1.0.1", "trunk": "develop" },
+            "next": "",
+            "public": { "tag": "v1.0.1", "how": "line", "source": "rc-1.0.1" },
+            "rc": { "tag": "v1.0.1-1", "how": "line", "source": "rc-1.0.1" }
+        },
+        {
+            "name": "another version than the line's is refused while the line is open",
+            "tags": ["v1.0.0"],
+            "commits": ["feat(#883): a feature"],
+            "override": "1.2.0",
+            "milestones": [],
+            "line": { "version": "1.1.0", "name": "rc-1.1.0", "trunk": "develop" },
+            "next": "",
+            "public": { "how": "refused" },
+            "rc": { "how": "refused" }
+        },
+        {
+            "name": "the line's own version asked for is the line's",
+            "tags": ["v1.0.0"],
+            "commits": ["feat(#883): a feature"],
+            "override": "1.1.0",
+            "milestones": [],
+            "line": { "version": "1.1.0", "name": "rc-1.1.0", "trunk": "develop" },
+            "next": "",
+            "public": { "tag": "v1.1.0", "how": "line", "source": "rc-1.1.0" },
+            "rc": { "tag": "v1.1.0-1", "how": "line", "source": "rc-1.1.0" }
+        },
+        {
+            "name": "before the first public release a milestone below the first public number is not the next",
+            "tags": [],
+            "commits": ["feat(#1): the start"],
+            "milestones": [
+                { "title": "v0.9.0", "open_issues": 0 },
+                { "title": "v1.0.0", "open_issues": 7 }
+            ],
+            "next": "v1.0.0",
+            "public": { "tag": "v1.0.0", "how": "milestone", "source": "v1.0.0" },
+            "rc": { "tag": "v1.0.0-1", "how": "milestone", "source": "v1.0.0" }
+        }
+    ]
+}

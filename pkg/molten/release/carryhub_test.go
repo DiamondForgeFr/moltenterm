@@ -65,9 +65,11 @@ type carryHub struct {
 	// The milestone of each ticket, for the ticket's own page.
 	milestoneOf map[int]string
 	// The issues of the frozen milestone, with their state.
-	issues   []hubIssue
-	comments map[int][]string
-	calls    []string
+	issues []hubIssue
+	// How a closed issue was closed (state_reason), by number: "" for the plain closing.
+	stateReasons map[int]string
+	comments     map[int][]string
+	calls        []string
 	// Answers a pull request's creation with this error.
 	createFails error
 }
@@ -173,7 +175,15 @@ func (h *carryHub) answer(name string, args []string) ([]byte, error, bool) {
 		h.comments[n] = append(h.comments[n], flagValue(args, "--body"))
 		return nil, nil, true
 	case strings.HasPrefix(joined, "api repos/{owner}/{repo}/issues?milestone=12&state=all"):
-		out, _ := json.Marshal(h.pageOfIssues(joined))
+		listed := []map[string]any{}
+		for _, issue := range h.pageOfIssues(joined) {
+			entry := map[string]any{"number": issue.Number, "title": issue.Title, "state": issue.State}
+			if reason := h.stateReasons[issue.Number]; reason != "" {
+				entry["state_reason"] = reason
+			}
+			listed = append(listed, entry)
+		}
+		out, _ := json.Marshal(listed)
 		return out, nil, true
 	case strings.HasPrefix(joined, "api repos/{owner}/{repo}/issues/") && len(args) == 2:
 		n, _ := strconv.Atoi(strings.TrimPrefix(args[1], "repos/{owner}/{repo}/issues/"))
