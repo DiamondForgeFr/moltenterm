@@ -347,20 +347,23 @@ export type SearchHit = {
 };
 
 const SnippetLength = 72;
-const SnippetBefore = 6;
 const SnippetWordMax = 14;
+const SnippetLead = 12;
 
-// A row's line is clipped by the width of its column, which a badge on the row can cut to twenty characters: a match is
-// moved to the front of the quote whatever the length of the text, or the line would hide the very word it names.
+// A row's line is clipped by the width of its column, which a badge on the row can cut to twenty characters: past the
+// first words, the quote starts at the word of the match whatever the length of the text, or the line would hide the
+// very word it names.
 function excerpt(text: string, words: string[]): { text: string; marks: Range[] } {
     const marks = markRanges(text, words);
     if (marks.length === 0) {
         return { text, marks };
     }
-    let start = Math.max(0, marks[0][0] - SnippetBefore);
-    if (start > 0) {
+    let start = marks[0][0];
+    if (start <= SnippetLead) {
+        start = 0;
+    } else {
         const wordStart = text.lastIndexOf(" ", start) + 1;
-        if (marks[0][0] - wordStart <= SnippetWordMax) {
+        if (start - wordStart <= SnippetWordMax) {
             start = wordStart;
         }
     }

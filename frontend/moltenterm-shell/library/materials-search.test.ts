@@ -448,7 +448,7 @@ describe("the matched words are marked, and one place names where they were foun
         expect(hit.snippet.slice(s, e)).toBe("décor");
     });
 
-    it("brings a match to the front of a short text too, since the line is clipped by its column", () => {
+    it("brings a match past the first words to the front of a short text too, since the line is clipped by its column", () => {
         const short = mat("short", { title: "x", about: "Fixtures of the work folder: materials groups of the day" });
         const hit = hitOf(short, ["groups"]);
         expect(hit.place).toBe("about");
@@ -456,8 +456,12 @@ describe("the matched words are marked, and one place names where they were foun
         expect(hit.snippet.endsWith("…")).toBe(false);
         const [[s, e]] = hit.marks;
         expect(hit.snippet.slice(s, e)).toBe("groups");
-        expect(s).toBeLessThan(14);
-        expect(hit.snippet.slice(0, 12)).toBe("…materials g");
+        expect(s).toBe(1);
+        expect(hit.snippet).toBe("…groups of the day");
+        const inWord = hitOf(mat("inword", { title: "x", about: "A text that regroups the rest of it, late" }), [
+            "group",
+        ]);
+        expect(inWord.snippet.startsWith("…regroups")).toBe(true);
         const early = hitOf(mat("early", { title: "x", about: "Groups of the day, written early" }), ["groups"]);
         expect(early.snippet).toBe("Groups of the day, written early");
     });
