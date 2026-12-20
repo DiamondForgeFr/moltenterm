@@ -35,6 +35,11 @@
     font-variant-numeric: tabular-nums;
 }
 
+.df-tag.mt-qv-tag-none {
+    --df-tag-edge: var(--mt-line-1);
+    --df-tag-fg: var(--mt-text-3);
+}
+
 .mt-qv-room {
     display: flex;
     align-items: center;
@@ -179,13 +184,8 @@
 
 .mt-qv-slot[data-hole] {
     margin: 4px -6px 4px 0;
-    border: 1px dashed var(--mt-line-control);
+    border: 1px dashed color-mix(in srgb, var(--mt-line-control) 70%, transparent);
     border-radius: var(--mt-radius-control);
-    opacity: 0.7;
-}
-
-.mt-qv-slot[data-hole] > .mt-qv-row {
-    opacity: 1;
 }
 
 .mt-qv-row {
@@ -299,14 +299,29 @@
     color: var(--mt-text-3);
 }
 
+/* The ticket is a button, an atomic box that a parent's ellipsis would clip without a mark: the title lays its parts out
+   itself, and the part that gives way is the one that ends in the ellipsis. */
 .mt-qv-title {
+    display: flex;
     flex: 1;
+    align-items: baseline;
+    gap: 0.3em;
     min-width: 0;
     overflow: hidden;
     color: var(--mt-text-2);
     font-size: var(--mt-text-12);
-    text-overflow: ellipsis;
     white-space: nowrap;
+}
+
+.mt-qv-title > * {
+    min-width: 0;
+    overflow: hidden;
+    text-align: left;
+    text-overflow: ellipsis;
+}
+
+.mt-qv-title > .mt-qv-job:not(:last-child) {
+    flex: none;
 }
 
 .mt-qv-title b {
