@@ -131,6 +131,10 @@ type PipelineCi struct {
 	// The project's dependency or security scan among its GitHub checks (FR-REV-036): what Moltenterm reads when it
 	// fails on a pull request. Declaring it needs no local job.
 	Security *secfix.Declaration `json:"security,omitempty"`
+	// The label of a machine of the project's own that runs its remote CI (#2982, FR-MC-051): a self-hosted runner of the
+	// repository, registered on that machine, that the workflows ask for with `runs-on`. The label only: never an address, a
+	// user, a key or a token (RefusedField). In a SaaSFoundryAI project the machines are the manifest's.
+	Runner string `json:"runner,omitempty"`
 }
 
 const PipelineCiStatusesGithub = "github"
@@ -866,6 +870,7 @@ func (c *pipelineChecker) check(p *Pipeline) {
 			c.checkRemoteJobs(label+" ("+job.Name+")", job.RemoteJobs)
 			c.checkPlacement(label+" ("+job.Name+")", job)
 		}
+		c.checkRunner(p.Ci.Runner)
 		if p.Ci.Prepare != nil {
 			c.checkCommand("ci.prepare", *p.Ci.Prepare)
 		}
@@ -1013,6 +1018,13 @@ func unknownFieldWarning(path string) string {
 	return where + ": " + text
 }
 
+// refusedFieldError is the refusal of a field that would hold an address or a credential (#2982): not an unknown field to
+// wait for a newer MoltenTerm, but one no MoltenTerm reads, since a machine is named by its label and registered on itself.
+func refusedFieldError(path string) string {
+	return fmt.Sprintf("%s: refused: a project file never holds an address or a credential for a machine. Name the runner by its label in ci.runner "+
+		"and register it on the machine itself (see molten docs: ci-runner.md)", path)
+}
+
 func unknownFieldRefusal(path string) string {
 	where, name := splitFieldPath(path)
 	text := fmt.Sprintf("unknown field %q (see molten docs: pipeline-format.md)", name)
@@ -1152,6 +1164,10 @@ func validatePipelineData(dir string, data []byte, report PipelineReport) Pipeli
 	}
 	report.Unknown = unknownFields("", data, reflect.TypeOf(pipeline))
 	for _, field := range report.Unknown {
+		if RefusedField(field) {
+			report.Errors = append(report.Errors, refusedFieldError(field))
+			continue
+		}
 		report.Warnings = append(report.Warnings, unknownFieldWarning(field))
 	}
 	checker := &pipelineChecker{dir: dir, report: &report}

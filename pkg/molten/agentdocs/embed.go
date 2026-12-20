@@ -49,8 +49,10 @@ import "embed"
 // work-folder.md tells an agent to keep what the developer may want to see again in the project's work folder, whose path
 // `molten work path` prints (#2969, FR-MAT-001): the mt-pipeline guide includes it ({{WORK_FOLDER_RULE}}), so every agent
 // kind is told, and `molten docs` writes it.
+// ci-runner.md is the guide of a machine of the project's own as a runner of its remote CI (#2982, FR-MC-051): the security
+// notes, how the developer registers it with their own `gh`, and what its state does. The CI/CD panel opens the same guide.
 //
-//go:embed mod-format.md mt-morph.md language-pack.md mt-pipeline.md mt-bug.md local-ci-rule.md heavy-work.md sandbox-rule.md sf-identity-rule.md work-folder.md pipeline-format.md agent-states.md agent-integrations.md worktrees.md claude-code-parts.md review.md pr-signature.md pipeline-writing-guide.md pipeline-setup-agent.md materials.md files.md pages.md bookmarks.md learning.md morph-design.md agent-decisions.md agent-plan.md all:examples
+//go:embed mod-format.md mt-morph.md language-pack.md mt-pipeline.md mt-bug.md local-ci-rule.md heavy-work.md sandbox-rule.md sf-identity-rule.md work-folder.md ci-runner.md pipeline-format.md agent-states.md agent-integrations.md worktrees.md claude-code-parts.md review.md pr-signature.md pipeline-writing-guide.md pipeline-setup-agent.md materials.md files.md pages.md bookmarks.md learning.md morph-design.md agent-decisions.md agent-plan.md all:examples
 var Files embed.FS
 
 const ReviewGuideFile = "review.md"

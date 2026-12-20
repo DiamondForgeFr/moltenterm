@@ -52,6 +52,24 @@ type fakeRemoteGh struct {
 	// does when it cannot answer. visibilityReads counts the calls (FR-MC-050).
 	visibility      string
 	visibilityReads int
+	// runners are the runners GitHub lists for the repository (JSON objects), runnersErr what it answers instead; runnerReads
+	// counts the calls that list them (#2982). calls records every call gh was made, in order.
+	runners     []string
+	runnersErr  error
+	runnerReads int
+	calls       []string
+}
+
+func (g *fakeRemoteGh) runnerReadCount() int {
+	g.lock.Lock()
+	defer g.lock.Unlock()
+	return g.runnerReads
+}
+
+func (g *fakeRemoteGh) called() []string {
+	g.lock.Lock()
+	defer g.lock.Unlock()
+	return slices.Clone(g.calls)
 }
 
 func (g *fakeRemoteGh) visibilityReadCount() int {
@@ -99,6 +117,7 @@ func (g *fakeRemoteGh) runner(ctx context.Context, dir string, name string, args
 	}
 	g.lock.Lock()
 	defer g.lock.Unlock()
+	g.calls = append(g.calls, strings.Join(args, " "))
 	if len(args) > 3 && args[0] == "api" && args[1] == "-X" && args[2] == "POST" {
 		fields := map[string]string{}
 		for i := 4; i+1 < len(args); i += 2 {
@@ -113,6 +132,12 @@ func (g *fakeRemoteGh) runner(ctx context.Context, dir string, name string, args
 	}
 	path := args[1]
 	switch {
+	case strings.HasPrefix(path, "repos/acme/app/actions/runners?"):
+		g.runnerReads++
+		if g.runnersErr != nil {
+			return nil, g.runnersErr
+		}
+		return []byte(fmt.Sprintf(`{"total_count":%d,"runners":[%s]}`, len(g.runners), strings.Join(g.runners, ","))), nil
 	case path == "repos/acme/app":
 		g.visibilityReads++
 		if g.visibility == "" {

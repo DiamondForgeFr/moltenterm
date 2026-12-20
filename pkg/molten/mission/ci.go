@@ -24,6 +24,7 @@ import (
 	"github.com/wavetermdev/waveterm/pkg/molten/resources"
 	"github.com/wavetermdev/waveterm/pkg/molten/uimsg"
 	"github.com/wavetermdev/waveterm/pkg/panichandler"
+	"golang.org/x/sync/singleflight"
 )
 
 // The local CI (FR-MC-011, DS-MC-010): wavesrv runs the pipeline's ci.jobs on a commit, lanes side by side and the
@@ -71,6 +72,9 @@ type CiJobRecord struct {
 	// A job that runs remote: the run that runs it ("github-actions run 42") and its remote job's page.
 	Where string `json:"where,omitempty"`
 	Url   string `json:"url,omitempty"`
+	// Runner: the label of the project's own machine that ran the job's remote jobs (#2982), set once they ran there and
+	// nowhere else; the panel names it where it would say GitHub.
+	Runner string `json:"runner,omitempty"`
 	// Reused: the job did not run, its green verdict on the same tree was kept (#2988); ReusedFrom is the commit that
 	// verdict was made on, empty when an older verdict did not keep it.
 	Reused     bool   `json:"reused,omitempty"`
@@ -122,6 +126,7 @@ type CiVerdict struct {
 	Place   string      `json:"place,omitempty"`
 	Where   string      `json:"where,omitempty"`
 	Url     string      `json:"url,omitempty"`
+	Runner  string      `json:"runner,omitempty"`
 	Why     string      `json:"why,omitempty"`
 	WhyText *uimsg.Text `json:"whytext,omitempty"`
 	// OnlySha: the verdict holds for this commit only, never for another with the same code (#2980): a pull request's
@@ -282,6 +287,11 @@ type Ci struct {
 	remote ciRemoteTiming
 	// visibility: the repositories' visibility as last read, by repository (ci_placement.go). Read and set under lock.
 	visibility map[string]ciVisibility
+	// runnerReads: the runners GitHub last listed for a repository, and runnerSeen when this computer first read each label's
+	// state as it is (ci_runners.go). Read and set under lock; runnerFlight makes concurrent reads of one repository one.
+	runnerReads  map[string]ciRunnerRead
+	runnerSeen   map[string]ciRunnerSeen
+	runnerFlight singleflight.Group
 	// headEvery: how often a run checks that its branch has not moved on (#2989).
 	headEvery time.Duration
 	// claimed: called once a starting run holds the project, before it reads its verdicts again (tests only, #2988). Read
@@ -994,7 +1004,8 @@ func (c *Ci) startAt(req CiRunRequest, project string) (CiRunResult, error) {
 	}
 	ask := slotAsk{developer: req.Developer, ask: req.Ask, answer: req.Place, nested: req.Nested, carried: req.carried}
 	// #2980: a job that overflows while this computer is loaded waits for no place, so a run made only of them asks nothing.
-	places := c.placeJobs(ctx, ciPlaceAsk{project: project, overflow: overflow, sha: target.sha, ask: ask, here: req.Here, build: req.build}, jobs)
+	places := c.placeJobs(ctx, ciPlaceAsk{project: project, overflow: overflow, sha: target.sha, ask: ask, here: req.Here, build: req.build,
+		runners: runnerLabels(molten.DeclaredRunners(project, pipeline))}, jobs)
 	if countRemote(places) < len(jobs) {
 		if busy := askBusy(c.slots, ask); busy != nil {
 			c.release(dir, rec.Id)
@@ -1432,7 +1443,7 @@ func (c *Ci) execute(rec CiRunRecord, pipeline *molten.Pipeline, jobs []molten.P
 			defer wg.Done()
 			// The jobs given back to this computer together run by lane: a lane's jobs still run in order and stop at the
 			// first that fails.
-			c.followRemote(progress, rec, pipeline.Ci.Prepare, remote, statuses, func(back []molten.PipelineJob) {
+			c.followRemote(progress, rec, pipeline.Ci.Prepare, remote, statuses, runnerLabels(molten.DeclaredRunners(rec.executionProject(), pipeline)), func(back []molten.PipelineJob) {
 				for _, lane := range ciLanes(back) {
 					startLane(lane)
 				}

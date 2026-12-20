@@ -190,6 +190,7 @@ func sheetWhere(cmd TrustedCommand, overflow ciOverflow) (string, *uimsg.Text) {
 func (c *Ci) placeJobs(ctx context.Context, req ciPlaceAsk, jobs []molten.PipelineJob) map[string]ciPlace {
 	rtn := map[string]ciPlace{}
 	defaults := &ciDefaults{c: c, req: req}
+	workflows := &ciWorkflows{c: c, project: req.project, sha: req.sha}
 	decided := map[string]ciPlace{}
 	for _, job := range jobs {
 		where := c.whereOf(ctx, req, job, defaults)
@@ -204,8 +205,13 @@ func (c *Ci) placeJobs(ctx context.Context, req ciPlaceAsk, jobs []molten.Pipeli
 			decided[key] = place
 		}
 		if place.place == CiPlaceRemote {
-			if outside, isOutside := c.actionsOutside(ctx, req, job); isOutside {
+			if outside, isOutside := c.actionsOutside(ctx, req, job, workflows); isOutside {
 				rtn[job.Name] = outside
+				continue
+			}
+			// #2982: a job whose remote jobs run on the project's own machine goes there only while GitHub says it is up.
+			if idle, isIdle := c.runnerIdle(ctx, req, job, workflows); isIdle {
+				rtn[job.Name] = idle
 				continue
 			}
 		}

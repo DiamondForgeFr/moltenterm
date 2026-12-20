@@ -43,6 +43,9 @@ type CommitJob struct {
 	Status     string `json:"status"`
 	Conclusion string `json:"conclusion,omitempty"`
 	Url        string `json:"url,omitempty"`
+	// Labels are what the job asked its runner for (["self-hosted", "vps-atelier"]): they tell a job the project's own
+	// machine ran from one GitHub's hosted runners ran (#2982).
+	Labels []string `json:"labels,omitempty"`
 }
 
 // CommitRuns is what GitHub Actions ran or runs on a commit in the project's own repository, for a push or a pull
@@ -131,7 +134,7 @@ func CommitRunsOf(ctx context.Context, gh Gh, repo string, sha string) (CommitRu
 				continue
 			}
 			rtn.Jobs = append(rtn.Jobs, CommitJob{Name: job.Name, Workflow: run.Name, Path: path, Event: run.Event, RunId: run.Id,
-				Status: job.Status, Conclusion: job.Conclusion, Url: job.HtmlUrl})
+				Status: job.Status, Conclusion: job.Conclusion, Url: job.HtmlUrl, Labels: job.Labels})
 		}
 	}
 	return rtn, nil

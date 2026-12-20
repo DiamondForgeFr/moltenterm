@@ -6,6 +6,7 @@ package mission
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -280,6 +281,45 @@ func TestCicdPlanOfAProjectWithoutAPipelineStillListsItsWorkflows(t *testing.T) 
 	}
 	if !broken.Present || broken.Valid || len(broken.Errors) == 0 || len(broken.Actions) != 1 {
 		t.Fatalf("an invalid pipeline offers no local action and says why: %+v", broken)
+	}
+}
+
+// #2982: a workflow job that asks for the project's machine with runs-on carries its label, so the Jobs tab says it where it
+// says GitHub; a job on GitHub's runners carries none, and a project that names no machine names none.
+func TestCicdPlanNamesTheMachineAWorkflowJobRunsOn(t *testing.T) {
+	t.Parallel()
+	f := makeCicdFixture(t)
+	writePlanProject(t, f.dir)
+	ci := `name: CI
+on: [push]
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+  gotest:
+    runs-on: [self-hosted, vps-atelier]
+`
+	if err := os.WriteFile(filepath.Join(f.dir, ".github", "workflows", "ci.yml"), []byte(ci), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	runnerOf := func() (string, string) {
+		plan, err := f.c.Plan(CicdPlanRequest{Dir: f.dir})
+		if err != nil {
+			t.Fatal(err)
+		}
+		gotest, _ := planJob(plan, "gh:ci.yml:gotest")
+		lint, _ := planJob(plan, "gh:ci.yml:lint")
+		return gotest.Runner, lint.Runner
+	}
+	if gotest, lint := runnerOf(); gotest != "" || lint != "" {
+		t.Fatalf("a project that names no machine names none: %q %q", gotest, lint)
+	}
+	named := strings.Replace(planPipeline, `"ci": {`, `"ci": {
+    "runner": "vps-atelier",`, 1)
+	if err := os.WriteFile(filepath.Join(f.dir, ".molten", "project.json"), []byte(named), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if gotest, lint := runnerOf(); gotest != "vps-atelier" || lint != "" {
+		t.Fatalf("the job on the machine carries its label, the other none: %q %q", gotest, lint)
 	}
 }
 

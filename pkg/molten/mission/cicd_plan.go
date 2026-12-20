@@ -160,10 +160,12 @@ func (c *Cicd) cicdJobs(g cicdGathered, cat *CiCatalogue, report molten.Pipeline
 	jobs := []CicdJob{}
 	var next *CicdNext
 	if cat != nil {
+		labels := runnerLabels(molten.DeclaredRunners(cat.Dir, g.pipeline))
 		for _, wf := range cat.Workflows {
 			if wf.Error != "" {
 				continue
 			}
+			runs := workflowRunsOf(wf.Path, labels)
 			class := triggerClassOf(wf.Triggers)
 			nextAt := nextCronRun(cronsOf(wf.Triggers), from)
 			if nextAt > 0 && (next == nil || nextAt < next.At) {
@@ -179,7 +181,7 @@ func (c *Cicd) cicdJobs(g cicdGathered, cat *CiCatalogue, report molten.Pipeline
 				name := firstNonEmpty(job.Name, job.Id)
 				jobs = append(jobs, CicdJob{Id: "gh:" + wf.File + ":" + job.Id, Kind: CicdJobWorkflow, Place: CicdPlaceGithub, File: wf.File, Key: job.Id, Name: name,
 					Group: firstNonEmpty(wf.Name, wf.File), Workflow: wf.Name, Description: job.Description, Line: job.Line, If: job.If, Needs: job.Needs, Uses: job.Uses,
-					Trigger: class, Triggers: wf.Triggers, NextAt: nextAt, UsualMs: usual[name], Last: lastPointer(lasts, CicdActionFlow+":"+wf.File)})
+					Runner: runnerOfWorkflowJob(runs, job.Id, labels), Trigger: class, Triggers: wf.Triggers, NextAt: nextAt, UsualMs: usual[name], Last: lastPointer(lasts, CicdActionFlow+":"+wf.File)})
 			}
 		}
 	}

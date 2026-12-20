@@ -196,6 +196,8 @@ func (r Reason) Describe() (string, *uimsg.Text) {
 			uimsg.Make("mission.build.github.requiredNotGreen", "check", v["check"], "conclusion", v["conclusion"], "run", v["run"])
 	case ReasonPlatformNotCovered:
 		return fmt.Sprintf("GitHub's run does not cover %s", platformName(v["platform"])), uimsg.Make("mission.build.github.platformNotCovered")
+	case ReasonNoAdmin:
+		return "GitHub does not list this repository's runners to your account (it needs the admin role)", uimsg.Make("mission.build.github.noAdmin")
 	}
 	return "GitHub's result could not be used", uimsg.Make("mission.build.github.unreachable")
 }
