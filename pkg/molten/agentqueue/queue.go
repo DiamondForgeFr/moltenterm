@@ -191,6 +191,20 @@ type Launch struct {
 	AgentName   string `json:"agentname,omitempty"`
 }
 
+// StartRecord is a launch that started, as the queue's file keeps it after the launch itself left the queue (a started launch
+// is pruned after startedKeep): the scheduler counts the shares of the priorities over the last of them, so a restart of
+// wavesrv does not forget what each priority has had.
+type StartRecord struct {
+	Dir       string `json:"dir"`
+	Ticket    int    `json:"ticket,omitempty"`
+	Milestone string `json:"milestone,omitempty"`
+	// At is when it started (unix ms).
+	At int64 `json:"at"`
+}
+
+// MaxStartRecords is how many starts the file keeps: the scheduler counts its shares over its last twenty.
+const MaxStartRecords = 20
+
 // Started is what the launcher made: the agent's terminal and where it works.
 type Started struct {
 	WorkspaceId string

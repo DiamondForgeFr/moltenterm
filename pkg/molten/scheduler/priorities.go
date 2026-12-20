@@ -29,6 +29,7 @@ package scheduler
 import (
 	"fmt"
 	"path/filepath"
+	"strconv"
 	"strings"
 )
 
@@ -73,17 +74,58 @@ type Priorities struct {
 	UpdatedAt int64 `json:"updatedat"`
 }
 
-// InvalidError says why a list is refused, in English: an agent reads it, and the window words its own refusals.
+// Refusal codes: why a list or a write was refused, as a code a window words under queue.answer.refused.<code> with the
+// arguments listed beside each (#2986). A sentence of ours never travels to a window: it gets the code and the numbers.
+const (
+	// RefusedEntries: the list is longer than MaxEntries (count, max).
+	RefusedEntries = "entries"
+	// RefusedFolder: an entry names a folder that is not a clean absolute path (number).
+	RefusedFolder = "folder"
+	// RefusedUnknown: an entry names a folder that is no project MoltenTerm knows (number, project).
+	RefusedUnknown = "unknown"
+	// RefusedShare: a share is out of bounds (number, max).
+	RefusedShare = "share"
+	// RefusedProjectEntry, RefusedMilestoneEntry and RefusedTicketEntry: an entry does not name what its kind needs (number, and
+	// max for a milestone's title).
+	RefusedProjectEntry   = "projectEntry"
+	RefusedMilestoneEntry = "milestoneEntry"
+	RefusedTicketEntry    = "ticketEntry"
+	// RefusedKind: an entry is neither a project, a milestone nor a ticket (number).
+	RefusedKind = "kind"
+	// RefusedDuplicate: an entry names what an earlier one names (number).
+	RefusedDuplicate = "duplicate"
+	// RefusedShares: the shares add up to more than MaxSharePercent (total, max).
+	RefusedShares = "shares"
+	// RefusedAsked: an answer is kept for something that is not a project's folder.
+	RefusedAsked = "asked"
+	// RefusedNoFile and RefusedUnreadable: the file of the priorities cannot be written or read here.
+	RefusedNoFile     = "nofile"
+	RefusedUnreadable = "unreadable"
+)
+
+// InvalidError says why a list is refused. Message is English, for an agent and the logs; Code and Args say the same for a
+// window, which words them in the interface language.
 type InvalidError struct {
 	Message string
+	Code    string
+	Args    map[string]string
 }
 
 func (e *InvalidError) Error() string {
 	return e.Message
 }
 
-func invalid(format string, args ...any) error {
-	return &InvalidError{Message: fmt.Sprintf(format, args...)}
+func invalid(code string, args map[string]string, format string, a ...any) *InvalidError {
+	return &InvalidError{Message: fmt.Sprintf(format, a...), Code: code, Args: args}
+}
+
+// atEntry is the refusal of entry number n (counted from 1): the English names it and the arguments carry its number.
+func (e *InvalidError) atEntry(n int) *InvalidError {
+	args := map[string]string{"number": strconv.Itoa(n)}
+	for name, value := range e.Args {
+		args[name] = value
+	}
+	return &InvalidError{Message: fmt.Sprintf("priority %d: %s", n, e.Message), Code: e.Code, Args: args}
 }
 
 // Empty tells whether no priority is set: the order is then what it was before the priorities existed.
@@ -141,56 +183,60 @@ func (e Entry) Label() string {
 // Validate says whether the list may be kept. known, when given, tells which folders are projects MoltenTerm knows.
 func (p Priorities) Validate(known func(dir string) bool) error {
 	if len(p.Entries) > MaxEntries {
-		return invalid("the priorities hold %d entries, the most is %d", len(p.Entries), MaxEntries)
+		return invalid(RefusedEntries, map[string]string{"count": strconv.Itoa(len(p.Entries)), "max": strconv.Itoa(MaxEntries)},
+			"the priorities hold %d entries, the most is %d", len(p.Entries), MaxEntries)
 	}
 	seen := map[string]bool{}
 	total := 0
 	for i, e := range p.Entries {
-		if err := e.validate(known); err != nil {
-			return invalid("priority %d: %v", i+1, err)
+		if bad := e.validate(known); bad != nil {
+			return bad.atEntry(i + 1)
 		}
 		if seen[e.key()] {
-			return invalid("priority %d names %s a second time", i+1, e.Label())
+			return invalid(RefusedDuplicate, map[string]string{"number": strconv.Itoa(i + 1)},
+				"priority %d names %s a second time", i+1, e.Label())
 		}
 		seen[e.key()] = true
 		total += e.Share
 	}
 	if total > MaxSharePercent {
-		return invalid("the shares add up to %d %%, the most is %d %%: the rest keeps the difference", total, MaxSharePercent)
+		return invalid(RefusedShares, map[string]string{"total": strconv.Itoa(total), "max": strconv.Itoa(MaxSharePercent)},
+			"the shares add up to %d %%, the most is %d %%: the rest keeps the difference", total, MaxSharePercent)
 	}
 	for dir, answer := range p.Asked {
 		if answer != AskedRest || !cleanAbs(dir) {
-			return invalid("an answer is kept for %q that is not a project's folder with the rest", dir)
+			return invalid(RefusedAsked, nil, "an answer is kept for %q that is not a project's folder with the rest", dir)
 		}
 	}
 	return nil
 }
 
-func (e Entry) validate(known func(dir string) bool) error {
+func (e Entry) validate(known func(dir string) bool) *InvalidError {
 	if !cleanAbs(e.Dir) {
-		return fmt.Errorf("%q is not a clean absolute project folder", e.Dir)
+		return invalid(RefusedFolder, nil, "%q is not a clean absolute project folder", e.Dir)
 	}
 	if known != nil && !known(e.Dir) {
-		return fmt.Errorf("%s is not a project MoltenTerm knows", e.Dir)
+		return invalid(RefusedUnknown, map[string]string{"project": filepath.Base(e.Dir)}, "%s is not a project MoltenTerm knows", e.Dir)
 	}
 	if e.Share < 0 || e.Share > MaxSharePercent {
-		return fmt.Errorf("a share is between 0 and %d %%", MaxSharePercent)
+		return invalid(RefusedShare, map[string]string{"max": strconv.Itoa(MaxSharePercent)}, "a share is between 0 and %d %%", MaxSharePercent)
 	}
 	switch e.Kind {
 	case KindProject:
 		if e.Milestone != "" || e.Ticket != 0 {
-			return fmt.Errorf("a project priority names no milestone nor ticket")
+			return invalid(RefusedProjectEntry, nil, "a project priority names no milestone nor ticket")
 		}
 	case KindMilestone:
 		if strings.TrimSpace(e.Milestone) == "" || len(e.Milestone) > maxMilestone || e.Ticket != 0 {
-			return fmt.Errorf("a milestone priority names a milestone (at most %d characters) and no ticket", maxMilestone)
+			return invalid(RefusedMilestoneEntry, map[string]string{"max": strconv.Itoa(maxMilestone)},
+				"a milestone priority names a milestone (at most %d characters) and no ticket", maxMilestone)
 		}
 	case KindTicket:
 		if e.Ticket <= 0 || e.Milestone != "" {
-			return fmt.Errorf("a ticket priority names a ticket's number")
+			return invalid(RefusedTicketEntry, nil, "a ticket priority names a ticket's number")
 		}
 	default:
-		return fmt.Errorf("a priority is a project, a milestone or a ticket, not %q", e.Kind)
+		return invalid(RefusedKind, nil, "a priority is a project, a milestone or a ticket, not %q", e.Kind)
 	}
 	return nil
 }

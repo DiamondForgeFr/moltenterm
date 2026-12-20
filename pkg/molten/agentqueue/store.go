@@ -57,7 +57,9 @@ type queueFile struct {
 	Seq int64 `json:"seq"`
 	// LastStart is when each project last had a launch started (unix ms): the round-robin's turn.
 	LastStart map[string]int64 `json:"laststart,omitempty"`
-	Launches  []Launch         `json:"launches"`
+	// Starts are the last launches that started, oldest first (at most MaxStartRecords).
+	Starts   []StartRecord `json:"starts,omitempty"`
+	Launches []Launch      `json:"launches"`
 }
 
 var (
@@ -117,7 +119,7 @@ func (s *Store) nowMs() int64 {
 }
 
 func copyFile(f queueFile) queueFile {
-	rtn := queueFile{Seq: f.Seq, LastStart: map[string]int64{}, Launches: append([]Launch{}, f.Launches...)}
+	rtn := queueFile{Seq: f.Seq, LastStart: map[string]int64{}, Starts: append([]StartRecord{}, f.Starts...), Launches: append([]Launch{}, f.Launches...)}
 	for dir, at := range f.LastStart {
 		rtn.LastStart[dir] = at
 	}
@@ -282,6 +284,13 @@ func (s *Store) LastStart() map[string]int64 {
 	return s.readLocked().LastStart
 }
 
+// Starts are the last launches that started, oldest first.
+func (s *Store) Starts() []StartRecord {
+	s.lock.Lock()
+	defer s.lock.Unlock()
+	return s.readLocked().Starts
+}
+
 // Get is the launch with the id, or false.
 func (s *Store) Get(id string) (Launch, bool) {
 	for _, l := range s.List() {
@@ -403,6 +412,10 @@ func (s *Store) MarkStarted(id string, started Started) (Launch, error) {
 		l.State, l.StartedAt, l.Error, l.ErrorCode, l.RetryAt = StateStarted, now, "", "", 0
 		l.WorkspaceId, l.TabId, l.BlockId, l.Worktree, l.AgentName = started.WorkspaceId, started.TabId, started.BlockId, started.Worktree, started.AgentName
 		f.LastStart[l.Dir] = now
+		f.Starts = append(f.Starts, StartRecord{Dir: l.Dir, Ticket: l.Ticket, Milestone: l.Milestone, At: now})
+		if len(f.Starts) > MaxStartRecords {
+			f.Starts = append([]StartRecord{}, f.Starts[len(f.Starts)-MaxStartRecords:]...)
+		}
 		return nil
 	})
 }

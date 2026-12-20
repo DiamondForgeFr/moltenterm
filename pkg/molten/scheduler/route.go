@@ -74,11 +74,13 @@ type SetRequest struct {
 	Base       int64      `json:"base"`
 }
 
-// SetAnswer is what a write came to. Priorities are the list as it stands after it; Message words a refusal in English.
+// SetAnswer is what a write came to. Priorities are the list as it stands after it. A refusal says why as a Code (the
+// Refused* constants) with its Args: the window words them in the interface language, so no sentence of ours travels.
 type SetAnswer struct {
-	Status     string     `json:"status"`
-	Message    string     `json:"message,omitempty"`
-	Priorities Priorities `json:"priorities"`
+	Status     string            `json:"status"`
+	Code       string            `json:"code,omitempty"`
+	Args       map[string]string `json:"args,omitempty"`
+	Priorities Priorities        `json:"priorities"`
 }
 
 // PinRequest places tasks by hand: the ids of the tasks of one priority, in the order the developer wants them.
@@ -118,7 +120,7 @@ func (s *Scheduler) Route() localroute.Route {
 		Id:     RouteId,
 		Policy: routePolicy(),
 		Handler: func(ctx context.Context, command string, caller localroute.Caller, data any) (any, error) {
-			return s.handle(ctx, command, data)
+			return s.handle(ctx, command, caller, data)
 		},
 	}
 }
@@ -139,7 +141,7 @@ func decode[T any](data any) (T, error) {
 	return req, err
 }
 
-func (s *Scheduler) handle(ctx context.Context, command string, data any) (any, error) {
+func (s *Scheduler) handle(ctx context.Context, command string, caller localroute.Caller, data any) (any, error) {
 	switch command {
 	case ListCommand:
 		req, err := decode[ListRequest](data)
@@ -165,7 +167,9 @@ func (s *Scheduler) handle(ctx context.Context, command string, data any) (any, 
 			return nil, err
 		}
 		if req.Show {
-			s.Show(proposal)
+			if err := s.Show(proposal, s.proposerOf(caller)); err != nil {
+				return nil, err
+			}
 		}
 		return proposal, nil
 	case DismissCommand:
@@ -187,6 +191,15 @@ func (s *Scheduler) handle(ctx context.Context, command string, data any) (any, 
 		return s.Pin(req)
 	}
 	return nil, fmt.Errorf("unknown queue command %q", command)
+}
+
+// proposerOf is the first name of the agent whose terminal sent the call: the card says who proposed, never Brokk, who only
+// relays it. "" when the caller is no terminal with a block, or no agent runs there.
+func (s *Scheduler) proposerOf(caller localroute.Caller) string {
+	if s.env.Proposer == nil || caller.BlockId == "" {
+		return ""
+	}
+	return s.env.Proposer(caller.BlockId)
 }
 
 // List is the Snapshot, of one project's tasks when dir is set.
@@ -283,23 +296,25 @@ func (s *Scheduler) Draft(ctx context.Context) (Proposal, error) {
 	return Propose(rd.tasks, rd.prio, Draft(rd.tasks, due, rd.prio), rd.mem, s.env.Known)
 }
 
-// SetPriorities writes the developer's list. A refusal is an answer, not an error: the window words each of them.
+// SetPriorities writes the developer's list. A refusal is an answer, not an error: the window words each of them. The
+// English of the cause goes to the log, never to the window.
 func (s *Scheduler) SetPriorities(req SetRequest) SetAnswer {
 	if s.env.Store == nil {
-		return SetAnswer{Status: StatusUnreadable, Message: "the priorities have no file here", Priorities: s.Priorities()}
+		return SetAnswer{Status: StatusUnreadable, Code: RefusedNoFile, Priorities: s.Priorities()}
 	}
 	written, err := s.env.Store.Set(req.Priorities, req.Base, s.env.Known)
-	var invalid *InvalidError
+	var bad *InvalidError
 	switch {
 	case err == nil:
 		s.reload()
 		return SetAnswer{Status: StatusSaved, Priorities: written}
 	case errors.Is(err, ErrConflict):
-		return SetAnswer{Status: StatusConflict, Message: err.Error(), Priorities: written}
-	case errors.As(err, &invalid):
-		return SetAnswer{Status: StatusInvalid, Message: err.Error(), Priorities: written}
+		return SetAnswer{Status: StatusConflict, Priorities: written}
+	case errors.As(err, &bad):
+		return SetAnswer{Status: StatusInvalid, Code: bad.Code, Args: bad.Args, Priorities: written}
 	}
-	return SetAnswer{Status: StatusUnreadable, Message: err.Error(), Priorities: written}
+	log.Printf("%s the priorities could not be written: %v\n", logPrefix, err)
+	return SetAnswer{Status: StatusUnreadable, Code: RefusedUnreadable, Priorities: written}
 }
 
 // Pin places tasks by hand: the launches of the agent queue and the heavy runs that wait, whichever the ids name.

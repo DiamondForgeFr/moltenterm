@@ -116,6 +116,45 @@ func TestTheQueueSurvivesARestartOfMoltenTerm(t *testing.T) {
 	}
 }
 
+// The scheduler counts the shares of the priorities over the last starts (#2986): the file keeps them after the launches
+// themselves are pruned, so a restart of MoltenTerm does not make every share owed again.
+func TestTheLastStartsSurviveARestartOfMoltenTermAndStayBounded(t *testing.T) {
+	t.Parallel()
+	f := makeFixture(t)
+	total := MaxStartRecords + 3
+	f.budget.set(total, "", "")
+	alpha, beta := f.project("alpha"), f.project("beta")
+	for i := 1; i <= total; i++ {
+		proj := alpha
+		if i%2 == 0 {
+			proj = beta
+		}
+		f.add(proj, i)
+	}
+	if got := f.store.Starts(); len(got) != 0 {
+		t.Fatalf("nothing started yet, and the file holds starts: %+v", got)
+	}
+	for pass := 0; pass*maxStartsPerPass < total; pass++ {
+		f.tick()
+	}
+	ids := f.launcher.started()
+	if len(ids) != total {
+		t.Fatalf("started %d launches, want %d", len(ids), total)
+	}
+	var want []StartRecord
+	for _, id := range ids[total-MaxStartRecords:] {
+		l := f.get(id)
+		want = append(want, StartRecord{Dir: l.Dir, Ticket: l.Ticket, Milestone: l.Milestone, At: l.StartedAt})
+	}
+	if got := f.store.Starts(); fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Fatalf("starts = %+v, want the last %d, oldest first: %+v", got, MaxStartRecords, want)
+	}
+	f.open()
+	if got := f.store.Starts(); fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Fatalf("after a restart the starts are %+v, want %+v", got, want)
+	}
+}
+
 func TestATickStartsAsManyLaunchesAsTheBudgetHasRoomFor(t *testing.T) {
 	t.Parallel()
 	f := makeFixture(t)

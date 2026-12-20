@@ -5,6 +5,8 @@ package scheduler
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -205,16 +207,16 @@ func TestASaveAnswersItsStatusAndAConflictKeepsTheListThatWasThere(t *testing.T)
 		t.Fatalf("saved = %+v", saved)
 	}
 	stale := ask(SetRequest{Priorities: listOf(project(projB, 0)), Base: 1})
-	if stale.Status != StatusConflict || stale.Message == "" || stale.Priorities.Entries[0].Dir != projA {
+	if stale.Status != StatusConflict || stale.Priorities.Entries[0].Dir != projA {
 		t.Fatalf("a window that edited an older list is told, and gets the one that stands: %+v", stale)
 	}
 	invalid := ask(SetRequest{Priorities: listOf(project(projB, 95)), Base: saved.Priorities.UpdatedAt})
-	if invalid.Status != StatusInvalid || invalid.Message == "" {
-		t.Fatalf("shares above the limit are refused: %+v", invalid)
+	if invalid.Status != StatusInvalid || invalid.Code != RefusedShare || invalid.Args["number"] != "1" || invalid.Args["max"] != "90" {
+		t.Fatalf("a share above the limit is refused with its code and its numbers: %+v", invalid)
 	}
 	unknown := ask(SetRequest{Priorities: listOf(project("/nowhere/known", 0)), Base: saved.Priorities.UpdatedAt})
-	if unknown.Status != StatusInvalid {
-		t.Fatalf("a folder MoltenTerm does not know is refused: %+v", unknown)
+	if unknown.Status != StatusInvalid || unknown.Code != RefusedUnknown || unknown.Args["project"] != "known" {
+		t.Fatalf("a folder MoltenTerm does not know is refused with its code and its name: %+v", unknown)
 	}
 	if got := b.sched.Priorities(); len(got.Entries) != 1 || got.Entries[0].Dir != projA {
 		t.Fatalf("a refused write changed the priorities: %+v", got)
@@ -222,6 +224,32 @@ func TestASaveAnswersItsStatusAndAConflictKeepsTheListThatWasThere(t *testing.T)
 	cleared := ask(SetRequest{Priorities: Priorities{Version: FileVersion, Entries: []Entry{}}, Base: saved.Priorities.UpdatedAt})
 	if cleared.Status != StatusSaved || len(b.sched.Priorities().Entries) != 0 {
 		t.Fatalf("an empty list is how the developer goes back to the order before: %+v", cleared)
+	}
+}
+
+// A file that cannot be written is a refusal with a code too: the English of the cause goes to the log, never to the window.
+func TestAWriteThatCannotReachItsFileIsRefusedWithACodeAndNoEnglish(t *testing.T) {
+	t.Parallel()
+	none := MakeScheduler(Env{}).SetPriorities(SetRequest{Priorities: listOf(project(projA, 0))})
+	if none.Status != StatusUnreadable || none.Code != RefusedNoFile || len(none.Args) != 0 {
+		t.Fatalf("with no file: %+v", none)
+	}
+
+	blocker := filepath.Join(t.TempDir(), "blocker")
+	if err := os.WriteFile(blocker, []byte("a file where a folder must be"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s := MakeScheduler(Env{Store: MakeStore(filepath.Join(blocker, "molten", FileName))})
+	broken := s.SetPriorities(SetRequest{Priorities: listOf(project(projA, 0))})
+	if broken.Status != StatusUnreadable || broken.Code != RefusedUnreadable || len(broken.Args) != 0 {
+		t.Fatalf("with a folder that cannot be made: %+v", broken)
+	}
+	raw, err := json.Marshal(broken)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), "not a directory") || strings.Contains(string(raw), blocker) {
+		t.Fatalf("the cause's English or a path reached the window: %s", raw)
 	}
 }
 

@@ -5083,7 +5083,7 @@
                 "changed": "Vos priorités ont changé entre-temps, je n'ai donc rien écrit. Redemandez-moi."
             },
             "card": {
-                "change": "Changer vos priorités en : {list}.",
+                "change": "{by} propose de changer vos priorités en : {list}.",
                 "listEnd": "puis le reste",
                 "none": "aucune, tout passe à tour de rôle entre projets",
                 "up": {
@@ -5100,6 +5100,7 @@
                 "confirm": "Confirmer",
                 "cancel": "Annuler",
                 "label": "Priorités proposées par {name}",
+                "anAgent": "Un agent",
                 "applied": "C'est fait : vos priorités sont changées.",
                 "kept": "Rien n'a changé : la file garde l'ordre qu'elle avait.",
                 "conflict": "Vos priorités ont changé entre-temps, je n'ai donc rien écrit. Redemandez-moi.",
@@ -13068,7 +13069,13 @@
             },
             "queue": {
                 "prioritiesAsideTitle": "Les priorités de la file n'ont pas pu être lues",
-                "prioritiesAside": "Le fichier des priorités a été mis de côté dans `{path}` et il n'y a plus de priorités : la file reprend l'ordre qu'elle avait avant elles. Redéfinissez-les si vous en avez encore besoin."
+                "prioritiesAside": "Le fichier des priorités a été mis de côté dans `{path}` et il n'y a plus de priorités : la file reprend l'ordre qu'elle avait avant elles. Redéfinissez-les si vous en avez encore besoin.",
+                "proposedTitle": "Une proposition pour vos priorités attend",
+                "proposed": "{name} propose un nouvel ordre pour la file. Ouvrez Brokk pour la confirmer ou l'annuler : rien ne change tant que vous ne confirmez pas.",
+                "proposedAnon": "Un agent propose un nouvel ordre pour la file. Ouvrez Brokk pour la confirmer ou l'annuler : rien ne change tant que vous ne confirmez pas.",
+                "expiredTitle": "Une proposition pour vos priorités a expiré",
+                "expired": "La proposition de {name} n'a pas reçu de réponse à temps : elle a été abandonnée et rien n'a changé. Redemandez-la si vous la voulez encore.",
+                "expiredAnon": "La proposition d'un agent n'a pas reçu de réponse à temps : elle a été abandonnée et rien n'a changé. Redemandez-la si vous la voulez encore."
             },
             "secfix": {
                 "stop": "Arrêter",
@@ -14141,9 +14148,25 @@
         },
         "answer": {
             "conflict": "Vos priorités ont changé ailleurs entre-temps. La liste est à jour : appliquez de nouveau.",
-            "invalid": "Ces priorités ne peuvent pas être appliquées : {message}",
+            "invalid": "Ces priorités ne peuvent pas être appliquées : {reason}",
             "unreadable": "Le fichier des priorités n'a pas pu être lu. Rien n'a été changé.",
-            "failed": "Les priorités n'ont pas pu être enregistrées. Rien n'a été changé."
+            "failed": "Les priorités n'ont pas pu être enregistrées. Rien n'a été changé.",
+            "refused": {
+                "entries": "{count} priorités sont listées, et {max} est le maximum.",
+                "folder": "La priorité {number} ne désigne pas un dossier de projet.",
+                "unknown": "Priorité {number} : {project} n'est pas un projet que MoltenTerm connaît.",
+                "share": "Priorité {number} : une part est comprise entre 0 et {max} %.",
+                "projectEntry": "Priorité {number} : une priorité de projet ne désigne ni jalon ni ticket.",
+                "milestoneEntry": "Priorité {number} : une priorité de jalon désigne un jalon d'au plus {max} caractères, et aucun ticket.",
+                "ticketEntry": "Priorité {number} : une priorité de ticket désigne le numéro d'un ticket.",
+                "kind": "La priorité {number} n'est ni un projet, ni un jalon, ni un ticket.",
+                "duplicate": "La priorité {number} répète une priorité précédente.",
+                "shares": "Les parts totalisent {total} %, et {max} % est le maximum : le reste garde la différence.",
+                "asked": "Une réponse est gardée pour quelque chose qui n'est pas le dossier d'un projet.",
+                "nofile": "Les priorités n'ont pas de fichier sur cet ordinateur.",
+                "unreadable": "Le fichier des priorités n'a pas pu être lu ni écrit.",
+                "other": "Les priorités ont été refusées."
+            }
         },
         "entry": {
             "slots": {

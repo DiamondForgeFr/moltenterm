@@ -76,10 +76,11 @@ describe("the question about a project that joined the queue", () => {
         expect(count(html, "brokk-queue-rest")).toBe(1);
     });
 
-    it("keeps the replies plain buttons, as the replies of his answers are", () => {
+    it("draws the replies as the kit's buttons, like the Confirm beside them", () => {
         const html = show(mockupQueue(), { question: NotesQuestion });
-        expect(html.match(/class="mt-brokk-act"/g)).toHaveLength(3);
+        expect(html.match(/class="molten-btn-secondary molten-btn-sm rounded-6"/g)).toHaveLength(3);
         expect(html.match(/type="button"/g)).toHaveLength(3);
+        expect(html).not.toMatch(/class="mt-brokk-act"/);
     });
 });
 
@@ -97,8 +98,28 @@ describe("the priorities his agent proposed", () => {
         expect(count(html, "brokk-queue-confirm")).toBe(1);
         expect(count(html, "brokk-queue-cancel")).toBe(1);
         expect(html).toContain("molten-btn");
-        expect(text(html)).toContain("Change your priorities to: atelier 2.4.0, billing #93, then the rest.");
+        expect(html.match(/class="molten-btn-secondary molten-btn-sm rounded-6"/g)).toHaveLength(1);
+        expect(html).not.toMatch(/class="mt-brokk-act"/);
+        expect(text(html)).toContain(
+            "proposes to change your priorities to: atelier 2.4.0, billing #93, then the rest."
+        );
         expect(text(html)).toContain("nothing running stops");
+    });
+
+    it("name the agent that proposed them, never Brokk, who only relays them", () => {
+        const snap = mockupQueue();
+        const html = show({ ...snap, proposed: { ...proposedOf(snap), by: "Inès" } });
+        expect(text(html)).toContain("Inès proposes to change your priorities to: ");
+        expect(html).toContain('aria-label="Priorities proposed by Inès"');
+        expect(text(html)).not.toContain("Brokk");
+    });
+
+    it("say an agent when none can be named", () => {
+        const snap = mockupQueue();
+        const html = show({ ...snap, proposed: proposedOf(snap) });
+        expect(text(html)).toContain("An agent proposes to change your priorities to: ");
+        expect(html).toContain('aria-label="Priorities proposed by An agent"');
+        expect(text(html)).not.toContain("Brokk");
     });
 
     it("say how many tasks move up and down", () => {

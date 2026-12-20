@@ -5,6 +5,7 @@ package scheduler
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sync"
 	"testing"
@@ -50,6 +51,11 @@ type bench struct {
 	published []Snapshot
 	known     map[string]bool
 	milestone func(ctx context.Context, dir string, ticket int) (string, error)
+	// proposers are the first names of the agents by the block of their terminal; notices what the notification center was
+	// told of the proposals; repo reads the repository of a project.
+	proposers map[string]string
+	notices   []ProposalNotice
+	repo      func(ctx context.Context, dir string) (string, error)
 }
 
 func makeBench(t *testing.T, ceiling int) *bench {
@@ -84,6 +90,25 @@ func makeBench(t *testing.T, ceiling int) *bench {
 			defer b.lock.Unlock()
 			b.published = append(b.published, s)
 		},
+		Proposer: func(blockId string) string {
+			b.lock.Lock()
+			defer b.lock.Unlock()
+			return b.proposers[blockId]
+		},
+		NoteProposal: func(ctx context.Context, n ProposalNotice) {
+			b.lock.Lock()
+			defer b.lock.Unlock()
+			b.notices = append(b.notices, n)
+		},
+		Repo: func(ctx context.Context, dir string) (string, error) {
+			b.lock.Lock()
+			hook := b.repo
+			b.lock.Unlock()
+			if hook == nil {
+				return "", errors.New("no origin")
+			}
+			return hook(ctx, dir)
+		},
 		Now: func() time.Time { return storeClock },
 		After: func(d time.Duration, f func()) func() bool {
 			b.lock.Lock()
@@ -99,22 +124,56 @@ func makeBench(t *testing.T, ceiling int) *bench {
 	return b
 }
 
-// fire runs the timers that were set and forgets them.
+// fire runs the timers of the debounce that were set and forgets them. The timer that drops a proposal nobody answered waits
+// for expire, or the first event of a shown proposal would drop it.
 func (b *bench) fire() int {
-	b.lock.Lock()
-	timers := b.timers
-	b.timers = nil
-	b.lock.Unlock()
-	for _, timer := range timers {
-		timer.f()
-	}
-	return len(timers)
+	return b.fireWhere(func(d time.Duration) bool { return d < shownKeep })
 }
 
+// expire runs the timers that drop a proposal nobody answered in time.
+func (b *bench) expire() int {
+	return b.fireWhere(func(d time.Duration) bool { return d >= shownKeep })
+}
+
+func (b *bench) fireWhere(pick func(d time.Duration) bool) int {
+	b.lock.Lock()
+	var due, rest []fakeTimer
+	for _, timer := range b.timers {
+		if pick(timer.d) {
+			due = append(due, timer)
+			continue
+		}
+		rest = append(rest, timer)
+	}
+	b.timers = rest
+	b.lock.Unlock()
+	for _, timer := range due {
+		timer.f()
+	}
+	return len(due)
+}
+
+// pending are the timers of the debounce that wait to be fired.
 func (b *bench) pending() []fakeTimer {
 	b.lock.Lock()
 	defer b.lock.Unlock()
-	return append([]fakeTimer{}, b.timers...)
+	rtn := []fakeTimer{}
+	for _, timer := range b.timers {
+		if timer.d < shownKeep {
+			rtn = append(rtn, timer)
+		}
+	}
+	return rtn
+}
+
+func (b *bench) noticeKinds() []string {
+	b.lock.Lock()
+	defer b.lock.Unlock()
+	kinds := []string{}
+	for _, n := range b.notices {
+		kinds = append(kinds, n.Kind)
+	}
+	return kinds
 }
 
 func (b *bench) publishedCount() int {
@@ -487,6 +546,8 @@ func TestAStartedLaunchCountsForTheSharesOfTheAgentRoom(t *testing.T) {
 	b := makeBench(t, 1)
 	b.setPriorities(listOf(project(projA, 50), project(projB, 0)))
 	waiting := []agentqueue.Launch{launch("a1", projA, 1, 1), launch("b1", projB, 2, 2)}
+	equalIds(t, launchIds(b.sched.Order(waiting, nil, nil)), "b1", "a1")
+	b.sched.Started(launch("done-b", projB, 8, 0))
 	equalIds(t, launchIds(b.sched.Order(waiting, nil, nil)), "a1", "b1")
 	b.sched.Started(launch("done-a", projA, 9, 0))
 	b.sched.Started(launch("done-a2", projA, 10, 0))

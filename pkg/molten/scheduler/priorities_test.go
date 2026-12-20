@@ -21,26 +21,42 @@ func TestValidate(t *testing.T) {
 		prio    Priorities
 		known   func(string) bool
 		refused string
+		// code and args are what a window words: the refusal's Refused* code and its arguments.
+		code string
+		args map[string]string
 	}{
 		{name: "empty", prio: listOf()},
 		{name: "a project, a milestone and a ticket", prio: listOf(project(projA, 0), milestone(projB, "1.2.0", 0), ticketEntry(projA, 12, 0))},
 		{name: "shares that leave the rest a part", prio: listOf(project(projA, 50), project(projB, 40))},
-		{name: "shares that take everything", prio: listOf(project(projA, 50), project(projB, 41)), refused: "shares add up to 91 %"},
-		{name: "a share over the bound", prio: listOf(project(projA, 91)), refused: "share is between 0 and 90"},
-		{name: "a negative share", prio: listOf(project(projA, -1)), refused: "share is between 0 and 90"},
-		{name: "a relative folder", prio: listOf(project("alpha", 0)), refused: "not a clean absolute project folder"},
-		{name: "an unclean folder", prio: listOf(project("/work/alpha/../bravo", 0)), refused: "not a clean absolute project folder"},
-		{name: "a project that names a ticket", prio: listOf(Entry{Kind: KindProject, Dir: projA, Ticket: 3}), refused: "names no milestone nor ticket"},
-		{name: "a milestone without a title", prio: listOf(Entry{Kind: KindMilestone, Dir: projA, Milestone: "  "}), refused: "names a milestone"},
-		{name: "a milestone that names a ticket", prio: listOf(Entry{Kind: KindMilestone, Dir: projA, Milestone: "1.2.0", Ticket: 4}), refused: "names a milestone"},
-		{name: "a ticket without a number", prio: listOf(Entry{Kind: KindTicket, Dir: projA}), refused: "names a ticket's number"},
-		{name: "an unknown kind", prio: listOf(Entry{Kind: "label", Dir: projA}), refused: "a project, a milestone or a ticket"},
-		{name: "the same entry twice", prio: listOf(project(projA, 0), project(projA, 10)), refused: "a second time"},
-		{name: "too many entries", prio: many, refused: "the most is 20"},
-		{name: "a folder MoltenTerm does not know", prio: listOf(project(projC, 0)), known: known, refused: "is not a project MoltenTerm knows"},
+		{name: "shares that take everything", prio: listOf(project(projA, 50), project(projB, 41)), refused: "shares add up to 91 %",
+			code: RefusedShares, args: map[string]string{"total": "91", "max": "90"}},
+		{name: "a share over the bound", prio: listOf(project(projA, 91)), refused: "share is between 0 and 90",
+			code: RefusedShare, args: map[string]string{"number": "1", "max": "90"}},
+		{name: "a negative share", prio: listOf(project(projA, -1)), refused: "share is between 0 and 90",
+			code: RefusedShare, args: map[string]string{"number": "1", "max": "90"}},
+		{name: "a relative folder", prio: listOf(project("alpha", 0)), refused: "not a clean absolute project folder",
+			code: RefusedFolder, args: map[string]string{"number": "1"}},
+		{name: "an unclean folder", prio: listOf(project(projA, 0), project("/work/alpha/../bravo", 0)), refused: "not a clean absolute project folder",
+			code: RefusedFolder, args: map[string]string{"number": "2"}},
+		{name: "a project that names a ticket", prio: listOf(Entry{Kind: KindProject, Dir: projA, Ticket: 3}), refused: "names no milestone nor ticket",
+			code: RefusedProjectEntry, args: map[string]string{"number": "1"}},
+		{name: "a milestone without a title", prio: listOf(Entry{Kind: KindMilestone, Dir: projA, Milestone: "  "}), refused: "names a milestone",
+			code: RefusedMilestoneEntry, args: map[string]string{"number": "1", "max": "100"}},
+		{name: "a milestone that names a ticket", prio: listOf(Entry{Kind: KindMilestone, Dir: projA, Milestone: "1.2.0", Ticket: 4}), refused: "names a milestone",
+			code: RefusedMilestoneEntry, args: map[string]string{"number": "1", "max": "100"}},
+		{name: "a ticket without a number", prio: listOf(Entry{Kind: KindTicket, Dir: projA}), refused: "names a ticket's number",
+			code: RefusedTicketEntry, args: map[string]string{"number": "1"}},
+		{name: "an unknown kind", prio: listOf(Entry{Kind: "label", Dir: projA}), refused: "a project, a milestone or a ticket",
+			code: RefusedKind, args: map[string]string{"number": "1"}},
+		{name: "the same entry twice", prio: listOf(project(projA, 0), project(projA, 10)), refused: "a second time",
+			code: RefusedDuplicate, args: map[string]string{"number": "2"}},
+		{name: "too many entries", prio: many, refused: "the most is 20", code: RefusedEntries, args: map[string]string{"count": "21", "max": "20"}},
+		{name: "a folder MoltenTerm does not know", prio: listOf(project(projC, 0)), known: known, refused: "is not a project MoltenTerm knows",
+			code: RefusedUnknown, args: map[string]string{"number": "1", "project": "charlie"}},
 		{name: "a known folder", prio: listOf(project(projA, 0)), known: known},
 		{name: "an answer with the rest", prio: Priorities{Version: FileVersion, Asked: map[string]string{projA: AskedRest}}},
-		{name: "an answer that is not the rest", prio: Priorities{Version: FileVersion, Asked: map[string]string{projA: "first"}}, refused: "an answer is kept"},
+		{name: "an answer that is not the rest", prio: Priorities{Version: FileVersion, Asked: map[string]string{projA: "first"}}, refused: "an answer is kept",
+			code: RefusedAsked},
 	}
 	for _, tc := range cases {
 		tc := tc
@@ -56,6 +72,17 @@ func TestValidate(t *testing.T) {
 			var invalid *InvalidError
 			if !errors.As(err, &invalid) || !strings.Contains(err.Error(), tc.refused) {
 				t.Fatalf("error = %v, want one that says %q", err, tc.refused)
+			}
+			if invalid.Code != tc.code {
+				t.Errorf("code = %q, want %q: the window words the code, never the English", invalid.Code, tc.code)
+			}
+			for name, want := range tc.args {
+				if got := invalid.Args[name]; got != want {
+					t.Errorf("argument %s = %q, want %q (all: %v)", name, got, want, invalid.Args)
+				}
+			}
+			if len(invalid.Args) != len(tc.args) {
+				t.Errorf("arguments = %v, want exactly %v", invalid.Args, tc.args)
 			}
 		})
 	}

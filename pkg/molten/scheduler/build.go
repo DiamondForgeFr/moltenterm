@@ -99,6 +99,7 @@ func (s *Scheduler) read() reading {
 		} else {
 			v := slotViews[t.Id]
 			out.Agent, out.Branch = v.Holder.Agent, v.Holder.Branch
+			out.TicketUrl = s.ticketUrl(t.Dir, t.Ticket)
 			if res.Slots.Reason == resources.ReasonMachineBusy {
 				out.Wait = agentqueue.WhyLoaded
 			}

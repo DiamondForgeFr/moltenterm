@@ -161,14 +161,17 @@ export type QueueProposal = {
 };
 
 // A proposal before the developer: base is the priorities' stamp it was worked out against, sent back with his Confirm so
-// that a list changed meanwhile is refused rather than overwritten.
-export type ShownProposal = QueueProposal & { at: number; base: number };
+// that a list changed meanwhile is refused rather than overwritten. by is the first name of the agent that proposed it,
+// absent when none can be told: the card then says "an agent".
+export type ShownProposal = QueueProposal & { at: number; base: number; by?: string };
 
 export type SetStatus = "saved" | "conflict" | "invalid" | "unreadable";
 
+// A refusal says why as a code with its arguments (pkg/molten/scheduler Refused*); the window words it (queue-answer.ts).
 export type SetAnswer = {
     status: SetStatus;
-    message?: string;
+    code?: string;
+    args?: Record<string, string>;
     priorities: Priorities;
 };
 

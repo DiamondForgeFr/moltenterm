@@ -304,7 +304,12 @@ function queueAnswer(command: string, data: any): unknown {
             }
             const total = next.entries.reduce((sum, e) => sum + (e.share ?? 0), 0);
             if (total > MaxSharePercent) {
-                return { status: "invalid", message: "the shares add up to more than 90 %", priorities: prio };
+                return {
+                    status: "invalid",
+                    code: "shares",
+                    args: { total: String(total), max: String(MaxSharePercent) },
+                    priorities: prio,
+                };
             }
             prio = { ...next, updatedat: prio.updatedat + 1 };
             ask = AskNone;
@@ -461,7 +466,7 @@ function install() {
             { kind: "project", dir: Site },
             { kind: "milestone", dir: Atelier, milestone: "2.4.0", share: 60 },
         ];
-        shown = { ...proposal(entries), at, base: prio.updatedat };
+        shown = { ...proposal(entries), at, base: prio.updatedat, by: "Maëlle" };
         publish();
     }
     if (Scene === "project") {
