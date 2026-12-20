@@ -26,6 +26,7 @@ import (
 	"github.com/wavetermdev/waveterm/pkg/molten/agentaccounts"
 	"github.com/wavetermdev/waveterm/pkg/molten/agentlaunch"
 	"github.com/wavetermdev/waveterm/pkg/molten/agentparts"
+	"github.com/wavetermdev/waveterm/pkg/molten/mcpbrowser"
 	"github.com/wavetermdev/waveterm/pkg/util/utilfn"
 	"github.com/wavetermdev/waveterm/pkg/wavebase"
 	"github.com/wavetermdev/waveterm/pkg/wps"
@@ -215,7 +216,7 @@ var moltenAgentYes bool
 
 var moltenAgentCmd = &cobra.Command{
 	Use:   "agent",
-	Short: "the molten guides (/mt-morph, /mt-pipeline, /mt-bug), installed at start for every coding agent found",
+	Short: "the molten guides (/mt-morph, /mt-pipeline, /mt-bug, /mt-browser), installed at start for every coding agent found",
 	Args:  cobra.ArbitraryArgs,
 	RunE:  moltenAgentRun,
 }
@@ -230,7 +231,7 @@ var moltenAgentListCmd = &cobra.Command{
 
 var moltenAgentInstallCmd = &cobra.Command{
 	Use:     "install <agent>",
-	Short:   "install /mt-morph, /mt-pipeline and /mt-bug for a coding agent (at user level)",
+	Short:   "install /mt-morph, /mt-pipeline, /mt-bug and /mt-browser for a coding agent (at user level)",
 	Args:    cobra.ExactArgs(1),
 	RunE:    moltenWrap(moltenAgentInstallRun),
 	PreRunE: preRunSetupRpcClient,
@@ -1394,7 +1395,34 @@ func moltenHelpRun(cmd *cobra.Command, args []string) error {
 	return nil
 }
 
-var moltenBuiltinHelp = [][2]string{
+// moltenBrowserHelpMarker stands in moltenBuiltinHelp for the lines of the browser commands, which are written from the
+// bindings of pkg/molten/mcpbrowser (withBrowserHelp), never by hand: a tool's command shows up here by being bound.
+const moltenBrowserHelpMarker = "browser ..."
+
+func withBrowserHelp(lines [][2]string) [][2]string {
+	var browser [][2]string
+	for _, b := range mcpbrowser.CliBindings() {
+		if b.Existing || !strings.HasPrefix(b.Command, mcpbrowser.CliGroup+" ") {
+			continue
+		}
+		browser = append(browser, [2]string{mcpbrowser.CliSyntax(b), b.Short})
+	}
+	for _, only := range mcpbrowser.CliOnlyCommands() {
+		syntax := mcpbrowser.CliSyntax(mcpbrowser.CliBinding{Command: only.Command, Args: only.Args}) + " [--all]"
+		browser = append(browser, [2]string{syntax, only.Short})
+	}
+	var rtn [][2]string
+	for _, line := range lines {
+		if line[0] != moltenBrowserHelpMarker {
+			rtn = append(rtn, line)
+			continue
+		}
+		rtn = append(rtn, browser...)
+	}
+	return rtn
+}
+
+var moltenBuiltinHelp = withBrowserHelp([][2]string{
 	{"mod new <id> [--claude-code]", "create a mod from a template (disabled until enabled), with a Claude Code part"},
 	{"mod new <id> --language <code>", "create a language pack: data only, no code, no trust prompt"},
 	{"mod list", "list the mods of this tab and their state, and their Claude Code parts"},
@@ -1411,13 +1439,9 @@ var moltenBuiltinHelp = [][2]string{
 	{"i18n status", "the interface languages and how many strings each lacks"},
 	{"agent list", "the coding agents (installed, version, capabilities) and where the molten guides are installed"},
 	{"agent list --features", "which MoltenTerm feature works with which agent (native, adapted, process-only, none) and why"},
-	{"agent install <agent>", "install /mt-morph, /mt-pipeline and /mt-bug for a coding agent"},
+	{"agent install <agent>", "install /mt-morph, /mt-pipeline, /mt-bug and /mt-browser for a coding agent"},
 	{"agent remove <agent>", "remove the molten guides from a coding agent, and stop installing them at start"},
-	{"browser list", "the tabs you hold in MoltenTerm's browser panel and the other pages open in this workspace (no MCP server needed)"},
-	{"browser open <url|path> [--new-tab] [--reload]", "open a page, or a local file the developer confirms, in the browser panel next to this terminal and bring it into view; an open page is reused"},
-	{"browser read [tab]", "the text of a tab's page (your latest tab by default); the first read on a site asks the developer"},
-	{"browser show [tab]", "bring one of your tabs in front of the developer without changing its page"},
-	{"browser close <tab>", "close a tab you opened"},
+	{moltenBrowserHelpMarker, ""},
 	{"project link [folder]", "link this workspace to its project (default: this terminal's folder)"},
 	{"project show", "show this workspace's project, its pipeline and its conventions"},
 	{"project logo [file]", "use an image of the project as the workspace icon"},
@@ -1481,7 +1505,7 @@ var moltenBuiltinHelp = [][2]string{
 	{"version", "the MoltenTerm version and the Wave Terminal release it is based on (also --version)"},
 	{"help", "this list"},
 	{"<command> [args...]", "run a command provided by an enabled mod"},
-}
+})
 
 func formatMoltenHelp(list *MoltenModList) string {
 	var sb strings.Builder

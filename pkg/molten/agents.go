@@ -14,11 +14,12 @@ import (
 	"strings"
 
 	"github.com/wavetermdev/waveterm/pkg/molten/agentdocs"
+	"github.com/wavetermdev/waveterm/pkg/molten/mcpbrowser"
 )
 
 // The molten guides for every coding agent (FR-MORPH-006, FR-MORPH-009, DS-MORPH-008; FR-MC-008; FR-MORPH-011):
 // `/mt-morph` turns a request into a morph, `/mt-pipeline` connects a project to Mission Control, `/mt-bug`
-// reports a MoltenTerm bug to its developers. The agents follow the SaaSFoundryAI agent
+// reports a MoltenTerm bug to its developers, `/mt-browser` teaches the agent `molten browser`. The agents follow the SaaSFoundryAI agent
 // catalog (`sf agents catalog`). Each guide (agentdocs/*.md) is rendered into each agent's own format, at user level
 // so it works in every folder. Paths and invocations were checked against each agent's documentation on 2026-10-01;
 // they change with the agents, so each profile keeps them in one place.
@@ -31,7 +32,9 @@ const GuideNamePrefix = "mt-"
 const AgentGuideName = GuideNamePrefix + "morph"
 const PipelineGuideName = GuideNamePrefix + "pipeline"
 const BugGuideName = GuideNamePrefix + "bug"
+const BrowserGuideName = GuideNamePrefix + "browser"
 const agentRequestPlaceholder = "{{REQUEST}}"
+const browserCommandsPlaceholder = "{{BROWSER_COMMANDS}}"
 const localCiRulePlaceholder = "{{LOCAL_CI_RULE}}"
 const heavyWorkRulePlaceholder = "{{HEAVY_WORK_RULE}}"
 const sandboxRulePlaceholder = "{{SANDBOX_RULE}}"
@@ -45,6 +48,10 @@ type AgentGuide struct {
 	Description  string
 	File         string
 	ArgumentHint string
+	// ModelInvocable: the agent may load the guide itself when its work calls for it, instead of only when the user
+	// types its slash command. The other guides are requests the user makes (a morph, a pipeline, a bug report); this
+	// one is the agent's own reference for a tool it uses (mt-browser, #3044).
+	ModelInvocable bool
 	// The current guide that took over from a retired one; empty for a current guide.
 	ReplacedBy string
 }
@@ -67,6 +74,14 @@ var AgentGuides = []AgentGuide{
 		Description:  "Report a MoltenTerm bug to its developers: search the existing and fixed issues first, file only with the user's approval",
 		File:         agentdocs.BugGuideFile,
 		ArgumentHint: "<what went wrong in MoltenTerm>",
+	},
+	{
+		Name: BrowserGuideName,
+		Description: "Drive MoltenTerm's browser panel with the molten browser commands, no MCP server needed (open a page, find, click, type, " +
+			"take a screenshot, read it). Use it whenever you open, read or drive a web page, and when the molten-browser tools are missing or dropped",
+		File:           agentdocs.BrowserGuideFile,
+		ArgumentHint:   "[what to do in the browser]",
+		ModelInvocable: true,
 	},
 }
 
@@ -170,7 +185,11 @@ var AgentProfiles = []AgentProfile{
 		},
 		render: func(guide AgentGuide, body string, marker string) string {
 			body = strings.ReplaceAll(body, agentRequestPlaceholder, "$ARGUMENTS")
-			return markdownWithFrontmatter(skillFrontmatter(guide, "argument-hint: "+guide.ArgumentHint, "disable-model-invocation: true"), marker, body)
+			extra := []string{"argument-hint: " + guide.ArgumentHint}
+			if !guide.ModelInvocable {
+				extra = append(extra, "disable-model-invocation: true")
+			}
+			return markdownWithFrontmatter(skillFrontmatter(guide, extra...), marker, body)
 		},
 	},
 	{
@@ -283,7 +302,11 @@ var AgentProfiles = []AgentProfile{
 			return filepath.Join(env.Home, ".grok", "skills", name, "SKILL.md")
 		},
 		render: func(guide AgentGuide, body string, marker string) string {
-			return renderPlainSkill(guide, body, marker, "user-invocable: true", "disable-model-invocation: true")
+			extra := []string{"user-invocable: true"}
+			if !guide.ModelInvocable {
+				extra = append(extra, "disable-model-invocation: true")
+			}
+			return renderPlainSkill(guide, body, marker, extra...)
 		},
 	},
 	{
@@ -389,6 +412,24 @@ func WorkFolderRule() (string, error) {
 	return strings.TrimSpace(string(data)), err
 }
 
+// BrowserCommands lists the commands of `molten browser`, one line each, written from the bindings of the molten-browser
+// server's tools (pkg/molten/mcpbrowser): a tool that gains a command shows up in the mt-browser guide by itself, and the
+// guide cannot name a flag the command does not have (#3044).
+func BrowserCommands() (string, error) {
+	var sb strings.Builder
+	for _, b := range mcpbrowser.CliBindings() {
+		if b.Existing || !strings.HasPrefix(b.Command, mcpbrowser.CliGroup+" ") {
+			continue
+		}
+		fmt.Fprintf(&sb, "- `molten %s`: %s\n", mcpbrowser.CliSyntax(b), b.Short)
+	}
+	for _, only := range mcpbrowser.CliOnlyCommands() {
+		syntax := mcpbrowser.CliSyntax(mcpbrowser.CliBinding{Command: only.Command, Args: only.Args}) + " [--all]"
+		fmt.Fprintf(&sb, "- `molten %s`: %s\n", syntax, only.Short)
+	}
+	return strings.TrimSpace(sb.String()), nil
+}
+
 // SfIdentityRule is the text telling an agent its SaaSFoundryAI identity (#2514); {{SF_AGENT_ID}} stays in it, for
 // each agent's own id (withSfAgentId).
 func SfIdentityRule() (string, error) {
@@ -428,6 +469,7 @@ func expandGuideIncludes(body string) (string, error) {
 		{sandboxRulePlaceholder, SandboxRule},
 		{sfIdentityRulePlaceholder, SfIdentityRule},
 		{workFolderRulePlaceholder, WorkFolderRule},
+		{browserCommandsPlaceholder, BrowserCommands},
 	}
 	for _, inc := range includes {
 		if !strings.Contains(body, inc.placeholder) {
@@ -666,7 +708,7 @@ func WriteDocs(dir string) error {
 		if err != nil {
 			return err
 		}
-		if path == agentdocs.GuideFile || path == agentdocs.PipelineGuideFile || path == agentdocs.BugGuideFile {
+		if slices.ContainsFunc(AgentGuides, func(guide AgentGuide) bool { return guide.File == path }) {
 			expanded, err := expandGuideIncludes(string(data))
 			if err != nil {
 				return err

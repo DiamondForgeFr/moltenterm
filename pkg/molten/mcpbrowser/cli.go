@@ -7,31 +7,45 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 	"unicode"
 )
 
-// The command line over the same tools (#2596, first step of #2508: CLI and skill first, MCP an adapter). `molten
-// browser list|open|read|show|close` gives an agent that can run a command, whatever its provider, the browser panel
-// of its terminal's tab with no MCP server. A command is one tool of this server: it sends the tool's input to wavesrv,
-// which runs the tool's own code (pkg/molten/browseragent), so the two adapters cannot differ in what they do, only in
-// how they speak. The bindings below are the only list of which tool has which command; the commands, their arguments
-// and their help are built from it and from the tool definitions, and the guard tests fail when a tool of the server
-// has neither a command nor a reason.
+// The command line over the same tools (#2596, #3044, first step of #2508: CLI and skill first, MCP an adapter). `molten
+// browser <command>` gives an agent that can run a command, whatever its provider, every tool of the browser panel of its
+// terminal's tab with no MCP server to drop in the middle of a session. A command is one tool of this server: it sends
+// the tool's input to wavesrv, which runs the tool's own code (pkg/molten/browseragent), so the two adapters cannot
+// differ in what they do, only in how they speak. The bindings below are the only list of which tool has which command;
+// the commands, their arguments, their flags and their help are built from it and from the tool definitions, and the
+// guard tests fail when a tool, a computer action or an input property of the server has no command and no reason.
 
 // CliArg is a positional argument of a command: the tool's input property it fills.
 type CliArg struct {
 	Property string
+	// Alt is the property that takes the word when it is not of Property's kind: a click's target is a coordinate pair
+	// (x,y) or a ref (ref_12).
+	Alt string
 	// Name is how the usage names it.
 	Name     string
 	Optional bool
+	// Rest takes every word that is left, joined with spaces: a text to type, keys to press, the words of a query.
+	Rest bool
+	// File says the word is the path of a file to read (- for the standard input), whose content is the value: the steps of
+	// a batch. Without the word, the standard input is read.
+	File bool
 }
 
-// CliFlag is a flag of a command: a boolean property of the tool's input, set when the flag is.
+// CliFlag is a flag of a command, filling one input property of the tool. What it takes comes from the property's schema:
+// a boolean property is a flag that sets it, a text or a number is a flag that takes one, a list of numbers takes them
+// separated by commas. Value fixes what the flag sets instead (--check sets the value of form_input to true).
 type CliFlag struct {
 	Name     string
 	Property string
+	Value    any
+	// Usage replaces the property's description, for a flag that sets a fixed value.
+	Usage string
 }
 
 // CliBinding says how one tool of the server is reached from the command line.
@@ -42,14 +56,44 @@ type CliBinding struct {
 	Short   string
 	Args    []CliArg
 	Flags   []CliFlag
+	// Fixed are the input properties the command always sets: the computer tool's action, one command each.
+	Fixed map[string]any
+	// Pictures: the command may bring a picture back (a screenshot, a zoom, a batch that holds one).
+	Pictures bool
 	// Existing: the command is written by hand elsewhere (the hand-off tools); it is only looked up, not built.
 	Existing bool
-	// McpOnly is why a tool without a command has none.
-	McpOnly string
 }
 
-// CliBindings returns one binding per tool of the molten-browser server, in the server's order.
+const (
+	cliTabFlag = "tab"
+	// CliForgetAfterReadFlag is the flag of the commands that bring a picture back, which has MoltenTerm delete it when
+	// the agent has read it.
+	CliForgetAfterReadFlag = "forget-after-read"
+)
+
+var cliCoordinateRe = regexp.MustCompile(`^\s*-?\d+(\.\d+)?\s*,\s*-?\d+(\.\d+)?\s*$`)
+
+func computerCommand(action string, short string, args []CliArg, flags []CliFlag) CliBinding {
+	return CliBinding{Tool: ToolComputer, Short: short, Args: args, Flags: flags, Fixed: map[string]any{"action": action}}
+}
+
+var cliTarget = CliArg{Property: "coordinate", Alt: "ref", Name: "x,y|ref"}
+var cliModifiers = CliFlag{Name: "modifiers", Property: "modifiers"}
+
+func withCommand(b CliBinding, command string) CliBinding {
+	b.Command = command
+	return b
+}
+
+// CliBindings returns the commands of the molten-browser server's tools, in the server's order, then the hand-off
+// tools' existing commands.
 func CliBindings() []CliBinding {
+	screenshot := computerCommand(ActionScreenshot, "take a picture of the page's viewport: it is written to a file, whose path is printed",
+		nil, []CliFlag{{Name: "scale", Property: "scale"}})
+	screenshot.Pictures = true
+	zoom := computerCommand(ActionZoom, "take a picture of a region of the page's viewport, larger and sharper: it is written to a file, whose path is printed",
+		[]CliArg{{Property: "region", Name: "x0,y0,x1,y1"}}, []CliFlag{{Name: "scale", Property: "scale"}})
+	zoom.Pictures = true
 	return []CliBinding{
 		{
 			Tool:    ToolTabsContext,
@@ -76,38 +120,81 @@ func CliBindings() []CliBinding {
 			Args:    []CliArg{{Property: "tabId", Name: "tab"}},
 		},
 		{
+			Tool:    ToolNavigate,
+			Command: "browser navigate",
+			Short:   "load an address in one of your tabs, or go back, forward or load its page again (default: your latest tab)",
+			Args:    []CliArg{{Property: "url", Name: "url|back|forward|reload"}},
+		},
+		{
+			Tool:    ToolReadPage,
+			Command: "browser elements",
+			Short:   "print the page's elements, one per line, each with a ref the other commands take (default: your latest tab)",
+			Flags: []CliFlag{
+				{Name: "interactive", Property: "filter", Value: "interactive", Usage: "only buttons, links and form fields"},
+				{Name: "depth", Property: "depth"},
+				{Name: "ref", Property: "ref_id"},
+				{Name: "max-chars", Property: "max_chars"},
+			},
+		},
+		{
 			Tool:    ToolGetPageText,
 			Command: "browser read",
 			Short:   "print the text of a tab's page (default: your latest tab); the first read on a site asks the developer",
 			Args:    []CliArg{{Property: "tabId", Name: "tab", Optional: true}},
 		},
 		{
-			Tool:    ToolNavigate,
-			McpOnly: "moving inside a tab (back, forward, another address) belongs to the loop of an agent driving a page; the command line opens a page with open, which reuses the page that is already open",
-		},
-		{
-			Tool:    ToolReadPage,
-			McpOnly: "the elements of a page come with refs that expire when the page changes, for the tools that act on them: they live in the tool loop of an agent driving a page",
-		},
-		{
 			Tool:    ToolFind,
-			McpOnly: "its refs expire when the page changes and only serve the tools that act on them, which are in the tool loop of an agent driving a page",
+			Command: "browser find",
+			Short:   "find elements of the page by their words (default: your latest tab) and print them with their refs",
+			Args:    []CliArg{{Property: "query", Name: "query", Rest: true}},
 		},
-		{
-			Tool:    ToolComputer,
-			McpOnly: "it clicks, types and takes screenshots on refs and coordinates read from the page a moment before, which needs the tool loop of an agent driving a page",
-		},
+		withCommand(computerCommand(ActionLeftClick, "click an element (its ref) or a point (x,y in CSS pixels) of the page",
+			[]CliArg{cliTarget}, []CliFlag{cliModifiers}), "browser click"),
+		withCommand(computerCommand(ActionRightClick, "right-click an element (its ref) or a point (x,y in CSS pixels) of the page",
+			[]CliArg{cliTarget}, []CliFlag{cliModifiers}), "browser right-click"),
+		withCommand(computerCommand(ActionDoubleClick, "double-click an element (its ref) or a point (x,y in CSS pixels) of the page",
+			[]CliArg{cliTarget}, []CliFlag{cliModifiers}), "browser double-click"),
+		withCommand(computerCommand(ActionTripleClick, "triple-click an element (its ref) or a point (x,y in CSS pixels) of the page",
+			[]CliArg{cliTarget}, []CliFlag{cliModifiers}), "browser triple-click"),
+		withCommand(computerCommand(ActionHover, "move the mouse over an element (its ref) or a point (x,y in CSS pixels) of the page, without clicking",
+			[]CliArg{cliTarget}, nil), "browser hover"),
+		withCommand(computerCommand(ActionScroll, "scroll the page up, down, left or right, at a point (default: the viewport's centre)",
+			[]CliArg{{Property: "scroll_direction", Name: "direction"}, {Property: "coordinate", Name: "x,y", Optional: true}},
+			[]CliFlag{{Name: "amount", Property: "scroll_amount"}, cliModifiers}), "browser scroll"),
+		withCommand(computerCommand(ActionScrollTo, "scroll an element (its ref) into view",
+			[]CliArg{{Property: "ref", Name: "ref"}}, nil), "browser scroll-to"),
+		withCommand(computerCommand(ActionKey, "press keys or chords of the page, such as Enter, Tab or cmd+a, separated by spaces",
+			[]CliArg{{Property: "text", Name: "keys", Rest: true}}, []CliFlag{{Name: "repeat", Property: "repeat"}}), "browser key"),
+		withCommand(computerCommand(ActionType, "type text into the element that has the focus in the page (click a field first, or use form-input)",
+			[]CliArg{{Property: "text", Name: "text", Rest: true}}, nil), "browser type"),
+		withCommand(computerCommand(ActionLeftDrag, "drag the mouse from a point to another, in CSS pixels",
+			[]CliArg{{Property: "start_coordinate", Name: "x,y"}, {Property: "coordinate", Name: "x,y"}}, nil), "browser drag"),
+		withCommand(screenshot, "browser screenshot"),
+		withCommand(zoom, "browser zoom"),
+		withCommand(computerCommand(ActionWait, "pause for a few seconds (at most 10)",
+			[]CliArg{{Property: "duration", Name: "seconds"}}, nil), "browser wait"),
 		{
 			Tool:    ToolFormInput,
-			McpOnly: "it sets a field by a ref that expires when the page changes, which needs the tool loop of an agent driving a page",
+			Command: "browser form-input",
+			Short:   "set a form field by its ref: text for a field or a select, --check or --uncheck for a checkbox or a radio button",
+			Args:    []CliArg{{Property: "ref", Name: "ref"}, {Property: "value", Name: "value", Optional: true, Rest: true}},
+			Flags: []CliFlag{
+				{Name: "check", Property: "value", Value: true, Usage: "tick a checkbox or a radio button"},
+				{Name: "uncheck", Property: "value", Value: false, Usage: "untick a checkbox"},
+			},
 		},
 		{
 			Tool:    ToolResize,
-			McpOnly: "it emulates a viewport for the tab while the agent drives it, which only makes sense inside the tool loop of an agent driving a page",
+			Command: "browser resize",
+			Short:   "emulate a viewport of width x height CSS pixels for a tab, to check a responsive layout",
+			Args:    []CliArg{{Property: "width", Name: "width"}, {Property: "height", Name: "height"}},
 		},
 		{
-			Tool:    ToolBatch,
-			McpOnly: "it chains the other tools in one round trip, and a shell chains commands by running them one after the other",
+			Tool:     ToolBatch,
+			Command:  "browser batch",
+			Short:    "run several tool calls in order from a file or the standard input, and stop at the first error",
+			Args:     []CliArg{{Property: "actions", Name: "file|-", Optional: true, File: true}},
+			Pictures: true,
 		},
 		{
 			Tool:     ToolListAgents,
@@ -118,6 +205,25 @@ func CliBindings() []CliBinding {
 			Tool:     ToolSendToAgent,
 			Command:  "agent send",
 			Existing: true,
+		},
+	}
+}
+
+// CliOnly is a command of the group that runs no tool of the server: it handles what only the command line has.
+type CliOnly struct {
+	Command string
+	Short   string
+	Args    []CliArg
+}
+
+// CliOnlyCommands are the commands built by hand, with the reason they have no tool: a picture is a file of the
+// command line's, which the MCP server never writes.
+func CliOnlyCommands() []CliOnly {
+	return []CliOnly{
+		{
+			Command: "browser forget",
+			Short:   "delete pictures that screenshot, zoom or batch wrote, once you have read them (--all: every one of this terminal's)",
+			Args:    []CliArg{{Property: "file", Name: "file", Optional: true, Rest: true}},
 		},
 	}
 }
@@ -176,37 +282,308 @@ func CliUsage(tool string, property string) string {
 	return text
 }
 
-// CliArgs builds a tool's input from the command line: the positional arguments in order, then the flags that were
-// set. An argument is converted to the type its property has in the tool's schema, so the command line cannot send
-// what the tool would refuse by type.
-func CliArgs(b CliBinding, positional []string, setFlags map[string]bool) (json.RawMessage, error) {
-	if len(positional) > len(b.Args) {
-		return nil, fmt.Errorf("%s takes %d argument(s), got %d", b.Command, len(b.Args), len(positional))
+// CliTakesTab says whether the command acts on a tab, so that it takes --tab. A batch has no tab of its own: --tab is
+// the one of its steps that name none.
+func CliTakesTab(b CliBinding) bool {
+	_, ok := CliProperty(b.Tool, "tabId")
+	return ok || b.Tool == ToolBatch
+}
+
+// CliDefaultsToLatestTab says whether a command that names no tab acts on your latest one: the commands that act on a
+// tab do, a batch leaves its steps as they are.
+func CliDefaultsToLatestTab(b CliBinding) bool {
+	return CliTakesTab(b) && b.Tool != ToolBatch
+}
+
+// CliTabArg is the position of the argument that names the tab, -1 when the tab only comes by --tab.
+func CliTabArg(b CliBinding) int {
+	for i, arg := range b.Args {
+		if arg.Property == "tabId" {
+			return i
+		}
 	}
-	input := map[string]any{}
-	for i, value := range positional {
-		arg := b.Args[i]
-		prop, ok := CliProperty(b.Tool, arg.Property)
-		if !ok {
-			return nil, fmt.Errorf("%s has no property %s", b.Tool, arg.Property)
+	return -1
+}
+
+// CliFlagKind is what a flag takes: "bool" (it sets the property, or the value it fixes), "number", "numbers" (a list
+// separated by commas) or "text".
+func CliFlagKind(b CliBinding, f CliFlag) string {
+	if f.Value != nil {
+		return "bool"
+	}
+	switch cliSchemaType(b.Tool, f.Property) {
+	case "boolean":
+		return "bool"
+	case "number", "integer":
+		return "number"
+	case "array":
+		return "numbers"
+	}
+	return "text"
+}
+
+// CliFlagUsage is a flag's help.
+func CliFlagUsage(b CliBinding, f CliFlag) string {
+	if f.Usage != "" {
+		return f.Usage
+	}
+	return CliUsage(b.Tool, f.Property)
+}
+
+// CliArity is how many positional arguments the command takes, at least and at most (-1: any number).
+func CliArity(b CliBinding) (int, int) {
+	min, max := 0, len(b.Args)
+	for _, arg := range b.Args {
+		if !arg.Optional {
+			min++
 		}
-		switch prop["type"] {
-		case "integer":
-			n, err := strconv.ParseInt(strings.TrimSpace(value), 10, 64)
-			if err != nil || n < 1 {
-				return nil, fmt.Errorf("%s must be the number of one of your tabs (see molten browser list), got %q", arg.Name, value)
-			}
-			input[arg.Property] = n
-		default:
-			input[arg.Property] = value
+		if arg.Rest {
+			max = -1
 		}
+	}
+	return min, max
+}
+
+// CliUse is the usage of a command: its last word, then its arguments.
+func CliUse(b CliBinding) string {
+	words := strings.Fields(b.Command)
+	use := words[len(words)-1]
+	for _, arg := range b.Args {
+		name := arg.Name
+		if arg.Rest {
+			name += "..."
+		}
+		if arg.Optional {
+			use += " [" + name + "]"
+			continue
+		}
+		use += " <" + name + ">"
+	}
+	return use
+}
+
+// CliSyntax is the line the molten help gives for a command: its words, its arguments and its flags.
+func CliSyntax(b CliBinding) string {
+	words := strings.Fields(b.Command)
+	line := strings.Join(words[:len(words)-1], " ") + " " + CliUse(b)
+	if CliTakesTab(b) && CliTabArg(b) < 0 {
+		line += " [--tab <n>]"
 	}
 	for _, f := range b.Flags {
-		if setFlags[f.Name] {
-			input[f.Property] = true
+		switch CliFlagKind(b, f) {
+		case "bool":
+			line += " [--" + f.Name + "]"
+		default:
+			line += " [--" + f.Name + " <" + f.Name + ">]"
 		}
 	}
+	if b.Pictures {
+		line += " [--" + CliForgetAfterReadFlag + "]"
+	}
+	return strings.TrimSpace(line)
+}
+
+func cliSchemaType(tool string, property string) string {
+	prop, ok := CliProperty(tool, property)
+	if !ok {
+		return ""
+	}
+	switch t := prop["type"].(type) {
+	case string:
+		return t
+	case []string:
+		if len(t) > 0 {
+			return "union"
+		}
+	}
+	return ""
+}
+
+func cliNumber(name string, raw string) (float64, error) {
+	n, err := strconv.ParseFloat(strings.TrimSpace(raw), 64)
+	if err != nil {
+		return 0, fmt.Errorf("%s must be a number, got %q", name, raw)
+	}
+	return n, nil
+}
+
+func cliNumbers(name string, raw string) ([]float64, error) {
+	fields := strings.FieldsFunc(raw, func(r rune) bool { return r == ',' || unicode.IsSpace(r) })
+	if len(fields) == 0 {
+		return nil, fmt.Errorf("%s must be numbers separated by commas, like 120,340", name)
+	}
+	rtn := make([]float64, 0, len(fields))
+	for _, field := range fields {
+		n, err := strconv.ParseFloat(field, 64)
+		if err != nil {
+			return nil, fmt.Errorf("%s must be numbers separated by commas, like 120,340, got %q", name, raw)
+		}
+		rtn = append(rtn, n)
+	}
+	return rtn, nil
+}
+
+// cliValue converts a word to the type its property has in the tool's schema, so the command line cannot send what the
+// tool would refuse by type. What the tool checks beyond the type (bounds, enums) is the tool's own answer.
+func cliValue(tool string, property string, name string, raw string) (any, error) {
+	switch cliSchemaType(tool, property) {
+	case "integer":
+		n, err := strconv.ParseInt(strings.TrimSpace(raw), 10, 64)
+		if err != nil || n < 1 {
+			if property == "tabId" {
+				return nil, fmt.Errorf("%s must be the number of one of your tabs (see molten browser list), got %q", name, raw)
+			}
+			return nil, fmt.Errorf("%s must be a whole number, got %q", name, raw)
+		}
+		return n, nil
+	case "number":
+		return cliNumber(name, raw)
+	case "array":
+		return cliNumbers(name, raw)
+	case "boolean":
+		b, err := strconv.ParseBool(raw)
+		if err != nil {
+			return nil, fmt.Errorf("%s must be true or false, got %q", name, raw)
+		}
+		return b, nil
+	}
+	return raw, nil
+}
+
+// CliArgs builds a tool's input from the command line: what the command fixes, the positional arguments in order, then
+// the flags that were set (flag name to its word; a flag that takes nothing is "true"). --tab names the tab like its
+// argument does. The tool's own answers (a missing tab, an unknown ref, a bound) are not repeated here.
+func CliArgs(b CliBinding, positional []string, flags map[string]string) (json.RawMessage, error) {
+	min, max := CliArity(b)
+	if len(positional) < min || (max >= 0 && len(positional) > max) {
+		if max < 0 {
+			return nil, fmt.Errorf("%s takes at least %d argument(s), got %d", b.Command, min, len(positional))
+		}
+		return nil, fmt.Errorf("%s takes %d argument(s), got %d", b.Command, max, len(positional))
+	}
+	input := map[string]any{}
+	for k, v := range b.Fixed {
+		input[k] = v
+	}
+	for i, arg := range b.Args {
+		if i >= len(positional) {
+			break
+		}
+		word := positional[i]
+		if arg.Rest {
+			word = strings.Join(positional[i:], " ")
+		}
+		property := arg.Property
+		if arg.Alt != "" && !cliCoordinateRe.MatchString(word) {
+			property = arg.Alt
+		}
+		if arg.File {
+			actions, err := CliBatchActions(word)
+			if err != nil {
+				return nil, err
+			}
+			input[property] = actions
+			continue
+		}
+		if _, ok := CliProperty(b.Tool, property); !ok {
+			return nil, fmt.Errorf("%s has no property %s", b.Tool, property)
+		}
+		value, err := cliValue(b.Tool, property, arg.Name, word)
+		if err != nil {
+			return nil, err
+		}
+		input[property] = value
+		if arg.Rest {
+			break
+		}
+	}
+	if word := flags[cliTabFlag]; word != "" {
+		tab, err := cliValue(ToolTabsShow, "tabId", cliTabFlag, word)
+		if err != nil {
+			return nil, err
+		}
+		if b.Tool == ToolBatch {
+			actions, _ := input["actions"].([]any)
+			input["actions"] = fillBatchTab(actions, tab)
+		} else if have, ok := input["tabId"]; ok && have != tab {
+			return nil, fmt.Errorf("the tab is given twice, as %v and as --%s %v", have, cliTabFlag, tab)
+		} else {
+			input["tabId"] = tab
+		}
+	}
+	fixedBy := map[string]string{}
+	for _, f := range b.Flags {
+		word, set := flags[f.Name]
+		if !set {
+			continue
+		}
+		if f.Value != nil {
+			if on, err := strconv.ParseBool(word); err == nil && !on {
+				continue
+			}
+			if other, taken := fixedBy[f.Property]; taken {
+				return nil, fmt.Errorf("--%s and --%s cannot be given together", other, f.Name)
+			}
+			if _, have := input[f.Property]; have {
+				return nil, fmt.Errorf("--%s sets %s, which is already given as an argument", f.Name, f.Property)
+			}
+			fixedBy[f.Property] = f.Name
+			input[f.Property] = f.Value
+			continue
+		}
+		value, err := cliValue(b.Tool, f.Property, "--"+f.Name, word)
+		if err != nil {
+			return nil, err
+		}
+		input[f.Property] = value
+	}
 	return json.Marshal(input)
+}
+
+// CliBatchActions reads the steps of a batch: a JSON list of {name, input}, the name being a tool of the server, or an
+// object with that list under actions.
+func CliBatchActions(text string) ([]any, error) {
+	trimmed := strings.TrimSpace(text)
+	if trimmed == "" {
+		return nil, errors.New("the batch is empty: give a JSON list of {name, input} steps, in a file or on the standard input")
+	}
+	var actions []any
+	if strings.HasPrefix(trimmed, "[") {
+		if err := json.Unmarshal([]byte(trimmed), &actions); err != nil {
+			return nil, fmt.Errorf("the batch is not a JSON list of {name, input} steps: %v", err)
+		}
+		return actions, nil
+	}
+	var wrapped struct {
+		Actions []any `json:"actions"`
+	}
+	if err := json.Unmarshal([]byte(trimmed), &wrapped); err != nil || wrapped.Actions == nil {
+		return nil, errors.New("the batch is not a JSON list of {name, input} steps, or an object with that list under \"actions\"")
+	}
+	return wrapped.Actions, nil
+}
+
+// fillBatchTab gives --tab to the steps that name a tool acting on a tab and did not name theirs.
+func fillBatchTab(actions []any, tab any) []any {
+	for _, item := range actions {
+		step, ok := item.(map[string]any)
+		if !ok {
+			continue
+		}
+		name, _ := step["name"].(string)
+		if _, takesTab := CliProperty(name, "tabId"); !takesTab || name == ToolTabsContext {
+			continue
+		}
+		input, _ := step["input"].(map[string]any)
+		if input == nil {
+			input = map[string]any{}
+		}
+		if _, named := input["tabId"]; !named {
+			input["tabId"] = tab
+		}
+		step["input"] = input
+	}
+	return actions
 }
 
 // TabStateActive is the state of a tab the session can use (the others: the user took it over, or stopped it).
@@ -340,6 +717,9 @@ func CliViewOf(tool string, result CallResult) (CliView, error) {
 		compact, _ := json.Marshal(head)
 		view.Text = string(compact)
 	}
+	if len(result.Files) > 0 {
+		view.Json["files"] = result.Files
+	}
 	return view, nil
 }
 
@@ -366,7 +746,7 @@ func FormatContext(data ContextData) string {
 	if len(data.Tabs) == 0 {
 		sb.WriteString("You hold no tab yet: open a page with molten browser open <url>.\n")
 	} else {
-		sb.WriteString("Your tabs (the number goes to molten browser read, show and close):\n")
+		sb.WriteString("Your tabs (the number goes to the other molten browser commands, with --tab):\n")
 		for _, t := range data.Tabs {
 			who := t.Owner
 			if t.Owner == "you" {

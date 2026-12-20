@@ -56,6 +56,10 @@ var (
 	frontCommands  = refFrontend + "commands"
 	frontBusyClose = refFrontend + "busyclose"
 	onboardingConf = "pkg/molten/onboarding:TestInstallCatalogCoversTheAgents"
+	// The molten browser commands carry every tool of the molten-browser server, so an agent whose server dropped drives
+	// the browser all the same (#3044), and the mt-browser skill carries what the server's instructions tell.
+	browserCommandsConf   = "pkg/molten/mcpbrowser:TestEveryToolOfTheServerHasACommand"
+	instructionsGuideConf = refMolten + "TestBrowserGuideCarriesWhatTheServerInstructionsTell"
 )
 
 // conformanceCases: for every agent of the matrix, the tests of its native and adapted cells (process-only cells may
@@ -70,8 +74,8 @@ var conformanceCases = map[string]map[string][]string{
 		FeatStatusLine:    {launchConf, refHook + "TestStatusLineRelayHandsOffAlongsideTheCommand"},
 		FeatApprovals:     {launchConf, refLaunch + "TestClaudePlanCoffeeApprovalHook", "pkg/molten/keepawake:TestDecidePermission"},
 		FeatTurnNotify:    {hookConf, launchConf},
-		FeatBrowserMcp:    {launchConf, refLaunch + "TestClaudePlanAddsBrowser"},
-		FeatInstructions:  {launchConf, "pkg/molten/mcpbrowser:TestInitializeTellsTheAgentItsFirstName"},
+		FeatBrowserMcp:    {launchConf, refLaunch + "TestClaudePlanAddsBrowser", browserCommandsConf},
+		FeatInstructions:  {launchConf, "pkg/molten/mcpbrowser:TestInitializeTellsTheAgentItsFirstName", guideConf, instructionsGuideConf},
 		FeatHandoff:       {"pkg/molten/agenthandoff:TestBriefFilesLinksAndSnapshots", "pkg/molten/agentnames:TestTakeGivesDistinctNames"},
 		FeatSignature:     {"pkg/molten/agentsign:TestTrailerRoundTrip"},
 		FeatMaterials:     {"pkg/molten/materials:TestClaudePublicationFixture"},
@@ -98,8 +102,8 @@ var conformanceCases = map[string]map[string][]string{
 		FeatUsage:         {adapterConf, "pkg/molten/usage:TestRunCodexAppServerProtocol", "pkg/molten/usage:TestCodexTranscriptSnapshot"},
 		FeatApprovals:     {launchConf, refLaunch + "TestCodexPlanPermissionHook", "pkg/molten/keepawake:TestDenyListCodexPatch"},
 		FeatTurnNotify:    {launchConf, "cmd/wsh/cmd:TestRunMoltenAgentNotifyRunsTheUsersProgram"},
-		FeatBrowserMcp:    {launchConf, refLaunch + "TestCodexPlanStock"},
-		FeatInstructions:  {launchConf, "pkg/molten/mcpbrowser:TestInitializeTellsTheAgentItsFirstName"},
+		FeatBrowserMcp:    {launchConf, refLaunch + "TestCodexPlanStock", browserCommandsConf},
+		FeatInstructions:  {launchConf, "pkg/molten/mcpbrowser:TestInitializeTellsTheAgentItsFirstName", guideConf, instructionsGuideConf},
 		FeatHandoff:       {"pkg/molten/agenthandoff:TestBriefReplyLinePerReceiver", "pkg/molten/agentnames:TestTakeGivesDistinctNames"},
 		FeatSignature:     {"pkg/molten/agentsign:TestTrailerRoundTrip"},
 		FeatMaterials:     {"pkg/molten/materials:TestCodexPatchFixture"},
@@ -131,6 +135,7 @@ var conformanceCases = map[string]map[string][]string{
 		FeatHooksOffer:   {refMolten + "TestKimiHooksDetection", refMolten + "TestHookOfferRules", refMolten + "TestKimiManagedInstallLifecycle", refMolten + "TestKimiManagedMutationPreservesUserBytesAndPermissions", refMolten + "TestKimiManagedDriftAndCompatibilityPrecedeReports", refMolten + "TestKimiManagedFailsClosedWithoutMutation"},
 		FeatUsage:        {adapterConf, "pkg/molten/usage:TestKimiOAuthRequestWindowsAndCredits", "pkg/molten/companion:TestKimiUsageRequiresBothOptIns"},
 		FeatTurnNotify:   {hookConf},
+		FeatInstructions: {guideConf, instructionsGuideConf},
 		FeatHandoff:      {"pkg/molten/agenthandoff:TestBriefFilesLinksAndSnapshots", "pkg/molten/agentnames:TestTakeGivesDistinctNames"},
 		FeatSignature:    {"pkg/molten/agentsign:TestTrailerRoundTrip"},
 		FeatMaterials:    {guideConf, "pkg/molten/materials:TestCodexPatchFixture"},
@@ -743,6 +748,28 @@ func TestGuideConformance(t *testing.T) {
 			}
 			if st := profile.Status(env); !st.Installed || st.Invocation != tc.invocation {
 				t.Errorf("status %+v, want invocation %q", st, tc.invocation)
+			}
+			browser, err := molten.FindGuide(molten.BrowserGuideName)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if browserPath := profile.GuidePath(env, browser); filepath.Dir(browserPath) != filepath.Dir(path) && filepath.Dir(filepath.Dir(browserPath)) != filepath.Dir(filepath.Dir(path)) {
+				t.Errorf("mt-browser installed at %s, away from mt-morph at %s", browserPath, path)
+			}
+			browserData, err := os.ReadFile(profile.GuidePath(env, browser))
+			if err != nil {
+				t.Fatalf("mt-browser is not installed with the other guides: %v", err)
+			}
+			if head := strings.Replace(tc.head, "mt-morph", "mt-browser", 1); !strings.HasPrefix(string(browserData), head) {
+				t.Errorf("mt-browser does not start with %q: %.80q", head, browserData)
+			}
+			for _, want := range []string{"molten browser open", "molten browser screenshot", "molten browser forget", "molten agent whoami", "molten agent integration status"} {
+				if !strings.Contains(string(browserData), want) {
+					t.Errorf("mt-browser for %s does not teach %q", id, want)
+				}
+			}
+			if st := profile.GuideStatus(env, browser); !st.Installed || !strings.Contains(st.Invocation, "mt-browser") {
+				t.Errorf("mt-browser status %+v", st)
 			}
 			root := filepath.Join(home, tc.root) + string(filepath.Separator)
 			for p, h := range fingerprint(t, home) {
