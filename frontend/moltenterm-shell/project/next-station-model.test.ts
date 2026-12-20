@@ -97,7 +97,7 @@ function open(number: number, title: string, extra: Partial<ProposedMilestone> =
     };
 }
 
-// The number is a milestone's (how "milestone"): the lowest open version above the last release, whatever its due date.
+// The number is a milestone's (how "milestone"), the one the collector's rule picked (release.NextMilestone).
 function milestoneOf(title: string, extra: Partial<ReleaseProposal> = {}, milestone?: ProposedMilestone) {
     const version = title.replace(/^v/, "");
     return proposals(
@@ -562,8 +562,9 @@ describe("the next station with its milestone's due date", () => {
     });
 });
 
-// The number of the next open milestone (FR-REL-011): the collector's rule picks it (lowest version above the last release,
-// whatever its due date and whatever the commits would call for), and the window words it.
+// The number of the next open milestone (FR-REL-011): the collector's rule picks it (the lowest version above the last
+// release when it is dated or finished, else the lowest finished one, else the lowest version, whatever the commits would
+// call for), and the window words it.
 describe("the station that is a milestone's number (FR-MC-021, #1751, #2976)", () => {
     const Oct13 = new Date("2026-10-13T09:00:00Z").getTime();
     const ChoresOnly = git({ ...Released, sincepublic: commits("chore: bump dependencies", "docs: readme") });
@@ -863,5 +864,55 @@ describe("the dates only warn (#2976)", () => {
         expect(station.warning).toBeUndefined();
         expect(stationSchedule(station, none, "v", Dec16)).toBeNull();
         expect(nextStation(Released, null, Derived, [], Dec16)).toEqual(nextStation(Released, null, Derived));
+    });
+});
+
+describe("the station under an open RC (FR-REL-011, #2915)", () => {
+    const Dec16 = new Date("2026-12-16T10:00:00Z").getTime();
+    const Rc = proposals({
+        how: "line",
+        base: "1.2.0",
+        version: "1.2.0",
+        tag: "v1.2.0",
+        level: "minor",
+        source: "rc-1.2.0",
+        lastpublic: "v1.1.0",
+        commitssuggest: "1.3.0",
+        commitslevel: "minor",
+    });
+    const Note = "The number frozen on rc-1.2.0.";
+    const dated: Milestone = {
+        number: 20,
+        title: "1.2.0",
+        due_on: "2026-12-26T00:00:00Z",
+        open_issues: 4,
+        closed_issues: 0,
+        html_url: "https://github.com/o/r/milestone/20",
+    };
+
+    it("says where the number comes from, never that the commits derive it", () => {
+        const station = nextStation(Released, null, Rc);
+        expect(station).toMatchObject({ tag: "v1.2.0", state: "derived", chip: "minor", note: Note, fromrc: true });
+        expect(station.note).not.toContain("Derived");
+        expect(station.commitsnote).toContain("v1.3.0");
+    });
+
+    it("keeps that note when the RC's milestone has a due date, which takes the chip only", () => {
+        const station = nextStation(Released, null, Rc, [dated], Dec16);
+        expect(station).toMatchObject({ tag: "v1.2.0", chip: "due 26 Dec", note: Note });
+    });
+
+    it("is the note of the line map's terminus, which reads the same station", () => {
+        const model = buildLineMap({ git: Released, nextrelease: Rc, now: Now, days: 21 });
+        expect(model.terminus.note).toBe(Note);
+    });
+
+    it("says it in French when the interface is", () => {
+        I18nModel.getInstance().setLanguageSetting("fr");
+        try {
+            expect(nextStation(Released, null, Rc).note).toBe("Le numéro figé sur rc-1.2.0.");
+        } finally {
+            I18nModel.getInstance().setLanguageSetting("en");
+        }
     });
 });

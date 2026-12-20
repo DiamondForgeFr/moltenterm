@@ -517,6 +517,16 @@ func (e *Env) trunkOffers(ctx context.Context, p *Project, line *ReleaseLine, re
 	if err != nil {
 		return nil, "", nil, err
 	}
+	offers, warnings, err := e.offersOf(ctx, p, line, read, issues)
+	if err != nil {
+		return nil, "", nil, err
+	}
+	return offers, m.Title, warnings, nil
+}
+
+// offersOf is trunkOffers for a milestone whose issues the caller has read already: the list of what the line ships reads
+// them once for its tickets, its closed issues and these offers.
+func (e *Env) offersOf(ctx context.Context, p *Project, line *ReleaseLine, read *lineRecords, issues []milestoneListed) ([]TrunkTicket, []lineWarning, error) {
 	closed := map[int]milestoneListed{}
 	for _, issue := range issues {
 		if !issue.open() {
@@ -524,7 +534,7 @@ func (e *Env) trunkOffers(ctx context.Context, p *Project, line *ReleaseLine, re
 		}
 	}
 	if len(closed) == 0 {
-		return []TrunkTicket{}, m.Title, nil, nil
+		return []TrunkTicket{}, nil, nil
 	}
 	var warnings []lineWarning
 	if read == nil {
@@ -533,7 +543,7 @@ func (e *Env) trunkOffers(ctx context.Context, p *Project, line *ReleaseLine, re
 	records := read.toLine
 	ix, err := e.indexCarry(ctx, p.Root, "origin/"+p.Trunk, "origin/"+line.Name)
 	if err != nil {
-		return nil, "", nil, err
+		return nil, nil, err
 	}
 	tickets := map[int]*TrunkTicket{}
 	var order []int
@@ -565,7 +575,7 @@ func (e *Env) trunkOffers(ctx context.Context, p *Project, line *ReleaseLine, re
 		t.State, t.Carry = openCarryOf(t.Commits, records)
 		offers = append(offers, *t)
 	}
-	return offers, m.Title, warnings, nil
+	return offers, warnings, nil
 }
 
 // openCarryOf is the open carry pull request that holds every commit of a ticket.

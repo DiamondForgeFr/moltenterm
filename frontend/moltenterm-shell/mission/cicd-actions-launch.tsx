@@ -15,6 +15,8 @@ import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, 
 import { useT } from "../i18n/i18n";
 import { serverErrorText } from "../i18n/server-text";
 import { MenuPopover, type MenuTrigger } from "../menu/menu-popover";
+import { ShipsDialog } from "../project/ships-dialog";
+import { DefaultTagPrefix } from "../releases/versions";
 import { MoltenButton } from "../suite/button";
 import { SelectField } from "../suite/fields";
 import { Callout } from "../suite/labels";
@@ -41,6 +43,7 @@ import type { DeployRevision } from "./deploy-model";
 import type { Milestone } from "./github";
 import { ciRun, missionTrust, useCiState } from "./mission-client";
 import type { PipelineDef, UntrustedInfo } from "./mission-model";
+import type { ReleaseProposal } from "./next-release";
 import { PendingLock, usePendingLock } from "./pending-action";
 import { ReleaseMenu } from "./release-menu";
 import { TrustPrompt, useStartRun } from "./runs-view";
@@ -204,6 +207,11 @@ export type CicdLaunch = {
     pipeline: PipelineDef;
     milestones: readonly Milestone[];
     github: string;
+    // The open RC (FR-REL-010), absent when none is open: the Release control then has the RC's own menu, with its way out
+    // for the open tickets, never the public release of a version whose RC is open.
+    line?: { version: string; name: string };
+    // Opens the list of what the RC ships and the open tickets that keep its public release from leaving (FR-REL-011).
+    showShips: () => void;
     // One launch at a time, from the click until the live answer reads it.
     lock: PendingLock;
     // The syncs this panel started and waits for: a sync runs for minutes and holds nothing else.
@@ -270,8 +278,10 @@ export function ActionTrigger({ view, render }: ActionTriggerProps) {
                     rcSteps={launch.pipeline?.release?.rc ?? []}
                     publicSteps={launch.pipeline?.release?.public ?? []}
                     milestones={launch.milestones}
+                    line={launch.line}
                     onStarted={() => launch.started(view)}
                     onShowRelease={() => launch.follow(view)}
+                    onShowShips={launch.line ? launch.showShips : undefined}
                     trigger={control}
                 />
             );
@@ -348,6 +358,10 @@ export function useCicdLaunch({
     pipeline,
     milestones,
     github,
+    line,
+    prefix,
+    proposal,
+    refresh,
     revision,
     live,
     views,
@@ -360,6 +374,13 @@ export function useCicdLaunch({
     pipeline: PipelineDef;
     milestones: readonly Milestone[];
     github: string;
+    line?: { version: string; name: string };
+    // The project's tag prefix and what the collector worked out for the public release: the list of what the RC ships
+    // words its head from them.
+    prefix?: string;
+    proposal?: ReleaseProposal;
+    // The panel's own facts read again, once an open ticket was moved, cancelled or finished from the list.
+    refresh?: () => void;
     revision: DeployRevision;
     live: CicdLive;
     views: readonly CicdActionView[];
@@ -468,6 +489,8 @@ export function useCicdLaunch({
         [dir, fail]
     );
     const startBuild = useCallback((id: string, build?: BuildStart) => startAsync("build", id, build), [startAsync]);
+    const [shipsOpen, setShipsOpen] = useState(false);
+    const showShips = useCallback(() => setShipsOpen(true), []);
     const launch = useMemo<CicdLaunch>(
         () => ({
             dir,
@@ -475,6 +498,8 @@ export function useCicdLaunch({
             pipeline,
             milestones,
             github,
+            line,
+            showShips,
             lock,
             syncing,
             follow,
@@ -484,12 +509,37 @@ export function useCicdLaunch({
             deploy,
             sync,
         }),
-        [dir, projectName, pipeline, milestones, github, lock, syncing, follow, open, started, startBuild, deploy, sync]
+        [
+            dir,
+            projectName,
+            pipeline,
+            milestones,
+            github,
+            line,
+            showShips,
+            lock,
+            syncing,
+            follow,
+            open,
+            started,
+            startBuild,
+            deploy,
+            sync,
+        ]
     );
     const overlay = (
         <>
             {prompt}
             {dialog}
+            {shipsOpen && line ? (
+                <ShipsDialog
+                    dir={dir}
+                    prefix={prefix || DefaultTagPrefix}
+                    proposal={proposal}
+                    onClose={() => setShipsOpen(false)}
+                    onChanged={refresh}
+                />
+            ) : null}
         </>
     );
     return {

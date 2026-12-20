@@ -249,7 +249,8 @@ type milestoneListed struct {
 	Title   string `json:"title"`
 	State   string `json:"state"`
 	HtmlUrl string `json:"html_url"`
-	// How a closed issue was closed (completed, not_planned): a ticket cancelled on purpose is not one that was forgotten.
+	// How a closed issue was closed (completed, not_planned, duplicate): a ticket cancelled on purpose is not one that was
+	// forgotten.
 	StateReason string `json:"state_reason"`
 	// The issues under it: a ticket that groups others (an epic) closes with none of its own change.
 	SubIssues *struct {
@@ -262,6 +263,11 @@ type milestoneListed struct {
 // own.
 func (i milestoneListed) groupsOthers() bool {
 	return i.SubIssues != nil && i.SubIssues.Total > 0
+}
+
+// cancelled tells that an issue was closed on purpose, with nothing to ship: not planned, or a duplicate of another.
+func (i milestoneListed) cancelled() bool {
+	return i.StateReason == "not_planned" || i.StateReason == "duplicate"
 }
 
 func (i milestoneListed) open() bool {

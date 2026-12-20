@@ -68,8 +68,10 @@ type carryHub struct {
 	issues []hubIssue
 	// How a closed issue was closed (state_reason), by number: "" for the plain closing.
 	stateReasons map[int]string
-	comments     map[int][]string
-	calls        []string
+	// The numbers that are pull requests, which the ticket's own page answers with a pull_request field.
+	pulls    map[int]bool
+	comments map[int][]string
+	calls    []string
 	// Answers a pull request's creation with this error.
 	createFails error
 }
@@ -190,6 +192,9 @@ func (h *carryHub) answer(name string, args []string) ([]byte, error, bool) {
 		issue := map[string]any{"number": n, "title": fmt.Sprintf("Ticket %d", n), "state": "open"}
 		if title := h.milestoneOf[n]; title != "" {
 			issue["milestone"] = map[string]any{"title": title}
+		}
+		if h.pulls[n] {
+			issue["pull_request"] = map[string]any{"url": fmt.Sprintf("https://api.example/pulls/%d", n)}
 		}
 		out, _ := json.Marshal(issue)
 		return out, nil, true

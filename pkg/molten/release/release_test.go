@@ -69,8 +69,10 @@ type fakeGh struct {
 	// The pages of the milestone's issues (JSON), by page number: a page not listed is empty. nil: `issues` answers every
 	// page.
 	issuePages map[int]string
-	// Answers the milestones with this error.
-	milestonesFail error
+	// Answers the milestones with this error, from the call after the first milestonesOkCalls ones (0: from the first).
+	milestonesFail    error
+	milestonesOkCalls int
+	milestoneCalls    int
 	// Answers the issues of the milestone with this error.
 	issuesFail error
 	// The number `issue create` answers with (default 1801), and the error that refuses it.
@@ -104,6 +106,14 @@ func (f *fakeGh) called(prefix ...string) [][]string {
 		}
 	}
 	return rtn
+}
+
+// failsMilestoneCall counts a call of the milestone list and says whether milestonesFail answers it.
+func (f *fakeGh) failsMilestoneCall() bool {
+	f.lock.Lock()
+	defer f.lock.Unlock()
+	f.milestoneCalls++
+	return f.milestonesFail != nil && f.milestoneCalls > f.milestonesOkCalls
 }
 
 func (f *fakeGh) answer(args []string) ([]byte, error) {
@@ -220,7 +230,7 @@ func (f *fakeGh) answer(args []string) ([]byte, error) {
 			return nil, fmt.Errorf("gh release view: release not found")
 		}
 		return []byte(fmt.Sprintf(`{"isDraft":%v,"url":"https://github.example/releases/%s"}`, f.draft, args[2])), nil
-	case strings.HasPrefix(joined, "api repos/{owner}/{repo}/milestones?") && f.milestonesFail != nil:
+	case strings.HasPrefix(joined, "api repos/{owner}/{repo}/milestones?") && f.failsMilestoneCall():
 		return nil, f.milestonesFail
 	case strings.HasPrefix(joined, "api repos/{owner}/{repo}/milestones?") && f.milestones != "":
 		return []byte(f.milestones), nil
