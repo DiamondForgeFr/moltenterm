@@ -13026,6 +13026,10 @@
                 },
                 "showInFolder": "Show in folder"
             },
+            "queue": {
+                "prioritiesAsideTitle": "The queue's priorities could not be read",
+                "prioritiesAside": "The file of the priorities was set aside in `{path}` and there are no priorities now: the queue runs in the order it had before them. Set them again if you still need them."
+            },
             "secfix": {
                 "stop": "Stop",
                 "startedTitle": "{name} started the security fix #{ticket}",
