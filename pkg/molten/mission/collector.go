@@ -66,6 +66,7 @@ const (
 	BuildsCommand           = "moltenmissionbuilds"
 	BuildSourceCommand      = "moltenmissionbuildsource"
 	FreezePreviewCommand    = "moltenmissionfreezepreview"
+	LineShipsCommand        = "moltenmissionlineships"
 	FreezeLineCommand       = "moltenmissionfreezeline"
 	UnfreezeLineCommand     = "moltenmissionunfreezeline"
 	CarryLineCommand        = "moltenmissioncarryline"
@@ -162,6 +163,9 @@ type Snapshot struct {
 	// The open release line (FR-REL-010): when it was frozen, its fixes and the state of each one's carry, what waits on
 	// the trunk since it forked. Absent when none is open.
 	Line *release.LineFacts `json:"line,omitempty"`
+	// The version each channel's next release carries (FR-REL-011), by the rule `molten release plan` follows: the open
+	// line's, else the next open milestone's, else the commits'. Computed from this snapshot, never read on its own.
+	NextRelease *release.Proposals `json:"nextrelease,omitempty"`
 	// Read and validated on every request (FR-MC-008): the agent writing the file sees the panels follow at once.
 	Pipeline *molten.PipelineReport `json:"pipeline,omitempty"`
 	// The branch pull requests target when the project declares one (FR-REV-001), read with the pipeline.
@@ -667,6 +671,8 @@ func (c *Collector) refresh(dir string, plan refreshPlan) {
 	snap := c.applyRefresh(dir, plan, gitSnap, gitErr, githubSnap)
 	if plan.git || plan.github {
 		snap.Line = c.refreshLine(ctx, dir, snap)
+		snap.NextRelease = proposalsOf(snap)
+		c.keepProposals(dir, snap.NextRelease)
 	}
 	report := molten.ValidatePipeline(dir)
 	snap.Pipeline = &report

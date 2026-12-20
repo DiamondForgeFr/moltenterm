@@ -8,8 +8,6 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
-
-	"github.com/wavetermdev/waveterm/pkg/molten/versions"
 )
 
 // What the gold can be built from (FR-REL-009, DS-REL-008): while a release line is open it is the line, so the developer
@@ -91,7 +89,7 @@ func (e *Env) GoldSources(ctx context.Context, fetch bool) (*GoldSources, error)
 	if err != nil {
 		return rtn, fmt.Errorf("could not read the milestones: %w", err)
 	}
-	if m, v := nextOpenMilestone(list, p.Rules, e.releaseTags(ctx, p.Root, p)); m != nil {
+	if m, v := NextMilestone(list, p.Rules, e.releaseTags(ctx, p.Root, p)); m != nil {
 		rtn.Next = &NextRelease{Version: v.String(), Milestone: m.Title, Url: m.HtmlUrl, OpenCount: m.OpenIssues}
 	}
 	return rtn, nil
@@ -114,36 +112,6 @@ func (e *Env) trunkChangesSince(ctx context.Context, p *Project, line *ReleaseLi
 		return -1
 	}
 	return count
-}
-
-// nextOpenMilestone is the open milestone a release freezes next: one that names a public version above the last public
-// release and not tagged yet, the lowest version first. Its open issues do not matter here: they block the freeze, which
-// says so.
-func nextOpenMilestone(list []githubMilestone, rules versions.Rules, tags []string) (*githubMilestone, versions.Version) {
-	var last versions.Version
-	lastOk := false
-	if lastPublic := rules.LastPublic(tags); lastPublic != "" {
-		last, lastOk = rules.ReleaseOf(lastPublic)
-	}
-	var best *githubMilestone
-	var bestVersion versions.Version
-	for i := range list {
-		m := &list[i]
-		v, err := versions.ParseBase(MilestoneKey(m.Title))
-		if err != nil {
-			continue
-		}
-		if lastOk && versions.Compare(v, last) <= 0 {
-			continue
-		}
-		if slices.Contains(tags, rules.Tag(v)) {
-			continue
-		}
-		if best == nil || versions.Compare(v, bestVersion) < 0 {
-			best, bestVersion = m, v
-		}
-	}
-	return best, bestVersion
 }
 
 // FrozenTicket is a ticket a freeze holds.
@@ -213,7 +181,7 @@ func (e *Env) freezePreviewAt(ctx context.Context, fetch bool, at string, choice
 		return nil, fmt.Errorf("could not read the milestones: %w", err)
 	}
 	tags := e.releaseTags(ctx, p.Root, p)
-	next, v := nextOpenMilestone(list, p.Rules, tags)
+	next, v := NextMilestone(list, p.Rules, tags)
 	if next == nil {
 		return nil, nil
 	}

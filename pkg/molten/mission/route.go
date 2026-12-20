@@ -170,6 +170,12 @@ func (l *routeLink) handleRun(command string, data any) (any, error) {
 			return nil, err
 		}
 		return l.runs.FreezePreviewOf(req)
+	case LineShipsCommand:
+		var req GetRequest
+		if err := utilfn.ReUnmarshal(&req, data); err != nil {
+			return nil, err
+		}
+		return l.runs.LineShipsOf(req.Dir)
 	case FreezeLineCommand:
 		var req LineFreezeRequest
 		if err := utilfn.ReUnmarshal(&req, data); err != nil {

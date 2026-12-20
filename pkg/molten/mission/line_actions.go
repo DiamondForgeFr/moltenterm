@@ -64,6 +64,18 @@ func (r *Runs) FreezePreviewOf(req FreezePreviewRequest) (*release.FreezePreview
 	return env.FreezePreview(ctx, true)
 }
 
+// LineShipsOf is what the open release line ships (FR-REL-011): the list of its tickets, the open ones that keep the public
+// release from leaving, and what to look at. It is read when the developer opens the list or the Release menu, never on a
+// timer; nil when no line is open.
+func (r *Runs) LineShipsOf(dir string) (*release.ShipsReport, error) {
+	if err := checkDir(dir); err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), ciCommandTimeout)
+	defer cancel()
+	return r.releaseEnv(filepath.Clean(dir), nil).LineShips(ctx)
+}
+
 // FreezeLine freezes a milestone: the line is cut and pushed, the checkout untouched.
 func (r *Runs) FreezeLine(req LineFreezeRequest) (*FreezeResult, error) {
 	if err := checkDir(req.Dir); err != nil {
@@ -118,12 +130,15 @@ type TicketsMoveRequest struct {
 	Dir    string `json:"dir"`
 	Ticket int    `json:"ticket,omitempty"`
 	To     string `json:"to,omitempty"`
+	// The version of an open release line whose milestone holds the tickets (FR-REL-011); without it, the next milestone.
+	Version string `json:"version,omitempty"`
 }
 
 // TicketCancelRequest closes an open ticket of that milestone as not planned.
 type TicketCancelRequest struct {
-	Dir    string `json:"dir"`
-	Ticket int    `json:"ticket"`
+	Dir     string `json:"dir"`
+	Ticket  int    `json:"ticket"`
+	Version string `json:"version,omitempty"`
 }
 
 // MoveOpenTickets moves the open tickets that keep a milestone from being frozen (FR-REL-006) to another milestone.
@@ -133,7 +148,7 @@ func (r *Runs) MoveOpenTickets(req TicketsMoveRequest) (*release.TicketsMoved, e
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), lineActionTimeout)
 	defer cancel()
-	return r.releaseEnv(filepath.Clean(req.Dir), io.Discard).MoveOpenTickets(ctx, req.Ticket, req.To)
+	return r.releaseEnv(filepath.Clean(req.Dir), io.Discard).MoveOpenTicketsOf(ctx, req.Version, req.Ticket, req.To)
 }
 
 // CancelOpenTicket closes an open ticket of the milestone to freeze as not planned.
@@ -143,7 +158,7 @@ func (r *Runs) CancelOpenTicket(req TicketCancelRequest) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), lineActionTimeout)
 	defer cancel()
-	return r.releaseEnv(filepath.Clean(req.Dir), io.Discard).CancelOpenTicket(ctx, req.Ticket)
+	return r.releaseEnv(filepath.Clean(req.Dir), io.Discard).CancelOpenTicketOf(ctx, req.Version, req.Ticket)
 }
 
 // forgetLine drops the sources of the builds read for the project, so that the Build menu and the marker read the line again.

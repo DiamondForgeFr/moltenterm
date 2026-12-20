@@ -103,7 +103,7 @@ func (e *Env) checkPreparation(ctx context.Context, r *readiness, p *Project, ta
 	if err := e.fetch(ctx, p.Root); err != nil {
 		// What origin holds cannot be read: the checks that read it would answer from stale refs.
 		r.problem("%v", err)
-		e.checkGithub(ctx, r, p, v)
+		e.checkGithub(ctx, r, p, v, nil)
 		return
 	}
 	if where := e.tagTaken(ctx, p.Root, tag); where != "" {
@@ -141,7 +141,7 @@ func (e *Env) checkPreparation(ctx context.Context, r *readiness, p *Project, ta
 	} else if line != nil {
 		e.checkStableAfterCandidate(ctx, r, p, v, line)
 	}
-	e.checkGithub(ctx, r, p, v)
+	e.checkGithub(ctx, r, p, v, line)
 }
 
 // checkLine reads the release line the tag is cut on (FR-REL-007) and refuses a release of another version while one is
@@ -185,8 +185,10 @@ func (e *Env) checkStableAfterCandidate(ctx context.Context, r *readiness, p *Pr
 
 // checkGithub checks what a project on GitHub needs from it: gh answers (the milestone is read through it), the
 // version's milestone is there, and the release ticket is, when the commit format names one. A missing milestone is
-// only a warning for a project whose commits name no ticket: a milestone reports, it does not block (FR-REL-002).
-func (e *Env) checkGithub(ctx context.Context, r *readiness, p *Project, v versions.Version) {
+// only a warning for a project whose commits name no ticket: a milestone reports, it does not block (FR-REL-002). The
+// release of an open line is the exception, checkShips: an open ticket of its milestone refuses the public release, and
+// every other thing to look at is listed as a warning, as the list of what the line ships says it (FR-REL-011).
+func (e *Env) checkGithub(ctx context.Context, r *readiness, p *Project, v versions.Version, line *ReleaseLine) {
 	base := v.Base().String()
 	read := e.milestoneReader(p.Root, base)
 	githubFailed := false
@@ -206,8 +208,11 @@ func (e *Env) checkGithub(ctx context.Context, r *readiness, p *Project, v versi
 			}
 		default:
 			r.ok("milestone %s is open", m.Title)
-			if len(m.Issues) > 0 {
+			if line == nil && len(m.Issues) > 0 {
 				r.warn("%d open issue(s) in milestone %s (reported, not blocking)", len(m.Issues), m.Title)
+			}
+			if line != nil {
+				e.checkShips(ctx, r, p, v, line)
 			}
 		}
 	}
