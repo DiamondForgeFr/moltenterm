@@ -19,6 +19,7 @@ const InPanelFiles = [
     "header/context-click.ts",
     "header/panel-header.tsx",
     "mission/ci-jobs-launch.tsx",
+    "mission/ci-runners-block.tsx",
     "mission/cicd-header.tsx",
     "mission/cicd-history-tab.tsx",
     "mission/cicd-live-tab.tsx",

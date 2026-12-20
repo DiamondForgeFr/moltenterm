@@ -6589,8 +6589,8 @@
             },
             "alwaysThere": "toujours là",
             "selfHosted": "auto-hébergé",
-            "runs": "Fait tourner {jobs} (runs-on : {label})",
-            "runsFiles": "Fait tourner les jobs de {files} (runs-on : {label})",
+            "runs": "Fait tourner {jobs} (runs-on : {label})",
+            "runsFiles": "Fait tourner les jobs de {files} (runs-on : {label})",
             "state": {
                 "online": "en ligne · libre",
                 "busy": "occupé",
@@ -6601,17 +6601,17 @@
             },
             "stateTip": {
                 "online": "GitHub liste {label} en ligne, sans job à faire.",
-                "busy": "GitHub liste {label} comme occupé : il fait tourner un job.",
+                "busy": "GitHub liste {label} comme occupé : il fait tourner un job.",
                 "offline": "GitHub liste {label} hors ligne, ou ne liste aucun runner avec ce label.",
-                "offlineSince": "GitHub liste {label} hors ligne, ou ne liste aucun runner avec ce label. Cet ordinateur l’a lu ainsi pour la première fois {age} : GitHub ne donne pas de date.",
-                "unknown": "L’état de {label} n’est pas connu : il compte comme hors ligne, rien ne lui est confié."
+                "offlineSince": "GitHub liste {label} hors ligne, ou ne liste aucun runner avec ce label. Cet ordinateur l’a lu ainsi pour la première fois {age} : GitHub ne donne pas de date.",
+                "unknown": "L’état de {label} n’est pas connu : il compte comme hors ligne, rien ne lui est confié."
             },
             "offlineTag": "{count} hors ligne",
             "fixTag": "{count} à corriger",
             "offlineNote": "Tant que {label} est hors ligne, {jobs} tournent sur cet ordinateur, et chaque exécution dit pourquoi. Rien ne l’attend.",
             "offlineNoteAll": "Tant que {label} est hors ligne, ses jobs tournent sur cet ordinateur, et chaque exécution dit pourquoi. Rien ne l’attend.",
-            "unknownNote": "{reason} : ses jobs tournent sur cet ordinateur tant que l’état ne peut pas être lu.",
-            "unused": "Aucun workflow du dépôt ne tourne sur {label} : ses jobs distants tournent toujours sur les runners de GitHub.",
+            "unknownNote": "{reason} : ses jobs tournent sur cet ordinateur tant que l’état ne peut pas être lu.",
+            "unused": "Aucun workflow du dépôt ne tourne sur {label} : ses jobs distants tournent toujours sur les runners de GitHub.",
             "unusedOpen": "Ouvrir {file}",
             "exposed": "{jobs} peut être lancé par une pull request d’un fork, qui ferait tourner son code sur {label}. Protégez le job par un if (voir le guide).",
             "sfNote": "MoltenTerm envoie le débordement d’un projet SaaSFoundryAI vers les runners de GitHub seulement, pas encore vers les machines de son manifeste. Un job tourne sur une machine par le runs-on de son workflow.",
@@ -6622,46 +6622,46 @@
             "refresh": "Relire les runners",
             "readAt": "Lu {age}",
             "openFile": "Ouvrir {file}",
-            "sourceTip": "Où le label est nommé : {file}, ligne {line}",
+            "sourceTip": "Où le label est nommé : {file}, ligne {line}",
             "openRun": "Ouvrir l’exécution sur GitHub",
             "loading": "Lecture des runners du projet…",
-            "loadFailed": "Les runners n’ont pas pu être lus : {error}",
+            "loadFailed": "Les runners n’ont pas pu être lus : {error}",
             "placeTip": "Tourne sur {label}, la machine propre au projet, par GitHub Actions."
         },
         "runnerGuide": {
             "viewName": "Runner de la CI distante",
             "title": "Une machine à vous pour les jobs distants",
             "copy": "Copier",
-            "intro": "Un serveur ou un ordinateur de côté, inscrit comme runner auto-hébergé du dépôt, fait tourner les jobs que MoltenTerm envoie ailleurs quand cet ordinateur est chargé. Vous l’installez et le sécurisez ; MoltenTerm n’en lit que l’état. Il ne demande jamais de jeton, de clé ni d’adresse : le runner s’inscrit sur la machine elle-même, et le projet le nomme par un label.",
+            "intro": "Un serveur ou un ordinateur de côté, inscrit comme runner auto-hébergé du dépôt, fait tourner les jobs que MoltenTerm envoie ailleurs quand cet ordinateur est chargé. Vous l’installez et le sécurisez ; MoltenTerm n’en lit que l’état. Il ne demande jamais de jeton, de clé ni d’adresse : le runner s’inscrit sur la machine elle-même, et le projet le nomme par un label.",
             "before": {
                 "title": "Avant de commencer",
                 "userLead": "Un utilisateur dédié",
-                "user": " sur la machine, sans droits d’administrateur : le runner exécute tout ce que disent les workflows.",
+                "user": " sur la machine, sans droits d’administrateur : le runner exécute tout ce que disent les workflows.",
                 "forksLead": "Jamais sur les pull requests de forks d’un dépôt public",
-                "forks": " : n’importe qui pourrait faire tourner du code sur votre machine. Réservez les jobs qui utilisent le runner aux pushs et aux pull requests du dépôt lui-même.",
-                "keep": "Gardez la machine à jour, et ne lui donnez que ce dont les jobs ont besoin : aucune clé personnelle, rien d’un autre projet."
+                "forks": " : n’importe qui pourrait faire tourner du code sur votre machine. Réservez les jobs qui utilisent le runner aux pushs et aux pull requests du dépôt lui-même.",
+                "keep": "Gardez la machine à jour, et ne lui donnez que ce dont les jobs ont besoin : aucune clé personnelle, rien d’un autre projet."
             },
             "register": {
                 "title": "Inscrire le runner, sur la machine",
                 "files": "Les fichiers du runner viennent de la page des nouveaux runners auto-hébergés du dépôt.",
                 "page": "Ouvrir la page sur GitHub",
-                "token": "Demandez un jeton d’inscription avec votre propre gh, dans un terminal de cet ordinateur (votre compte ne va jamais sur la machine) :",
-                "tokenComment": "# dans un terminal de cet ordinateur : affiche un jeton valable une heure",
+                "token": "Demandez un jeton d’inscription avec votre propre gh, dans un terminal de cet ordinateur (votre compte ne va jamais sur la machine) :",
+                "tokenComment": "# dans un terminal de cet ordinateur : affiche un jeton valable une heure",
                 "machineComment": "# sur la machine distante, avec l’utilisateur dédié, dans le dossier du runner",
                 "carry": "Vous portez le jeton de votre terminal à la machine vous-même. Il ne passe jamais par MoltenTerm, et une fois utilisé il ne vaut plus rien."
             },
             "run": {
                 "title": "Y faire tourner les jobs",
-                "intro": "Dans les workflows dont les jobs donnent leurs verdicts à la CI locale, nommez le label, et tenez les forks à l’écart :"
+                "intro": "Dans les workflows dont les jobs donnent leurs verdicts à la CI locale, nommez le label, et tenez les forks à l’écart :"
             },
             "name": {
                 "title": "La nommer dans le projet",
-                "intro": "Le label seulement : jamais une adresse, un utilisateur ni une clé.",
+                "intro": "Le label seulement : jamais une adresse, un utilisateur ni une clé.",
                 "orComment": "# ou, dans un projet SaaSFoundryAI, .saasfoundry.json"
             },
             "check": {
                 "title": "Vérifier",
-                "intro": "Lancez ceci dans le projet :",
+                "intro": "Lancez ceci dans le projet :",
                 "outro": "Il vérifie que les workflows utilisent le label. Le bloc CI distante du panneau CI/CD montre ensuite l’état de la machine."
             }
         },
@@ -12676,8 +12676,8 @@
                     "waitLane": "En attente de {job}, qui tourne dans sa file.",
                     "ambiguous": "Ici : {job} correspond à des jobs de plusieurs workflows sur {sha}.",
                     "notCoveredInTime": "Ici : aucune exécution distante n’a lancé {jobs} sur {sha} dans les {minutes} min.",
-                    "runnerOffline": "Ici : le runner du projet {runner} est hors ligne, rien ne lui est confié.",
-                    "runnerUnknown": "Ici : l’état du runner du projet {runner} n’est pas connu ({detail}), rien ne lui est confié.",
+                    "runnerOffline": "Ici : le runner du projet {runner} est hors ligne, rien ne lui est confié.",
+                    "runnerUnknown": "Ici : l’état du runner du projet {runner} n’est pas connu ({detail}), rien ne lui est confié.",
                     "followFailed": "La CI distante n’a pas pu être suivie : {detail}."
                 },
                 "placement": {
