@@ -192,8 +192,25 @@ func (l *routeLink) handleRun(command string, data any) (any, error) {
 			return nil, err
 		}
 		result, err := l.runs.CarryToLine(req)
+		l.collector.ForgetLine(req.Dir)
 		l.collector.Invalidate(req.Dir)
 		return result, err
+	case MoveTicketsCommand:
+		var req TicketsMoveRequest
+		if err := utilfn.ReUnmarshal(&req, data); err != nil {
+			return nil, err
+		}
+		result, err := l.runs.MoveOpenTickets(req)
+		l.collector.Invalidate(req.Dir)
+		return result, err
+	case CancelTicketCommand:
+		var req TicketCancelRequest
+		if err := utilfn.ReUnmarshal(&req, data); err != nil {
+			return nil, err
+		}
+		err := l.runs.CancelOpenTicket(req)
+		l.collector.Invalidate(req.Dir)
+		return nil, err
 	case ReleaseCommand, ReleaseEndCommand:
 		var req ReleaseNotesRequest
 		if err := utilfn.ReUnmarshal(&req, data); err != nil {
@@ -641,6 +658,8 @@ var windowCommands = map[string]string{
 	FreezeLineCommand:      "a milestone is frozen from a MoltenTerm window, an agent runs molten release freeze",
 	UnfreezeLineCommand:    "a release line is abandoned from a MoltenTerm window, an agent runs molten release unfreeze",
 	CarryLineCommand:       "a fix is carried to the release line from a MoltenTerm window, an agent runs molten release carry",
+	MoveTicketsCommand:     "an open ticket is moved to another milestone from a MoltenTerm window, an agent runs gh issue edit",
+	CancelTicketCommand:    "an open ticket is cancelled from a MoltenTerm window, an agent runs gh issue close",
 	CicdDismissCommand:     "a red run is dismissed from the CI/CD queue from a MoltenTerm window",
 	// The release setup writes in the project and starts a coding agent (FR-MC-036): the developer's click only.
 	SetupRefineCommand: "a release setup is refined from a MoltenTerm window",

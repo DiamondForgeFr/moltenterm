@@ -62,6 +62,8 @@ export type GoldFreezePreview = {
     tickets: { number: number; title?: string; types?: string[] }[];
     moretickets?: number;
     open: { number: number; title: string; url: string }[];
+    // The open milestones an open ticket can move to, the next one first.
+    moves?: { number: number; title: string }[];
     opencount: number;
     // What a freeze asks for (FR-REL-010): the commit it takes by default and where that comes from, and the trunk's head
     // when it is another commit, with the commits it holds past the default one. Absent for a gold built for a release.

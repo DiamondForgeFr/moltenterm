@@ -128,6 +128,9 @@ export type LineMapLine = {
     // When it left develop (the freeze commit's date); NaN when nothing tells.
     forkAt: number;
     cut: string;
+    // Where the line points now, with its date; null when the date is unknown or the line is closed. A build made from it
+    // stands on the lane even when no fix or candidate names the commit (a carry merged into the line).
+    head: { sha: string; at: number; subject: string };
     // Closed: when it rejoined develop, and the merge commit.
     closedAt: number;
     mergeSha: string;

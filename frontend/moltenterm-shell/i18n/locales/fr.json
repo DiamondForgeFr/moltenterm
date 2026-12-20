@@ -5379,7 +5379,7 @@
             "rcLane": "RC {version}",
             "lineClosed": "RC {version} · fermée",
             "frozenAt": "figée · {sha}",
-            "frozenOn": "Figée le {when} à {sha}, depuis {trunk}.",
+            "frozenOn": "Tirée du commit du {when} ({sha}) de {trunk}.",
             "closedOn": "Fermée le {when}, de retour sur {trunk}.",
             "fromLine": "depuis la RC {version}",
             "lineFixes": {
@@ -6134,6 +6134,23 @@
                 "blockedTip": {
                     "one": "1 ticket ouvert d'abord",
                     "other": "{count} tickets ouverts d'abord"
+                },
+                "exits": {
+                    "moveAll": "Tout déplacer vers {milestone}",
+                    "moveAllTip": "Déplace chaque ticket ouvert de ce jalon, avec ses pull requests ouvertes, vers {milestone}.",
+                    "move": "Déplacer",
+                    "moveTip": "Déplace #{number} et ses pull requests ouvertes vers {milestone}.",
+                    "moveNowhere": "Aucun autre jalon n'est ouvert pour l'y déplacer.",
+                    "cancel": "Annuler",
+                    "cancelTip": "Ferme #{number} comme non prévu, après votre confirmation.",
+                    "cancelAsk": "Annuler #{number} ? Il est fermé comme « non prévu ».",
+                    "cancelNo": "Non",
+                    "cancelGo": "Annuler le ticket",
+                    "finish": "Terminer",
+                    "finishTip": "Ouvre #{number} sur GitHub, là où il peut être terminé. Le gel attend.",
+                    "openTip": "Ouvrir #{number} sur GitHub",
+                    "noteMove": "Déplacer envoie un ticket vers {milestone}, le prochain jalon ouvert, avec ses pull requests ouvertes. Annuler le ferme comme non prévu.",
+                    "noteFinish": "Terminer ouvre le ticket sur GitHub, là où il avance. Le gel l'attend."
                 },
                 "nothingBefore": "Rien n'est créé avant votre clic.",
                 "go": "Figer {version} et compiler",
@@ -8651,7 +8668,7 @@
         "rc": {
             "eyebrow": "RC {version}",
             "title": "RC {version}",
-            "frozenOn": "Figée le {date} à {sha}",
+            "frozenOn": "Tirée du commit du {date} ({sha})",
             "frozenAt": "Figée à {sha}",
             "ships": {
                 "eyebrow": "Ce que {tag} livre",

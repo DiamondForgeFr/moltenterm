@@ -11,7 +11,7 @@
 // with the tickets it would hold.
 
 import { fireAndForget } from "@/util/util";
-import { Flag, GitCommitHorizontal, ListChecks, Snowflake } from "lucide-react";
+import { GitCommitHorizontal, ListChecks, Snowflake } from "lucide-react";
 import { useEffect, useState } from "react";
 import { DialogFrame } from "../dialog-frame";
 import { useT, useTCount } from "../i18n/i18n";
@@ -20,6 +20,7 @@ import { MoltenButton } from "../suite/button";
 import { Callout, Tag } from "../suite/labels";
 import { BlockRows, DominoLoader, OptionList, OptionRow, SectionBlock } from "../suite/suite";
 import { GoldFreezePreview, shortSha } from "./builds-model";
+import { FreezeOpenTickets } from "./freeze-open-tickets";
 import { missionFreezeChoice, missionFreezePreview } from "./mission-client";
 
 type Loaded = { preview: GoldFreezePreview; error: string; done: boolean };
@@ -99,6 +100,8 @@ export function GoldForReleaseDialog({
     const [failure, setFailure] = useState("");
     // The commit of the trunk asked for in the freeze form; empty for the default one.
     const [at, setAt] = useState("");
+    // Counts the times an open ticket was moved or cancelled: the milestone is read again after each.
+    const [reads, setReads] = useState(0);
     const freezing = mode === "freeze";
 
     useEffect(() => {
@@ -118,7 +121,7 @@ export function GoldForReleaseDialog({
         return () => {
             cancelled = true;
         };
-    }, [dir, freezing, at]);
+    }, [dir, freezing, at, reads]);
 
     const { preview, error, done } = loaded;
     const blocking = preview?.opencount ?? 0;
@@ -145,6 +148,10 @@ export function GoldForReleaseDialog({
         }
         setLoaded((was) => ({ ...was, done: false }));
         setAt(next);
+    };
+    const reread = () => {
+        setLoaded((was) => ({ ...was, done: false }));
+        setReads((n) => n + 1);
     };
     const version = preview?.version ?? "";
     return (
@@ -279,33 +286,7 @@ export function GoldForReleaseDialog({
                                 ) : null}
                             </BlockRows>
                         </SectionBlock>
-                        {blocking > 0 ? (
-                            <SectionBlock
-                                title={t("mc.builds.freeze.open", { milestone: preview.milestone })}
-                                count={String(blocking)}
-                                icon={Flag}
-                                tone="danger"
-                                summary={t("mc.builds.freeze.openSummary")}
-                            >
-                                <BlockRows>
-                                    <Callout tone="danger" data-testid="gold-for-release-blocked">
-                                        {tCount("mc.builds.freeze.blocked", blocking, { version })}
-                                    </Callout>
-                                    {preview.open.map((issue) => (
-                                        <div
-                                            key={issue.number}
-                                            className="flex items-baseline gap-2 px-4 py-2.5 text-12"
-                                            data-testid="gold-for-release-open"
-                                        >
-                                            <span className="shrink-0 font-mono text-muted">#{issue.number}</span>
-                                            <span className="min-w-0 flex-1 truncate" data-tip={issue.title}>
-                                                {issue.title}
-                                            </span>
-                                        </div>
-                                    ))}
-                                </BlockRows>
-                            </SectionBlock>
-                        ) : null}
+                        {blocking > 0 ? <FreezeOpenTickets dir={dir} preview={preview} onChanged={reread} /> : null}
                     </>
                 ) : null}
                 {failure ? (

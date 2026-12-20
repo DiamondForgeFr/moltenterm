@@ -135,6 +135,53 @@ func TestCollectorDropsTheLineOnceItsBranchIsGone(t *testing.T) {
 	}
 }
 
+func TestCollectorKeepsAnAnswerOfNoLineForALeftoverRcBranch(t *testing.T) {
+	t.Parallel()
+	l := makeLineBuild(t)
+	// An rc branch with no record of a freeze: a branch someone made by hand, which is no line.
+	l.cutBranchWithoutFreezeRecord(t)
+	lc := makeLineCollector(t)
+
+	if line := lc.read(t, l.dir).Line; line != nil {
+		t.Fatalf("an rc branch with no freeze record is no line: %+v", line)
+	}
+	first := lc.calls.lsRemote.Load()
+	if first == 0 {
+		t.Fatalf("the first read asked origin for the freezes")
+	}
+	for i := 0; i < 3; i++ {
+		if line := lc.read(t, l.dir).Line; line != nil {
+			t.Fatalf("still no line: %+v", line)
+		}
+	}
+	if got := lc.calls.lsRemote.Load(); got != first {
+		t.Fatalf("refreshes that find the same refs keep the answer of no line: %d reads of origin, was %d", got, first)
+	}
+	lc.offset.Add(int64(lineReadEvery/time.Second) + 5)
+	lc.read(t, l.dir)
+	if lc.calls.lsRemote.Load() == first {
+		t.Fatalf("the answer of no line is read again after %s", lineReadEvery)
+	}
+}
+
+func TestCollectorReadsTheLineAgainAfterACarryFromThePanel(t *testing.T) {
+	t.Parallel()
+	l := makeLineBuild(t)
+	l.openLine(t)
+	lc := makeLineCollector(t)
+	lc.read(t, l.dir)
+	first := lc.calls.lsRemote.Load()
+
+	// The carry pull request moves no ref the memo is keyed on: the offers of the line are read again all the same.
+	lc.ForgetLine(l.dir)
+	if line := lc.read(t, l.dir).Line; line == nil {
+		t.Fatalf("the line is still open")
+	}
+	if lc.calls.lsRemote.Load() == first {
+		t.Fatalf("a carry from the panel makes the line be read again at once, not after %s", lineReadEvery)
+	}
+}
+
 func TestCollectorCostsAProjectWithNoLineOneLocalRead(t *testing.T) {
 	t.Parallel()
 	l := makeLineBuild(t)

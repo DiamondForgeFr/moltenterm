@@ -25,8 +25,10 @@ import { CiJobRecord, CiState } from "../../moltenterm-shell/mission/ci-model";
 import {
     MissionBuildSourceCommand,
     MissionBuildsCommand,
+    MissionCancelTicketCommand,
     MissionFreezePreviewCommand,
     MissionLogCommand,
+    MissionMoveTicketsCommand,
     MissionRefreshCommand,
 } from "../../moltenterm-shell/mission/mission-client";
 import { MissionSnapshot, PipelineDef, RunRecord } from "../../moltenterm-shell/mission/mission-model";
@@ -98,6 +100,7 @@ const snapshot: MissionSnapshot = {
         ),
         sincepublic: [],
         tagprefix: "v",
+        remoteurl: "https://github.com/acme/notes",
         lastpublic: "",
     },
     github: {
@@ -304,8 +307,14 @@ function buildsFacts() {
 
 const TrunkHead = "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678";
 
+// The open tickets the preview has moved or cancelled, which its next read no longer lists.
+const Settled = new Set<number>();
+
 function freezePreview(data?: { choice?: boolean; at?: string }) {
-    const blocked = query.get("blocked") === "1";
+    const open = [
+        { number: 219, title: "Export breaks on notes with a table", url: "https://example.test/issues/219" },
+        { number: 220, title: "A crash when the folder is read-only", url: "https://example.test/issues/220" },
+    ].filter((issue) => query.get("blocked") === "1" && !Settled.has(issue.number));
     // The Release menu's Freeze reads the choice: the commit of the installed gold by default, and the trunk's head.
     const choice = data?.choice
         ? {
@@ -333,17 +342,12 @@ function freezePreview(data?: { choice?: boolean; at?: string }) {
             { number: 203, title: "Pasting an image no longer duplicates it", types: ["fix"] },
         ],
         moretickets: 12,
-        open: blocked
-            ? [
-                  { number: 219, title: "Export breaks on notes with a table", url: "https://example.test/issues/219" },
-                  {
-                      number: 220,
-                      title: "A crash when the folder is read-only",
-                      url: "https://example.test/issues/220",
-                  },
-              ]
-            : [],
-        opencount: blocked ? 2 : 0,
+        open,
+        opencount: open.length,
+        moves: [
+            { number: 3, title: "1.3.0" },
+            { number: 4, title: "2.0.0" },
+        ],
     };
 }
 
@@ -356,6 +360,15 @@ function installMissionAnswers() {
         [MissionBuildSourceCommand]: () => ({}),
         [MissionRefreshCommand]: () => snapshot,
         [MissionFreezePreviewCommand]: (data) => freezePreview(data),
+        [MissionMoveTicketsCommand]: (data) => {
+            const moved = data?.ticket ? [data.ticket] : [219, 220];
+            moved.forEach((n) => Settled.add(n));
+            return { milestone: data?.to ?? "1.3.0", moved };
+        },
+        [MissionCancelTicketCommand]: (data) => {
+            Settled.add(data?.ticket);
+            return null;
+        },
         [MissionLogCommand]: (data) => {
             const text = data?.runid === "s0" ? ExplainLog : "";
             return { text: data?.from > 0 ? "" : text, size: text.length };

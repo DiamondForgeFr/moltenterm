@@ -67,8 +67,11 @@ type LineFacts struct {
 	Name    string `json:"name"`
 	Version string `json:"version"`
 	Trunk   string `json:"trunk"`
-	// Where the line points on origin.
-	Commit string `json:"commit"`
+	// Where the line points on origin, with that commit's date (RFC 3339) and subject: a build made from the head is placed
+	// by them when no fix or candidate names the commit (a carry pull request merged into the line).
+	Commit        string `json:"commit"`
+	CommitDate    string `json:"commitdate,omitempty"`
+	CommitSubject string `json:"commitsubject,omitempty"`
 	// The commit of the trunk the freeze cut the line at, and the date of that commit (RFC 3339): the freeze's record holds
 	// the commit, not the time it was made.
 	Cut     string `json:"cut"`
@@ -121,6 +124,9 @@ func (e *Env) lineFactsOf(ctx context.Context, p *Project, line *ReleaseLine) *L
 		report.addWarnings(makeLineWarning(uimsg.Make("mission.release.lineNotCompared", "line", lineRef, "trunk", trunkRef), "%s or %s is not in this repository: nothing is compared", lineRef, trunkRef))
 		return facts.withWarnings(report)
 	}
+	if out, err := e.git(ctx, p.Root, "log", "-n", "1", "--format=%cI%x1f%s", lineRef); err == nil {
+		facts.CommitDate, facts.CommitSubject, _ = strings.Cut(out, "\x1f")
+	}
 	if line.cut != "" {
 		if out, err := e.git(ctx, p.Root, "log", "-n", "1", "--format=%cI", line.cut); err == nil {
 			facts.CutDate = out
@@ -154,13 +160,25 @@ func (f *LineFacts) withWarnings(report *LineReport) *LineFacts {
 	return f
 }
 
-// readWaiting counts the trunk's commits since the commit the freeze cut the line at: the ones the line holds are behind
-// that commit, so a frozen change never counts. Merges do not, as in the build menu's count.
+// waitingRange is the range of the trunk's changes that wait on the line, for `git log` and `git rev-list`: the trunk's
+// commits since the line forked from it, which the freeze's cut marks, so a frozen change never counts; less the ones that
+// are a pick of a commit of the line, since a fix carried to the trunk is counted as a fix of the line already. Merges do
+// not count. Without the line's branch in the repository the range is the plain one, from the cut.
+func (e *Env) waitingRange(ctx context.Context, root string, cut string, lineName string, trunk string) []string {
+	lineRef, trunkRef := "origin/"+lineName, "origin/"+trunk
+	if e.revParse(ctx, root, lineRef) == "" {
+		return []string{"--no-merges", cut + ".." + trunkRef}
+	}
+	return []string{"--no-merges", "--cherry-pick", "--right-only", lineRef + "..." + trunkRef}
+}
+
+// readWaiting counts the trunk's changes that wait on the line (waitingRange), as the build menu's count does.
 func (e *Env) readWaiting(ctx context.Context, f *LineFacts, p *Project) {
 	if e.revParse(ctx, p.Root, f.Cut) == "" {
 		return
 	}
-	out, err := e.git(ctx, p.Root, "log", "--no-merges", "-n", strconv.Itoa(maxShippedCommits), "--format=%H%x1f%s", f.Cut+"..origin/"+p.Trunk)
+	args := append([]string{"log", "-n", strconv.Itoa(maxShippedCommits), "--format=%H%x1f%s"}, e.waitingRange(ctx, p.Root, f.Cut, f.Name, p.Trunk)...)
+	out, err := e.git(ctx, p.Root, args...)
 	if err != nil {
 		return
 	}
@@ -233,8 +251,8 @@ func (f *LineFacts) readFixes(dir string, read *readChanges) {
 			}
 			f.NotOnTrunk++
 		}
-		if fix.State != LineFixCarried && c.entry.pr != nil {
-			if conflict := CarryConflictOf(dir, carryPrKey(c.entry.pr.Number)); conflict != nil {
+		if fix.State != LineFixCarried {
+			if conflict := conflictOfEntry(dir, c.entry); conflict != nil {
 				fix.State, fix.Conflict = LineFixConflict, conflict
 			}
 		}
@@ -242,6 +260,21 @@ func (f *LineFacts) readFixes(dir string, read *readChanges) {
 			f.Fixes = append(f.Fixes, fix)
 		}
 	}
+}
+
+// conflictOfEntry is what the watch found when carrying a change conflicted, by the key it noted it under: the pull
+// request's, or the commits' for a fix pushed straight to the line, which no pull request names.
+func conflictOfEntry(dir string, entry lineEntry) *CarryConflictFacts {
+	keys := entry.change.keys()
+	if entry.pr != nil {
+		keys = append([]string{carryPrKey(entry.pr.Number)}, keys...)
+	}
+	for _, key := range keys {
+		if conflict := CarryConflictOf(dir, key); conflict != nil {
+			return conflict
+		}
+	}
+	return nil
 }
 
 // carryOf is the pull request that carries a change to the trunk, the first source's.
