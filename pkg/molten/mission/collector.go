@@ -861,6 +861,7 @@ func Start() {
 	// The local CI's lanes and the builds take heavy-work places (#2768): a run an agent starts waits its turn, the
 	// developer's own asks first.
 	ci.UseSlots(resources.DefaultBroker)
+	ci.UseFinishing(collector.BranchHasOpenPullRequest)
 	runs.UseSlots(resources.DefaultBroker)
 	cicd = MakeCicd(collector, runs, ci, ExecRunner, MakeCicdMasks(CicdMasksDir(dataDir)), publishCicd)
 	runs.UseAgentEnv(func(dir string) []string { return agentchoice.Resolve(dir, "").RunEnv() })

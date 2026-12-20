@@ -41,10 +41,31 @@ type BrokerConfig struct {
 	// ended: it may have been killed), with no lock held. It feeds what is learned of the width that helps (#2773). Nil: nobody
 	// is told.
 	Done func(done HeavyDone)
-	Now  func() time.Time
+	// Order puts the waiting requests in the order they are granted (#2986, FR-MC-055): it returns the indexes of queue, in
+	// that order, each once. The queue is kept in that order, so the place a waiting wrapper reads is the place it will get.
+	// It is called with the broker's lock held: it must be cheap, pure, and never call the broker nor read a file. Nil: first
+	// come first served, the developer's own runs first.
+	Order func(queue []QueuedView) []int
+	// OnGrant is told of each request that was just given a place, with the lock held: it must only note it down. Nil: nobody
+	// is told.
+	OnGrant func(granted QueuedView)
+	// OnChange is told when the places held or the queue changed, with the lock held: it must only wake something (it never
+	// blocks nor calls the broker). Nil: nobody is told.
+	OnChange func()
+	Now      func() time.Time
 	// LeaseTTL and SweepEvery default to SlotLeaseTTL and SlotSweepEvery.
 	LeaseTTL   time.Duration
 	SweepEvery time.Duration
+}
+
+// QueuedView is a waiting request as the order sees it.
+type QueuedView struct {
+	Id     string
+	Holder Holder
+	// Developer: the developer's own run (#2768).
+	Developer bool
+	// Asked is when the request began to wait.
+	Asked time.Time
 }
 
 // Usage is what a held place's process tree takes.
@@ -424,7 +445,8 @@ func (b *Broker) hasQueue() bool {
 }
 
 func heavyRun(e *slotEntry) HeavyRun {
-	return HeavyRun{Id: e.id, Agent: e.holder.Agent, Subagent: e.holder.Subagent, Ticket: e.holder.Ticket, Kind: e.holder.Kind, Branch: e.holder.Branch, WorkspaceId: e.holder.WorkspaceId, Over: e.over}
+	return HeavyRun{Id: e.id, Agent: e.holder.Agent, Subagent: e.holder.Subagent, Ticket: e.holder.Ticket, Kind: e.holder.Kind, Branch: e.holder.Branch,
+		WorkspaceId: e.holder.WorkspaceId, Over: e.over, Dir: e.holder.Dir, Finishing: e.holder.Finishing, Developer: e.developer}
 }
 
 func (b *Broker) mintLocked() string {
@@ -508,8 +530,10 @@ func (b *Broker) mayGrantLocked(limits BrokerLimits) bool {
 	return len(b.held) < limits.Ceiling && (limits.Open || len(b.held) == 0)
 }
 
-// grantLocked hands the places to the queue, first come first served, while mayGrantLocked says so.
+// grantLocked hands the places to the queue, in the order Order gives (first come first served without one), while
+// mayGrantLocked says so.
 func (b *Broker) grantLocked(now time.Time, limits BrokerLimits) {
+	b.orderLocked()
 	for len(b.queue) > 0 && b.mayGrantLocked(limits) {
 		e := b.queue[0]
 		b.queue = slices.Delete(b.queue, 0, 1)
@@ -519,7 +543,75 @@ func (b *Broker) grantLocked(now time.Time, limits BrokerLimits) {
 		e.claimed = false
 		b.held = append(b.held, e)
 		b.dirty = true
+		if b.cfg.OnGrant != nil {
+			b.cfg.OnGrant(queuedView(e))
+		}
+		b.orderLocked()
 	}
+}
+
+func queuedView(e *slotEntry) QueuedView {
+	return QueuedView{Id: e.id, Holder: e.holder, Developer: e.developer, Asked: e.asked}
+}
+
+// orderLocked puts the queue in the order Order gives. An order that is not a permutation of the queue is ignored, and a
+// panic in it leaves the queue as it was: the broker never stops granting because of the order.
+func (b *Broker) orderLocked() {
+	if b.cfg.Order == nil || len(b.queue) < 2 {
+		return
+	}
+	views := make([]QueuedView, len(b.queue))
+	for i, e := range b.queue {
+		views[i] = queuedView(e)
+	}
+	order := b.callOrder(views)
+	if len(order) != len(b.queue) {
+		return
+	}
+	seen := make([]bool, len(b.queue))
+	for _, at := range order {
+		if at < 0 || at >= len(b.queue) || seen[at] {
+			return
+		}
+		seen[at] = true
+	}
+	sorted := make([]*slotEntry, len(b.queue))
+	changed := false
+	for i, at := range order {
+		sorted[i] = b.queue[at]
+		changed = changed || at != i
+	}
+	if changed {
+		b.queue = sorted
+		b.dirty = true
+	}
+}
+
+func (b *Broker) callOrder(views []QueuedView) (order []int) {
+	defer func() {
+		if recover() != nil {
+			order = nil
+		}
+	}()
+	return b.cfg.Order(views)
+}
+
+// Use installs the order, the grant note and the change note of a broker made before they existed (the default one).
+func (b *Broker) Use(order func(queue []QueuedView) []int, onGrant func(granted QueuedView), onChange func()) {
+	b.lock.Lock()
+	defer b.lock.Unlock()
+	b.cfg.Order, b.cfg.OnGrant, b.cfg.OnChange = order, onGrant, onChange
+}
+
+// Waiting is the requests that wait, in the order they will be granted, read without sweeping or granting anything.
+func (b *Broker) Waiting() []QueuedView {
+	b.lock.Lock()
+	defer b.lock.Unlock()
+	rtn := make([]QueuedView, len(b.queue))
+	for i, e := range b.queue {
+		rtn[i] = queuedView(e)
+	}
+	return rtn
 }
 
 // settleLocked grants what can be granted and wakes the requests that wait if anything changed.
@@ -531,6 +623,9 @@ func (b *Broker) settleLocked(now time.Time, limits BrokerLimits) {
 	b.dirty = false
 	close(b.changed)
 	b.changed = make(chan struct{})
+	if b.cfg.OnChange != nil {
+		b.cfg.OnChange()
+	}
 }
 
 // sweepLocked frees what ended, when the request asked for a sweep.

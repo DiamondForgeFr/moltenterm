@@ -18,7 +18,8 @@
 // add, list, move and remove; starting a launch above the budget (start-now) is the developer's, from a window only.
 //
 // The order is one function (Order): priority, then the --after dependencies, then arrival, and round-robin between the
-// projects. FR-MC-055 (#2986, the priorities and Brokk's scheduler) replaces that function, never the rest.
+// projects. FR-MC-055 (#2986) gives the runner a Scheduler (pkg/molten/scheduler) that orders the launches from the
+// developer's priorities instead, and answers with Order when none is set.
 //
 // The Snapshot is the contract of `molten agent queue list --json`, of the moltenagentqueuelist command and of the
 // molten:agentqueue event (every field name lowercase, with no underscore):
@@ -48,6 +49,7 @@
 package agentqueue
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"regexp"
@@ -84,6 +86,9 @@ const (
 	// it failed to start MaxTries times. WhyStarting: the launcher works on it.
 	// WhyTicket: its ticket is not known yet to be an open issue of the project's own repository (closed, of another
 	// repository, or GitHub could not be read). WhyRetry: its last start failed and it waits until RetryAt.
+	// WhyFinishing: a heavy run that finishes work, of its priority or a better one, waits for a place: the agents' room is
+	// kept for it (#2986).
+	WhyFinishing  = "finishing"
 	WhyQueue      = "queue"
 	WhyLoaded     = "loaded"
 	WhyMemory     = "memory"
@@ -154,6 +159,10 @@ type Launch struct {
 	Priority string `json:"priority"`
 	// After is the ticket whose pull request must be merged before this launch starts.
 	After int `json:"after,omitempty"`
+	// Milestone is the ticket's milestone, read with the ticket: the developer's priorities may name it (FR-MC-055).
+	Milestone string `json:"milestone,omitempty"`
+	// Pin is the place the developer gave the launch by hand inside its priority (1 first), 0 when none (#2986).
+	Pin int64 `json:"pin,omitempty"`
 	// BriefFile is MoltenTerm's own copy of the brief, in its data folder: the session's file may be gone by the start.
 	BriefFile string `json:"brieffile"`
 	State     string `json:"state"`
@@ -198,6 +207,23 @@ type TicketInfo struct {
 	Title string
 	// Url is the issue's page.
 	Url string
+	// Milestone is the title of the issue's milestone, "" when it has none.
+	Milestone string
+}
+
+// Scheduler is what orders the waiting launches when the developer's priorities are in force (pkg/molten/scheduler, #2986,
+// FR-MC-055). Without one the queue orders its launches with Order, as it did before the priorities existed.
+type Scheduler interface {
+	// Order puts the waiting launches in the order they start; held says which of them nothing may start now, which keep
+	// their place.
+	Order(waiting []Launch, lastStart map[string]int64, held func(Launch) bool) []Launch
+	// Waits says whether the launch must wait although this computer has room: a heavy run that finishes work, of its
+	// priority or a better one, waits for a place, so the agents' room is kept for it. It stops nothing that runs.
+	Waits(l Launch) bool
+	// Started tells that a launch started, for the shares of the starts.
+	Started(l Launch)
+	// Tick is called at the start of each pass, with no lock held: the scheduler tells what it must tell the developer.
+	Tick(ctx context.Context)
 }
 
 // EnvironmentError is a failed start that comes from this computer's setting, not from the launch (no workspace linked to

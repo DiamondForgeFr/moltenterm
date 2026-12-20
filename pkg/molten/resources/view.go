@@ -133,6 +133,11 @@ type HeavyRun struct {
 	Mem   int64   `json:"mem,omitempty"`
 	// Over: the developer chose to run it anyway (#2768), so it holds a place over the ceiling (holders only).
 	Over bool `json:"over,omitempty"`
+	// Dir is the project's main checkout, "" when none is known; Finishing: it finishes work started before; Developer: the
+	// developer started it from a window (#2986, FR-MC-055).
+	Dir       string `json:"dir,omitempty"`
+	Finishing bool   `json:"finishing,omitempty"`
+	Developer bool   `json:"developer,omitempty"`
 }
 
 // Slots are the heavy-work places.

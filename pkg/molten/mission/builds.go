@@ -156,7 +156,7 @@ func (r *Runs) startBuildAt(dir, project string, build molten.PipelineBuild, ver
 	if r.publish != nil {
 		r.publish(rec)
 	}
-	r.openPlace(rec.Id, ask)
+	r.openPlace(rec.Id, rec.Dir, ask)
 	go r.prepareAndLaunch(rec, build, opts)
 	return rec, nil
 }

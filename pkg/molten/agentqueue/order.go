@@ -12,7 +12,8 @@ import (
 // --after ticket is not merged keeps its place in the order: the runner skips it until it is ready.
 type Orderer func(waiting []Launch, lastStart map[string]int64) []Launch
 
-// Order is the start order of the queue. FR-MC-055 (#2986) replaces it with its priorities and Brokk's scheduler.
+// Order is the start order of the queue while the developer has set no priority: the runner's Scheduler (#2986, FR-MC-055)
+// orders the launches itself once one is set, and falls back on this function when none is.
 var Order Orderer = RoundRobin
 
 // RoundRobin orders by priority, then shares each priority between the projects in turns: the project that has waited

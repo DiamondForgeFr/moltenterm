@@ -17,6 +17,16 @@ agents. A field the system does not give is absent, never guessed; with `machine
 what automatic would give. `slots.width` says when a wider slot would not help a kind of command, so `--wide` rarely pays,
 and `disk.low` at `true` means builds and test runs may fail for want of disk space.
 
+What waits for this computer's room (the queued launches and the commands waiting for a slot) is ordered by one rule: the
+developer's own runs first, then the developer's priorities (a ticket, a milestone or a project, in order, some with a
+share of the starts), then work that finishes before a new agent, then the projects in turns, then arrival. Without
+priorities it is the order it always was, and nothing that runs is ever stopped. `molten queue list --json` says the order
+and why each task is where it is and when it should start; `molten queue explain <id|#ticket>` tells one task's reason in
+words. The developer sets the priorities and places a task by hand in the Agents panel: `molten queue set` and `pin`
+refuse from a terminal. To suggest a list, work it out with `molten queue propose --file <priorities.json>` (or
+`molten queue draft`), which writes nothing, and show the result to the developer to confirm. A command waiting for a slot
+names its project to MoltenTerm without you asking: run `molten slot run` from the project's folder or one of its worktrees.
+
 Run every full test suite, build or browser test through `molten slot run -- <command>`. It waits for a heavy-work slot,
 runs the command with `GOMAXPROCS` and `VITEST_MAX_WORKERS` set to the width of a slot (`slots.threads`) and at a lower
 priority, gives the slot back when the command ends, and exits with the command's own exit code. If it waits, it waits for

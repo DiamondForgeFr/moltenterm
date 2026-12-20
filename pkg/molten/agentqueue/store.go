@@ -464,6 +464,46 @@ func (s *Store) SetTicket(id string, title string, url string) (Launch, error) {
 	})
 }
 
+// SetMilestone keeps the milestone of the launch's ticket: the developer's priorities may name it.
+func (s *Store) SetMilestone(id string, milestone string) (Launch, error) {
+	return s.change(id, func(f *queueFile, l *Launch) error {
+		l.Milestone = CleanLine(milestone, maxTitleRunes)
+		return nil
+	})
+}
+
+// SetPins gives the waiting launches ids the places the developer put them in by hand, 1 for the first: a drag inside a
+// priority numbers the whole priority, so that the order it shows is the order it keeps. A launch that is not waiting any
+// more is left out. It returns how many launches it pinned.
+func (s *Store) SetPins(ids []string) (int, error) {
+	s.lock.Lock()
+	defer s.lock.Unlock()
+	f := s.readLocked()
+	pins := map[string]int64{}
+	for i, id := range ids {
+		pins[id] = int64(i + 1)
+	}
+	pinned := 0
+	changed := false
+	now := s.nowMs()
+	for i := range f.Launches {
+		l := &f.Launches[i]
+		pin, ok := pins[l.Id]
+		if !ok || l.State != StateWaiting {
+			continue
+		}
+		pinned++
+		if l.Pin != pin {
+			l.Pin, l.UpdatedAt = pin, now
+			changed = true
+		}
+	}
+	if !changed {
+		return pinned, nil
+	}
+	return pinned, s.writeLocked(f)
+}
+
 // projectWaiting is the waiting launches of a project in their order: priority, then arrival.
 func projectWaiting(f queueFile, dir string) []Launch {
 	var rtn []Launch

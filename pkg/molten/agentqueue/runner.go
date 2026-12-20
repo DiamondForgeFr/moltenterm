@@ -85,7 +85,9 @@ type Env struct {
 	// aside (FR-MC-057). Only wavesrv's own runner calls it: an agent's `molten agent queue` command never reaches it.
 	NotifyAside func(ctx context.Context, a Aside)
 	Publish     func(Snapshot)
-	Now         func() time.Time
+	// Scheduler orders the launches from the developer's priorities (#2986). Nil: Order, the project turns of FR-MC-054.
+	Scheduler Scheduler
+	Now       func() time.Time
 	// Every: how often the loop looks; 0 runs no loop (the tests call Tick).
 	Every time.Duration
 }
@@ -181,6 +183,9 @@ func (r *Runner) hasWork() bool {
 func (r *Runner) Tick(ctx context.Context) {
 	r.learn(ctx)
 	r.tellAside(ctx)
+	if r.env.Scheduler != nil {
+		r.env.Scheduler.Tick(ctx)
+	}
 	r.pass.Lock()
 	defer r.pass.Unlock()
 	r.resume(ctx)
@@ -318,6 +323,9 @@ func (r *Runner) learn(ctx context.Context) {
 				log.Printf("%s the ticket #%d could not be read: %v\n", logPrefix, l.Ticket, err)
 			}
 			r.remember(r.tickets, key, info.Open && err == nil)
+			if err == nil && info.Milestone != l.Milestone {
+				r.env.Store.SetMilestone(l.Id, info.Milestone)
+			}
 			if err == nil && ((l.Title == "" && info.Title != "") || (l.TicketUrl == "" && ticketUrl(info.Url) != "")) {
 				title := ""
 				if l.Title == "" {
@@ -422,13 +430,21 @@ func waitingOf(launches []Launch) []Launch {
 }
 
 func (r *Runner) ordered(launches []Launch) []Launch {
+	if r.env.Scheduler != nil {
+		return r.env.Scheduler.Order(waitingOf(launches), r.env.Store.LastStart(), func(l Launch) bool { return r.holds(launches, l) != "" })
+	}
 	return Order(waitingOf(launches), r.env.Store.LastStart())
+}
+
+// waitsForFinishing: a heavy run that finishes work waits for a place, so no launch of its priority or a lower one starts.
+func (r *Runner) waitsForFinishing(l Launch) bool {
+	return r.env.Scheduler != nil && r.env.Scheduler.Waits(l)
 }
 
 // next is the first launch of the order that nothing holds and that was not tried in this pass.
 func (r *Runner) next(launches []Launch, tried map[string]bool) (Launch, bool) {
 	for _, l := range r.ordered(launches) {
-		if !tried[l.Id] && r.holds(launches, l) == "" {
+		if !tried[l.Id] && r.holds(launches, l) == "" && !r.waitsForFinishing(l) {
 			return l, true
 		}
 	}
@@ -501,6 +517,9 @@ func (r *Runner) start(ctx context.Context, l Launch, byHand bool, over bool) (L
 	if err != nil {
 		log.Printf("%s %s (#%d) started but could not be recorded: %v\n", logPrefix, l.Id, l.Ticket, err)
 	}
+	if r.env.Scheduler != nil {
+		r.env.Scheduler.Started(done)
+	}
 	if !byHand && r.env.Notify != nil {
 		r.env.Notify(ctx, done)
 	}
@@ -536,6 +555,7 @@ func (r *Runner) Add(ctx context.Context, req AddRequest) (AddAnswer, error) {
 	}
 	title := CleanLine(req.Title, maxTitleRunes)
 	url := ""
+	milestone := ""
 	if r.env.Ticket != nil {
 		lctx, cancel := context.WithTimeout(ctx, lookTimeout)
 		info, terr := r.env.Ticket(lctx, root, req.Ticket)
@@ -546,6 +566,9 @@ func (r *Runner) Add(ctx context.Context, req AddRequest) (AddAnswer, error) {
 		if terr == nil {
 			r.remember(r.tickets, ticketKey(root, req.Ticket), true)
 			url = ticketUrl(info.Url)
+			// This read counts as the ticket's look for five minutes: without the milestone here, a launch would be
+			// ranked as if its ticket had none until the next look.
+			milestone = CleanLine(info.Milestone, maxTitleRunes)
 			if title == "" {
 				title = CleanLine(info.Title, maxTitleRunes)
 			}
@@ -572,7 +595,7 @@ func (r *Runner) Add(ctx context.Context, req AddRequest) (AddAnswer, error) {
 		return AddAnswer{}, fmt.Errorf("the brief could not be kept: %w", err)
 	}
 	l, err := r.env.Store.Insert(Launch{Id: id, Dir: root, Ticket: req.Ticket, Title: title, Provider: req.Provider, Route: req.Route,
-		Tier: req.Tier, Branch: branch, Priority: priority, After: req.After, BriefFile: briefFile, TicketUrl: url})
+		Tier: req.Tier, Branch: branch, Priority: priority, After: req.After, BriefFile: briefFile, TicketUrl: url, Milestone: milestone})
 	if err != nil {
 		os.Remove(briefFile)
 		return AddAnswer{}, err
@@ -592,6 +615,25 @@ func (r *Runner) Move(req MoveRequest) (Row, error) {
 	}
 	r.Wake()
 	return r.rowOf(req.Id, false), nil
+}
+
+// Pin keeps the places the developer gave the waiting launches ids by hand (the scheduler's pin, from a window only).
+func (r *Runner) Pin(ids []string) (int, error) {
+	n, err := r.env.Store.SetPins(ids)
+	if err == nil {
+		r.Wake()
+	}
+	return n, err
+}
+
+// LastStart is when each project last had a launch started, the turn of the round-robin.
+func (r *Runner) LastStart() map[string]int64 {
+	return r.env.Store.LastStart()
+}
+
+// Launches is every launch of the file, as the store keeps them.
+func (r *Runner) Launches() []Launch {
+	return r.env.Store.List()
 }
 
 // Remove drops a launch from the queue, and its brief when no agent was started with it (a started agent's brief is
@@ -704,6 +746,8 @@ func (r *Runner) snapshot(dir string, budget bool) Snapshot {
 		case snap.Reason != "":
 			row.Why = snap.Reason
 			readyAhead++
+		case r.waitsForFinishing(l):
+			row.Why = WhyFinishing
 		default:
 			if !budget || readyAhead >= room {
 				row.Why = WhyQueue
