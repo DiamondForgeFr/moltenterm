@@ -33,6 +33,8 @@ const (
 	// One call of `molten browser` (#2596): the same tools, for an agent without the MCP server. The caller sends the
 	// pane's token with each call instead of holding a session.
 	CliCommand = "moltenbrowseragentcli"
+	// `molten browser forget` (#3044): deletes the pictures a call of the command line wrote, once the agent has read them.
+	CliForgetCommand = "moltenbrowseragentcliforget"
 	// WPS event with the agent state of one browser panel (scope: the panel's block oref).
 	StateEvent = "molten:browseragent"
 )
@@ -85,7 +87,8 @@ const (
 	ErrOtherEngine     = "Open it in MoltenTerm's engine to let an agent drive it"
 	ErrTabClosed       = "This tab was closed"
 	ErrNotOpenedByYou  = "Only tabs you opened can be closed"
-	ErrSessionEnded    = "This browser session has ended; restart the MoltenTerm browser MCP server"
+	// The way on names the command line, which holds no connection that can drop (#3044): the MCP server is an adapter.
+	ErrSessionEnded    = "This browser session has ended. Carry on from your terminal with the molten browser commands (molten browser list), which need no MCP server"
 	ErrTabIdRequired   = "tabId must be the integer id of one of your tabs (see tabs_context)"
 	ErrUnknownTool     = "Unknown tool"
 	ErrPanelUnreadable = "MoltenTerm could not reach the browser panel"
@@ -150,6 +153,11 @@ const (
 	ErrTextMaybeTyped = "The page did not answer in time: the text may still have been typed, so look at the page (screenshot) before typing it again"
 	ErrFocusInFrame   = "The page's focus is in a frame of another site, which the browser tools cannot type into"
 	ErrBatchTooLarge  = "its result would make the batch's answer too large: take screenshots and zooms in separate calls"
+
+	// The command line's pictures (#3044): the file of a screenshot or a zoom is MoltenTerm's, never the project's.
+	ErrNotAPicture      = "Only the pictures molten browser took can be forgotten"
+	ErrPictureNotSaved  = "MoltenTerm could not keep the picture in a file"
+	ErrForgetWhatNeeded = "Say which pictures to forget: a file that molten browser printed, or --all"
 )
 
 // ReuseWaitingStatus is what tabs_create answers when the page is open in a tab of the developer's and they have not
@@ -208,6 +216,16 @@ type CallResult struct {
 	// Data is what a tool's result holds as data, for the tools whose text does not carry it all (tabs_context): the
 	// command line reads it, and the MCP server never sends it.
 	Data json.RawMessage `json:"data,omitempty"`
+	// Files are the pictures of a call of the command line, which wavesrv wrote in the folder it owns for the session
+	// instead of sending them (#3044): the MCP server never sets it, it returns the image itself.
+	Files []CliFile `json:"files,omitempty"`
+}
+
+// CliFile is a picture a call of the command line brought back: a screenshot or a zoom, written to a file.
+type CliFile struct {
+	Path     string `json:"path"`
+	Mimetype string `json:"mimetype"`
+	Bytes    int    `json:"bytes"`
 }
 
 // CliRequest is one call of `molten browser`. Token is the pane's WAVETERM_JWT, as in HelloRequest: wavesrv takes the
@@ -216,6 +234,22 @@ type CliRequest struct {
 	Token string          `json:"token"`
 	Tool  string          `json:"tool"`
 	Args  json.RawMessage `json:"args,omitempty"`
+	// ForgetAfterRead: the call's pictures are deleted when this terminal runs its next browser command, by which time
+	// the agent has read them.
+	ForgetAfterRead bool `json:"forgetafterread,omitempty"`
+}
+
+// CliForgetRequest is `molten browser forget`: the pictures to delete, or all of the terminal's.
+type CliForgetRequest struct {
+	Token string   `json:"token"`
+	Files []string `json:"files,omitempty"`
+	All   bool     `json:"all,omitempty"`
+}
+
+// CliForgetResult says how many pictures were deleted, and how many were already gone.
+type CliForgetResult struct {
+	Forgotten int `json:"forgotten"`
+	Gone      int `json:"gone"`
 }
 
 func TextResult(text string) CallResult {

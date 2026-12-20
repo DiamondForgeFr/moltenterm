@@ -18,6 +18,9 @@ import "embed"
 // `molten agent session` for the agent companion (FR-SHELL-018).
 // worktrees.md tells how an agent links the worktree of its task to its terminal (FR-SHELL-016).
 // mt-bug.md is the guide for reporting a MoltenTerm bug (FR-MORPH-011).
+// mt-browser.md is the guide that teaches an agent to drive MoltenTerm's browser from the command line (`molten browser`),
+// whatever its CLI and whether or not its MCP server runs (#3044, FR-BRW-029). Its list of commands is written from the
+// bindings of pkg/molten/mcpbrowser ({{BROWSER_COMMANDS}}).
 // local-ci-rule.md is the rule "run the local CI through `molten ci run`", written once: the mt-pipeline guide
 // includes it ({{LOCAL_CI_RULE}}), and the briefing a run appends for an agent (#180) takes it from here.
 // sandbox-rule.md tells an agent what to do when its sandbox blocks the molten command (#989): the mt-morph,
@@ -52,7 +55,7 @@ import "embed"
 // ci-runner.md is the guide of a machine of the project's own as a runner of its remote CI (#2982, FR-MC-051): the security
 // notes, how the developer registers it with their own `gh`, and what its state does. The CI/CD panel opens the same guide.
 //
-//go:embed mod-format.md mt-morph.md language-pack.md mt-pipeline.md mt-bug.md local-ci-rule.md heavy-work.md sandbox-rule.md sf-identity-rule.md work-folder.md ci-runner.md pipeline-format.md agent-states.md agent-integrations.md worktrees.md claude-code-parts.md review.md pr-signature.md pipeline-writing-guide.md pipeline-setup-agent.md materials.md files.md pages.md bookmarks.md learning.md morph-design.md agent-decisions.md agent-plan.md all:examples
+//go:embed mod-format.md mt-morph.md language-pack.md mt-pipeline.md mt-bug.md mt-browser.md local-ci-rule.md heavy-work.md sandbox-rule.md sf-identity-rule.md work-folder.md ci-runner.md pipeline-format.md agent-states.md agent-integrations.md worktrees.md claude-code-parts.md review.md pr-signature.md pipeline-writing-guide.md pipeline-setup-agent.md materials.md files.md pages.md bookmarks.md learning.md morph-design.md agent-decisions.md agent-plan.md all:examples
 var Files embed.FS
 
 const ReviewGuideFile = "review.md"
@@ -62,6 +65,7 @@ const PipelineWritingGuideFile = "pipeline-writing-guide.md"
 const GuideFile = "mt-morph.md"
 const PipelineGuideFile = "mt-pipeline.md"
 const BugGuideFile = "mt-bug.md"
+const BrowserGuideFile = "mt-browser.md"
 const LocalCiRuleFile = "local-ci-rule.md"
 const HeavyWorkRuleFile = "heavy-work.md"
 const SandboxRuleFile = "sandbox-rule.md"

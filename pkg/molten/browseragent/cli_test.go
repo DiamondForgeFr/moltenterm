@@ -104,12 +104,44 @@ func TestCliCallTakesTheTerminalFromItsOwnToken(t *testing.T) {
 func TestCliCallRunsOnlyTheToolsWithACommand(t *testing.T) {
 	m, _, _ := cliWorld(t)
 	term := &cliTerm{m: m, blockId: "term-a", token: "tok-a"}
-	for _, tool := range []string{mcpbrowser.ToolComputer, mcpbrowser.ToolNavigate, mcpbrowser.ToolBatch, mcpbrowser.ToolFormInput,
-		mcpbrowser.ToolListAgents, "unknown", ""} {
+	// The hand-off tools have commands of their own (molten agent list, molten agent send) that do not go through here.
+	for _, tool := range []string{mcpbrowser.ToolListAgents, mcpbrowser.ToolSendToAgent, "unknown", ""} {
 		expectError(t, term.call(tool, `{}`), mcpbrowser.ErrUnknownTool)
 	}
 	if len(m.sessions) != 0 {
 		t.Fatalf("a refused tool opens no session")
+	}
+}
+
+func TestCliCallRunsEveryToolOfTheBrowserServer(t *testing.T) {
+	m, _, _ := cliWorld(t)
+	term := &cliTerm{m: m, blockId: "term-a", token: "tok-a"}
+	tab := createdTabId(t, term.call(mcpbrowser.ToolTabsCreate, `{"url":"https://docs.example/guide"}`))
+	calls := map[string]string{
+		mcpbrowser.ToolTabsContext: `{}`,
+		mcpbrowser.ToolGetPageText: fmt.Sprintf(`{"tabId":%d}`, tab),
+		mcpbrowser.ToolNavigate:    fmt.Sprintf(`{"tabId":%d,"url":"reload"}`, tab),
+		mcpbrowser.ToolReadPage:    fmt.Sprintf(`{"tabId":%d}`, tab),
+		mcpbrowser.ToolFind:        fmt.Sprintf(`{"tabId":%d,"query":"the guide"}`, tab),
+		mcpbrowser.ToolComputer:    fmt.Sprintf(`{"tabId":%d,"action":"wait","duration":0.01}`, tab),
+		mcpbrowser.ToolResize:      fmt.Sprintf(`{"tabId":%d,"width":800,"height":600}`, tab),
+		mcpbrowser.ToolBatch:       fmt.Sprintf(`{"actions":[{"name":"get_page_text","input":{"tabId":%d}}]}`, tab),
+	}
+	for _, def := range mcpbrowser.Tools() {
+		args, ok := calls[def.Name]
+		if !ok {
+			continue
+		}
+		if r := term.call(def.Name, args); !r.IsError && text(r) == "" {
+			t.Errorf("%s answered nothing", def.Name)
+		} else if r.IsError && text(r) == mcpbrowser.ErrUnknownTool {
+			t.Errorf("%s is a tool of the server and must run from the command line: %s", def.Name, text(r))
+		}
+	}
+	for _, def := range mcpbrowser.Tools() {
+		if text(term.call(def.Name, `{}`)) == mcpbrowser.ErrUnknownTool {
+			t.Errorf("%s is a tool of the server and must run from the command line", def.Name)
+		}
 	}
 }
 

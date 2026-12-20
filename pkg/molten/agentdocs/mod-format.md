@@ -320,7 +320,7 @@ The `generic` file is never installed at start: it is for an agent outside the l
 The agents follow the SaaSFoundryAI agent catalog. `~/.agents/skills/` is also read by Gemini CLI, Kimi, GitHub
 Copilot CLI, Cursor, Grok Build and Mistral Vibe. Gemini CLI is kept for those who have it (Code Assist Standard or
 Enterprise, paid API keys); personal Google accounts use Antigravity CLI (`agy`) since 2026-06-18.
-Every guide molten installs starts with `mt-` (`mt-morph`, `mt-pipeline`, `mt-bug`), as SaaSFoundryAI's start with
+Every guide molten installs starts with `mt-` (`mt-morph`, `mt-pipeline`, `mt-bug`, `mt-browser`), as SaaSFoundryAI's start with
 `sf-`, so a slash command shows where it comes from. They replaced the guides named `molten-feature`, `morph`,
 `molten-pipeline` and `molten-bug`: `molten agent install` deletes a guide of those old names that molten wrote, and
 leaves a file or folder of the same name that someone else wrote.

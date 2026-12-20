@@ -43,11 +43,17 @@ and it hands its work to the agent of that first name with a brief (goal, contex
 MoltenTerm's data folder, after you allow it. Its instructions tell the agent its own first name. From a shell, the
 same is `molten agent list --active` and `molten agent send <name> --goal "..."`.
 
-The browser itself needs no MCP server either: from a shell, `molten browser list|open|read|show|close` runs the same
-tools with the same rules (the first action on a site asks you, a tab you stopped or took over is refused), so an agent
-MoltenTerm does not start with its server, Kimi Code included, opens a page in the panel next to its terminal and reads
-it. If you stopped an agent's browser server from the terminal's connections menu, its commands are refused too. See
-`pages.md` in the folder `molten docs` prints.
+The browser is driven from the command line first, and needs no MCP server: every tool of the browser server is a `molten
+browser` command (`list`, `open`, `read`, `find`, `click`, `type`, `screenshot`, `forget`...) with the same rules (the
+first action on a site asks you, a tab you stopped or took over is refused), so an agent whose server MoltenTerm does not
+start, Kimi Code included, or whose server dropped (a stdio server that stopped is not restarted), opens a page in the
+panel next to its terminal, drives it and reads it. A screenshot is a file in a folder MoltenTerm keeps for the session
+and deletes by itself (the agent forgets it once read, else MoltenTerm deletes it after 10 minutes, at the session's end
+and at start). The `mt-browser` skill, installed in every agent, teaches the commands, the agent's first name and how it
+signs its work, so an agent without the server knows them as well as one with it. If you stopped an agent's browser server
+from the terminal's connections menu, its commands are refused too. To know what MoltenTerm added to an agent's run, run
+`molten agent integration status`: it reads the launcher's own report, which an agent's own list of servers (that starts
+each server to test it) does not know. See `pages.md` and `mt-browser.md` in the folder `molten docs` prints.
 
 A first name can be locked for a project, from the agent's Connections: a new agent started in that project gets the
 name back, and no agent of another project gets it. `list_agents` lists a locked name no agent holds as "locked for

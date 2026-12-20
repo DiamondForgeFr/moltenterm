@@ -7,6 +7,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -24,8 +26,11 @@ type browserRun struct {
 	out      *bytes.Buffer
 	errOut   *bytes.Buffer
 	requests []mcpbrowser.CliRequest
+	forgets  []mcpbrowser.CliForgetRequest
 	// answer plays wavesrv: the result of each call, or a link error.
 	answer func(req mcpbrowser.CliRequest) (mcpbrowser.CallResult, error)
+	// forgotten plays wavesrv's answer to a forget.
+	forgotten mcpbrowser.CliForgetResult
 }
 
 func startBrowserRun(t *testing.T, answer func(req mcpbrowser.CliRequest) (mcpbrowser.CallResult, error)) *browserRun {
@@ -36,8 +41,12 @@ func startBrowserRun(t *testing.T, answer func(req mcpbrowser.CliRequest) (mcpbr
 	WrappedStdout, WrappedStderr = run.out, run.errOut
 	moltenJson, WshExitCode = false, 0
 	moltenBrowserSend = func(command string, data any, opts *wshrpc.RpcOpts) (any, error) {
-		if command != mcpbrowser.CliCommand || opts.Route != mcpbrowser.RouteId || opts.Timeout < 190000 {
+		if (command != mcpbrowser.CliCommand && command != mcpbrowser.CliForgetCommand) || opts.Route != mcpbrowser.RouteId || opts.Timeout < 190000 {
 			t.Errorf("a call goes to the browser route's command line command, and waits for a site question: %s %+v", command, opts)
+		}
+		if forget, ok := data.(mcpbrowser.CliForgetRequest); ok {
+			run.forgets = append(run.forgets, forget)
+			return run.forgotten, nil
 		}
 		req, ok := data.(mcpbrowser.CliRequest)
 		if !ok {
@@ -235,10 +244,190 @@ func TestBrowserFailuresExitOneWithTheToolsOwnSentence(t *testing.T) {
 
 func TestBrowserCommandsOutsideMoltenTermAnswerAsTheToolsDo(t *testing.T) {
 	t.Setenv(wshutil.WaveJwtTokenVarName, "")
-	for _, command := range []string{"browser list", "browser open", "browser read", "browser show", "browser close"} {
+	for _, command := range moltenBrowserCommandLines() {
 		cmd := moltenCommandByWords(command)
 		if err := cmd.PreRunE(cmd, nil); err == nil || err.Error() != mcpbrowser.ErrNotInMoltenTerm {
 			t.Errorf("%s outside MoltenTerm: %v", command, err)
 		}
+	}
+}
+
+// Every command of the group, built from a binding or by hand.
+func moltenBrowserCommandLines() []string {
+	var lines []string
+	for _, c := range moltenBrowserCmd.Commands() {
+		lines = append(lines, mcpbrowser.CliGroup+" "+c.Name())
+	}
+	return lines
+}
+
+// The commands of the computer tool (#3044): each runs its tool with its action, on the latest tab unless one is named.
+
+func twoTabsAnswer(then func(req mcpbrowser.CliRequest) mcpbrowser.CallResult) func(req mcpbrowser.CliRequest) (mcpbrowser.CallResult, error) {
+	return func(req mcpbrowser.CliRequest) (mcpbrowser.CallResult, error) {
+		if req.Tool == mcpbrowser.ToolTabsContext {
+			result := mcpbrowser.TextResult("{}")
+			result.Data = json.RawMessage(`{"tabs":[{"tabId":2,"owner":"you","state":"active"},{"tabId":5,"owner":"you","state":"active"}]}`)
+			return result, nil
+		}
+		return then(req), nil
+	}
+}
+
+func TestBrowserComputerCommandsActOnTheLatestTabUnlessOneIsNamed(t *testing.T) {
+	run := startBrowserRun(t, twoTabsAnswer(func(req mcpbrowser.CliRequest) mcpbrowser.CallResult {
+		return mcpbrowser.TextResult("Clicked.")
+	}))
+	run.run("click", "ref_4", "--modifiers", "cmd")
+	run.run("click", "10,20", "--tab", "2")
+	run.run("type", "hello", "world")
+	run.run("navigate", "https://docs.example/a")
+	run.run("find", "sign", "in")
+	run.run("elements", "--interactive", "--tab", "2")
+	want := []string{
+		`tabs_context {}`,
+		`computer {"action":"left_click","modifiers":"cmd","ref":"ref_4","tabId":5}`,
+		`computer {"action":"left_click","coordinate":[10,20],"tabId":2}`,
+		`tabs_context {}`,
+		`computer {"action":"type","tabId":5,"text":"hello world"}`,
+		`tabs_context {}`,
+		`navigate {"tabId":5,"url":"https://docs.example/a"}`,
+		`tabs_context {}`,
+		`find {"query":"sign in","tabId":5}`,
+		`read_page {"filter":"interactive","tabId":2}`,
+	}
+	if got := run.tools(); strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Fatalf("requests:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+func TestBrowserTextThatStartsWithADashGoesAfterTheSeparator(t *testing.T) {
+	run := startBrowserRun(t, twoTabsAnswer(func(req mcpbrowser.CliRequest) mcpbrowser.CallResult {
+		return mcpbrowser.TextResult("Typed.")
+	}))
+	run.run("type", "--tab", "5", "--", "-5 degrees")
+	if got := run.tools(); strings.Join(got, "|") != `computer {"action":"type","tabId":5,"text":"-5 degrees"}` {
+		t.Fatalf("requests: %v", got)
+	}
+}
+
+func TestBrowserCommandsRefuseWhatTheToolCouldNotTakeBeforeAskingWavesrv(t *testing.T) {
+	run := startBrowserRun(t, twoTabsAnswer(func(req mcpbrowser.CliRequest) mcpbrowser.CallResult {
+		return mcpbrowser.TextResult("ok")
+	}))
+	for _, c := range []struct {
+		command string
+		words   []string
+	}{
+		{"wait", []string{"soon"}},
+		{"resize", []string{"wide", "10"}},
+		{"click", []string{"ref_1", "--tab", "x"}},
+		{"scroll", []string{"down", "--amount", "many"}},
+		{"read", []string{"2", "--tab", "5"}},
+		{"form-input", []string{"ref_1", "yes", "--check"}},
+		{"form-input", []string{"ref_1", "--check", "--uncheck"}},
+	} {
+		cmd := moltenCommandByWords("browser " + c.command)
+		cmd.Flags().VisitAll(func(f *pflag.Flag) { f.Value.Set(f.DefValue); f.Changed = false })
+		if err := cmd.ParseFlags(c.words); err != nil {
+			t.Fatalf("%s %v: %v", c.command, c.words, err)
+		}
+		b := mustBinding(t, "browser "+c.command)
+		if err := moltenBrowserRun(b, cmd, cmd.Flags().Args()); err == nil {
+			t.Errorf("%s %v must be refused", c.command, c.words)
+		}
+	}
+	for _, req := range run.tools() {
+		if !strings.HasPrefix(req, "tabs_context") {
+			t.Errorf("a refused command never reaches the tool: %s", req)
+		}
+	}
+}
+
+func TestBrowserScreenshotPrintsThePathOfItsFileAndNeverThePicture(t *testing.T) {
+	file := mcpbrowser.CliFile{Path: "/data/molten/browser-captures/s1/picture-0001.png", Mimetype: "image/png", Bytes: 1234}
+	run := startBrowserRun(t, twoTabsAnswer(func(req mcpbrowser.CliRequest) mcpbrowser.CallResult {
+		result := mcpbrowser.TextResult("Picture file: " + file.Path + " (PNG, 1234 bytes).")
+		result.Files = []mcpbrowser.CliFile{file}
+		return result
+	}))
+	run.run("screenshot", "--scale", "0.5", "--forget-after-read")
+	if !strings.Contains(run.out.String(), file.Path) || strings.Contains(run.out.String(), "base64") {
+		t.Fatalf("the path is printed: %q", run.out.String())
+	}
+	last := run.requests[len(run.requests)-1]
+	if last.Tool != mcpbrowser.ToolComputer || !last.ForgetAfterRead || string(last.Args) != `{"action":"screenshot","scale":0.5,"tabId":5}` {
+		t.Fatalf("--forget-after-read goes to wavesrv with the call: %+v %s", last, last.Args)
+	}
+	run.out.Reset()
+	run.run("screenshot", "--json")
+	var parsed struct {
+		Files []mcpbrowser.CliFile `json:"files"`
+	}
+	if err := json.Unmarshal(run.out.Bytes(), &parsed); err != nil || len(parsed.Files) != 1 || parsed.Files[0] != file {
+		t.Fatalf("--json lists the files: %s %v", run.out.String(), err)
+	}
+	if run.requests[len(run.requests)-1].ForgetAfterRead {
+		t.Fatalf("a picture stays until it is forgotten when nobody asked otherwise")
+	}
+}
+
+func TestBrowserBatchReadsItsStepsFromAFileOrTheStandardInput(t *testing.T) {
+	steps := `[{"name":"find","input":{"query":"search"}},{"name":"computer","input":{"action":"screenshot"}}]`
+	run := startBrowserRun(t, func(req mcpbrowser.CliRequest) (mcpbrowser.CallResult, error) {
+		return mcpbrowser.TextResult("Done."), nil
+	})
+	path := filepath.Join(t.TempDir(), "steps.json")
+	if err := os.WriteFile(path, []byte(steps), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	run.run("batch", path, "--tab", "3", "--forget-after-read")
+	stdin, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stdin.Close()
+	oldStdin := os.Stdin
+	os.Stdin = stdin
+	t.Cleanup(func() { os.Stdin = oldStdin })
+	run.run("batch", "-")
+	want := []string{
+		`batch {"actions":[{"input":{"query":"search","tabId":3},"name":"find"},{"input":{"action":"screenshot","tabId":3},"name":"computer"}]}`,
+		`batch {"actions":[{"input":{"query":"search"},"name":"find"},{"input":{"action":"screenshot"},"name":"computer"}]}`,
+	}
+	if got := run.tools(); strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Fatalf("requests:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	if !run.requests[0].ForgetAfterRead || run.requests[1].ForgetAfterRead {
+		t.Fatalf("--forget-after-read goes with the batch that asked: %+v", run.requests)
+	}
+	cmd := moltenCommandByWords("browser batch")
+	if err := moltenBrowserRun(mustBinding(t, "browser batch"), cmd, []string{filepath.Join(t.TempDir(), "missing.json")}); err == nil {
+		t.Errorf("a batch file that is not there is an error")
+	}
+}
+
+func TestBrowserForgetSendsTheTerminalsTokenAndTheFilesItNames(t *testing.T) {
+	run := startBrowserRun(t, func(req mcpbrowser.CliRequest) (mcpbrowser.CallResult, error) {
+		return mcpbrowser.TextResult("{}"), nil
+	})
+	run.forgotten = mcpbrowser.CliForgetResult{Forgotten: 2, Gone: 1}
+	run.run("forget", "/a/one.png", "/a/two.png")
+	if !strings.HasPrefix(run.out.String(), "Forgot 2 picture(s). 1 were already gone.\n") {
+		t.Fatalf("out: %q", run.out.String())
+	}
+	run.out.Reset()
+	run.run("forget", "--all", "--json")
+	if len(run.forgets) != 2 || run.forgets[0].Token != "tok-test" || strings.Join(run.forgets[0].Files, "|") != "/a/one.png|/a/two.png" || run.forgets[0].All {
+		t.Fatalf("forget with files: %+v", run.forgets)
+	}
+	if !run.forgets[1].All || len(run.forgets[1].Files) != 0 {
+		t.Fatalf("forget --all: %+v", run.forgets[1])
+	}
+	if !strings.Contains(run.out.String(), `"forgotten": 2`) {
+		t.Fatalf("out: %q", run.out.String())
+	}
+	if len(run.requests) != 0 {
+		t.Fatalf("forgetting reads no page: %v", run.tools())
 	}
 }

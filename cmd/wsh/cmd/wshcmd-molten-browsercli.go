@@ -6,6 +6,7 @@ package cmd
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -21,12 +22,13 @@ import (
 	"github.com/wavetermdev/waveterm/pkg/wshutil"
 )
 
-// `molten browser list|open|read|show|close` (#2596, FR-BRW-008): the tools of MoltenTerm's browser server for an agent
-// that can run a command and has no MCP server. Each command is built from a binding of pkg/molten/mcpbrowser (its
-// arguments and its help come from the tool's own definition) and sends one call of that tool to wavesrv, which runs the
-// tool's code as it does for the MCP server, with the same scope, permissions and questions to the developer. Only a
-// local page, which no tool opens, goes the way `molten open` sends it: queued in the browser panel, which asks the
-// developer before it loads the file.
+// `molten browser ...` (#2596, FR-BRW-008, #3044, FR-BRW-029): every tool of MoltenTerm's browser server for an agent that
+// can run a command, whether or not its MCP server runs. Each command is built from a binding of pkg/molten/mcpbrowser
+// (its arguments, its flags and its help come from the tool's own definition) and sends one call of that tool to
+// wavesrv, which runs the tool's code as it does for the MCP server, with the same scope, permissions, Take over and Stop
+// and questions to the developer. Only a local page, which no tool opens, goes the way `molten open` sends it: queued in
+// the browser panel, which asks the developer before it loads the file. A picture is a file wavesrv wrote, whose path the
+// command prints, never bytes on the terminal.
 
 const (
 	// Longer than wavesrv's own limit on a call (a 2-minute site permission wait, then a page load), like the MCP servers'.
@@ -35,15 +37,23 @@ const (
 	// The tool a command was built from, for the guard test.
 	moltenBrowserToolAnnotation = "molten:tool"
 
+	// The command a hand-written command of the group stands for, for the guard test.
+	moltenBrowserOnlyAnnotation = "molten:cli-only"
+
 	moltenBrowserSchemeRefused = "Only http and https pages and existing local files can be opened"
+
+	// A batch is a few hundred steps at most; a file past this is not one.
+	moltenBrowserMaxBatchBytes = 4 << 20
 )
 
 var moltenBrowserCmd = &cobra.Command{
 	Use:   mcpbrowser.CliGroup,
-	Short: "use MoltenTerm's browser panel from a shell, with no MCP server: list, open, read, show, close",
-	Long: "Use the browser panel next to this terminal from a shell: the tools of MoltenTerm's browser server, for an agent that\n" +
-		"has no MCP server (Claude Code, Codex and Kimi Code alike). Run molten browser list to see what you hold, then open,\n" +
-		"read, show and close. Details: pages.md in the folder molten docs prints.",
+	Short: "drive MoltenTerm's browser panel from a shell, with no MCP server: open, find, click, type, screenshot, read",
+	Long: "Drive the browser panel next to this terminal from a shell: every tool of MoltenTerm's browser server, for an agent\n" +
+		"that can run a command (Claude Code, Codex, Kimi Code and any other), whether or not its MCP server runs. Run molten\n" +
+		"browser list to see what you hold, then open, find, click, type, screenshot and read. A screenshot is written to a file\n" +
+		"whose path is printed: read it, then run molten browser forget with the path. Details: mt-browser.md, in the folder\n" +
+		"molten docs prints.",
 	Args: cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		return cmd.Help()
@@ -58,36 +68,122 @@ func init() {
 		}
 		moltenBrowserCmd.AddCommand(makeMoltenBrowserCommand(b))
 	}
+	for _, only := range mcpbrowser.CliOnlyCommands() {
+		moltenBrowserCmd.AddCommand(makeMoltenBrowserOnlyCommand(only))
+	}
 }
 
 func makeMoltenBrowserCommand(b mcpbrowser.CliBinding) *cobra.Command {
-	words := strings.Fields(b.Command)
-	use := words[len(words)-1]
-	required := 0
-	for _, arg := range b.Args {
-		if arg.Optional {
-			use += " [" + arg.Name + "]"
-			continue
-		}
-		use += " <" + arg.Name + ">"
-		required++
+	min, max := mcpbrowser.CliArity(b)
+	args := cobra.RangeArgs(min, max)
+	if max < 0 {
+		args = cobra.MinimumNArgs(min)
 	}
 	cmd := &cobra.Command{
-		Use:   use,
+		Use:   mcpbrowser.CliUse(b),
 		Short: b.Short,
 		Long: b.Short + ".\n\nThis runs the tool " + b.Tool + " of MoltenTerm's browser server without an MCP server, with the same rules: only your own\n" +
 			"tabs and the ones the developer shared with you, in this workspace; the first action on a site asks the developer;\n" +
-			"what a page says comes back inside a notice that it is not from the user. Details: pages.md in the folder molten docs prints.",
-		Args:        cobra.RangeArgs(required, len(b.Args)),
+			"what a page says comes back inside a notice that it is not from the user. Text that starts with a dash goes after --.\n" +
+			"Details: mt-browser.md in the folder molten docs prints.",
+		Args:        args,
 		RunE:        moltenWrap(func(cmd *cobra.Command, args []string) error { return moltenBrowserRun(b, cmd, args) }),
 		PreRunE:     moltenBrowserPreRun,
 		Annotations: map[string]string{moltenBrowserToolAnnotation: b.Tool},
 	}
 	for _, f := range b.Flags {
-		cmd.Flags().Bool(f.Name, false, mcpbrowser.CliUsage(b.Tool, f.Property))
+		switch mcpbrowser.CliFlagKind(b, f) {
+		case "bool":
+			cmd.Flags().Bool(f.Name, false, mcpbrowser.CliFlagUsage(b, f))
+		default:
+			cmd.Flags().String(f.Name, "", mcpbrowser.CliFlagUsage(b, f))
+		}
+	}
+	if mcpbrowser.CliTakesTab(b) {
+		cmd.Flags().String(moltenBrowserTabFlag, "", moltenBrowserTabUsage(b))
+	}
+	if b.Pictures {
+		cmd.Flags().Bool(mcpbrowser.CliForgetAfterReadFlag, false,
+			"have MoltenTerm delete the picture file when you run your next molten browser command, once you have read it")
 	}
 	cmd.Flags().BoolVar(&moltenJson, "json", false, "print the result as JSON")
 	return cmd
+}
+
+const moltenBrowserTabFlag = "tab"
+
+func moltenBrowserTabUsage(b mcpbrowser.CliBinding) string {
+	if b.Tool == mcpbrowser.ToolBatch {
+		return "the tab of the steps that name none (a step's own tabId wins)"
+	}
+	return "the number of the tab, as molten browser list shows it (default: your latest tab)"
+}
+
+// moltenBrowserFlags are the flags the caller set, by name, the way mcpbrowser.CliArgs takes them: a switch is "true".
+func moltenBrowserFlags(b mcpbrowser.CliBinding, cmd *cobra.Command) map[string]string {
+	set := map[string]string{}
+	names := []string{moltenBrowserTabFlag}
+	for _, f := range b.Flags {
+		names = append(names, f.Name)
+	}
+	for _, name := range names {
+		flag := cmd.Flags().Lookup(name)
+		if flag == nil || !flag.Changed {
+			continue
+		}
+		set[name] = flag.Value.String()
+	}
+	return set
+}
+
+// makeMoltenBrowserOnlyCommand builds a command that has no tool of the server: the one thing only the command line has.
+func makeMoltenBrowserOnlyCommand(only mcpbrowser.CliOnly) *cobra.Command {
+	b := mcpbrowser.CliBinding{Command: only.Command, Short: only.Short, Args: only.Args}
+	min, max := mcpbrowser.CliArity(b)
+	args := cobra.RangeArgs(min, max)
+	if max < 0 {
+		args = cobra.MinimumNArgs(min)
+	}
+	cmd := &cobra.Command{
+		Use:   mcpbrowser.CliUse(b),
+		Short: only.Short,
+		Long: only.Short + ".\n\nA picture that molten browser screenshot, zoom or batch wrote is a file in a folder MoltenTerm keeps for this terminal's\n" +
+			"session. Read it, then forget it: MoltenTerm deletes what you forgot at once, what you left after 10 minutes, and\n" +
+			"the whole folder when the session ends. Only files molten browser printed can be forgotten.",
+		Args:        args,
+		RunE:        moltenWrap(func(cmd *cobra.Command, args []string) error { return moltenBrowserForget(cmd, args) }),
+		PreRunE:     moltenBrowserPreRun,
+		Annotations: map[string]string{moltenBrowserOnlyAnnotation: only.Command},
+	}
+	cmd.Flags().Bool("all", false, "forget every picture this terminal's session holds")
+	cmd.Flags().BoolVar(&moltenJson, "json", false, "print the result as JSON")
+	return cmd
+}
+
+func moltenBrowserForget(cmd *cobra.Command, files []string) error {
+	token, err := moltenBrowserToken()
+	if err != nil {
+		return err
+	}
+	all, _ := cmd.Flags().GetBool("all")
+	resp, err := moltenBrowserSend(mcpbrowser.CliForgetCommand, mcpbrowser.CliForgetRequest{Token: token, Files: files, All: all},
+		&wshrpc.RpcOpts{Route: mcpbrowser.RouteId, Timeout: moltenBrowserCliTimeoutMs})
+	if err != nil {
+		return fmt.Errorf("%s", strings.TrimSpace(err.Error()))
+	}
+	var result mcpbrowser.CliForgetResult
+	if err := utilfn.ReUnmarshal(&result, resp); err != nil {
+		return fmt.Errorf("unreadable answer from MoltenTerm: %v", err)
+	}
+	if moltenJson {
+		return moltenWriteJson(result)
+	}
+	text := fmt.Sprintf("Forgot %d picture(s).", result.Forgotten)
+	if result.Gone > 0 {
+		text += fmt.Sprintf(" %d were already gone.", result.Gone)
+	}
+	WriteStdout("%s\n", text)
+	return nil
 }
 
 func moltenBrowserToken() (string, error) {
@@ -112,13 +208,13 @@ var moltenBrowserSend = func(command string, data any, opts *wshrpc.RpcOpts) (an
 }
 
 // moltenBrowserCallTool sends one call of a tool to wavesrv, which finds the terminal's session from its token.
-func moltenBrowserCallTool(tool string, input json.RawMessage) (mcpbrowser.CallResult, error) {
+func moltenBrowserCallTool(tool string, input json.RawMessage, forgetAfterRead bool) (mcpbrowser.CallResult, error) {
 	var result mcpbrowser.CallResult
 	token, err := moltenBrowserToken()
 	if err != nil {
 		return result, err
 	}
-	resp, err := moltenBrowserSend(mcpbrowser.CliCommand, mcpbrowser.CliRequest{Token: token, Tool: tool, Args: input},
+	resp, err := moltenBrowserSend(mcpbrowser.CliCommand, mcpbrowser.CliRequest{Token: token, Tool: tool, Args: input, ForgetAfterRead: forgetAfterRead},
 		&wshrpc.RpcOpts{Route: mcpbrowser.RouteId, Timeout: moltenBrowserCliTimeoutMs})
 	if err != nil {
 		return result, fmt.Errorf("%s", strings.TrimSpace(err.Error()))
@@ -129,8 +225,8 @@ func moltenBrowserCallTool(tool string, input json.RawMessage) (mcpbrowser.CallR
 	return result, nil
 }
 
-func moltenBrowserCall(tool string, input json.RawMessage) (mcpbrowser.CliView, error) {
-	result, err := moltenBrowserCallTool(tool, input)
+func moltenBrowserCall(tool string, input json.RawMessage, forgetAfterRead bool) (mcpbrowser.CliView, error) {
+	result, err := moltenBrowserCallTool(tool, input, forgetAfterRead)
 	if err != nil {
 		return mcpbrowser.CliView{}, err
 	}
@@ -139,7 +235,7 @@ func moltenBrowserCall(tool string, input json.RawMessage) (mcpbrowser.CliView, 
 
 // moltenBrowserLatestTab is the tab a command takes when none is named: the newest one the terminal's session holds.
 func moltenBrowserLatestTab() (int64, error) {
-	result, err := moltenBrowserCallTool(mcpbrowser.ToolTabsContext, json.RawMessage(`{}`))
+	result, err := moltenBrowserCallTool(mcpbrowser.ToolTabsContext, json.RawMessage(`{}`), false)
 	if err != nil {
 		return 0, err
 	}
@@ -167,31 +263,91 @@ func moltenBrowserPrint(view mcpbrowser.CliView) error {
 }
 
 func moltenBrowserRun(b mcpbrowser.CliBinding, cmd *cobra.Command, args []string) error {
-	set := map[string]bool{}
-	for _, f := range b.Flags {
-		if on, _ := cmd.Flags().GetBool(f.Name); on {
-			set[f.Name] = true
-		}
+	flags := moltenBrowserFlags(b, cmd)
+	forget := false
+	if b.Pictures {
+		forget, _ = cmd.Flags().GetBool(mcpbrowser.CliForgetAfterReadFlag)
 	}
 	if b.Tool == mcpbrowser.ToolTabsCreate {
-		return moltenBrowserOpen(b, args[0], set)
+		return moltenBrowserOpen(b, args[0], flags)
 	}
-	if len(args) < len(b.Args) && b.Args[len(args)].Optional && b.Args[len(args)].Property == "tabId" {
-		tab, err := moltenBrowserLatestTab()
-		if err != nil {
-			return err
-		}
-		args = append(args, strconv.FormatInt(tab, 10))
-	}
-	input, err := mcpbrowser.CliArgs(b, args, set)
+	args, err := moltenBrowserReadFiles(b, args)
 	if err != nil {
 		return err
 	}
-	view, err := moltenBrowserCall(b.Tool, input)
+	args, flags, err = moltenBrowserDefaultTab(b, args, flags)
+	if err != nil {
+		return err
+	}
+	input, err := mcpbrowser.CliArgs(b, args, flags)
+	if err != nil {
+		return err
+	}
+	view, err := moltenBrowserCall(b.Tool, input, forget)
 	if err != nil {
 		return err
 	}
 	return moltenBrowserPrint(view)
+}
+
+// moltenBrowserReadFiles replaces a file argument (the steps of a batch) by what the file holds: the standard input
+// when it is - or when no file is given.
+func moltenBrowserReadFiles(b mcpbrowser.CliBinding, args []string) ([]string, error) {
+	for i, arg := range b.Args {
+		if !arg.File {
+			continue
+		}
+		var reader io.Reader = os.Stdin
+		if i < len(args) && args[i] != "-" {
+			file, err := os.Open(args[i])
+			if err != nil {
+				return nil, fmt.Errorf("cannot read the batch file %s: %v", args[i], err)
+			}
+			defer file.Close()
+			reader = file
+		}
+		raw, err := io.ReadAll(io.LimitReader(reader, moltenBrowserMaxBatchBytes+1))
+		if err != nil {
+			return nil, fmt.Errorf("cannot read the batch: %v", err)
+		}
+		if len(raw) > moltenBrowserMaxBatchBytes {
+			return nil, fmt.Errorf("the batch is larger than %d MB: split it", moltenBrowserMaxBatchBytes>>20)
+		}
+		rest := append([]string{}, args...)
+		if i < len(rest) {
+			rest[i] = string(raw)
+		} else {
+			rest = append(rest, string(raw))
+		}
+		return rest, nil
+	}
+	return args, nil
+}
+
+// moltenBrowserDefaultTab gives a command that acts on a tab and names none your latest one: as the argument when the
+// command has one, else as --tab.
+func moltenBrowserDefaultTab(b mcpbrowser.CliBinding, args []string, flags map[string]string) ([]string, map[string]string, error) {
+	if !mcpbrowser.CliDefaultsToLatestTab(b) || flags[moltenBrowserTabFlag] != "" {
+		return args, flags, nil
+	}
+	index := mcpbrowser.CliTabArg(b)
+	if index >= 0 && len(args) > index {
+		return args, flags, nil
+	}
+	tab, err := moltenBrowserLatestTab()
+	if err != nil {
+		return nil, nil, err
+	}
+	word := strconv.FormatInt(tab, 10)
+	if index >= 0 && len(args) == index {
+		return append(append([]string{}, args...), word), flags, nil
+	}
+	withTab := map[string]string{}
+	for k, v := range flags {
+		withTab[k] = v
+	}
+	withTab[moltenBrowserTabFlag] = word
+	return args, withTab, nil
 }
 
 // A page's address, as `molten open` reads one: a scheme is written out, a bare host is an address (localhost gets http).
@@ -277,19 +433,19 @@ func moltenBrowserLocalFile(path string) (string, error) {
 	return (&url.URL{Scheme: "file", Path: slashed}).String(), nil
 }
 
-func moltenBrowserOpen(b mcpbrowser.CliBinding, arg string, set map[string]bool) error {
+func moltenBrowserOpen(b mcpbrowser.CliBinding, arg string, flags map[string]string) error {
 	page, file, err := moltenBrowserTarget(arg)
 	if err != nil {
 		return err
 	}
 	if file != "" {
-		return moltenBrowserOpenLocal(file, set["new-tab"])
+		return moltenBrowserOpenLocal(file, flags["new-tab"] == "true")
 	}
-	input, err := mcpbrowser.CliArgs(b, []string{page}, set)
+	input, err := mcpbrowser.CliArgs(b, []string{page}, flags)
 	if err != nil {
 		return err
 	}
-	view, err := moltenBrowserCall(b.Tool, input)
+	view, err := moltenBrowserCall(b.Tool, input, false)
 	if err != nil {
 		return err
 	}

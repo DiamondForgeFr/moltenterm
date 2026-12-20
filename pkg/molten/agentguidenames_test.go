@@ -40,7 +40,7 @@ func TestEveryGuideNameStartsWithTheMtPrefix(t *testing.T) {
 			t.Errorf("guide %q is current and carries ReplacedBy %q", guide.Name, guide.ReplacedBy)
 		}
 	}
-	for _, name := range []string{AgentGuideName, PipelineGuideName, BugGuideName} {
+	for _, name := range []string{AgentGuideName, PipelineGuideName, BugGuideName, BrowserGuideName} {
 		if !seen[name] {
 			t.Errorf("%s is not in AgentGuides", name)
 		}
