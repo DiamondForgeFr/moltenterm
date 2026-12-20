@@ -26,7 +26,7 @@ import { countsLine, tickerItems } from "./next-station-model";
 import { PendingChangesDialog } from "./pending-changes-dialog";
 import { ProjectActions } from "./project-actions";
 import type { ProjectCardProps } from "./project-context";
-import { RcShipsDialog } from "./rc-ships-dialog";
+import { ShipsDialog } from "./ships-dialog";
 import { Eyebrow, LatestChanges, ProjectBadge, StationScheduleText } from "./station-parts";
 
 // The swatch before a row's name: the colour of the lane it stands for on the map below.
@@ -148,7 +148,10 @@ export function LineStationHeader(props: ProjectCardProps) {
     const prefix = git?.tagprefix || DefaultTagPrefix;
     const trunk = line.trunk || git?.trunk || "develop";
     const rc = useMemo(() => rcStation(line, prefix, milestones), [line, prefix, milestones, locale]);
-    const dev = useMemo(() => developStation(line, prefix, milestones), [line, prefix, milestones, locale]);
+    const dev = useMemo(
+        () => developStation(line, prefix, milestones, snapshot.nextrelease),
+        [line, prefix, milestones, snapshot.nextrelease, locale]
+    );
     const counts = useMemo(() => developCounts(line, trunk), [line, trunk, locale]);
     const trunkGit = useMemo(() => developGit(git, line), [git, line]);
     const items = useMemo(() => tickerItems(trunkGit), [trunkGit]);
@@ -248,6 +251,7 @@ export function LineStationHeader(props: ProjectCardProps) {
                                         showRuns();
                                     }}
                                     onShowRelease={showRuns}
+                                    onShowShips={() => setShipRc(true)}
                                 />
                             ) : null}
                             <RcMoreMenu
@@ -317,7 +321,15 @@ export function LineStationHeader(props: ProjectCardProps) {
                 </div>
             </div>
             {items.length > 0 ? <LatestChanges items={items} trunk={trunk} total={counts.total} /> : null}
-            {shipRc ? <RcShipsDialog line={line} tag={rc.tag} trunk={trunk} onClose={() => setShipRc(false)} /> : null}
+            {shipRc ? (
+                <ShipsDialog
+                    dir={project.dir}
+                    prefix={prefix}
+                    proposal={snapshot.nextrelease?.public}
+                    onClose={() => setShipRc(false)}
+                    onChanged={refresh}
+                />
+            ) : null}
             {shipDev && git != null ? (
                 <PendingChangesDialog
                     dir={project.dir}

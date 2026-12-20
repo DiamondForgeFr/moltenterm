@@ -362,7 +362,8 @@ export function terminusText(model: LineMapModel): { title: string; sub: string;
     if (term.state === "nothing" || !term.tag) {
         return { title, sub, status: t("mc.lineMap.nothingToRelease") };
     }
-    if (term.state !== "derived") {
+    const counts = term.state === "derived" || (term.state === "planned" && term.waiting > 0);
+    if (!counts) {
         return { title, sub, status: term.chip };
     }
     const waiting =

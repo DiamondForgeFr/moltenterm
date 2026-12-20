@@ -42,10 +42,14 @@ function SingleStationHeader(props: ProjectCardProps) {
     const locale = useLocale();
     const git = snapshot?.git;
     const milestones = snapshot?.github?.milestones;
-    const station = useMemo(() => nextStation(git, release, milestones), [git, release, milestones, locale]);
+    const proposals = snapshot?.nextrelease;
+    const station = useMemo(
+        () => nextStation(git, release, proposals, milestones),
+        [git, release, proposals, milestones, locale]
+    );
     const schedule = useMemo(
-        () => stationSchedule(station, milestones, git?.tagprefix),
-        [station, milestones, git?.tagprefix]
+        () => stationSchedule(station, milestones, git?.tagprefix, undefined, proposals?.following?.[0]),
+        [station, milestones, git?.tagprefix, proposals]
     );
     const counts = useMemo(() => waitingCounts(git), [git, locale]);
     const items = useMemo(() => tickerItems(git), [git]);
@@ -78,6 +82,9 @@ function SingleStationHeader(props: ProjectCardProps) {
                         <span className="text-13 text-secondary">
                             {station?.note == null ? <DominoLoader className="mr-1.5" /> : null}
                             {station?.note ?? t("project.station.reading")}
+                            {station?.commitsnote ? (
+                                <span data-testid="next-station-commits-note"> {station.commitsnote}</span>
+                            ) : null}
                             {station?.warning ? (
                                 <span data-testid="next-station-warning"> {station.warning}</span>
                             ) : null}

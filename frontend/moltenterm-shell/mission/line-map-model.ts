@@ -16,6 +16,7 @@ import type { CiBranch, CiState, CiVerdictStatus } from "./ci-model";
 import type { GithubRelease, Milestone, PullRequest } from "./github";
 import type { BuildMarker, LocalBuild } from "./line-map-builds";
 import type { MissionGit } from "./mission-model";
+import type { ReleaseProposals } from "./next-release";
 import type { LineCarry, LineConflict, LineFacts, LineFixState } from "./release-line-facts";
 import type { ReleaseSession } from "./release-model";
 
@@ -93,7 +94,7 @@ export function canSetUpRelease(terminus: LineMapTerminus, session: ReleaseSessi
         terminus != null &&
         terminus.fromLine == null &&
         terminus.state !== "nothing" &&
-        terminus.state !== "planned" &&
+        (terminus.state !== "planned" || terminus.waiting > 0) &&
         terminus.tag != null &&
         session == null
     );
@@ -189,6 +190,9 @@ export type LineMapInput = {
     session?: ReleaseSession;
     // The open GitHub milestones: the terminus shows its milestone's due date as the header's chip does.
     milestones?: readonly Milestone[];
+    // The version the next release carries, as the collector proposes it (FR-REL-011): the terminus words it as the header
+    // does.
+    nextrelease?: ReleaseProposals;
     // The delivered local builds, from their manifests.
     builds?: readonly LocalBuild[];
     // The open release line, as the collector read it (FR-REL-010).

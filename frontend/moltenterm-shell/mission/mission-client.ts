@@ -40,6 +40,7 @@ import { useMissionScope } from "./mission-scope";
 import type { CarryToLineResult, FreezeResult } from "./release-line-facts";
 import { ReleaseChannel, ReleaseMilestone, ReleaseSession } from "./release-model";
 import { ReleaseFacts } from "./release-run";
+import type { ShipsReport } from "./release-ships";
 import type { SlotAnswer, SlotBusy } from "./slot-ask-model";
 
 // must match the names in pkg/molten/mission/collector.go
@@ -68,6 +69,8 @@ export const MissionCiEvent = "molten:mission:ci";
 export const MissionBuildsCommand = "moltenmissionbuilds";
 export const MissionBuildSourceCommand = "moltenmissionbuildsource";
 export const MissionFreezePreviewCommand = "moltenmissionfreezepreview";
+// must match LineShipsCommand in pkg/molten/mission/collector.go
+export const MissionLineShipsCommand = "moltenmissionlineships";
 export const MissionFreezeLineCommand = "moltenmissionfreezeline";
 export const MissionUnfreezeLineCommand = "moltenmissionunfreezeline";
 export const MissionCarryLineCommand = "moltenmissioncarryline";
@@ -563,22 +566,29 @@ export function missionCarryToLine(dir: string, ticket: number): Promise<CarryTo
 export type TicketsMoved = { milestone: string; moved: number[]; pulls?: number[] };
 
 // Moves an open ticket of the milestone a freeze would set aside (ticket 0: every one) to another open milestone: the one
-// titled `to`, the next one without it. The ticket's open pull requests go with it. Refused as the engine refuses it.
-export function missionMoveTickets(dir: string, ticket: number, to?: string): Promise<TicketsMoved> {
+// titled `to`, the next one without it. The ticket's open pull requests go with it. Refused as the engine refuses it. With a
+// version, the milestone is the one of that open release line, which its public release waits for (FR-REL-011).
+export function missionMoveTickets(dir: string, ticket: number, to?: string, version?: string): Promise<TicketsMoved> {
     return TabRpcClient.wshRpcCall(
         MissionMoveTicketsCommand,
-        { dir, ticket: ticket || undefined, to: to || undefined },
+        { dir, ticket: ticket || undefined, to: to || undefined, version: version || undefined },
         { route: MissionRouteId, timeout: 300000 }
     );
 }
 
-// Closes an open ticket of that milestone as not planned.
-export function missionCancelTicket(dir: string, ticket: number): Promise<void> {
+// Closes an open ticket of that milestone as not planned (of the open line's milestone with a version).
+export function missionCancelTicket(dir: string, ticket: number, version?: string): Promise<void> {
     return TabRpcClient.wshRpcCall(
         MissionCancelTicketCommand,
-        { dir, ticket },
+        { dir, ticket, version: version || undefined },
         { route: MissionRouteId, timeout: 300000 }
     );
+}
+
+// What the open release line ships (FR-REL-011), read when the list or the Release menu opens, never on a timer: null when
+// no line is open.
+export function missionLineShips(dir: string): Promise<ShipsReport> {
+    return TabRpcClient.wshRpcCall(MissionLineShipsCommand, { dir }, { route: MissionRouteId, timeout: 120000 });
 }
 
 // must match PipelineDrift in pkg/molten/mission/release_drift.go: the checkout's pipeline is not the one the release

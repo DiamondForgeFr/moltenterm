@@ -358,9 +358,9 @@ export function buildLineMap(input: LineMapInput): LineMapModel {
     const stations = onMain.filter((s) => s.at >= start && s.at <= now + Day);
     const earlier = onMain.filter((s) => s.at < start).reverse();
 
-    const state = releaseState(tree.tags, git.ahead ?? [], git.sincepublic ?? [], rules);
+    const state = releaseState(tree.tags, git.ahead ?? [], rules);
     const terminus: LineMapTerminus = {
-        ...nextStation(git, input.session, input.milestones, now),
+        ...nextStation(git, input.session, input.nextrelease, input.milestones, now),
         waiting: state.pending.total,
     };
     if (split.line != null && !split.line.closed) {

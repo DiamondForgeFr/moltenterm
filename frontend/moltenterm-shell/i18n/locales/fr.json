@@ -6060,7 +6060,87 @@
             "noNotes": "Aucune note trouvée pour ce tag.",
             "noRc": "Pas encore de release candidate.",
             "lastPublic": "Dernière version publique",
-            "noneYet": "Aucune pour l'instant."
+            "noneYet": "Aucune pour l'instant.",
+            "ships": {
+                "title": "Ce que {tag} livre",
+                "titleReading": "Ce que la RC livre",
+                "reading": "Lecture de ce que la RC livre…",
+                "failed": "Ce que la RC livre n'a pas pu être lu : {error}",
+                "noLine": "Aucune RC n'est ouverte : il n'y a rien à lister.",
+                "gitOnly": "GitHub n'a pas pu être lu : la liste vient de git seul (les sujets des commits groupés par #N). Les jalons et les tickets fermés ne sont pas montrés.",
+                "gitOnlyWhy": "GitHub a répondu : {error}",
+                "blockTitle": "Bloque la release",
+                "blockSummary": "Tant qu'il en reste un, la version publique attend ; une candidate peut quand même partir.",
+                "blocked": {
+                    "one": "Le jalon {milestone} a un ticket ouvert : la release attend qu'il soit déplacé, annulé ou terminé.",
+                    "other": "Le jalon {milestone} a {count} tickets ouverts : la release attend que chacun soit déplacé, annulé ou terminé."
+                },
+                "openedNobody": "Ouvert {when} · personne dessus",
+                "openedAssigned": "Ouvert {when} · {names} dessus",
+                "exits": {
+                    "moveAll": "Tout déplacer vers {milestone}",
+                    "moveAllTip": "Déplace chaque ticket ouvert de ce jalon, avec ses pull requests ouvertes, vers {milestone}.",
+                    "move": "Déplacer",
+                    "moveTip": "Déplace #{number} et ses pull requests ouvertes vers {milestone}.",
+                    "moveNowhere": "Aucun autre jalon ouvert où le déplacer.",
+                    "cancel": "Annuler",
+                    "cancelTip": "Ferme #{number} comme non planifié, après votre confirmation.",
+                    "cancelAsk": "Annuler #{number} ? Il est fermé comme « non planifié ».",
+                    "cancelNo": "Non",
+                    "cancelGo": "Annuler le ticket",
+                    "finish": "Terminer",
+                    "finishTip": "Ouvre #{number} sur GitHub, où il peut être terminé. La release attend.",
+                    "openTip": "Ouvrir #{number} sur GitHub",
+                    "noteMove": "Déplacer envoie un ticket vers {milestone}, le prochain jalon ouvert, avec ses pull requests ouvertes. Annuler le ferme comme non planifié.",
+                    "noteFinish": "Terminer ouvre le ticket sur GitHub, où il avance. La release l'attend."
+                },
+                "checkTitle": "À vérifier",
+                "checkSummary": "Des avertissements : la release peut partir quand même.",
+                "leavesTitle": "Ce qui part",
+                "leavesSummary": "Depuis {tag}, candidates comprises.",
+                "leavesSummaryStart": "Depuis le début de l'historique, candidates comprises.",
+                "tickets": {
+                    "one": "1 ticket",
+                    "other": "{count} tickets"
+                },
+                "commits": {
+                    "one": "1 commit",
+                    "other": "{count} commits"
+                },
+                "empty": "Aucun commit de la RC ne livre encore quoi que ce soit depuis la dernière release.",
+                "groupMilestone": "Jalon {milestone}",
+                "groupOther": "Autre jalon",
+                "groupFixes": "Correctifs depuis le gel",
+                "groupAll": "Tickets",
+                "groupUnread": "Jalon non lu",
+                "more": {
+                    "one": "et 1 ticket de plus",
+                    "other": "et {count} tickets de plus"
+                },
+                "commitsIn": "{commits} · dans {candidate}",
+                "kind": {
+                    "breaking": "rupture",
+                    "feat": "fonctionnalité",
+                    "fix": "correctif",
+                    "other": "changement"
+                },
+                "milestoneTag": "jalon {milestone}",
+                "noMilestoneTag": "sans jalon",
+                "fixTag": "correctif de la RC",
+                "warn": {
+                    "othermilestone": "Fusionné avant le gel : il part dans {version}.",
+                    "notonline": "Fusionné sur {trunk} après le gel : il n'est pas dans la RC.",
+                    "closed": "Fermé sans commit sur la RC : rien n'en part.",
+                    "noticket": "Un commit de la RC qui ne nomme aucun ticket.",
+                    "noticketFix": "Un commit de la RC qui ne nomme aucun ticket, et {trunk} ne l'a pas non plus.",
+                    "notontrunk": "Pas encore sur {trunk}."
+                },
+                "untrackedMore": {
+                    "one": "et 1 commit de plus sans ticket",
+                    "other": "et {count} commits de plus sans ticket"
+                },
+                "footer": "Les jalons sont lus sur GitHub ; sans lui la liste vient de git seul et le dit."
+            }
         },
         "releaseMenu": {
             "noMilestone": "Aucun jalon ouvert pour {version}.",
@@ -6098,14 +6178,22 @@
             "driftBase": "Le pipeline (.molten/project.json) diffère de {base}, dont la branche de release est issue.",
             "driftHint": "Commitez-le et poussez-le, ou mettez ce checkout à jour, puis relancez. Rien n’a encore démarré.",
             "startAnyway": "Démarrer quand même",
-            "plannedHeading": "Prévu : prochaine station {tag}",
-            "computedHeading": "Ou le numéro calculé depuis les commits",
-            "computedReason": "{tag} suit les commits : {reason}, une version {level}.",
-            "computedReasonPlain": "{tag} suit les commits : une version {level}.",
-            "plannedTagged": "{tag}, la prochaine station, est déjà taguée : seul le numéro calculé est proposé.",
-            "plannedConfirm": "Les commits demandent une version {level} ({derived}) : {reason}. Démarrer quand même {tag} comme prévu ?",
-            "plannedConfirmPlain": "Les commits demandent une version {level} ({derived}). Démarrer quand même {tag} comme prévu ?",
-            "plannedBack": "Retour"
+            "commitsNote": "Les commits seuls suggéreraient {tag} (une version {level}).",
+            "commitsNotePlain": "Les commits seuls suggéreraient {tag}.",
+            "commitsNoteUnder": "Les commits seuls suggéreraient {tag} (une version {level}) : ce numéro sous-estime les changements.",
+            "commitsNoteUnderPlain": "Les commits seuls suggéreraient {tag} : ce numéro sous-estime les changements.",
+            "sourceLine": "Le numéro figé sur {line}.",
+            "sourceMilestone": "Le numéro du jalon {milestone}.",
+            "noProposal": "Aucun numéro n'a encore été calculé pour ce projet : réessayez dans un instant.",
+            "publicBlocked": {
+                "one": "1 ticket ouvert du jalon {milestone} : la version publique attend.",
+                "other": "{count} tickets ouverts du jalon {milestone} : la version publique attend."
+            },
+            "ships": "Ce que {tag} livre",
+            "shipsOpen": {
+                "one": "Ce qui part · 1 ticket ouvert",
+                "other": "Ce qui part · {count} tickets ouverts"
+            }
         },
         "builds": {
             "neverBuilt": "Jamais compilé",
@@ -8730,18 +8818,7 @@
             "ships": {
                 "eyebrow": "Ce que {tag} livre",
                 "scope": "tickets",
-                "openTitle": "Lister ce que {tag} livre",
-                "title": "Ce que {tag} livre",
-                "tickets": {
-                    "one": "1 ticket",
-                    "other": "{count} tickets"
-                },
-                "fixes": {
-                    "one": "1 correctif depuis le gel",
-                    "other": "{count} correctifs depuis le gel"
-                },
-                "uncounted": "Git n'a pas pu compter les tickets de la RC : son historique n'est pas lu en entier.",
-                "fixesHeading": "Correctifs de la RC"
+                "openTitle": "Lister ce que {tag} livre"
             },
             "sinceFreeze": {
                 "one": "dont 1 correctif depuis le gel",
@@ -8816,11 +8893,8 @@
             "onItsWay": "La version publique {tag} est en route.",
             "nothing": "Rien à publier pour l'instant.",
             "noScheme": "Pas encore de version : le projet n'a ni tag de version ni réglage de version. Le premier tag fixe la numérotation.",
-            "planned": "Prévue — {tag}, {open} dans son jalon, rien encore sur {trunk}",
-            "nextVersionUp": "{tag} est la prochaine version ; les changements sur {trunk} y entrent.",
+            "planned": "{tag} est le numéro du prochain jalon ouvert, avec {open}.",
             "datesOutOfOrder": "Les dates des jalons contredisent les versions : {later} est prévue avant {tag}.",
-            "biggerBump": "{reason} sur {trunk} : les changements demandent une version {level} ({derived}). La release prévue en {tag} peut quand même sortir sous ce numéro.",
-            "biggerBumpPlain": "Les changements sur {trunk} demandent une version {level} ({derived}). La release prévue en {tag} peut quand même sortir sous ce numéro.",
             "open": {
                 "one": "{count} ouvert",
                 "other": "{count} ouverts"
@@ -12704,7 +12778,10 @@
                 "lineChangeUnread": "La pull request #{pr} n'a pas pu être lue : {detail}",
                 "linePrsUnread": "{detail} : les changements de la branche sont lus comme des commits.",
                 "lineCarryUnseen": "{detail} : une pull request de report ouverte n'est pas vue.",
-                "linePrsWindow": "Seules les {count} dernières pull requests fusionnées dans {line} ont été lues : un changement plus ancien est lu comme un commit."
+                "linePrsWindow": "Seules les {count} dernières pull requests fusionnées dans {line} ont été lues : un changement plus ancien est lu comme un commit.",
+                "shipsNoMilestone": "Le jalon {version} est fermé ou n'a pas de titre de cette version : aucun ticket n'en est lu.",
+                "shipsIssuesUnread": "Les tickets du jalon {milestone} n'ont pas pu être lus : {detail}",
+                "shipsLookups": "Seuls {count} tickets d'autres jalons ont été cherchés : le jalon des autres n'est pas lu."
             },
             "branches": {
                 "noneToDelete": "Aucune branche à supprimer.",
@@ -13764,7 +13841,7 @@
         "noWorkspaceHint": "Liez un espace de travail à ce projet : il démarre alors tout seul."
     },
     "agentWorks": {
-        "follows":"MoltenTerm suit :",
+        "follows": "MoltenTerm suit :",
         "uses": "Il peut utiliser :",
         "notYet": "Pas encore :",
         "partly": "{feature} (en partie)",

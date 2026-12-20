@@ -9,6 +9,7 @@ import { buildLineMap } from "../mission/line-map-build";
 import { terminusText } from "../mission/line-map-geometry";
 import { canSetUpRelease } from "../mission/line-map-model";
 import { MissionGit, PipelineDef } from "../mission/mission-model";
+import type { ProposedMilestone, ReleaseProposal, ReleaseProposals } from "../mission/next-release";
 import { ReleaseSession } from "../mission/release-model";
 import {
     countsLine,
@@ -63,13 +64,55 @@ function session(channel: "rc" | "public", version: string, tag = `v${version}`)
     return { channel, version, tag, startedat: Now };
 }
 
+// What the collector hands the window (pkg/molten/release/proposal.go, `molten release plan` reads the same): the one rule is
+// Go's and has its own vectors (testdata/proposal-vectors.json). The station words these, so the cases below give each answer
+// the rule can make and check what the window says of it.
+function proposal(over: Partial<ReleaseProposal>): ReleaseProposal {
+    return { channel: "public", how: "derived", reason: "", ...over };
+}
+
+function proposals(publicOver: Partial<ReleaseProposal>, extra: Partial<ReleaseProposals> = {}): ReleaseProposals {
+    const pub = proposal(publicOver);
+    return { public: pub, rc: { ...pub, channel: "rc" }, ...extra };
+}
+
+const FirstPublic = proposals({ how: "decision", base: "1.0.0", version: "1.0.0", tag: "v1.0.0", reason: "A choice." });
+const Derived = proposals({
+    how: "derived",
+    base: "1.2.0",
+    version: "1.2.0",
+    tag: "v1.2.0",
+    level: "minor",
+    lastpublic: "v1.1.0",
+});
+const Nothing = proposals({ how: "refused", lastpublic: "v1.1.0", reason: "nothing" });
+
+function open(number: number, title: string, extra: Partial<ProposedMilestone> = {}): ProposedMilestone {
+    return {
+        number,
+        title,
+        open_issues: 27,
+        html_url: `https://github.com/o/r/milestone/${number}`,
+        ...extra,
+    };
+}
+
+// The number is a milestone's (how "milestone"): the lowest open version above the last release, whatever its due date.
+function milestoneOf(title: string, extra: Partial<ReleaseProposal> = {}, milestone?: ProposedMilestone) {
+    const version = title.replace(/^v/, "");
+    return proposals(
+        { how: "milestone", base: version, version, tag: `v${version}`, level: "patch", source: title, ...extra },
+        { milestone: milestone ?? open(title.length, title) }
+    );
+}
+
 describe("a project without a version scheme (#2556)", () => {
     const NoScheme = git({ versionsdeclared: false, trunk: "development", trunkfrom: "origin/HEAD" });
 
     it("invents no first version without a tag or settings", () => {
-        const station = nextStation(NoScheme, null);
+        const station = nextStation(NoScheme, null, FirstPublic);
         expect(station).toMatchObject({ tag: null, state: "nothing", noscheme: true });
-        const model = buildLineMap({ git: NoScheme, now: Now, days: 21 });
+        const model = buildLineMap({ git: NoScheme, nextrelease: FirstPublic, now: Now, days: 21 });
         expect(model.terminus.tag).toBeNull();
         expect(terminusText(model).status).toBe("no version tagged yet");
         expect(canSetUpRelease(model.terminus, null)).toBe(false);
@@ -80,20 +123,21 @@ describe("a project without a version scheme (#2556)", () => {
             versionsdeclared: false,
             tags: [{ name: "v0.3.0-1", sha: "t1", date: "2026-09-20T10:00:00Z" }],
         });
-        expect(nextStation(tagged, null).noscheme).toBeUndefined();
-        expect(nextStation(git(), null)).toMatchObject({ tag: "v1.0.0", state: "decision" });
+        expect(nextStation(tagged, null, FirstPublic).noscheme).toBeUndefined();
+        expect(nextStation(git(), null, FirstPublic)).toMatchObject({ tag: "v1.0.0", state: "decision" });
     });
 
     it("still follows a milestone that names a version", () => {
-        expect(
-            nextStation(NoScheme, null, [{ number: 1, title: "2.0.0", open_issues: 3 } as Milestone], Now)
-        ).toMatchObject({ tag: "v2.0.0", state: "planned" });
+        expect(nextStation(NoScheme, null, milestoneOf("2.0.0", { level: "major" }), undefined, Now)).toMatchObject({
+            tag: "v2.0.0",
+            state: "planned",
+        });
     });
 });
 
 describe("next station", () => {
     it("reads 'to decide' before the first public release", () => {
-        expect(nextStation(git(), null)).toEqual({
+        expect(nextStation(git(), null, FirstPublic)).toEqual({
             tag: "v1.0.0",
             state: "decision",
             chip: "to decide",
@@ -102,32 +146,32 @@ describe("next station", () => {
     });
 
     it("shows the number chosen in the Release menu once a public release is on its way", () => {
-        const s = nextStation(git(), session("public", "2.0.0"));
+        const s = nextStation(git(), session("public", "2.0.0"), FirstPublic);
         expect(s).toMatchObject({ tag: "v2.0.0", state: "chosen", chip: "chosen" });
         expect(s.note).toContain("Chosen in the Release menu");
     });
 
     it("a release candidate on its way chooses nothing", () => {
-        expect(nextStation(git(), session("rc", "1.0.0", "v1.0.0-1"))).toMatchObject({
+        expect(nextStation(git(), session("rc", "1.0.0", "v1.0.0-1"), FirstPublic)).toMatchObject({
             tag: "v1.0.0",
             state: "decision",
         });
     });
 
-    it("derives the next version from the commits after a public release", () => {
-        const s = nextStation(Released, null);
+    it("words the derived number the collector proposes after a public release", () => {
+        const s = nextStation(Released, null, Derived);
         expect(s).toMatchObject({ tag: "v1.2.0", state: "derived", chip: "minor" });
         expect(s.note).toMatch(/^Derived from the commits: 3 new feature/);
-        expect(nextStation(Released, session("public", "1.2.0"))).toMatchObject({
+        expect(nextStation(Released, session("public", "1.2.0"), Derived)).toMatchObject({
             tag: "v1.2.0",
             state: "derived",
             chip: "minor",
         });
     });
 
-    it("has no version when nothing a user sees changed", () => {
+    it("has no version when the collector finds nothing to release", () => {
         const g = git({ ...Released, sincepublic: commits("chore: bump", "docs: readme") });
-        const s = nextStation(g, null);
+        const s = nextStation(g, null, Nothing);
         expect(s.tag).toBeNull();
         expect(s.state).toBe("nothing");
         expect(s.note).toMatch(/^Nothing a user would see since v1\.1\.0/);
@@ -136,42 +180,52 @@ describe("next station", () => {
     it("words the plan's reason in the interface language (#745)", () => {
         I18nModel.getInstance().setLanguageSetting("fr");
         try {
-            expect(nextStation(git(), null).note).toBe("Première version publique\u00a0: un choix, pas un calcul.");
-            expect(nextStation(Released, null).note).toBe("Déduit des commits\u00a0: 3 nouvelles fonctionnalités.");
-            const fixOnly = nextStation(git({ ...Released, sincepublic: commits("fix: a") }), null);
-            expect(fixOnly.note).toBe("Déduit des commits\u00a0: 1 correction, aucune nouvelle fonctionnalité.");
-            const breaking = nextStation(git({ ...Released, sincepublic: commits("feat!: a") }), null);
-            expect(breaking.note).toBe("Déduit des commits\u00a0: 1 changement incompatible.");
-            const nothing = nextStation(git({ ...Released, sincepublic: commits("chore: bump") }), null);
+            expect(nextStation(git(), null, FirstPublic).note).toBe(
+                "Première version publique : un choix, pas un calcul."
+            );
+            expect(nextStation(Released, null, Derived).note).toBe("Déduit des commits : 3 nouvelles fonctionnalités.");
+            const fixOnly = nextStation(git({ ...Released, sincepublic: commits("fix: a") }), null, Derived);
+            expect(fixOnly.note).toBe("Déduit des commits : 1 correction, aucune nouvelle fonctionnalité.");
+            const breaking = nextStation(git({ ...Released, sincepublic: commits("feat!: a") }), null, Derived);
+            expect(breaking.note).toBe("Déduit des commits : 1 changement incompatible.");
+            const nothing = nextStation(git({ ...Released, sincepublic: commits("chore: bump") }), null, Nothing);
             expect(nothing.note).toMatch(/^Rien qu'un utilisateur verrait depuis v1\.1\.0 /);
         } finally {
             I18nModel.getInstance().setLanguageSetting("en");
         }
-        expect(nextStation(git({ ...Released, sincepublic: commits("fix: a", "fix: b") }), null).note).toBe(
+        expect(nextStation(git({ ...Released, sincepublic: commits("fix: a", "fix: b") }), null, Derived).note).toBe(
             "Derived from the commits: 2 fixes, no new feature."
         );
     });
 
-    it("follows the project's tag prefix", () => {
-        expect(nextStation(git({ tagprefix: "release-" }), null).tag).toBe("release-1.0.0");
+    it("takes the number as the proposal gives it, tag prefix included", () => {
+        const prefixed = proposals({ how: "decision", base: "1.0.0", tag: "release-1.0.0" });
+        expect(nextStation(git({ tagprefix: "release-" }), null, prefixed).tag).toBe("release-1.0.0");
+    });
+
+    it("computes no number of its own: without the collector's proposal there is no station", () => {
+        expect(nextStation(git(), null, undefined)).toBeNull();
+        expect(nextStation(Released, null, { public: undefined, rc: undefined })).toBeNull();
     });
 
     it("names the same version in the same state as the line map's terminus, in every state", () => {
         const since = (...subjects: string[]) => git({ ...Released, sincepublic: commits(...subjects) });
-        const cases: [string, MissionGit, ReleaseSession, string][] = [
-            ["to decide", git(), null, "to decide"],
-            ["a release candidate on its way", git(), session("rc", "1.0.0", "v1.0.0-1"), "to decide"],
-            ["major", since("feat(#1)!: drop the old format"), null, "major"],
-            ["minor", Released, null, "minor"],
-            ["patch", since("fix(#2): a crash"), null, "patch"],
-            ["the derived number on its way", Released, session("public", "1.2.0"), "minor"],
-            ["the first number chosen", git(), session("public", "1.0.0"), "chosen"],
-            ["another number chosen", Released, session("public", "2.0.0"), "chosen"],
-            ["nothing", since("chore: x"), null, null],
+        const major = proposals({ how: "derived", base: "2.0.0", tag: "v2.0.0", level: "major", lastpublic: "v1.1.0" });
+        const patch = proposals({ how: "derived", base: "1.1.1", tag: "v1.1.1", level: "patch", lastpublic: "v1.1.0" });
+        const cases: [string, MissionGit, ReleaseSession, ReleaseProposals, string][] = [
+            ["to decide", git(), null, FirstPublic, "to decide"],
+            ["a release candidate on its way", git(), session("rc", "1.0.0", "v1.0.0-1"), FirstPublic, "to decide"],
+            ["major", since("feat(#1)!: drop the old format"), null, major, "major"],
+            ["minor", Released, null, Derived, "minor"],
+            ["patch", since("fix(#2): a crash"), null, patch, "patch"],
+            ["the derived number on its way", Released, session("public", "1.2.0"), Derived, "minor"],
+            ["the first number chosen", git(), session("public", "1.0.0"), FirstPublic, "chosen"],
+            ["another number chosen", Released, session("public", "2.0.0"), Derived, "chosen"],
+            ["nothing", since("chore: x"), null, Nothing, null],
         ];
-        for (const [name, g, s, chip] of cases) {
-            const station = nextStation(g, s);
-            const model = buildLineMap({ git: g, session: s, now: Now, days: 21 });
+        for (const [name, g, s, p, chip] of cases) {
+            const station = nextStation(g, s, p);
+            const model = buildLineMap({ git: g, session: s, nextrelease: p, now: Now, days: 21 });
             const { status } = terminusText(model);
             expect({ name, chip: station.chip }).toEqual({ name, chip });
             expect({ name, tag: model.terminus.tag, state: model.terminus.state }).toEqual({
@@ -186,8 +240,32 @@ describe("next station", () => {
         }
     });
 
+    it("says what the commits alone would suggest as a note, never as a second number (FR-REL-011)", () => {
+        const breaking = milestoneOf("1.2.0", { commitssuggest: "2.0.0", commitslevel: "major", understates: true });
+        const station = nextStation(Released, null, breaking);
+        expect(station).toMatchObject({
+            tag: "v1.2.0",
+            state: "planned",
+            commitsnote:
+                "The commits alone would suggest v2.0.0 (a major version): this number understates the changes.",
+        });
+        expect(Object.keys(station)).not.toContain("derivedtag");
+        expect(Object.keys(station)).not.toContain("bigger");
+        expect(nextStation(Released, null, milestoneOf("1.2.0")).commitsnote).toBeUndefined();
+        const plain = milestoneOf("1.2.0", { commitssuggest: "1.3.0", commitslevel: "" });
+        expect(nextStation(Released, null, plain).commitsnote).toBe("The commits alone would suggest v1.3.0.");
+        I18nModel.getInstance().setLanguageSetting("fr");
+        try {
+            expect(nextStation(Released, null, breaking).commitsnote).toBe(
+                "Les commits seuls suggéreraient v2.0.0 (une version majeure) : ce numéro sous-estime les changements."
+            );
+        } finally {
+            I18nModel.getInstance().setLanguageSetting("en");
+        }
+    });
+
     it("waits for the history", () => {
-        expect(nextStation(null, null)).toBeNull();
+        expect(nextStation(null, null, Derived)).toBeNull();
     });
 });
 
@@ -340,14 +418,15 @@ describe("the next station's schedule", () => {
     });
     const Oct12 = new Date("2026-10-12T12:00:00Z").getTime();
 
-    it("shows the due date and the milestone due first after it", () => {
+    it("shows the due date, and the milestone after it that the collector names", () => {
         const milestones = [
             m(14, "Later", { due_on: "2026-10-15T07:00:00Z", created_at: "2026-09-01T00:00:00Z" }),
             m(13, "1.1.0", { due_on: "2026-10-20T07:00:00Z", created_at: "2026-10-04T00:00:00Z" }),
-            m(15, "1.2.0", { due_on: "2026-11-02T07:00:00Z", created_at: "2026-10-03T00:00:00Z" }),
             m(12, "1.0.0", { due_on: "2026-10-13T07:00:00Z", created_at: "2026-09-20T00:00:00Z" }),
         ];
-        expect(stationSchedule(station, milestones, "v", Oct12)).toEqual({
+        expect(
+            stationSchedule(station, milestones, "v", Oct12, open(13, "1.1.0", { due_on: "2026-10-20T07:00:00Z" }))
+        ).toEqual({
             due: "due 13 Oct",
             overdue: false,
             chip: "due tomorrow",
@@ -364,15 +443,17 @@ describe("the next station's schedule", () => {
         );
     });
 
-    it("without due dates, takes the next milestone created after the station's, never a bucket", () => {
+    it("picks no 'then' of its own: without the collector's milestone there is none, whatever the list holds", () => {
         const milestones = [
-            m(12, "1.0.0", { created_at: "2026-09-20T00:00:00Z" }),
-            m(14, "Later", { created_at: "2026-09-25T00:00:00Z" }),
-            m(16, "v1.2.0", { created_at: "2026-10-06T00:00:00Z" }),
-            m(13, "1.1.0", { created_at: "2026-10-04T00:00:00Z" }),
-            m(11, "0.9.0", { created_at: "2026-09-01T00:00:00Z" }),
+            m(12, "1.0.0", { due_on: "2026-10-13T07:00:00Z" }),
+            m(13, "1.1.0", { due_on: "2026-10-20T07:00:00Z" }),
         ];
-        expect(stationSchedule(station, milestones, "v", Oct12)).toEqual({
+        expect(stationSchedule(station, milestones, "v", Oct12).then).toBeNull();
+    });
+
+    it("without due dates, says the milestone that follows without a date", () => {
+        const milestones = [m(12, "1.0.0")];
+        expect(stationSchedule(station, milestones, "v", Oct12, open(13, "1.1.0"))).toEqual({
             due: null,
             overdue: false,
             chip: null,
@@ -424,7 +505,7 @@ describe("the next station with its milestone's due date", () => {
     const Oct13 = new Date("2026-10-13T09:00:00Z").getTime();
 
     it("shows the schedule in the chip and keeps 'to decide' in the note", () => {
-        expect(nextStation(git(), null, [m("1.0.0", "2026-10-13T07:00:00Z")], Oct13)).toEqual({
+        expect(nextStation(git(), null, FirstPublic, [m("1.0.0", "2026-10-13T07:00:00Z")], Oct13)).toEqual({
             tag: "v1.0.0",
             state: "decision",
             chip: "due today",
@@ -432,49 +513,58 @@ describe("the next station with its milestone's due date", () => {
             chiptitle: "Due 13 Oct (milestone 1.0.0)",
             note: "First public release: the number is a choice, pick it in the Release menu.",
         });
-        expect(nextStation(git(), null, [m("1.0.0", "2026-10-16T07:00:00Z")], Oct13)).toMatchObject({
+        expect(nextStation(git(), null, FirstPublic, [m("1.0.0", "2026-10-16T07:00:00Z")], Oct13)).toMatchObject({
             chip: "due in 3 days",
             urgent: false,
         });
-        expect(nextStation(git(), null, [m("1.0.0", "2026-10-11T07:00:00Z")], Oct13)).toMatchObject({
+        expect(nextStation(git(), null, FirstPublic, [m("1.0.0", "2026-10-11T07:00:00Z")], Oct13)).toMatchObject({
             chip: "overdue by 2 days",
             urgent: true,
         });
     });
 
     it("keeps the bump level in the note of a derived station", () => {
-        const s = nextStation(Released, null, [m("1.2.0", "2026-10-20T07:00:00Z")], Oct13);
+        const s = nextStation(Released, null, Derived, [m("1.2.0", "2026-10-20T07:00:00Z")], Oct13);
         expect(s).toMatchObject({ tag: "v1.2.0", state: "derived", chip: "due 20 Oct", urgent: false });
         expect(s.note).toMatch(/^A minor release, derived from the commits: 3 new feature/);
-        const chosen = nextStation(Released, session("public", "2.0.0"), [m("v2", "2026-10-13T07:00:00Z")], Oct13);
+        const chosen = nextStation(
+            Released,
+            session("public", "2.0.0"),
+            Derived,
+            [m("v2", "2026-10-13T07:00:00Z")],
+            Oct13
+        );
         expect(chosen).toMatchObject({ tag: "v2.0.0", state: "chosen", chip: "due today", urgent: true });
         expect(chosen.note).toContain("Chosen in the Release menu");
     });
 
     it("is unchanged without a due date on the station's own milestone", () => {
-        const plain = nextStation(git(), null);
-        expect(nextStation(git(), null, [], Oct13)).toEqual(plain);
-        expect(nextStation(git(), null, [m("1.0.0")], Oct13)).toEqual(plain);
-        expect(nextStation(git(), null, [m("1.1.0", "2026-10-20T07:00:00Z")], Oct13)).toEqual(plain);
-        expect(nextStation(git({ ...Released, sincepublic: commits("chore: x") }), null, [m("1.0.0")], Oct13)).toEqual(
-            nextStation(git({ ...Released, sincepublic: commits("chore: x") }), null)
+        const plain = nextStation(git(), null, FirstPublic);
+        expect(nextStation(git(), null, FirstPublic, [], Oct13)).toEqual(plain);
+        expect(nextStation(git(), null, FirstPublic, [m("1.0.0")], Oct13)).toEqual(plain);
+        expect(nextStation(git(), null, FirstPublic, [m("1.1.0", "2026-10-20T07:00:00Z")], Oct13)).toEqual(plain);
+        const choresOnly = git({ ...Released, sincepublic: commits("chore: x") });
+        expect(nextStation(choresOnly, null, Nothing, [m("1.0.0")], Oct13)).toEqual(
+            nextStation(choresOnly, null, Nothing)
         );
     });
 
     it("reads the same chip as the line map's terminus", () => {
         const milestones = [m("1.0.0", "2026-10-11T07:00:00Z")];
-        const station = nextStation(git(), null, milestones, Oct13);
-        const model = buildLineMap({ git: git(), milestones, now: Oct13, days: 21 });
+        const station = nextStation(git(), null, FirstPublic, milestones, Oct13);
+        const model = buildLineMap({ git: git(), nextrelease: FirstPublic, milestones, now: Oct13, days: 21 });
         expect(model.terminus).toMatchObject({ chip: station.chip, note: station.note, urgent: true });
         expect(terminusText(model).status).toBe("overdue by 2 days");
         const derived = [m("1.2.0", "2026-10-16T07:00:00Z")];
-        const map = buildLineMap({ git: Released, milestones: derived, now: Oct13, days: 21 });
+        const map = buildLineMap({ git: Released, nextrelease: Derived, milestones: derived, now: Oct13, days: 21 });
         expect(terminusText(map).status).toBe("due in 3 days · 6 changes waiting");
-        expect(nextStation(Released, null, derived, Oct13).chip).toBe("due in 3 days");
+        expect(nextStation(Released, null, Derived, derived, Oct13).chip).toBe("due in 3 days");
     });
 });
 
-describe("the planned station: the open milestone when nothing is released (FR-MC-021, #1751)", () => {
+// The number of the next open milestone (FR-REL-011): the collector's rule picks it (lowest version above the last release,
+// whatever its due date and whatever the commits would call for), and the window words it.
+describe("the station that is a milestone's number (FR-MC-021, #1751, #2976)", () => {
     const Oct13 = new Date("2026-10-13T09:00:00Z").getTime();
     const ChoresOnly = git({ ...Released, sincepublic: commits("chore: bump dependencies", "docs: readme") });
     const planned = (title: string, extra: Partial<Milestone> = {}): Milestone => ({
@@ -485,58 +575,43 @@ describe("the planned station: the open milestone when nothing is released (FR-M
         html_url: `https://github.com/o/r/milestone/${title}`,
         ...extra,
     });
-    const Note = "Planned — v1.1.1, 27 open in its milestone, nothing on develop yet";
+    const Note = "v1.1.1 is the number of the next open milestone, with 27 open.";
 
     it("is the milestone's version, with its due date in the chip", () => {
-        expect(nextStation(ChoresOnly, null, [planned("v1.1.1", { due_on: "2026-10-16T07:00:00Z" })], Oct13)).toEqual({
+        const dated = planned("v1.1.1", { due_on: "2026-10-16T07:00:00Z" });
+        expect(nextStation(ChoresOnly, null, milestoneOf("v1.1.1"), [dated], Oct13)).toEqual({
             tag: "v1.1.1",
             state: "planned",
             chip: "due in 3 days",
             urgent: false,
             chiptitle: "Due 16 Oct (milestone v1.1.1)",
             note: Note,
+            level: "patch",
         });
     });
 
-    it("reads 'to decide' without a due date", () => {
-        expect(nextStation(ChoresOnly, null, [planned("v1.1.1")], Oct13)).toEqual({
+    it("says the step from the last release in its chip when the milestone has no due date", () => {
+        expect(nextStation(ChoresOnly, null, milestoneOf("v1.1.1"), [planned("v1.1.1")], Oct13)).toEqual({
             tag: "v1.1.1",
             state: "planned",
-            chip: "to decide",
+            chip: "patch",
             note: Note,
+            level: "patch",
         });
     });
 
-    it("has nothing yet when no open milestone names a version above the last tag", () => {
-        for (const milestones of [[], [planned("Later")], [planned("v1.1.0"), planned("1.0.0")]]) {
-            expect(nextStation(ChoresOnly, null, milestones, Oct13)).toMatchObject({
-                tag: null,
-                state: "nothing",
-                chip: null,
-            });
-        }
+    it("is the same number whatever the commits say: they only add a note beside it", () => {
+        const withCommits = nextStation(Released, null, milestoneOf("v1.1.1"));
+        expect(withCommits).toMatchObject({ tag: "v1.1.1", state: "planned", chip: "patch" });
+        expect(withCommits.note).toBe(Note);
     });
 
-    it("takes the lowest version above the last tag, whatever the due dates (#2976)", () => {
-        const dated = [
-            planned("1.1.1"),
-            planned("1.2.0", { due_on: "2026-10-20T07:00:00Z" }),
-            planned("1.3.0", { due_on: "2026-10-18T07:00:00Z" }),
-        ];
-        const station = nextStation(ChoresOnly, null, dated, Oct13);
-        expect(station).toMatchObject({ tag: "v1.1.1", chip: "to decide" });
-        expect(station.warning).toBeUndefined();
-        expect(stationSchedule(station, dated, "v", Oct13).then.label).toBe("then v1.2.0 · 20 Oct");
-        const undated = [planned("1.2.0"), planned("v1.1.2"), planned("1.10.0")];
-        expect(nextStation(ChoresOnly, null, undated, Oct13)).toMatchObject({ tag: "v1.1.2", chip: "to decide" });
-    });
-
-    it("warns when a higher version is due before the planned one, and keeps the station (#2976)", () => {
+    it("warns when a higher version is due before the number's milestone, and keeps the station (#2976)", () => {
         const crossed = [
             planned("1.2.0", { due_on: "2026-10-20T07:00:00Z" }),
             planned("1.1.1", { due_on: "2026-10-23T07:00:00Z" }),
         ];
-        expect(nextStation(ChoresOnly, null, crossed, Oct13)).toMatchObject({
+        expect(nextStation(ChoresOnly, null, milestoneOf("v1.1.1"), crossed, Oct13)).toMatchObject({
             tag: "v1.1.1",
             state: "planned",
             chip: "due 23 Oct",
@@ -544,194 +619,89 @@ describe("the planned station: the open milestone when nothing is released (FR-M
         });
     });
 
-    it("goes to the milestone of the next version up even when the commits justify a bigger one (#2976)", () => {
-        const s = nextStation(Released, null, [planned("v1.1.1")], Oct13);
-        expect(s).toMatchObject({
-            tag: "v1.1.1",
-            state: "derived",
-            chip: "patch",
-            milestonefirst: true,
-            derivedtag: "v1.2.0",
-            bigger: true,
+    it("warns for no bucket: a 'Later' due first names no version, so it contradicts none", () => {
+        const withLater = [
+            planned("Later", { due_on: "2026-10-14T07:00:00Z" }),
+            planned("Backlog", { due_on: "2026-10-15T07:00:00Z" }),
+            planned("1.1.1", { due_on: "2026-10-23T07:00:00Z" }),
+        ];
+        const station = nextStation(ChoresOnly, null, milestoneOf("v1.1.1"), withLater, Oct13);
+        expect(station).toMatchObject({ tag: "v1.1.1", chip: "due 23 Oct" });
+        expect(station.warning).toBeUndefined();
+    });
+
+    it("says the milestone after it from the collector's list, never one it ranks itself", () => {
+        const dated = [
+            planned("1.1.1"),
+            planned("1.2.0", { due_on: "2026-10-20T07:00:00Z" }),
+            planned("1.3.0", { due_on: "2026-10-18T07:00:00Z" }),
+        ];
+        const following = [open(2, "1.2.0", { due_on: "2026-10-20T07:00:00Z" }), open(3, "1.3.0")];
+        const withFollowing = proposals(milestoneOf("1.1.1").public, { milestone: open(1, "1.1.1"), following });
+        const station = nextStation(ChoresOnly, null, withFollowing, dated, Oct13);
+        expect(station).toMatchObject({ tag: "v1.1.1", state: "planned" });
+        expect(station.warning).toBeUndefined();
+        const schedule = stationSchedule(station, dated, "v", Oct13, following[0]);
+        expect(schedule.then.label).toBe("then v1.2.0 · 20 Oct");
+        const without = nextStation(ChoresOnly, null, milestoneOf("1.1.1"), dated, Oct13);
+        expect(stationSchedule(without, dated, "v", Oct13)).toBeNull();
+    });
+
+    it("has nothing yet when the collector finds no milestone above the last tag", () => {
+        expect(nextStation(ChoresOnly, null, Nothing, [planned("Later")], Oct13)).toMatchObject({
+            tag: null,
+            state: "nothing",
+            chip: null,
         });
     });
 
     it("words the note in French, with the open count's plural (#745)", () => {
         I18nModel.getInstance().setLanguageSetting("fr");
         try {
-            expect(nextStation(ChoresOnly, null, [planned("v1.1.1")], Oct13).note).toBe(
-                "Prévue — v1.1.1, 27 ouverts dans son jalon, rien encore sur develop"
+            expect(nextStation(ChoresOnly, null, milestoneOf("v1.1.1")).note).toBe(
+                "v1.1.1 est le numéro du prochain jalon ouvert, avec 27 ouverts."
             );
-            expect(nextStation(ChoresOnly, null, [planned("1.1.1", { open_issues: 1 })], Oct13).note).toBe(
-                "Prévue — v1.1.1, 1 ouvert dans son jalon, rien encore sur develop"
+            const one = milestoneOf("v1.1.1", {}, open(6, "v1.1.1", { open_issues: 1 }));
+            expect(nextStation(ChoresOnly, null, one).note).toBe(
+                "v1.1.1 est le numéro du prochain jalon ouvert, avec 1 ouvert."
             );
         } finally {
             I18nModel.getInstance().setLanguageSetting("en");
         }
     });
 
-    it("reads the same planned station on the line map's terminus, which offers no release set-up", () => {
+    it("reads the same station on the line map's terminus, which offers a release set-up only when changes wait", () => {
         const milestones = [planned("v1.1.1", { due_on: "2026-10-16T07:00:00Z" })];
-        const station = nextStation(ChoresOnly, null, milestones, Oct13);
-        const model = buildLineMap({ git: ChoresOnly, milestones, now: Oct13, days: 21 });
+        const Quiet = git({ ...Released, ahead: [], sincepublic: [] });
+        const station = nextStation(Quiet, null, milestoneOf("v1.1.1"), milestones, Oct13);
+        const model = buildLineMap({
+            git: Quiet,
+            nextrelease: milestoneOf("v1.1.1"),
+            milestones,
+            now: Oct13,
+            days: 21,
+        });
         expect(model.terminus).toMatchObject({
             tag: station.tag,
             state: "planned",
             chip: station.chip,
             note: station.note,
         });
+        expect(model.terminus.waiting).toBe(0);
         expect(canSetUpRelease(model.terminus, null)).toBe(false);
-    });
-});
-
-// #1808: SaaSFoundryAI as the gold read it on 2026-11-03: only chore and test commits since v1.1.0, two dated open
-// milestones. The model names v1.1.1 from these milestones; the panel read "nothing" because a GitHub outage had
-// emptied the snapshot's milestones (kept since by KeepLastGithub in pkg/molten/mission/github.go).
-describe("the planned station on SaaSFoundryAI's data (#1808)", () => {
-    const Nov3 = new Date("2026-11-03T13:00:00Z").getTime();
-    const chores = commits(
-        "chore(#1108): clear CLI dependency advisories and drop unused simple-git",
-        "test(#1108): keep the host PATH out of the capture probe assertion",
-        "chore(#1108): keep the test lanes' .tmp output out of format:check"
-    );
-    const SaasFoundry = git({
-        release: "master",
-        ahead: chores,
-        sincepublic: [...chores].reverse(),
-        lastpublic: "v1.1.0",
-        remoteurl: "https://github.com/DiamondForgeFr/SaasFoundryAI",
-        tags: [
-            { name: "v1.1.0", sha: "18b3409", date: "2026-11-01T21:22:12+01:00" },
-            { name: "v1.0.1", sha: "a615e6a", date: "2026-10-09T19:40:28+02:00" },
-            { name: "v1.0.0", sha: "bea9d4d", date: "2026-09-28T14:27:35+02:00" },
-            { name: "v1.0.0-beta", sha: "eec27f5", date: "2025-06-25T11:42:15+02:00" },
-            { name: "v0.3.0-beta", sha: "d1", date: "2025-05-01T10:00:00+02:00" },
-        ],
-    });
-    const Milestones: Milestone[] = [
-        {
-            number: 10,
-            title: "v1.1.1",
-            due_on: "2026-11-13T00:00:00Z",
-            open_issues: 23,
-            closed_issues: 0,
-            html_url: "https://github.com/DiamondForgeFr/SaasFoundryAI/milestone/10",
-        },
-        {
-            number: 9,
-            title: "v1.2.0",
-            due_on: "2026-11-27T00:00:00Z",
-            open_issues: 29,
-            closed_issues: 0,
-            html_url: "https://github.com/DiamondForgeFr/SaasFoundryAI/milestone/9",
-        },
-    ];
-
-    it("is v1.1.1 with its due date, in the header and on the line map", () => {
-        const station = nextStation(SaasFoundry, null, Milestones, Nov3);
-        expect(station).toMatchObject({
-            tag: "v1.1.1",
-            state: "planned",
-            chip: "due 13 Nov",
-            chiptitle: "Due 13 Nov (milestone v1.1.1)",
-            note: "Planned — v1.1.1, 23 open in its milestone, nothing on develop yet",
-        });
-        const map = buildLineMap({ git: SaasFoundry, milestones: Milestones, now: Nov3, days: 21 });
-        expect(map.terminus).toMatchObject({ tag: "v1.1.1", state: "planned", chip: "due 13 Nov" });
-        expect(stationSchedule(station, Milestones, "v", Nov3).then?.label).toContain("v1.2.0");
-    });
-
-    it("has nothing yet only while the snapshot holds no milestone", () => {
-        expect(nextStation(SaasFoundry, null, undefined, Nov3)).toMatchObject({ tag: null, state: "nothing" });
-    });
-});
-
-// #2069: SaaSFoundryAI as the developer saw it: two features since v1.1.0, milestones v1.1.1 (Nov 20) and v1.2.0
-// (Dec 4). The derived minor matched v1.2.0, and the header put the earlier v1.1.1 second.
-describe("the milestone of the next version up wins over the derived version (FR-MC-021, #2069, #2976)", () => {
-    const Nov7 = new Date("2026-11-07T10:00:00Z").getTime();
-    const features = commits("feat(#1201): agents list", "feat(#1202): skill doctor", "chore(#1203): deps");
-    const Project = git({
-        release: "master",
-        ahead: features,
-        sincepublic: [...features].reverse(),
-        lastpublic: "v1.1.0",
-        tags: [{ name: "v1.1.0", sha: "18b3409", date: "2026-11-01T21:22:12+01:00" }],
-    });
-    const ms = (number: number, title: string, due_on?: string): Milestone => ({
-        number,
-        title,
-        due_on,
-        open_issues: 5,
-        closed_issues: 0,
-        html_url: `https://github.com/o/r/milestone/${number}`,
-    });
-    const Both = [ms(9, "v1.2.0", "2026-12-04T00:00:00Z"), ms(10, "v1.1.1", "2026-11-20T00:00:00Z")];
-
-    it("is the lower version, then the higher one", () => {
-        const station = nextStation(Project, null, Both, Nov7);
-        expect(station).toMatchObject({
-            tag: "v1.1.1",
-            state: "derived",
-            chip: "due 20 Nov",
-            chiptitle: "Due 20 Nov (milestone v1.1.1)",
-        });
-        expect(stationSchedule(station, Both, "v", Nov7).then.label).toBe("then v1.2.0 · 4 Dec");
-        const map = buildLineMap({ git: Project, milestones: Both, now: Nov7, days: 21 });
-        expect(map.terminus).toMatchObject({ tag: "v1.1.1", note: station.note });
-    });
-
-    it("advises in one line when the commits call for a bigger bump than that milestone (#2268)", () => {
-        const station = nextStation(Project, null, Both, Nov7);
-        expect(station.note).toBe(
-            "2 new features on develop: the changes call for a minor version (v1.2.0). The release planned as v1.1.1 can still go out under that number."
-        );
-        expect(station).toMatchObject({ milestonefirst: true, derivedtag: "v1.2.0", bigger: true });
-        I18nModel.getInstance().setLanguageSetting("fr");
-        try {
-            expect(nextStation(Project, null, Both, Nov7).note).toBe(
-                "2 nouvelles fonctionnalités sur develop : les changements demandent une version mineure (v1.2.0). La release prévue en v1.1.1 peut quand même sortir sous ce numéro."
-            );
-        } finally {
-            I18nModel.getInstance().setLanguageSetting("en");
-        }
-    });
-
-    it("names the next version up, written as a version, when the commits fit in it", () => {
-        const higher = [ms(9, "1.3.0", "2026-11-14T00:00:00Z")];
-        const station = nextStation(Project, null, higher, Nov7);
-        expect(station).toMatchObject({
-            tag: "v1.3.0",
-            chip: "due 14 Nov",
-            note: "v1.3.0 is the next version up; the changes on develop fit in it.",
-            derivedtag: "v1.2.0",
-            bigger: false,
-        });
-        expect(station.warning).toBeUndefined();
-        I18nModel.getInstance().setLanguageSetting("fr");
-        try {
-            expect(nextStation(Project, null, higher, Nov7).note).toBe(
-                "v1.3.0 est la prochaine version ; les changements sur develop y entrent."
-            );
-        } finally {
-            I18nModel.getInstance().setLanguageSetting("en");
-        }
-    });
-
-    it("keeps the derived version when it is the next milestone, before the first release and once chosen", () => {
-        expect(nextStation(Project, null)).toMatchObject({ tag: "v1.2.0", state: "derived", chip: "minor" });
-        const undated = [ms(10, "v1.3.0"), ms(9, "v1.2.0")];
-        expect(nextStation(Project, null, undated, Nov7)).toMatchObject({ tag: "v1.2.0", chip: "minor" });
-        expect(nextStation(Project, null, [], Nov7)).toMatchObject({ tag: "v1.2.0", chip: "minor" });
-        expect(nextStation(git(), null, Both, Nov7)).toMatchObject({ tag: "v1.0.0", state: "decision" });
-        expect(nextStation(Project, session("public", "1.2.0"), Both, Nov7)).toMatchObject({ tag: "v1.2.0" });
+        expect(terminusText(model).status).toBe("due in 3 days");
+        const waiting = buildLineMap({ git: Released, nextrelease: milestoneOf("v1.1.1"), now: Oct13, days: 21 });
+        expect(waiting.terminus.waiting).toBeGreaterThan(0);
+        expect(canSetUpRelease(waiting.terminus, null)).toBe(true);
+        expect(terminusText(waiting).status).toMatch(/^patch · \d+ changes waiting$/);
     });
 });
 
 // #2971: SaaSFoundryAI on develop as the developer saw it: fixes only since v1.5.0, milestone v1.6.0 open and due
-// 2026-12-31 (35 open), v1.7.0 undated and empty, a "next" bucket. The station is v1.6.0, as `molten release plan`
-// proposes (pkg/molten/release/plan_test.go, TestPlanProposesTheOpenDatedMilestoneOverAPatch), never v1.5.1.
-describe("the open dated milestone wins over a patch from the commits (#2971)", () => {
+// 2026-12-31 (35 open), v1.7.0 undated and empty, a "next" bucket. The number is v1.6.0, as `molten release plan` proposes
+// (pkg/molten/release/plan_test.go, TestPlanProposesTheOpenDatedMilestoneOverAPatch), never v1.5.1: the commits' own
+// suggestion is a note.
+describe("the open milestone wins over a patch from the commits (#2971)", () => {
     const Dec19 = new Date("2026-12-19T10:00:00Z").getTime();
     const fixes = commits("fix(#2960): a crash", "fix(#2961): a typo");
     const Project = git({
@@ -765,30 +735,37 @@ describe("the open dated milestone wins over a patch from the commits (#2971)", 
             html_url: "https://github.com/o/r/milestone/12",
         },
     ];
+    const Proposal = milestoneOf(
+        "v1.6.0",
+        { level: "minor", lastpublic: "v1.5.0", commitssuggest: "1.5.1", commitslevel: "patch" },
+        open(12, "v1.6.0", { open_issues: 35, due_on: "2026-12-31T08:00:00Z" })
+    );
 
-    it("is v1.6.0 with its due date, and keeps v1.5.1 beside it", () => {
-        const station = nextStation(Project, null, Board, Dec19);
+    it("is v1.6.0 with its due date, the commits' v1.5.1 as a note", () => {
+        const station = nextStation(Project, null, Proposal, Board, Dec19);
         expect(station).toMatchObject({
             tag: "v1.6.0",
-            state: "derived",
+            state: "planned",
             chip: "due 31 Dec",
-            milestonefirst: true,
-            derivedtag: "v1.5.1",
-            bigger: false,
+            commitsnote: "The commits alone would suggest v1.5.1 (a patch version).",
         });
-        const map = buildLineMap({ git: Project, milestones: Board, now: Dec19, days: 21 });
+        expect(station.note).toBe("v1.6.0 is the number of the next open milestone, with 35 open.");
+        const map = buildLineMap({ git: Project, nextrelease: Proposal, milestones: Board, now: Dec19, days: 21 });
         expect(map.terminus).toMatchObject({ tag: "v1.6.0", note: station.note });
     });
 
     it("is v1.6.0 too when the commits justify no release", () => {
         const choresOnly = git({ ...Project, ahead: commits("chore: bump"), sincepublic: commits("chore: bump") });
-        expect(nextStation(choresOnly, null, Board, Dec19)).toMatchObject({ tag: "v1.6.0", state: "planned" });
+        expect(nextStation(choresOnly, null, Proposal, Board, Dec19)).toMatchObject({
+            tag: "v1.6.0",
+            state: "planned",
+        });
     });
 });
 
-// #2976: the developer's decision of 2026-12-16. Versions go up: the station is the open milestone naming the smallest
+// #2976: the developer's decision of 2026-12-16. Versions go up: the number is the open milestone naming the smallest
 // version above the last public tag; a due date only dates it, and warns when it contradicts the versions.
-describe("the next station is ordered by version, dates only warn (#2976)", () => {
+describe("the dates only warn (#2976)", () => {
     const Dec16 = new Date("2026-12-16T10:00:00Z").getTime();
     const ms = (number: number, title: string, due_on?: string): Milestone => ({
         number,
@@ -798,49 +775,46 @@ describe("the next station is ordered by version, dates only warn (#2976)", () =
         closed_issues: 0,
         html_url: `https://github.com/o/r/milestone/${number}`,
     });
-    // 1.2.0 due in 10 days, 1.3.0 due in 4 days, after v1.1.0 (Released: three features, a minor bump to 1.2.0).
+    // 1.2.0 due in 10 days, 1.3.0 due in 4 days, after v1.1.0.
     const Crossed = [ms(21, "1.3.0", "2026-12-20T00:00:00Z"), ms(20, "1.2.0", "2026-12-26T00:00:00Z")];
+    const Next = milestoneOf("1.2.0", { level: "minor", lastpublic: "v1.1.0" }, open(20, "1.2.0"));
+    const Following = proposals(Next.public, {
+        milestone: Next.milestone,
+        following: [open(21, "1.3.0", { due_on: "2026-12-20T00:00:00Z" })],
+    });
     // Every version an English or French line writes carries the tag prefix.
     const BareVersion = /(?<![v\d.])\d+\.\d+\.\d+/;
 
     it("AC-1: is v1.2.0, then v1.3.0, with a warning that 1.3.0 is due first", () => {
-        const station = nextStation(Released, null, Crossed, Dec16);
+        const station = nextStation(Released, null, Following, Crossed, Dec16);
         expect(station).toMatchObject({
             tag: "v1.2.0",
-            state: "derived",
+            state: "planned",
             chip: "due 26 Dec",
             warning: "The milestone dates contradict the versions: v1.3.0 is due before v1.2.0.",
         });
-        expect(stationSchedule(station, Crossed, "v", Dec16).then).toEqual({
+        expect(stationSchedule(station, Crossed, "v", Dec16, Following.following[0]).then).toEqual({
             label: "then v1.3.0 · 20 Dec",
             url: "https://github.com/o/r/milestone/21",
             title: "Open the milestone 1.3.0 on GitHub",
         });
-        const map = buildLineMap({ git: Released, milestones: Crossed, now: Dec16, days: 21 });
+        const map = buildLineMap({ git: Released, nextrelease: Following, milestones: Crossed, now: Dec16, days: 21 });
         expect(map.terminus).toMatchObject({ tag: "v1.2.0", warning: station.warning });
     });
 
-    it("AC-1: also when the commits justify no release", () => {
-        const choresOnly = git({ ...Released, sincepublic: commits("chore: bump", "docs: readme") });
-        const station = nextStation(choresOnly, null, Crossed, Dec16);
-        expect(station).toMatchObject({ tag: "v1.2.0", state: "planned", chip: "due 26 Dec" });
-        expect(station.warning).toContain("v1.3.0 is due before v1.2.0");
-        expect(stationSchedule(station, Crossed, "v", Dec16).then.label).toBe("then v1.3.0 · 20 Dec");
-    });
-
     it("AC-2: writes every version as the tag and never 'milestone 1.2.0', in English and French", () => {
-        const choresOnly = git({ ...Released, sincepublic: commits("chore: bump") });
         const lines = () => {
-            const derived = nextStation(Released, null, Crossed, Dec16);
-            const fits = nextStation(Released, null, [ms(21, "1.3.0", "2026-12-20T00:00:00Z")], Dec16);
-            const planned = nextStation(choresOnly, null, Crossed, Dec16);
+            const station = nextStation(Released, null, Following, Crossed, Dec16);
+            const note = nextStation(
+                Released,
+                null,
+                milestoneOf("1.2.0", { commitssuggest: "2.0.0", commitslevel: "major" })
+            );
             return [
-                derived.note,
-                derived.warning,
-                fits.note,
-                planned.note,
-                planned.warning,
-                stationSchedule(derived, Crossed, "v", Dec16).then.label,
+                station.note,
+                station.warning,
+                note.commitsnote,
+                stationSchedule(station, Crossed, "v", Dec16, Following.following[0]).then.label,
             ];
         };
         for (const lang of ["en", "fr"]) {
@@ -855,7 +829,7 @@ describe("the next station is ordered by version, dates only warn (#2976)", () =
                     });
                 }
                 if (lang === "fr") {
-                    expect(nextStation(Released, null, Crossed, Dec16).warning).toBe(
+                    expect(nextStation(Released, null, Following, Crossed, Dec16).warning).toBe(
                         "Les dates des jalons contredisent les versions : v1.3.0 est prévue avant v1.2.0."
                     );
                 }
@@ -865,26 +839,29 @@ describe("the next station is ordered by version, dates only warn (#2976)", () =
         }
     });
 
-    it("AC-3: ignores a bucket like 'Later' due first, for the station and its 'then'", () => {
-        const withLater = [ms(30, "Later", "2026-12-17T00:00:00Z"), ...Crossed, ms(31, "Backlog", "2026-12-18T00:00:00Z")];
-        const station = nextStation(Released, null, withLater, Dec16);
+    it("AC-3: ignores a bucket like 'Later' due first, for the station and its warning", () => {
+        const withLater = [
+            ms(30, "Later", "2026-12-17T00:00:00Z"),
+            ...Crossed,
+            ms(31, "Backlog", "2026-12-18T00:00:00Z"),
+        ];
+        const station = nextStation(Released, null, Following, withLater, Dec16);
         expect(station).toMatchObject({ tag: "v1.2.0", chip: "due 26 Dec" });
-        expect(stationSchedule(station, withLater, "v", Dec16).then.label).toBe("then v1.3.0 · 20 Dec");
+        expect(station.warning).toContain("v1.3.0 is due before v1.2.0");
         const onlyLater = [ms(30, "Later", "2026-12-17T00:00:00Z"), ms(20, "1.2.0", "2026-12-26T00:00:00Z")];
-        const alone = nextStation(Released, null, onlyLater, Dec16);
-        expect(alone.warning).toBeUndefined();
-        expect(stationSchedule(alone, onlyLater, "v", Dec16).then).toBeNull();
-        const choresOnly = git({ ...Released, sincepublic: commits("chore: bump") });
-        expect(nextStation(choresOnly, null, withLater, Dec16)).toMatchObject({ tag: "v1.2.0", state: "planned" });
+        expect(nextStation(Released, null, Next, onlyLater, Dec16).warning).toBeUndefined();
     });
 
-    it("AC-4: falls back to the derived version when no milestone names a version above the last tag", () => {
-        const none = [ms(30, "Later", "2026-12-17T00:00:00Z"), ms(10, "1.1.0", "2026-12-18T00:00:00Z"), ms(9, "v1.0.0")];
-        const station = nextStation(Released, null, none, Dec16);
+    it("AC-4: a derived number has no milestone to date it, so no warning and no 'then'", () => {
+        const none = [
+            ms(30, "Later", "2026-12-17T00:00:00Z"),
+            ms(10, "1.1.0", "2026-12-18T00:00:00Z"),
+            ms(9, "v1.0.0"),
+        ];
+        const station = nextStation(Released, null, Derived, none, Dec16);
         expect(station).toMatchObject({ tag: "v1.2.0", state: "derived", chip: "minor" });
-        expect(station.milestonefirst).toBeUndefined();
         expect(station.warning).toBeUndefined();
         expect(stationSchedule(station, none, "v", Dec16)).toBeNull();
-        expect(nextStation(Released, null, [], Dec16)).toEqual(nextStation(Released, null));
+        expect(nextStation(Released, null, Derived, [], Dec16)).toEqual(nextStation(Released, null, Derived));
     });
 });

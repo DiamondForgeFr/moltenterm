@@ -132,7 +132,7 @@ describe("Move", () => {
         m.move.mockResolvedValue({ milestone: "1.3.0", moved: [43] });
         byId(tree(), "gold-for-release-move")[1].props.onClick();
         await vi.waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1), { timeout: 30_000 });
-        expect(m.move).toHaveBeenCalledExactlyOnceWith("/p", 43, "1.3.0");
+        expect(m.move).toHaveBeenCalledExactlyOnceWith("/p", 43, "1.3.0", undefined);
         expect(m.setters[0]).toHaveBeenCalledWith(43);
         expect(m.setters[0]).toHaveBeenLastCalledWith(null);
     });
@@ -141,7 +141,7 @@ describe("Move", () => {
         m.move.mockResolvedValue({ milestone: "1.3.0", moved: [41, 43] });
         byId(tree(), "gold-for-release-move-all")[0].props.onClick();
         await vi.waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1), { timeout: 30_000 });
-        expect(m.move).toHaveBeenCalledExactlyOnceWith("/p", 0, "1.3.0");
+        expect(m.move).toHaveBeenCalledExactlyOnceWith("/p", 0, "1.3.0", undefined);
         expect(m.setters[0]).toHaveBeenCalledWith(-1);
     });
 
@@ -176,7 +176,7 @@ describe("Cancel", () => {
         m.values = { 1: 41 };
         byId(tree(), "gold-for-release-cancel-go")[0].props.onClick();
         await vi.waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1), { timeout: 30_000 });
-        expect(m.cancel).toHaveBeenCalledExactlyOnceWith("/p", 41);
+        expect(m.cancel).toHaveBeenCalledExactlyOnceWith("/p", 41, undefined);
     });
 
     it("drops the question with No, and cancels nothing", () => {
@@ -208,5 +208,79 @@ describe("while an action works", () => {
         }
         expect(byId(root, "gold-for-release-move-all")[0].props.disabled).toBe(true);
         expect(render()).toContain("domino");
+    });
+});
+
+describe("the open tickets that keep an RC's public release back (FR-REL-011)", () => {
+    const Day = 24 * 60 * 60 * 1000;
+    const Release = {
+        version: "1.2.0",
+        milestone: "1.2.0",
+        opencount: 2,
+        moves: [{ number: 13, title: "1.3.0" }],
+        open: [
+            {
+                number: 41,
+                title: "An old bug",
+                url: "https://github.com/o/r/issues/41",
+                createdat: new Date(Date.now() - 20 * Day).toISOString(),
+                assignees: ["alice", "bob"],
+            },
+            {
+                number: 43,
+                title: "A fresh one",
+                url: "https://github.com/o/r/issues/43",
+                createdat: new Date(Date.now() - Day).toISOString(),
+            },
+        ],
+    };
+    const releaseTree = (): any => {
+        m.calls = 0;
+        return FreezeOpenTickets({ dir: "/p", preview: Release, onChanged, release: { version: "1.2.0" } });
+    };
+    const releaseHtml = (): string => {
+        m.calls = 0;
+        return renderToStaticMarkup(
+            <FreezeOpenTickets dir="/p" preview={Release} onChanged={onChanged} release={{ version: "1.2.0" }} />
+        );
+    };
+
+    it("says the release waits, names the milestone, and lists each ticket with who is on it and since when", () => {
+        const html = releaseHtml();
+        expect(html.match(/data-testid="ships-open-open"/g)).toHaveLength(2);
+        expect(html).toContain("Blocks the release");
+        expect(html).toContain(
+            "Milestone 1.2.0 has 2 open tickets: the release waits until each is moved, cancelled or finished."
+        );
+        expect(html).toContain("alice, bob on it");
+        expect(html).toContain("nobody on it");
+        expect(html).toContain("a candidate can still leave");
+        expect(html).not.toContain("gold-for-release");
+    });
+
+    it("moves, cancels and moves all in the milestone of the open RC, which it names to the engine", async () => {
+        m.move.mockResolvedValue({ milestone: "1.3.0", moved: [43] });
+        byId(releaseTree(), "ships-open-move")[1].props.onClick();
+        await vi.waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1), { timeout: 30_000 });
+        expect(m.move).toHaveBeenCalledExactlyOnceWith("/p", 43, "1.3.0", "1.2.0");
+        m.move.mockClear();
+        onChanged.mockClear();
+        byId(releaseTree(), "ships-open-move-all")[0].props.onClick();
+        await vi.waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1), { timeout: 30_000 });
+        expect(m.move).toHaveBeenCalledExactlyOnceWith("/p", 0, "1.3.0", "1.2.0");
+        onChanged.mockClear();
+        m.cancel.mockResolvedValue(undefined);
+        m.values = { 1: 41 };
+        byId(releaseTree(), "ships-open-cancel-go")[0].props.onClick();
+        await vi.waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1), { timeout: 30_000 });
+        expect(m.cancel).toHaveBeenCalledExactlyOnceWith("/p", 41, "1.2.0");
+    });
+
+    it("opens the ticket's page from Finish, and never names the release line, a machine or a system", () => {
+        byId(releaseTree(), "ships-open-finish")[0].props.onClick();
+        expect(m.open).toHaveBeenLastCalledWith("https://github.com/o/r/issues/41");
+        const text = releaseHtml().replace(/<[^>]*>/g, " ");
+        expect(text).not.toMatch(/release line/i);
+        expect(text).not.toMatch(/\b(mac|macos|windows|finder)\b/i);
     });
 });

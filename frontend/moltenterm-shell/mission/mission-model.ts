@@ -11,6 +11,7 @@ import type { ServerText } from "../i18n/server-text";
 import { DefaultTagPrefix } from "../releases/versions";
 import { GithubRelease, Milestone, PullRequest, WorkflowRun } from "./github";
 import { labelRecord } from "./mission-i18n";
+import type { ReleaseProposals } from "./next-release";
 import type { LineFacts } from "./release-line-facts";
 import type { SlotBusy } from "./slot-ask-model";
 
@@ -227,6 +228,9 @@ export type MissionSnapshot = {
     refreshing?: boolean;
     // The open release line (FR-REL-010), absent when none is open: the Project panel draws it from here.
     line?: LineFacts;
+    // The version the next release carries, by the one rule of `molten release plan` (FR-REL-011): the menu and the next
+    // station word it and decide nothing.
+    nextrelease?: ReleaseProposals;
     pipeline?: PipelineReport;
     // The branch pull requests target when .saasfoundry.json declares one (FR-REV-001).
     prtarget?: string;

@@ -97,10 +97,7 @@ function paletteShortcut(): string {
 function useReleaseState(snapshot: MissionSnapshot) {
     const git = snapshot?.git;
     const tree = useMemo(() => (git ? toTreeData(git) : null), [git]);
-    const state = useMemo(
-        () => (tree ? releaseState(tree.tags, git.ahead ?? [], git.sincepublic ?? [], treeRules(tree)) : null),
-        [tree, git]
-    );
+    const state = useMemo(() => (tree ? releaseState(tree.tags, git.ahead ?? [], treeRules(tree)) : null), [tree, git]);
     return { tree, state };
 }
 
@@ -157,16 +154,17 @@ export function NextReleaseCard({ snapshot }: ProjectCardProps) {
     const { state } = useReleaseState(snapshot);
     const github = snapshot?.github;
     const view = useMemo(
-        () => nextReleaseView(state, snapshot?.git, github?.milestones, github?.state),
-        [state, snapshot?.git, github, locale]
+        () => nextReleaseView(state, snapshot?.git, github?.milestones, github?.state, snapshot?.nextrelease),
+        [state, snapshot?.git, snapshot?.nextrelease, github, locale]
     );
     return <NextPublicRelease view={view} />;
 }
 
 export function ReleasesCard({ snapshot }: ProjectCardProps) {
     const locale = useLocale();
-    const { tree, state } = useReleaseState(snapshot);
-    const view = useMemo(() => releasesView(state, tree?.tagPrefix), [state, tree?.tagPrefix, locale]);
+    const { state } = useReleaseState(snapshot);
+    const proposal = snapshot?.nextrelease?.public;
+    const view = useMemo(() => releasesView(state, proposal), [state, proposal, locale]);
     return <ReleaseHistory view={view} />;
 }
 

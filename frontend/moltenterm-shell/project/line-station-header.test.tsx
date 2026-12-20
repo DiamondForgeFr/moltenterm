@@ -79,6 +79,12 @@ function props(line: LineFacts | null, over: Partial<ProjectCardProps> = {}): Pr
             versionsdeclared: true,
         },
         github: { milestones: Milestones },
+        // The collector's answer while the RC is open: the RC's number, and the milestones after it (Proposals.Following).
+        nextrelease: {
+            public: { channel: "public", how: "line", base: "1.2.0", tag: "v1.2.0", reason: "" },
+            rc: { channel: "rc", how: "line", base: "1.2.0", tag: "v1.2.0-1", reason: "" },
+            following: [{ number: 2, title: "1.3.0", open_issues: 11, html_url: "u2", due_on: "2027-01-16T00:00:00Z" }],
+        },
         pipeline: { present: true },
     } as unknown as MissionSnapshot;
     return {

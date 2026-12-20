@@ -1,23 +1,30 @@
 // Copyright 2026, DiamondForge
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// The Release menu's numbers and words (FR-MC-015), as Notulia's ReleaseLauncher: the next release candidate of the
-// next version, and the next public release, derived from the tags and the commits, or asked for when it is a choice.
-// Kept apart from the component so the rules can be tested without the app.
+// The Release menu's numbers and words (FR-MC-015), as Notulia's ReleaseLauncher: the next release candidate and the next
+// public release, as the collector proposes them (FR-REL-011: one rule, in Go, the one `molten release plan` reads), or
+// asked for when the first public number is a choice. This words the proposal and decides no version. Kept apart from the
+// component so the rules can be tested without the app.
 
 import { t } from "../i18n/i18n";
 import {
     DefaultTagPrefix,
     formatVersion,
-    nextCandidate,
-    parseBase,
     planRelease,
+    PlanResult,
     releaseOf,
-    tagOf,
     VersionRules,
 } from "../releases/versions";
 import { PipelineReleaseStep, ReleasePhase } from "./mission-model";
-import { ReleaseState } from "./versions";
+import {
+    commitsNoteText,
+    proposalSourceText,
+    proposedTag,
+    type ProposedMilestone,
+    type ReleaseProposal,
+    type ReleaseProposals,
+} from "./next-release";
+import { planReasonText } from "./versions";
 
 // must match the channels in pkg/molten/mission/release.go
 export type ReleaseChannel = "rc" | "public";
@@ -26,29 +33,59 @@ export type ReleaseChannel = "rc" | "public";
 export type ReleaseSession = { tag: string; version: string; channel: ReleaseChannel; startedat: number };
 
 export type ReleasePlan = {
+    // The next candidate's tag; "" when none can be cut (its candidates are used up, or nothing is to release).
     rc: string;
-    // The next public version: derived, or proposed when it is a decision.
+    // The next public release: its tag and version, "" when nothing is to release.
+    publicTag: string;
     publicVersion: string;
+    // The first public number is a choice: the menu asks for it.
     publicIsDecision: boolean;
+    // Where the number comes from: the open line, a milestone, or what the commits say.
+    how: ReleaseProposal["how"];
+    // Why the public number is what it is, in the interface language.
     reason: string;
-    // The bump the commits call for (major, minor, patch); empty for a decision.
+    // The number is the line's or a milestone's: "the number of milestone 1.2.0", "frozen on rc-1.2.0". "" for the commits'.
+    sourceText: string;
+    // What the commits alone would suggest, when it is another number: a note, never a second choice.
+    commitsNote: string;
+    // The open milestone the number is, when it is one's.
+    milestone?: ProposedMilestone;
+    // The step from the last public release (major, minor, patch).
     level?: string;
     // The project's tag prefix (versions.tagprefix).
     prefix: string;
-    // The rules and tags an explicit version is checked against.
+    // The rules and tags an explicit first public version is checked against.
     rules: VersionRules;
     tags: readonly string[];
 };
 
-export function releasePlan(state: ReleaseState, tagNames: readonly string[], rules: VersionRules = {}): ReleasePlan {
-    const base = parseBase(state?.next?.version ?? "");
+// The plan the menu shows from the collector's proposals; null while the snapshot holds none. commits are the subjects since
+// the last public release, which only word the reason.
+export function releasePlan(
+    proposals: ReleaseProposals,
+    tagNames: readonly string[],
+    rules: VersionRules = {},
+    commits: readonly { subject: string }[] = []
+): ReleasePlan {
+    if (proposals?.public == null || proposals.rc == null) {
+        return null;
+    }
+    const proposal = proposals.public;
+    const prefix = rules.tagprefix || DefaultTagPrefix;
+    const sourceText = proposalSourceText(proposal);
+    const commitsWords = proposal.how === "derived" || proposal.how === "decision" || proposal.how === "refused";
     return {
-        rc: base ? tagOf(rules, nextCandidate(rules, base, tagNames)) : null,
-        publicVersion: state?.next?.version ?? null,
-        publicIsDecision: state?.next?.how === "decision",
-        reason: state?.next?.reason ?? "",
-        level: state?.next?.level ?? "",
-        prefix: rules.tagprefix || DefaultTagPrefix,
+        rc: proposedTag(proposals.rc),
+        publicTag: proposedTag(proposal),
+        publicVersion: proposal.how === "refused" ? "" : (proposal.base ?? ""),
+        publicIsDecision: proposal.how === "decision",
+        how: proposal.how,
+        reason: sourceText || (commitsWords ? planReasonText(proposal as PlanResult, rules, commits) : proposal.reason),
+        sourceText,
+        commitsNote: commitsNoteText(proposal, prefix),
+        milestone: proposals.milestone,
+        level: proposal.level,
+        prefix,
         rules,
         tags: tagNames,
     };
@@ -61,95 +98,28 @@ export function releaseChoiceTag(plan: ReleasePlan, choice: ReleaseChannel, vers
         return null;
     }
     if (choice === "rc") {
-        return plan.rc;
+        return plan.rc || null;
     }
-    if (choice !== "public" || !version) {
+    if (choice !== "public") {
+        return null;
+    }
+    if (!plan.publicIsDecision) {
+        return plan.publicTag || null;
+    }
+    if (!version) {
         return null;
     }
     const chosen = planRelease(plan.rules, plan.tags, [], "public", version);
     return chosen.how === "refused" ? null : chosen.tag;
 }
 
-// What the Release menu needs of the Project header's next station (NextStation in ../project/next-station-model.ts).
-export type StationOffer = { tag: string; milestonefirst?: boolean; bigger?: boolean };
-
-export type PlannedRelease = {
-    // "1.1.1"
-    version: string;
-    // "v1.1.1"
-    tag: string;
-    // "v1.1.1-1"; null when the candidates of that version are used up.
-    rc: string;
-    // Why the station's number is not offered (its tag is cut); null when it is.
-    refused: string;
-    // The commits call for a bigger bump than the station's number: starting it is confirmed once.
-    confirm: boolean;
-};
-
-// The planned next version the menu offers first (#2268): the station when it is a milestone's number other than the
-// computed one. Null, and the menu as before, when the station is the computed number, without a dated milestone, for
-// a first public release and when nothing is to release.
-export function plannedRelease(plan: ReleasePlan, station: StationOffer): PlannedRelease {
-    if (plan == null || plan.publicIsDecision || !plan.publicVersion || !station?.milestonefirst || !station.tag) {
+// Under an open release line the menu offers the line's version and no other (FR-REL-010): when the proposal is not the
+// line's (its tag is taken, or no candidate is left), nothing is offered and this says why.
+export function lineRefusal(plan: ReleasePlan, version: string): string {
+    if (plan == null || plan.how === "line") {
         return null;
     }
-    const version = releaseBaseOf(plan.rules, station.tag);
-    if (!version || version === plan.publicVersion) {
-        return null;
-    }
-    const tag = tagOf(plan.rules, parseBase(version));
-    if (plan.tags.some((name) => name.trim() === tag)) {
-        return { version, tag, rc: null, refused: t("mc.releaseMenu.plannedTagged", { tag }), confirm: false };
-    }
-    const chosen = planRelease(plan.rules, plan.tags, [], "public", version);
-    if (chosen.how === "refused") {
-        return null;
-    }
-    const candidate = planRelease(plan.rules, plan.tags, [], "rc", version);
-    return {
-        version,
-        tag,
-        rc: candidate.how === "refused" ? null : candidate.tag,
-        refused: null,
-        confirm: !!station.bigger,
-    };
-}
-
-// What the open release line offers (FR-REL-010): its own version and no other, as a candidate or as the public release.
-// The number is the milestone's, fixed by the line's name; whatever the commits suggest is a note the menu keeps, never a
-// second choice.
-export function lineRelease(plan: ReleasePlan, version: string): PlannedRelease {
-    const base = parseBase(version);
-    if (plan == null || base == null) {
-        return null;
-    }
-    const tag = tagOf(plan.rules, base);
-    if (plan.tags.some((name) => name.trim() === tag)) {
-        return { version, tag, rc: null, refused: t("mc.releaseMenu.lineTagged", { tag }), confirm: false };
-    }
-    const candidate = planRelease(plan.rules, plan.tags, [], "rc", version);
-    return { version, tag, rc: candidate.how === "refused" ? null : candidate.tag, refused: null, confirm: false };
-}
-
-function levelWord(level: string): string {
-    return level ? t(`project.station.levels.${level}`) : "";
-}
-
-// Why the computed number is what it is, under the planned one (#2268).
-export function computedReasonText(plan: ReleasePlan): string {
-    const vars = { tag: plan.prefix + plan.publicVersion, level: levelWord(plan.level), reason: plan.reason };
-    return plan.reason ? t("mc.releaseMenu.computedReason", vars) : t("mc.releaseMenu.computedReasonPlain", vars);
-}
-
-// The one confirmation before a planned number smaller than the commits call for (#2268).
-export function plannedConfirmText(plan: ReleasePlan, tag: string): string {
-    const vars = {
-        tag,
-        derived: plan.prefix + plan.publicVersion,
-        level: levelWord(plan.level),
-        reason: plan.reason,
-    };
-    return plan.reason ? t("mc.releaseMenu.plannedConfirm", vars) : t("mc.releaseMenu.plannedConfirmPlain", vars);
+    return t("mc.releaseMenu.lineTagged", { tag: plan.prefix + version });
 }
 
 // must match Milestone in pkg/molten/release/milestone.go
@@ -171,7 +141,8 @@ export function releaseBaseOf(rules: VersionRules, tag: string): string {
 
 export type MilestoneWarning = {
     text: string;
-    // Open issues are a warning, never a refusal: a milestone reports, it does not block (FR-REL-002).
+    // Open issues are a warning, never a refusal for a candidate: they block the public release of an open release line
+    // (FR-REL-011), which the list of what it ships says, and nothing else (FR-REL-002).
     warn: boolean;
     issues: ReleaseMilestone["issues"];
     more: number;

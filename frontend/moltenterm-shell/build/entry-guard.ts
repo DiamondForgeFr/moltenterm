@@ -77,6 +77,10 @@ export const HeavySources = [
     "moltenterm-shell/project/line-station-header.tsx",
     "moltenterm-shell/project/project-view.tsx",
     "moltenterm-shell/project/rc-block-view.tsx",
+    // The list of what the RC ships (FR-REL-011, #2915): opened by a click on the RC's row or the Release menu, which
+    // reach it through the line's header only.
+    "moltenterm-shell/project/ships-dialog.tsx",
+    "moltenterm-shell/project/ships-model.ts",
     "moltenterm-shell/review/review-ai-view.tsx",
     "moltenterm-shell/review/review-view.tsx",
     "moltenterm-shell/reviews/reviews-view.tsx",

@@ -1202,6 +1202,7 @@ export function LineMap({
     );
     const git = useStable(snapshot?.git, gitFingerprint(snapshot?.git));
     const releaseLine = useStable(snapshot?.line, lineFingerprint(snapshot?.line));
+    const proposals = useStable(snapshot?.nextrelease, JSON.stringify(snapshot?.nextrelease ?? null));
     const prs = useStable(snapshot?.github?.prs, prsFingerprint(snapshot?.github?.prs));
     const releases = useStable(
         snapshot?.github?.releases,
@@ -1233,11 +1234,12 @@ export function LineMap({
             milestones,
             builds,
             line: releaseLine,
+            nextrelease: proposals,
             now,
             days,
         });
         return { ...built, branches: filterBranches(built.branches, branchFilter) };
-    }, [git, releaseLine, prs, releases, ci, release, milestones, builds, now, days, branchFilter, locale]);
+    }, [git, releaseLine, proposals, prs, releases, ci, release, milestones, builds, now, days, branchFilter, locale]);
     // A detail opened on a mark the new data no longer has would float detached, with old figures.
     useEffect(() => setHover(null), [model]);
     useEffect(
