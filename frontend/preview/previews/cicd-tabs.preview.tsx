@@ -4,14 +4,15 @@
 // The History and the Builds and releases tabs of the CI/CD panel (#2699, epic #2693, mockup v5) on invented data (the project
 // orbit-notes): the panel's one-line header over the tab, drawn by the app's own components with the panel's data as props and
 // a stub of the commands. ?tab=history|builds (default history), ?scene=default|local|failed|github|empty|loading|open-ci|
-// open-github|open-trunk|open-trunk-red|open-build|notes|focus-header shows one state (focus-header: what the terminal header's CI
-// verdict opens, #2740, this computer's runs with the run of that commit unfolded), ?w=N the width of the panel in px (default 1180,
+// open-github|open-trunk|open-trunk-red|open-build|notes|places|focus-header shows one state (places: runs that handed jobs
+// to the remote CI, #2984, the first one unfolded; focus-header: what the terminal header's CI verdict opens, #2740, this
+// computer's runs with the run of that commit unfolded), ?w=N the width of the panel in px (default 1180,
 // "fluid" follows the window, for the gutter sweep), ?theme=light, ?lang=fr. The day is today at noon, whatever the clock says, so the groups are the same on every run.
 
 import { useState } from "react";
 import { I18nModel } from "../../moltenterm-shell/i18n/i18n";
 import type { BranchCiAnswer, BranchCiRun } from "../../moltenterm-shell/mission/branch-ci";
-import type { CiRunRecord } from "../../moltenterm-shell/mission/ci-model";
+import type { CiJobRecord, CiRemoteJob, CiRunRecord } from "../../moltenterm-shell/mission/ci-model";
 import { BuildsEnv, BuildsEnvProvider, BuildsView } from "../../moltenterm-shell/mission/cicd-builds";
 import { CicdHeader } from "../../moltenterm-shell/mission/cicd-header";
 import { HistoryEnv, HistoryEnvProvider, HistoryView } from "../../moltenterm-shell/mission/cicd-history";
@@ -166,6 +167,87 @@ const ciRuns: CiRunRecord[] = [
                 startedat: at(2, 10, 12),
                 finishedat: at(2, 10, 19),
             },
+        ],
+    }),
+];
+
+// Where each job of a local CI run ran, and why, as the run's record kept it (#2984, ?scene=places): a run that handed three jobs
+// to the remote CI and failed on one of them, and a green run that handed two and took one back.
+const RemoteRunUrl = `${Repo}/actions/runs/9154`;
+const LoadedWhy = { why: "remote: this computer is loaded", whytext: { code: "mission.ci.overflow.loaded" } };
+const PinnedWhy = {
+    why: "local: this job needs this computer",
+    whytext: { code: "mission.ci.placement.needsComputer" },
+};
+
+function placedJob(
+    name: string,
+    title: string,
+    lane: string,
+    status: CiJobRecord["status"],
+    over: Partial<CiJobRecord> = {}
+): CiJobRecord {
+    return { name, title, lane, status, place: "local", startedat: at(0, 8), finishedat: at(0, 8, 4), ...over };
+}
+
+function handedJob(
+    name: string,
+    title: string,
+    lane: string,
+    status: CiJobRecord["status"],
+    remote: CiRemoteJob[],
+    over: Partial<CiJobRecord> = {}
+): CiJobRecord {
+    return placedJob(name, title, lane, status, {
+        place: "remote",
+        ...LoadedWhy,
+        where: "github-actions run 9154",
+        url: RemoteRunUrl,
+        remote,
+        ...over,
+    });
+}
+
+function remoteOf(name: string, status: CiRemoteJob["status"], conclusion: string): CiRemoteJob {
+    return { file: "ci.yml", name, runid: 9154, url: `${RemoteRunUrl}/job/${name}`, status, conclusion };
+}
+
+const placedRuns: CiRunRecord[] = [
+    ciRun("20261201-8", {
+        sha: "c3d4e5f6aaaa",
+        status: "failure",
+        startedat: at(0, 8),
+        finishedat: at(0, 8, 7),
+        jobs: [
+            placedJob("ledger", "Ledger", "checks", "success"),
+            placedJob("lockfile", "Lockfile", "checks", "success"),
+            handedJob("typecheck", "Typecheck", "checks", "success", [remoteOf("Typecheck", "done", "success")]),
+            handedJob("vitest", "Vitest", "front", "failure", [remoteOf("Frontend", "failed", "failure")], {
+                why: "The remote job ci.yml / Frontend ended in failure in GitHub Actions run 9154.",
+                whytext: {
+                    code: "mission.ci.overflow.remoteRed",
+                    vars: { job: "ci.yml / Frontend", conclusion: "failure", run: "9154" },
+                },
+            }),
+            handedJob("gotest", "Go tests", "back", "success", [remoteOf("Backend", "done", "success")]),
+            placedJob("build", "Build", "back", "cancelled", PinnedWhy),
+        ],
+    }),
+    ciRun("20261201-7", {
+        sha: "b4c5d6e7aaaa",
+        startedat: at(0, 7),
+        finishedat: at(0, 7, 9),
+        jobs: [
+            placedJob("ledger", "Ledger", "checks", "success"),
+            placedJob("lockfile", "Lockfile", "checks", "success"),
+            handedJob("typecheck", "Typecheck", "checks", "success", [remoteOf("Typecheck", "done", "success")]),
+            handedJob("vitest", "Vitest", "front", "success", [remoteOf("Frontend", "done", "success")]),
+            placedJob("gotest", "Go tests", "back", "success", {
+                back: true,
+                why: "local: no remote run ran ci.yml / Backend on b4c5d6e",
+                whytext: { code: "mission.ci.overflow.notCovered", vars: { jobs: "ci.yml / Backend", sha: "b4c5d6e" } },
+            }),
+            placedJob("build", "Build", "back", "success", PinnedWhy),
         ],
     }),
 ];
@@ -465,6 +547,7 @@ const OpenRuns: Record<string, string[]> = {
     "open-github": ["gh:9099"],
     "open-trunk": ["gh:9120:1", "gh:9060:1"],
     "open-trunk-red": ["gh:9061:1"],
+    places: ["ci:20261201-8"],
 };
 
 // A caller's ask for a commit's local CI run (the header's CI verdict): the run of the red commit unfolds and comes into view.
@@ -476,7 +559,9 @@ function History({ filter, setFilter }: { filter: HistoryFilter; setFilter: (f: 
     const empty = Scene === "empty";
     const unreadable = Scene === "github";
     const sources = historyRuns(
-        Scene === "loading" ? null : { runs: empty ? [] : ciRuns, branches: [] },
+        Scene === "loading"
+            ? null
+            : { runs: empty ? [] : Scene === "places" ? [...placedRuns, ...ciRuns] : ciRuns, branches: [] },
         empty ? [] : localRuns,
         unreadable ? null : empty ? ({ ...github, runs: [] } as MissionGithub) : github
     );

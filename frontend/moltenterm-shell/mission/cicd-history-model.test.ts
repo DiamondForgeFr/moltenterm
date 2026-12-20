@@ -785,3 +785,70 @@ describe("the scheduled workflows", () => {
         expect(scheduledLines(null, new Date(Now))).toEqual([]);
     });
 });
+
+describe("where each job of a finished run ran (#2984)", () => {
+    const RunUrl = "https://github.com/acme/orbit/actions/runs/9154";
+
+    function placed(over: Partial<CiRunRecord> = {}): CiRunRecord {
+        return ciRun("20261201-7", {
+            status: "failure",
+            jobs: [
+                { name: "lint", title: "Lint", status: "success", place: "local" },
+                {
+                    name: "vitest",
+                    title: "Vitest",
+                    status: "failure",
+                    place: "remote",
+                    why: "remote: this computer is loaded",
+                    whytext: { code: "mission.ci.overflow.loaded" },
+                    where: "github-actions run 9154",
+                    url: RunUrl,
+                    remote: [
+                        { file: "ci.yml", name: "Frontend", runid: 9154, url: `${RunUrl}/job/7`, status: "failed" },
+                    ],
+                },
+                { name: "gotest", title: "Go tests", status: "success", place: "local", back: true, why: "local: x" },
+            ],
+            ...over,
+        });
+    }
+
+    it("keeps, per job, where it ran, why, the remote run and whether it came back", () => {
+        const steps = ciHistoryRun(placed()).steps;
+        expect(steps.map((s) => [s.id, s.place, s.back ?? false])).toEqual([
+            ["lint", "local", false],
+            ["vitest", "remote", false],
+            ["gotest", "local", true],
+        ]);
+        expect(steps[1]).toMatchObject({
+            why: "remote: this computer is loaded",
+            where: "github-actions run 9154",
+            url: RunUrl,
+            remote: [{ name: "Frontend", runid: 9154 }],
+        });
+    });
+
+    it("files a run with jobs on both sides under this computer and under GitHub", () => {
+        const mixed = ciHistoryRun(placed());
+        expect(filterHistory([mixed], "local")).toHaveLength(1);
+        expect(filterHistory([mixed], "github")).toHaveLength(1);
+    });
+
+    it("files a run that handed every job over under GitHub only, and a run that kept every job here under this computer", () => {
+        const away = ciHistoryRun(
+            placed({ jobs: [{ name: "vitest", status: "success", place: "remote", remote: [] }] })
+        );
+        const kept = ciHistoryRun(placed({ jobs: [{ name: "lint", status: "success", place: "local" }] }));
+        expect(filterHistory([away], "local")).toHaveLength(0);
+        expect(filterHistory([away], "github")).toHaveLength(1);
+        expect(filterHistory([kept], "local")).toHaveLength(1);
+        expect(filterHistory([kept], "github")).toHaveLength(0);
+    });
+
+    it("files a run from before the place was kept, and a GitHub run, as it was", () => {
+        const old = ciHistoryRun(ciRun("20261130-1"));
+        const github = githubHistoryRun(ghRun(7));
+        expect(filterHistory([old, github], "local")).toEqual([old]);
+        expect(filterHistory([old, github], "github")).toEqual([github]);
+    });
+});

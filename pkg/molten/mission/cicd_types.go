@@ -99,6 +99,31 @@ type CicdStep struct {
 	Url  string `json:"url,omitempty"`
 	// A GitHub job's own steps, in order.
 	Substeps []CicdSubstep `json:"substeps,omitempty"`
+	// Where a job of the local CI runs (#2984, FR-MC-053): CiPlaceLocal or CiPlaceRemote, why when it could have run
+	// elsewhere, and for a remote one the run that runs it, what it waits for and the remote jobs that stand for it. Back: it
+	// started remote and runs here now.
+	Place    string       `json:"place,omitempty"`
+	Why      string       `json:"why,omitempty"`
+	WhyText  *uimsg.Text  `json:"whytext,omitempty"`
+	Where    string       `json:"where,omitempty"`
+	Wait     string       `json:"wait,omitempty"`
+	WaitText *uimsg.Text  `json:"waittext,omitempty"`
+	Back     bool         `json:"back,omitempty"`
+	Remote   []CicdRemote `json:"remote,omitempty"`
+}
+
+// CicdRemote is a job of the remote CI that gives a job of the local CI its verdict, with the step it is at while it runs
+// (the GitHub run of the same answer says it).
+type CicdRemote struct {
+	File       string `json:"file,omitempty"`
+	Name       string `json:"name"`
+	RunId      int64  `json:"runid"`
+	Url        string `json:"url,omitempty"`
+	Status     string `json:"status"`
+	Conclusion string `json:"conclusion,omitempty"`
+	Sub        string `json:"sub,omitempty"`
+	SubIndex   int    `json:"subindex,omitempty"`
+	SubTotal   int    `json:"subtotal,omitempty"`
 }
 
 type CicdSubstep struct {
@@ -187,6 +212,8 @@ type CicdRun struct {
 	Cancel bool `json:"cancel,omitempty"`
 	// A GitHub run that failed: its jobs can be run again.
 	Rerun *CicdRerunKey `json:"rerun,omitempty"`
+	// A GitHub run that gives verdicts to jobs of the local CI (#2984): the jobs' names, for "gives 3 verdicts to the local CI".
+	Serves []string `json:"serves,omitempty"`
 }
 
 // CicdRerunKey is what starts a finished run again with the commands that exist: a GitHub run's id (failed jobs only

@@ -5,9 +5,11 @@
 // one-line header over the live blocks (En cours, En attente while something waits, Terminés récemment) and the Actions
 // block last, drawn by the app's own components with a live answer as props and a stub of the commands.
 // ?scene=live|steps|many|empty|rest|waiting|github|loading shows one state (default live: three runs, one waiting, four
-// recent), ?w=N the width of the panel in px (default 1180), ?theme=light, ?lang=fr, ?actions=0 leaves the Actions block out,
-// ?fold=running,waiting,recent folds those blocks. The Actions block is the app's own component (#2697) over an invented plan
-// and the answer's last runs; what starts an action is a stub that does nothing.
+// recent); places|remotefail|waitremote|back show where each job of a local CI run goes (#2984): jobs on both sides, a red
+// remote job, a run that waits for the remote one to start, a job that came back here. ?w=N the width of the panel in px
+// (default 1180), ?theme=light, ?lang=fr, ?actions=0 leaves the Actions block out, ?fold=running,waiting,recent folds those
+// blocks. The Actions block is the app's own component (#2697) over an invented plan and the answer's last runs; what
+// starts an action is a stub that does nothing.
 
 import { useMemo, useState } from "react";
 import { I18nModel } from "../../moltenterm-shell/i18n/i18n";
@@ -23,10 +25,12 @@ import type {
     CicdLast,
     CicdLive,
     CicdPlan,
+    CicdRemote,
     CicdRun,
     CicdStep,
 } from "../../moltenterm-shell/mission/cicd-live-client";
 import type { CicdLiveBlockId, CicdLiveFoldState } from "../../moltenterm-shell/mission/cicd-live-folds";
+import { cicdLogJob } from "../../moltenterm-shell/mission/cicd-live-log";
 import { CicdLiveBlocks, CicdLiveEnv, CicdLiveEnvProvider } from "../../moltenterm-shell/mission/cicd-live-pipeline";
 import { ReviewsLine } from "../../moltenterm-shell/mission/cicd-reviews-line";
 import type { CicdTabId } from "../../moltenterm-shell/mission/cicd-tabs";
@@ -283,7 +287,9 @@ const actions: CicdAction[] = [
         targetid: "gold",
         title: "Gold",
         variant: "gold",
-        description: French ? "Compile et installe la version gold depuis develop." : "Compiles and installs the gold version from develop.",
+        description: French
+            ? "Compile et installe la version gold depuis develop."
+            : "Compiles and installs the gold version from develop.",
     },
     { id: "release", kind: "release", place: "local", channels: ["rc", "public"] },
     {
@@ -310,7 +316,9 @@ const actions: CicdAction[] = [
         title: "Nightly",
         file: "nightly.yml",
         dispatch: true,
-        description: French ? "Toutes les suites sur GitHub, sans attendre 03:00." : "All the suites on GitHub, without waiting for 03:00.",
+        description: French
+            ? "Toutes les suites sur GitHub, sans attendre 03:00."
+            : "All the suites on GitHub, without waiting for 03:00.",
     },
     {
         id: "workflow:ci.yml",
@@ -320,7 +328,9 @@ const actions: CicdAction[] = [
         title: "CI",
         file: "ci.yml",
         automatic: true,
-        description: French ? "Démarre seul à chaque push et pull request." : "Starts by itself on every push and pull request.",
+        description: French
+            ? "Démarre seul à chaque push et pull request."
+            : "Starts by itself on every push and pull request.",
     },
 ];
 
@@ -397,7 +407,220 @@ const BusyAnswer: Partial<CicdLive> = {
     lasts: BusyLasts,
 };
 
+// Where each job of a local CI run goes, and why (#2984): jobs of the run handed to the remote CI, the remote run they give
+// their verdict from, a job that came back here, and the run that waits for the remote one to start.
+const RemoteRunId = 9154;
+const RemoteRunUrl = `${Repo}/actions/runs/${RemoteRunId}`;
+const LoadedWhy: Partial<CicdStep> = {
+    why: "remote: this computer is loaded",
+    whytext: { code: "mission.ci.overflow.loaded" },
+};
+const PinnedWhy: Partial<CicdStep> = {
+    why: "local: this job needs this computer",
+    whytext: { code: "mission.ci.placement.needsComputer" },
+};
+
+function here(
+    id: string,
+    name: string,
+    lane: string,
+    status: CicdStep["status"],
+    over: Partial<CicdStep> = {}
+): CicdStep {
+    return step(id, name, status, { lane, place: "local", ...over });
+}
+
+function remoteJob(name: string, status: CicdRemote["status"], over: Partial<CicdRemote> = {}): CicdRemote {
+    return { file: "ci.yml", name, runid: RemoteRunId, url: `${RemoteRunUrl}/job/${name}`, status, ...over };
+}
+
+function away(
+    id: string,
+    name: string,
+    lane: string,
+    status: CicdStep["status"],
+    remote: CicdRemote[],
+    over: Partial<CicdStep> = {}
+): CicdStep {
+    return step(id, name, status, {
+        lane,
+        place: "remote",
+        ...LoadedWhy,
+        where: `github-actions run ${RemoteRunId}`,
+        url: RemoteRunUrl,
+        remote,
+        ...over,
+    });
+}
+
+const mixed: CicdRun = {
+    ...ci,
+    steps: [
+        here("ledger", "Ledger", "checks", "done"),
+        here("lockfile", "Lockfile", "checks", "done"),
+        away("typecheck", "Typecheck", "checks", "done", [remoteJob("Typecheck", "done", { conclusion: "success" })], {
+            startedat: Now - 200_000,
+            finishedat: Now - 110_000,
+        }),
+        away(
+            "vitest",
+            "Vitest",
+            "front",
+            "running",
+            [remoteJob("Frontend", "running", { sub: "vitest run", subindex: 4, subtotal: 7 })],
+            {
+                startedat: Now - 111_000,
+            }
+        ),
+        away("gotest", "Go tests", "back", "running", [remoteJob("Backend", "todo")], { startedat: Now - 111_000 }),
+        here("build", "Build", "back", "todo", PinnedWhy),
+    ],
+    now: { index: 3, step: "Vitest", since: Now - 111_000 },
+};
+
+const remoteGithub: CicdRun = {
+    id: `gh:${RemoteRunId}:1`,
+    source: "github",
+    place: "github",
+    ref: String(RemoteRunId),
+    name: "CI",
+    state: "running",
+    branch: "fix/1234-export-csv",
+    sha: ci.sha,
+    event: "push",
+    attempt: 1,
+    createdat: Now - 4 * Min,
+    startedat: Now - 4 * Min,
+    usualms: 9 * Min,
+    url: RemoteRunUrl,
+    serves: ["Typecheck", "Vitest", "Go tests"],
+    steps: [
+        step("typecheck", "Typecheck", "done"),
+        step("frontend", "Frontend", "running", { startedat: Now - 111_000, usualms: 3 * Min }),
+        step("backend", "Backend", "todo"),
+    ],
+    now: { index: 1, step: "Frontend", sub: "vitest run", subindex: 4, subtotal: 7 },
+};
+
+const RemoteRedWhy = {
+    why: "The remote job ci.yml / Frontend ended in failure in GitHub Actions run 9154.",
+    whytext: {
+        code: "mission.ci.overflow.remoteRed",
+        vars: { job: "ci.yml / Frontend", conclusion: "failure", run: String(RemoteRunId) },
+    },
+};
+
+const remoteRed: CicdRun = {
+    ...ci,
+    state: "failure",
+    pinned: true,
+    cancel: false,
+    finishedat: Now - 2 * Min,
+    steps: [
+        here("ledger", "Ledger", "checks", "done"),
+        here("lockfile", "Lockfile", "checks", "done"),
+        away("typecheck", "Typecheck", "checks", "done", [remoteJob("Typecheck", "done", { conclusion: "success" })], {
+            startedat: Now - 200_000,
+            finishedat: Now - 110_000,
+        }),
+        away("vitest", "Vitest", "front", "failed", [remoteJob("Frontend", "failed", { conclusion: "failure" })], {
+            ...RemoteRedWhy,
+            startedat: Now - 200_000,
+            finishedat: Now - 2 * Min,
+        }),
+        away("gotest", "Go tests", "back", "done", [remoteJob("Backend", "done", { conclusion: "success" })], {
+            startedat: Now - 200_000,
+            finishedat: Now - 100_000,
+        }),
+        here("build", "Build", "back", "todo", PinnedWhy),
+    ],
+    now: undefined,
+    failure: { step: "Vitest", detail: RemoteRedWhy.why, detailtext: RemoteRedWhy.whytext },
+};
+
+const waitingRemote: CicdRun = {
+    ...ci,
+    startedat: Now - 40_000,
+    steps: [
+        here("ledger", "Ledger", "checks", "done"),
+        here("lockfile", "Lockfile", "checks", "done"),
+        ...["typecheck", "vitest", "gotest"].map((id, i) =>
+            away(
+                id,
+                ["Typecheck", "Vitest", "Go tests"][i],
+                ["checks", "front", "back"][i],
+                "todo",
+                [remoteJob(["Typecheck", "Frontend", "Backend"][i], "todo", { runid: 0, url: undefined })],
+                {
+                    where: "",
+                    url: "",
+                    wait: "waiting for the remote run of a1b2c3d to start",
+                    waittext: { code: "mission.ci.overflow.waitStart", vars: { sha: "a1b2c3d" } },
+                }
+            )
+        ),
+        here("build", "Build", "back", "todo", PinnedWhy),
+    ],
+    now: { index: 2, step: "Lockfile", since: Now - 40_000 },
+    wait: "waiting for the remote run of a1b2c3d to start",
+    waittext: { code: "mission.ci.overflow.waitStart", vars: { sha: "a1b2c3d" } },
+};
+
+const cameBack: CicdRun = {
+    ...ci,
+    steps: [
+        here("ledger", "Ledger", "checks", "done"),
+        here("lockfile", "Lockfile", "checks", "done"),
+        away("typecheck", "Typecheck", "checks", "done", [remoteJob("Typecheck", "done", { conclusion: "success" })], {
+            startedat: Now - 200_000,
+            finishedat: Now - 110_000,
+        }),
+        here("vitest", "Vitest", "front", "running", {
+            startedat: Now - 111_000,
+            back: true,
+            why: "local: no remote run ran ci.yml / Frontend on a1b2c3d",
+            whytext: { code: "mission.ci.overflow.notCovered", vars: { jobs: "ci.yml / Frontend", sha: "a1b2c3d" } },
+        }),
+        here("gotest", "Go tests", "back", "todo"),
+        here("build", "Build", "back", "todo", PinnedWhy),
+    ],
+    now: { index: 3, step: "Vitest", since: Now - 111_000 },
+};
+
 const Scenes: Record<string, CicdLive> = {
+    places: answer({
+        runs: [mixed, remoteGithub],
+        summary: { running: 2, failed: 0, queued: 0, lastendat: Now - 3 * Hour },
+        lasts: {
+            ...BusyLasts,
+            ci: last("running", { runid: mixed.id, source: "ci", startedat: mixed.startedat, progress: 0.59 }),
+        },
+    }),
+    remotefail: answer({
+        runs: [remoteRed],
+        summary: { running: 0, failed: 1, queued: 0, lastendat: Now - 2 * Min },
+    }),
+    waitremote: answer({
+        runs: [waitingRemote],
+        summary: { running: 1, failed: 0, queued: 0, lastendat: Now - 3 * Hour },
+        lasts: {
+            ...BusyLasts,
+            ci: last("running", {
+                runid: waitingRemote.id,
+                source: "ci",
+                startedat: waitingRemote.startedat,
+                progress: 0.2,
+            }),
+        },
+    }),
+    back: answer({
+        runs: [cameBack],
+        summary: { running: 1, failed: 0, queued: 0, lastendat: Now - 3 * Hour },
+        lasts: {
+            ...BusyLasts,
+            ci: last("running", { runid: cameBack.id, source: "ci", startedat: cameBack.startedat, progress: 0.59 }),
+        },
+    }),
     live: answer(BusyAnswer),
     steps: answer(BusyAnswer),
     many: answer({
@@ -449,7 +672,11 @@ const env: CicdLiveEnv = {
         if (run.source === "github" && run.state === "running") {
             return { text: "", shown: false };
         }
-        return { text: run.source === "ci" ? vitestLog : releaseLog, shown: true };
+        return {
+            text: run.source === "ci" ? vitestLog : releaseLog,
+            shown: true,
+            job: run.source === "ci" ? cicdLogJob(run) : undefined,
+        };
     },
     cancel: async () => {},
     dismiss: async () => {},
@@ -488,7 +715,12 @@ export default function CicdLivePreview() {
             setFolded((prev) => (open ? prev.filter((other) => other !== id) : [...prev, id])),
     };
     const live = Scene in Scenes ? Scenes[Scene] : Scenes.live;
-    const steps = Scene === "steps" ? [ci.id, release.id] : [];
+    const steps =
+        Scene === "steps"
+            ? [ci.id, release.id]
+            : ["places", "remotefail", "waitremote", "back"].includes(Scene)
+              ? live.runs.filter((run) => run.source === "ci").map((run) => run.id)
+              : [];
     const views = useMemo(() => cicdActionViews(plan, live?.lasts, Repo), [live]);
     return (
         <div

@@ -5787,6 +5787,18 @@
                 "approval": "approbation",
                 "since": "depuis {age}",
                 "noLog": "GitHub donne le journal d'un job une fois qu'il est terminé.",
+                "remoteRun": "Exécution {run} sur {place}",
+                "place": {
+                    "count": "{place} · {count}"
+                },
+                "step": {
+                    "remote": "{place} · {job}",
+                    "pinned": "ici · a besoin de cet ordinateur",
+                    "here": "ici",
+                    "notStarted": "exécution pas commencée",
+                    "queuedRemote": "en file sur {place}",
+                    "waitingRemote": "attend {place}"
+                },
                 "jobsGreen": {
                     "one": "{count} job vert",
                     "other": "{count} jobs verts"
@@ -5803,6 +5815,10 @@
                     "github": {
                         "one": "{count} sur GitHub",
                         "other": "{count} sur GitHub"
+                    },
+                    "handed": {
+                        "one": "{count} job confié à {place}",
+                        "other": "{count} jobs confiés à {place}"
                     },
                     "lastEnded": "dernier fini {age}",
                     "waitingOldest": "le plus ancien depuis {age}",
@@ -5829,9 +5845,16 @@
                 "ctx": {
                     "branchSha": "{branch} @ {sha}",
                     "branch": "branche {branch}",
-                    "tag": "tag {tag}"
+                    "tag": "tag {tag}",
+                    "onPlace": "{count} sur {place}",
+                    "gives": {
+                        "one": "donne {count} verdict à la CI locale",
+                        "other": "donne {count} verdicts à la CI locale"
+                    }
                 },
                 "action": {
+                    "remoteLog": "Journal distant",
+                    "remoteLogTip": "Ouvrir le journal du job en échec sur {place}",
                     "rerunFailed": "Relancer l'échec",
                     "rerunFailedTip": "Relancer les jobs en échec sur GitHub",
                     "dismiss": "Masquer",
@@ -6804,6 +6827,58 @@
                     "local": "Cet ordinateur",
                     "github": "GitHub"
                 },
+                "where": {
+                    "default": "Défaut du projet : {note}",
+                    "set": "Réglé pour ce job : {note}",
+                    "pinned": "A besoin de cet ordinateur : il tourne toujours ici",
+                    "here": "Ici : {note}",
+                    "tag": {
+                        "loaded": "{place} quand chargé"
+                    },
+                    "tip": {
+                        "here": "Ce job tourne sur cet ordinateur.",
+                        "pinned": "Ce job a besoin de cet ordinateur : il tourne toujours ici.",
+                        "remote": "Ce job tourne sur {place} à chaque exécution.",
+                        "loaded": "Ce job tourne ici tant qu'une place de travail lourd est libre, sinon sur {place}."
+                    },
+                    "verdict": "verdict : {job}",
+                    "verdictTip": "Ce job distant donne le verdict du job quand il part sur {place}.",
+                    "button": "Où il tourne",
+                    "pinnedButton": "Fixé ici",
+                    "pinnedTip": "Ce job a besoin de cet ordinateur : il tourne toujours ici.",
+                    "noRemoteTip": "Aucun job distant n'exécute ses commandes (remotejobs).",
+                    "menu": {
+                        "title": "Où tourne {job}",
+                        "selected": "Choisi",
+                        "default": "Défaut du projet",
+                        "defaultNote": {
+                            "public": "Sur {place} à chaque exécution : le dépôt est public.",
+                            "private": "Sur {place} quand cet ordinateur est chargé : le dépôt n'est pas public.",
+                            "overflow": "Sur {place} quand cet ordinateur est chargé : ci.overflow de la branche de travail le permet.",
+                            "noOverflow": "Ici : ci.overflow de la branche de travail ne déclare rien.",
+                            "unknown": "Ici : la visibilité du dépôt n'a pas pu être lue."
+                        },
+                        "localNote": "Toujours ici ; {verdicts} n'est pas utilisé.",
+                        "remote": "{place}, à chaque exécution",
+                        "remoteNote": "{verdicts} donne son verdict à chaque exécution.",
+                        "loaded": "{place} quand cet ordinateur est chargé",
+                        "loadedNote": "Ici tant qu'une place de travail lourd est libre, sinon sur {place}.",
+                        "noVerdict": "aucun job distant",
+                        "trust": "Modifie {file} : la prochaine exécution vous redemande de faire confiance à ses commandes."
+                    },
+                    "band": {
+                        "public": "Où ils tournent : le dépôt est public, donc un job qui a des jobs distants part sur {place} à chaque exécution, sauf s'il dit autre chose.",
+                        "private": "Où ils tournent : le dépôt n'est pas public, donc un job qui a des jobs distants part sur {place} quand cet ordinateur est chargé, sauf s'il dit autre chose.",
+                        "overflow": "Où ils tournent : ci.overflow de la branche de travail laisse un job qui a des jobs distants partir sur {place} quand cet ordinateur est chargé, sauf s'il dit autre chose.",
+                        "noOverflow": "Où ils tournent : ci.overflow de la branche de travail ne déclare rien, donc aucun job ne part sur {place}.",
+                        "unknown": "Où ils tournent : la visibilité du dépôt n'a pas pu être lue, donc chaque job tourne sur cet ordinateur."
+                    },
+                    "result": {
+                        "same": "{file} le dit déjà : rien n'a changé.",
+                        "written": "Écrit dans {file}. La prochaine exécution vous redemande de faire confiance à ses commandes.",
+                        "writtenCheckout": "Écrit dans {file} de ce dossier de travail. Les exécutions lisent {folder} : le changement s'applique une fois qu'il y est ; la prochaine exécution vous redemande alors de faire confiance à ses commandes."
+                    }
+                },
                 "summary": {
                     "jobs": {
                         "one": "{count} job",
@@ -6889,6 +6964,8 @@
                     "cancelled": "annulé {when}",
                     "interrupted": "interrompu {when}",
                     "neutral": "terminé sans verdict {when}",
+                    "onRun": "{place}, exécution {run}",
+                    "runningOn": "en cours sur {place}",
                     "localGreen": "vert sur {on}",
                     "localRed": "rouge sur {on}",
                     "localCancelled": "annulé sur {on}",

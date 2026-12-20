@@ -286,6 +286,7 @@ func (c *Cicd) gather(dir string) cicdGathered {
 		entry := github.jobs[ghRunKey(ghRun)]
 		all = append(all, annotate(ghRunToCicd(ghRun, entry.jobs, github.usual[ghRun.WorkflowName].jobs, ghUsualRunMs(github.runs, ghRun))))
 	}
+	joinRemote(all)
 	return cicdGathered{now: now.UnixMilli(), pipeline: pipeline, ciRuns: ciRuns, runs: runs, session: session, flows: flows,
 		trunk: trunk, release: release, all: all, closed: closed, live: github.live, ghUsual: github.usual}
 }

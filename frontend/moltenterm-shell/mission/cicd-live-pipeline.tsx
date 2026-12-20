@@ -9,18 +9,7 @@
 // CicdLiveEnv, so the preview server and the tests draw the blocks without wavesrv.
 
 import { fireAndForget } from "@/util/util";
-import {
-    CircleCheckBig,
-    Cloud,
-    ExternalLink,
-    GitPullRequest,
-    History,
-    Laptop,
-    RotateCcw,
-    Square,
-    Ticket,
-    X,
-} from "lucide-react";
+import { CircleCheckBig, ExternalLink, GitPullRequest, History, RotateCcw, Square, Ticket, X } from "lucide-react";
 import { createContext, ReactNode, useContext, useState } from "react";
 import { useT, useTCount } from "../i18n/i18n";
 import { serverErrorText } from "../i18n/server-text";
@@ -29,7 +18,7 @@ import { StateMark } from "../state-mark";
 import { BarTool } from "../suite/bar-tool";
 import { MoltenButton } from "../suite/button";
 import { BlockEmpty } from "../suite/empty-line";
-import { Callout, Tag } from "../suite/labels";
+import { Callout } from "../suite/labels";
 import { BlockRows, DominoLoader, LoadingState, type SuiteIcon } from "../suite/suite";
 import { suiteIcon } from "../suite/suite-icons";
 import type { CicdLive, CicdRun } from "./cicd-live-client";
@@ -49,6 +38,8 @@ import {
     cicdStepsTitle,
     cicdWaitingSummary,
 } from "./cicd-live-model";
+import { RemoteRunLink, RunPlaceTags, RunWhyLines } from "./cicd-where";
+import { failedRemotePage, placeName, runIsMixed, waitsForRemote } from "./cicd-where-model";
 import { usePendingLock } from "./pending-action";
 import { LogToggle, RunLogArea, RunRow, RunSteps, RunUnfolded } from "./run-row";
 
@@ -79,7 +70,8 @@ const ActionLayout = "inline-flex items-center gap-1.5 rounded-4";
 // row says when its log will be there.
 function RunLog({ run, bare }: { run: CicdRun; bare?: boolean }) {
     const t = useT();
-    const log = useCicdEnv().useLog(run);
+    const env = useCicdEnv();
+    const log = env.useLog(run);
     if (!log.shown) {
         return (
             <p className="text-12 text-muted" data-testid="cicd-live-no-log">
@@ -87,15 +79,14 @@ function RunLog({ run, bare }: { run: CicdRun; bare?: boolean }) {
             </p>
         );
     }
-    return <RunLogArea log={log.text} testId="cicd-live-log" bare={bare} />;
-}
-
-function PlaceTag({ place }: { place: CicdRun["place"] }) {
-    const t = useT();
+    const step = log.job ? run.steps?.find((s) => s.id === log.job) : undefined;
     return (
-        <Tag icon={place === "local" ? Laptop : Cloud}>
-            {place === "local" ? t("mc.cicd.live.here") : t("mc.cicd.live.github")}
-        </Tag>
+        <RunLogArea
+            log={log.text}
+            testId="cicd-live-log"
+            bare={bare}
+            more={step ? <RemoteRunLink step={step} open={env.open} /> : undefined}
+        />
     );
 }
 
@@ -134,16 +125,32 @@ function RunningRow({
     const link = cicdRunLink(run, github);
     const red = cicdIsRed(run);
     const hasSteps = row.phases.length > 0;
+    const mixed = runIsMixed(run);
+    const remotePage = red ? failedRemotePage(run) : "";
     return (
         <RunRow
             row={row}
             now={now}
             testId="cicd-live-run"
-            place={<PlaceTag place={run.place} />}
+            place={mixed ? undefined : <RunPlaceTags run={run} />}
+            places={mixed ? <RunPlaceTags run={run} /> : undefined}
             stepsUnfolded={open && hasSteps}
             phasesLabel={t("mc.run.steps.label", { name: row.name })}
             actions={
                 <>
+                    {remotePage ? (
+                        <MoltenButton
+                            variant="secondary"
+                            type="button"
+                            className={ActionLayout}
+                            data-tip={t("mc.cicd.live.action.remoteLogTip", { place: placeName() })}
+                            onClick={() => env.open(remotePage)}
+                            data-testid="cicd-live-remote-log"
+                        >
+                            <ExternalLink className={Icon} aria-hidden />
+                            {t("mc.cicd.live.action.remoteLog")}
+                        </MoltenButton>
+                    ) : null}
                     {red && run.rerun ? (
                         <MoltenButton
                             variant="secondary"
@@ -237,16 +244,31 @@ function RunningRow({
                 </>
             }
             extra={
-                error ? (
-                    <p className="mt-2 mr-4 text-right text-12 text-danger" role="alert">
-                        {error}
-                    </p>
-                ) : null
+                <>
+                    <RunWhyLines run={run} />
+                    {error ? (
+                        <p className="mt-2 mr-4 text-right text-12 text-danger" role="alert">
+                            {error}
+                        </p>
+                    ) : null}
+                </>
             }
         >
             {open ? (
                 <RunUnfolded
-                    steps={hasSteps ? <RunSteps row={row} title={cicdStepsTitle(run)} /> : null}
+                    steps={
+                        hasSteps ? (
+                            <RunSteps
+                                row={row}
+                                title={cicdStepsTitle(run)}
+                                hold={
+                                    waitsForRemote(run)
+                                        ? t("mc.cicd.live.step.waitingRemote", { place: placeName() })
+                                        : undefined
+                                }
+                            />
+                        ) : null
+                    }
                     log={<RunLog run={run} bare={hasSteps} />}
                 />
             ) : null}
@@ -268,7 +290,7 @@ function CompactLine({ line, now }: { line: CicdCompactRow; now: number }) {
             phasesLabel=""
             testId={waiting ? "cicd-live-waiting" : "cicd-live-recent"}
             mark={<StateMark kind={line.mark} />}
-            place={<PlaceTag place={line.place} />}
+            place={<RunPlaceTags run={line.run} />}
             timeText={line.timeText}
             age={line.age}
             actions={
