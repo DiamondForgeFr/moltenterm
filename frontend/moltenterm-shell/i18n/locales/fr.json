@@ -13026,6 +13026,10 @@
                 },
                 "showInFolder": "Afficher dans le dossier"
             },
+            "queue": {
+                "prioritiesAsideTitle": "Les priorités de la file n'ont pas pu être lues",
+                "prioritiesAside": "Le fichier des priorités a été mis de côté dans `{path}` et il n'y a plus de priorités : la file reprend l'ordre qu'elle avait avant elles. Redéfinissez-les si vous en avez encore besoin."
+            },
             "secfix": {
                 "stop": "Arrêter",
                 "startedTitle": "{name} a lancé le correctif de sécurité #{ticket}",
