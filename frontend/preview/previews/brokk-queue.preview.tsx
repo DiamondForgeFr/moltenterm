@@ -367,6 +367,28 @@ const Launches: QueueLaunch[] = [
             projectposition: i + 1,
         })
     ),
+    ...(
+        [
+            [93, Billing, "Monthly statement e-mail", "codex", 1, 1],
+            [57, Site, "Pricing page", "codex", 3, 1],
+            [89, Billing, "Receipts in the export", "claude", 4, 2],
+        ] as const
+    ).map(
+        ([ticket, dir, title, provider, position, projectposition]): QueueLaunch => ({
+            id: `l${ticket}`,
+            dir,
+            ticket,
+            title,
+            provider,
+            agentname: provider === "claude" ? "Claude Code" : "Codex",
+            branch: `feature/${ticket}-change`,
+            priority: "normal",
+            state: "waiting",
+            why: "loaded",
+            position,
+            projectposition,
+        })
+    ),
 ];
 
 type Agent = {
