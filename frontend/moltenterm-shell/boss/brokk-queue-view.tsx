@@ -12,6 +12,7 @@ import { useAtomValue } from "jotai";
 import { Cpu, Undo2 } from "lucide-react";
 import { Fragment, ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useQueueLaunches } from "../agent-queue/agent-queue-hooks";
+import { answerText } from "../agent-queue/queue-answer";
 import { useQueueManager } from "../agent-queue/queue-hooks";
 import { entriesOf, Priorities, PriorityEntry } from "../agent-queue/queue-model";
 import { QueueManager } from "../agent-queue/queue-store";
@@ -195,7 +196,7 @@ export function QueueView({
             if (answer.status === "conflict") {
                 setDraft(entriesOf(answer.priorities));
             }
-            setProblem(t(`queue.answer.${answer.status}`, { message: answer.message ?? "" }));
+            setProblem(answerText(answer, t));
         });
 
     const undo = () =>
@@ -235,10 +236,7 @@ export function QueueView({
             } else {
                 const answer = await manager.setPriorities({ ...before.priorities, entries: plan.entries });
                 if (answer?.status !== "saved") {
-                    setChange({
-                        text: t(`queue.answer.${answer?.status ?? "failed"}`, { message: answer?.message ?? "" }),
-                        movedIds: [],
-                    });
+                    setChange({ text: answerText(answer, t), movedIds: [] });
                     return;
                 }
             }

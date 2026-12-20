@@ -10,6 +10,7 @@
 import { globalStore } from "@/app/store/jotaiStore";
 import { useAtomValue } from "jotai";
 import { useState } from "react";
+import { refusalReason } from "../agent-queue/queue-answer";
 import { MaxEntries, type Priorities, type PriorityEntry, type ShownProposal } from "../agent-queue/queue-model";
 import { QueueManager } from "../agent-queue/queue-store";
 import { useT, useTCount } from "../i18n/i18n";
@@ -52,6 +53,7 @@ export function QueueTalkCard({ name }: { name: string }) {
     const note = useAtomValue(view.noteAtom, { store: globalStore });
     const snapshot = useAtomValue(manager.snapshotAtom, { store: globalStore });
     const [busy, setBusy] = useState(false);
+    const by = proposed?.by != null && proposed.by !== "" ? proposed.by : t("boss.queue.card.anAgent");
 
     const confirm = async () => {
         if (proposed == null || busy) {
@@ -69,7 +71,7 @@ export function QueueTalkCard({ name }: { name: string }) {
             await manager.dismissProposal();
             return;
         }
-        view.say(t("boss.queue.card.failed", { reason: answer?.message ?? "" }));
+        view.say(t("boss.queue.card.failed", { reason: refusalReason(answer, t) }));
     };
 
     const cancel = async () => {
@@ -89,7 +91,7 @@ export function QueueTalkCard({ name }: { name: string }) {
         view.say(
             answer?.status === "conflict"
                 ? t("boss.queue.ask.changed")
-                : t("boss.queue.ask.failed", { reason: answer?.message ?? "" })
+                : t("boss.queue.ask.failed", { reason: refusalReason(answer, t) })
         );
     };
 
@@ -123,49 +125,51 @@ export function QueueTalkCard({ name }: { name: string }) {
                         aria-label={t("boss.panel.talk.actionsLabel", { name })}
                         data-testid="brokk-queue-replies"
                     >
-                        <button
+                        <MoltenButton
                             type="button"
-                            className="mt-brokk-act"
+                            size="sm"
+                            className="rounded-6"
                             data-testid="brokk-queue-rest"
                             disabled={busy}
                             onClick={withRest}
                         >
                             {t("boss.queue.ask.withRest")}
-                        </button>
+                        </MoltenButton>
                         {canPlace ? (
-                            <button
+                            <MoltenButton
                                 type="button"
-                                className="mt-brokk-act"
+                                size="sm"
+                                className="rounded-6"
                                 data-testid="brokk-queue-before"
                                 disabled={busy}
                                 onClick={before}
                             >
                                 {t("boss.queue.ask.before", { name: entryName(last, plainProjectNames) })}
-                            </button>
+                            </MoltenButton>
                         ) : null}
-                        <button
+                        <MoltenButton
                             type="button"
-                            className="mt-brokk-act"
+                            size="sm"
+                            className="rounded-6"
                             data-testid="brokk-queue-edit"
                             disabled={busy}
                             onClick={edit}
                         >
                             {t("boss.queue.ask.edit")}
-                        </button>
+                        </MoltenButton>
                     </div>
                 </div>
             ) : null}
             {proposed != null ? (
                 <div className="mt-brokk-msg" data-role="brokk" data-testid="brokk-queue-card">
-                    <span className="sr-only">{name}: </span>
                     <div
                         className="mt-brokk-acts"
                         role="group"
-                        aria-label={t("boss.queue.card.label", { name })}
+                        aria-label={t("boss.queue.card.label", { name: by })}
                         data-testid="brokk-queue-proposal"
                     >
                         <div className="mt-brokk-ask" role="status" data-testid="brokk-queue-ask">
-                            {t("boss.queue.card.change", { list: listText(proposed.priorities, t) })}{" "}
+                            {t("boss.queue.card.change", { by, list: listText(proposed.priorities, t) })}{" "}
                             {t("boss.queue.card.summary", {
                                 moves: movesText(proposed, t, tc),
                                 stops: t("boss.queue.card.nothingStops"),
@@ -182,15 +186,16 @@ export function QueueTalkCard({ name }: { name: string }) {
                         >
                             {t("boss.queue.card.confirm")}
                         </MoltenButton>
-                        <button
+                        <MoltenButton
                             type="button"
-                            className="mt-brokk-act"
+                            size="sm"
+                            className="rounded-6"
                             data-testid="brokk-queue-cancel"
                             disabled={busy}
                             onClick={cancel}
                         >
                             {t("boss.queue.card.cancel")}
-                        </button>
+                        </MoltenButton>
                     </div>
                 </div>
             ) : null}

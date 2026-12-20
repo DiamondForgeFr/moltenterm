@@ -5083,7 +5083,7 @@
                 "changed": "Your priorities changed meanwhile, so I wrote nothing. Ask me again."
             },
             "card": {
-                "change": "Change your priorities to: {list}.",
+                "change": "{by} proposes to change your priorities to: {list}.",
                 "listEnd": "then the rest",
                 "none": "none, everything in turns between projects",
                 "up": {
@@ -5100,6 +5100,7 @@
                 "confirm": "Confirm",
                 "cancel": "Cancel",
                 "label": "Priorities proposed by {name}",
+                "anAgent": "An agent",
                 "applied": "Done: your priorities are changed.",
                 "kept": "Nothing changed: the queue keeps the order it had.",
                 "conflict": "Your priorities changed meanwhile, so I wrote nothing. Ask me again.",
@@ -13068,7 +13069,13 @@
             },
             "queue": {
                 "prioritiesAsideTitle": "The queue's priorities could not be read",
-                "prioritiesAside": "The file of the priorities was set aside in `{path}` and there are no priorities now: the queue runs in the order it had before them. Set them again if you still need them."
+                "prioritiesAside": "The file of the priorities was set aside in `{path}` and there are no priorities now: the queue runs in the order it had before them. Set them again if you still need them.",
+                "proposedTitle": "A proposal for your priorities waits",
+                "proposed": "{name} proposes a new order for the queue. Open Brokk to confirm or cancel it: nothing changes until you confirm.",
+                "proposedAnon": "An agent proposes a new order for the queue. Open Brokk to confirm or cancel it: nothing changes until you confirm.",
+                "expiredTitle": "A proposal for your priorities expired",
+                "expired": "{name}'s proposal was not answered in time, so it was dropped and nothing changed. Ask again if you still want it.",
+                "expiredAnon": "An agent's proposal was not answered in time, so it was dropped and nothing changed. Ask again if you still want it."
             },
             "secfix": {
                 "stop": "Stop",
@@ -14141,9 +14148,25 @@
         },
         "answer": {
             "conflict": "Your priorities changed elsewhere in the meantime. The list is up to date: apply again.",
-            "invalid": "These priorities cannot be applied: {message}",
+            "invalid": "These priorities cannot be applied: {reason}",
             "unreadable": "The priorities file could not be read. Nothing was changed.",
-            "failed": "The priorities could not be saved. Nothing was changed."
+            "failed": "The priorities could not be saved. Nothing was changed.",
+            "refused": {
+                "entries": "{count} priorities are listed, and {max} is the most.",
+                "folder": "Priority {number} does not name a project folder.",
+                "unknown": "Priority {number}: {project} is not a project MoltenTerm knows.",
+                "share": "Priority {number}: a share is between 0 and {max} %.",
+                "projectEntry": "Priority {number}: a project priority names no milestone and no ticket.",
+                "milestoneEntry": "Priority {number}: a milestone priority names a milestone of at most {max} characters, and no ticket.",
+                "ticketEntry": "Priority {number}: a ticket priority names a ticket's number.",
+                "kind": "Priority {number} is neither a project, a milestone nor a ticket.",
+                "duplicate": "Priority {number} repeats an earlier one.",
+                "shares": "The shares add up to {total} %, and {max} % is the most: the rest keeps the difference.",
+                "asked": "An answer is kept for something that is not a project's folder.",
+                "nofile": "The priorities have no file on this computer.",
+                "unreadable": "The priorities file could not be read or written.",
+                "other": "The priorities were refused."
+            }
         },
         "entry": {
             "slots": {

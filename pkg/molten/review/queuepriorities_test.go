@@ -81,6 +81,54 @@ func TestMilestonesThatCannotBeReadAreAnError(t *testing.T) {
 	}
 }
 
+// A proposal an agent put before the developer must not vanish unseen when Brokk's window is closed: its arrival and its
+// expiry are one card of the notification flow, an info that opens nothing, and the card goes once the proposal was answered.
+func TestAProposalIsToldInTheNotificationFlowAndTheCardGoesOnceItWasAnswered(t *testing.T) {
+	t.Parallel()
+	var notes []molten.NotificationInput
+	var resolved []string
+	r := &Restarter{env: RestartEnv{
+		Notify: func(ctx context.Context, input molten.NotificationInput) error {
+			notes = append(notes, input)
+			return nil
+		},
+		ResolveNotices: func(ctx context.Context, keyPrefix string) error {
+			resolved = append(resolved, keyPrefix)
+			return nil
+		},
+	}}
+	ctx := context.Background()
+	r.noteProposal(ctx, scheduler.ProposalNotice{Kind: scheduler.ProposalShown, By: "Inès"})
+	r.noteProposal(ctx, scheduler.ProposalNotice{Kind: scheduler.ProposalShown})
+	r.noteProposal(ctx, scheduler.ProposalNotice{Kind: scheduler.ProposalExpired, By: "Inès"})
+	r.noteProposal(ctx, scheduler.ProposalNotice{Kind: scheduler.ProposalExpired})
+	r.noteProposal(ctx, scheduler.ProposalNotice{Kind: scheduler.ProposalGone, By: "Inès"})
+
+	if len(notes) != 4 || len(resolved) != 1 || resolved[0] != proposalNoticeKey {
+		t.Fatalf("notes %d, resolved %v", len(notes), resolved)
+	}
+	wantCodes := [][2]string{
+		{"notif.queue.proposedTitle", "notif.queue.proposed"},
+		{"notif.queue.proposedTitle", "notif.queue.proposedAnon"},
+		{"notif.queue.expiredTitle", "notif.queue.expired"},
+		{"notif.queue.expiredTitle", "notif.queue.expiredAnon"},
+	}
+	for i, note := range notes {
+		if note.Key != proposalNoticeKey || note.Source != queueNoticeSource || note.Kind != "info" || len(note.Actions) != 0 {
+			t.Errorf("note %d is the queue's one card for a proposal, an info with no action that opens a window: %+v", i, note)
+		}
+		if note.TitleText == nil || note.TitleText.Code != wantCodes[i][0] || note.MessageText == nil || note.MessageText.Code != wantCodes[i][1] {
+			t.Errorf("note %d is worded by %+v / %+v, want %v", i, note.TitleText, note.MessageText, wantCodes[i])
+		}
+	}
+	if notes[0].MessageText.Vars["name"] != "Inès" || !strings.Contains(notes[0].Message, "Inès") {
+		t.Errorf("the card says who proposed: %+v", notes[0])
+	}
+	if strings.Contains(notes[1].Message, "Brokk proposes") || !strings.HasPrefix(notes[1].Message, "An agent") {
+		t.Errorf("an agent nobody can name is an agent, never Brokk: %q", notes[1].Message)
+	}
+}
+
 // A priorities file that could not be read is one card of Brokk's flow, like the queue's own file (FR-MC-057): an error that
 // never opens the panel unasked, with the way to the file.
 func TestAnUnreadablePrioritiesFileIsToldInTheNotificationFlow(t *testing.T) {

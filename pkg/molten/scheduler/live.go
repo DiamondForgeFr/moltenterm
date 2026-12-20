@@ -54,12 +54,20 @@ type Env struct {
 	Milestone func(ctx context.Context, dir string, ticket int) (string, error)
 	// Milestones lists the open milestones of a project with their due dates, for Brokk's draft.
 	Milestones func(ctx context.Context, dir string) ([]MilestoneDue, error)
+	// Repo reads the GitHub repository ("owner/name") of a project from its origin: asked outside every lock, once per project
+	// for a while, so that a heavy run's ticket links to its page like a launch's does.
+	Repo func(ctx context.Context, dir string) (string, error)
 	// Known tells whether a folder is a project MoltenTerm knows: the priorities name only those.
 	Known func(dir string) bool
 	// Publish sends the Snapshot to the windows.
 	Publish func(Snapshot)
 	// NotifyAside tells the developer, once, that the priorities' file could not be read.
 	NotifyAside func(ctx context.Context, a Aside)
+	// NoteProposal tells the notification center what became of a proposal put before the developer (ProposalShown, Gone,
+	// Expired), so that one he never opened in Brokk's window is not lost. It opens nothing.
+	NoteProposal func(ctx context.Context, n ProposalNotice)
+	// Proposer is the first name of the agent whose terminal (a block) called `molten queue propose`, "" when none can be told.
+	Proposer func(blockId string) string
 	// After runs f once d has passed and returns what stops it; nil uses a timer.
 	After func(d time.Duration, f func()) func() bool
 	Now   func() time.Time
@@ -83,10 +91,14 @@ type Scheduler struct {
 	pending bool
 	// shown is the proposal an agent put before the developer, until he answers it (show.go).
 	shown *Shown
+	// shownId numbers the proposals shown: the timer of one that left must not drop the next one (show.go).
+	shownId int64
 	// started is when each agent run at work was first seen, and ran the durations of those that ended.
 	started map[string]int64
 	ran     []int64
 	looked  map[string]milestoneLook
+	// repos are the GitHub repositories of the projects, for the address of a heavy run's ticket (ticketurl.go).
+	repos map[string]repoLook
 }
 
 type milestoneLook struct {
@@ -107,11 +119,12 @@ func MakeScheduler(env Env) *Scheduler {
 	if env.Debounce == 0 {
 		env.Debounce = DefaultDebounce
 	}
-	s := &Scheduler{env: env, pins: map[string]int64{}, started: map[string]int64{}, looked: map[string]milestoneLook{}}
+	s := &Scheduler{env: env, pins: map[string]int64{}, started: map[string]int64{}, looked: map[string]milestoneLook{}, repos: map[string]repoLook{}}
 	s.reload()
 	if env.Store != nil {
 		env.Store.OnChange(func() {
 			s.reload()
+			s.settleProposal()
 			s.wakeAgents()
 			s.Changed()
 		})
@@ -122,11 +135,29 @@ func MakeScheduler(env Env) *Scheduler {
 	return s
 }
 
-// UseAgents tells the scheduler which agent queue it publishes the snapshot of.
+// UseAgents tells the scheduler which agent queue it publishes the snapshot of, and takes from its file the starts it kept: a
+// restart of wavesrv must not forget what each priority has had, or every share would count as owed again.
 func (s *Scheduler) UseAgents(r *agentqueue.Runner) {
+	var kept []agentqueue.StartRecord
+	if r != nil {
+		kept = r.Starts()
+	}
 	s.lock.Lock()
 	defer s.lock.Unlock()
 	s.runner = r
+	s.recallStarts(kept)
+}
+
+// recallStarts counts the starts the queue's file kept as the oldest of the agent room's history. It does nothing once a start
+// was counted: the file and the memory would count the same launch twice.
+func (s *Scheduler) recallStarts(kept []agentqueue.StartRecord) {
+	if len(s.agents.Starts) > 0 {
+		return
+	}
+	for _, rec := range kept {
+		s.clock++
+		s.agents.Note(Start{Dir: rec.Dir, Ticket: rec.Ticket, Milestone: rec.Milestone}, s.clock)
+	}
 }
 
 func (s *Scheduler) agentRunner() *agentqueue.Runner {
@@ -163,21 +194,24 @@ func (s *Scheduler) Changed() {
 	if s.env.Publish == nil {
 		return
 	}
-	s.lock.Lock()
-	already := s.pending
-	s.pending = true
-	s.lock.Unlock()
-	if already {
+	if s.setPending(true) {
 		return
 	}
 	s.env.After(s.env.Debounce, s.flush)
 }
 
+// setPending says whether a publish was waiting already, and makes it wait or not.
+func (s *Scheduler) setPending(pending bool) bool {
+	s.lock.Lock()
+	defer s.lock.Unlock()
+	already := s.pending
+	s.pending = pending
+	return already
+}
+
 func (s *Scheduler) flush() {
 	defer func() { panichandler.PanicHandler("molten:scheduler:flush", recover()) }()
-	s.lock.Lock()
-	s.pending = false
-	s.lock.Unlock()
+	s.setPending(false)
 	s.env.Publish(s.Snapshot())
 }
 
@@ -319,9 +353,20 @@ func (s *Scheduler) milestoneOf(dir string, ticket int) string {
 	if dir == "" || ticket <= 0 || !s.Priorities().NamesMilestone() {
 		return ""
 	}
+	milestone, ask := s.knownMilestone(dir, ticket)
+	if ask {
+		go s.lookMilestone(dir, ticket)
+	}
+	return milestone
+}
+
+// knownMilestone is the cached milestone of a ticket, and whether the cache wants it read again (it then marks the read as
+// under way, so that one read runs at a time).
+func (s *Scheduler) knownMilestone(dir string, ticket int) (string, bool) {
 	key := ticketKey(dir, ticket)
 	now := s.env.Now()
 	s.lock.Lock()
+	defer s.lock.Unlock()
 	look, seen := s.looked[key]
 	ask := s.env.Milestone != nil && !look.inflight && (!seen || now.Sub(look.at) >= milestoneRecheck)
 	if ask {
@@ -331,11 +376,7 @@ func (s *Scheduler) milestoneOf(dir string, ticket int) string {
 		}
 		s.looked[key] = look
 	}
-	s.lock.Unlock()
-	if ask {
-		go s.lookMilestone(dir, ticket)
-	}
-	return look.milestone
+	return look.milestone, ask
 }
 
 func (s *Scheduler) lookMilestone(dir string, ticket int) {
@@ -415,7 +456,14 @@ func (s *Scheduler) PinSlots(ids []string) []string {
 			waiting[v.Id] = true
 		}
 	}
+	pinned := s.pinWaiting(ids, waiting)
+	s.Changed()
+	return pinned
+}
+
+func (s *Scheduler) pinWaiting(ids []string, waiting map[string]bool) []string {
 	s.lock.Lock()
+	defer s.lock.Unlock()
 	var pinned []string
 	for i, id := range ids {
 		if waiting[id] {
@@ -423,7 +471,5 @@ func (s *Scheduler) PinSlots(ids []string) []string {
 			pinned = append(pinned, id)
 		}
 	}
-	s.lock.Unlock()
-	s.Changed()
 	return pinned
 }

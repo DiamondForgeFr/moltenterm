@@ -146,7 +146,9 @@ func TestAShareNeverMakesAHeldTaskBlockTheOthers(t *testing.T) {
 		agentT("b2", projB, 3, 3),
 	}
 	sameIds(t, RankResource(tasks, prio, History{}), "b1", "b2", "a-held")
-	with := RankResource(append(tasks, agentT("a2", projA, 4, 4)), prio, History{})
+	var hist History
+	hist.Note(Start{Dir: projB}, 1)
+	with := RankResource(append(tasks, agentT("a2", projA, 4, 4)), prio, hist)
 	sameIds(t, with, "a-held", "a2", "b1", "b2")
 	if got := FirstReady(with, nil); got != 1 {
 		t.Fatalf("the picker takes %d, want 1: project alpha's ready task, since its share is owed", got)
@@ -183,8 +185,12 @@ func TestASharePutsItsPartOfTheLastStartsInFrontOfTheStrictOrder(t *testing.T) {
 	if counts["rest"] != 0 {
 		t.Errorf("the rest took %d starts while project bravo waited: %v", counts["rest"], counts)
 	}
-	if picked[0].Why != WhyShare || picked[2].Task.Id != "b" || picked[2].Why == WhyShare {
-		t.Errorf("the first start is owed by the share and the third goes by the strict order: %q %q %q", picked[0].Why, picked[2].Task.Id, picked[2].Why)
+	if picked[0].Task.Id != "b" || picked[0].Why == WhyShare || picked[1].Task.Id != "a" || picked[1].Why != WhyShare {
+		t.Errorf("a share has earned nothing at the first start, so the strict order goes first, and the second start is owed to the share: %q %q %q %q",
+			picked[0].Task.Id, picked[0].Why, picked[1].Task.Id, picked[1].Why)
+	}
+	if picked[2].Task.Id != "b" || picked[2].Why == WhyShare {
+		t.Errorf("the third start goes by the strict order: %q %q", picked[2].Task.Id, picked[2].Why)
 	}
 }
 

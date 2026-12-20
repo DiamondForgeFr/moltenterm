@@ -17,6 +17,10 @@ const (
 	WhyOrder     = "order"
 )
 
+// wholeStart is one start in the units the shares are counted in (a share is a percentage): a share is owed a start once
+// what it earned over the last starts, less what it had, reaches it.
+const wholeStart = int64(100)
+
 // Rank orders every waiting task: the tasks of each resource in the order that resource starts them, then both lists in
 // one, for a window to show. The two resources free separately, so each keeps its own order, shares and turns between
 // projects; the one list takes the better head of the two at each step and never reorders either.
@@ -255,8 +259,10 @@ func firstDeveloper(tasks []Task) int {
 }
 
 // chooseClass takes the class that starts next. A class that has a share, work ready and fewer starts than its part of the
-// last starts is owed one: the one owed most goes first. Otherwise the classes without a share go in strict order (the rest
-// among them), and a class with a share that is not owed only when nothing else waits.
+// last starts is owed one once the shortfall makes a whole start: the one owed most goes first. A share that has earned
+// less than a whole start waits, so that a history that begins from nothing (a first start, a restart that forgot nothing
+// it could recall) never puts a small share ahead of what the developer put first. Otherwise the classes without a share go
+// in strict order (the rest among them), and a class with a share that is not owed only when nothing else waits.
 func chooseClass(waiting map[int]bool, ready map[int]bool, prio Priorities, h History) (int, bool) {
 	counted := h.Starts
 	owedClass, owed := -1, int64(0)
@@ -272,7 +278,10 @@ func chooseClass(waiting map[int]bool, ready map[int]bool, prio Priorities, h Hi
 			}
 		}
 		due := int64(share)*int64(len(counted)+1) - 100*have
-		if due > owed || (due == owed && due > 0 && class < owedClass) {
+		if due < wholeStart {
+			continue
+		}
+		if due > owed || (due == owed && class < owedClass) {
 			owedClass, owed = class, due
 		}
 	}

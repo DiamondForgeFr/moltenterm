@@ -58,7 +58,6 @@ var englishFields = map[string]string{
 	"scheduler.Ranked.Why":                  "the same code, in the order `molten queue propose` gives agents; the Queue view words it under queue.why.* (#2986)",
 	"scheduler.Row.Why":                     "the same code on a row of the queue; the Queue view words it under queue.why.* (#2986)",
 	"scheduler.Row.Error":                   "the launcher's raw error (git's, gh's or MoltenTerm's English line), the detail under ErrorCode, which the Queue view words (#2986)",
-	"scheduler.SetAnswer.Message":           "the English line of a refusal in the answer to `molten queue set`; a window words Status instead (#2986)",
 	"scheduler.RoomPlaces.Reason":           "a code (ReasonMachineBusy), the same as resources.Slots.Reason; the Queue view words it under queue.room.no.* (#2986)",
 	"scheduler.RoomAgents.Reason":           "a code (ReasonMachineBusy, ReasonAgentLimit), the same as resources.Agents.Reason; the Queue view words it under queue.room.no.* (#2986)",
 	"agentqueue.Launch.Error":               "the launcher's raw error (git's, gh's or MoltenTerm's English line), the detail under Why=failed, which the queue's window words (#2985)",

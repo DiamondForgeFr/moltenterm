@@ -84,6 +84,7 @@ export function mockupQueue(): QueueManagerSnapshot {
         waiting: [
             slotRow("w1", "moltenci", {
                 ticket: 412,
+                ticketurl: "https://example.test/atelier/issues/412",
                 title: "Release line in the Project panel",
                 class: 0,
                 by: "milestone",
@@ -94,6 +95,7 @@ export function mockupQueue(): QueueManagerSnapshot {
             }),
             row("w2", {
                 ticket: 418,
+                ticketurl: "https://example.test/atelier/issues/418",
                 title: "Export the usage as CSV",
                 class: 0,
                 by: "milestone",
@@ -105,6 +107,7 @@ export function mockupQueue(): QueueManagerSnapshot {
                 dir: Billing,
                 provider: "codex",
                 ticket: 93,
+                ticketurl: "https://example.test/billing/issues/93",
                 title: "Monthly statement e-mail",
                 class: 1,
                 by: "ticket",
@@ -112,11 +115,20 @@ export function mockupQueue(): QueueManagerSnapshot {
                 etams: 840_000,
                 why: "share",
             }),
-            slotRow("w4", "gotest", { dir: Billing, ticket: 88, class: 2, by: "rest", position: 4, etams: 420_000 }),
+            slotRow("w4", "gotest", {
+                dir: Billing,
+                ticket: 88,
+                ticketurl: "https://example.test/billing/issues/88",
+                class: 2,
+                by: "rest",
+                position: 4,
+                etams: 420_000,
+            }),
             row("w5", {
                 dir: Site,
                 provider: "codex",
                 ticket: 57,
+                ticketurl: "https://example.test/site/issues/57",
                 title: "Pricing page",
                 class: 2,
                 by: "rest",

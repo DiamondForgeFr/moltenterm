@@ -631,6 +631,11 @@ func (r *Runner) LastStart() map[string]int64 {
 	return r.env.Store.LastStart()
 }
 
+// Starts are the last launches that started, oldest first, as the file kept them across restarts.
+func (r *Runner) Starts() []StartRecord {
+	return r.env.Store.Starts()
+}
+
 // Launches is every launch of the file, as the store keeps them.
 func (r *Runner) Launches() []Launch {
 	return r.env.Store.List()

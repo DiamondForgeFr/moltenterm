@@ -217,8 +217,28 @@ describe("the queue of the mockup", () => {
 
     it("keeps a job's name and its ticket as two parts of the title, so the ticket alone ends in an ellipsis", () => {
         const first = html().split('data-testid="queue-row"')[1];
-        expect(first).toMatch(/<span class="mt-qv-job">Local CI ·<\/span><(?:button|span)[^>]*class="[^"]*mt-qv-link/);
+        expect(first).toMatch(/<span class="mt-qv-job">Local CI ·<\/span><button[^>]*class="[^"]*mt-qv-link/);
         expect(html().split('data-testid="queue-row"')[2]).not.toContain("mt-qv-job");
+    });
+
+    it("links every task to its ticket, an agent's launch and a heavy run alike", () => {
+        const rows = html().split('data-testid="queue-row"').slice(1);
+        const link = (row: string) => row.match(/<button[^>]*data-link="ticket"[^>]*data-url="([^"]+)"/)?.[1];
+        // w1 and w4 are heavy runs, w2, w3 and w5 launches of an agent.
+        expect(rows.map(link)).toEqual([
+            "https://example.test/atelier/issues/412",
+            "https://example.test/atelier/issues/418",
+            "https://example.test/billing/issues/93",
+            "https://example.test/billing/issues/88",
+            "https://example.test/site/issues/57",
+        ]);
+    });
+
+    it("leaves a ticket plain only when the engine could not tell its page", () => {
+        const snap = mockupQueue();
+        const bare = { ...snap, waiting: snap.waiting.map((r) => ({ ...r, ticketurl: undefined })) };
+        const rows = show(bare).split('data-testid="queue-row"').slice(1);
+        expect(rows.every((r) => !r.includes('data-link="ticket"') && r.includes('class="mt-qv-link"'))).toBe(true);
     });
 
     it("says why a task is where it is, only when it is not obvious", () => {

@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log"
 	"path/filepath"
 	"time"
 
@@ -66,6 +67,54 @@ func prioritiesAsideNotice(a scheduler.Aside) molten.NotificationInput {
 	}
 }
 
+// proposalNoticeKey is the one notice of the proposal before the developer: a new state of it replaces the last.
+const proposalNoticeKey = queueNoticeSource + ":proposal"
+
+// proposalNotice tells the developer, in the notification center, that an agent put a proposal for his priorities before him
+// or that nobody answered it in time: he may not have Brokk's window open, and it must not vanish unseen. An info card, which
+// opens nothing: the proposal is read and answered in Brokk's window.
+func proposalNotice(n scheduler.ProposalNotice) molten.NotificationInput {
+	input := molten.NotificationInput{Key: proposalNoticeKey, Source: queueNoticeSource, Kind: "info"}
+	switch {
+	case n.Kind == scheduler.ProposalExpired && n.By != "":
+		input.Title = "A proposal for your priorities expired"
+		input.TitleText = uimsg.Make("notif.queue.expiredTitle")
+		input.Message = n.By + "'s proposal was not answered in time, so it was dropped and nothing changed. Ask again if you still want it."
+		input.MessageText = uimsg.Make("notif.queue.expired", "name", n.By)
+	case n.Kind == scheduler.ProposalExpired:
+		input.Title = "A proposal for your priorities expired"
+		input.TitleText = uimsg.Make("notif.queue.expiredTitle")
+		input.Message = "An agent's proposal was not answered in time, so it was dropped and nothing changed. Ask again if you still want it."
+		input.MessageText = uimsg.Make("notif.queue.expiredAnon")
+	case n.By != "":
+		input.Title = "A proposal for your priorities waits"
+		input.TitleText = uimsg.Make("notif.queue.proposedTitle")
+		input.Message = n.By + " proposes a new order for the queue. Open Brokk to confirm or cancel it: nothing changes until you confirm."
+		input.MessageText = uimsg.Make("notif.queue.proposed", "name", n.By)
+	default:
+		input.Title = "A proposal for your priorities waits"
+		input.TitleText = uimsg.Make("notif.queue.proposedTitle")
+		input.Message = "An agent proposes a new order for the queue. Open Brokk to confirm or cancel it: nothing changes until you confirm."
+		input.MessageText = uimsg.Make("notif.queue.proposedAnon")
+	}
+	return input
+}
+
+// noteProposal is what the scheduler tells of a proposal (scheduler.Env.NoteProposal): its notice goes up, is replaced when
+// it expires, and is taken away once it was answered.
+func (r *Restarter) noteProposal(ctx context.Context, n scheduler.ProposalNotice) {
+	if n.Kind != scheduler.ProposalGone {
+		r.notify(ctx, proposalNotice(n))
+		return
+	}
+	if r.env.ResolveNotices == nil {
+		return
+	}
+	if err := r.env.ResolveNotices(ctx, proposalNoticeKey); err != nil {
+		log.Printf("%s the proposal's notification could not be resolved: %v\n", logPrefix, err)
+	}
+}
+
 func publishSchedule(snap scheduler.Snapshot) {
 	wps.Broker.Publish(wps.WaveEvent{Event: scheduler.Event, Data: snap})
 }
@@ -96,6 +145,7 @@ func startScheduler(restarter *Restarter) *scheduler.Scheduler {
 	repoOf := func(ctx context.Context, dir string) (string, error) { return restarter.QueueRepo(ctx, dir) }
 	sched := scheduler.MakeScheduler(scheduler.Env{
 		Store:     scheduler.MakeStore(file),
+		Repo:      repoOf,
 		Broker:    resources.DefaultBroker,
 		Resources: attention.ResourcesView,
 		RunMs:     liveRunMs,
@@ -119,6 +169,14 @@ func startScheduler(restarter *Restarter) *scheduler.Scheduler {
 		Publish: publishSchedule,
 		NotifyAside: func(ctx context.Context, a scheduler.Aside) {
 			restarter.notify(ctx, prioritiesAsideNotice(a))
+		},
+		NoteProposal: restarter.noteProposal,
+		Proposer: func(blockId string) string {
+			run, ok := restarter.agentRunOf(blockId)
+			if !ok {
+				return ""
+			}
+			return molten.AgentCallName(run.FirstName, run.Agent)
 		},
 	})
 	return sched
