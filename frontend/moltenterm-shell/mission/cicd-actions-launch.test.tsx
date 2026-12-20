@@ -35,6 +35,21 @@ function saveFolds(saved: Record<string, boolean>) {
     globalStore.set(folding.atom, { session: {}, saved });
 }
 
+// What the Release control gives the Release menu: the real menu is drawn, and its props are kept.
+const released = vi.hoisted(() => ({ props: [] as any[] }));
+
+vi.mock("./release-menu", async (original) => {
+    const real = await original<typeof import("./release-menu")>();
+    const { createElement } = await import("react");
+    return {
+        ...real,
+        ReleaseMenu: (props: any) => {
+            released.props.push(props);
+            return createElement(real.ReleaseMenu, props);
+        },
+    };
+});
+
 const Now = 1_000_000_000;
 const Repo = "https://github.com/acme/orbit-notes";
 
@@ -81,6 +96,7 @@ function launcher(over: Partial<CicdLaunch> = {}): CicdLaunch {
         pipeline: null,
         milestones: [],
         github: Repo,
+        showShips: vi.fn(),
         lock: { pending: "", run: async () => true },
         syncing: new Set(),
         follow: vi.fn(),
@@ -194,6 +210,30 @@ describe("an action that is not running is launched through its own launcher (#2
         expect(sync.disabled).toBe(true);
         expect(control(by(all, "step:lint"), launch).disabled).toBe(false);
         expect(control(by(all, "build:gold"), launch).disabled).toBe(false);
+    });
+});
+
+describe("the Release control under an open RC (FR-REL-011, #2915)", () => {
+    function releaseProps(launch: CicdLaunch) {
+        released.props = [];
+        control(by(views(), "release"), launch);
+        expect(released.props).toHaveLength(1);
+        return released.props[0];
+    }
+
+    it("gives the menu the RC and the way to the list of what it ships, where the open tickets are moved, cancelled or finished", () => {
+        const line = { version: "1.2.0", name: "rc-1.2.0" };
+        const showShips = vi.fn();
+        const props = releaseProps(launcher({ line, showShips }));
+        expect(props.line).toEqual(line);
+        props.onShowShips();
+        expect(showShips).toHaveBeenCalledTimes(1);
+    });
+
+    it("gives the menu neither when no RC is open: the public release is the menu's own choice then", () => {
+        const props = releaseProps(launcher());
+        expect(props.line).toBeUndefined();
+        expect(props.onShowShips).toBeUndefined();
     });
 });
 

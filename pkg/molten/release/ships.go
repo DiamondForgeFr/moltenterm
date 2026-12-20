@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -105,14 +106,6 @@ type ShipsReport struct {
 	UnreadText []*uimsg.Text `json:"unreadtext,omitempty"`
 }
 
-// Refusal is why the public release waits (FR-REL-011): the milestone holds open tickets. nil when none is open.
-func (r *ShipsReport) Refusal() error {
-	if r == nil || len(r.Open) == 0 {
-		return nil
-	}
-	return (&Milestone{Title: r.Milestone, Issues: r.Open}).OpenIssuesRefusal("releasing it")
-}
-
 // LineShips reads what the open release line ships. nil, nil: no line is open. It fetches origin first, so the list is what
 // origin holds; a fetch that fails leaves the answer to the last one.
 func (e *Env) LineShips(ctx context.Context) (*ShipsReport, error) {
@@ -132,11 +125,35 @@ func (e *Env) LineShips(ctx context.Context) (*ShipsReport, error) {
 	return e.shipsOf(ctx, p, line)
 }
 
-// shipTicket is a ticket while its commits are gathered.
+// shipTicket is a ticket while its commits are gathered. pull: GitHub says the number is a pull request's, which a squash
+// merge writes at the end of its subject, and no ticket.
 type shipTicket struct {
 	ShipsTicket
 	shas         []string
 	descriptions []string
+	pull         bool
+}
+
+// shipCommit is a commit of the line and the numbers its subject names, which may turn out to be pull requests' once
+// GitHub is asked: a commit whose numbers all are names no ticket.
+type shipCommit struct {
+	entry rangeEntry
+	refs  []int
+}
+
+// revertedRegex reads git's own message of a revert: Revert "<the subject it reverts>".
+var revertedRegex = regexp.MustCompile(`^Revert "(.+)"$`)
+
+// revertedSubject is the subject a revert reverts, however many times it was reverted; "" for a commit that is no revert.
+func revertedSubject(subject string) string {
+	rtn := ""
+	for {
+		m := revertedRegex.FindStringSubmatch(strings.TrimSpace(subject))
+		if m == nil {
+			return rtn
+		}
+		rtn, subject = m[1], m[1]
+	}
 }
 
 func (e *Env) shipsOf(ctx context.Context, p *Project, line *ReleaseLine) (*ShipsReport, error) {
@@ -158,18 +175,23 @@ func (e *Env) shipsOf(ctx context.Context, p *Project, line *ReleaseLine) (*Ship
 
 	byNumber := map[int]*shipTicket{}
 	var order []int
-	var untracked []rangeEntry
+	var commits []shipCommit
 	for _, entry := range entries {
 		if ReleaseTagOf(entry.Subject, entry.Body) != "" {
 			continue
 		}
 		r.Commits++
-		parsed, ok := versions.ParseCommit(versions.CommitInput{Subject: entry.Subject, Body: entry.Body})
-		refs := commitTickets(entry.Subject)
+		subject, reverts := entry.Subject, false
+		if reverted := revertedSubject(subject); reverted != "" {
+			subject, reverts = reverted, true
+		}
+		parsed, ok := versions.ParseCommit(versions.CommitInput{Subject: subject, Body: entry.Body})
+		refs := commitTickets(subject)
 		if !ok || len(refs) == 0 {
-			untracked = append(untracked, entry)
+			commits = append(commits, shipCommit{entry: entry})
 			continue
 		}
+		commits = append(commits, shipCommit{entry: entry, refs: refs})
 		for _, n := range refs {
 			t := byNumber[n]
 			if t == nil {
@@ -179,6 +201,9 @@ func (e *Env) shipsOf(ctx context.Context, p *Project, line *ReleaseLine) (*Ship
 			}
 			t.shas = append(t.shas, entry.Sha)
 			t.Commits++
+			if reverts {
+				continue
+			}
 			t.Kind = strongerKind(t.Kind, kindOfCommit(parsed))
 			if description := strings.TrimSpace(trailingTicketRegex.ReplaceAllString(parsed.Subject, "")); description != "" && !slices.Contains(t.descriptions, description) {
 				t.descriptions = append(t.descriptions, description)
@@ -220,15 +245,29 @@ func (e *Env) shipsOf(ctx context.Context, p *Project, line *ReleaseLine) (*Ship
 				report.addWarnings(makeLineWarning(uimsg.Make("mission.release.shipsIssuesUnread", "milestone", milestone.Title, "detail", issuesErr.Error()),
 					"the tickets of milestone %s were not read: %v", milestone.Title, issuesErr))
 			}
-			if read != nil {
+			if read != nil && issuesErr == nil {
 				var offerWarn []lineWarning
 				var offersErr error
-				if offers, _, offerWarn, offersErr = e.trunkOffers(ctx, p, line, read.records); offersErr != nil {
+				if offers, offerWarn, offersErr = e.offersOf(ctx, p, line, read.records, issues); offersErr != nil {
 					report.addWarnings(makeLineWarning(uimsg.Make("mission.release.lineOffersUnread", "line", line.Name, "detail", offersErr.Error()), "the tickets offered to %s were not read: %v", line.Name, offersErr))
 				}
 				report.addWarnings(offerWarn...)
 			}
 			e.nameTickets(ctx, p, r, milestone, issues, byNumber, order, report)
+			var pulls map[int]bool
+			order, pulls = dropPullRequests(byNumber, order)
+			for i := range facts.Fixes {
+				if pulls[facts.Fixes[i].Ticket] {
+					facts.Fixes[i].Ticket = 0
+				}
+			}
+		}
+	}
+
+	var untracked []rangeEntry
+	for _, c := range commits {
+		if !slices.ContainsFunc(c.refs, func(n int) bool { return byNumber[n] != nil }) {
+			untracked = append(untracked, c.entry)
 		}
 	}
 
@@ -296,13 +335,17 @@ func (e *Env) nameTickets(ctx context.Context, p *Project, r *ShipsReport, m *Mi
 			continue
 		}
 		lookups++
-		title, milestone, err := e.ticketHead(ctx, p, n)
+		head, err := e.ticketHead(ctx, p, n)
 		if err != nil {
 			continue
 		}
-		t.Milestone, t.MilestoneUnread = milestone, false
-		if title != "" {
-			t.Title = title
+		if head.pull {
+			t.pull = true
+			continue
+		}
+		t.Milestone, t.MilestoneUnread = head.milestone, false
+		if head.title != "" {
+			t.Title = head.title
 		}
 	}
 	if lookups >= maxTicketLookups {
@@ -311,11 +354,35 @@ func (e *Env) nameTickets(ctx context.Context, p *Project, r *ShipsReport, m *Mi
 	}
 }
 
-// ticketHead is a ticket's title and the title of its milestone, "" when it has none.
-func (e *Env) ticketHead(ctx context.Context, p *Project, n int) (string, string, error) {
+// dropPullRequests takes the numbers GitHub says are pull requests' out of the tickets, and out of their order: a squash
+// merge writes its pull request's number at the end of its subject, which is no ticket. It returns the order that is left
+// and the numbers it dropped.
+func dropPullRequests(byNumber map[int]*shipTicket, order []int) ([]int, map[int]bool) {
+	kept := make([]int, 0, len(order))
+	dropped := map[int]bool{}
+	for _, n := range order {
+		if byNumber[n].pull {
+			delete(byNumber, n)
+			dropped[n] = true
+			continue
+		}
+		kept = append(kept, n)
+	}
+	return kept, dropped
+}
+
+// shipHead is what GitHub says of a number: its title, the title of its milestone ("" when it has none) and whether it is
+// a pull request.
+type shipHead struct {
+	title     string
+	milestone string
+	pull      bool
+}
+
+func (e *Env) ticketHead(ctx context.Context, p *Project, n int) (shipHead, error) {
 	out, err := e.gh(ctx, p.Root, "api", fmt.Sprintf("repos/{owner}/{repo}/issues/%d", n))
 	if err != nil {
-		return "", "", err
+		return shipHead{}, err
 	}
 	var issue struct {
 		Number    int    `json:"number"`
@@ -323,14 +390,16 @@ func (e *Env) ticketHead(ctx context.Context, p *Project, n int) (string, string
 		Milestone *struct {
 			Title string `json:"title"`
 		} `json:"milestone"`
+		PullRequest json.RawMessage `json:"pull_request"`
 	}
 	if err := json.Unmarshal(out, &issue); err != nil || issue.Number != n {
-		return "", "", fmt.Errorf("gh api issues/%d: unreadable answer", n)
+		return shipHead{}, fmt.Errorf("gh api issues/%d: unreadable answer", n)
 	}
-	if issue.Milestone == nil {
-		return issue.Title, "", nil
+	head := shipHead{title: issue.Title, pull: len(issue.PullRequest) > 0 && string(issue.PullRequest) != "null"}
+	if issue.Milestone != nil {
+		head.milestone = issue.Milestone.Title
 	}
-	return issue.Title, issue.Milestone.Title, nil
+	return head, nil
 }
 
 // shipWarnings is what to look at, in the order of the Ship* kinds. The same function feeds the list and the readiness
@@ -341,7 +410,7 @@ func (e *Env) shipWarnings(p *Project, r *ShipsReport, byNumber map[int]*shipTic
 	if r.Github && r.Milestone != "" {
 		for _, n := range order {
 			t := byNumber[n]
-			if t.Fix || t.MilestoneUnread || t.Milestone == r.Milestone {
+			if t.MilestoneUnread || t.Milestone == r.Milestone || (t.Fix && t.Milestone == "") {
 				continue
 			}
 			warnings = append(warnings, ShipsWarning{Kind: ShipWarnOtherMilestone, Ticket: n, Title: t.Title, Milestone: t.Milestone})
@@ -356,7 +425,7 @@ func (e *Env) shipWarnings(p *Project, r *ShipsReport, byNumber map[int]*shipTic
 		offered[offer.Ticket] = true
 	}
 	for _, issue := range issues {
-		if issue.open() || byNumber[issue.Number] != nil || offered[issue.Number] || issue.StateReason == "not_planned" || issue.groupsOthers() ||
+		if issue.open() || byNumber[issue.Number] != nil || offered[issue.Number] || issue.cancelled() || issue.groupsOthers() ||
 			p.titlesRelease(issue.Title, r.Version) {
 			continue
 		}
@@ -519,23 +588,19 @@ func strongerKind(a string, b string) string {
 }
 
 // checkShips puts what the line ships in the readiness report of a release (FR-REL-011, AC-5): the warnings as warnings,
-// the same ones the list shows. Open tickets of the milestone refuse the public release and only warn for a candidate.
-func (e *Env) checkShips(ctx context.Context, r *readiness, p *Project, v versions.Version, line *ReleaseLine) {
+// the same ones the list shows. It decides nothing: the open tickets that refuse a public release are read by
+// checkLineMilestone, from the milestone the check already holds, because this read of GitHub is a second one and may fail.
+func (e *Env) checkShips(ctx context.Context, r *readiness, p *Project, line *ReleaseLine) {
 	report, err := e.shipsOf(ctx, p, line)
 	if err != nil {
 		r.warn("what %s ships was not read: %v", line.Name, err)
 		return
 	}
+	if report.GithubError != "" {
+		r.warn("GitHub did not answer for what %s ships: the list is git's alone (%s)", line.Name, report.GithubError)
+	}
 	for _, text := range report.Unread {
 		r.warn("%s", strings.TrimSuffix(text, "."))
-	}
-	if len(report.Open) > 0 {
-		refusal := report.Refusal()
-		if v.IsRc() {
-			r.warn("%d open ticket(s) in milestone %s leave with the candidate (reported, not blocking): %s", len(report.Open), report.Milestone, openList(report.Open))
-		} else {
-			r.problem("%v", refusal)
-		}
 	}
 	for _, w := range report.Warnings {
 		r.warn("%s", w.English(report))

@@ -119,6 +119,7 @@ function CicdContent({
                         <CicdLiveHost
                             project={project}
                             snapshot={snapshot}
+                            refresh={refresh}
                             onShowHistory={() => {
                                 setFilter("all");
                                 setTab("history");

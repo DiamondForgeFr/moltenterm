@@ -186,8 +186,9 @@ func (e *Env) checkStableAfterCandidate(ctx context.Context, r *readiness, p *Pr
 // checkGithub checks what a project on GitHub needs from it: gh answers (the milestone is read through it), the
 // version's milestone is there, and the release ticket is, when the commit format names one. A missing milestone is
 // only a warning for a project whose commits name no ticket: a milestone reports, it does not block (FR-REL-002). The
-// release of an open line is the exception, checkShips: an open ticket of its milestone refuses the public release, and
-// every other thing to look at is listed as a warning, as the list of what the line ships says it (FR-REL-011).
+// release of an open line is the exception: an open ticket of its milestone refuses the public release
+// (checkLineMilestone), and every other thing to look at is listed as a warning, as the list of what the line ships says
+// it (checkShips, FR-REL-011).
 func (e *Env) checkGithub(ctx context.Context, r *readiness, p *Project, v versions.Version, line *ReleaseLine) {
 	base := v.Base().String()
 	read := e.milestoneReader(p.Root, base)
@@ -212,7 +213,8 @@ func (e *Env) checkGithub(ctx context.Context, r *readiness, p *Project, v versi
 				r.warn("%d open issue(s) in milestone %s (reported, not blocking)", len(m.Issues), m.Title)
 			}
 			if line != nil {
-				e.checkShips(ctx, r, p, v, line)
+				e.checkLineMilestone(r, p, v, base, m)
+				e.checkShips(ctx, r, p, line)
 			}
 		}
 	}
@@ -220,6 +222,25 @@ func (e *Env) checkGithub(ctx context.Context, r *readiness, p *Project, v versi
 	if p.Convention.TicketScope && (!githubFailed || e.givenTicket() > 0) {
 		e.checkTicket(ctx, r, p, base, read)
 	}
+}
+
+// checkLineMilestone is the one thing of what a line ships that is more than a warning (FR-REL-011): an open ticket of the
+// line's milestone refuses the public release, and a candidate leaves with it listed. It reads the milestone checkGithub
+// has read, never a second answer of GitHub, which a failing read could leave empty: a public release must not leave with
+// open tickets because GitHub hiccuped once. A stand-in milestone of another title (a "v1" for 1.x.y) is not the line's.
+func (e *Env) checkLineMilestone(r *readiness, p *Project, v versions.Version, base string, m *Milestone) {
+	if MilestoneKey(m.Title) != base {
+		return
+	}
+	blocking := m.BlockingIssues(p, base)
+	if len(blocking) == 0 {
+		return
+	}
+	if v.IsRc() {
+		r.warn("%d open ticket(s) in milestone %s leave with the candidate (reported, not blocking): %s", len(blocking), m.Title, openList(blocking))
+		return
+	}
+	r.problem("%v", m.ReleaseRefusal(p, base))
 }
 
 // checkTicket finds the release ticket, or creates it, and says which. 0: there is none, and the report says why.

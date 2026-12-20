@@ -9,7 +9,14 @@ import { t, tCount } from "../i18n/i18n";
 import { CiState } from "../mission/ci-model";
 import { Milestone, milestoneKey } from "../mission/github";
 import { MissionGit, PipelineDef, RawCommit, toTreeData } from "../mission/mission-model";
-import { commitsNoteText, levelWord, ProposedMilestone, ReleaseProposals } from "../mission/next-release";
+import {
+    commitsNoteText,
+    levelWord,
+    proposalSourceText,
+    ProposedMilestone,
+    ReleaseProposal,
+    ReleaseProposals,
+} from "../mission/next-release";
 import { ReleaseSession } from "../mission/release-model";
 import { planReasonText, readableSubject, treeRules } from "../mission/versions";
 import {
@@ -50,6 +57,8 @@ export type NextStation = {
     // What the commits alone would suggest when the number is a milestone's or the line's, said as a note: never a second
     // proposal and never a confirmation (FR-REL-011).
     commitsnote?: string;
+    // The number is the open RC's: the note says so, and a due date never words it again as derived from the commits.
+    fromrc?: boolean;
     // The project has no version scheme yet: no tag, no settings (#2556).
     noscheme?: boolean;
 };
@@ -127,7 +136,7 @@ function scheduledStation(station: NextStation, schedule: StationSchedule): Next
     let note = station.note;
     if (station.state === "decision") {
         note = t("project.station.decisionNote");
-    } else if (station.state === "derived" && station.chip) {
+    } else if (station.state === "derived" && station.chip && !station.fromrc) {
         note = station.reason
             ? t("project.station.levelDerivedReason", { level: station.chip, reason: station.reason })
             : t("project.station.levelDerived", { level: station.chip });
@@ -168,6 +177,9 @@ function plainStation(git: MissionGit, session: ReleaseSession, proposals: Relea
     if (proposal.how === "milestone") {
         return milestoneStation(proposals, prefix);
     }
+    if (proposal.how === "line") {
+        return lineStation(proposal, prefix);
+    }
     const commits = (git.sincepublic ?? []).map((c) => ({ subject: c.subject }));
     const commitsReason = proposal.how === "derived" || proposal.how === "decision";
     const reason = commitsReason ? planReasonText(proposal as PlanResult, rules, commits) : "";
@@ -200,9 +212,9 @@ function levelLabel(level: string): string {
     return level ? levelWord(level) : null;
 }
 
-// The next open milestone is the number (FR-REL-011, #2976): the lowest version above the last release whose milestone is
-// open, whatever its due date, and the commits are a note beside it. The collector chose it with the rule of
-// `molten release plan`; the station words it.
+// The next open milestone is the number (FR-REL-011, #2971, #2976): the lowest version above the last release when it is
+// dated or finished, else the lowest finished one, else the lowest version, and the commits are a note beside it. The
+// collector chose it with the rule of `molten release plan` (release.NextMilestone); the station words it.
 function milestoneStation(proposals: ReleaseProposals, prefix: string): NextStation {
     const proposal = proposals.public;
     const note = commitsNoteText(proposal, prefix);
@@ -215,6 +227,22 @@ function milestoneStation(proposals: ReleaseProposals, prefix: string): NextStat
             open: tCount("project.station.open", proposals.milestone?.open_issues ?? 0),
         }),
         level: proposal.level,
+        ...(note ? { commitsnote: note } : {}),
+    };
+}
+
+// Under an open RC the number is the RC's: the public release it leads to (FR-REL-011). Its note says where the number comes
+// from, never "derived from the commits", which the commits' own note beside it would contradict. The map's terminus keeps
+// the derived state, which counts the changes that wait for the release.
+function lineStation(proposal: ReleaseProposal, prefix: string): NextStation {
+    const note = commitsNoteText(proposal, prefix);
+    return {
+        tag: proposal.tag,
+        state: "derived",
+        chip: levelLabel(proposal.level),
+        note: proposalSourceText(proposal),
+        level: proposal.level,
+        fromrc: true,
         ...(note ? { commitsnote: note } : {}),
     };
 }
