@@ -52,8 +52,9 @@ another tab).
   connections menu, these commands are refused too, until they Reconnect.
 - **Pictures are files, and never pile up:** `screenshot`, `zoom` and a `batch` that holds one write PNG files in a folder
   MoltenTerm keeps for your session, never the project, and print the path. `forget <file>` deletes one once you have
-  read it (`--all`: every one of your terminal's), `--forget-after-read` deletes it when your next `molten browser`
-  command runs, and MoltenTerm deletes what is left 10 minutes after it was written, when the session ends and at
+  read it (`--all`: every one of your terminal's), `--forget-after-read` deletes it at a `molten browser` command you
+  run once it is a minute old (a sub-agent shares your terminal, so a command that runs while it reads must not delete
+  the picture), and MoltenTerm deletes what is left 10 minutes after it was written, when the session ends and at
   start.
 - **A local file** (a path, or `file:///...`) opens as `molten open` opens it: the panel names the file and loads it only
   once the developer confirms. It is their page, not one of your tabs: it has no number and nothing reads it. Anything

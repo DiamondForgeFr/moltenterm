@@ -40,8 +40,8 @@ What the user asked, when they called this guide with a request: {{REQUEST}}
 6. `molten browser read` prints the text of the page (inside a notice that it comes from the web), and `molten browser
    elements` its structure.
 7. `molten browser forget <file>` once you have read a picture: MoltenTerm deletes it. Or pass `--forget-after-read` to
-   `screenshot`, `zoom` or `batch`: the file is deleted when you run your next `molten browser` command, by which time you
-   have read it.
+   `screenshot`, `zoom` or `batch`: the file is deleted by a `molten browser` command you run once it is a minute old (a
+   sub-agent of yours may be reading it, so the next command alone does not delete it), and after 10 minutes at the latest.
 
 Without a number a command acts on your latest tab; `--tab <n>` names another (the number `molten browser list` shows).
 A command that is a few steps in a row (find, click, type, screenshot) can be one `molten browser batch`: its steps are a

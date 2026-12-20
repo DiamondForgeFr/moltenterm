@@ -298,13 +298,14 @@ func TestForgetAnswersOnlyTheTerminalsOwnToken(t *testing.T) {
 	}
 }
 
-func TestForgetAfterReadDeletesThePictureWhenTheTerminalRunsItsNextCommand(t *testing.T) {
+func TestForgetAfterReadDeletesThePictureAtACommandOnceItIsAMinuteOld(t *testing.T) {
 	w := makePictureWorld(t)
 	kept := w.shot(t, false)
 	once := w.shot(t, true)
 	if !exists(once.Path) {
 		t.Fatalf("the picture is there to be read")
 	}
+	w.clock.advance(captureReadAge)
 	other := &cliTerm{m: w.m, blockId: "term-b", token: "tok-b"}
 	other.call(mcpbrowser.ToolTabsContext, `{}`)
 	if !exists(once.Path) {
@@ -314,10 +315,62 @@ func TestForgetAfterReadDeletesThePictureWhenTheTerminalRunsItsNextCommand(t *te
 		t.Fatalf("list: %s", text(r))
 	}
 	if exists(once.Path) {
-		t.Fatalf("the next command of the terminal deletes it")
+		t.Fatalf("a command of the terminal deletes it once it is a minute old")
 	}
 	if !exists(kept.Path) {
 		t.Fatalf("a picture nobody asked to forget stays until it is forgotten or expires")
+	}
+}
+
+// A sub-agent runs its commands with its lead's token, so a command of the terminal is not proof that the picture was
+// read: the picture stays until it is a minute old, whatever commands run meanwhile, and the lifetime is the backstop.
+func TestAParallelCommandDoesNotDeleteAPictureAskedToGoOnceReadBeforeItIsAMinuteOld(t *testing.T) {
+	w := makePictureWorld(t)
+	once := w.shot(t, true)
+	kept := w.shot(t, false)
+	for _, step := range []time.Duration{0, captureReadAge / 2, captureReadAge/2 - time.Second} {
+		w.clock.advance(step)
+		if r := w.call(mcpbrowser.ToolTabsContext, `{}`); r.IsError {
+			t.Fatalf("list: %s", text(r))
+		}
+		gone := filepath.Join(filepath.Dir(kept.Path), "picture-9999.png")
+		if _, err := w.forget("term-a", "tok-a", mcpbrowser.CliForgetRequest{Files: []string{gone}}); err != nil {
+			t.Fatalf("forget of a picture that is gone: %v", err)
+		}
+		if !exists(once.Path) {
+			t.Fatalf("a command of the terminal deleted the picture before it was a minute old (step %v)", step)
+		}
+	}
+	w.clock.advance(time.Second)
+	if r := w.call(mcpbrowser.ToolTabsContext, `{}`); r.IsError {
+		t.Fatalf("list: %s", text(r))
+	}
+	if exists(once.Path) || !exists(kept.Path) {
+		t.Fatalf("the command that runs a minute after the picture deletes it, and only it: %v %v", exists(once.Path), exists(kept.Path))
+	}
+}
+
+func TestThePictureLineSaysWhenAPictureAskedToGoOnceReadGoes(t *testing.T) {
+	line := pictureLine(mcpbrowser.CliFile{Path: "/data/picture-0001.png", Mimetype: mimePng, Bytes: 3}, true)
+	for _, want := range []string{"/data/picture-0001.png", "once it is 1 minute old", "10 minutes at the latest"} {
+		if !strings.Contains(line, want) {
+			t.Errorf("the line lacks %q: %s", want, line)
+		}
+	}
+}
+
+func TestAPictureNobodyReadsGoesWithItsLifetimeEvenWhenNoCommandRuns(t *testing.T) {
+	w := makePictureWorld(t)
+	once := w.shot(t, true)
+	w.clock.advance(captureTtl - time.Second)
+	sweepPicturesOnce(w.m)
+	if !exists(once.Path) {
+		t.Fatalf("a picture one second short of its lifetime stays")
+	}
+	w.clock.advance(time.Second)
+	sweepPicturesOnce(w.m)
+	if exists(once.Path) {
+		t.Fatalf("the lifetime is the backstop of a picture asked to go once read")
 	}
 }
 
@@ -325,11 +378,18 @@ func TestForgetAfterReadAlsoGoesWithTheForgetCommandAndTheNextPicture(t *testing
 	w := makePictureWorld(t)
 	first := w.shot(t, true)
 	second := w.shot(t, true)
-	if exists(first.Path) || !exists(second.Path) {
-		t.Fatalf("taking the next picture is a next command: the first one is read by now: %v %v", exists(first.Path), exists(second.Path))
+	if !exists(first.Path) || !exists(second.Path) {
+		t.Fatalf("taking the next picture at once is not the reading of the first")
 	}
-	got, err := w.forget("term-a", "tok-a", mcpbrowser.CliForgetRequest{Files: []string{second.Path}})
-	if err != nil || exists(second.Path) || got.Forgotten+got.Gone != 1 {
+	w.clock.advance(captureReadAge)
+	third := w.shot(t, true)
+	if exists(first.Path) || exists(second.Path) || !exists(third.Path) {
+		t.Fatalf("taking the next picture is a command: the ones a minute old are read by now, the new one is not: %v %v %v",
+			exists(first.Path), exists(second.Path), exists(third.Path))
+	}
+	w.clock.advance(captureReadAge)
+	got, err := w.forget("term-a", "tok-a", mcpbrowser.CliForgetRequest{Files: []string{third.Path}})
+	if err != nil || exists(third.Path) || got.Forgotten+got.Gone != 1 {
 		t.Fatalf("forget after a read-and-forget picture: %+v %v", got, err)
 	}
 }
@@ -443,8 +503,38 @@ func TestStartNeverEmptiesAFolderItDidNotMake(t *testing.T) {
 	if err := m.UseCaptureDir(notOurs); err == nil {
 		t.Fatalf("a folder that is not the pictures' is refused")
 	}
-	if !exists(precious) || m.captures != nil {
+	if !exists(precious) || m.captures.Load() != nil {
 		t.Fatalf("nothing was deleted, and no store is kept")
+	}
+	sweepPicturesOnce(m)
+	if !exists(precious) || m.captures.Load() != nil {
+		t.Fatalf("a sweep that tries again refuses that folder too")
+	}
+}
+
+func TestAFolderOfPicturesThatCouldNotBeMadeAtStartIsMadeAgainByTheNextSweep(t *testing.T) {
+	parent := filepath.Join(t.TempDir(), "molten")
+	if err := os.WriteFile(parent, []byte("in the way"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	root := filepath.Join(parent, CaptureDirName)
+	m, _, _ := makeWorld(t)
+	if err := m.UseCaptureDir(root); err == nil || m.captures.Load() != nil {
+		t.Fatalf("a folder that cannot be made leaves no store: %v", err)
+	}
+	sweepPicturesOnce(m)
+	if m.captures.Load() != nil {
+		t.Fatalf("the folder is still in the way: no store yet")
+	}
+	if err := os.Remove(parent); err != nil {
+		t.Fatal(err)
+	}
+	sweepPicturesOnce(m)
+	if m.captures.Load() == nil {
+		t.Fatalf("the sweep makes the folder once nothing is in the way")
+	}
+	if info, err := os.Stat(root); err != nil || !info.IsDir() {
+		t.Fatalf("the folder is ready: %v", err)
 	}
 }
 

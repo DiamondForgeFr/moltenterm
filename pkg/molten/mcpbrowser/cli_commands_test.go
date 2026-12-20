@@ -231,6 +231,31 @@ func TestOnlyTheCommandsThatCanBringAPictureForgetItAfterRead(t *testing.T) {
 	}
 }
 
+// The forget command names the commands that bring a picture back, and its syntax carries its switches, both written from
+// the bindings and from its own entry: nothing in the help, the guide or the command is a copy.
+func TestTheForgetCommandNamesThePictureCommandsAndItsSwitchesFromItsEntry(t *testing.T) {
+	t.Parallel()
+	words := CliPictureCommandWords()
+	if words != "screenshot, zoom or batch" {
+		t.Errorf("the picture commands read as %q", words)
+	}
+	var forget CliOnly
+	for _, only := range CliOnlyCommands() {
+		if only.Command == "browser forget" {
+			forget = only
+		}
+	}
+	if forget.Command == "" || !strings.Contains(forget.Short, words) {
+		t.Fatalf("the forget command names %q: %+v", words, forget)
+	}
+	if len(forget.Switches) != 1 || forget.Switches[0].Name != CliForgetAllFlag || forget.Switches[0].Usage == "" {
+		t.Fatalf("the forget command's switches: %+v", forget.Switches)
+	}
+	if got, want := CliOnlySyntax(forget), "browser forget [file...] [--all]"; got != want {
+		t.Errorf("syntax %q, want %q", got, want)
+	}
+}
+
 func TestTheCommandLineRunsEveryBrowserToolAndNothingElse(t *testing.T) {
 	t.Parallel()
 	for _, def := range Tools() {

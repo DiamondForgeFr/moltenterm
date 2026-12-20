@@ -76,22 +76,31 @@ func (m *Manager) CliCall(ctx context.Context, caller localroute.Caller, req mcp
 // UseCaptureDir names the folder MoltenTerm keeps the command line's pictures in, and empties it: what an earlier run
 // left there is deleted at start.
 func (m *Manager) UseCaptureDir(root string) error {
-	store := makeCaptureStore(root, func() time.Time { return m.now() })
+	m.captureRoot = root
+	return m.makeCaptures()
+}
+
+// makeCaptures empties the pictures' folder and makes it ready. It is also what a sweep runs again when that failed at
+// start (a folder that could not be emptied, a disk that was full): without it every command that brings a picture back
+// would refuse until MoltenTerm restarts.
+func (m *Manager) makeCaptures() error {
+	store := makeCaptureStore(m.captureRoot, func() time.Time { return m.now() })
 	if err := store.clear(); err != nil {
 		return err
 	}
-	m.captures = store
+	m.captures.Store(store)
 	return nil
 }
 
 // sweepPictures deletes, at the start of a command, the pictures that are due: the ones this terminal's agent asked to
-// forget once read, which it has by now, and the ones older than their lifetime.
+// forget once read that are old enough to have been read (captureReadAge), and the ones older than their lifetime.
 func (m *Manager) sweepPictures(blockId string) {
-	if m.captures == nil {
+	store := m.captures.Load()
+	if store == nil {
 		return
 	}
-	m.captures.forgetRead(blockId)
-	m.captures.sweep()
+	store.forgetRead(blockId)
+	store.sweep()
 }
 
 // keepPictures writes the pictures a result holds to files, in the folder of the session that took them, and tells the
@@ -104,7 +113,8 @@ func (m *Manager) keepPictures(sessionId string, blockId string, forgetAfterRead
 	if result.IsError {
 		return dropPictures(result)
 	}
-	if m.captures == nil {
+	store := m.captures.Load()
+	if store == nil {
 		return mcpbrowser.ErrorResult(mcpbrowser.ErrPictureNotSaved)
 	}
 	kept := mcpbrowser.CallResult{IsError: result.IsError, Data: result.Data}
@@ -113,10 +123,10 @@ func (m *Manager) keepPictures(sessionId string, blockId string, forgetAfterRead
 			kept.Content = append(kept.Content, item)
 			continue
 		}
-		file, err := m.captures.write(sessionId, blockId, item, forgetAfterRead)
+		file, err := store.write(sessionId, blockId, item, forgetAfterRead)
 		if err != nil {
 			for _, written := range kept.Files {
-				m.captures.forget(blockId, []string{written.Path}, false)
+				store.forget(blockId, []string{written.Path}, false)
 			}
 			return mcpbrowser.ErrorResult(err.Error())
 		}
@@ -146,7 +156,8 @@ func pictureLine(file mcpbrowser.CliFile, forgetAfterRead bool) string {
 		kind = "JPEG"
 	}
 	if forgetAfterRead {
-		return fmt.Sprintf("Picture file: %s (%s, %d bytes). Read it now: MoltenTerm deletes it when you run your next molten browser command.", file.Path, kind, file.Bytes)
+		return fmt.Sprintf("Picture file: %s (%s, %d bytes). Read it now: MoltenTerm deletes it at a molten browser command you run once it is %d minute old, and after %d minutes at the latest.",
+			file.Path, kind, file.Bytes, int(captureReadAge/time.Minute), int(captureTtl/time.Minute))
 	}
 	return fmt.Sprintf("Picture file: %s (%s, %d bytes). Read it, then run molten browser forget with its path: MoltenTerm deletes it after %d minutes at the latest.",
 		file.Path, kind, file.Bytes, int(captureTtl/time.Minute))
@@ -162,11 +173,12 @@ func (m *Manager) CliForget(ctx context.Context, caller localroute.Caller, req m
 	if len(req.Files) == 0 && !req.All {
 		return mcpbrowser.CliForgetResult{}, errors.New(mcpbrowser.ErrForgetWhatNeeded)
 	}
-	if m.captures == nil {
+	store := m.captures.Load()
+	if store == nil {
 		return mcpbrowser.CliForgetResult{}, nil
 	}
-	m.captures.forgetRead(blockId)
-	return m.captures.forget(blockId, req.Files, req.All)
+	store.forgetRead(blockId)
+	return store.forget(blockId, req.Files, req.All)
 }
 
 // sweepPicturesEvery deletes the pictures that outlived their lifetime, whether or not a command runs.
@@ -178,13 +190,21 @@ func sweepPicturesEvery(manager *Manager, every time.Duration) {
 	}
 }
 
-// A sweep that panics must not end the sweeping: the next one goes on.
+// A sweep that panics must not end the sweeping: the next one goes on. When the folder of pictures could not be made at
+// start, the sweep makes it again.
 func sweepPicturesOnce(manager *Manager) {
 	defer func() {
 		panichandler.PanicHandler("molten:browseragent:picturesweep", recover())
 	}()
-	if manager.captures != nil {
-		manager.captures.sweep()
+	if store := manager.captures.Load(); store != nil {
+		store.sweep()
+		return
+	}
+	if manager.captureRoot == "" {
+		return
+	}
+	if err := manager.makeCaptures(); err == nil {
+		manager.logf("%s the folder of the command line's pictures is ready now\n", logPrefix)
 	}
 }
 

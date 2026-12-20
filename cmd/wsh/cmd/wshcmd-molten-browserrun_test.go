@@ -372,6 +372,9 @@ func TestBrowserScreenshotPrintsThePathOfItsFileAndNeverThePicture(t *testing.T)
 	}
 }
 
+// Serial on purpose, never t.Parallel: it replaces os.Stdin, which the whole test process shares, so a parallel test that
+// read the standard input meanwhile would read this one's file. A test without t.Parallel runs before the parallel ones
+// of the package resume, so nothing else runs while it holds the swap.
 func TestBrowserBatchReadsItsStepsFromAFileOrTheStandardInput(t *testing.T) {
 	steps := `[{"name":"find","input":{"query":"search"}},{"name":"computer","input":{"action":"screenshot"}}]`
 	run := startBrowserRun(t, func(req mcpbrowser.CliRequest) (mcpbrowser.CallResult, error) {
@@ -404,6 +407,23 @@ func TestBrowserBatchReadsItsStepsFromAFileOrTheStandardInput(t *testing.T) {
 	cmd := moltenCommandByWords("browser batch")
 	if err := moltenBrowserRun(mustBinding(t, "browser batch"), cmd, []string{filepath.Join(t.TempDir(), "missing.json")}); err == nil {
 		t.Errorf("a batch file that is not there is an error")
+	}
+}
+
+// wavesrv keeps a picture under its absolute path and does not know the terminal's folder: a path given from the
+// folder the agent stands in goes as an absolute one.
+func TestBrowserForgetSendsARelativePathAsAnAbsoluteOne(t *testing.T) {
+	run := startBrowserRun(t, func(req mcpbrowser.CliRequest) (mcpbrowser.CallResult, error) {
+		return mcpbrowser.TextResult("{}"), nil
+	})
+	relative := filepath.Join("pictures", "..", "pictures", "three.png")
+	want, err := filepath.Abs(relative)
+	if err != nil {
+		t.Fatal(err)
+	}
+	run.run("forget", relative)
+	if len(run.forgets) != 1 || len(run.forgets[0].Files) != 1 || run.forgets[0].Files[0] != want || !filepath.IsAbs(want) {
+		t.Fatalf("the file goes as %q: %+v", want, run.forgets)
 	}
 }
 

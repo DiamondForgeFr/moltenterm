@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode"
 
@@ -126,9 +127,11 @@ type Manager struct {
 	// reuseTimeout: how long tabs_create waits for the user's answer about a page they opened (#2333).
 	reuseTimeout time.Duration
 	parkGrace    time.Duration
-	// captures keeps the pictures of the command line (#3044); nil until UseCaptureDir names its folder, and a command
-	// that brings a picture back then says it could not keep it.
-	captures *captureStore
+	// captures keeps the pictures of the command line (#3044); nil until its folder is emptied and made, and a command
+	// that brings a picture back then says it could not keep it. captureRoot is that folder, kept when the first try
+	// failed so that a later sweep tries again (a read of it races with nothing: only UseCaptureDir writes it, at start).
+	captures    atomic.Pointer[captureStore]
+	captureRoot string
 
 	lock         sync.Mutex
 	controlLocks [64]sync.Mutex
@@ -388,8 +391,8 @@ func (m *Manager) endSessions(match func(s *session) bool, reason string) {
 	}
 	for _, s := range ended {
 		m.logf("%s session=%s agent=%q %s\n", logPrefix, shortId(s.id), s.agentName, reason)
-		if m.captures != nil {
-			m.captures.endSession(s.id)
+		if store := m.captures.Load(); store != nil {
+			store.endSession(s.id)
 		}
 	}
 }

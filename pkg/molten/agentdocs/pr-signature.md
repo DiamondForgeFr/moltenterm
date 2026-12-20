@@ -17,6 +17,11 @@ The model and effort are the ones your agent last reported to MoltenTerm (Claude
 turn). A part MoltenTerm does not know is left out. Outside a MoltenTerm terminal, or before MoltenTerm saw your agent,
 the command fails: then you have no signature. Never write one by hand or guess one.
 
+MoltenTerm's `SessionStart` hook (agent-states.md) says this to every agent it gives hooks, at each start, a `/clear`,
+a resume and a compaction: you do not need the browser server, or a skill, to know that you have a first name and
+sign your work. The first name is not in that text, because MoltenTerm gives it once it sees your agent start: read it
+with `molten agent whoami`. When the browser server runs, its instructions carry the name itself.
+
 ### From a subagent
 
 A subagent (Claude Code's background agents, Codex's spawned agents) runs its commands in its lead's terminal, with

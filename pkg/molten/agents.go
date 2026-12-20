@@ -78,7 +78,8 @@ var AgentGuides = []AgentGuide{
 	{
 		Name: BrowserGuideName,
 		Description: "Drive MoltenTerm's browser panel with the molten browser commands, no MCP server needed (open a page, find, click, type, " +
-			"take a screenshot, read it). Use it whenever you open, read or drive a web page, and when the molten-browser tools are missing or dropped",
+			"take a screenshot, read it), and holds who you are in MoltenTerm (your first name, signing your commits and pull requests, handing work to another agent). " +
+			"Use it whenever you open, read or drive a web page, when the molten-browser tools are missing or dropped, and when you need your first name or to sign your work",
 		File:           agentdocs.BrowserGuideFile,
 		ArgumentHint:   "[what to do in the browser]",
 		ModelInvocable: true,
@@ -424,8 +425,7 @@ func BrowserCommands() (string, error) {
 		fmt.Fprintf(&sb, "- `molten %s`: %s\n", mcpbrowser.CliSyntax(b), b.Short)
 	}
 	for _, only := range mcpbrowser.CliOnlyCommands() {
-		syntax := mcpbrowser.CliSyntax(mcpbrowser.CliBinding{Command: only.Command, Args: only.Args}) + " [--all]"
-		fmt.Fprintf(&sb, "- `molten %s`: %s\n", syntax, only.Short)
+		fmt.Fprintf(&sb, "- `molten %s`: %s\n", mcpbrowser.CliOnlySyntax(only), only.Short)
 	}
 	return strings.TrimSpace(sb.String()), nil
 }
