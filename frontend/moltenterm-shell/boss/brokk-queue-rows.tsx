@@ -83,8 +83,8 @@ function TaskTitle({ view }: { view: ViewRow }) {
     }
     return (
         <>
-            {view.job}
-            {ticket != null ? <> · {ticket}</> : null}
+            <span className="mt-qv-job">{ticket != null ? `${view.job} ·` : view.job}</span>
+            {ticket}
         </>
     );
 }
@@ -105,7 +105,11 @@ function Eta({ view }: { view: ViewRow }) {
 function PriorityTag({ view }: { view: ViewRow }) {
     const tag = view.tag;
     return (
-        <Tag tone={tag.tone === "none" ? "sunk" : "neutral"} data-testid="queue-tag" data-rank={tag.rank}>
+        <Tag
+            className={tag.tone === "none" ? "mt-qv-tag-none" : undefined}
+            data-testid="queue-tag"
+            data-rank={tag.rank}
+        >
             {tag.rank > 0 ? <span className="mt-qv-rk">{tag.rank}</span> : null}
             {tag.label}
         </Tag>

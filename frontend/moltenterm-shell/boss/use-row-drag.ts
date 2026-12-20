@@ -7,6 +7,7 @@
 // panel, and Escape or a cancelled pointer puts nothing anywhere.
 
 import { PointerEvent as ReactPointerEvent, RefObject, useCallback, useEffect, useRef, useState } from "react";
+import { CloseTipsEvent } from "../suite/tips-model";
 import { gapAt } from "./brokk-queue-drag";
 
 export type RowDrag = {
@@ -23,7 +24,19 @@ export type HandleProps = {
     onPointerCancel: (e: ReactPointerEvent<HTMLElement>) => void;
 };
 
-type Held = { from: number; startY: number; extents: { top: number; bottom: number }[]; pointer: number };
+type Held = {
+    from: number;
+    startY: number;
+    extents: { top: number; bottom: number }[];
+    pointer: number;
+    moved: boolean;
+};
+
+// The handle's own tip would come back once the pointer is captured and sit over the row in hand, so the tips are closed
+// again at the first move, after the capture has told the page where the pointer is.
+function closeTips() {
+    document.dispatchEvent(new Event(CloseTipsEvent));
+}
 
 export function useRowDrag({
     container,
@@ -71,13 +84,18 @@ export function useRowDrag({
             });
             e.currentTarget.setPointerCapture?.(e.pointerId);
             e.preventDefault();
-            held.current = { from: index, startY: e.clientY, extents, pointer: e.pointerId };
+            held.current = { from: index, startY: e.clientY, extents, pointer: e.pointerId, moved: false };
+            closeTips();
             setDrag({ from: index, gap: index, dy: 0 });
         },
         onPointerMove: (e) => {
             const h = held.current;
             if (h == null || h.pointer !== e.pointerId) {
                 return;
+            }
+            if (!h.moved) {
+                h.moved = true;
+                closeTips();
             }
             setDrag({ from: h.from, gap: gapAt(h.extents, e.clientY), dy: e.clientY - h.startY });
         },

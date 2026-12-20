@@ -215,6 +215,12 @@ describe("the queue of the mockup", () => {
         expect(text(rows[4])).toContain("The rest");
     });
 
+    it("keeps a job's name and its ticket as two parts of the title, so the ticket alone ends in an ellipsis", () => {
+        const first = html().split('data-testid="queue-row"')[1];
+        expect(first).toMatch(/<span class="mt-qv-job">Local CI ·<\/span><(?:button|span)[^>]*class="[^"]*mt-qv-link/);
+        expect(html().split('data-testid="queue-row"')[2]).not.toContain("mt-qv-job");
+    });
+
     it("says why a task is where it is, only when it is not obvious", () => {
         const out = html();
         expect(count(out, "queue-why")).toBe(2);
