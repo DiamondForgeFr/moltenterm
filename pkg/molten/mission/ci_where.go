@@ -6,10 +6,16 @@ package mission
 import (
 	"path"
 	"slices"
+	"strings"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
 	"github.com/wavetermdev/waveterm/pkg/molten/remoteci"
 )
+
+// CiRemoteStopped is the final state of a remote job that was not over when the local job it serves was settled (another remote
+// job gave a red verdict, the wait ran out, the run was cancelled or interrupted), or that GitHub ended with no verdict of its
+// own (cancelled, stale): the run does not follow it any more, and says neither that it passed nor that it failed.
+const CiRemoteStopped = "stopped"
 
 // Where each job of a local CI run ran, and why (#2984, FR-MC-053). The place of a job and its reason are the run record's
 // own (CiJobRecord.Place, Why, Where, Url); what this file adds is the remote jobs that gave a job its verdict, kept in the
@@ -35,19 +41,44 @@ func (j CiRemoteJob) isSeed(other CiRemoteJob) bool {
 	return j.RunId == 0 && j.File == other.File && j.Name == other.Name
 }
 
+// over: the job has its final state, so no later read changes it.
+func (j CiRemoteJob) over() bool {
+	return j.Status == CicdStepDone || j.Status == CicdStepFailed || j.Status == CiRemoteStopped
+}
+
 func remoteJobOf(job remoteci.CommitJob) CiRemoteJob {
+	status := ghStepStatus(job.Status, job.Conclusion)
+	if status == CicdStepTodo && strings.EqualFold(job.Status, "completed") {
+		status = CiRemoteStopped
+	}
 	return CiRemoteJob{
 		File:       path.Base(job.Path),
 		Name:       job.Name,
 		RunId:      job.RunId,
 		Url:        job.Url,
-		Status:     ghStepStatus(job.Status, job.Conclusion),
+		Status:     status,
 		Conclusion: job.Conclusion,
 	}
 }
 
+// stopRemote gives every remote job that is not over its final state, so that a settled local job never lists one as still
+// going. The jobs already over keep theirs.
+func stopRemote(jobs []CiRemoteJob) []CiRemoteJob {
+	if !slices.ContainsFunc(jobs, func(job CiRemoteJob) bool { return !job.over() }) {
+		return jobs
+	}
+	rtn := slices.Clone(jobs)
+	for i := range rtn {
+		if !rtn[i].over() {
+			rtn[i].Status = CiRemoteStopped
+		}
+	}
+	return rtn
+}
+
 // mergeRemoteJobs puts what the last read saw of the remote jobs over what the record knows: a job seen going and later
-// over is one job, and one the last read no longer lists (a going read lists only the jobs not over) stays as it was.
+// over is one job, a seeded one (listed when the job was handed over) becomes the job seen, and one the last read no longer
+// lists stays as it was.
 func mergeRemoteJobs(known []CiRemoteJob, seen []remoteci.CommitJob) []CiRemoteJob {
 	rtn := slices.Clone(known)
 	for _, job := range seen {
@@ -86,7 +117,7 @@ func (f *ciRemoteFollow) seed(job molten.PipelineJob) {
 // the commit's runs every few seconds.
 func (f *ciRemoteFollow) remember(name string, cover remoteci.Coverage) {
 	known := f.progress.job(name).Remote
-	merged := mergeRemoteJobs(known, cover.Jobs)
+	merged := mergeRemoteJobs(known, cover.All)
 	if slices.Equal(known, merged) {
 		return
 	}

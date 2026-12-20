@@ -6875,6 +6875,7 @@
                     },
                     "result": {
                         "same": "{file} le dit déjà : rien n'a changé.",
+                        "warnings": "Le vérificateur du pipeline signale, tel qu'il l'a écrit :",
                         "written": "Écrit dans {file}. La prochaine exécution vous redemande de faire confiance à ses commandes.",
                         "writtenCheckout": "Écrit dans {file} de ce dossier de travail. Les exécutions lisent {folder} : le changement s'applique une fois qu'il y est ; la prochaine exécution vous redemande alors de faire confiance à ses commandes."
                     }

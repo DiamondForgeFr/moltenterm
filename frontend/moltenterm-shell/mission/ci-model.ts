@@ -14,13 +14,15 @@ export type CiVerdictStatus = "success" | "failure" | "missing" | "running";
 export type CiPlace = "local" | "remote";
 
 // A job of the remote CI that gave a job of the run its verdict, as the run's record keeps it for the History (#2984):
-// its workflow's file, its own name, its run and its page, and how it ended (status in the words of every source).
+// its workflow's file, its own name, its run and its page, and how it ended (status in the words of every source). "stopped":
+// the run does not follow it any more (another job gave a red verdict, the wait ran out, the run was cancelled or GitHub
+// cancelled the job), and says neither that it passed nor that it failed.
 export type CiRemoteJob = {
     file?: string;
     name: string;
     runid: number;
     url?: string;
-    status: "todo" | "running" | "waiting" | "done" | "failed";
+    status: "todo" | "running" | "waiting" | "done" | "failed" | "stopped";
     conclusion?: string;
 };
 

@@ -174,6 +174,26 @@ function verdictsOf(entry: CiPlacementJob): string {
     return verdicts.length > 0 ? verdicts.join(", ") : t("mc.jobs.page.where.menu.noVerdict");
 }
 
+// The row the focus goes to for a key pressed on row `current` of `count`, or null for a key the menu leaves alone. A choice
+// writes the project's pipeline file, so only a click, Enter or Space picks one: the arrows only move the focus.
+export function choiceKeyTarget(key: string, current: number, count: number): number | null {
+    if (count <= 0) {
+        return null;
+    }
+    switch (key) {
+        case "ArrowDown":
+            return current < 0 ? 0 : (current + 1) % count;
+        case "ArrowUp":
+            return current < 0 ? count - 1 : (current - 1 + count) % count;
+        case "Home":
+            return 0;
+        case "End":
+            return count - 1;
+        default:
+            return null;
+    }
+}
+
 // The four choices of a job's menu: the project's default, then the three placements, each with what it does.
 export function whereMenu(job: CicdJob, placements: CiPlacements): WhereMenuItem[] {
     const entry = placementOf(job, placements);

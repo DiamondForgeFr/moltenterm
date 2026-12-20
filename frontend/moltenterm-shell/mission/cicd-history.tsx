@@ -183,7 +183,7 @@ function CiDetail({ run, now }: { run: HistoryRun; now: number }) {
                 {t("mc.ciLocal.tree")} {shortSha(run.tree)} · {run.ref}
                 {handedContext(run) ? ` · ${handedContext(run)}` : ""}
             </p>
-            <RunWhyLines run={run} />
+            <RunWhyLines run={run} className={RowInsetClass} />
             {reusedJobs(run.steps).map((group) => (
                 <p
                     key={group.sha}

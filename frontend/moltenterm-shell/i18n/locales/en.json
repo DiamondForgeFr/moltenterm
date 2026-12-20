@@ -6875,6 +6875,7 @@
                     },
                     "result": {
                         "same": "{file} already says it: nothing changed.",
+                        "warnings": "The pipeline checker reports, as it wrote it:",
                         "written": "Written to {file}. The next run asks you to trust its commands again.",
                         "writtenCheckout": "Written to {file} of this checkout. Runs read {folder}, so it applies once it is there; the next run then asks you to trust its commands again."
                     }

@@ -404,7 +404,7 @@ describe("where each job of the local CI runs (#2984)", () => {
             }),
         });
         expect(written).toContain('data-testid="ci-job-where-result"');
-        expect(written).toContain("Written to .molten/project.json");
+        expect(written).toContain("Written to /p/.molten/project.json");
         const refused = render({
             placement: api({ changes: { vitest: { error: "the pipeline file is unreadable" } } }),
         });

@@ -10,6 +10,7 @@ import { I18nModel } from "../i18n/i18n";
 import { filterJobs, jobMatches, jobRow, localJobLasts, localStatus, type JobRowContext } from "./ci-jobs-page-model";
 import {
     bandDefaultNote,
+    choiceKeyTarget,
     defaultKind,
     jobWhere,
     placeFits,
@@ -308,6 +309,26 @@ describe("the status of a job that ran remote", () => {
         const lasts = localJobLasts([record({ place: "local", back: true })]);
         expect(localStatus(lasts.get("typecheck"), Now).text).toBe("green on develop");
         expect(localStatus(lasts.get("typecheck"), Now).url).toBeUndefined();
+    });
+});
+
+describe("the keys of the menu", () => {
+    it("move the focus with the arrows, Home and End, round the four choices", () => {
+        expect(choiceKeyTarget("ArrowDown", 0, 4)).toBe(1);
+        expect(choiceKeyTarget("ArrowDown", 3, 4)).toBe(0);
+        expect(choiceKeyTarget("ArrowUp", 0, 4)).toBe(3);
+        expect(choiceKeyTarget("ArrowUp", 3, 4)).toBe(2);
+        expect(choiceKeyTarget("Home", 2, 4)).toBe(0);
+        expect(choiceKeyTarget("End", 1, 4)).toBe(3);
+        expect(choiceKeyTarget("ArrowDown", -1, 4)).toBe(0);
+        expect(choiceKeyTarget("ArrowUp", -1, 4)).toBe(3);
+    });
+
+    it("leave every other key, and a menu with no choice, alone", () => {
+        for (const key of ["Enter", " ", "Tab", "Escape", "a", "ArrowLeft", "ArrowRight"]) {
+            expect(choiceKeyTarget(key, 1, 4)).toBeNull();
+        }
+        expect(choiceKeyTarget("ArrowDown", 0, 0)).toBeNull();
     });
 });
 
