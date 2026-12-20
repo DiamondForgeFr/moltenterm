@@ -476,7 +476,55 @@ func TestWhatTheValidatorFindsIsInTheAnswer(t *testing.T) {
 	guarded.commitOnTop(t, map[string]string{".github/workflows/call.yml": "name: Call\non: pull_request\njobs:\n  call:\n    if: github.event.pull_request.head.repo.full_name == github.repository\n    uses: ./.github/workflows/ci.yml\n"})
 	answer, err = guarded.c.Runners(CiRunnersRequest{Dir: guarded.dir})
 	if err != nil || len(answer.Runners) != 1 || len(answer.Runners[0].Exposed) != 0 || answer.Problems != 0 {
-		t.Fatalf("the call keeps forks off: %+v %v", answer, err)
+		t.Fatalf("the call keeps your own workflows from sending forks there: %+v %v", answer, err)
+	}
+}
+
+// A condition on a job is no protection against a fork's pull request, which runs its own copy of the workflow file: on a
+// public repository a job a pull request reaches is exposed whatever its condition says, and the answer says the repository
+// is public so that the block warns strongly. On any other repository, or when its visibility cannot be read, the condition
+// is a second line that the answer still counts.
+func TestAConditionDoesNotKeepAForkOffAJobOfAPublicRepository(t *testing.T) {
+	t.Parallel()
+	guard := "    if: github.event.pull_request.head.repo.full_name == github.repository\n"
+	open := strings.Replace(runnerWorkflow, "on:\n  push:\n    branches: [develop]", "on: [push, pull_request]", 1)
+	guarded := strings.Replace(open, "    runs-on:", guard+"    runs-on:", 1)
+	cases := map[string]struct {
+		workflow   string
+		visibility string
+		exposed    bool
+		reads      int
+	}{
+		"a public repository, an open job":          {workflow: open, visibility: "public", exposed: true, reads: 1},
+		"a public repository, a guarded job":        {workflow: guarded, visibility: "public", exposed: true, reads: 1},
+		"a private repository, an open job":         {workflow: open, visibility: "private", exposed: true, reads: 1},
+		"a private repository, a guarded job":       {workflow: guarded, visibility: "private", reads: 1},
+		"an internal repository, a guarded job":     {workflow: guarded, visibility: "internal", reads: 1},
+		"a visibility that cannot be read, guarded": {workflow: guarded, reads: 1},
+		"a public repository, pushes only":          {workflow: runnerWorkflow, visibility: "public"},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := makeRunnerFixture(t, tc.workflow, projectRunner("online", false))
+			f.gh.set(func(g *fakeRemoteGh) { g.visibility = tc.visibility })
+			answer, err := f.c.Runners(CiRunnersRequest{Dir: f.dir})
+			if err != nil || len(answer.Runners) != 1 {
+				t.Fatalf("%+v %v", answer, err)
+			}
+			if got := len(answer.Runners[0].Exposed) == 1; got != tc.exposed {
+				t.Fatalf("exposed %v, want %v: %+v", answer.Runners[0].Exposed, tc.exposed, answer)
+			}
+			if (answer.Problems == 1) != tc.exposed {
+				t.Fatalf("problems %d, want %v", answer.Problems, tc.exposed)
+			}
+			if tc.reads > 0 && answer.Visibility != tc.visibility {
+				t.Fatalf("visibility %q, want %q", answer.Visibility, tc.visibility)
+			}
+			if got := f.gh.visibilityReadCount(); got != tc.reads {
+				t.Fatalf("the repository's visibility was read %d times, want %d: nothing is asked when no pull request reaches a job, and once when one does", got, tc.reads)
+			}
+		})
 	}
 }
 
@@ -725,6 +773,58 @@ func TestAJobStillQueuedForAMachineThatWentOfflineIsTakenBackHere(t *testing.T) 
 	}
 	if chunk, err := f.c.ReadLog(f.dir, rec.Id, "gotest", 0); err != nil || !strings.Contains(chunk.Text, "went offline before it started the job") {
 		t.Fatalf("the log says why: %+v %v", chunk, err)
+	}
+}
+
+// GitHub says a job no runner has picked up with more than "queued": a job held for an environment's approval is "waiting",
+// one that has not been dispatched "pending" or "requested". Each is taken back, the same as a queued one.
+func TestAJobNoRunnerHasPickedUpIsTakenBackWhateverItsWaitingStatus(t *testing.T) {
+	t.Parallel()
+	for _, status := range []string{"waiting", "pending", "requested"} {
+		t.Run(status, func(t *testing.T) {
+			t.Parallel()
+			f, started, advance := waitingOnTheMachine(t, status, projectRunner("online", false))
+			f.gh.set(func(g *fakeRemoteGh) { g.runners = []string{projectRunner("offline", false)} })
+			advance(ciRunnersTTL + time.Second)
+			f.waitJob(t, started.Id, "gotest", func(job CiJobRecord) bool { return job.Place == CiPlaceLocal })
+			f.unload()
+			rec := waitCi(t, f.c, f.dir, started.Id)
+			if gotest := jobOf(rec, "gotest"); rec.Status != CiStateSuccess || !f.ranHere("gotest") || gotest.Why != "local: the project's runner vps-atelier went offline before it started the job" {
+				t.Fatalf("a job in %q is taken back here: %+v", status, gotest)
+			}
+		})
+	}
+}
+
+// A leg of a matrix that the machine has already run to its end says the machine took the job: the legs still queued behind
+// it stay remote when the machine goes offline, they are not sent back here with the whole job.
+func TestAMatrixLegTheMachineFinishedKeepsTheQueuedLegsRemoteWhenItGoesOffline(t *testing.T) {
+	t.Parallel()
+	f := makeRunnerFixture(t, runnerWorkflow, projectRunner("online", false))
+	advance := runnerClock(f.c)
+	f.gh.set(func(g *fakeRemoteGh) {
+		g.pushed = true
+		g.runs = []string{remoteRunJsonOf(42, "push", "in_progress", "", f.sha)}
+		g.jobs[42] = []string{
+			remoteJobOnJson("Backend", "success", f.sha, 42, "self-hosted", runnerLabel),
+			remoteJobStateOnJson("Backend", "queued", f.sha, 42, "self-hosted", runnerLabel),
+			remoteJobOnJson("Lint", "success", f.sha, 42, "ubuntu-latest"),
+		}
+	})
+	f.load(t)
+	started := f.start(t)
+	f.waitJob(t, started.Id, "gotest", func(job CiJobRecord) bool { return job.Wait == "waiting for self-hosted vps-atelier run 42" })
+	f.gh.set(func(g *fakeRemoteGh) { g.runners = []string{projectRunner("offline", false)} })
+	advance(ciRunnersTTL + time.Second)
+	// Two more reads of the commit's runs: a whole poll has looked at the job after the machine went offline.
+	reads := f.gh.readCount()
+	completionPoll(t, func() bool { return f.gh.readCount() >= reads+2 })
+	f.finishOnTheMachine()
+	f.unload()
+	rec := waitCi(t, f.c, f.dir, started.Id)
+	gotest := jobOf(rec, "gotest")
+	if rec.Status != CiStateSuccess || f.ranHere("gotest") || gotest.Place != CiPlaceRemote || gotest.Runner != runnerLabel {
+		t.Fatalf("the machine gave the verdict, the queued leg was not sent back: %+v", gotest)
 	}
 }
 

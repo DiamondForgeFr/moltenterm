@@ -11,6 +11,7 @@ import {
     CiRunners,
     exposedNames,
     handedJobName,
+    isPublicRepository,
     listWords,
     runnerJobTitles,
     runnerMark,
@@ -97,6 +98,20 @@ describe("the words taken from the answer", () => {
         expect(handedJobName(runner({ handed: [{ run: "7", job: "gotest" }] }))).toBe("gotest");
     });
 
+    it("warns strongly only on a repository known to be public", () => {
+        const answer = (visibility?: string): CiRunners => ({
+            dir: "/p",
+            saasfoundry: false,
+            problems: 0,
+            runners: [],
+            visibility,
+        });
+        expect(isPublicRepository(answer("public"))).toBe(true);
+        for (const visibility of ["private", "internal", "", undefined]) {
+            expect(isPublicRepository(answer(visibility)), String(visibility)).toBe(false);
+        }
+    });
+
     it("shortens the jobs a fork could start to their file and name", () => {
         expect(exposedNames(runner({ exposed: [".github/workflows/ci.yml › Backend"] }))).toEqual(["ci.yml › Backend"]);
         expect(exposedNames(runner({ exposed: [".github/workflows/ci.yml › build/test", "ci.yml › lint"] }))).toEqual([
@@ -161,7 +176,7 @@ describe("the guide's commands", () => {
         expect(commands.machine.join("\n")).not.toContain("svc.sh");
     });
 
-    it("guard the jobs of a fork", () => {
+    it("show the condition that keeps the project's own workflows from sending a fork there, a second line only", () => {
         expect(guideCommands("", "", comments).workflow.join("\n")).toContain(
             "github.event.pull_request.head.repo.full_name == github.repository"
         );

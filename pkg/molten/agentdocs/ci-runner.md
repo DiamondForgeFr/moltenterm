@@ -7,11 +7,12 @@ Read the security notes first. A self-hosted runner executes the code of the wor
 ## Security notes
 
 - **A dedicated user, without admin rights.** The runner runs as a user made for it: no `sudo`, no access to another user's files. `config.sh` is run as that user (`sudo -u <dedicated user> ./config.sh ...`), and the service is installed from an administrator account.
-- **Never on pull requests from forks of a public repository.** Anyone can open one, and its workflow would run their code on the machine. GitHub advises against self-hosted runners on public repositories altogether. A job on the runner either starts only on `push`, or guards itself: `if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository`.
-  - Only two comparisons guard: the pull request's head repository against `github.repository` (in either order), and `github.event_name == 'push'`, alone or joined by `||` and `&&` as long as each way a pull request can get in is kept out. `github.repository == 'owner/repo'` does not guard: on a fork's pull request `github.repository` is the base repository, so the condition is true. Neither does a `!=` on the head repository or on the event name.
-  - A job in a reusable workflow (`on: workflow_call`) is reached by the pull requests of every workflow that calls it with `uses: ./.github/workflows/...`: the guard is on the calling job's `if` or on the job itself.
-  - `molten project validate` warns about a job on the runner that a pull request can start without such a guard, through a reusable workflow included.
-- **Require approval for workflows from outside collaborators.** In the repository's settings, under Actions, so that a stranger's pull request never starts a job by itself.
+- **No self-hosted runner on a public repository.** This is GitHub's own advice, and the only complete protection. On a `pull_request` event GitHub runs the workflow file of the pull request's own merge commit, so a fork's pull request can delete any `if:` you wrote, or add `runs-on: [self-hosted, <label>]` to any workflow, and its code runs on the machine. **A condition in a workflow is not a security boundary.**
+- **If the repository is public all the same, require approval for all outside collaborators.** In the repository's settings, under Actions, General, "Fork pull request workflows from outside collaborators": choose "Require approval for all outside collaborators", so that a stranger's pull request never starts a job until someone has read what it changes. Read its changes to `.github/workflows` before you approve it: the approval is the gate.
+- **A condition on the job is a second line only.** `if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository` keeps *your own* workflows from sending a fork's run to the machine by mistake. It does not stop a fork that rewrites the workflow.
+  - Only two comparisons are read as such a condition: the pull request's head repository against `github.repository` (in either order), and `github.event_name == 'push'`, alone or joined by `||` and `&&` as long as each way a pull request can get in is kept out. `github.repository == 'owner/repo'` is not one: on a fork's pull request `github.repository` is the base repository, so the condition is true. Neither is a `!=` on the head repository or on the event name.
+  - A job in a reusable workflow (`on: workflow_call`) is reached by the pull requests of every workflow that calls it, with `uses: ./.github/workflows/...` or with this repository's own name (`<owner>/<repo>/.github/workflows/...@<ref>`): the condition is on the calling job's `if` or on the job itself.
+  - `molten project validate` warns about every job on the runner that a pull request can start, through a reusable workflow included: without a condition, since nothing even keeps your own workflow from sending a fork there; with one, to say that it is a second line. It reads no network, so it cannot tell whether the repository is public: the Remote CI block of the CI/CD panel does, and warns strongly on a public repository.
 - **Prefer an ephemeral runner** when the machine can be registered again for each job (`config.sh --ephemeral`): it takes one job and removes itself, so what a job leaves behind never reaches the next one.
 - **Nothing personal on the machine.** No personal keys, no password manager, no other project's secrets. Keep the machine and the runner up to date.
 
@@ -48,7 +49,7 @@ The user that `svc.sh` takes is read on Linux only. On another system the servic
 
 ## 2. Run the jobs there
 
-In the workflow, the job asks for the machine by its label (and guards against forks when the repository is public):
+In the workflow, the job asks for the machine by its label. If the workflow also starts on pull requests, a condition keeps your own workflow from sending a fork's run there by mistake: a second line, never the protection (see the security notes):
 
 ```yaml
 jobs:
@@ -74,7 +75,7 @@ With SaaSFoundryAI, the machine is one of `ci.resources.machines[]` of `.saasfou
 molten project validate
 ```
 
-It warns when no workflow of the repository runs on the label (the project's remote jobs still run on GitHub's hosted runners), and when a job on the label can be started by a pull request from a fork, directly or through a reusable workflow.
+It warns when no workflow of the repository runs on the label (the project's remote jobs still run on GitHub's hosted runners), and when a job on the label can be started by a pull request, directly or through a reusable workflow: on a public repository a fork's pull request would run its code on the machine, whatever condition the job has, so the warning names what keeps it out (no self-hosted runner on a public repository, or "Require approval for all outside collaborators").
 
 ## What the state does
 
@@ -82,7 +83,7 @@ MoltenTerm reads the state of the label with the developer's own `gh` (`repos/<o
 
 - A job of the local CI whose remote jobs run on the machine goes to the remote CI only while the machine is `online` or `busy`.
 - When it is `offline`, or `unknown` (which counts as offline), the job runs on this computer and its status says why: `local: the project's runner <label> is offline`. Nothing waits for the machine.
-- A job handed to the machine that is still queued (the machine has not started it) when the machine reads `offline` is taken back: it runs on this computer and says `local: the project's runner <label> went offline before it started the job`, instead of waiting in GitHub's queue until the run's limit and ending red. The state is read again on each poll of the run, from the same read the panel uses, so GitHub is asked no more often than the cache allows. A job the machine has started stays with it, and a state that is `unknown` takes nothing back.
+- A job handed to the machine that is still queued (the machine has not started it) when the machine reads `offline` is taken back: it runs on this computer and says `local: the project's runner <label> went offline before it started the job`, instead of waiting in GitHub's queue until the run's limit and ending red. The state is read again on each poll of the run, from the same read the panel uses, so GitHub is asked no more often than the cache allows. A job the machine has started stays with it, the legs of a matrix that the machine has already finished included (the legs still queued behind them stay remote), and a state that is `unknown` takes nothing back. Only a job GitHub says is `queued`, `waiting`, `pending` or `requested` counts as not started.
 - A job that ran on the machine says so: `ran on self-hosted <label> run <id>`, in `molten ci status` (`where`, `runner`), in the log of the job and in its `local-<job>` commit status.
 
 `molten ci status --json` gives each job's `place`, `where`, `runner`, `url` and `why`.

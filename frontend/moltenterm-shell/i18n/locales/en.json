@@ -6701,7 +6701,8 @@
             "unknownNote": "{reason}: its jobs run on this computer until the state can be read.",
             "unused": "No workflow of the repository runs on {label}: its remote jobs still run on GitHub's runners.",
             "unusedOpen": "Open {file}",
-            "exposed": "{jobs} can be started by a pull request from a fork, which would run its code on {label}. Guard the job with an if (see the guide).",
+            "exposed": "{jobs} can be started by a pull request, which would run its code on {label}: anyone who can open one here reaches the machine. An if on the job only keeps your own workflows from sending a fork there by mistake (see the guide).",
+            "exposedPublic": "{jobs} can be started by a pull request, and this repository is public: a fork's pull request runs its own copy of the workflow, so it can drop any if and run its code on {label}. Use no self-hosted runner on a public repository, or require approval for all outside collaborators (see the guide).",
             "sfNote": "MoltenTerm sends the overflow of a SaaSFoundryAI project to GitHub's runners only, not yet to the machines of its manifest. A job runs on a machine through the runs-on of its workflow.",
             "noneNote": "No machine of the project's own. A server or a spare computer can run the remote jobs instead of GitHub's runners, on minutes you do not pay for.",
             "addOne": "How to add one",
@@ -6725,10 +6726,10 @@
                 "title": "Before you start",
                 "userLead": "A dedicated user",
                 "user": " on the machine, without administrator rights: the runner runs everything the workflows say.",
-                "forksLead": "Never on pull requests from forks of a public repository",
-                "forks": ": anyone could run code on your machine, and GitHub advises against self-hosted runners on public repositories altogether. Keep the jobs that use the runner to pushes and to pull requests from the repository itself.",
-                "approvalLead": "Require approval for workflows from outside collaborators",
-                "approval": ": in the repository's settings, under Actions, so that a stranger's pull request never starts a job by itself.",
+                "forksLead": "No self-hosted runner on a public repository",
+                "forks": ": GitHub advises against it, and it is the only complete protection. A fork's pull request runs the workflow file it carries, so it can delete any if: you wrote, or add runs-on to any workflow, and its code runs on your machine. A condition in a workflow is not a security boundary.",
+                "approvalLead": "If it is public all the same, require approval for all outside collaborators",
+                "approval": ": in the repository's settings, under Actions, General, \"Fork pull request workflows from outside collaborators\", so that a stranger's pull request never starts a job until someone has read it. Read its changes to .github/workflows before you approve it.",
                 "ephemeralLead": "Prefer an ephemeral runner",
                 "ephemeral": " when the machine can be registered again for each job (config.sh --ephemeral): it takes one job and removes itself, so what a job leaves behind never reaches the next one.",
                 "keep": "Keep the machine up to date, and give it only what the jobs need: no personal keys, nothing of another project."
@@ -6747,7 +6748,7 @@
             },
             "run": {
                 "title": "Run the jobs there",
-                "intro": "In the workflows whose jobs give the local CI its verdicts, name the label, and keep forks out:"
+                "intro": "In the workflows whose jobs give the local CI its verdicts, name the label. If a workflow also starts on pull requests, add a condition as a second line: it keeps your own workflows from sending a fork's run to the machine by mistake, and it does not stop a fork, whose pull request carries its own copy of the workflow:"
             },
             "name": {
                 "title": "Name it in the project",

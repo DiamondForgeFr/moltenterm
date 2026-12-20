@@ -211,6 +211,19 @@ func TestCoverAsksEveryMatchingJobToBeGreen(t *testing.T) {
 	}
 }
 
+// A job that is going keeps only the legs not over in Jobs, which are the ones waited for; All still holds the legs that are
+// over, since the follower reads from them that a machine took the job (#2982).
+func TestCoverKeepsTheLegsThatAreOverBesideTheOnesGoing(t *testing.T) {
+	runs := CommitRuns{Runs: 1, Jobs: []CommitJob{
+		coverJob(ciYml, "Backend", EventPush, 12, "completed", "success"),
+		coverJob(ciYml, "Backend", EventPush, 12, "queued", ""),
+	}}
+	got := Cover(runs, []string{ciYml + " / Backend"})
+	if got.State != CoverGoing || len(got.Jobs) != 1 || got.Jobs[0].Status != "queued" || len(got.All) != 2 || got.All[0].Status != "completed" {
+		t.Fatalf("going on the queued leg, with the finished one still known: %+v", got)
+	}
+}
+
 // Anything but success is red: neutral, timed out, a run waiting for an approval.
 func TestCoverIsRedForEveryConclusionButSuccess(t *testing.T) {
 	for _, conclusion := range []string{"neutral", "timed_out", "action_required", "stale", "startup_failure"} {

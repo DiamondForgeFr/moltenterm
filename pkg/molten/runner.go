@@ -306,12 +306,16 @@ func (j WorkflowJob) RunsOnLabel(label string) bool {
 	return false
 }
 
-// A job's own condition keeps a fork's pull request off it in two ways only: it compares the pull request's head repository
-// with the repository the workflow runs in (a fork's head is another repository), or it lets pushes through and nothing
-// else. Every other condition is read as not guarding, a look-alike included: `github.repository == 'acme/app'` is true on a
-// fork's pull request too, since github.repository is the base repository there, and a `!=` on the head repository, or on
-// the event name, lets exactly the runs it should keep out. The text of a condition cannot prove more than that, so the
-// warning that follows says what to write.
+// A job's own condition keeps your own workflows from sending a fork's pull request to the machine in two ways only: it
+// compares the pull request's head repository with the repository the workflow runs in (a fork's head is another
+// repository), or it lets pushes through and nothing else. Every other condition is read as not guarding, a look-alike
+// included: `github.repository == 'acme/app'` is true on a fork's pull request too, since github.repository is the base
+// repository there, and a `!=` on the head repository, or on the event name, lets exactly the runs it should keep out.
+//
+// That is a second line and never a security boundary: on a `pull_request` event GitHub runs the workflow file of the pull
+// request's own merge commit, so a fork can delete the condition, or add `runs-on` to any workflow, and its code runs on the
+// machine all the same. What keeps a fork out of a self-hosted runner is no such runner on a public repository, or GitHub's
+// "Require approval for all outside collaborators" setting; the warnings that follow say so.
 var (
 	forkGuardAtoms = []*regexp.Regexp{
 		regexp.MustCompile(`^github\.event\.pull_request\.head\.repo\.full_name\s*==\s*github\.repository$`),
@@ -425,6 +429,11 @@ func (w WorkflowRuns) JobsNamed(name string) []WorkflowJob {
 	return rtn
 }
 
+// forkProtection is what keeps a fork's pull request off a self-hosted runner: the validator's warning and the Remote CI block
+// name it, since no condition in a workflow does.
+const forkProtection = "use no self-hosted runner on a public repository (GitHub's own advice), or set \"Require approval for all outside collaborators\" " +
+	"for fork pull request workflows (Settings > Actions > General) and read what a pull request changes in .github/workflows before you approve it"
+
 // RunnerUse is a job of the repository's workflows that runs on a runner label.
 type RunnerUse struct {
 	// File is the workflow file, relative to the repository (".github/workflows/ci.yml").
@@ -433,8 +442,10 @@ type RunnerUse struct {
 	Name string
 	Line int
 	// OnPullRequest: the job can start on a pull request, by its own workflow's events or through a workflow that calls it.
-	// Guarded: every way a pull request reaches it is kept off by a condition (the job's own, or the calling job's). Via is
-	// the calling job ("ci.yml › call-tests") when a reusable workflow's job is reached by a pull request through it.
+	// Guarded: every way a pull request reaches it is kept off by a condition (the job's own, or the calling job's), which
+	// keeps your own workflows from sending a fork there and is no security boundary: a fork's pull request runs its own
+	// copy of the workflow file. Via is the calling job ("ci.yml › call-tests") when a reusable workflow's job is reached
+	// by a pull request through it, an unguarded way first.
 	OnPullRequest bool
 	Guarded       bool
 	Via           string
@@ -451,24 +462,66 @@ type forkReach struct {
 }
 
 func (r *forkReach) add(other forkReach) {
-	r.onPullRequest = r.onPullRequest || other.onPullRequest
-	if !r.exposed && other.exposed {
+	switch {
+	case !r.exposed && other.exposed:
 		r.exposed, r.via = true, other.via
+	case !r.onPullRequest && other.onPullRequest:
+		r.via = other.via
 	}
+	r.onPullRequest = r.onPullRequest || other.onPullRequest
+}
+
+// calledWorkflowFile is the workflow file of this repository that a job's `uses:` calls: `./.github/workflows/x.yml`, or
+// `owner/repo/.github/workflows/x.yml@ref` when owner/repo is this repository (repo, "" when it is not known: then only the
+// local form is read). A call to another repository's workflow is no file of this one, so it gives "".
+func calledWorkflowFile(uses string, repo string) string {
+	uses = strings.TrimSpace(uses)
+	at := strings.LastIndex(uses, "@")
+	if at < 0 {
+		return strings.TrimPrefix(uses, "./")
+	}
+	parts := strings.SplitN(uses[:at], "/", 3)
+	if repo == "" || len(parts) != 3 || !strings.EqualFold(parts[0]+"/"+parts[1], repo) {
+		return ""
+	}
+	return parts[2]
+}
+
+// ownerRepoOf reads "owner/repo" from a repository named as gh and GitHub's URLs do, with or without a host in front of it.
+func ownerRepoOf(repo string) string {
+	parts := strings.Split(strings.Trim(strings.TrimSpace(repo), "/"), "/")
+	if len(parts) < 2 {
+		return ""
+	}
+	return parts[len(parts)-2] + "/" + strings.TrimSuffix(parts[len(parts)-1], ".git")
+}
+
+var originGithubRe = regexp.MustCompile(`^(?:https://|ssh://git@|git@)[^/:]*github[^/:]*[/:]([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+?)(?:\.git)?/?$`)
+
+// originRepository is "owner/repo" of the GitHub repository origin points to, "" when git cannot say or origin is not on GitHub.
+func originRepository(root string) string {
+	out, ok := ExecGitQuery(root)("config", "--get", "remote.origin.url")
+	if !ok {
+		return ""
+	}
+	match := originGithubRe.FindStringSubmatch(out)
+	if match == nil {
+		return ""
+	}
+	return match[1]
 }
 
 // reachedByPullRequest follows how a pull request reaches the jobs of a workflow file: by its own events, and, for a reusable
-// workflow (`on: workflow_call`), through each job of the repository's workflows that calls it with `uses: ./<file>`, since
-// the events that start the caller start it. guarded: a condition on the way (the job's own, a calling job's) keeps forks off.
-func reachedByPullRequest(workflows map[string]WorkflowRuns, order []string, file string, guarded bool, via string, depth int, visiting map[string]bool) forkReach {
+// workflow (`on: workflow_call`), through each job of the repository's workflows that calls it (`uses: ./<file>`, or the
+// same file named with this repository's owner/repo and a ref), since the events that start the caller start it. guarded: a
+// condition on the way (the job's own, a calling job's) keeps your own workflows from sending forks there.
+func reachedByPullRequest(workflows map[string]WorkflowRuns, order []string, repo string, file string, guarded bool, via string, depth int, visiting map[string]bool) forkReach {
 	var rtn forkReach
 	workflow := workflows[file]
 	if workflow.StartsOnPullRequest() {
 		rtn.onPullRequest = true
 		rtn.exposed = !guarded
-		if rtn.exposed {
-			rtn.via = via
-		}
+		rtn.via = via
 	}
 	if depth >= maxCallerDepth || visiting[file] || !slices.Contains(workflow.Events, "workflow_call") {
 		return rtn
@@ -477,11 +530,11 @@ func reachedByPullRequest(workflows map[string]WorkflowRuns, order []string, fil
 	defer delete(visiting, file)
 	for _, callerFile := range order {
 		for _, job := range workflows[callerFile].Jobs {
-			if strings.TrimPrefix(job.Uses, "./") != file {
+			if calledWorkflowFile(job.Uses, repo) != file {
 				continue
 			}
 			caller := callerFile + " › " + job.Label()
-			rtn.add(reachedByPullRequest(workflows, order, callerFile, guarded || job.GuardsForks(), caller, depth+1, visiting))
+			rtn.add(reachedByPullRequest(workflows, order, repo, callerFile, guarded || job.GuardsForks(), caller, depth+1, visiting))
 		}
 	}
 	return rtn
@@ -495,8 +548,16 @@ type RunnerScan struct {
 	Unreadable []string
 }
 
-// ScanRunnerUse reads the workflow files of the repository at root and lists the jobs that run on the label.
+// ScanRunnerUse reads the workflow files of the repository at root and lists the jobs that run on the label. A call to a
+// reusable workflow written with this repository's own name is followed too, the name being read from origin.
 func ScanRunnerUse(root string, label string) RunnerScan {
+	return ScanRunnerUseIn(root, label, originRepository(root))
+}
+
+// ScanRunnerUseIn is ScanRunnerUse for a repository whose "owner/repo" is known ("" when it is not): a reusable workflow
+// called as `owner/repo/.github/workflows/x.yml@ref` is one of its files when owner/repo is repo.
+func ScanRunnerUseIn(root string, label string, repo string) RunnerScan {
+	repo = ownerRepoOf(repo)
 	var rtn RunnerScan
 	entries, err := os.ReadDir(filepath.Join(root, filepath.FromSlash(workflowsFolder)))
 	if err != nil {
@@ -533,7 +594,7 @@ func ScanRunnerUse(root string, label string) RunnerScan {
 			if !job.RunsOnLabel(label) {
 				continue
 			}
-			reach := reachedByPullRequest(workflows, rtn.Files, file, job.GuardsForks(), "", 0, map[string]bool{})
+			reach := reachedByPullRequest(workflows, rtn.Files, repo, file, job.GuardsForks(), "", 0, map[string]bool{})
 			rtn.Uses = append(rtn.Uses, RunnerUse{File: file, Key: job.Key, Name: job.Label(), Line: job.Line,
 				OnPullRequest: reach.onPullRequest, Guarded: reach.onPullRequest && !reach.exposed, Via: reach.via})
 		}
@@ -562,15 +623,21 @@ func (c *pipelineChecker) checkRunner(label string) {
 		return
 	}
 	for _, use := range scan.Uses {
-		if !use.OnPullRequest || use.Guarded {
+		if !use.OnPullRequest {
 			continue
 		}
 		started := "starts on a pull request"
 		if use.Via != "" {
 			started = "is reached from " + use.Via + ", which starts on a pull request"
 		}
+		if use.Guarded {
+			c.warnf("ci.runner: %s job %q runs on %q and %s, kept off forks by a condition that is only a second line: on a public repository "+
+				"a pull request from a fork runs its own copy of the workflow file, which can drop the condition, so its code would run on that machine all the same; "+
+				"%s (see molten docs: ci-runner.md)", use.File, use.Name, label, started, forkProtection)
+			continue
+		}
 		c.warnf("ci.runner: %s job %q runs on %q and %s: on a public repository a pull request from a fork would run its code on that machine; "+
-			"guard it with `if: github.event.pull_request.head.repo.full_name == github.repository` (a condition on github.repository alone does not: it names the base repository on a fork's pull request), "+
-			"or keep it to pushes (see molten docs: ci-runner.md)", use.File, use.Name, label, started)
+			"%s. A condition on the job (`if: github.event.pull_request.head.repo.full_name == github.repository`) only keeps your own workflows from sending a fork there by mistake: "+
+			"the pull request carries its own copy of the workflow file, which can drop it (see molten docs: ci-runner.md)", use.File, use.Name, label, started, forkProtection)
 	}
 }
