@@ -106,7 +106,7 @@ export type PlaceBuildsInput = {
     // main's, newest first; empty in a single-branch project.
     release: readonly RawCommit[];
     stations: readonly LineMapStation[];
-    // The develop commit a main commit was made from (makeSourceFinder in line-map-model.ts).
+    // The develop commit a main commit was made from (makeSourceFinder in line-map-build.ts).
     findSource: (commit: { sha: string; at: number }) => RawCommit;
     start: number;
     // The collector stops at this many trunk commits.

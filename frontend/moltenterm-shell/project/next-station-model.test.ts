@@ -5,8 +5,9 @@ import { describe, expect, it } from "vitest";
 import { I18nModel } from "../i18n/i18n";
 import { CiState } from "../mission/ci-model";
 import { Milestone } from "../mission/github";
+import { buildLineMap } from "../mission/line-map-build";
 import { terminusText } from "../mission/line-map-geometry";
-import { buildLineMap, canSetUpRelease } from "../mission/line-map-model";
+import { canSetUpRelease } from "../mission/line-map-model";
 import { MissionGit, PipelineDef } from "../mission/mission-model";
 import { ReleaseSession } from "../mission/release-model";
 import {

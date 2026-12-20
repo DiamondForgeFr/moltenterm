@@ -47,7 +47,9 @@ export const HeavyPackages = [
 // view first shows, and the Markdown renderers. Paths are relative to frontend/. The view's model stays in the entry
 // (it is light, and the sidebar, the cards and the palette read what it names); the component reaches the page through
 // a dynamic import in the model (lazy/view-lazy.ts), and one static import of it from the entry graph pulls the
-// component, with everything it imports, into the JS every tab view loads.
+// component, with everything it imports, into the JS every tab view loads. The same holds for what only such a view
+// computes, or the lazy parts of the Project panel's RC (#2914): the line map's builder (line-map-model.ts keeps the
+// types and what the startup reads) and the header and block drawn when a release line is open.
 export const HeavySources = [
     "app/element/markdown.tsx",
     "moltenterm-shell/boss/brokk-markdown.tsx",
@@ -58,10 +60,13 @@ export const HeavySources = [
     "moltenterm-shell/browser/browser-view.tsx",
     "moltenterm-shell/companion/companion-view.tsx",
     "moltenterm-shell/mission/cicd-view.tsx",
+    "moltenterm-shell/mission/line-map-build.ts",
     "moltenterm-shell/mission/line-map-view.tsx",
     "moltenterm-shell/mission/pipeline-tab-view.tsx",
     "moltenterm-shell/morph-design/morph-design-view.tsx",
+    "moltenterm-shell/project/line-station-header.tsx",
     "moltenterm-shell/project/project-view.tsx",
+    "moltenterm-shell/project/rc-block-view.tsx",
     "moltenterm-shell/review/review-ai-view.tsx",
     "moltenterm-shell/review/review-view.tsx",
     "moltenterm-shell/reviews/reviews-view.tsx",

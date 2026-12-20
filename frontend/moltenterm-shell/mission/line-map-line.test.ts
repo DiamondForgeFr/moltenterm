@@ -2,9 +2,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import { describe, expect, it } from "vitest";
+import { buildLineMap, lineFingerprint } from "./line-map-build";
 import type { LocalBuild } from "./line-map-builds";
 import { layoutLine, layoutLineMap, lineMapVertical, terminusText } from "./line-map-geometry";
-import { buildLineMap, canSetUpRelease, lineFingerprint } from "./line-map-model";
+import { canSetUpRelease } from "./line-map-model";
 import type { MissionGit, RawCommit } from "./mission-model";
 import type { LineFacts, LineFix } from "./release-line-facts";
 
