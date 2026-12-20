@@ -119,6 +119,15 @@ func (l *Learner) Shares(now int64) Shares {
 	return l.tally.Learned().Shares(now)
 }
 
+// RunMs is how long a heavy command of this kind takes on this computer, in milliseconds: the median of its last runs at
+// every width, 0 when none was learned (#2986: the queue's expected start).
+func (l *Learner) RunMs(kind string) int64 {
+	l.lock.Lock()
+	defer l.lock.Unlock()
+	l.loadedLocked()
+	return l.tally.Learned().MedianRunMs(kind)
+}
+
 // Flush writes what changed since the last save, now.
 func (l *Learner) Flush() {
 	l.lock.Lock()

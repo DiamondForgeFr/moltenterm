@@ -139,6 +139,9 @@ type fixture struct {
 	closed    map[string]bool
 	ticketErr error
 	notified  []string
+	// milestones: the milestone GitHub gives a ticket; scheduler: what orders the launches (nil: the queue's own order).
+	milestones map[string]string
+	scheduler  Scheduler
 	// setAside: what the queue told the developer it set aside, one entry per notification it raised.
 	setAside []Aside
 	lock     sync.Mutex
@@ -152,7 +155,7 @@ func makeFixture(t *testing.T) *fixture {
 		clock:    &testClock{at: time.Date(2026, 12, 16, 9, 0, 0, 0, time.UTC)},
 		budget:   &fakeBudget{available: 1},
 		launcher: &fakeLauncher{fails: map[string]int{}, running: map[string]bool{}},
-		merged:   map[string]bool{}, asked: map[string]int{}, closed: map[string]bool{},
+		merged:   map[string]bool{}, asked: map[string]int{}, closed: map[string]bool{}, milestones: map[string]string{},
 	}
 	f.open()
 	return f
@@ -182,7 +185,7 @@ func (f *fixture) open() {
 				return TicketInfo{}, f.ticketErr
 			}
 			return TicketInfo{Open: !f.closed[fmt.Sprintf("%s#%d", dir, ticket)], Title: fmt.Sprintf("Ticket %d", ticket),
-				Url: fmt.Sprintf("https://example.test/issues/%d", ticket)}, nil
+				Url: fmt.Sprintf("https://example.test/issues/%d", ticket), Milestone: f.milestones[fmt.Sprintf("%s#%d", dir, ticket)]}, nil
 		},
 		ProjectRoot: func(ctx context.Context, dir string) (string, error) {
 			if dir == "" {
@@ -200,7 +203,8 @@ func (f *fixture) open() {
 			defer f.lock.Unlock()
 			f.setAside = append(f.setAside, a)
 		},
-		Now: f.clock.now,
+		Scheduler: f.scheduler,
+		Now:       f.clock.now,
 	})
 }
 

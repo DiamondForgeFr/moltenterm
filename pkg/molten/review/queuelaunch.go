@@ -431,11 +431,14 @@ type queueIssueView struct {
 	StateReason string `json:"stateReason"`
 	Title       string `json:"title"`
 	Url         string `json:"url"`
+	Milestone   *struct {
+		Title string `json:"title"`
+	} `json:"milestone"`
 }
 
 func queueIssue(ctx context.Context, gh GhRunner, dir string, repo string, ticket int) (queueIssueView, error) {
 	var issue queueIssueView
-	out, err := gh(ctx, dir, "issue", "view", fmt.Sprint(ticket), "--repo", repo, "--json", "state,stateReason,title,url")
+	out, err := gh(ctx, dir, "issue", "view", fmt.Sprint(ticket), "--repo", repo, "--json", "state,stateReason,title,url,milestone")
 	if err != nil {
 		return issue, err
 	}
@@ -449,7 +452,11 @@ func QueueTicket(ctx context.Context, gh GhRunner, dir string, repo string, tick
 	if err != nil {
 		return agentqueue.TicketInfo{}, err
 	}
-	return agentqueue.TicketInfo{Open: issue.State == "OPEN" && strings.Contains(issue.Url, "/issues/"), Title: issue.Title, Url: issue.Url}, nil
+	info := agentqueue.TicketInfo{Open: issue.State == "OPEN" && strings.Contains(issue.Url, "/issues/"), Title: issue.Title, Url: issue.Url}
+	if issue.Milestone != nil {
+		info.Milestone = issue.Milestone.Title
+	}
+	return info, nil
 }
 
 // QueuedOrigin reads the launch id a terminal's origin carries, "" when it is not a queued launch's agent.

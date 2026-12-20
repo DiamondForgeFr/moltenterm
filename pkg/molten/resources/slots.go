@@ -95,6 +95,12 @@ type Holder struct {
 	Kind     string `json:"kind,omitempty"`
 	// Wide: the command keeps its own width (`--wide`), so its run time says nothing of the width a place gives (#2773).
 	Wide bool `json:"wide,omitempty"`
+	// Dir is the project's main checkout the run belongs to, "" when it belongs to none MoltenTerm knows: the priorities
+	// name projects, so the place goes by it (#2986, FR-MC-055). A terminal says it from its folder and wavesrv cleans it.
+	Dir string `json:"dir,omitempty"`
+	// Finishing: the run finishes work started before (the local CI of a branch with an open pull request, an agent's own
+	// tests), so it goes before a new agent of its priority. Only wavesrv sets it: a terminal's request has it cleared.
+	Finishing bool `json:"finishing,omitempty"`
 }
 
 // SlotRequest is what `molten slot run` and `molten slot acquire` ask wavesrv, and ask again while they wait or hold a

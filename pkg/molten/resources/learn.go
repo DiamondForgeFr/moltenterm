@@ -172,6 +172,20 @@ func (l Learned) Shares(now int64) Shares {
 	return s
 }
 
+// MedianRunMs is the median of the last runs of a kind of heavy command at every width, 0 when none was learned.
+func (l Learned) MedianRunMs(kind string) int64 {
+	var all []int64
+	for _, group := range l.Runs {
+		if group.Kind == kind {
+			all = append(all, group.Ms...)
+		}
+	}
+	if len(all) == 0 {
+		return 0
+	}
+	return median(all)
+}
+
 // widthNotes compares, for each kind that was run at two widths often enough, the narrowest width's median to the widest's.
 func widthNotes(runs []RunTimes) []WidthNote {
 	byKind := map[string][]RunTimes{}

@@ -6,6 +6,7 @@ package mission
 import (
 	"context"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
@@ -24,6 +25,27 @@ import (
 // UseSlots makes each lane of a run take a heavy-work place. Without it a lane runs at once, as it did before the slots.
 func (c *Ci) UseSlots(places resources.Places) {
 	c.slots = places
+}
+
+// UseFinishing says which runs finish work: a run of a branch that has an open pull request (draft or ready) goes before a
+// new agent of its priority (#2986, FR-MC-055). The answer comes from what the collector holds already, never from a new
+// GitHub call: a lane asks it once, when it opens its places.
+func (c *Ci) UseFinishing(hasOpenPullRequest func(dir string, branch string) bool) {
+	c.finishing = hasOpenPullRequest
+}
+
+// ProjectDirOf is the main checkout of the project a folder belongs to: a worktree of it names it, any other folder is
+// itself.
+func ProjectDirOf(dir string) string {
+	dir = filepath.Clean(dir)
+	root := molten.FindGitRoot(dir)
+	if root == "" {
+		return dir
+	}
+	if main := molten.MainCheckoutOfTree(root); main != "" {
+		return filepath.Clean(main)
+	}
+	return dir
 }
 
 // laneSlots is the places of one run.
@@ -106,9 +128,11 @@ func (c *Ci) openLaneSlots(ctx context.Context, rec CiRunRecord, ask slotAsk) *l
 	if commitIdRegex.MatchString(branch) {
 		branch = ""
 	}
+	dir := ProjectDirOf(rec.Dir)
 	s := &laneSlots{
-		places:    c.slots,
-		holder:    resources.Holder{Kind: jobline.KindMoltenCi, Branch: branch, Ticket: ticketref.OfBranch(rec.Dir, branch)},
+		places: c.slots,
+		holder: resources.Holder{Kind: jobline.KindMoltenCi, Branch: branch, Ticket: ticketref.OfBranch(rec.Dir, branch), Dir: dir,
+			Finishing: c.finishing != nil && branch != "" && c.finishing(dir, branch)},
 		developer: ask.developer,
 		ctx:       ctx,
 		spare:     make(chan *resources.Held, 2),

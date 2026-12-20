@@ -283,6 +283,8 @@ type Ci struct {
 	active  map[string]*ciActive
 	// slots: the heavy-work places the lanes take; nil, a lane runs at once.
 	slots resources.Places
+	// finishing tells whether a branch has an open pull request (UseFinishing); nil: no run finishes work.
+	finishing func(dir string, branch string) bool
 	// remote: the waits of a job that runs remote (ci_overflow.go); zero takes the defaults.
 	remote ciRemoteTiming
 	// visibility: the repositories' visibility as last read, by repository (ci_placement.go). Read and set under lock.

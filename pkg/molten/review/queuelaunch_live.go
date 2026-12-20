@@ -15,6 +15,7 @@ import (
 	"github.com/wavetermdev/waveterm/pkg/wavebase"
 	"github.com/wavetermdev/waveterm/pkg/waveobj"
 	"github.com/wavetermdev/waveterm/pkg/wps"
+	"github.com/wavetermdev/waveterm/pkg/wshutil"
 	"github.com/wavetermdev/waveterm/pkg/wstore"
 )
 
@@ -68,7 +69,9 @@ func publishQueue(snap agentqueue.Snapshot) {
 func startAgentQueue(restarter *Restarter) *agentqueue.Runner {
 	dir := filepath.Join(wavebase.GetWaveDataDir(), "molten", "agentqueue")
 	briefs := filepath.Join(dir, "briefs")
-	return agentqueue.Start(agentqueue.Env{
+	sched := startScheduler(restarter)
+	runner := agentqueue.Start(agentqueue.Env{
+		Scheduler: sched,
 		Store:     agentqueue.MakeStore(filepath.Join(dir, "queue.json"), briefs),
 		BriefDir:  briefs,
 		Resources: attention.ResourcesView,
@@ -93,7 +96,13 @@ func startAgentQueue(restarter *Restarter) *agentqueue.Runner {
 		BranchPattern: liveBranchPattern,
 		Notify:        restarter.NotifyQueued,
 		NotifyAside:   restarter.NotifyAside,
-		Publish:       publishQueue,
-		Every:         agentqueue.DefaultEvery,
+		Publish: func(snap agentqueue.Snapshot) {
+			publishQueue(snap)
+			sched.Changed()
+		},
+		Every: agentqueue.DefaultEvery,
 	})
+	sched.UseAgents(runner)
+	sched.Register(wshutil.DefaultRouter)
+	return runner
 }
