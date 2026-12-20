@@ -161,6 +161,32 @@ const snapshot: MissionSnapshot = {
     },
     pipeline: { path: ".molten/project.json", present: true, valid: true, errors: [], warnings: [] },
     line: RcDemo === "open" ? { ...rcLineFacts(Now), cut: "d3", cutdate: at(6.1) } : null,
+    // What the collector works out for the number (FR-REL-011): the RC's while one is open, else the commits' minor step.
+    nextrelease:
+        RcDemo === "open"
+            ? {
+                  public: { channel: "public", how: "line", base: "1.2.0", tag: "v1.2.0", level: "minor", reason: "" },
+                  rc: { channel: "rc", how: "line", base: "1.2.0", tag: "v1.2.0-2", level: "minor", reason: "" },
+              }
+            : {
+                  public: {
+                      channel: "public",
+                      how: "derived",
+                      base: RcDemo ? "1.2.0" : "1.3.0",
+                      tag: RcDemo ? "v1.2.0" : "v1.3.0",
+                      level: "minor",
+                      lastpublic: Public,
+                      reason: "",
+                  },
+                  rc: {
+                      channel: "rc",
+                      how: "derived",
+                      base: RcDemo ? "1.2.0" : "1.3.0",
+                      tag: RcDemo ? "v1.2.0-1" : "v1.3.0-1",
+                      level: "minor",
+                      reason: "",
+                  },
+              },
 } as unknown as MissionSnapshot;
 
 // The installed gold, when asked for: built from the RC's second fix, so that the marker says how many fixes came since.
