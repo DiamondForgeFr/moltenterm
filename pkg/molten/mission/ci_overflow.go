@@ -51,6 +51,8 @@ const (
 	// GitHub out of reach this many times in a row: the jobs whose remote job was not seen going run here rather than wait.
 	ciRemoteErrors = 3
 	ciRemoteTarget = "github-actions"
+	// The status GitHub gives a job a runner has picked up; every other status of a job that is not over is a job still waiting.
+	ciRemoteStarted = "in_progress"
 	// What a status says of a job the project's own machine ran: "ran on self-hosted vps-atelier run 42" (#2982).
 	ciRunnerTarget = "self-hosted"
 	// The longest description GitHub keeps on a commit status.
@@ -525,6 +527,10 @@ func (f *ciRemoteFollow) look(ctx context.Context, gh remoteci.Gh, repo string) 
 			f.here(job, fmt.Sprintf("local: %s matches jobs of more than one workflow on %s", cover.Ambiguous, sha),
 				uimsg.Make("mission.ci.overflow.ambiguous", "job", cover.Ambiguous, "sha", sha))
 		case remoteci.CoverGoing:
+			if label, lost := f.machineGoneOffline(ctx, cover.Jobs); lost {
+				f.here(job, "local: the project's runner "+label+" went offline before it started the job", uimsg.Make("mission.ci.overflow.runnerLost", "runner", label))
+				continue
+			}
 			runner := remoteci.RunnerOf(cover.Jobs, f.runners)
 			where := remoteWhere(cover.Jobs, runner)
 			f.progress.setJob(job.Name, func(j *CiJobRecord) { j.Where, j.Runner = where, runner })
@@ -539,6 +545,36 @@ func (f *ciRemoteFollow) look(ctx context.Context, gh remoteci.Gh, repo string) 
 			f.here(job, fmt.Sprintf("local: no remote run ran %s on %s", missing, sha), uimsg.Make("mission.ci.overflow.notCovered", "jobs", missing, "sha", sha))
 		}
 	}
+}
+
+// machineGoneOffline: the project's machine that a job's remote jobs wait for, and that GitHub now lists offline. Only a job
+// that no machine has started is taken back (every remote job of it that asks for the label is still queued): GitHub keeps
+// such a job queued for a runner that is not there until its own timeout, which would hold the run for the whole limit and
+// end it red. A job the machine has started stays remote, and so does one waiting for a machine whose state is not known,
+// which says nothing about the job. The state comes from the same read the panel and the placement use, so a poll of the
+// jobs asks GitHub for the runners no more often than ciRunnersTTL.
+func (f *ciRemoteFollow) machineGoneOffline(ctx context.Context, jobs []remoteci.CommitJob) (string, bool) {
+	project := f.rec.executionProject()
+	for _, label := range f.runners {
+		queued, started := false, false
+		for _, job := range jobs {
+			if !job.RanOn(label) {
+				continue
+			}
+			if job.Status == ciRemoteStarted {
+				started = true
+			} else {
+				queued = true
+			}
+		}
+		if !queued || started {
+			continue
+		}
+		if f.c.runnerStateOf(ctx, project, label, ciRunnersTTL, false).state == remoteci.RunnerOffline {
+			return label, true
+		}
+	}
+	return "", false
 }
 
 // unreachable: GitHub could not answer. A project it can never answer for runs here at once. One out of reach for a moment

@@ -6726,17 +6726,24 @@
                 "userLead": "Un utilisateur dédié",
                 "user": " sur la machine, sans droits d’administrateur : le runner exécute tout ce que disent les workflows.",
                 "forksLead": "Jamais sur les pull requests de forks d’un dépôt public",
-                "forks": " : n’importe qui pourrait faire tourner du code sur votre machine. Réservez les jobs qui utilisent le runner aux pushs et aux pull requests du dépôt lui-même.",
+                "forks": " : n’importe qui pourrait faire tourner du code sur votre machine, et GitHub déconseille tout à fait les runners auto-hébergés sur les dépôts publics. Réservez les jobs qui utilisent le runner aux pushs et aux pull requests du dépôt lui-même.",
+                "approvalLead": "Exiger une approbation pour les workflows des collaborateurs extérieurs",
+                "approval": " : dans les paramètres du dépôt, sous Actions, pour que la pull request d’un inconnu ne lance jamais un job toute seule.",
+                "ephemeralLead": "Préférez un runner éphémère",
+                "ephemeral": " quand la machine peut être inscrite de nouveau pour chaque job (config.sh --ephemeral) : il prend un job puis se retire, et ce qu’un job laisse derrière lui n’atteint jamais le suivant.",
                 "keep": "Gardez la machine à jour, et ne lui donnez que ce dont les jobs ont besoin : aucune clé personnelle, rien d’un autre projet."
             },
             "register": {
                 "title": "Inscrire le runner, sur la machine",
                 "files": "Les fichiers du runner viennent de la page des nouveaux runners auto-hébergés du dépôt.",
                 "page": "Ouvrir la page sur GitHub",
-                "token": "Demandez un jeton d’inscription avec votre propre gh, dans un terminal de cet ordinateur (votre compte ne va jamais sur la machine) :",
-                "tokenComment": "# dans un terminal de cet ordinateur : affiche un jeton valable une heure",
-                "machineComment": "# sur la machine distante, avec l’utilisateur dédié, dans le dossier du runner",
-                "carry": "Vous portez le jeton de votre terminal à la machine vous-même. Il ne passe jamais par MoltenTerm, et une fois utilisé il ne vaut plus rien."
+                "token": "Demandez un jeton d’inscription avec votre propre gh, dans un terminal qui n’est pas celui de MoltenTerm. Ce qu’un terminal de MoltenTerm affiche reste dans son historique, où MoltenTerm et les agents de votre espace de travail peuvent le lire. Le jeton va dans le presse-papiers et jamais à l’écran. Mettez l’outil de presse-papiers de votre ordinateur là où la commande l’indique :",
+                "tokenComment": "# dans un terminal hors de MoltenTerm : le jeton va dans le presse-papiers et vaut une heure",
+                "machineComment": "# sur la machine distante, dans le dossier du runner",
+                "machine": "Ensuite, sur la machine, depuis un compte administrateur et dans le dossier du runner, inscrivez le runner avec l’utilisateur dédié. config.sh demande le jeton : collez-le là, il n’est ainsi jamais dans une ligne de commande ni dans l’historique du shell.",
+                "service": "Installez ensuite le runner comme service, toujours depuis le compte administrateur :",
+                "serviceComment": "# une fois config.sh terminé",
+                "serviceUser": "L’utilisateur que prend svc.sh n’est lu que sous Linux. Ailleurs, le service tourne avec le compte qui l’installe : connectez-vous avec l’utilisateur dédié pour l’installer."
             },
             "run": {
                 "title": "Y faire tourner les jobs",
@@ -12752,6 +12759,7 @@
                     "notCoveredInTime": "Ici : aucune exécution distante n’a lancé {jobs} sur {sha} dans les {minutes} min.",
                     "runnerOffline": "Ici : le runner du projet {runner} est hors ligne, rien ne lui est confié.",
                     "runnerUnknown": "Ici : l’état du runner du projet {runner} n’est pas connu ({detail}), rien ne lui est confié.",
+                    "runnerLost": "Ici : le runner du projet {runner} est passé hors ligne avant de commencer ce job, il tourne donc ici.",
                     "followFailed": "La CI distante n’a pas pu être suivie : {detail}."
                 },
                 "placement": {

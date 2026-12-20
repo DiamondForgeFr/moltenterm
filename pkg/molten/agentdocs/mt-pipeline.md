@@ -91,7 +91,8 @@ branch is git's: origin's default branch, or a branch under a usual trunk name),
 action of the repository outside `.github` (`uses: ./tools/…`). A project may run its remote CI on a machine of its own, named
 by its label (`ci.runner`, or `ci.resources.machines[].label` of `.saasfoundry.json`): a job whose remote jobs run on it
 (`runs-on`) is handed to it only while GitHub says it is online or busy; offline or unknown, it runs here and says why, and
-nothing waits for the machine. One that ran there says `ran on self-hosted <label> run <id>`. Never register the machine,
+nothing waits for the machine: a job handed to it that it has not started when it reads offline is taken back and runs
+here. One that ran there says `ran on self-hosted <label> run <id>`. Never register the machine,
 ask for its token or write an address or a key in a project file: the developer does, on the machine (`ci-runner.md`, in
 `molten docs`). `molten ci run --here` runs every job here; a run inside
 `molten slot run` and a build's verification never overflow. Only the newest run of a workflow for each event (`push`,

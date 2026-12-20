@@ -118,16 +118,47 @@ describe("the words taken from the answer", () => {
 });
 
 describe("the guide's commands", () => {
-    const comments = { token: "# token", machine: "# machine", pipeline: "# pipeline", manifest: "# manifest" };
+    const comments = {
+        token: "# token",
+        machine: "# machine",
+        service: "# service",
+        pipeline: "# pipeline",
+        manifest: "# manifest",
+    };
 
     it("take the repository and the label of the project, else placeholders", () => {
         const known = guideCommands("acme/app", "vps-atelier", comments);
-        expect(known.token[1]).toBe("gh api -X POST repos/acme/app/actions/runners/registration-token --jq .token");
-        expect(known.machine[1]).toContain("--url https://github.com/acme/app --labels vps-atelier --token <token>");
+        expect(known.token[1]).toBe(
+            "gh api -X POST repos/acme/app/actions/runners/registration-token --jq .token | <clipboard tool>"
+        );
+        expect(known.machine[1]).toBe(
+            "sudo -u <dedicated user> ./config.sh --url https://github.com/acme/app --labels vps-atelier"
+        );
         const unknown = guideCommands("", "", comments);
         expect(unknown.token[1]).toContain("repos/<owner>/<repo>/");
         expect(unknown.workflow.join("\n")).toContain("runs-on: [self-hosted, <label>]");
         expect(unknown.pipeline[1]).toBe('"ci": { "runner": "<label>", "jobs": [ … ] }');
+    });
+
+    // The registration token is a secret that opens the machine to the repository: it never goes where MoltenTerm or an agent
+    // reads. Not on a command line (config.sh asks for it, which keeps it out of the shell's history), not on the screen of a
+    // terminal MoltenTerm hosts (it goes to the clipboard, from a terminal outside MoltenTerm).
+    it("never put the registration token on a command line or on the screen", () => {
+        const commands = guideCommands("acme/app", "vps-atelier", comments);
+        const lines = Object.values(commands)
+            .flat()
+            .filter((line) => !line.startsWith("#"));
+        expect(lines.filter((line) => /--token\b|\$\{?\w*token/i.test(line))).toEqual([]);
+        const request = lines.filter((line) => line.includes("registration-token"));
+        expect(request).toHaveLength(1);
+        expect(request[0]).toMatch(/--jq \.token \| <clipboard tool>$/);
+    });
+
+    it("register the runner as the dedicated user and install its service from the administrator account", () => {
+        const commands = guideCommands("acme/app", "vps-atelier", comments);
+        expect(commands.machine[1]).toMatch(/^sudo -u <dedicated user> \.\/config\.sh /);
+        expect(commands.service.slice(1)).toEqual(["sudo ./svc.sh install <dedicated user>", "sudo ./svc.sh start"]);
+        expect(commands.machine.join("\n")).not.toContain("svc.sh");
     });
 
     it("guard the jobs of a fork", () => {

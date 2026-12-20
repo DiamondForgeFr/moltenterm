@@ -257,17 +257,46 @@ describe("the guide (#2982)", () => {
         expect(page("acme/app", "https://github.com/acme/app")).toContain('data-testid="runner-guide-page"');
     });
 
-    it("says the token never passes through MoltenTerm, and has no field and no button to register", () => {
+    it("has no field and no button to register", () => {
         const markup = page("acme/app", "https://github.com/acme/app");
-        expect(text(markup)).toContain("It never passes through MoltenTerm");
         expect(markup).not.toMatch(/<(input|textarea|select)\b/);
         const buttons = [...markup.matchAll(/<button\b[^>]*>.*?<\/button>/g)].map((m) => m[0]);
         expect(buttons.length).toBeGreaterThan(0);
         expect(buttons.filter((button) => /regist/i.test(button))).toEqual([]);
     });
 
+    // The token is asked for outside MoltenTerm and kept off the screen, so it is not in a scrollback MoltenTerm or an agent
+    // reads. The guide says so as it is, and does not claim more than it does.
+    it("asks for the token outside MoltenTerm, to the clipboard, and lets config.sh ask for it", () => {
+        const words = text(page("acme/app", "https://github.com/acme/app"));
+        expect(words).toContain("in a terminal that is not one of MoltenTerm's");
+        expect(words).toContain("scrollback, where MoltenTerm and the agents of your workspace can read it");
+        expect(words).toContain("The token goes to the clipboard and never to the screen");
+        expect(words).toContain("| &lt;clipboard tool&gt;");
+        expect(words).toContain("config.sh asks for the token: paste it there");
+        expect(words).not.toContain("never passes through MoltenTerm");
+        expect(words).not.toMatch(/--token\b/);
+    });
+
+    it("registers the runner as the dedicated user and installs the service from the administrator account", () => {
+        const markup = page("acme/app", "https://github.com/acme/app");
+        const words = text(markup);
+        expect(words).toContain("sudo -u &lt;dedicated user&gt; ./config.sh");
+        expect(words).toContain("from an administrator account");
+        expect(words).toContain("The user that svc.sh takes is read on Linux only");
+        expect(markup).toContain('data-testid="runner-guide-service"');
+    });
+
+    it("gives GitHub's advice on self-hosted runners: public repositories, approval, ephemeral runners", () => {
+        const words = text(page());
+        expect(words).toContain("GitHub advises against self-hosted runners on public repositories");
+        expect(words).toContain("Require approval for workflows from outside collaborators");
+        expect(words).toContain("Prefer an ephemeral runner");
+        expect(words).toContain("config.sh --ephemeral");
+    });
+
     it("gives a button to copy each well of commands", () => {
         const markup = page();
-        expect(markup.match(/data-testid="runner-guide-copy"/g)?.length).toBe(6);
+        expect(markup.match(/data-testid="runner-guide-copy"/g)?.length).toBe(7);
     });
 });
