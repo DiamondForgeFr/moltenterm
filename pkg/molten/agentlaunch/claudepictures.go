@@ -30,11 +30,18 @@ var (
 	picturesFolderIsPattern = say(uimsg.Make("integration.reason.picturesfolderpattern"), "the data folder's path holds a character that a permission rule reads as a pattern")
 )
 
+// RulePathSyntax are the characters of a path that a rule would read as syntax instead of as the folder's name: the
+// gitignore wildcards, classes and negation, the backslash that escapes, and the parentheses that close the rule. A space
+// is not one of them: gitignore keeps a space inside a pattern as it is, and the folder's own name has some ("Application
+// Support").
+const RulePathSyntax = `*?[]{}!\()`
+
 // claudePicturesRule is the permission rule that lets the agent read the pictures' folder, "" when no rule can name it
-// safely: a path with a character of the rules' pattern syntax would match more than the folder.
+// safely: a path with a character of the rules' syntax would match more than the folder, or none.
 func claudePicturesRule(dataDir string) string {
 	dir := mcpbrowser.CaptureDir(dataDir)
-	if strings.ContainsAny(dir, "*?[]{}!") {
+	// On Windows the backslash is the separator, and the rule is written with slashes.
+	if strings.ContainsAny(filepath.ToSlash(dir), RulePathSyntax) {
 		return ""
 	}
 	return "Read(" + claudeAbsolutePattern(dir) + "/**)"

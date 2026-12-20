@@ -138,9 +138,24 @@ func TestClaudePicturesRuleIsNotAddedWithoutAReason(t *testing.T) {
 }
 
 func TestClaudePicturesRuleNeverNamesAFolderThatHoldsAPatternCharacter(t *testing.T) {
-	for _, dir := range []string{"/data/[dev]", "/data/a*b", "/data/what?", "/data/{x}", "/data/!x"} {
+	for _, dir := range []string{"/data/[dev]", "/data/a*b", "/data/what?", "/data/{x}", "/data/!x", "/data/Finance (2024)", "/data/a)b", "/data/(a"} {
 		if rule := claudePicturesRule(dir); rule != "" {
-			t.Errorf("%q: the rule %q would match more than the folder", dir, rule)
+			t.Errorf("%q: the rule %q would match more than the folder, or none", dir, rule)
+		}
+	}
+	for _, c := range RulePathSyntax {
+		if c == '\\' && runtime.GOOS == "windows" {
+			continue
+		}
+		if rule := claudePicturesRule("/data/a" + string(c) + "b"); rule != "" {
+			t.Errorf("%q alone is syntax: %q", c, rule)
+		}
+	}
+	if runtime.GOOS != "windows" {
+		for _, dir := range []string{`/data/a\b`, `/data/a\ b`} {
+			if rule := claudePicturesRule(dir); rule != "" {
+				t.Errorf("%q: a backslash escapes in a rule, and the rule %q would name another folder", dir, rule)
+			}
 		}
 	}
 	tree := makeFakeTree(t)
@@ -150,6 +165,35 @@ func TestClaudePicturesRuleNeverNamesAFolderThatHoldsAPatternCharacter(t *testin
 	skipped := itemOf(plan.Skipped, molten.IntegrationBrowserPictures)
 	if skipped == nil || itemOf(plan.Added, molten.IntegrationBrowserPictures) != nil || strings.Contains(string(fileOf(plan, FileSettings).Data), `"permissions"`) {
 		t.Fatalf("the report says why: %+v", plan)
+	}
+}
+
+// The real data folder is under "Application Support". Claude Code reads the path of a rule as a gitignore pattern, which
+// keeps a space inside a pattern as it is (it drops only a trailing one), so the rule carries the space unescaped and
+// unquoted. Checked against Claude Code 2.1.353 itself, in print mode with the manual permission mode and nobody to answer
+// a prompt: a run with this rule in its --settings read a file under such a folder, and the same run without the rule was
+// refused (its permission_denials named the Read).
+func TestClaudePicturesRuleKeepsASpaceOfTheDataFolderAsItIs(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("a Windows data folder is written with the drive's lower-case letter (TestClaudeAbsolutePattern)")
+	}
+	got := claudePicturesRule("/Users/ada/Library/Application Support/MoltenTerm")
+	want := "Read(//Users/ada/Library/Application Support/MoltenTerm/molten/browser-captures/**)"
+	if got != want {
+		t.Fatalf("rule %q, want %q", got, want)
+	}
+
+	tree := makeFakeTree(t)
+	ctx := tree.browserCtx("fix it")
+	ctx.Env.DataDir = filepath.Join(tree.home, "Library", "Application Support", "MoltenTerm")
+	plan, _, _ := planOf(t, ctx)
+	allow := permissionsOf(t, plan).Permissions.Allow
+	wantRule := picturesRuleOf(t, ctx.Env.DataDir)
+	if !slices.Equal(allow, []string{wantRule}) || !strings.Contains(wantRule, "/Application Support/MoltenTerm/molten/") {
+		t.Fatalf("allow %q, want only %q", allow, wantRule)
+	}
+	if itemOf(plan.Skipped, molten.IntegrationBrowserPictures) != nil || itemOf(plan.Added, molten.IntegrationBrowserPictures) == nil {
+		t.Fatalf("a space is not a reason to leave the rule out: %+v", plan)
 	}
 }
 
