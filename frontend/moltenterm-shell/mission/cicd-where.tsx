@@ -5,6 +5,7 @@
 // place and the progress beside each step, the reason under the run, and the link to the remote run under its log. The words
 // are cicd-where-model.ts's; this file draws them with the suite's kit and adds no colour or frame of its own.
 
+import { cn } from "@/util/util";
 import { Cloud, ExternalLink, Laptop, Lock, RotateCcw } from "lucide-react";
 import { useT } from "../i18n/i18n";
 import { MoltenButton } from "../suite/button";
@@ -52,13 +53,13 @@ export function RunPlaceTags({ run }: { run: CicdRun }) {
 
 // Under a run that handed jobs over or took them back: each reason once, with the jobs it is for. The reason is the engine's
 // own sentence, the one the Jobs tab and the log say.
-export function RunWhyLines({ run }: { run: CicdRun }) {
+export function RunWhyLines({ run, className }: { run: CicdRun; className?: string }) {
     const groups = runWhyGroups(run);
     if (groups.length === 0) {
         return null;
     }
     return (
-        <div className="mt-2 mr-4 ml-[38px] flex flex-col gap-1" data-testid="cicd-live-why">
+        <div className={cn("mt-2 flex flex-col gap-1", className)} data-testid="cicd-live-why">
             {groups.map((group) => {
                 const Icon = WhereIcons[group.kind];
                 return (

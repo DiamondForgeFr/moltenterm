@@ -14,8 +14,8 @@ import { serverErrorText } from "../i18n/server-text";
 import { MenuPopover } from "../menu/menu-popover";
 import { MoltenButton } from "../suite/button";
 import { Callout, Tag } from "../suite/labels";
-import { OptionList, OptionRow } from "../suite/suite";
-import { whereMenu, type JobWhere, type WhereChoice } from "./ci-jobs-where-model";
+import { OptionList, RadioDot } from "../suite/suite";
+import { choiceKeyTarget, whereMenu, type JobWhere, type WhereChoice, type WhereMenuItem } from "./ci-jobs-where-model";
 import type { CicdJob } from "./cicd-live-client";
 import { ciPlacements, ciSetPlacement } from "./mission-client";
 import type { CiPlacementResult, CiPlacements } from "./mission-model";
@@ -96,6 +96,62 @@ export function WhereTag({ where }: { where: JobWhere }) {
     );
 }
 
+const ChoiceAttr = "data-where-choice";
+
+// The arrows, Home and End move the focus from one choice to the next and write nothing: a choice rewrites the project's
+// pipeline file, so only a click, Enter or Space on the focused choice picks it. (A native radio would pick on the arrow.)
+export function moveChoiceFocus(e: React.KeyboardEvent<HTMLElement>) {
+    const rows = Array.from(e.currentTarget.querySelectorAll<HTMLElement>(`[${ChoiceAttr}]`));
+    const target = choiceKeyTarget(e.key, rows.indexOf(e.target as HTMLElement), rows.length);
+    if (target == null) {
+        return;
+    }
+    e.preventDefault();
+    e.stopPropagation();
+    rows[target].focus();
+}
+
+// The choices of a job's menu: one button each, with what it does under it.
+export function WhereChoiceList({
+    label,
+    items,
+    own,
+    selectedLabel,
+    onChoose,
+}: {
+    label: string;
+    items: WhereMenuItem[];
+    own: JobWhere["own"];
+    selectedLabel: string;
+    onChoose: (choice: WhereChoice) => void;
+}) {
+    return (
+        <OptionList role="menu" aria-label={label} onKeyDown={moveChoiceFocus}>
+            {items.map((item) => {
+                const selected = own === item.choice;
+                return (
+                    <div key={item.choice} data-testid={`ci-job-where-${item.choice}`}>
+                        <button
+                            type="button"
+                            role="menuitemradio"
+                            aria-checked={selected}
+                            className="df-option-row w-full cursor-pointer text-left outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--mt-focus-ring)"
+                            data-selected={selected ? "" : undefined}
+                            data-where-choice={item.choice}
+                            onClick={() => onChoose(item.choice)}
+                        >
+                            <RadioDot />
+                            <span className="df-option-label">{item.label}</span>
+                            {selected ? <span className="df-option-selected">{selectedLabel}</span> : null}
+                        </button>
+                        <p className="pr-3 pl-8 text-12 text-muted">{item.note}</p>
+                    </div>
+                );
+            })}
+        </OptionList>
+    );
+}
+
 // The button of a job's row and the card of its four choices. A job that needs this computer, or that no remote job runs,
 // has nothing to choose: its button says why and does nothing.
 export function WhereMenuButton({ job, where, api }: { job: CicdJob; where: JobWhere; api: PlacementApi }) {
@@ -149,24 +205,16 @@ export function WhereMenuButton({ job, where, api }: { job: CicdJob; where: JobW
                     <p className="text-12 font-semibold text-primary">
                         {t("mc.jobs.page.where.menu.title", { job: job.name || job.key })}
                     </p>
-                    <OptionList aria-label={t("mc.jobs.page.where.menu.title", { job: job.name || job.key })}>
-                        {items.map((item) => (
-                            <div key={item.choice} data-testid={`ci-job-where-${item.choice}`}>
-                                <OptionRow
-                                    name={`where-${job.key}`}
-                                    value={item.choice}
-                                    selected={where.own === item.choice}
-                                    selectedLabel={t("mc.jobs.page.where.menu.selected")}
-                                    label={item.label}
-                                    onSelect={() => {
-                                        setOpen(false);
-                                        api.choose(job.key, item.choice);
-                                    }}
-                                />
-                                <p className="pr-3 pl-8 text-12 text-muted">{item.note}</p>
-                            </div>
-                        ))}
-                    </OptionList>
+                    <WhereChoiceList
+                        label={t("mc.jobs.page.where.menu.title", { job: job.name || job.key })}
+                        items={items}
+                        own={where.own}
+                        selectedLabel={t("mc.jobs.page.where.menu.selected")}
+                        onChoose={(choice) => {
+                            setOpen(false);
+                            api.choose(job.key, choice);
+                        }}
+                    />
                     <p className="text-12 text-muted">{t("mc.jobs.page.where.menu.trust", { file: PipelineFile })}</p>
                 </MenuPopover>
             ) : null}
@@ -192,15 +240,27 @@ export function WhereChangeRow({ change, where }: { change: PlacementChange; whe
             </Callout>
         ) : null;
     }
+    const file = result.file || PipelineFile;
     const text = !result.changed
-        ? t("mc.jobs.page.where.result.same", { file: PipelineFile })
+        ? t("mc.jobs.page.where.result.same", { file })
         : result.inproject
-          ? t("mc.jobs.page.where.result.written", { file: PipelineFile })
-          : t("mc.jobs.page.where.result.writtenCheckout", { file: PipelineFile, folder: result.folder });
-    const warnings = (result.warnings ?? []).join(" ");
+          ? t("mc.jobs.page.where.result.written", { file })
+          : t("mc.jobs.page.where.result.writtenCheckout", { file, folder: result.folder });
+    const warnings = result.warnings ?? [];
     return (
-        <Callout compact data-testid="ci-job-where-result">
-            {warnings ? `${text} ${warnings}` : text}
+        <Callout compact plain={warnings.length > 0} data-testid="ci-job-where-result">
+            {text}
+            {warnings.length > 0 ? (
+                <>
+                    <span className="mt-1 block">{t("mc.jobs.page.where.result.warnings")}</span>
+                    <code
+                        className="block font-mono text-11 break-words whitespace-pre-wrap text-secondary"
+                        data-testid="ci-job-where-warnings"
+                    >
+                        {warnings.join("\n")}
+                    </code>
+                </>
+            ) : null}
         </Callout>
     );
 }

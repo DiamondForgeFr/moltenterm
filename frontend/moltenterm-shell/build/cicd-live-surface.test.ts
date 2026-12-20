@@ -154,8 +154,20 @@ describe("the live tab follows the live answer of wavesrv (#2695, #2696)", () =>
     });
 
     it("reads a run's log only while its row is unfolded", () => {
-        expect(Pipeline).toMatch(/function RunLog[\s\S]*?const env = useCicdEnv\(\);[\s\S]*?env\.useLog\(run\)/);
-        expect(Pipeline).toMatch(/\{open \? \(\s*<RunUnfolded/);
+        // RunLog is the one place that reads the log: its body is cut at its own closing brace, so the checks below cannot
+        // reach the useCicdEnv() of another component.
+        const start = Pipeline.indexOf("function RunLog(");
+        const body = Pipeline.slice(start, Pipeline.indexOf("\n}\n", start));
+        expect(start).toBeGreaterThan(-1);
+        expect(body.match(/useCicdEnv\(\)/g)).toHaveLength(1);
+        expect(body).toMatch(/const env = useCicdEnv\(\);\s*const log = env\.useLog\(run\);/);
+        expect(Pipeline.match(/useLog\(/g)).toHaveLength(1);
+        expect(Pipeline.match(/<RunLog\b/g)).toHaveLength(2);
+        // Each use stands inside an `open ?` branch that ends the row: the running row's unfolded area, and the GitHub row's.
+        expect(Pipeline).toMatch(
+            /\{open \? \(\s*<RunUnfolded[\s\S]*?log=\{<RunLog run=\{run\} bare=\{hasSteps\} \/>\}\s*\/>\s*\) : null\}\s*<\/RunRow>/
+        );
+        expect(Pipeline).toMatch(/\{open \? <RunLog run=\{line\.run\} \/> : null\}\s*<\/RunRow>/);
     });
 });
 

@@ -758,6 +758,7 @@ func (f *ciRemoteFollow) cancelAll() {
 	f.pending = nil
 	f.progress.setJobs(names, func(j *CiJobRecord) {
 		j.Status, j.Wait, j.WaitText = CiStateCancelled, "", nil
+		j.Remote = stopRemote(j.Remote)
 	})
 }
 
@@ -773,6 +774,7 @@ func (f *ciRemoteFollow) failPending(err error) {
 	why := "the remote CI could not be followed: " + err.Error()
 	f.progress.setJobs(names, func(j *CiJobRecord) {
 		j.Status, j.FinishedAt, j.Wait, j.WaitText = CiStateFailure, finished, "", nil
+		j.Remote = stopRemote(j.Remote)
 		j.Why, j.WhyText = why, uimsg.Make("mission.ci.overflow.followFailed", "detail", err.Error())
 	})
 	// Their pending statuses are settled too: none stays pending on the commit.
@@ -814,6 +816,7 @@ func (f *ciRemoteFollow) finishWhere(job molten.PipelineJob, status string, wher
 	finished := f.c.now()
 	rec := f.progress.setJob(job.Name, func(j *CiJobRecord) {
 		j.Status, j.FinishedAt = status, finished.UnixMilli()
+		j.Remote = stopRemote(j.Remote)
 		j.Where, j.Runner, j.Url, j.Wait, j.WaitText = where, runner, url, "", nil
 		if why != "" {
 			j.Why, j.WhyText = why, text

@@ -592,6 +592,7 @@ func (c *Ci) runs(dir string) []CiRunRecord {
 			for i := range rec.Jobs {
 				if rec.Jobs[i].Status == CiStateRunning || rec.Jobs[i].Status == CiStateQueued {
 					rec.Jobs[i].Status = CiStateInterrupted
+					rec.Jobs[i].Remote = stopRemote(rec.Jobs[i].Remote)
 				}
 			}
 			c.writeRecord(rec)

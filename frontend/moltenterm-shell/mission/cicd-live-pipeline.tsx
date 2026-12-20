@@ -41,7 +41,7 @@ import {
 import { RemoteRunLink, RunPlaceTags, RunWhyLines } from "./cicd-where";
 import { failedRemotePage, placeName, runIsMixed, waitsForRemote } from "./cicd-where-model";
 import { usePendingLock } from "./pending-action";
-import { LogToggle, RunLogArea, RunRow, RunSteps, RunUnfolded } from "./run-row";
+import { LogToggle, RowInsetClass, RunLogArea, RunRow, RunSteps, RunUnfolded } from "./run-row";
 
 // What the block asks of its host: the commands a row can start and the log it reads. useLog is called while a row is
 // rendered, so it is a hook.
@@ -245,7 +245,7 @@ function RunningRow({
             }
             extra={
                 <>
-                    <RunWhyLines run={run} />
+                    <RunWhyLines run={run} className={RowInsetClass} />
                     {error ? (
                         <p className="mt-2 mr-4 text-right text-12 text-danger" role="alert">
                             {error}
