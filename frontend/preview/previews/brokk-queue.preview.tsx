@@ -517,8 +517,6 @@ function initialOf(): AgentsInitial {
     return { view: "queue", edit: Scene === "edit" || Scene === "draft" };
 }
 
-const NotesDir = "/projects/notes";
-
 // The bubble of Brokk's question under his face in the title bar (frames 1 and 1b of the mockup).
 function AskBubble({ question }: { question: QueueQuestion }) {
     const anchor = useRef<HTMLButtonElement>(null);
