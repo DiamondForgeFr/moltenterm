@@ -5066,6 +5066,46 @@
                 "replyNo": "Aucune réponse n'est attendue."
             }
         },
+        "queue": {
+            "label": "Question de {name}",
+            "close": "Plus tard",
+            "ask": {
+                "priorities": "Du travail attend dans {projects} projets et je ne sais pas ce qui passe en premier. Quelles sont vos priorités ?",
+                "prioritiesSub": "{tasks} tâches attendent de la place · cliquez pour répondre",
+                "project": "{what} vient d'entrer dans la file, et {project} n'est dans aucune de vos priorités. Avec le reste ?",
+                "projectTalk": "{what} vient d'entrer dans la file, et {project} n'est dans aucune de vos priorités. Où le mettre ?",
+                "withRest": "Avec le reste",
+                "before": "Avant {name}",
+                "edit": "Modifier les priorités",
+                "kept": "Noté : {project} passe avec le reste.",
+                "placed": "Noté : {project} passe avant {name}.",
+                "failed": "Je n'ai pas pu écrire vos priorités : {reason}",
+                "changed": "Vos priorités ont changé entre-temps, je n'ai donc rien écrit. Redemandez-moi."
+            },
+            "card": {
+                "change": "Changer vos priorités en : {list}.",
+                "listEnd": "puis le reste",
+                "none": "aucune, tout passe à tour de rôle entre projets",
+                "up": {
+                    "one": "{count} tâche monte",
+                    "other": "{count} tâches montent"
+                },
+                "down": {
+                    "one": "{count} tâche descend",
+                    "other": "{count} tâches descendent"
+                },
+                "noMove": "Aucune tâche ne change de place",
+                "nothingStops": "rien de ce qui tourne ne s'arrête",
+                "summary": "{moves} ; {stops}.",
+                "confirm": "Confirmer",
+                "cancel": "Annuler",
+                "label": "Priorités proposées par {name}",
+                "applied": "C'est fait : vos priorités sont changées.",
+                "kept": "Rien n'a changé : la file garde l'ordre qu'elle avait.",
+                "conflict": "Vos priorités ont changé entre-temps, je n'ai donc rien écrit. Redemandez-moi.",
+                "failed": "Les priorités n'ont pas été écrites : {reason}"
+            }
+        },
         "tips": {
             "lead": "Le saviez-vous :",
             "label": "Astuce de {name}",
@@ -13947,6 +13987,183 @@
         },
         "noWorkspaceGroup": "Hors d'un espace de travail",
         "noWorkspaceHint": "Liez un espace de travail à ce projet : il démarre alors tout seul."
+    },
+    "queue": {
+        "view": {
+            "label": "Agents ou file",
+            "agents": "Agents",
+            "queue": "File"
+        },
+        "waiting": "{count} en attente",
+        "priorities": "Priorités",
+        "proposed": "Proposées",
+        "prioritiesNone": "aucune pour l'instant : ordre d'arrivée",
+        "edit": "Modifier",
+        "set": "Poser des priorités",
+        "undo": "Annuler",
+        "seeQueue": "Voir la file",
+        "rest": "Le reste",
+        "restLong": "Le reste, à tour de rôle entre projets",
+        "tryAgain": "Réessayer",
+        "remove": "Retirer",
+        "removeAsk": "La retirer de la file ? Son brief part avec elle.",
+        "keep": "Garder",
+        "failed": "N'a pas pu démarrer",
+        "unreachable": "La file n'a pas répondu. Voici son dernier ordre connu.",
+        "loading": "Lecture de la file",
+        "draft": "Voici un brouillon d'après les échéances de vos jalons et ce qui attend. Modifiez-le, ou appliquez-le tel quel.",
+        "empty": {
+            "title": "Rien n'attend.",
+            "body": "Chaque tâche a eu sa place dès qu'elle l'a demandée."
+        },
+        "band": {
+            "running": "En cours",
+            "inLine": "Dans la file",
+            "yours": "Attend votre main"
+        },
+        "note": {
+            "running": "jamais arrêté pour faire de la place",
+            "inLine": "dans l'ordre de départ",
+            "arrival": "ordre d'arrivée, à tour de rôle entre projets",
+            "proposed": "si vous confirmez",
+            "folded": "replié",
+            "show": "afficher",
+            "hide": "masquer"
+        },
+        "more": "et {count} de plus",
+        "showAll": "Tout afficher",
+        "showFewer": "Afficher moins",
+        "eta": {
+            "after": "après #{ticket}",
+            "next": "Prochaine",
+            "in": "≈ {time}"
+        },
+        "tag": {
+            "arrival": "Arrivée",
+            "none": "Pas encore de priorité"
+        },
+        "why": {
+            "developer": "Votre propre lancement : il passe avant tout le reste.",
+            "after": "Démarre une fois #{ticket} fusionné ; elle garde sa place.",
+            "gate": "Le travail qui se termine passe avant un nouvel agent : elle l'attend.",
+            "retry": "Son dernier démarrage a échoué : nouvel essai bientôt.",
+            "ticket": "Démarre une fois son ticket lu sur GitHub.",
+            "finishing": "Sa pull request attend une relecture : le travail qui se termine passe avant un nouvel agent.",
+            "pin": "Vous l'avez mise ici.",
+            "share": "C'est son tour : {name} prend {share} % des départs, les autres se partagent le reste."
+        },
+        "who": {
+            "agent": "Agent · {provider}",
+            "agentBare": "Agent",
+            "yours": "Votre lancement",
+            "run": "Lancé par {agent}"
+        },
+        "room": {
+            "slots": "{count} places de travail lourd prises sur {max}",
+            "agents": {
+                "one": "de la place pour {count} agent",
+                "other": "de la place pour {count} agents"
+            },
+            "no": {
+                "loaded": "pas de place pour un agent : cet ordinateur est chargé",
+                "memory": "pas de place pour un agent : cet ordinateur manque de mémoire",
+                "agentlimit": "pas de place pour un agent : ses agents remplissent leurs places"
+            }
+        },
+        "run": {
+            "slot": "place {n} sur {max}",
+            "starting": "Démarrage"
+        },
+        "moved": {
+            "up": {
+                "one": "{count} tâche monte",
+                "other": "{count} tâches montent"
+            },
+            "down": {
+                "one": "{count} tâche descend",
+                "other": "{count} tâches descendent"
+            },
+            "first": "en premier",
+            "after": "juste après {name}",
+            "priority": "{name} passe de {from} à {to} : je l'ai mis dans vos priorités {where}. {others} ; rien de ce qui tourne n'a été arrêté.",
+            "priorityAlone": "{name} passe de {from} à {to} : je l'ai mis dans vos priorités {where} ; rien de ce qui tourne n'a été arrêté.",
+            "order": "{name} passe maintenant {place}, dans {priority}.",
+            "edit": "Vos priorités ont changé : {summary} ; rien de ce qui tourne n'a été arrêté.",
+            "editNone": "Vos priorités ont changé ; l'ordre reste ce qu'il était."
+        },
+        "drop": {
+            "order": "Lâchez ici : {name} passe {place}, dans {priority}.",
+            "priority": "Lâchez ici : {name} passe {place}. Je l'ajouterai à vos priorités, {where}.",
+            "refused": {
+                "locked": "{name} tourne ou démarre : on ne peut pas la déplacer.",
+                "before": "{name} ne peut pas passer avant {other} : elle démarre une fois {other} fusionné.",
+                "after": "{name} ne peut pas passer après {other} : {other} l'attend.",
+                "noticket": "{name} ne nomme aucun ticket : elle ne peut bouger que dans sa propre priorité.",
+                "full": "Vos priorités comptent vingt entrées : retirez-en une pour ajouter celle-ci."
+            }
+        },
+        "row": {
+            "grip": "Déplacer {name}",
+            "gripHelp": "Glissez, ou appuyez sur Alt avec les flèches haut et bas",
+            "place": "Place {n}",
+            "held": "Attend votre main",
+            "agentSeat": "Attend une place d'agent",
+            "slotSeat": "Attend une place de travail lourd",
+            "ticket": "Ouvrir #{ticket}",
+            "movedTo": "{name} est maintenant {place}"
+        },
+        "editor": {
+            "title": "Vos priorités",
+            "hint": "Ce qui tourne n'est jamais arrêté.",
+            "note": "Les agents les lisent ; vous seul les changez.",
+            "kind": {
+                "project": "Projet",
+                "milestone": "Jalon",
+                "ticket": "Ticket",
+                "rest": "Puis"
+            },
+            "share": "Part %",
+            "shareFor": "Part des départs pour {name}",
+            "shareRange": "Une part est un pourcentage entier, {max} au plus.",
+            "shareTotal": "Les parts s'additionnent à 90 % au plus, pour que le reste avance toujours.",
+            "full": "Vingt priorités au plus : retirez-en une pour en ajouter une autre.",
+            "add": "Ajouter un projet, un jalon ou un ticket",
+            "addLabel": "Chercher parmi les projets, les jalons et les tickets",
+            "none": "Rien trouvé.",
+            "waiting": "{count} en attente",
+            "due": "échéance {date}",
+            "removeEntry": "Retirer {name}",
+            "move": "Déplacer {name}",
+            "apply": "Appliquer",
+            "cancel": "Annuler",
+            "saving": "Enregistrement",
+            "rank": "Rang {n}"
+        },
+        "answer": {
+            "conflict": "Vos priorités ont changé ailleurs entre-temps. La liste est à jour : appliquez de nouveau.",
+            "invalid": "Ces priorités ne peuvent pas être appliquées : {message}",
+            "unreadable": "Le fichier des priorités n'a pas pu être lu. Rien n'a été changé.",
+            "failed": "Les priorités n'ont pas pu être enregistrées. Rien n'a été changé."
+        },
+        "entry": {
+            "slots": {
+                "one": "{count} tâche attend une place",
+                "other": "{count} tâches attendent une place"
+            },
+            "agents": {
+                "one": "{count} pour une place d'agent",
+                "other": "{count} pour une place d'agent"
+            },
+            "agentsAlone": {
+                "one": "{count} lancement attend une place d'agent",
+                "other": "{count} lancements attendent une place d'agent"
+            },
+            "mine": {
+                "one": "Le lancement de ce projet est {places} sur cet ordinateur",
+                "other": "Les {count} lancements de ce projet sont {places} sur cet ordinateur"
+            },
+            "and": "{list} et {last}"
+        }
     },
     "agentWorks": {
         "follows": "MoltenTerm suit :",

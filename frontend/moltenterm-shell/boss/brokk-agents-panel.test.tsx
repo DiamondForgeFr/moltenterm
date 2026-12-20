@@ -418,15 +418,25 @@ describe("search and state filter (AC126, AC127, AC128)", () => {
     });
 });
 
+// The switch between Agents and Queue above the tree is a control of its own, with its own tab stop (FR-MC-055).
+const inTree = (html: string) => html.slice(html.lastIndexOf("<", html.indexOf('role="tree"')));
+
 describe("the keyboard (AC129)", () => {
     it("is one tree with one tab stop, on the first line, and the arrows' lines say what they hold", () => {
         Everything();
         const html = panel();
         expect(html).toContain('role="tree"');
-        expect(html.match(/tabindex="0"/g)).toHaveLength(1);
-        expect(html.indexOf('tabindex="0"')).toBeLessThan(html.indexOf('data-testid="brokk-agent-row"'));
+        const tree = inTree(html);
+        expect(tree.match(/tabindex="0"/g)).toHaveLength(1);
+        expect(tree.indexOf('tabindex="0"')).toBeLessThan(tree.indexOf('data-testid="brokk-agent-row"'));
         expect(html).toContain('aria-level="1"');
         expect(html).toContain('aria-level="2"');
+    });
+
+    it("keeps the switch between Agents and Queue out of the tree, with one tab stop of its own", () => {
+        Everything();
+        const html = panel();
+        expect(html.slice(0, html.lastIndexOf("<", html.indexOf('role="tree"'))).match(/tabindex="0"/g)).toHaveLength(1);
     });
 
     it("gives the tab stop to the line that held the keyboard", () => {
@@ -434,6 +444,6 @@ describe("the keyboard (AC129)", () => {
         const html = panel({ focus: "a:Clara" });
         const row = html.split('data-session="Clara"')[0];
         expect(row.slice(row.lastIndexOf("<div")).includes('tabindex="0"')).toBe(true);
-        expect(html.match(/tabindex="0"/g)).toHaveLength(1);
+        expect(inTree(html).match(/tabindex="0"/g)).toHaveLength(1);
     });
 });

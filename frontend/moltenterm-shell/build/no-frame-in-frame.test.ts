@@ -204,6 +204,11 @@ const CssCards: CssCard[] = [
         why: "the bubble of what the developer said: a speech bubble tells who speaks, it holds no content of its own",
     },
     {
+        path: "frontend/moltenterm-shell/boss/brokk-queue.css",
+        selector: ".mt-qv-slot[data-hole]",
+        why: "the place a dragged task leaves in the Queue view's list while it is in the hand: a dashed hole, not a card",
+    },
+    {
         path: "frontend/moltenterm-shell/brainstorm/brainstorm-launch.css",
         selector: ".mt-bsl-chip",
         why: Chip,

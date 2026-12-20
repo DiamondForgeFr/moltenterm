@@ -371,3 +371,28 @@
         background: transparent;
     }
 }
+
+/* ---------- The way into the Queue view (FR-MC-055, #2986) ---------- */
+
+.mt-q-see {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 0;
+    color: var(--mt-text-3);
+    font-size: var(--mt-text-12);
+}
+
+.df-block-rows > .mt-q-see {
+    padding: 10px 16px;
+}
+
+.mt-q-see-text {
+    flex: 1;
+    min-width: 0;
+}
+
+.mt-q-see-link {
+    flex: none;
+    white-space: nowrap;
+}

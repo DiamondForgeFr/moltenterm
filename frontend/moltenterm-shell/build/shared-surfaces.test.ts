@@ -71,6 +71,8 @@ export const OtherSurfaceRules: Record<string, string> = {
     [`${Shell}/library/materials-viewer.css`]:
         "the quick look of a material (#3004): a card over the section with its own scrim, that holds a file's stage and the section's keys, not a popover or a dialog of buttons",
     [`${Shell}/companion/companion-dashboard.css`]: "the companion's own cards",
+    [`${Shell}/boss/brokk-queue.css`]:
+        "the Queue view (FR-MC-055, #2986): the row being dragged, lifted over the others, and the add field's results, laid under their field like the top field's",
 };
 
 // What each surface that moved onto the kit passes as its layer, so its stacking is what it was: the popover layer is
@@ -105,6 +107,8 @@ export const OtherBars: Record<string, string> = {};
 // Empty places that are not a muted line: the library's, a block centred in its page.
 export const OtherEmptyLines: Record<string, string> = {
     [`${Shell}/library/library.css`]: ".mt-lib-empty: a centred block with its own room, not a line",
+    [`${Shell}/boss/brokk-queue.css`]:
+        ".mt-qv-empty: the empty queue, a title and a line centred in the view as the validated mockup draws it, not a line of a block; .mt-qv-menu-none: the line of the add field's results",
 };
 
 // Rooms of rows to come that are not a block's rows: none today.

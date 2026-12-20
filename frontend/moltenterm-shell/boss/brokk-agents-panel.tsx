@@ -11,17 +11,20 @@
 import { atoms } from "@/app/store/global";
 import { globalStore } from "@/app/store/jotaiStore";
 import { useAtomValue } from "jotai";
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyEvent } from "react";
+import { ListOrdered, Users } from "lucide-react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyEvent } from "react";
 import { launchesByGroup, NoWorkspaceGroupId, totalWaiting, withLaunches } from "../agent-queue/agent-queue-groups";
 import { useQueueClock, useQueueLaunches } from "../agent-queue/agent-queue-hooks";
 import { lineOf, PendingKeepMs, pendingStarts, startedByBlock } from "../agent-queue/agent-queue-model";
 import { NumberedText } from "../agent-queue/numbered-text";
+import { useQueueManager } from "../agent-queue/queue-hooks";
 import { WaitingCard } from "../agent-queue/waiting-launch";
 import { useSharedAgents } from "../agent-state-reads";
 import { useT } from "../i18n/i18n";
 import { useFlipMove } from "../molten-motion";
 import { MoltenButton } from "../suite/button";
-import { Callout } from "../suite/labels";
+import { SegmentedControl } from "../suite/controls";
+import { Callout, CountBadge } from "../suite/labels";
 import { DominoLoader } from "../suite/suite";
 import { AgentsFoldModel, choiceOf, isOpen } from "./brokk-agents-fold";
 import { agentKey, opensSearch, treeMove, wsKey } from "./brokk-agents-keys";
@@ -40,9 +43,11 @@ import {
 } from "./brokk-agents-model";
 import { CanShowAttr, GoAttr, ItemKeyAttr, MainRow, WorkspaceHead, type RowsCtx } from "./brokk-agents-rows";
 import { AgentsTools } from "./brokk-agents-tools";
+import { AgentsViewKind, AgentsViewModel } from "./brokk-agents-view";
 import "./brokk-agents.css";
 import { typingTarget } from "./brokk-group-model";
 import { EmptyLine, PanelFrame } from "./brokk-panel-frame";
+import { QueueView } from "./brokk-queue-view";
 import { agentGroups } from "./brokk-rows-model";
 import { useSessionGroups } from "./brokk-rows-panels";
 import type { BrokkActions } from "./use-brokk-actions";
@@ -55,6 +60,9 @@ export type AgentsInitial = {
     open?: string[];
     // The line that holds the keyboard.
     focus?: string;
+    // The view the panel opens on, and whether the Queue view opens on the priority editor.
+    view?: AgentsViewKind;
+    edit?: boolean;
 };
 
 function NoMatch({ text, onClear }: { text: string; onClear: () => void }) {
@@ -92,6 +100,20 @@ export function AgentsPanel({
     initial?: AgentsInitial;
 }) {
     const t = useT();
+    const viewModel = AgentsViewModel.getInstance();
+    const request = useAtomValue(viewModel.requestAtom, { store: globalStore });
+    const [which, setWhich] = useState<AgentsViewKind>(initial?.view ?? "agents");
+    const [queueAim, setQueueAim] = useState({ dir: "", edit: initial?.edit === true });
+    // The panel opens on Agents; a "See the queue" link, Brokk's question or "show me the queue" asked for the other view.
+    useLayoutEffect(() => {
+        const asked = viewModel.take();
+        if (asked == null) {
+            return;
+        }
+        setWhich("queue");
+        setQueueAim({ dir: asked.dir, edit: asked.edit });
+    }, [request, viewModel]);
+    const { snapshot: queue } = useQueueManager();
     const workspace = useAtomValue(atoms.workspace, { store: globalStore });
     const { loaded, groups: all } = useSessionGroups(now);
     const agents = useMemo(() => agentGroups(all), [all]);
@@ -222,11 +244,60 @@ export function AgentsPanel({
     );
     const ctx: RowsCtx = { query, actions, tabKey, hitKey, onFocusItem: setFocusKey };
     const noMatch = searching && shown.workspaces.length === 0;
+    const queued = queue.waiting.length;
+    const switcher = (
+        <SegmentedControl
+            compact
+            label={t("queue.view.label")}
+            selected={which}
+            onSelect={(value) => setWhich(value as AgentsViewKind)}
+            data-testid="brokk-agents-view-switch"
+            segments={[
+                {
+                    value: "agents",
+                    label: t("queue.view.agents"),
+                    mark: <Users size={12} aria-hidden />,
+                    testId: "brokk-view-agents",
+                },
+                {
+                    value: "queue",
+                    label: (
+                        <>
+                            {t("queue.view.queue")}
+                            {queued > 0 ? (
+                                <CountBadge state="draft" inline data-testid="brokk-view-queue-count">
+                                    {queued}
+                                </CountBadge>
+                            ) : null}
+                        </>
+                    ),
+                    title: t("queue.view.queue"),
+                    mark: <ListOrdered size={12} aria-hidden />,
+                    testId: "brokk-view-queue",
+                },
+            ]}
+        />
+    );
+    if (which === "queue") {
+        return (
+            <QueueView
+                now={now}
+                workspaces={workspaces}
+                entries={entries}
+                actions={actions}
+                switcher={switcher}
+                onClose={onClose}
+                editAtOpen={queueAim.edit}
+                aimDir={queueAim.dir}
+            />
+        );
+    }
     return (
         <PanelFrame
             id="agents"
             title={t("boss.group.panels.agents")}
             count={<NumberedText text={countLine} />}
+            beside={switcher}
             bleed
             onClose={onClose}
             tools={
