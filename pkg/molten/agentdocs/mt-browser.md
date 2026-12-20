@@ -51,7 +51,8 @@ first error. Text that starts with a dash goes after `--` (`molten browser type 
 ## The commands
 
 Every command takes `--json` (the tool's own fields, `text` for what the page said, `files` for the pictures) and exits 1
-with the tool's own sentence when it refuses or fails.
+with the tool's own sentence when it refuses or fails. `molten help` lists every command of `molten`, and `molten browser
+<command> --help` says what one takes.
 
 {{BROWSER_COMMANDS}}
 

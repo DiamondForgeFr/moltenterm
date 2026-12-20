@@ -430,7 +430,7 @@ func TestBatchStepsComeFromAJsonListOrItsObject(t *testing.T) {
 func TestSyntaxAndUsageComeFromTheBindings(t *testing.T) {
 	t.Parallel()
 	want := map[string]string{
-		"browser list":       "browser list",
+		"browser list":       "browser list [--create-if-empty]",
 		"browser open":       "browser open <url|path> [--new-tab] [--reload]",
 		"browser read":       "browser read [tab]",
 		"browser click":      "browser click <x,y|ref> [--tab <n>] [--modifiers <modifiers>]",

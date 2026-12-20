@@ -79,7 +79,8 @@ type pictureWorld struct {
 func makePictureWorld(t *testing.T) *pictureWorld {
 	t.Helper()
 	m, env, page := cliWorld(t)
-	clock := &pictureClock{at: time.Date(2026, 12, 20, 10, 0, 0, 0, time.UTC)}
+	// Starts at the real time: the wait for the developer's answer measures its deadline from m.now with the real clock.
+	clock := &pictureClock{at: time.Now()}
 	m.now = clock.now
 	env.cdpFn = func(key TabKey, method string, params any) (json.RawMessage, error) {
 		if method != opCapture {
@@ -488,7 +489,7 @@ func TestAPictureIsOfTheTerminalsOwnTabsOnly(t *testing.T) {
 
 func TestAPictureOfASiteAsksTheDeveloperFirstAndAnswerNoWritesNothing(t *testing.T) {
 	w := makePictureWorld(t)
-	w.m.permissionTimeout = 2 * time.Second
+	w.m.permissionTimeout = time.Minute
 	w.m.permissionPoll = 20 * time.Millisecond
 	w.page.lock.Lock()
 	w.page.goTo("https://other.example/")
@@ -497,8 +498,15 @@ func TestAPictureOfASiteAsksTheDeveloperFirstAndAnswerNoWritesNothing(t *testing
 	pending := make(chan mcpbrowser.CallResult, 1)
 	go func() { pending <- w.call(mcpbrowser.ToolComputer, w.args(`"action":"screenshot"`)) }()
 	var prompt *PermissionPrompt
+	var early *mcpbrowser.CallResult
 	deadline := time.Now().Add(30 * time.Second)
-	for prompt == nil && time.Now().Before(deadline) {
+	for prompt == nil && early == nil && time.Now().Before(deadline) {
+		select {
+		case r := <-pending:
+			early = &r
+			continue
+		default:
+		}
 		for _, tab := range w.m.panelState(info.key.PanelId).Tabs {
 			if tab.BrowserTabId == info.key.BrowserTabId && tab.Permission != nil {
 				prompt = tab.Permission
@@ -507,6 +515,9 @@ func TestAPictureOfASiteAsksTheDeveloperFirstAndAnswerNoWritesNothing(t *testing
 		if prompt == nil {
 			time.Sleep(5 * time.Millisecond)
 		}
+	}
+	if early != nil {
+		t.Fatalf("the call returned before asking the developer: %s", text(*early))
 	}
 	if prompt == nil || prompt.Site != "other.example" {
 		t.Fatalf("the first picture on a site asks the developer: %+v", prompt)
