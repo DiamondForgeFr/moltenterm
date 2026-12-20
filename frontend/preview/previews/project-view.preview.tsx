@@ -23,10 +23,11 @@ import { AgentStates } from "../../moltenterm-shell/agent-state-store";
 import { I18nModel } from "../../moltenterm-shell/i18n/i18n";
 import { CiJobRecord, CiState } from "../../moltenterm-shell/mission/ci-model";
 import {
-    MissionBuildSourceCommand,
     MissionBuildsCommand,
+    MissionBuildSourceCommand,
     MissionCancelTicketCommand,
     MissionFreezePreviewCommand,
+    MissionLineShipsCommand,
     MissionLogCommand,
     MissionMoveTicketsCommand,
     MissionRefreshCommand,
@@ -40,7 +41,8 @@ import { layoutProjectCards, shownProjectCards } from "../../moltenterm-shell/pr
 import { ProjectCardProps } from "../../moltenterm-shell/project/project-context";
 import { ProjectBody } from "../../moltenterm-shell/project/project-view";
 import { installPreviewRpc } from "../mock/preview-rpc";
-import { rcLineFacts } from "../mock/rc-line-fixture";
+import { rcLineFacts, RcName } from "../mock/rc-line-fixture";
+import { shipsReport } from "../mock/ships-fixture";
 
 import "../../moltenterm-shell/molten-button.css";
 import "../../moltenterm-shell/moltenterm-shell.css";
@@ -116,6 +118,11 @@ const snapshot: MissionSnapshot = {
             },
         ],
     },
+    // What the collector works out for the number (FR-REL-011, `molten release plan`): the first public number is a choice.
+    nextrelease: {
+        public: { channel: "public", how: "decision", base: "1.0.0", version: "1.0.0", tag: "v1.0.0", reason: "" },
+        rc: { channel: "rc", how: "decision", base: "1.0.0", version: "1.0.0-13", tag: "v1.0.0-13", reason: "" },
+    },
     pipeline: { path: ".molten/project.json", present: true, valid: true, errors: [], warnings: [] },
 };
 
@@ -123,6 +130,8 @@ const snapshot: MissionSnapshot = {
 // milestones are the RC's, due in four days, and the one after it.
 if (LineDemo === "open") {
     const waiting = snapshot.git.ahead.slice(0, 9).map((c) => c.sha);
+    snapshot.git.tags = [{ name: "v1.1.0", sha: "t11", date: new Date(Date.now() - 40 * Day).toISOString() }];
+    snapshot.git.lastpublic = "v1.1.0";
     snapshot.line = { ...rcLineFacts(Date.now()), waitingshas: waiting };
     snapshot.github.milestones = [
         {
@@ -142,6 +151,12 @@ if (LineDemo === "open") {
             html_url: "https://example.test/milestone/3",
         },
     ];
+    const lineNumber = { how: "line" as const, base: "1.2.0", level: "minor" as const, source: RcName, reason: "" };
+    snapshot.nextrelease = {
+        public: { ...lineNumber, channel: "public", version: "1.2.0", tag: "v1.2.0" },
+        rc: { ...lineNumber, channel: "rc", version: "1.2.0-2", tag: "v1.2.0-2" },
+        following: [snapshot.github.milestones[1]],
+    };
     if (query.get("block") === "folded") {
         snapshot.line = {
             ...snapshot.line,
@@ -360,6 +375,7 @@ function installMissionAnswers() {
         [MissionBuildSourceCommand]: () => ({}),
         [MissionRefreshCommand]: () => snapshot,
         [MissionFreezePreviewCommand]: (data) => freezePreview(data),
+        [MissionLineShipsCommand]: () => shipsReport("all", Date.now()),
         [MissionMoveTicketsCommand]: (data) => {
             const moved = data?.ticket ? [data.ticket] : [219, 220];
             moved.forEach((n) => Settled.add(n));
