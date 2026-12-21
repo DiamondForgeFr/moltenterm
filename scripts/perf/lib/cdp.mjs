@@ -111,11 +111,12 @@ export function neverRan(e) {
   return /Cannot find context with specified id/.test(String(e?.message ?? e));
 }
 
-// The Electron main process, through its Node inspector. `require` comes from the command-line API.
-export async function connectMain(inspectPort) {
+// The Electron main process, through its Node inspector. `require` comes from the command-line API. `fetch` is for the
+// tests: a real port they believe closed can be taken by another process meanwhile, which may never answer (#3054).
+export async function connectMain(inspectPort, { fetch: get = fetch } = {}) {
   let targets;
   try {
-    targets = await (await fetch(`http://127.0.0.1:${inspectPort}/json/list`)).json();
+    targets = await (await get(`http://127.0.0.1:${inspectPort}/json/list`)).json();
   } catch (e) {
     throw new Error(
       `the main-process inspector on port ${inspectPort} does not answer (${e.message}). A packaged build has ` +
