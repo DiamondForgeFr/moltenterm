@@ -9,6 +9,7 @@
 
 import { t } from "../i18n/i18n";
 import { serverText } from "../i18n/server-text";
+import type { CiRunners } from "./ci-runners-model";
 import type { CicdJob } from "./cicd-live-client";
 import { placeName } from "./cicd-where-model";
 import type { CiPlacementJob, CiPlacements, CiPlacementWord } from "./mission-model";
@@ -35,6 +36,9 @@ export type JobWhere = {
     locked?: "pinned" | "noremote";
     // What this checkout's file says of it when that is not what runs read yet.
     checkout?: string;
+    // The machine of the project's own whose runner runs its remote jobs (#2982): the tag and the tips name it where they would
+    // say GitHub.
+    runner?: string;
 };
 
 // The placement entry of a local CI job, by its name in the pipeline.
@@ -68,14 +72,27 @@ function kindOf(entry: CiPlacementJob): WhereKind {
     return "here";
 }
 
-function tagText(kind: WhereKind): string {
+function tagText(kind: WhereKind, runner: string | undefined): string {
     switch (kind) {
         case "remote":
-            return placeName();
+            return placeName(runner);
         case "loaded":
-            return t("mc.jobs.page.where.tag.loaded", { place: placeName() });
+            return t("mc.jobs.page.where.tag.loaded", { place: placeName(runner) });
     }
     return t("mc.jobs.page.place.local");
+}
+
+// The machine of the project's own that runs a job of the local CI when it goes remote: the one whose `jobs` name it (the
+// Remote CI block's answer). A job whose remote jobs run on more than one machine has no single place to name, so the remote
+// CI's one name stands.
+export function jobRunner(job: CicdJob, runners: CiRunners | undefined): string | undefined {
+    if (job.kind !== "local") {
+        return undefined;
+    }
+    const labels = (runners?.runners ?? [])
+        .filter((runner) => (runner.jobs ?? []).some((named) => named.name === job.key))
+        .map((runner) => runner.label);
+    return labels.length === 1 ? labels[0] : undefined;
 }
 
 function noteText(entry: CiPlacementJob): string {
@@ -107,8 +124,8 @@ function ownChoice(entry: CiPlacementJob): WhereChoice {
 }
 
 // The job's place and where that comes from, for its row; none while the placements are not read or the pipeline the runs
-// read has no such job.
-export function jobWhere(job: CicdJob, placements: CiPlacements): JobWhere | undefined {
+// read has no such job. runner: the machine of the project's own that runs its remote jobs, when one does (jobRunner).
+export function jobWhere(job: CicdJob, placements: CiPlacements, runner?: string): JobWhere | undefined {
     const entry = placementOf(job, placements);
     if (entry == null) {
         return undefined;
@@ -117,13 +134,14 @@ export function jobWhere(job: CicdJob, placements: CiPlacements): JobWhere | und
     const locked = entry.needscomputer ? "pinned" : (entry.remotejobs?.length ?? 0) === 0 ? "noremote" : undefined;
     return {
         kind,
-        tag: tagText(kind),
-        tip: t(`mc.jobs.page.where.tip.${kind}`, { place: placeName() }),
+        tag: tagText(kind, runner),
+        tip: t(`mc.jobs.page.where.tip.${kind}`, { place: placeName(runner) }),
         fact: factOf(entry),
         verdicts: (entry.remotejobs ?? []).map(remoteJobWords),
         own: ownChoice(entry),
         locked,
         checkout: entry.incheckout ? serverText(entry.incheckout.notetext, entry.incheckout.note) : undefined,
+        runner,
     };
 }
 
@@ -194,13 +212,14 @@ export function choiceKeyTarget(key: string, current: number, count: number): nu
     }
 }
 
-// The four choices of a job's menu: the project's default, then the three placements, each with what it does.
-export function whereMenu(job: CicdJob, placements: CiPlacements): WhereMenuItem[] {
+// The four choices of a job's menu: the project's default, then the three placements, each with what it does. runner: as for
+// jobWhere.
+export function whereMenu(job: CicdJob, placements: CiPlacements, runner?: string): WhereMenuItem[] {
     const entry = placementOf(job, placements);
     if (entry == null) {
         return [];
     }
-    const place = placeName();
+    const place = placeName(runner);
     const verdicts = verdictsOf(entry);
     return [
         {

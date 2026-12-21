@@ -567,6 +567,7 @@ function Panel() {
                     ) : undefined
                 }
                 placement={placement}
+                runners={runner ? remoteState.answer : undefined}
             />
         </div>
     );

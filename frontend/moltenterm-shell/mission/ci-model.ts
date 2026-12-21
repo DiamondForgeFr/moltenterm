@@ -44,6 +44,9 @@ export type CiJobRecord = {
     why?: string;
     whytext?: ServerText;
     where?: string;
+    // The label of the project's own machine that ran the remote jobs (#2982), when one did: the panel names it where it
+    // would say GitHub.
+    runner?: string;
     url?: string;
     remote?: CiRemoteJob[];
     back?: boolean;

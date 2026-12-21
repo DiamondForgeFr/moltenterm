@@ -16,9 +16,18 @@ import type { PhaseWhere } from "./run-row-model";
 const PinnedWhyCode = "mission.ci.placement.needsComputer";
 
 // The one place that names where a job handed to the remote CI runs: GitHub's own runners, or a machine of the project's own
-// by its label (#2982). Every surface that says it calls this, so naming a runner later changes one function.
+// by its label (#2982). Every surface that says it calls this, so naming a place changes one function.
 export function placeName(runner?: string): string {
     return runner || t("mc.cicd.live.github");
+}
+
+// The machine of the project's own that ran every one of the remote steps, when they all ran on the same one: what a line that
+// speaks of several jobs at once (a run's tag, its summary) can say. When one ran on GitHub's runners, or on another machine, the
+// line keeps the one name the remote CI has, and each step still names its own place.
+export function sharedRunner(steps: readonly CicdStep[]): string | undefined {
+    const remote = steps.filter((step) => step.place === "remote");
+    const first = remote[0]?.runner;
+    return first && remote.every((step) => step.runner === first) ? first : undefined;
 }
 
 function isCi(run: CicdRun): boolean {
@@ -53,7 +62,7 @@ export type PlaceCount = { place: "local" | "remote"; text: string };
 export function runPlaceTags(run: CicdRun): PlaceCount[] {
     const { here, remote } = runPlaces(run);
     const local = t("mc.cicd.live.here");
-    const away = placeName();
+    const away = placeName(sharedRunner(remoteSteps(run)));
     if (here > 0 && remote > 0) {
         return [
             { place: "local", text: t("mc.cicd.live.place.count", { place: local, count: here }) },
@@ -74,13 +83,16 @@ export function handedJobs(runs: readonly CicdRun[]): number {
 // "3 jobs handed to GitHub": the summary line's part, left out when none was handed.
 export function handedSummary(runs: readonly CicdRun[]): string | false {
     const handed = handedJobs(runs);
-    return handed > 0 && tCount("mc.cicd.live.summary.handed", handed, { place: placeName() });
+    const place = placeName(sharedRunner((runs ?? []).flatMap(remoteSteps)));
+    return handed > 0 && tCount("mc.cicd.live.summary.handed", handed, { place });
 }
 
 // What a finished run's line says of the jobs handed away: "2 on GitHub".
 export function handedContext(run: CicdRun): string {
-    const handed = remoteSteps(run).length;
-    return handed > 0 ? t("mc.cicd.live.ctx.onPlace", { count: handed, place: placeName() }) : "";
+    const steps = remoteSteps(run);
+    return steps.length > 0
+        ? t("mc.cicd.live.ctx.onPlace", { count: steps.length, place: placeName(sharedRunner(steps)) })
+        : "";
 }
 
 // What a GitHub run says of the jobs of the local CI it gives a verdict to: "gives 3 verdicts to the local CI".
@@ -111,7 +123,7 @@ export function stepWhere(step: CicdStep): PhaseWhere | undefined {
     const tip = stepWhy(step);
     if (step.place === "remote") {
         const job = remoteJobName(step);
-        const place = placeName();
+        const place = placeName(step.runner);
         return { kind: "remote", text: job ? t("mc.cicd.live.step.remote", { place, job }) : place, tip };
     }
     if (step.whytext?.code === PinnedWhyCode) {
@@ -140,7 +152,7 @@ export function stepMeta(step: CicdStep, now: number): string {
                 return progress;
             }
             if (remotes.length > 0 && remotes.every((remote) => remote.status === "todo")) {
-                return t("mc.cicd.live.step.queuedRemote", { place: placeName() });
+                return t("mc.cicd.live.step.queuedRemote", { place: placeName(step.runner) });
             }
             return step.startedat > 0 ? duration(now - step.startedat) : "";
         }
@@ -199,7 +211,7 @@ export function remoteJobPage(step: CicdStep): string {
     return (remotes.find((remote) => remote.status === "failed") ?? remotes[0])?.url || step.url || "";
 }
 
-export type RemoteRunLink = { runid: number; url: string };
+export type RemoteRunLink = { runid: number; url: string; runner?: string };
 
 // The remote run a step's log belongs to, for the log's footer ("Run 9154 on GitHub"). null for a step that ran here.
 export function remoteRunOf(step: CicdStep): RemoteRunLink {
@@ -208,14 +220,20 @@ export function remoteRunOf(step: CicdStep): RemoteRunLink {
     }
     const remote = (step.remote ?? []).find((job) => job.runid > 0);
     const url = remoteJobPage(step);
-    return remote && url ? { runid: remote.runid, url } : null;
+    return remote && url ? { runid: remote.runid, url, runner: step.runner || undefined } : null;
+}
+
+function failedRemoteStep(run: CicdRun): CicdStep | undefined {
+    return isCi(run) ? (run.steps ?? []).find((s) => s.status === "failed" && s.place === "remote") : undefined;
 }
 
 // The page of the remote job that failed a red local CI run: it opens as "Remote log".
 export function failedRemotePage(run: CicdRun): string {
-    if (!isCi(run)) {
-        return "";
-    }
-    const step = (run.steps ?? []).find((s) => s.status === "failed" && s.place === "remote");
+    const step = failedRemoteStep(run);
     return step ? remoteJobPage(step) : "";
+}
+
+// The machine of the project's own that ran the remote job that failed the run, when one did.
+export function failedRemoteRunner(run: CicdRun): string | undefined {
+    return failedRemoteStep(run)?.runner || undefined;
 }

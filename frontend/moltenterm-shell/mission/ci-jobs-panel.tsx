@@ -86,6 +86,7 @@ import { PlacementApi, useJobPlacements, WhereChangeRow, WhereMenuButton, WhereT
 import { bandDefaultNote } from "./ci-jobs-where-model";
 import { CiRunRecord } from "./ci-model";
 import { RemoteCiBlock, useCiRunners } from "./ci-runners-block";
+import { CiRunners } from "./ci-runners-model";
 import { CicdJob, CicdPlan, CicdTrigger, useCicdPlan } from "./cicd-live-client";
 import { WorkflowRun } from "./github";
 import { MissionRouteId, useCiState, useMissionRuns } from "./mission-client";
@@ -419,6 +420,9 @@ export type CiJobsPageProps = {
     remote?: React.ReactNode;
     // Where each job of the local CI goes and the means to change it (#2984, FR-MC-053).
     placement?: PlacementApi;
+    // What the Remote CI block read of the project's own machines: a job of the local CI that goes remote on one is named by
+    // the machine's label (#2982).
+    runners?: CiRunners;
 };
 
 function bandTitleKey(id: JobBandId): string {
@@ -512,8 +516,9 @@ export function CiJobsPage(props: CiJobsPageProps) {
             securityChecks: pipeline?.ci?.security?.checks ?? [],
             hasRelease: (pipeline?.release?.rc?.length ?? 0) + (pipeline?.release?.public?.length ?? 0) > 0,
             placements,
+            runners: props.runners,
         }),
-        [now, plan, catalogue, workflowRuns, ciRuns, pipelinePath, pipeline, placements]
+        [now, plan, catalogue, workflowRuns, ciRuns, pipelinePath, pipeline, placements, props.runners]
     );
     const models = useMemo(() => new Map(shown.map((job) => [job.id, jobRow(job, ctx)] as const)), [shown, ctx]);
     const localNote = useMemo(
@@ -763,6 +768,7 @@ export function CiJobsTab({
                     />
                 }
                 placement={placement}
+                runners={runners.answer}
                 notice={
                     launcher.error ? (
                         <Callout tone="danger" compact>

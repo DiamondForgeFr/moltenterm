@@ -23,7 +23,7 @@ func ciStepWhere(step *CicdStep, job CiJobRecord) {
 	if job.Place != CiPlaceRemote {
 		return
 	}
-	step.Where, step.Url = job.Where, job.Url
+	step.Where, step.Runner, step.Url = job.Where, job.Runner, job.Url
 	for _, remote := range job.Remote {
 		step.Remote = append(step.Remote, CicdRemote{File: remote.File, Name: remote.Name, RunId: remote.RunId, Url: remote.Url,
 			Status: remote.Status, Conclusion: remote.Conclusion})

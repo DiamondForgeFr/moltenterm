@@ -21,8 +21,9 @@ import {
     triggerWords,
     WorkflowTrigger,
 } from "./ci-jobs-model";
-import { jobWhere, placeFits, type JobWhere } from "./ci-jobs-where-model";
+import { jobRunner, jobWhere, placeFits, type JobWhere } from "./ci-jobs-where-model";
 import { CiJobRecord, ciRunLabel, CiRunRecord, CiStatus } from "./ci-model";
+import type { CiRunners } from "./ci-runners-model";
 import { cicdProgress, type CicdAction, type CicdJob, type CicdLast, type CicdTrigger } from "./cicd-live-client";
 import { placeName } from "./cicd-where-model";
 import { isProductionLike } from "./deploy-model";
@@ -471,6 +472,9 @@ export type JobRowContext = {
     hasRelease: boolean;
     // Where each job of the local CI goes (#2984); absent while it is not read.
     placements?: CiPlacements;
+    // The machines of the project's own and the jobs of the local CI that run on each (#2982): a job that goes remote on one is
+    // named by its label; absent while it is not read.
+    runners?: CiRunners;
 };
 
 // The job before this one in its lane: a lane's jobs run in order and a failure stops the rest of it.
@@ -635,7 +639,7 @@ function ranOn(last: LocalJobLast): string {
         return ciRunLabel(last.run, t);
     }
     const run = last.job.remote?.find((remote) => remote.runid > 0)?.runid;
-    const place = placeName();
+    const place = placeName(last.job.runner);
     return run ? t("mc.jobs.page.status.onRun", { place, run }) : place;
 }
 
@@ -650,7 +654,7 @@ export function localStatus(last: LocalJobLast, now: number): JobStatus {
         case "running": {
             const running =
                 last.job?.place === "remote"
-                    ? t("mc.jobs.page.status.runningOn", { place: placeName() })
+                    ? t("mc.jobs.page.status.runningOn", { place: placeName(last.job.runner) })
                     : t("mc.jobs.page.status.running");
             return {
                 kind: "running",
@@ -719,7 +723,7 @@ function whereRelations(where: JobWhere | undefined): JobRelation[] {
     return (where?.verdicts ?? []).map((text) => ({
         symbol: "verdict",
         text: t("mc.jobs.page.where.verdict", { job: text }),
-        tip: t("mc.jobs.page.where.verdictTip", { place: placeName() }),
+        tip: t("mc.jobs.page.where.verdictTip", { place: placeName(where?.runner) }),
     }));
 }
 
@@ -747,7 +751,7 @@ export function jobRow(job: CicdJob, ctx: JobRowContext): JobRowModel {
         status = lastStatus(job.last, ctx.now);
     }
     const launch = job.trigger === "manual" ? LaunchKinds[job.kind] : undefined;
-    const where = jobWhere(job, ctx.placements);
+    const where = jobWhere(job, ctx.placements, jobRunner(job, ctx.runners));
     const path = job.kind === "workflow" ? workflow?.path : ctx.pipelinePath;
     const idTip = [
         workflow?.name && workflow.name !== job.file ? workflow.name : "",

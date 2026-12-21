@@ -12,6 +12,7 @@ import { I18nModel } from "../i18n/i18n";
 import type { CatalogueWorkflow } from "./ci-jobs-model";
 import { CiJobsPage, CiJobsPageProps } from "./ci-jobs-panel";
 import type { PlacementApi } from "./ci-jobs-where";
+import type { CiRunners } from "./ci-runners-model";
 import type { CicdJob, CicdPlan } from "./cicd-live-client";
 import type { CiPlacements } from "./mission-model";
 
@@ -368,6 +369,43 @@ describe("where each job of the local CI runs (#2984)", () => {
         expect(unread).not.toContain('data-testid="ci-job-where"');
         expect(unread).not.toContain('data-testid="ci-job-where-button"');
         expect(render()).not.toContain("ci-job-where");
+    });
+
+    it("names the project's own machine in the tag of a job that goes remote on it, and keeps both tags of a workflow job", () => {
+        const runners: CiRunners = {
+            dir: Dir,
+            saasfoundry: false,
+            problems: 0,
+            runners: [
+                {
+                    label: "orbit-runner",
+                    from: "pipeline",
+                    file: ".molten/project.json",
+                    field: "ci.runner",
+                    state: "online",
+                    registered: 1,
+                    jobs: [{ name: "vitest" }],
+                    files: [],
+                    handed: [],
+                },
+            ],
+        };
+        const vitest = rowOf(render({ placement: api(), runners }), "Vitest");
+        expect(vitest).toContain('data-where="remote"');
+        expect(vitest).toContain(">orbit-runner<");
+        expect(rowOf(render({ placement: api(), runners }), "Ledger")).not.toContain("orbit-runner");
+        expect(rowOf(render({ placement: api() }), "Vitest")).not.toContain("orbit-runner");
+        const hosted = render({
+            placement: api(),
+            plan: {
+                ...Plan,
+                jobs: Jobs.map((j) => (j.id === "gh:ci.yml:lint" ? { ...j, runner: "orbit-runner" } : j)),
+            },
+        });
+        const lint = rowOf(hosted, "Lint");
+        expect(lint).toContain("orbit-runner");
+        expect(lint).not.toContain("ci-job-where");
+        expect(rowOf(hosted, "Vitest")).toContain('data-testid="ci-job-where"');
     });
 
     it("adds the project's default to the note of the local CI's group", () => {

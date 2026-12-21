@@ -39,7 +39,7 @@ import {
     cicdWaitingSummary,
 } from "./cicd-live-model";
 import { RemoteRunLink, RunPlaceTags, RunWhyLines } from "./cicd-where";
-import { failedRemotePage, placeName, runIsMixed, waitsForRemote } from "./cicd-where-model";
+import { failedRemotePage, failedRemoteRunner, placeName, runIsMixed, waitsForRemote } from "./cicd-where-model";
 import { usePendingLock } from "./pending-action";
 import { LogToggle, RowInsetClass, RunLogArea, RunRow, RunSteps, RunUnfolded } from "./run-row";
 
@@ -143,7 +143,9 @@ function RunningRow({
                             variant="secondary"
                             type="button"
                             className={ActionLayout}
-                            data-tip={t("mc.cicd.live.action.remoteLogTip", { place: placeName() })}
+                            data-tip={t("mc.cicd.live.action.remoteLogTip", {
+                                place: placeName(failedRemoteRunner(run)),
+                            })}
                             onClick={() => env.open(remotePage)}
                             data-testid="cicd-live-remote-log"
                         >

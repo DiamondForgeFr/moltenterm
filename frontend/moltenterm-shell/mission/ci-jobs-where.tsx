@@ -176,7 +176,7 @@ export function WhereMenuButton({ job, where, api }: { job: CicdJob; where: JobW
     }
     const locked = where.locked === "noremote";
     const busy = api.busy === job.key;
-    const items = whereMenu(job, api.placements);
+    const items = whereMenu(job, api.placements, where.runner);
     return (
         <span ref={setAnchor} className="relative inline-flex">
             <MoltenButton

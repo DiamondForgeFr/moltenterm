@@ -89,11 +89,13 @@ export type CicdStep = {
     substeps?: CicdSubstep[];
     // A job of the local CI: where it runs and why (#2984). Back: it started remote and runs here now. For a remote one,
     // the run that runs it ("github-actions run 42"), the remote jobs that stand for it, and what it waits for: a job whose
-    // remote run has not started is still to do, and wait says what for.
+    // remote run has not started is still to do, and wait says what for. runner is the label of the project's own machine
+    // that ran it (#2982), when one did.
     place?: CicdStepPlace;
     why?: string;
     whytext?: ServerText;
     where?: string;
+    runner?: string;
     wait?: string;
     waittext?: ServerText;
     back?: boolean;
