@@ -60,6 +60,30 @@ func (dt *wsDropTracker) dropped(stableId string, err error) {
 	drop.stop = dt.startTimer(dt.grace, func() { dt.expire(stableId, drop) })
 }
 
+// #3056: the tab's new socket can be up before the read of its old one ends (the old one is dead on the network, its
+// read only notices later), so connected() found nothing to match and the 1006 would wait for a reconnection that
+// already happened. A 1006 whose stableid holds a newer connection, registered within the grace period, is a
+// recovered drop at once. The age bound keeps a second live view (registered long before) from hiding this view's
+// loss. GlobalLock is held across the check and dropped(), and HandleWsInternal calls connected() after registerConn,
+// so a reconnection racing this drop is seen by one side or the other.
+func holdOrRecoverDrop(stableId string, connId string, err error, dt *wsDropTracker) {
+	GlobalLock.Lock()
+	defer GlobalLock.Unlock()
+	if hasNewerConnLocked(stableId, connId, dt.now().Add(-dt.grace)) {
+		log.Printf("[websocket] ReadPump dropped (%s), already reconnected: %v\n", stableId, err)
+		return
+	}
+	dt.dropped(stableId, err)
+}
+
+func hasNewerConnLocked(stableId string, connId string, since time.Time) bool {
+	cur := RouteToConnMap[stableId]
+	if cur == nil || connId == "" || cur.ConnId == connId {
+		return false
+	}
+	return !cur.RegisteredAt.Before(since)
+}
+
 func (dt *wsDropTracker) connected(stableId string) {
 	drop := dt.takeOldest(stableId)
 	if drop == nil {

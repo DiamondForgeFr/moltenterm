@@ -266,6 +266,74 @@ func TestDropsAreCountedPerStableId(t *testing.T) {
 	}
 }
 
+// #3056: puts a connection of stableId in RouteToConnMap, as registerConn does, and takes it out after the test.
+func setTestCurrentConn(t *testing.T, stableId string, connId string, registeredAt time.Time) {
+	t.Helper()
+	GlobalLock.Lock()
+	defer GlobalLock.Unlock()
+	RouteToConnMap[stableId] = &StableConnInfo{ConnId: connId, LinkId: baseds.NoLinkId, RegisteredAt: registeredAt}
+	t.Cleanup(func() { removeTestCurrentConn(stableId) })
+}
+
+func removeTestCurrentConn(stableId string) {
+	GlobalLock.Lock()
+	defer GlobalLock.Unlock()
+	delete(RouteToConnMap, stableId)
+}
+
+// #3056: the tab's new socket is registered before the read of its old one ends with a 1006.
+func TestDropAfterTheTabReconnectedFirstIsARecoveredDrop(t *testing.T) {
+	output := captureLog(t)
+	st, drops, timers := makeTestDropState(t)
+	st.connId = "conn-old"
+	drops.connected("tab:test")
+	setTestCurrentConn(t, "tab:test", "conn-new", time.Now())
+	runReadLoopUntilClosed(t, "tab:test", st, dropClientConnection)
+	if drops.pendingCount("tab:test") != 0 {
+		t.Fatalf("a 1006 was held although its tab had already reconnected")
+	}
+	timers.endGrace()
+	logs := output.String()
+	if strings.Contains(logs, "ReadPump error") {
+		t.Fatalf("a drop whose tab had already reconnected was logged as an error: %s", logs)
+	}
+	if strings.Count(logs, "ReadPump dropped (tab:test), already reconnected: websocket: close 1006") != 1 {
+		t.Fatalf("missing the already-reconnected line: %s", logs)
+	}
+}
+
+// #3056: the connection in RouteToConnMap is the one that dropped, so nobody came back yet.
+func TestDropOfTheCurrentConnectionIsHeld(t *testing.T) {
+	output := captureLog(t)
+	st, drops, timers := makeTestDropState(t)
+	st.connId = "conn-old"
+	setTestCurrentConn(t, "tab:test", "conn-old", time.Now())
+	runReadLoopUntilClosed(t, "tab:test", st, dropClientConnection)
+	if drops.pendingCount("tab:test") != 1 {
+		t.Fatalf("the 1006 of the current connection was not held")
+	}
+	timers.endGrace()
+	if logs := output.String(); strings.Count(logs, "ReadPump error (tab:test)") != 1 || strings.Contains(logs, "ReadPump dropped") {
+		t.Fatalf("a drop nobody came back for was not an error: %s", logs)
+	}
+}
+
+// #2954, #3056: a second live view of the tab, registered long before, does not hide this view's lost socket.
+func TestDropBesideAnOlderLiveViewIsStillAnError(t *testing.T) {
+	output := captureLog(t)
+	st, drops, timers := makeTestDropState(t)
+	st.connId = "conn-view-a"
+	setTestCurrentConn(t, "tab:test", "conn-view-b", time.Now().Add(-2*drops.grace))
+	runReadLoopUntilClosed(t, "tab:test", st, dropClientConnection)
+	if drops.pendingCount("tab:test") != 1 {
+		t.Fatalf("an older live view was taken for a reconnection")
+	}
+	timers.endGrace()
+	if logs := output.String(); strings.Count(logs, "ReadPump error (tab:test)") != 1 || strings.Contains(logs, "ReadPump dropped") {
+		t.Fatalf("an older live view hid a lost socket: %s", logs)
+	}
+}
+
 // #2954: the real timer path logs the error once the grace period is over, and leaves nothing pending.
 func TestDropTrackerRealTimerLogsTheErrorAfterTheGrace(t *testing.T) {
 	output := captureLog(t)
