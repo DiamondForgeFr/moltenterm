@@ -11,7 +11,7 @@ import http from "http";
 import { AddressInfo } from "net";
 import os from "os";
 import path from "path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
     releaseFileName,
     ReleaseInstallPlan,
@@ -19,7 +19,7 @@ import {
 } from "../frontend/moltenterm-shell/update/release-install";
 import { readReleaseKey } from "./moltenterm-openpgp";
 import { FakeSignedAt, makeFakeKey } from "./moltenterm-openpgp-testkit";
-import { InstallDeps, ReleaseInstaller, StageFn } from "./moltenterm-release-install-core";
+import { InstallDeps, ReleaseInstaller, StageFn, StallWatch, timerStallWatch } from "./moltenterm-release-install-core";
 
 const Version = "1.0.0-9";
 const Tag = `v${Version}`;
@@ -72,6 +72,18 @@ const send =
         res.end(body);
     };
 
+// Sends the first bytes of a file and nothing more.
+const trickle: Route = (_req, res) => {
+    res.writeHead(200, { "content-length": "100000" });
+    res.write(Buffer.alloc(10));
+};
+
+// The download stalls as soon as its first bytes are in: the stall is the test's signal, not a real wait (#3054).
+const stallAfterFirstBytes: StallWatch = (onStall) => ({
+    feed: () => queueMicrotask(onStall),
+    stop: () => {},
+});
+
 type Setup = {
     sums?: string;
     signWith?: ReturnType<typeof makeFakeKey>;
@@ -81,7 +93,7 @@ type Setup = {
     fileSent?: Route;
     plan?: ReleaseInstallPlan;
     stage?: StageFn;
-    stallMs?: number;
+    stallWatch?: StallWatch;
     sumsRoute?: Route;
     dead?: boolean;
 };
@@ -139,7 +151,7 @@ async function fixture(setup: Setup = {}) {
         reveal: (f) => calls.revealed.push(f),
         publish: (s) => states.push(s),
         nowMs: () => (FakeSignedAt + 10) * 1000,
-        stallMs: setup.stallMs,
+        stallWatch: setup.stallWatch,
     };
     const installer = new ReleaseInstaller(deps);
     cleanups.push(() => installer.whenDone());
@@ -284,17 +296,27 @@ describe("refusals", () => {
     });
 
     it("a download that stalls", async () => {
-        await refused(
-            {
-                stallMs: 300,
-                fileSent: (_req, res) => {
-                    res.writeHead(200, { "content-length": "100000" });
-                    res.write(Buffer.alloc(10));
-                },
-            },
-            "network",
-            /no data/
-        );
+        await refused({ stallWatch: stallAfterFirstBytes, fileSent: trickle }, "network", /no data/);
+    });
+
+    it("gives a download up once no byte came for the stall time, and not before", () => {
+        vi.useFakeTimers();
+        try {
+            const onStall = vi.fn();
+            const watch = timerStallWatch(1000)(onStall);
+            vi.advanceTimersByTime(999);
+            watch.feed();
+            vi.advanceTimersByTime(999);
+            expect(onStall).not.toHaveBeenCalled();
+            vi.advanceTimersByTime(1);
+            expect(onStall).toHaveBeenCalledTimes(1);
+            const stopped = timerStallWatch(1000)(onStall);
+            stopped.stop();
+            vi.advanceTimersByTime(5000);
+            expect(onStall).toHaveBeenCalledTimes(1);
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it("a platform step that judges the file unfit", async () => {
@@ -316,13 +338,7 @@ describe("what it will not start", () => {
     it("an install it cannot act on, an offer whose tag is not its version, and a second release meanwhile", async () => {
         const none = await fixture({ plan: { mode: "none", reason: "platform" } });
         expect(none.installer.start(Offer)).toMatchObject({ ok: false, error: { kind: "unsupported" } });
-        const f = await fixture({
-            fileSent: (_req, res) => {
-                res.writeHead(200, { "content-length": "100000" });
-                res.write(Buffer.alloc(10));
-            },
-            stallMs: 200,
-        });
+        const f = await fixture({ fileSent: trickle, stallWatch: stallAfterFirstBytes });
         expect(f.installer.start({ tag: "v1.0.0-9", version: "1.0.0-8" })).toMatchObject({
             ok: false,
             error: { kind: "stale" },

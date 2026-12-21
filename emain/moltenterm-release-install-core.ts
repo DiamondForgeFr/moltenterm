@@ -39,6 +39,23 @@ const SmallFileTimeoutMs = 30_000;
 
 export type FetchLike = (url: string, init: { signal: AbortSignal; credentials?: "omit" }) => Promise<Response>;
 
+// Watches one download for a stall: started before the request, fed at each chunk, stopped when the download ends, and
+// calls onStall once no byte came for too long. The app's is a timer (timerStallWatch); a test gives its own, which says
+// when the download has stalled, so it never waits for a clock (#3054).
+export type StallWatch = (onStall: () => void) => { feed: () => void; stop: () => void };
+
+export function timerStallWatch(stallMs: number): StallWatch {
+    return (onStall) => {
+        let timer: NodeJS.Timeout = null;
+        const feed = () => {
+            clearTimeout(timer);
+            timer = setTimeout(onStall, stallMs);
+        };
+        feed();
+        return { feed, stop: () => clearTimeout(timer) };
+    };
+}
+
 // What the platform does with the verified file (macOS: unpack and judge the app; Linux: check the AppImage's place).
 export type StageResult = { ok: true; swap: PendingSwap } | { ok: false; error: ReleaseInstallError };
 export type StageFn = (staged: {
@@ -68,7 +85,8 @@ export type InstallDeps = {
     reveal: (file: string) => void;
     publish: (state: ReleaseInstallState) => void;
     nowMs: () => number;
-    stallMs?: number;
+    // Defaults to a timer of DefaultStallMs.
+    stallWatch?: StallWatch;
 };
 
 export type OfferToInstall = { tag: string; version: string };
@@ -311,15 +329,12 @@ export class ReleaseInstaller {
 
     private async downloadFile(url: string, file: string, offer: OfferToInstall, signal: AbortSignal): Promise<string> {
         const { deps } = this;
-        const stallMs = deps.stallMs ?? DefaultStallMs;
         const stall = new AbortController();
         const watched = AbortSignal.any([signal, stall.signal]);
-        let timer: NodeJS.Timeout = null;
-        const feed = () => {
-            clearTimeout(timer);
-            timer = setTimeout(() => stall.abort(new Error("no data for a while")), stallMs);
-        };
-        feed();
+        const watch = (deps.stallWatch ?? timerStallWatch(DefaultStallMs))(() =>
+            stall.abort(new Error("no data for a while"))
+        );
+        const feed = watch.feed;
         try {
             let response: Response;
             try {
@@ -380,7 +395,7 @@ export class ReleaseInstaller {
             }
             return hash.digest("hex");
         } finally {
-            clearTimeout(timer);
+            watch.stop();
         }
     }
 
