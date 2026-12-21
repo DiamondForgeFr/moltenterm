@@ -57,6 +57,14 @@ Vitest 4.1.12 fixes the UI-server and mocker advisories. The existing test API s
 mock signatures are explicit, and reusing an existing console spy requires clearing setup calls before observing
 the action under test. Production window/agent behavior is unchanged.
 
+Papa Parse moves to 5.7.1 (#3058: GHSA-2m3w-6mh6-8j3w, quadratic scan of a quoted CSV without a delimiter). Its one
+caller is the CSV preview (`frontend/app/view/preview/csvview.tsx`), which parses files of up to 10 MB in the renderer.
+parse5 moves to 8.1.1 where the application ships it (#3058: GHSA-wp8c-jm64-5g84, a `RangeError` on two low
+surrogates) by a lock update of its two parents within their ranges, without an override: hast-util-raw 9.2.2 (raw HTML
+in Markdown, through rehype-raw) and hast-util-from-html 2.1.0 (through Streamdown's rehype-katex). parse5 8 is
+ESM-only, as its two parents are. `scripts/security/parser-runtime.test.ts` checks both advisories' inputs. The docs
+workspace keeps parse5 7.3.0, reviewed in `TRIAGE.md` with plist 3.1.0.
+
 Two dependency-specific overrides are deliberately bounded:
 
 - Monaco remains on 0.55.x because its current YAML worker manager imports that line's legacy ESM paths.
