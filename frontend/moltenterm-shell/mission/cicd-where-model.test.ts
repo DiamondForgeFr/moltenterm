@@ -19,6 +19,7 @@ import {
 } from "./cicd-live-model";
 import {
     failedRemotePage,
+    failedRemoteRunner,
     handedContext,
     handedSummary,
     placeName,
@@ -28,6 +29,7 @@ import {
     runPlaceTags,
     runWhyGroups,
     servesContext,
+    sharedRunner,
     stepMeta,
     stepWhere,
     waitsForRemote,
@@ -331,6 +333,57 @@ describe("the rows of a run", () => {
             "GitHub · Frontend",
             "here · needs this computer",
         ]);
+    });
+});
+
+describe("a job the project's own machine ran (#2982)", () => {
+    const Machine = "orbit-runner";
+    const OnMachine = (id: string, status: CicdStep["status"], over: Partial<CicdStep> = {}) =>
+        away(id, status, [remote(id, status === "done" ? "done" : "running")], {
+            where: `self-hosted ${Machine} run 9154`,
+            runner: Machine,
+            ...over,
+        });
+
+    it("names the machine where a step would say GitHub, and keeps GitHub for a step no machine of the project ran", () => {
+        expect(stepWhere(OnMachine("Typecheck", "done")).text).toBe("orbit-runner · Typecheck");
+        expect(stepWhere(away("Typecheck", "done", [remote("Typecheck", "done")])).text).toBe("GitHub · Typecheck");
+        expect(stepMeta(OnMachine("a", "running", { remote: [remote("A", "todo")] }), Now)).toBe(
+            "queued on orbit-runner"
+        );
+    });
+
+    it("gives the run's tags, summary and context the machine only when every handed job ran on the same one", () => {
+        const all = ciRun([here("ledger", "done"), OnMachine("typecheck", "done"), OnMachine("vitest", "done")]);
+        expect(runPlaceTags(all).map((tag) => tag.text)).toEqual(["This computer · 1", "orbit-runner · 2"]);
+        expect(handedSummary([all])).toBe("2 jobs handed to orbit-runner");
+        expect(handedContext(all)).toBe("2 on orbit-runner");
+        const mixed = ciRun([OnMachine("typecheck", "done"), away("vitest", "done", [remote("Frontend", "done")])]);
+        expect(runPlaceTags(mixed).map((tag) => tag.text)).toEqual(["GitHub"]);
+        expect(handedSummary([mixed])).toBe("2 jobs handed to GitHub");
+        expect(handedContext(mixed)).toBe("2 on GitHub");
+    });
+
+    it("says who shares the work only for a run with remote steps", () => {
+        expect(sharedRunner([OnMachine("a", "done"), OnMachine("b", "done")])).toBe(Machine);
+        expect(
+            sharedRunner([OnMachine("a", "done"), OnMachine("b", "done", { runner: "other-runner" })])
+        ).toBeUndefined();
+        expect(sharedRunner([here("a", "done", { runner: Machine })])).toBeUndefined();
+        expect(sharedRunner([])).toBeUndefined();
+    });
+
+    it("names the machine on the link to the remote run and on the remote log of a red run", () => {
+        expect(remoteRunOf(OnMachine("Typecheck", "done"))).toEqual({
+            runid: 9154,
+            url: `${RunUrl}/job/Typecheck`,
+            runner: Machine,
+        });
+        expect(remoteRunOf(Mixed.steps[1]).runner).toBeUndefined();
+        const red = ciRun([OnMachine("vitest", "failed")], { state: "failure" });
+        expect(failedRemoteRunner(red)).toBe(Machine);
+        expect(failedRemoteRunner(ciRun([away("vitest", "failed", [remote("Frontend", "failed")])]))).toBeUndefined();
+        expect(failedRemoteRunner({ ...red, source: "github" })).toBeUndefined();
     });
 });
 

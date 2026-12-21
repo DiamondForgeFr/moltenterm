@@ -12,6 +12,7 @@ import {
     bandDefaultNote,
     choiceKeyTarget,
     defaultKind,
+    jobRunner,
     jobWhere,
     placeFits,
     placementOf,
@@ -19,6 +20,7 @@ import {
     whereMenu,
 } from "./ci-jobs-where-model";
 import type { CiRunRecord } from "./ci-model";
+import type { CiRunners } from "./ci-runners-model";
 import type { CicdJob } from "./cicd-live-client";
 import type { CiPlacementJob, CiPlacements } from "./mission-model";
 
@@ -309,6 +311,99 @@ describe("the status of a job that ran remote", () => {
         const lasts = localJobLasts([record({ place: "local", back: true })]);
         expect(localStatus(lasts.get("typecheck"), Now).text).toBe("green on develop");
         expect(localStatus(lasts.get("typecheck"), Now).url).toBeUndefined();
+    });
+});
+
+describe("a job whose remote jobs run on the project's own machine (#2982)", () => {
+    const Machine = "orbit-runner";
+    const runners = (...machines: [label: string, jobs: string[]][]): CiRunners => ({
+        dir: "/p",
+        saasfoundry: false,
+        problems: 0,
+        runners: machines.map(([label, jobs]) => ({
+            label,
+            from: "pipeline",
+            file: ".molten/project.json",
+            field: "ci.runner",
+            state: "online",
+            registered: 1,
+            jobs: jobs.map((name) => ({ name })),
+            files: [],
+            handed: [],
+        })),
+    });
+    const ctx = (answer?: CiRunners): JobRowContext => ({
+        now: Now,
+        jobs: [],
+        actions: [],
+        workflows: new Map(),
+        workflowRuns: [],
+        locals: new Map(),
+        pipelinePath: "/p/.molten/project.json",
+        securityChecks: [],
+        hasRelease: false,
+        placements: Placements,
+        runners: answer,
+    });
+
+    it("finds the machine that runs a job of the local CI, and none when none, or several, do", () => {
+        const one = runners([Machine, ["vitest", "typecheck"]]);
+        expect(jobRunner(local("vitest"), one)).toBe(Machine);
+        expect(jobRunner(local("ledger"), one)).toBeUndefined();
+        expect(
+            jobRunner(local("vitest"), runners([Machine, ["vitest"]], ["other-runner", ["vitest"]]))
+        ).toBeUndefined();
+        expect(jobRunner(local("vitest"), undefined)).toBeUndefined();
+        expect(jobRunner(local("vitest", { kind: "workflow" }), one)).toBeUndefined();
+    });
+
+    it("names the machine in the tag, the tip, the verdict relation and the menu where it would say GitHub", () => {
+        const remote = jobWhere(local("vitest"), Placements, Machine);
+        expect(remote).toMatchObject({ kind: "remote", tag: Machine, runner: Machine });
+        expect(remote.tip).toContain(Machine);
+        expect(jobWhere(local("typecheck"), Placements, Machine).tag).toBe("orbit-runner when loaded");
+        expect(jobWhere(local("ledger"), Placements, Machine)).toMatchObject({ kind: "here", tag: "This computer" });
+        const menu = whereMenu(local("typecheck"), Placements, Machine);
+        expect(menu[2].label).toBe("orbit-runner, every run");
+        expect(menu[3].label).toBe("orbit-runner when this computer is loaded");
+        expect(whereMenu(local("typecheck"), Placements)[2].label).toBe("GitHub, every run");
+    });
+
+    it("gives a row the machine's name from what the Remote CI block read, and GitHub's while that is not read", () => {
+        expect(jobRow(local("vitest"), ctx(runners([Machine, ["vitest"]]))).where).toMatchObject({
+            tag: Machine,
+            runner: Machine,
+        });
+        expect(jobRow(local("vitest"), ctx()).where.tag).toBe("GitHub");
+        expect(jobRow(local("vitest"), ctx(runners([Machine, ["vitest"]]))).relations[0].tip).toContain(Machine);
+    });
+
+    it("says in the status which machine ran or runs a job", () => {
+        const record = (over: Partial<CiRunRecord["jobs"][number]>): CiRunRecord => ({
+            id: "r1",
+            dir: "/p",
+            sha: "a1b2c3d4e5f",
+            tree: "t",
+            branch: "develop",
+            startedat: Now - 600_000,
+            finishedat: Now - 300_000,
+            status: "success",
+            jobs: [{ name: "vitest", status: "success", startedat: Now - 600_000, finishedat: Now - 300_000, ...over }],
+        });
+        const done = localJobLasts([
+            record({
+                place: "remote",
+                runner: Machine,
+                remote: [{ file: "ci.yml", name: "Frontend", runid: 9154, status: "done", conclusion: "success" }],
+            }),
+        ]);
+        expect(localStatus(done.get("vitest"), Now).text).toBe("green on orbit-runner run 9154");
+        const going = localJobLasts([
+            record({ place: "remote", runner: Machine, status: "running", finishedat: undefined }),
+        ]);
+        expect(localStatus(going.get("vitest"), Now).text).toMatch(/^running on orbit-runner/);
+        const hosted = localJobLasts([record({ place: "remote" })]);
+        expect(localStatus(hosted.get("vitest"), Now).text).toBe("green on GitHub");
     });
 });
 

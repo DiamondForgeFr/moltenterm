@@ -97,7 +97,7 @@ export function RemoteRunLink({ step, open }: { step: CicdStep; open: (url: stri
             className="inline-flex items-center gap-1"
         >
             <ExternalLink className="size-3" aria-hidden />
-            {t("mc.cicd.live.remoteRun", { run: link.runid, place: placeName() })}
+            {t("mc.cicd.live.remoteRun", { run: link.runid, place: placeName(link.runner) })}
         </MoltenButton>
     );
 }

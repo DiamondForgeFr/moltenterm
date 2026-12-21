@@ -101,11 +101,12 @@ type CicdStep struct {
 	Substeps []CicdSubstep `json:"substeps,omitempty"`
 	// Where a job of the local CI runs (#2984, FR-MC-053): CiPlaceLocal or CiPlaceRemote, why when it could have run
 	// elsewhere, and for a remote one the run that runs it, what it waits for and the remote jobs that stand for it. Back: it
-	// started remote and runs here now.
+	// started remote and runs here now. Runner is the label of the project's own machine that ran it (#2982), when one did.
 	Place    string       `json:"place,omitempty"`
 	Why      string       `json:"why,omitempty"`
 	WhyText  *uimsg.Text  `json:"whytext,omitempty"`
 	Where    string       `json:"where,omitempty"`
+	Runner   string       `json:"runner,omitempty"`
 	Wait     string       `json:"wait,omitempty"`
 	WaitText *uimsg.Text  `json:"waittext,omitempty"`
 	Back     bool         `json:"back,omitempty"`
