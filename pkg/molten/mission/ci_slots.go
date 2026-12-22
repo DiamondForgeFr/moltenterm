@@ -228,6 +228,7 @@ func (c *Ci) takeLane(progress *ciRunProgress, slots *laneSlots, lane []molten.P
 	}
 	told := ""
 	waited := false
+	asked := c.now()
 	place, err := slots.take(func(st resources.SlotStatus) {
 		line, text := slotWaiting(st)
 		if line == told {
@@ -242,6 +243,10 @@ func (c *Ci) takeLane(progress *ciRunProgress, slots *laneSlots, lane []molten.P
 	})
 	if waited {
 		progress.setJobs(names, func(j *CiJobRecord) { j.Wait, j.WaitText = "", nil })
+	}
+	if err == nil {
+		ms := max(c.now().Sub(asked).Milliseconds(), 0)
+		progress.setJobs(names, func(j *CiJobRecord) { j.WaitedMs = &ms })
 	}
 	return place, err
 }

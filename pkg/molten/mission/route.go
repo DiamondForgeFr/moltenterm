@@ -107,6 +107,33 @@ func (l *routeLink) handleCi(command string, data any) (any, error) {
 			return nil, err
 		}
 		return l.ci.Runners(req)
+	case CiTuneCommand:
+		var req CiTuneRequest
+		if err := utilfn.ReUnmarshal(&req, data); err != nil {
+			return nil, err
+		}
+		return l.ci.Tune(req)
+	case CiTuneApplyCommand, CiTuneSettleCommand, CiTuneOpenCommand:
+		var req CiTuneActRequest
+		if err := utilfn.ReUnmarshal(&req, data); err != nil {
+			return nil, err
+		}
+		switch command {
+		case CiTuneApplyCommand:
+			return l.ci.TuneApply(req)
+		case CiTuneSettleCommand:
+			return l.ci.TuneSettle(req)
+		}
+		return nil, l.ci.TuneOpen(req)
+	case CiTuneNudgeCommand, CiTuneNudgeAckCommand:
+		var req CiTuneNudgeRequest
+		if err := utilfn.ReUnmarshal(&req, data); err != nil {
+			return nil, err
+		}
+		if command == CiTuneNudgeAckCommand {
+			return l.ci.TuneNudgeAck(req)
+		}
+		return l.ci.TuneNudge(req)
 	}
 	return nil, fmt.Errorf("unknown mission control command %q", command)
 }
@@ -673,6 +700,12 @@ var windowCommands = map[string]string{
 	MoveTicketsCommand:     "an open ticket is moved to another milestone from a MoltenTerm window, an agent runs gh issue edit",
 	CancelTicketCommand:    "an open ticket is cancelled from a MoltenTerm window, an agent runs gh issue close",
 	CicdDismissCommand:     "a red run is dismissed from the CI/CD queue from a MoltenTerm window",
+	// The tune (FR-MC-052) proposes to agents and applies nothing for them: a placement, a number of the budget and a pane of
+	// the system's settings change only on the developer's confirmed click, one proposal at a time.
+	CiTuneApplyCommand:    "a proposal of the tune is applied from a MoltenTerm window, an agent reads molten resources tune",
+	CiTuneSettleCommand:   "a proposal of the tune is answered from a MoltenTerm window, an agent reads molten resources tune",
+	CiTuneOpenCommand:     "the system's settings are opened from a MoltenTerm window, an agent reads molten resources tune",
+	CiTuneNudgeAckCommand: "a nudge of the tune is answered from a MoltenTerm window",
 	// The release setup writes in the project and starts a coding agent (FR-MC-036): the developer's click only.
 	SetupRefineCommand: "a release setup is refined from a MoltenTerm window",
 	SetupWriteCommand:  "a release setup is written from a MoltenTerm window",
