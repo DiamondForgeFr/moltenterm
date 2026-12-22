@@ -64,6 +64,9 @@ type CiJobRecord struct {
 	// that runs remote says what it waits for (its push, its remote run).
 	Wait     string      `json:"wait,omitempty"`
 	WaitText *uimsg.Text `json:"waittext,omitempty"`
+	// WaitedMs is how long the job's lane waited for a heavy-work place before it ran (#2983): what the tune of the budget
+	// reads. nil: not recorded (a run from before it was, or one with no places); 0: it did not wait.
+	WaitedMs *int64 `json:"waitedms,omitempty"`
 	// Where the job runs (#2980, FR-MC-049): CiPlaceLocal or CiPlaceRemote. Why says why, when it could have run
 	// elsewhere ("remote: computer loaded"), or why its remote verdict is red.
 	Place   string      `json:"place,omitempty"`
@@ -116,6 +119,8 @@ type CiRunRecord struct {
 	// The reused jobs whose local-<job> status GitHub refused on Sha (#2988), with its last error.
 	Unposted      []string `json:"unposted,omitempty"`
 	UnpostedError string   `json:"unpostederror,omitempty"`
+	// Load is what the run read of this computer while it ran (#2983): what the tune of the budget reads. nil: none was read.
+	Load *CiRunLoad `json:"load,omitempty"`
 }
 
 type CiVerdict struct {
@@ -303,6 +308,10 @@ type Ci struct {
 	// claimed: called once a starting run holds the project, before it reads its verdicts again (tests only, #2988). Read
 	// and set under lock, through claimedHook and setClaimedHook.
 	claimed func(runId string)
+	// loader looks at this computer while a run goes on (ci_load.go); nil: no run records a load. tuning is what the tune of the
+	// budget and the placements works with (ci_tune.go). Both are set once, before a run starts.
+	loader *CiLoader
+	tuning *ciTuning
 }
 
 func MakeCi(baseDir string, trust *TrustStore, run Runner, publish func(CiRunRecord)) *Ci {
@@ -1353,6 +1362,7 @@ func (c *Ci) execute(rec CiRunRecord, pipeline *molten.Pipeline, jobs []molten.P
 	if slots != nil {
 		defer slots.close()
 	}
+	load := c.watchLoad()
 	// #2980: the jobs that start remote need no worktree; one that comes back here prepares it then, once.
 	local, remote := splitByPlace(rec, jobs)
 	tree := sync.OnceValues(func() (string, error) { return c.prepare(rec, pipeline) })
@@ -1425,6 +1435,7 @@ func (c *Ci) execute(rec CiRunRecord, pipeline *molten.Pipeline, jobs []molten.P
 			}
 			gate.runs(job.Name)
 			status := c.runJob(progress, rec, dir, job, pipeline.Ci.Prepare, statuses(job.Name), place.run())
+			load.look()
 			stopped = status != CiStateSuccess
 		}
 	}
@@ -1458,6 +1469,7 @@ func (c *Ci) execute(rec CiRunRecord, pipeline *molten.Pipeline, jobs []molten.P
 		}()
 	}
 	wg.Wait()
+	load.finish(progress)
 	progress.update(func(r *CiRunRecord) {
 		r.FinishedAt = c.now().UnixMilli()
 		r.Status = runOutcome(r.Jobs, c.checkCancelled(rec.Dir))

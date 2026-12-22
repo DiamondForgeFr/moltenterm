@@ -64,6 +64,12 @@ const (
 	CiPlacementsCommand     = "moltenmissionciplacements"
 	CiPlacementCommand      = "moltenmissionciplacement"
 	CiRunnersCommand        = "moltenmissioncirunners"
+	CiTuneCommand           = "moltenmissioncitune"
+	CiTuneApplyCommand      = "moltenmissioncituneapply"
+	CiTuneSettleCommand     = "moltenmissioncitunesettle"
+	CiTuneOpenCommand       = "moltenmissioncituneopen"
+	CiTuneNudgeCommand      = "moltenmissioncitunenudge"
+	CiTuneNudgeAckCommand   = "moltenmissioncitunenudgeack"
 	BuildsCommand           = "moltenmissionbuilds"
 	BuildSourceCommand      = "moltenmissionbuildsource"
 	FreezePreviewCommand    = "moltenmissionfreezepreview"
@@ -861,6 +867,9 @@ func Start() {
 	// The local CI's lanes and the builds take heavy-work places (#2768): a run an agent starts waits its turn, the
 	// developer's own asks first.
 	ci.UseSlots(resources.DefaultBroker)
+	// Each run records what it read of this computer, which the tune of the budget reads (FR-MC-052).
+	ci.UseLoad(SystemLoader())
+	ci.UseTune(SystemTune())
 	ci.UseFinishing(collector.BranchHasOpenPullRequest)
 	runs.UseSlots(resources.DefaultBroker)
 	cicd = MakeCicd(collector, runs, ci, ExecRunner, MakeCicdMasks(CicdMasksDir(dataDir)), publishCicd)
