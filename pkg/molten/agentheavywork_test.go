@@ -27,6 +27,9 @@ var heavyWorkWords = []string{
 	"GOMAXPROCS",
 	"VITEST_MAX_WORKERS",
 	"machine.known",
+	// #2983: what the tune proposes, and that an agent only reads it.
+	"molten resources tune",
+	"You never apply a proposal",
 }
 
 func TestTheHeavyWorkRuleTellsToReadTheResourcesFirst(t *testing.T) {

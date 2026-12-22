@@ -43,3 +43,13 @@ at a lower priority, and says why a job has not started while its lane waits: ru
 (`molten slot run -- molten ci run`) its first lane runs in that slot. In Claude Code and Codex, MoltenTerm's hook puts
 `molten slot run` before the heavy command of a call you forgot to wrap, a sub-agent's included; a line that already runs
 `molten slot` is left as you wrote it, and `molten ci run` is left as it is.
+
+When the budget or the placements of the local CI no longer fit (the repository became public, a runner came or went, a
+job waits for a slot in most of its runs, memory is under pressure), `molten resources tune` (`--json` for the same in
+JSON) says what MoltenTerm proposes: where a job runs (`placement`), the heavy-work slots, the kept cores or the agents
+(`budget`), and two settings of the system the developer may change (`system`). Each proposal has its reason, its gain and
+its cost, worked out from the last 20 runs, and a job or a setting with fewer than 5 runs behind it is not proposed
+anything; a gain that cannot be measured says so. It only prints, and exits 0 whatever it finds.
+You never apply a proposal: it changes nothing from a terminal, and MoltenTerm's backend refuses an apply that does not
+come from a window. Tell the developer what it proposes when it helps their work; they apply it, one proposal at a time,
+in the CI/CD panel or the Resources block of the companion.
