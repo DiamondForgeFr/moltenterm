@@ -10,6 +10,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { I18nModel } from "../i18n/i18n";
+import { serverText } from "../i18n/server-text";
 import { ProposalRow, SettledRow, TuneBlock, type TuneActions } from "./ci-tune-block";
 import type { TuneProposal, TuneResult, TuneSettled } from "./ci-tune-model";
 import type { CiTuneState } from "./ci-tune-state";
@@ -291,6 +292,83 @@ describe("a refused apply", () => {
         const markup = renderToStaticMarkup(<ProposalRow p={slots} act={{ ...idle, failure }} />);
         expect(markup).toContain('data-testid="tune-failed-slots"');
         expect(markup).not.toContain('data-testid="tune-open-file"');
+    });
+});
+
+describe("a refused Undo", () => {
+    const refusal = "This was changed since it was applied: nothing was put back, so your own choice stands.";
+
+    it("says why under the applied row, which keeps its Undo", () => {
+        const failure = { id: applied.id, error: refusal, place: false };
+        const markup = renderToStaticMarkup(<SettledRow s={applied} now={Now} act={{ ...idle, failure }} />);
+        expect(markup).toContain('data-testid="tune-failed-cores"');
+        expect(text(markup)).toContain(refusal);
+        expect(markup).toContain('data-testid="tune-undo-cores"');
+        expect(markup).not.toContain('data-testid="tune-open-file"');
+    });
+
+    it("offers the file of a placement whose Undo was refused, in the block and in the companion's compact row alike", () => {
+        const placed: TuneSettled = {
+            ...applied,
+            id: "place:gotest",
+            band: "placement",
+            kind: "place",
+            job: "gotest",
+            to: "remote",
+        };
+        const failure = { id: placed.id, error: refusal, place: true };
+        for (const compact of [false, true]) {
+            const markup = renderToStaticMarkup(
+                <SettledRow s={placed} now={Now} act={{ ...idle, failure }} compact={compact} />
+            );
+            expect(markup).toContain('data-testid="tune-failed-place-gotest"');
+            expect(markup).toContain('data-testid="tune-open-file"');
+        }
+    });
+
+    it("says nothing under the rows it is not about", () => {
+        const failure = { id: "another", error: refusal, place: false };
+        const markup = renderToStaticMarkup(<SettledRow s={applied} now={Now} act={{ ...idle, failure }} />);
+        expect(markup).not.toContain("tune-failed-");
+    });
+
+    it("has the server's refusal in both languages, under its own code", () => {
+        const moved = { code: "resources.tune.undoMoved" };
+        expect(serverText(moved, "")).toBe(refusal);
+        const french = inLanguage("fr", () => serverText(moved, ""));
+        expect(french).toContain("rien n'a été remis en place");
+        expect(french).toContain("application\u00a0:");
+    });
+});
+
+describe("the line that says what was read", () => {
+    const runners = [
+        { label: "vps-atelier", state: "online" },
+        { label: "build-2", state: "busy" },
+        { label: "old-box", state: "offline" },
+        { label: "mystery", state: "somethingelse" },
+    ];
+    const withRunners = reading({ proposals: [], nothing: true, read: { ...reading().read, runners } });
+
+    it("words each machine's state in English", () => {
+        const words = text(render(stateOf(withRunners)));
+        expect(words).toContain(
+            "4 runners of its own (vps-atelier, online; build-2, busy; old-box, offline; mystery, state unknown)"
+        );
+    });
+
+    it("words each machine's state in French, never the English word GitHub gave", () => {
+        const markup = inLanguage("fr", () => render(stateOf(withRunners)));
+        expect(text(markup)).toContain(
+            "4 runners à lui (vps-atelier, en ligne ; build-2, occupé ; old-box, hors ligne ; mystery, état inconnu)"
+        );
+        expect(markup).toContain("en ligne\u00a0; build-2");
+        expect(text(markup)).not.toMatch(/\b(online|offline|busy)\b/);
+    });
+
+    it("keeps one machine's line free of a separator", () => {
+        const one = reading({ proposals: [], nothing: true, read: { ...reading().read, runners: [runners[0]] } });
+        expect(text(render(stateOf(one)))).toContain("1 runner of its own (vps-atelier, online)");
     });
 });
 

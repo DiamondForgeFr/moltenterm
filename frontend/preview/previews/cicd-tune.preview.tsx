@@ -7,7 +7,7 @@
 // the same every time.
 // ?view=block (default) | nudge | companion. For the block, ?state=proposals (default) | confirm (the placement's confirmation
 // open) | confirmbudget | failed (a refused placement) | opened (a system pane opened) | settled (an applied and a dismissed
-// proposal) | nothing | toofew | reading | unreadable | error. For the nudge, ?state=public (default) | waits | both | none.
+// proposal) | undofailed (the same, with the applied one's Undo refused) | nothing | toofew | reading | unreadable | error. For the nudge, ?state=public (default) | waits | both | none.
 // For the companion, ?state=open (default, the band open) | closed | nothing | settled. ?w=N the width in px (default
 // 1060 for the block, 560 for the companion), ?theme=light, ?lang=fr.
 
@@ -16,7 +16,7 @@ import "../../moltenterm-shell/agent-queue/agent-queue.css";
 import "../../moltenterm-shell/companion/companion-dashboard.css";
 import { ResourcesSection } from "../../moltenterm-shell/companion/companion-resources";
 import { busyReading, ResourcesStates } from "../../moltenterm-shell/companion/companion-resources-fixture";
-import { I18nModel } from "../../moltenterm-shell/i18n/i18n";
+import { I18nModel, t } from "../../moltenterm-shell/i18n/i18n";
 import { TuneBlock, type TuneStart } from "../../moltenterm-shell/mission/ci-tune-block";
 import {
     AppliedCores,
@@ -60,6 +60,7 @@ function resultOf(state: string): TuneResult {
         case "unreadable":
             return tuneReading({ proposals: [], unreadable: true });
         case "settled":
+        case "undofailed":
             return tuneReading({
                 proposals: [PlaceGoTests, DevTools],
                 settled: [AppliedCores, DismissedIndexing],
@@ -86,6 +87,8 @@ function startOf(state: string): TuneStart {
                     place: true,
                 },
             };
+        case "undofailed":
+            return { failure: { id: AppliedCores.id, error: t("server.resources.tune.undoMoved"), place: false } };
         case "opened":
             return { opened: [DevTools.id] };
         default:

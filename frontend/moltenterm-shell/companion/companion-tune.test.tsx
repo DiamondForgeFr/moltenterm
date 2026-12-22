@@ -37,6 +37,8 @@ const slots: TuneProposal = {
     },
     gain: "12 of those 16 runs had two or more heavy runs side by side: with at most 1 at a time, fewer can.",
     gaintext: { code: "resources.tune.gain.slots", vars: { side: "12", pressured: "16", slots: "1" } },
+    cost: "a second run waits for the first: 12 of the last 20 runs had two side by side.",
+    costtext: { code: "resources.tune.cost.slots", vars: { overlap: "12", runs: "20" } },
     setting: "slots",
     before: 2,
     after: 1,
@@ -53,6 +55,8 @@ const devtools: TuneProposal = {
     whytext: { code: "resources.tune.why.devTools", vars: { found: "14", runs: "20" } },
     gain: "the check stops scanning each program a test run starts.",
     gaintext: { code: "resources.tune.gain.devTools" },
+    cost: "programs started by MoltenTerm and by your terminal are no longer checked by the system for malware.",
+    costtext: { code: "resources.tune.cost.devTools" },
     pane: "devtools",
     figures: "devtools:14",
 };

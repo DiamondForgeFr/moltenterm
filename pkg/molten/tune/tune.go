@@ -172,6 +172,10 @@ type Mark struct {
 	PreviousValue     int64  `json:"previousvalue,omitempty"`
 	HadPrevious       bool   `json:"hadprevious,omitempty"`
 	Undoable          bool   `json:"undoable,omitempty"`
+	// What a change wrote (a placement is To), so that Undo puts the previous value back only while this is still the value:
+	// AppliedSet false says the change left the setting automatic, as the agents' number is.
+	AppliedValue int64 `json:"appliedvalue,omitempty"`
+	AppliedSet   bool  `json:"appliedset,omitempty"`
 }
 
 // Inputs is everything a proposal is worked out from, read at one moment.

@@ -6767,6 +6767,14 @@
                     "one": "{count} runner à lui ({list})",
                     "other": "{count} runners à lui ({list})"
                 },
+                "runner": "{label}, {state}",
+                "runnerJoin": "{head} ; {tail}",
+                "runnerState": {
+                    "online": "en ligne",
+                    "busy": "occupé",
+                    "offline": "hors ligne",
+                    "unknown": "état inconnu"
+                },
                 "computer": "cet ordinateur : {slots}, {agents}",
                 "slots": {
                     "one": "{count} place de travail lourd",
@@ -12590,6 +12598,7 @@
                 "stale": "Cette proposition a changé depuis votre lecture : relisez le réglage.",
                 "notApplied": "Cette proposition s'applique depuis les réglages du système, pas d'ici.",
                 "cannotUndo": "Ce changement ne peut pas être annulé d'ici.",
+                "undoMoved": "Cela a été modifié depuis son application : rien n'a été remis en place, votre propre choix est conservé.",
                 "title": {
                     "placeLocal": "Placer {job} sur cet ordinateur",
                     "placeRunner": "Déplacer {job} vers {runner}",
