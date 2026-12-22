@@ -9,7 +9,7 @@
 
 import { cn, fireAndForget } from "@/util/util";
 import { Check, ExternalLink, FileCode, Gauge, RefreshCw, TrendingDown, Undo2, X } from "lucide-react";
-import { useCallback, useRef, useState } from "react";
+import { Fragment, useCallback, useRef, useState } from "react";
 import { tCount, useT, type TFunction } from "../i18n/i18n";
 import { serverErrorText, serverText } from "../i18n/server-text";
 import { BlockTag } from "../settings/settings-scope";
@@ -81,18 +81,11 @@ export function readSummary(t: TFunction, read: TuneRead): string {
 
 type RowLead = "ready" | "draft" | "blocked";
 
-function Lines({ p, compact }: { p: TuneProposal; compact?: boolean }) {
+function Lines({ p }: { p: TuneProposal }) {
     const t = useT();
     const why = serverText(p.whytext, p.why);
     const gain = serverText(p.gaintext, p.gain);
     const cost = p.cost ? serverText(p.costtext, p.cost) : "";
-    if (compact) {
-        return (
-            <div className="text-(length:--df-text-row) text-secondary" data-testid="tune-lines">
-                {[why, gain, cost].filter(Boolean).join(" ")}
-            </div>
-        );
-    }
     return (
         <>
             <div className="text-(length:--df-text-row) text-secondary" data-testid="tune-why">
@@ -289,7 +282,7 @@ export function ProposalRow({ p, act, compact }: { p: TuneProposal; act: TuneAct
                 meta={compact ? null : <ChangeTags p={p} />}
                 body={
                     <>
-                        <Lines p={p} compact={compact} />
+                        <Lines p={p} />
                         {system && opened ? (
                             <div className="text-(length:--df-text-row) text-muted" data-testid="tune-system-note">
                                 {t("mc.tune.systemNote")}
@@ -609,8 +602,10 @@ function BandRows({
     const t = useT();
     const proposals = proposalsOf(result, band);
     const settled = settledOf(result, band);
+    // The band and its rows stay direct children of the block's body: the suite's spacing rules (a band under the summary,
+    // the rows that a band heads) are written for that shape.
     return (
-        <div data-testid={`tune-band-${band}`}>
+        <Fragment>
             <GroupHeader
                 form="band"
                 first={first}
@@ -620,6 +615,7 @@ function BandRows({
                 actions={
                     band === "system" ? <span className="text-muted">{t("mc.tune.bands.systemNote")}</span> : undefined
                 }
+                data-testid={`tune-band-${band}`}
             />
             <BlockRows>
                 {proposals.map((p) => (
@@ -629,6 +625,6 @@ function BandRows({
                     <SettledRow key={s.id} s={s} now={now} act={act} />
                 ))}
             </BlockRows>
-        </div>
+        </Fragment>
     );
 }
