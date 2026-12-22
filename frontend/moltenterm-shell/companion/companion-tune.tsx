@@ -42,8 +42,13 @@ export function TuneBand({ state, dir, blockId }: { state: CiTuneState; dir: str
         return null;
     }
     return (
-        <div data-testid="companion-tune-band">
-            <GroupHeader form="band" title={t("companion.resources.tune.band")} count={count > 0 ? count : undefined} />
+        <>
+            <GroupHeader
+                form="band"
+                title={t("companion.resources.tune.band")}
+                count={count > 0 ? count : undefined}
+                data-testid="companion-tune-band"
+            />
             <BlockRows className="mt-cres-rows">
                 <ul>
                     {[...budget, ...system].map((p) => (
@@ -79,6 +84,6 @@ export function TuneBand({ state, dir, blockId }: { state: CiTuneState; dir: str
                     ) : null}
                 </ul>
             </BlockRows>
-        </div>
+        </>
     );
 }

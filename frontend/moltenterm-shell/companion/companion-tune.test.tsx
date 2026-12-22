@@ -205,11 +205,12 @@ describe("the To tune band", () => {
         expect(band).toContain("df-block-rows");
     });
 
-    it("lists the budget and the system's proposals as compact rows with one line of reasons", () => {
+    it("lists the budget and the system's proposals as compact rows, each reason on its own labelled line", () => {
         expect(words).toContain("Lower the heavy-work slots to 1");
         expect(words).toContain("List MoltenTerm and your terminal as developer tools");
-        expect(band.match(/data-testid="tune-lines"/g)).toHaveLength(2);
-        expect(band).not.toContain('data-testid="tune-why"');
+        expect(band.match(/data-testid="tune-why"/g)).toHaveLength(2);
+        expect(band.match(/data-testid="tune-gain"/g)).toHaveLength(2);
+        expect(band.match(/data-testid="tune-cost"/g)).toHaveLength(2);
         expect(band).toContain('data-testid="tune-apply-slots"');
         expect(band).toContain('data-testid="tune-open-devtools"');
         expect(band).not.toContain('data-testid="tune-apply-devtools"');

@@ -12,6 +12,7 @@
 // 1060 for the block, 560 for the companion), ?theme=light, ?lang=fr.
 
 import { useEffect, useState } from "react";
+import "../../moltenterm-shell/agent-queue/agent-queue.css";
 import "../../moltenterm-shell/companion/companion-dashboard.css";
 import { ResourcesSection } from "../../moltenterm-shell/companion/companion-resources";
 import { busyReading, ResourcesStates } from "../../moltenterm-shell/companion/companion-resources-fixture";
