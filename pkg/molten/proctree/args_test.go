@@ -104,6 +104,77 @@ func TestOnlyTheAskedVariablesArePicked(t *testing.T) {
 	}
 }
 
+// procStatOf is a /proc/<pid>/stat line: the pid, the name in parentheses, then fields 3 to 52, startcode (26) as given.
+func procStatOf(name string, startCode string) []byte {
+	fields := make([]string, 50)
+	for i := range fields {
+		fields[i] = "7"
+	}
+	fields[0] = "S"
+	fields[26-3] = startCode
+	return []byte("4242 (" + name + ") " + strings.Join(fields, " ") + "\n")
+}
+
+// #3060: on Linux a child's arguments are there a moment before its environment, while exec still runs in it. The read
+// in between says no, and is asked again, instead of telling a command started through a slot for one outside them.
+func TestAnEnvironmentNotThereYetIsToldApart(t *testing.T) {
+	t.Parallel()
+	args := Args{Argv: []string{"go", "test", "./..."}}
+	names := []string{"MOLTEN_SLOT"}
+	slot := []byte("PATH=/bin\x00MOLTEN_SLOT=s9-test\x00SECRET_TOKEN=hunter2\x00")
+
+	if got, ok := withEnviron(args, procStatOf("go", "0"), nil, true, names); ok {
+		t.Errorf("an environment read before exec placed the code is not there yet: %+v", got)
+	}
+	if got, ok := withEnviron(args, procStatOf("go", "0"), slot[:10], true, names); ok {
+		t.Errorf("an environment cut short while exec writes it is not there yet: %+v", got)
+	}
+
+	got, ok := withEnviron(args, procStatOf("go", "4194304"), slot, true, names)
+	if !ok || !reflect.DeepEqual(got.Env, map[string]string{"MOLTEN_SLOT": "s9-test"}) || !reflect.DeepEqual(got.Argv, args.Argv) {
+		t.Errorf("an environment that is all there gives the asked variable, and no other: %+v %v", got, ok)
+	}
+
+	got, ok = withEnviron(args, procStatOf("go", "4194304"), []byte("PATH=/bin\x00"), true, names)
+	if !ok || got.Env == nil || len(got.Env) != 0 {
+		t.Errorf("an environment without the asked variable is read, and holds none: %+v %v", got, ok)
+	}
+	got, ok = withEnviron(args, procStatOf("go", "4194304"), nil, true, names)
+	if !ok || got.Env == nil || len(got.Env) != 0 {
+		t.Errorf("a process started with no environment at all is read, and holds none: %+v %v", got, ok)
+	}
+
+	got, ok = withEnviron(args, procStatOf("go", "1"), nil, false, names)
+	if !ok || got.Env != nil || !reflect.DeepEqual(got.Argv, args.Argv) {
+		t.Errorf("another user's process still gives its arguments, without variables: %+v %v", got, ok)
+	}
+	got, ok = withEnviron(args, nil, nil, false, names)
+	if !ok || got.Env != nil {
+		t.Errorf("an environment that cannot be read leaves the variables out, whatever the stat: %+v %v", got, ok)
+	}
+}
+
+func TestExecLoadedReadsTheStartOfTheCode(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		stat []byte
+		want bool
+	}{
+		{procStatOf("go", "0"), false},
+		{procStatOf("go", "4194304"), true},
+		{procStatOf("go", "1"), true},
+		{procStatOf("a ) 0 b", "0"), false},
+		{procStatOf("a ) 0 b", "4194304"), true},
+		{nil, true},
+		{[]byte("4242 (go) S 1 2 3"), true},
+	}
+	for _, c := range cases {
+		if got := execLoaded(c.stat); got != c.want {
+			t.Errorf("%q: %v, want %v", c.stat, got, c.want)
+		}
+	}
+}
+
 func TestReadArgsRefusesNoProcess(t *testing.T) {
 	t.Parallel()
 	for _, pid := range []int32{0, -1} {
