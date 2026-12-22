@@ -2520,6 +2520,17 @@
         "resources": {
             "title": "Resources",
             "processes": "Processes",
+            "tune": {
+                "tool": "Tune",
+                "toolTip": "What could be tuned on this computer: the heavy-work budget, its system settings and where the jobs run. Nothing changes until you apply it.",
+                "tag": "{count} to tune",
+                "band": "To tune",
+                "placements": {
+                    "one": "{count} placement to tune in this project",
+                    "other": "{count} placements to tune in this project"
+                },
+                "open": "Open in CI/CD"
+            },
             "unavailable": "This computer's resources could not be read yet.",
             "cores": {
                 "one": "{value} core",
@@ -6729,6 +6740,99 @@
             "runAll": "Run all again",
             "running": "Running…",
             "noRun": "No run yet: start one above, or run molten ci run in a terminal of the project."
+        },
+        "tune": {
+            "title": "Tune",
+            "button": "Tune",
+            "buttonTip": "Check where the jobs run and this computer's heavy-work budget against the last runs. Nothing changes until you apply a proposal.",
+            "close": "Close the tune",
+            "readAgain": "Read again",
+            "readAgainTip": "Read the last runs, the repository and this computer again",
+            "reading": "Reading the last runs, the repository and this computer…",
+            "loadFailed": "The tune could not be read: {error}",
+            "unreadable": "The runs could not be read (the CI's records are unreadable): nothing is proposed.",
+            "nothing": "Nothing to tune: the placements and the budget fit the last {runs} runs.",
+            "tooFew": "Too few runs to tell: a proposal needs at least {min} runs, and {runs} are kept.",
+            "read": {
+                "runs": "Read over the last {runs} runs ({span})",
+                "visibility": {
+                    "public": "repository public",
+                    "private": "repository private",
+                    "internal": "repository internal",
+                    "unknown": "repository visibility unknown"
+                },
+                "noRunners": "no runner of its own",
+                "runnersUnknown": "runners not read",
+                "runners": {
+                    "one": "{count} runner of its own ({list})",
+                    "other": "{count} runners of its own ({list})"
+                },
+                "computer": "this computer: {slots}, {agents}",
+                "slots": {
+                    "one": "{count} heavy-work slot",
+                    "other": "{count} heavy-work slots"
+                },
+                "agents": {
+                    "one": "{count} agent at most",
+                    "other": "{count} agents at most"
+                }
+            },
+            "bands": {
+                "placement": "Where the jobs run",
+                "budget": "This computer's budget",
+                "system": "This computer's settings",
+                "systemNote": "MoltenTerm opens them; you change them"
+            },
+            "place": {
+                "local": "This computer",
+                "loaded": "GitHub when loaded",
+                "remote": "GitHub"
+            },
+            "label": {
+                "why": "Why:",
+                "gain": "Gain:",
+                "cost": "Cost:"
+            },
+            "change": {
+                "slots": {
+                    "one": "{before} → {after} slot",
+                    "other": "{before} → {after} slots"
+                },
+                "cores": {
+                    "one": "{before} → {after} core",
+                    "other": "{before} → {after} cores"
+                },
+                "agents": "{before} → {after}",
+                "auto": "auto"
+            },
+            "apply": "Apply…",
+            "applyNow": "Apply",
+            "applying": "Applying…",
+            "cancel": "Cancel",
+            "notNow": "Not now",
+            "dismiss": "Dismiss",
+            "undo": "Undo",
+            "openSettings": "Open the settings",
+            "openAgain": "Open again",
+            "done": "It is done",
+            "openFile": "Open the file",
+            "systemNote": "MoltenTerm cannot tell when this is done: say so once it is, and it is not proposed again.",
+            "confirm": {
+                "place": "Set \"placement\": \"{placement}\" for {job} in {file}?",
+                "placeTail": "The next run asks you to trust its commands again; it applies once the file is in the project folder.",
+                "slots": "Set the heavy-work slots to {value} in the resources settings?",
+                "cores": "Keep {value} cores for you in the resources settings?",
+                "agents": "Take away the number of agents you set, so that it is worked out again?",
+                "tail": "Undo puts it back."
+            },
+            "settled": {
+                "applied": "applied {age}",
+                "dismissed": "not now",
+                "done": "done",
+                "doneNote": "You said it is done: it is not proposed again.",
+                "dismissedNote": "Not proposed again until its figures change.",
+                "dismissedSystem": "Not proposed again."
+            }
         },
         "runners": {
             "title": "Remote CI",
@@ -12479,6 +12583,82 @@
             "notTerminal": "This panel is not a terminal.",
             "remoteTerminal": "A remote terminal has no agent account.",
             "restartFailed": "The terminal's shell could not be restarted."
+        },
+        "resources": {
+            "tune": {
+                "unavailable": "The tune of the budget is not available here.",
+                "stale": "This proposal changed since you read it: read the tune again.",
+                "notApplied": "This proposal is applied from the system's own settings, not from here.",
+                "cannotUndo": "This change cannot be put back from here.",
+                "title": {
+                    "placeLocal": "Place {job} on this computer",
+                    "placeRunner": "Move {job} to {runner}",
+                    "placeRemote": "Move {job} to GitHub",
+                    "placeLoadedRunner": "Send {job} to {runner} when this computer is loaded",
+                    "placeLoaded": "Send {job} to GitHub when this computer is loaded",
+                    "slots": "Lower the heavy-work slots to {slots}",
+                    "slotsRaise": "Raise the heavy-work slots to {slots}",
+                    "cores": "Keep {cores} cores for you instead of {before}",
+                    "agents": "Let the number of agents be worked out again",
+                    "devTools": "List MoltenTerm and your terminal as developer tools",
+                    "indexing": "Keep {folders} out of search indexing"
+                },
+                "why": {
+                    "runnerGone": "the runner {runner} is gone: {job} is placed on it and runs here each time.",
+                    "placeWaits": "{job} took {duration} min a run; it waited for a heavy-work slot in {waited} of its last {runs} runs ({wait} min on average).",
+                    "placeRunnerWaits": "{runner} is a machine of the project, online, and no fork's pull request can start a job on it; {job} took {duration} min a run and waited {wait} min for a heavy-work slot on average ({waited} of its last {runs} runs).",
+                    "placeRunner": "{runner} is a machine of the project, online, and no fork's pull request can start a job on it; {job} took {duration} min a run (last {runs} runs).",
+                    "placePublicWaits": "the repository is public, so GitHub runs it at no cost; {job} took {duration} min a run and waited {wait} min for a heavy-work slot on average ({waited} of its last {runs} runs).",
+                    "placePublic": "the repository is public, so GitHub runs it at no cost; {job} took {duration} min a run (last {runs} runs).",
+                    "slotsSide": "memory was under pressure in {pressured} of the last {runs} runs ({percent} %), in {side} of them while two or more heavy runs went side by side.",
+                    "slotsRaise": "a job waited for a heavy-work place in {waited} of the last {runs} runs ({wait} min on average) while this computer was calm in every run.",
+                    "cores": "this computer was loaded in {loaded} of the last {runs} runs, up to {load} per core.",
+                    "agents": "you set {value} agents, worked out it is {auto} (an agent takes {mem} GB here), and memory was under pressure in {pressured} of the last {runs} runs.",
+                    "devTools": "the system's malware check was among the 10 heaviest processes in {found} of the last {runs} heavy runs.",
+                    "indexing": "the system's search indexing was among the 10 heaviest processes in {found} of the last {runs} heavy runs, and {folders} holds {copies} copies of the project."
+                },
+                "gain": {
+                    "runnerGone": "the job's place says what it does, and no run looks for a machine that is not there.",
+                    "freed": "about {minutes} min less per run on this computer.",
+                    "freedLoaded": "no wait when this computer is loaded ({wait} min on average, {waited} of {runs} runs); it still runs here when a slot is open.",
+                    "slots": "{side} of those {pressured} runs had two or more heavy runs side by side: with at most {slots} at a time, fewer can.",
+                    "slotsRaise": "up to {wait} min less for each run that waited.",
+                    "cores": "{cores} cores stay free for your own apps during heavy work (now {before}).",
+                    "agents": "the agents fit this computer's memory again: {auto} at most.",
+                    "devTools": "the check stops scanning each program a test run starts; the gain is not measured, only how often the check ran.",
+                    "indexing": "the indexer stops reading each file an agent writes in its worktrees; the gain is not measured, only how often the indexer ran."
+                },
+                "cost": {
+                    "billedMaybe": "the repository's visibility could not be read: GitHub may bill the minutes of its remote runs.",
+                    "billed": "GitHub bills the minutes of a private repository's remote runs.",
+                    "slots": "a second run waits for the first: {overlap} of the last {runs} runs had two side by side.",
+                    "slotsRaise": "each heavy run gets {after} cores instead of {before}.",
+                    "cores": "heavy work gets {after} cores instead of {before}.",
+                    "agents": "fewer agents at once: {value} become {auto}.",
+                    "devTools": "programs started by MoltenTerm and by your terminal are no longer checked by the system for malware: a harmful program they start would not be caught.",
+                    "indexing": "the files of those folders are no longer found by the system's search."
+                },
+                "key": {
+                    "freed": "-{minutes} min a run",
+                    "freedLoaded": "-{minutes} min when loaded",
+                    "pressure": "{percent} % of runs under pressure",
+                    "waits": "waited in {waited} of {runs} runs",
+                    "loaded": "{percent} % of runs loaded"
+                },
+                "nudge": {
+                    "public": "The repository became public: GitHub runs its jobs at no cost. MoltenTerm can propose where each job runs and a new heavy-work budget.",
+                    "private": "The repository is no longer public: GitHub bills the minutes of its remote runs. MoltenTerm can propose where each job runs and a new heavy-work budget.",
+                    "runnerAdded": "A runner of the project was added: {runner}. Some jobs could run there.",
+                    "runnerGone": "The runner {runner} is gone: the jobs placed on it run on this computer until you choose.",
+                    "waits": "{job} waited for a heavy-work slot in {waited} of its last {runs} runs ({minutes} min on average)."
+                },
+                "note": {
+                    "placed": "{job} placed {placement} in {file}: the next run asks to trust its commands again.",
+                    "slots": "Heavy-work slots set to {value}.",
+                    "cores": "Cores kept for you set to {value}.",
+                    "agents": "The number of agents is worked out again."
+                }
+            }
         },
         "remoteask": {
             "readVariablesTitle": "A server wants to read variables",
