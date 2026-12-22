@@ -47,6 +47,16 @@ import { useCiTune, type CiTuneState } from "./ci-tune-state";
 const IconClass = "size-3.5 shrink-0";
 const PipelineFile = ".molten/project.json";
 
+function runnerStateKey(state: string): string {
+    switch (state) {
+        case "online":
+        case "busy":
+        case "offline":
+            return `mc.tune.read.runnerState.${state}`;
+    }
+    return "mc.tune.read.runnerState.unknown";
+}
+
 // The one line that says what was read (AC-1): the runs, the repository, the project's own machines, this computer's budget.
 export function readSummary(t: TFunction, read: TuneRead): string {
     const parts = [t("mc.tune.read.runs", { runs: read.runs, span: unit(Math.max(read.days, 1), "day") })];
@@ -67,7 +77,9 @@ export function readSummary(t: TFunction, read: TuneRead): string {
     } else if (read.runners.length === 0) {
         parts.push(t("mc.tune.read.noRunners"));
     } else {
-        const list = read.runners.map((r) => `${r.label}, ${r.state}`).join("; ");
+        const list = read.runners
+            .map((r) => t("mc.tune.read.runner", { label: r.label, state: t(runnerStateKey(r.state)) }))
+            .reduce((head, tail) => t("mc.tune.read.runnerJoin", { head, tail }));
         parts.push(tCount("mc.tune.read.runners", read.runners.length, { list }));
     }
     parts.push(
@@ -338,27 +350,34 @@ export function ProposalRow({ p, act, compact }: { p: TuneProposal; act: TuneAct
                     </span>
                 </Callout>
             ) : null}
-            {failed ? (
-                <Callout tone="danger" compact plain data-testid={`tune-failed-${key}`}>
-                    <span className="flex flex-wrap items-center gap-x-3 gap-y-2">
-                        <span className="min-w-0 flex-1 basis-60">{failed.error}</span>
-                        {failed.place ? (
-                            <MoltenButton
-                                variant="secondary"
-                                size="sm"
-                                type="button"
-                                onClick={act.openFile}
-                                className="inline-flex items-center gap-1.5"
-                                data-testid="tune-open-file"
-                            >
-                                <FileCode className={IconClass} aria-hidden />
-                                {t("mc.tune.openFile")}
-                            </MoltenButton>
-                        ) : null}
-                    </span>
-                </Callout>
-            ) : null}
+            {failed ? <FailureNote failed={failed} act={act} testId={`tune-failed-${key}`} /> : null}
         </div>
+    );
+}
+
+// What a refused answer says under its row, with the pipeline file to open when it was a placement's: the row of a proposal
+// and the row of an applied one (a refused Undo) say it alike.
+function FailureNote({ failed, act, testId }: { failed: TuneActions["failure"]; act: TuneActions; testId: string }) {
+    const t = useT();
+    return (
+        <Callout tone="danger" compact plain data-testid={testId}>
+            <span className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                <span className="min-w-0 flex-1 basis-60">{failed.error}</span>
+                {failed.place ? (
+                    <MoltenButton
+                        variant="secondary"
+                        size="sm"
+                        type="button"
+                        onClick={act.openFile}
+                        className="inline-flex items-center gap-1.5"
+                        data-testid="tune-open-file"
+                    >
+                        <FileCode className={IconClass} aria-hidden />
+                        {t("mc.tune.openFile")}
+                    </MoltenButton>
+                ) : null}
+            </span>
+        </Callout>
     );
 }
 
@@ -388,48 +407,50 @@ export function SettledRow({
         s.state === "applied"
             ? t("mc.tune.settled.applied", { age: ago(s.at, now, "compact") })
             : t(`mc.tune.settled.${s.state === "done" ? "done" : "dismissed"}`);
+    const failed = act.failure?.id === s.id ? act.failure : null;
     return (
-        <TuneRow
-            compact={compact}
-            lead={<StateMark kind={lead} />}
-            title={
-                <span className={s.state === "applied" ? undefined : "text-secondary"}>
-                    {serverText(s.titletext, s.title)}
-                </span>
-            }
-            body={
-                note ? (
-                    <div className="text-(length:--df-text-row) text-secondary" data-testid="tune-settled-note">
-                        {note}
-                    </div>
-                ) : null
-            }
-            status={
-                <span
-                    className="text-(length:--df-text-row) whitespace-nowrap text-muted"
-                    data-testid="tune-settled-status"
-                >
-                    {status}
-                </span>
-            }
-            actions={
-                s.undo ? (
-                    <MoltenButton
-                        variant="ghost"
-                        size="sm"
-                        type="button"
-                        onClick={() => act.undo(s)}
-                        className="inline-flex items-center gap-1.5"
-                        data-testid={`tune-undo-${key}`}
+        <div data-testid={`tune-settled-${key}`} data-state={s.state}>
+            <TuneRow
+                compact={compact}
+                lead={<StateMark kind={lead} />}
+                title={
+                    <span className={s.state === "applied" ? undefined : "text-secondary"}>
+                        {serverText(s.titletext, s.title)}
+                    </span>
+                }
+                body={
+                    note ? (
+                        <div className="text-(length:--df-text-row) text-secondary" data-testid="tune-settled-note">
+                            {note}
+                        </div>
+                    ) : null
+                }
+                status={
+                    <span
+                        className="text-(length:--df-text-row) whitespace-nowrap text-muted"
+                        data-testid="tune-settled-status"
                     >
-                        <Undo2 className={IconClass} aria-hidden />
-                        {t("mc.tune.undo")}
-                    </MoltenButton>
-                ) : null
-            }
-            data-testid={`tune-settled-${key}`}
-            data-state={s.state}
-        />
+                        {status}
+                    </span>
+                }
+                actions={
+                    s.undo ? (
+                        <MoltenButton
+                            variant="ghost"
+                            size="sm"
+                            type="button"
+                            onClick={() => act.undo(s)}
+                            className="inline-flex items-center gap-1.5"
+                            data-testid={`tune-undo-${key}`}
+                        >
+                            <Undo2 className={IconClass} aria-hidden />
+                            {t("mc.tune.undo")}
+                        </MoltenButton>
+                    ) : null
+                }
+            />
+            {failed ? <FailureNote failed={failed} act={act} testId={`tune-failed-${key}`} /> : null}
+        </div>
     );
 }
 

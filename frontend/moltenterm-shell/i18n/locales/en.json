@@ -6767,6 +6767,14 @@
                     "one": "{count} runner of its own ({list})",
                     "other": "{count} runners of its own ({list})"
                 },
+                "runner": "{label}, {state}",
+                "runnerJoin": "{head}; {tail}",
+                "runnerState": {
+                    "online": "online",
+                    "busy": "busy",
+                    "offline": "offline",
+                    "unknown": "state unknown"
+                },
                 "computer": "this computer: {slots}, {agents}",
                 "slots": {
                     "one": "{count} heavy-work slot",
@@ -12590,6 +12598,7 @@
                 "stale": "This proposal changed since you read it: read the tune again.",
                 "notApplied": "This proposal is applied from the system's own settings, not from here.",
                 "cannotUndo": "This change cannot be put back from here.",
+                "undoMoved": "This was changed since it was applied: nothing was put back, so your own choice stands.",
                 "title": {
                     "placeLocal": "Place {job} on this computer",
                     "placeRunner": "Move {job} to {runner}",

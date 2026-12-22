@@ -344,7 +344,8 @@ func (c *Ci) tuneApplyProposal(tuning *ciTuning, read tuneRead, p tune.Proposal,
 			return tune.Mark{}, uimsg.Errorf(uimsg.Make("resources.tune.unavailable"), "the tune of the budget is not available here")
 		}
 		var value *int64
-		if p.Kind != tune.KindAgents {
+		appliedSet := p.Kind != tune.KindAgents
+		if appliedSet {
 			after := p.After
 			value = &after
 		}
@@ -366,6 +367,10 @@ func (c *Ci) tuneApplyProposal(tuning *ciTuning, read tuneRead, p tune.Proposal,
 			mark = tune.MarkOf(p, tune.StateApplied, now, "The number of agents is worked out again.", uimsg.Make("resources.tune.note.agents"))
 		}
 		mark.HadPrevious, mark.PreviousValue, mark.Undoable = prior.Set, prior.Value, true
+		mark.AppliedSet = appliedSet
+		if appliedSet {
+			mark.AppliedValue = p.After
+		}
 		return mark, nil
 	}
 	return tune.Mark{}, uimsg.Errorf(uimsg.Make("resources.tune.notApplied"), "this proposal is applied from the system's own settings, not from here")
@@ -468,8 +473,40 @@ func (c *Ci) tuneUndo(tuning *ciTuning, req CiTuneActRequest) error {
 	return c.tuneKeep(project, req.Id, nil)
 }
 
+// tuneMoved says whether the developer changed since what an applied proposal wrote: putting the previous value back would
+// then overwrite a later choice, so Undo refuses and writes nothing.
+func (c *Ci) tuneMoved(tuning *ciTuning, dir string, mark tune.Mark) (bool, error) {
+	switch mark.Kind {
+	case tune.KindPlace:
+		placements, err := c.Placements(CiPlacementsRequest{Dir: dir})
+		if err != nil {
+			return false, err
+		}
+		for _, job := range placements.Jobs {
+			if job.Name == mark.Job {
+				return job.Placement != mark.To, nil
+			}
+		}
+		return true, nil
+	case tune.KindSlots, tune.KindCores, tune.KindAgents:
+		current := tuneSettingOf(tuning.Budget().Settings, mark.Setting)
+		if !mark.AppliedSet {
+			return current.Set, nil
+		}
+		return !current.Set || current.Value != mark.AppliedValue, nil
+	}
+	return false, nil
+}
+
 // tuneRevert puts back what an applied proposal replaced.
 func (c *Ci) tuneRevert(tuning *ciTuning, dir string, mark tune.Mark) error {
+	moved, err := c.tuneMoved(tuning, dir, mark)
+	if err != nil {
+		return err
+	}
+	if moved {
+		return uimsg.Errorf(uimsg.Make("resources.tune.undoMoved"), "this was changed since it was applied: nothing was put back")
+	}
 	switch mark.Kind {
 	case tune.KindPlace:
 		_, err := c.SetPlacement(CiPlacementRequest{Dir: dir, Job: mark.Job, Placement: mark.PreviousPlacement})

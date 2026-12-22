@@ -39,7 +39,9 @@ type tuneWrite struct {
 }
 
 type tuneRig struct {
-	f      *overflowFixture
+	f *overflowFixture
+	// clock is the time the Ci reads, in milliseconds; a test moves it forward.
+	clock  atomic.Int64
 	lock   sync.Mutex
 	view   resources.View
 	writes []tuneWrite
@@ -60,7 +62,8 @@ func makeTuneRig(t *testing.T) *tuneRig {
 	t.Helper()
 	f := makePlacementFixture(t, "", `,"placement":"loaded"`, "public", "")
 	r := &tuneRig{f: f, view: tuneView()}
-	f.c.now = func() time.Time { return time.UnixMilli(tuneNow) }
+	r.clock.Store(tuneNow)
+	f.c.now = func() time.Time { return time.UnixMilli(r.clock.Load()) }
 	f.c.UseTune(CiTuneSetup{Budget: r.budget, Write: r.write, Open: r.open})
 	return r
 }
@@ -79,7 +82,35 @@ func (r *tuneRig) write(setting string, value *int64) error {
 		value = &kept
 	}
 	r.writes = append(r.writes, tuneWrite{setting, value})
+	r.setLocked(setting, value)
 	return nil
+}
+
+// setLocked changes a setting of the view as the resources cog does: a number is set, nil is automatic.
+func (r *tuneRig) setLocked(setting string, value *int64) {
+	var s *resources.Setting
+	switch setting {
+	case ciTuneSlots:
+		s = &r.view.Settings.Slots
+	case ciTuneCores:
+		s = &r.view.Settings.ReserveCores
+	case ciTuneAgents:
+		s = &r.view.Settings.Agents
+	default:
+		return
+	}
+	if value == nil {
+		s.Set, s.Value = false, s.Auto
+		return
+	}
+	s.Set, s.Value = true, *value
+}
+
+// setByHand is the developer's own choice in the resources cog: a change of the view that is no write of the tune.
+func (r *tuneRig) setByHand(setting string, value *int64) {
+	r.lock.Lock()
+	defer r.lock.Unlock()
+	r.setLocked(setting, value)
 }
 
 func (r *tuneRig) open(address string) error {
@@ -293,6 +324,122 @@ func TestUndoOfASettingThatWasAutomaticGoesBackToAutomatic(t *testing.T) {
 	}
 	if got := r.written(); !slices.Equal(got, []string{"slots=1", "slots=auto"}) {
 		t.Fatalf("written = %v", got)
+	}
+}
+
+func requireUndoMoved(t *testing.T, err error) {
+	t.Helper()
+	if uimsgCode(err) != "resources.tune.undoMoved" {
+		t.Fatalf("Undo of a change that was changed since: err = %v", err)
+	}
+}
+
+// A refused Undo keeps the row with its Undo for the day an answer is listed, and the row goes after that.
+func requireRowLeavesAfterADay(t *testing.T, r *tuneRig, id string) {
+	t.Helper()
+	if settled := r.tune(t).Settled; len(settled) != 1 || settled[0].Id != id || !settled[0].Undo {
+		t.Fatalf("the refused row is still listed: %+v", settled)
+	}
+	r.clock.Store(tuneNow + tuneDay + tuneMinute)
+	if settled := r.tune(t).Settled; len(settled) != 0 {
+		t.Fatalf("the row leaves after a day: %+v", settled)
+	}
+}
+
+func TestUndoOfANumberTheDeveloperChangedSinceIsRefusedAndWritesNothing(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name, id, setting string
+		load              *CiRunLoad
+		byHand            int64
+	}{
+		{"slots", tune.IdSlots, ciTuneSlots, &CiRunLoad{Looks: 3, Pressure: resources.PressureWarn, Held: 2}, 3},
+		{"cores", tune.IdCores, ciTuneCores, &CiRunLoad{Looks: 3, Pressure: resources.PressureNormal, Loaded: true, PerCore: 1.4}, 6},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			r := makeTuneRig(t)
+			r.runs(t, 10, 5, -1, c.load)
+			p, ok := r.tune(t).Find(c.id)
+			if !ok {
+				t.Fatalf("no %s proposal: %+v", c.name, r.tune(t).Proposals)
+			}
+			if _, err := r.f.c.TuneApply(r.act(p.Id, p.Figures, "")); err != nil {
+				t.Fatal(err)
+			}
+			applied := r.written()
+			if len(applied) != 1 {
+				t.Fatalf("written = %v", applied)
+			}
+			r.setByHand(c.setting, &c.byHand)
+			_, err := r.f.c.TuneSettle(r.act(p.Id, "", CiTuneUndo))
+			requireUndoMoved(t, err)
+			if got := r.written(); !slices.Equal(got, applied) {
+				t.Fatalf("a refused Undo writes nothing: %v", got)
+			}
+			requireRowLeavesAfterADay(t, r, p.Id)
+		})
+	}
+}
+
+func TestUndoOfTheAgentsNumberThatWasLeftAutomaticIsRefusedOnceTheDeveloperSetOneByHand(t *testing.T) {
+	t.Parallel()
+	r := makeTuneRig(t)
+	r.view.Settings.Agents = resources.Setting{Set: true, Value: 12, Auto: 6}
+	r.runs(t, 10, 5, -1, &CiRunLoad{Looks: 3, Pressure: resources.PressureWarn, Held: 1})
+	p, ok := r.tune(t).Find(tune.IdAgents)
+	if !ok {
+		t.Fatalf("no agents proposal: %+v", r.tune(t).Proposals)
+	}
+	if _, err := r.f.c.TuneApply(r.act(p.Id, p.Figures, "")); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.written(); !slices.Equal(got, []string{"agents=auto"}) {
+		t.Fatalf("written = %v", got)
+	}
+	eight := int64(8)
+	r.setByHand(ciTuneAgents, &eight)
+	_, err := r.f.c.TuneSettle(r.act(p.Id, "", CiTuneUndo))
+	requireUndoMoved(t, err)
+	if got := r.written(); !slices.Equal(got, []string{"agents=auto"}) {
+		t.Fatalf("a refused Undo writes nothing: %v", got)
+	}
+	r.setByHand(ciTuneAgents, nil)
+	if _, err := r.f.c.TuneSettle(r.act(p.Id, "", CiTuneUndo)); err != nil {
+		t.Fatalf("automatic again is what the change left: %v", err)
+	}
+	if got := r.written(); !slices.Equal(got, []string{"agents=auto", "agents=12"}) {
+		t.Fatalf("the number the developer had is put back: %v", got)
+	}
+}
+
+func TestUndoOfAPlacementTheDeveloperEditedSinceIsRefusedAndWritesNothing(t *testing.T) {
+	t.Parallel()
+	r := makeTuneRig(t)
+	r.runs(t, 10, 10, 10, nil)
+	p, _ := r.tune(t).Find(tune.IdPlace + "gotest")
+	if _, err := r.f.c.TuneApply(r.act(p.Id, p.Figures, "")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.f.c.SetPlacement(CiPlacementRequest{Dir: r.f.dir, Job: "gotest", Placement: tune.PlaceLocal}); err != nil {
+		t.Fatal(err)
+	}
+	_, err := r.f.c.TuneSettle(r.act(p.Id, "", CiTuneUndo))
+	requireUndoMoved(t, err)
+	if got := placementOf(t, r.f.dir, "gotest"); got != tune.PlaceLocal {
+		t.Fatalf("the developer's own placement stands, the file says %q", got)
+	}
+	requireRowLeavesAfterADay(t, r, p.Id)
+
+	r.clock.Store(tuneNow)
+	if _, err := r.f.c.SetPlacement(CiPlacementRequest{Dir: r.f.dir, Job: "gotest", Placement: tune.PlaceRemote}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.f.c.TuneSettle(r.act(p.Id, "", CiTuneUndo)); err != nil {
+		t.Fatalf("the placement is what the change wrote again: %v", err)
+	}
+	if got := placementOf(t, r.f.dir, "gotest"); got != tune.PlaceLoaded {
+		t.Fatalf("the placement the job had is back, the file says %q", got)
 	}
 }
 
