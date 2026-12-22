@@ -11,8 +11,8 @@
 
 import { globalStore } from "@/app/store/jotaiStore";
 import { cn } from "@/util/util";
-import { ChevronDown, ChevronUp, Cpu, ListTree, MemoryStick } from "lucide-react";
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { ChevronDown, ChevronUp, Cpu, Gauge, ListTree, MemoryStick } from "lucide-react";
+import { lazy, Suspense, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { readResources, ResourcesPollMs, watchResources } from "../activity/resources-watch";
 import { useQueueLaunches } from "../agent-queue/agent-queue-hooks";
 import { lineOf } from "../agent-queue/agent-queue-model";
@@ -21,6 +21,8 @@ import type { AgentStatesData, ResourcesView } from "../agent-state-model";
 import { useAgentsSelect } from "../agent-state-reads";
 import { sameStrings } from "../agent-state-slices";
 import { useLocale, useT } from "../i18n/i18n";
+import type { TuneResult } from "../mission/ci-tune-model";
+import { useCiTune } from "../mission/ci-tune-state";
 import { StateMark } from "../state-mark";
 import { MoltenButton } from "../suite/button";
 import { EmptyLine } from "../suite/empty-line";
@@ -50,6 +52,10 @@ function onScreen(panelId: string): boolean {
 }
 
 const MeterIcons = { cpu: Cpu, mem: MemoryStick };
+
+// The "To tune" band's code loads when the band opens (#2983): the tag and the tool on the block's line are all the block
+// carries of it.
+const TuneBand = lazy(() => import("./companion-tune").then((m) => ({ default: m.TuneBand })));
 
 type Reading = { view: ResourcesView; failed: boolean };
 
@@ -208,7 +214,16 @@ function ResourcesQueueLink({ block }: { block: ResourcesBlock }) {
 }
 
 // The body of the block for a reading: what the model worked out, drawn with the suite's pieces.
-export function ResourcesBody({ block, howOpen }: { block: ResourcesBlock; howOpen?: boolean }) {
+export function ResourcesBody({
+    block,
+    howOpen,
+    tune,
+}: {
+    block: ResourcesBlock;
+    howOpen?: boolean;
+    // The "To tune" band, between the meters it answers and the heavy work.
+    tune?: React.ReactNode;
+}) {
     const t = useT();
     const { sentence, heavy } = block;
     return (
@@ -243,6 +258,7 @@ export function ResourcesBody({ block, howOpen }: { block: ResourcesBlock; howOp
                     />
                 ))}
             </div>
+            {tune}
             <GroupHeader form="band" title={heavy.title} count={heavy.count} />
             {heavy.empty != null ? (
                 <BlockRows className="mt-cres-rows">
@@ -284,6 +300,11 @@ export type ResourcesSectionProps = {
     // The gear's popover starts open, and so does "How it is worked out": the preview.
     settingsOpen?: boolean;
     howOpen?: boolean;
+    // The project's folder, whose tune the block reads once (#2983), and a reading of it given instead of asked (the preview
+    // and the tests), with the band starting open.
+    dir?: string;
+    tune?: TuneResult;
+    tuneOpen?: boolean;
 };
 
 export function ResourcesSection({
@@ -293,6 +314,9 @@ export function ResourcesSection({
     onWrite,
     settingsOpen,
     howOpen,
+    dir,
+    tune,
+    tuneOpen,
 }: ResourcesSectionProps) {
     const t = useT();
     const locale = useLocale();
@@ -300,6 +324,17 @@ export function ResourcesSection({
     const narrow = useNarrow(ref);
     const [again, setAgain] = useState(0);
     const reading = useReading(fixture, again);
+    const panelId = usePanelBlockId();
+    const settings = reading.view?.settings;
+    // The tune is read when the block opens and when a number it rests on changes (the gear wrote one): no timer.
+    const tuning = useCiTune(
+        dir ?? "",
+        [settings?.slots.value, settings?.agents.value, settings?.reservecores.value].join("|"),
+        tune
+    );
+    const [tuneShown, setTuneShown] = useState(tuneOpen ?? false);
+    const tuneCount = tuning.result?.proposals.length ?? 0;
+    const tuneAnswered = tuneCount + (tuning.result?.settled.length ?? 0);
     const storedNames = useAgentsSelect((data) => [...elsewhereNames(data, workspaceId)].sort(), sameStrings, [
         workspaceId,
     ]);
@@ -338,11 +373,28 @@ export function ResourcesSection({
                                 {block.tag.text}
                             </Tag>
                         ) : null}
+                        {tuneCount > 0 && !narrow ? (
+                            <Tag tone="warning" data-testid="companion-resources-tune-tag">
+                                {t("companion.resources.tune.tag", { count: tuneCount })}
+                            </Tag>
+                        ) : null}
                     </>
                 )
             }
             tools={
                 <>
+                    {tuneAnswered > 0 ? (
+                        <BlockTool
+                            icon={Gauge}
+                            text={t("companion.resources.tune.tool")}
+                            label={t("companion.resources.tune.tool")}
+                            tip={t("companion.resources.tune.toolTip")}
+                            pressed={tuneShown}
+                            onClick={() => setTuneShown(!tuneShown)}
+                            marker="resources-tune"
+                            testId="companion-resources-tune"
+                        />
+                    ) : null}
                     <BlockTool
                         label={t("companion.resources.processes")}
                         onClick={openProcesses}
@@ -365,7 +417,17 @@ export function ResourcesSection({
             data-testid="companion-resources-block"
         >
             {block != null ? (
-                <ResourcesBody block={block} howOpen={howOpen} />
+                <ResourcesBody
+                    block={block}
+                    howOpen={howOpen}
+                    tune={
+                        tuneShown && tuneAnswered > 0 ? (
+                            <Suspense fallback={null}>
+                                <TuneBand state={tuning} dir={dir ?? ""} blockId={panelId} />
+                            </Suspense>
+                        ) : null
+                    }
+                />
             ) : reading.failed ? (
                 <EmptyLine loose data-testid="companion-resources-unavailable">
                     {t("companion.resources.unavailable")}

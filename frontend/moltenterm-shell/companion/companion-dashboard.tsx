@@ -15,6 +15,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import type { AgentStateInfo, AgentStatesData, ResourcesView } from "../agent-state-model";
 import { useT } from "../i18n/i18n";
 import { serverErrorText } from "../i18n/server-text";
+import type { TuneResult } from "../mission/ci-tune-model";
 import { EmptyLine } from "../suite/empty-line";
 import { BlockCount, DominoLoader } from "../suite/suite";
 import { getHomeDir } from "../tab-identity-ui";
@@ -105,7 +106,8 @@ export type DashboardFixtures = {
     task?: TaskView;
     // The reading of this computer the Resources block draws (#2769), and the agents' states that say whose heavy runs are
     // this workspace's.
-    resources?: { view: ResourcesView; states?: AgentStatesData };
+    // tune: the reading of the tune the "To tune" band draws (#2983), open at once when tuneOpen.
+    resources?: { view: ResourcesView; states?: AgentStatesData; tune?: TuneResult; tuneOpen?: boolean };
 };
 
 type Columns = { columns: number; columnWidth: number; paired: boolean };
@@ -596,6 +598,9 @@ function DashboardFlow(
                 workspaceId={agentState?.workspaceid ?? ""}
                 fixture={props.fixtures?.resources?.view}
                 states={props.fixtures?.resources?.states}
+                dir={props.dir}
+                tune={props.fixtures?.resources?.tune}
+                tuneOpen={props.fixtures?.resources?.tuneOpen}
             />
         ),
         usage: (

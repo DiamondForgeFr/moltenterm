@@ -26,6 +26,8 @@ import { MissionSnapshot } from "./mission-model";
 const CicdLiveHost = lazy(() => import("./cicd-live-host").then((m) => ({ default: m.CicdLiveHost })));
 const CicdHistoryTab = lazy(() => import("./cicd-history-tab").then((m) => ({ default: m.CicdHistoryTab })));
 const CicdBuildsTab = lazy(() => import("./cicd-builds-tab").then((m) => ({ default: m.CicdBuildsTab })));
+// The tune's nudge is one line that appears once per change (#2983): its code loads with the panel and weighs nothing at start.
+const CicdTuneNudge = lazy(() => import("./ci-tune-nudge").then((m) => ({ default: m.CicdTuneNudge })));
 
 // A request from elsewhere to show a tab (openCicdTab) counts for this long: a panel created by it reads it on mount.
 const TabRequestFreshMs = 10000;
@@ -105,9 +107,33 @@ function CicdContent({
     const t = useT();
     const runs = useMissionRuns(project.dir);
     const report = snapshot?.pipeline;
+    const [tuneOpen, setTuneOpen] = useState(false);
+    const request = useAtomValue(CicdTabRequestAtom);
+    useEffect(() => {
+        setTuneOpen(false);
+    }, [project.dir]);
+    useEffect(() => {
+        if (request?.tune && Date.now() - request.at < TabRequestFreshMs) {
+            setTuneOpen(true);
+        }
+    }, [request?.at]);
+    const nudgeStamp = [
+        snapshot?.githubat ?? 0,
+        ...(runs ?? []).slice(0, 6).map((run) => `${run.id}:${run.state}`),
+    ].join("|");
     return (
         <>
             <CicdHeader project={project} snapshot={snapshot} refresh={refresh} tab={tab} setTab={setTab} />
+            <Suspense fallback={null}>
+                <CicdTuneNudge
+                    dir={project.dir}
+                    stamp={nudgeStamp}
+                    onTune={() => {
+                        setTuneOpen(true);
+                        setTab("jobs");
+                    }}
+                />
+            </Suspense>
             {tab === "live" ? (
                 <div className={BlocksRoom}>
                     <ReviewsLine
@@ -165,6 +191,8 @@ function CicdContent({
                         snapshot={snapshot}
                         blockId={blockId}
                         workspaceId={project.workspace?.oid}
+                        tuneOpen={tuneOpen}
+                        onTuneOpen={setTuneOpen}
                     />
                 </div>
             ) : null}

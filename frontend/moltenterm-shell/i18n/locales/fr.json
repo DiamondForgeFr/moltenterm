@@ -2520,6 +2520,17 @@
         "resources": {
             "title": "Ressources",
             "processes": "Processus",
+            "tune": {
+                "tool": "Régler",
+                "toolTip": "Ce qui pourrait être réglé sur cet ordinateur : le budget de travail lourd, ses réglages du système et où tournent les jobs. Rien ne change tant que vous ne l'appliquez pas.",
+                "tag": "{count} à régler",
+                "band": "À régler",
+                "placements": {
+                    "one": "{count} placement à régler dans ce projet",
+                    "other": "{count} placements à régler dans ce projet"
+                },
+                "open": "Ouvrir dans CI/CD"
+            },
             "unavailable": "Les ressources de cet ordinateur n'ont pas pu être lues pour l'instant.",
             "cores": {
                 "one": "{value} cœur",
@@ -6729,6 +6740,99 @@
             "runAll": "Tout relancer",
             "running": "En cours…",
             "noRun": "Aucune exécution pour l'instant : lancez-en une ci-dessus, ou lancez molten ci run dans un terminal du projet."
+        },
+        "tune": {
+            "title": "Réglage",
+            "button": "Régler",
+            "buttonTip": "Comparer où tournent les jobs et le budget de travail lourd de cet ordinateur aux derniers runs. Rien ne change tant que vous n'appliquez pas une proposition.",
+            "close": "Fermer le réglage",
+            "readAgain": "Relire",
+            "readAgainTip": "Relire les derniers runs, le dépôt et cet ordinateur",
+            "reading": "Lecture des derniers runs, du dépôt et de cet ordinateur…",
+            "loadFailed": "Le réglage n'a pas pu être lu : {error}",
+            "unreadable": "Les runs n'ont pas pu être lus (les enregistrements de la CI sont illisibles) : rien n'est proposé.",
+            "nothing": "Rien à régler : les placements et le budget conviennent aux {runs} derniers runs.",
+            "tooFew": "Trop peu de runs pour juger : une proposition en demande au moins {min}, et {runs} sont gardés.",
+            "read": {
+                "runs": "Lu sur les {runs} derniers runs ({span})",
+                "visibility": {
+                    "public": "dépôt public",
+                    "private": "dépôt privé",
+                    "internal": "dépôt interne",
+                    "unknown": "visibilité du dépôt inconnue"
+                },
+                "noRunners": "aucun runner à lui",
+                "runnersUnknown": "runners non lus",
+                "runners": {
+                    "one": "{count} runner à lui ({list})",
+                    "other": "{count} runners à lui ({list})"
+                },
+                "computer": "cet ordinateur : {slots}, {agents}",
+                "slots": {
+                    "one": "{count} place de travail lourd",
+                    "other": "{count} places de travail lourd"
+                },
+                "agents": {
+                    "one": "{count} agent au plus",
+                    "other": "{count} agents au plus"
+                }
+            },
+            "bands": {
+                "placement": "Où tournent les jobs",
+                "budget": "Budget de cet ordinateur",
+                "system": "Réglages de cet ordinateur",
+                "systemNote": "MoltenTerm les ouvre ; c'est vous qui les changez"
+            },
+            "place": {
+                "local": "Cet ordinateur",
+                "loaded": "GitHub quand chargé",
+                "remote": "GitHub"
+            },
+            "label": {
+                "why": "Pourquoi :",
+                "gain": "Gain :",
+                "cost": "Coût :"
+            },
+            "change": {
+                "slots": {
+                    "one": "{before} → {after} place",
+                    "other": "{before} → {after} places"
+                },
+                "cores": {
+                    "one": "{before} → {after} cœur",
+                    "other": "{before} → {after} cœurs"
+                },
+                "agents": "{before} → {after}",
+                "auto": "auto"
+            },
+            "apply": "Appliquer…",
+            "applyNow": "Appliquer",
+            "applying": "Application…",
+            "cancel": "Annuler",
+            "notNow": "Pas maintenant",
+            "dismiss": "Écarter",
+            "undo": "Annuler le changement",
+            "openSettings": "Ouvrir les réglages",
+            "openAgain": "Rouvrir",
+            "done": "C'est fait",
+            "openFile": "Ouvrir le fichier",
+            "systemNote": "MoltenTerm ne peut pas voir quand c'est fait : dites-le une fois fait, et elle n'est plus proposée.",
+            "confirm": {
+                "place": "Écrire \"placement\" : \"{placement}\" pour {job} dans {file} ?",
+                "placeTail": "Le prochain run redemande de faire confiance à ses commandes ; il s'applique une fois le fichier dans le dossier du projet.",
+                "slots": "Régler les places de travail lourd à {value} dans les réglages des ressources ?",
+                "cores": "Garder {value} cœurs pour vous dans les réglages des ressources ?",
+                "agents": "Retirer le nombre d'agents que vous avez réglé, pour qu'il soit recalculé ?",
+                "tail": "Annuler le changement le remet."
+            },
+            "settled": {
+                "applied": "appliqué {age}",
+                "dismissed": "pas maintenant",
+                "done": "fait",
+                "doneNote": "Vous avez dit que c'est fait : elle n'est plus proposée.",
+                "dismissedNote": "Pas reproposé tant que ses chiffres ne changent pas.",
+                "dismissedSystem": "Pas reproposé."
+            }
         },
         "runners": {
             "title": "CI distante",
@@ -12479,6 +12583,82 @@
             "notTerminal": "Ce panneau n'est pas un terminal.",
             "remoteTerminal": "Un terminal distant n'a pas de compte d'agent.",
             "restartFailed": "Le shell du terminal n'a pas pu redémarrer."
+        },
+        "resources": {
+            "tune": {
+                "unavailable": "Le réglage du budget n'est pas disponible ici.",
+                "stale": "Cette proposition a changé depuis votre lecture : relisez le réglage.",
+                "notApplied": "Cette proposition s'applique depuis les réglages du système, pas d'ici.",
+                "cannotUndo": "Ce changement ne peut pas être annulé d'ici.",
+                "title": {
+                    "placeLocal": "Placer {job} sur cet ordinateur",
+                    "placeRunner": "Déplacer {job} vers {runner}",
+                    "placeRemote": "Déplacer {job} vers GitHub",
+                    "placeLoadedRunner": "Envoyer {job} vers {runner} quand cet ordinateur est chargé",
+                    "placeLoaded": "Envoyer {job} vers GitHub quand cet ordinateur est chargé",
+                    "slots": "Baisser les places de travail lourd à {slots}",
+                    "slotsRaise": "Monter les places de travail lourd à {slots}",
+                    "cores": "Garder {cores} cœurs pour vous au lieu de {before}",
+                    "agents": "Laisser le nombre d'agents se recalculer",
+                    "devTools": "Ajouter MoltenTerm et votre terminal aux outils de développement",
+                    "indexing": "Garder {folders} hors de l'indexation de la recherche"
+                },
+                "why": {
+                    "runnerGone": "le runner {runner} a disparu : {job} y est placé et tourne ici à chaque fois.",
+                    "placeWaits": "{job} a pris {duration} min par run ; il a attendu une place de travail lourd dans {waited} de ses {runs} derniers runs ({wait} min en moyenne).",
+                    "placeRunnerWaits": "{runner} est une machine du projet, en ligne, et aucune pull request d'un fork ne peut y lancer un job ; {job} a pris {duration} min par run et a attendu {wait} min une place de travail lourd en moyenne ({waited} de ses {runs} derniers runs).",
+                    "placeRunner": "{runner} est une machine du projet, en ligne, et aucune pull request d'un fork ne peut y lancer un job ; {job} a pris {duration} min par run ({runs} derniers runs).",
+                    "placePublicWaits": "le dépôt est public, GitHub le fait donc tourner sans frais ; {job} a pris {duration} min par run et a attendu {wait} min une place de travail lourd en moyenne ({waited} de ses {runs} derniers runs).",
+                    "placePublic": "le dépôt est public, GitHub le fait donc tourner sans frais ; {job} a pris {duration} min par run ({runs} derniers runs).",
+                    "slotsSide": "la mémoire était sous tension dans {pressured} des {runs} derniers runs ({percent} %), dont {side} avec deux travaux lourds ou plus côte à côte.",
+                    "slotsRaise": "un job a attendu une place de travail lourd dans {waited} des {runs} derniers runs ({wait} min en moyenne) alors que cet ordinateur était calme à chaque run.",
+                    "cores": "cet ordinateur était chargé dans {loaded} des {runs} derniers runs, jusqu'à {load} par cœur.",
+                    "agents": "vous avez réglé {value} agents, le calcul en donne {auto} (un agent prend {mem} Go ici), et la mémoire était sous tension dans {pressured} des {runs} derniers runs.",
+                    "devTools": "la vérification antimalware du système figurait parmi les 10 processus les plus lourds dans {found} des {runs} derniers runs lourds.",
+                    "indexing": "l'indexation de la recherche du système figurait parmi les 10 processus les plus lourds dans {found} des {runs} derniers runs lourds, et {folders} contient {copies} copies du projet."
+                },
+                "gain": {
+                    "runnerGone": "la place du job dit ce qu'il fait, et aucun run ne cherche une machine qui n'est plus là.",
+                    "freed": "environ {minutes} min de moins par run sur cet ordinateur.",
+                    "freedLoaded": "plus d'attente quand cet ordinateur est chargé ({wait} min en moyenne, {waited} runs sur {runs}) ; il tourne toujours ici quand une place est libre.",
+                    "slots": "{side} de ces {pressured} runs avaient deux travaux lourds ou plus côte à côte : avec au plus {slots} à la fois, il y en a moins.",
+                    "slotsRaise": "jusqu'à {wait} min de moins pour chaque run qui a attendu.",
+                    "cores": "{cores} cœurs restent libres pour vos propres applications pendant le travail lourd (aujourd'hui {before}).",
+                    "agents": "les agents tiennent de nouveau dans la mémoire de cet ordinateur : {auto} au plus.",
+                    "devTools": "la vérification cesse d'examiner chaque programme qu'un test lance ; le gain n'est pas mesuré, seulement la fréquence de la vérification.",
+                    "indexing": "l'indexeur cesse de lire chaque fichier qu'un agent écrit dans ses worktrees ; le gain n'est pas mesuré, seulement la fréquence de l'indexeur."
+                },
+                "cost": {
+                    "billedMaybe": "la visibilité du dépôt n'a pas pu être lue : GitHub peut facturer les minutes de ses runs distants.",
+                    "billed": "GitHub facture les minutes des runs distants d'un dépôt privé.",
+                    "slots": "un second run attend le premier : {overlap} des {runs} derniers runs en avaient deux côte à côte.",
+                    "slotsRaise": "chaque run lourd reçoit {after} cœurs au lieu de {before}.",
+                    "cores": "le travail lourd reçoit {after} cœurs au lieu de {before}.",
+                    "agents": "moins d'agents à la fois : {value} deviennent {auto}.",
+                    "devTools": "les programmes lancés par MoltenTerm et par votre terminal ne sont plus vérifiés par le système contre les malwares : un programme nuisible qu'ils lanceraient ne serait pas détecté.",
+                    "indexing": "les fichiers de ces dossiers ne sont plus trouvés par la recherche du système."
+                },
+                "key": {
+                    "freed": "-{minutes} min par run",
+                    "freedLoaded": "-{minutes} min quand chargé",
+                    "pressure": "{percent} % des runs sous tension",
+                    "waits": "attente dans {waited} runs sur {runs}",
+                    "loaded": "{percent} % des runs chargés"
+                },
+                "nudge": {
+                    "public": "Le dépôt est devenu public : GitHub fait tourner ses jobs sans frais. MoltenTerm peut proposer où chaque job tourne et un nouveau budget de travail lourd.",
+                    "private": "Le dépôt n'est plus public : GitHub facture les minutes de ses runs distants. MoltenTerm peut proposer où chaque job tourne et un nouveau budget de travail lourd.",
+                    "runnerAdded": "Un runner du projet a été ajouté : {runner}. Certains jobs pourraient y tourner.",
+                    "runnerGone": "Le runner {runner} a disparu : les jobs qui y sont placés tournent sur cet ordinateur jusqu'à votre choix.",
+                    "waits": "{job} a attendu une place de travail lourd dans {waited} de ses {runs} derniers runs ({minutes} min en moyenne)."
+                },
+                "note": {
+                    "placed": "{job} placé en {placement} dans {file} : le prochain run redemande de faire confiance à ses commandes.",
+                    "slots": "Places de travail lourd réglées à {value}.",
+                    "cores": "Cœurs gardés pour vous réglés à {value}.",
+                    "agents": "Le nombre d'agents se recalcule."
+                }
+            }
         },
         "remoteask": {
             "readVariablesTitle": "Un serveur veut lire des variables",

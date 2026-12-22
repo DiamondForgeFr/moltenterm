@@ -17,6 +17,7 @@ import {
     Cloud,
     FileCode,
     Filter,
+    Gauge,
     GitCommitHorizontal,
     GitPullRequest,
     Hand,
@@ -33,7 +34,7 @@ import {
     Workflow,
     Zap,
 } from "lucide-react";
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { agentCallName, agentLabel, AgentStateInfo } from "../agent-state-model";
 import { useWorkspaceAgentsData } from "../agent-state-reads";
 import { useT } from "../i18n/i18n";
@@ -91,6 +92,9 @@ import { CicdJob, CicdPlan, CicdTrigger, useCicdPlan } from "./cicd-live-client"
 import { WorkflowRun } from "./github";
 import { MissionRouteId, useCiState, useMissionRuns } from "./mission-client";
 import { MissionSnapshot, PipelineDef } from "./mission-model";
+
+// The Tune block (#2983) is code the entry bundle does not carry: it loads when the developer opens it.
+const TuneBlockLoader = lazy(() => import("./ci-tune-block").then((m) => ({ default: m.TuneBlockHost })));
 
 const JobsTimeoutMs = 15000;
 // A job's "in 6 h" and "3 h ago" move slowly; a job that runs shows its seconds.
@@ -423,6 +427,10 @@ export type CiJobsPageProps = {
     // What the Remote CI block read of the project's own machines: a job of the local CI that goes remote on one is named by
     // the machine's label (#2982).
     runners?: CiRunners;
+    // The Tune block (#2983, FR-MC-052), first in the tab when the developer opens it with the toolbar's Tune.
+    tune?: React.ReactNode;
+    tuneOpen?: boolean;
+    onTune?: () => void;
 };
 
 function bandTitleKey(id: JobBandId): string {
@@ -437,7 +445,11 @@ function SummaryBar({
     filter,
     onQuery,
     onFilter,
-}: Pick<CiJobsPageProps, "plan" | "now" | "query" | "filter" | "onQuery" | "onFilter"> & { jobs: CicdPlan["jobs"] }) {
+    tuneOpen,
+    onTune,
+}: Pick<CiJobsPageProps, "plan" | "now" | "query" | "filter" | "onQuery" | "onFilter" | "tuneOpen" | "onTune"> & {
+    jobs: CicdPlan["jobs"];
+}) {
     const t = useT();
     const summary = summarize(jobs, plan.jobs.length, now);
     return (
@@ -488,6 +500,22 @@ function SummaryBar({
                         selected={filter}
                         onSelect={onFilter}
                     />
+                    {onTune ? (
+                        <MoltenButton
+                            variant="secondary"
+                            size="sm"
+                            type="button"
+                            active={tuneOpen}
+                            aria-pressed={tuneOpen}
+                            onClick={onTune}
+                            className="inline-flex items-center gap-1.5"
+                            data-tip={t("mc.tune.buttonTip")}
+                            data-testid="ci-jobs-tune"
+                        >
+                            <Gauge className={IconClass} aria-hidden />
+                            {t("mc.tune.button")}
+                        </MoltenButton>
+                    ) : null}
                 </span>
             </PanelToolbar>
         </div>
@@ -615,8 +643,11 @@ export function CiJobsPage(props: CiJobsPageProps) {
                 filter={filter}
                 onQuery={props.onQuery}
                 onFilter={props.onFilter}
+                tuneOpen={props.tuneOpen}
+                onTune={props.onTune}
             />
             <div className="df-tile-room flex min-w-0 flex-col gap-6 py-5">
+                {props.tune}
                 {props.remote}
                 {notices.length > 0 ? <div className="flex flex-col gap-2">{notices}</div> : null}
                 {plan.jobs.length === 0 ? <EmptyLine pad="lg">{t("mc.jobs.page.none")}</EmptyLine> : null}
@@ -673,11 +704,17 @@ export function CiJobsTab({
     snapshot,
     blockId,
     workspaceId,
+    tuneOpen,
+    onTuneOpen,
 }: {
     dir: string;
     snapshot: MissionSnapshot;
     blockId: string;
     workspaceId: string;
+    // The Tune block (#2983) is open: the toolbar's Tune and the panel's nudge open it, its close tool and the toolbar's
+    // Tune close it.
+    tuneOpen?: boolean;
+    onTuneOpen?: (open: boolean) => void;
 }) {
     const t = useT();
     const [catalogue, setCatalogue] = useState<CiCatalogue>(null);
@@ -769,6 +806,21 @@ export function CiJobsTab({
                 }
                 placement={placement}
                 runners={runners.answer}
+                tuneOpen={tuneOpen}
+                onTune={onTuneOpen ? () => onTuneOpen(!tuneOpen) : undefined}
+                tune={
+                    tuneOpen ? (
+                        <Suspense fallback={null}>
+                            <TuneBlockLoader
+                                dir={dir}
+                                blockId={blockId}
+                                now={now}
+                                stamp={[pipelineKey, runsStamp(ci?.runs)].join("|")}
+                                onClose={() => onTuneOpen?.(false)}
+                            />
+                        </Suspense>
+                    ) : null
+                }
                 notice={
                     launcher.error ? (
                         <Callout tone="danger" compact>
