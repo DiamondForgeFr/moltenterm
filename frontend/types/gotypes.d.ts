@@ -1547,6 +1547,7 @@ declare global {
         "molten:resources:reservemem"?: number;
         "molten:resources:slots"?: number;
         "molten:resources:agents"?: number;
+        "molten:resources:freeidle"?: boolean;
         "moltenterm:settingsreveal"?: boolean;
         "moltenterm:theme"?: string;
         "moltenterm:view360"?: string;
