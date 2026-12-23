@@ -158,7 +158,7 @@
         "glob@>=9.0.0 <15.0.0": "14.0.6",
         "katex": "0.18.10",
         "minimatch@>=7.0.0 <12.0.0": "11.0.10",
-        "postcss-selector-parser": "7.1.6",
+        "postcss-selector-parser": "7.1.8",
         "satori": {
             ".": "0.33.5",
             "fflate": "0.7.5"

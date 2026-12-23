@@ -65,6 +65,16 @@ in Markdown, through rehype-raw) and hast-util-from-html 2.1.0 (through Streamdo
 ESM-only, as its two parents are. `scripts/security/parser-runtime.test.ts` checks both advisories' inputs. The docs
 workspace keeps parse5 7.3.0, reviewed in `TRIAGE.md` with plist 3.1.0.
 
+es-toolkit moves from 1.45.1 to 1.54.0 (#3065: GHSA-mc5p-3gj7-h877, code injection through the options of
+`compat/template`, fixed in 1.53.1) by a lock update within the ranges of Mermaid (`^1.45.1`) and the Tsunami
+frontend's recharts (`^1.39.3`), without an override; `npm update` takes the newest release in those ranges. Mermaid,
+the one consumer in the renderer bundle, imports only `isEmpty`, `memoize`, `merge` and `clone` from
+`es-toolkit/compat`. The changelog from 1.46.0 to 1.54.0 touches them by fixes towards Lodash's behaviour
+(`isEmpty` on functions with own enumerable properties, `clone` of a `DataView`'s offset and length) and a faster
+`merge`; the behaviour changes it lists for 1.54.0 (`throttle`, `round`, `before`/`after`/`curry` with `this`, and
+several `compat` functions) are in functions Mermaid does not import. postcss-selector-parser's docs override
+moves from 7.1.6 to 7.1.8 (GHSA-67xj-gfww-g738). domutils stays on 3.2.2 and 2.8.0, reviewed in `TRIAGE.md`.
+
 Two dependency-specific overrides are deliberately bounded:
 
 - Monaco remains on 0.55.x because its current YAML worker manager imports that line's legacy ESM paths.
