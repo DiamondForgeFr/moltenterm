@@ -192,14 +192,14 @@ describe("Reviews card (#1060)", () => {
     it("leads with the ticket; the PR's number is a muted fact (#1351, FR-REV-032 AC2)", () => {
         const html = rowHtml(pr(17, { ticket: 11, tickettitle: "Invoice PDF drops line items" }));
         const head = /data-testid="reviews-card-number"[^>]*>([^<]*)</.exec(html)?.[1];
-        expect(head).toBe("#11");
+        expect(head).toBe("Ticket #11");
         const facts = /data-testid="reviews-card-facts"[^>]*>(.*?)<\/div>/.exec(html)?.[1] ?? "";
         expect(facts).toMatch(/^<button[^>]*class="[^"]*text-muted[^"]*"[^>]*data-testid="reviews-card-pr">PR #17</);
         expect(html.indexOf("reviews-card-pr")).toBeGreaterThan(html.indexOf("Invoice PDF drops line items"));
         // Without a ticket the PR's number is the card's one number, never twice.
         const alone = rowHtml(pr(18));
         expect(alone).not.toContain('data-testid="reviews-card-pr"');
-        expect(alone).toMatch(/data-testid="reviews-card-number">#18</);
+        expect(alone).toMatch(/data-testid="reviews-card-number">PR #18</);
     });
 
     it("says a missing test report in grey, with a tooltip (#1351, FR-REV-032 AC3)", () => {

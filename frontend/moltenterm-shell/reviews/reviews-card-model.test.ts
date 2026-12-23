@@ -162,7 +162,10 @@ const Cases: { kind: CardStateKind; input: Partial<CardInput> & { pr: ReviewPr }
     { kind: "ci-trust", input: { pr: pr({ merge: "failing" }, [WaitingLocal, ...Green]) } },
     { kind: "ci-stopped", input: { pr: pr({ merge: "failing" }, [StoppedLocal, ...Green]) } },
     { kind: "review-required", input: { pr: pr({ merge: "blocked", reviewdecision: "REVIEW_REQUIRED" }) } },
+    // FR-REV-037: a review thread still open holds the merge back, and so do threads nobody could read.
+    { kind: "threads-open", input: { pr: pr({ threads: { read: true, unresolved: 2 } }) } },
     { kind: "ci-elsewhere", input: { pr: pr({ merge: "failing" }, [ElsewhereLocal, ...Green]) } },
+    { kind: "threads-unread", input: { pr: pr({ threads: { read: false } }) } },
     { kind: "draft-ready", input: { pr: pr({ draft: true, report: { state: "missing" } }) } },
     {
         kind: "ci-running",
@@ -654,6 +657,7 @@ describe("one orange button per card, only on the developer's turn", () => {
             "ci-trust",
             "ci-stopped",
             "review-required",
+            "threads-open",
             "draft-ready",
             "ready",
         ]);
@@ -750,7 +754,8 @@ describe("the dominoes mean work in progress (#1085, FR-REV-022 AC13)", () => {
             ...Array.from({ length: 10 }, (_, i): ReviewCheck => ({ name: `Job ${i}`, state: "neutral" })),
         ];
         const ci = state({ pr: pr({}, skipped) }).facts.find((f) => f.id === "ci");
-        expect([wordPhrase(ci.text), ci.tone]).toEqual(["CI 3/13, 10 skipped", "muted"]);
+        // FR-REV-037 AC9: a skipped check is not a missing one, so the count is of the checks that ran.
+        expect([wordPhrase(ci.text), ci.tone]).toEqual(["CI 3/3, 10 skipped", "muted"]);
     });
 });
 
@@ -1089,7 +1094,43 @@ describe("in French", () => {
             )
         ).toBe("Nathan travaille dessus · 1 min");
         expect(words({ pr: pr({}, [...Green, { name: "E2E", state: "neutral" }]) }).facts).toContain(
-            "CI 4/5, ignorées\u00a0: 1"
+            "CI 4/4, ignorées\u00a0: 1"
         );
+    });
+});
+
+describe("review threads hold a merge back (FR-REV-037 AC5, AC6)", () => {
+    const merges = (s: ReturnType<typeof state>) => [s.primary, ...s.menu].some((a) => a?.id === "validate");
+    const refused = (s: ReturnType<typeof state>) => s.menu.find((a) => a.id === "validate")?.disabled;
+
+    it("an open thread is the developer's to settle: counted in the sentence, the merge refused with its reason", () => {
+        const one = state({ pr: pr({ threads: { read: true, unresolved: 1 } }) });
+        expect([one.kind, one.turn, one.tone]).toEqual(["threads-open", "yours", "you"]);
+        expect(wordPhrase(one.sentence)).toBe("1 review thread to settle");
+        expect(one.primary?.id).not.toBe("validate");
+        expect(merges(one)).toBe(true);
+        expect(wordPhrase(refused(one))).toBe("Review threads are still open (1): settle them first.");
+        const many = state({ pr: pr({ threads: { read: true, unresolved: 3 } }) });
+        expect(wordPhrase(many.sentence)).toBe("3 review threads to settle");
+    });
+
+    it("threads nobody could read are unknown, so never ready: the card waits and the merge is refused", () => {
+        const s = state({ pr: pr({ threads: { read: false } }) });
+        expect([s.kind, s.turn]).toEqual(["threads-unread", "waiting"]);
+        expect(s.works).toBe(false);
+        expect(refused(s)).not.toBeUndefined();
+    });
+
+    it("an answer from before the field holds nothing back", () => {
+        expect(state({ pr: pr() }).kind).toBe("ready");
+        expect(state({ pr: pr({ threads: { read: true, unresolved: 0 } }) }).kind).toBe("ready");
+    });
+
+    it("a requested change still comes before an open thread", () => {
+        const s = state({
+            pr: pr({ merge: "blocked", reviewdecision: "CHANGES_REQUESTED", threads: { read: true, unresolved: 1 } }),
+        });
+        expect(s.kind).not.toBe("ready");
+        expect(wordPhrase(refused(s))).toContain("change");
     });
 });
