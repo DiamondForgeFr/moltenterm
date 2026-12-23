@@ -260,6 +260,9 @@ func (h *fakeHub) holdsMergeCommit(pr *hubPr) bool {
 func (h *fakeHub) run(ctx context.Context, dir string, args ...string) ([]byte, error) {
 	h.lock.Lock()
 	defer h.lock.Unlock()
+	if len(args) > 2 && args[0] == "api" && args[1] == "graphql" {
+		return threadsAnswer(""), nil
+	}
 	if len(args) == 4 && args[0] == "api" && strings.HasPrefix(args[1], "repos/"+testRepo+"/pulls/") && args[3] == ".rebaseable" {
 		number, _ := strconv.Atoi(strings.TrimPrefix(args[1], "repos/"+testRepo+"/pulls/"))
 		pr := h.prs[number]

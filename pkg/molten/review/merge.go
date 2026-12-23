@@ -149,7 +149,7 @@ const (
 	maxBlockedPolls = 8
 )
 
-var prViewFields = "number,title,url,state,isDraft,headRefName,baseRefName,headRefOid,mergeable,mergeStateStatus,statusCheckRollup,closingIssuesReferences,mergeCommit,body,author,isCrossRepository"
+var prViewFields = "number,title,url,state,isDraft,headRefName,baseRefName,headRefOid,mergeable,mergeStateStatus,statusCheckRollup,closingIssuesReferences,mergeCommit,body,author,isCrossRepository,reviewDecision"
 
 // GhRunner runs gh in a folder; tests fake it.
 type GhRunner func(ctx context.Context, dir string, args ...string) ([]byte, error)
@@ -192,6 +192,9 @@ type MergePlanRequest struct {
 	Dir string `json:"dir"`
 	// Ticket: the Review tab's (closingIssuesReferences, else the branch pattern); the PR's closing reference otherwise.
 	Ticket int `json:"ticket,omitempty"`
+	// Head: the head the row showed when Validate was clicked (FR-REV-037); a PR whose head is another one is not
+	// planned for merging, the developer sees its new commits first. Empty for a plan asked from a Review tab.
+	Head string `json:"head,omitempty"`
 }
 
 type MergePlan struct {
@@ -330,6 +333,9 @@ type ghMergePr struct {
 		Login string `json:"login"`
 	} `json:"author"`
 	IsCrossRepository bool `json:"isCrossRepository"`
+	// ReviewDecision: "CHANGES_REQUESTED" stops the merge (FR-REV-037); threads: the review threads, read by inputs.
+	ReviewDecision string `json:"reviewDecision"`
+	threads        mergeThreads
 }
 
 type runningMerge struct {
@@ -601,7 +607,7 @@ func evaluate(pr ghMergePr, ci mission.ReviewCi, unpublished int, restart *Round
 		restartCheck.State, restartCheck.Code = CheckWarn, CheckCodeInFlight
 	}
 	checks = append(checks, restartCheck)
-	return checks
+	return append(checks, reviewChecks(pr)...)
 }
 
 // restartInFlight: the last round was handed back to an agent (Restart work, FR-REV-011) and the head did not move
@@ -710,6 +716,9 @@ func (m *Merger) inputs(ctx context.Context, dir string, k PrKey) (ghMergePr, mi
 	if err != nil {
 		return pr, ci, 0, State{}, uimsg.Errorf(uimsg.Make("review.checks", "detail", uimsg.Detail(err)), "the checks could not be read: %v", err)
 	}
+	if pr.threads, err = m.readThreads(ctx, dir, k); err != nil {
+		return pr, ci, 0, State{}, uimsg.Errorf(uimsg.Make("review.readpr", "detail", err.Error()), "%w", err)
+	}
 	unpublished, err := m.store.Unpublished(k)
 	if err != nil {
 		return pr, ci, 0, State{}, err
@@ -733,7 +742,7 @@ func (m *Merger) Plan(ctx context.Context, req MergePlanRequest) (MergePlan, err
 	if err != nil {
 		return MergePlan{}, err
 	}
-	checks := evaluate(pr, ci, unpublished, restartInFlight(state, pr.HeadRefOid))
+	checks := append(evaluate(pr, ci, unpublished, restartInFlight(state, pr.HeadRefOid)), headCheck(req.Head, pr)...)
 	stacked := m.stackedBases(ctx, req.Dir, req.PrKey, pr.HeadRefOid)
 	if len(stacked) > 0 {
 		names := make([]string, 0, len(stacked))
