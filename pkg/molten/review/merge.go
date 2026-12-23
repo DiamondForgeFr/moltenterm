@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -247,6 +248,9 @@ type MergePlan struct {
 	redNames []string
 	// batch: the PRs a batch merge still has to merge after this one (FR-REV-025).
 	batch []int
+	// closing: the issues the PR closes (closingIssuesReferences), so the plan sheet says which tickets the cleanup
+	// closes and moves to Done (#3079).
+	closing []int
 }
 
 type MergeRequest struct {
@@ -761,6 +765,11 @@ func (m *Merger) Plan(ctx context.Context, req MergePlanRequest) (MergePlan, err
 	if blocking != nil {
 		plan.Blocking = blocking.Id
 	}
+	for _, ref := range pr.ClosingIssuesReferences {
+		if ref.Number > 0 && !slices.Contains(plan.closing, ref.Number) {
+			plan.closing = append(plan.closing, ref.Number)
+		}
+	}
 	if queueable(checks) {
 		plan.GreenOnly = m.greenOnly != nil && m.greenOnly()
 		plan.CanQueue = !plan.GreenOnly
@@ -798,7 +807,7 @@ func (p MergePlan) mergedPr(head string, merged string) MergedPr {
 	if head == "" {
 		head = p.HeadOid
 	}
-	pr := MergedPr{Dir: p.Dir, Repo: p.Repo, Number: p.Number, Ticket: p.Ticket, Url: p.Url, HeadRef: p.HeadRef, BaseRef: p.BaseRef, HeadOid: head, MergedOid: merged, BatchPrs: p.batch}
+	pr := MergedPr{Dir: p.Dir, Repo: p.Repo, Number: p.Number, Ticket: p.Ticket, Url: p.Url, HeadRef: p.HeadRef, BaseRef: p.BaseRef, HeadOid: head, MergedOid: merged, BatchPrs: p.batch, Closing: p.closing}
 	for _, step := range p.Cleanup {
 		if step.Id == CleanupStepAgentTree && step.Code == CleanupCodeWillRemove {
 			pr.AgentTree = step.Path

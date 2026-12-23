@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -558,7 +559,7 @@ func TestMergeRebaseBoundToHead(t *testing.T) {
 	if rec.CleanupRunning {
 		t.Errorf("cleanup ended: %+v", rec)
 	}
-	if len(hook.runs) != 1 || hook.runs[0].Ticket != 590 || hook.runs[0].HeadOid != oidA || hook.runs[0].MergedOid != oidC {
+	if len(hook.runs) != 1 || hook.runs[0].Ticket != 590 || !slices.Equal(hook.runs[0].Closing, []int{590}) || hook.runs[0].HeadOid != oidA || hook.runs[0].MergedOid != oidC {
 		t.Errorf("hook called once with the merged PR: %+v", hook.runs)
 	}
 	if len(*published) < 3 {

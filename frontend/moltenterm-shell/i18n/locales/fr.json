@@ -12092,10 +12092,12 @@
                     "label": "Fermer le ticket",
                     "plan": {
                         "none": "#{ticket} sera fermé.",
+                        "notclosing": "#{ticket} reste ouvert : la pull request ne le ferme pas.",
                         "noticket": "Rien à faire : aucun ticket trouvé pour cette pull request."
                     },
                     "did": {
                         "closed": "#{ticket} fermé.",
+                        "notclosing": "Rien à faire : la pull request ne ferme pas #{ticket}, qui reste ouvert.",
                         "alreadyclosed": "Rien à faire : #{ticket} était déjà fermé.",
                         "noticket": "Rien à faire : aucun ticket trouvé pour cette pull request.",
                         "prunconfirmed": "Non lancé : la fusion n'a pas pu être confirmée.",
@@ -12106,11 +12108,13 @@
                     "label": "Passer le ticket en Done",
                     "plan": {
                         "none": "#{ticket} passera en Done.",
+                        "notclosing": "#{ticket} garde sa colonne : la pull request ne le ferme pas.",
                         "noticket": "Rien à faire : aucun ticket trouvé pour cette pull request.",
                         "nosfworkflow": "Rien à faire : le projet n'a pas de tableau de workflow (sf-workflow)."
                     },
                     "did": {
                         "moveddone": "#{ticket} passé en Done.",
+                        "notclosing": "Rien à faire : la pull request ne ferme pas #{ticket}, qui garde sa colonne.",
                         "alreadydone": "Rien à faire : #{ticket} était déjà en Done.",
                         "noticket": "Rien à faire : aucun ticket trouvé pour cette pull request.",
                         "nosfworkflow": "Rien à faire : le projet n'a pas de tableau de workflow (sf-workflow).",
