@@ -582,12 +582,12 @@ func TestAWaitingClaimDoesNotOutliveTheConsent(t *testing.T) {
 	t.Parallel()
 	block := securityBlock()
 	f := makeSecurityFixture(t)
-	f.set(func() { f.loaded = true })
+	f.set(func() { f.strained = true })
 	f.r.securityAssessed(f.assessed(block))
 	if fix := f.fix(block); fix.State != secfix.FixWaiting || !fix.Auto || fix.Reason != secfix.ReasonMachineBusy {
 		t.Fatalf("the claim waits for its place: %+v", fix)
 	}
-	f.set(func() { f.loaded, f.consent = false, secfix.ConsentOff })
+	f.set(func() { f.strained, f.consent = false, secfix.ConsentOff })
 	f.advance(securityRetryAfter + time.Second)
 	if f.r.securityFollowStep(context.Background(), f.dir, block.Fingerprint, &securityFollowState{}) {
 		t.Fatal("the follow ends with the claim")
@@ -601,13 +601,13 @@ func TestAWaitingClaimDoesNotOutliveTheConsent(t *testing.T) {
 	}
 
 	g := makeSecurityFixture(t)
-	g.set(func() { g.loaded = true })
+	g.set(func() { g.strained = true })
 	g.r.securityAssessed(g.assessed(block))
 	g.advance(securityRetryAfter + time.Second)
 	if res := g.ask(block); res.Status != SecurityFixWaiting || g.fix(block).Auto {
 		t.Fatalf("the developer's click takes the claim: %+v %+v", res, g.fix(block))
 	}
-	g.set(func() { g.loaded, g.consent = false, secfix.ConsentOff })
+	g.set(func() { g.strained, g.consent = false, secfix.ConsentOff })
 	g.advance(securityRetryAfter + time.Second)
 	g.r.securityFollowStep(context.Background(), g.dir, block.Fingerprint, &securityFollowState{})
 	if fix := g.fix(block); fix.State != secfix.FixWorking || len(g.terminalLines()) != 1 {

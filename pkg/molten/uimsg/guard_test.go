@@ -60,7 +60,7 @@ var englishFields = map[string]string{
 	"scheduler.Row.Why":                     "the same code on a row of the queue; the Queue view words it under queue.why.* (#2986)",
 	"scheduler.Row.Error":                   "the launcher's raw error (git's, gh's or MoltenTerm's English line), the detail under ErrorCode, which the Queue view words (#2986)",
 	"scheduler.RoomPlaces.Reason":           "a code (ReasonMachineBusy), the same as resources.Slots.Reason; the Queue view words it under queue.room.no.* (#2986)",
-	"scheduler.RoomAgents.Reason":           "a code (ReasonMachineBusy, ReasonAgentLimit), the same as resources.Agents.Reason; the Queue view words it under queue.room.no.* (#2986)",
+	"scheduler.RoomAgents.Reason":           "a code (WhyLoaded, WhyMemory, WhyAgentLimit: agentqueue's, worked out from resources.Agents.Reason and Cause); the Queue view words it under queue.room.no.* (#2986, #3066)",
 	"agentqueue.Launch.Error":               "the launcher's raw error (git's, gh's or MoltenTerm's English line), the detail under Why=failed, which the queue's window words (#2985)",
 	"secfix.Unblocked.Detail":               "gh's or MoltenTerm's raw reason a pull request could not be brought back, cleaned to one line: the detail under its outcome code, which the block words (#2590)",
 	"brainstorm.LoadResult.Error":           "a code (Reason…) the Brainstorms widget words under boss.brainstorm.failed.* (#2248)",

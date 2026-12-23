@@ -246,7 +246,7 @@ func WaitLine(st SlotStatus) string {
 		turn = fmt.Sprintf("%d ahead of you", st.Position-1)
 	}
 	if !st.Open {
-		return fmt.Sprintf("waiting for a heavy-work slot: this computer is busy, so nothing new starts until it calms down%s, %s", held, turn)
+		return fmt.Sprintf("waiting for a heavy-work slot: this computer is busy, so no heavy run starts beside another until it calms down%s, %s", held, turn)
 	}
 	return fmt.Sprintf("waiting for a heavy-work slot: %d of %d in use%s, %s", st.InUse, max(st.Ceiling, 1), held, turn)
 }
@@ -262,7 +262,7 @@ func BusyLine(st SlotStatus) string {
 		held = " (" + strings.Join(places, ", ") + ")"
 	}
 	if !st.Open {
-		return "no heavy-work slot now: this computer is busy, so nothing new starts until it calms down" + held
+		return "no heavy-work slot now: this computer is busy, so no heavy run starts beside another until it calms down" + held
 	}
 	return fmt.Sprintf("no heavy-work slot is free: %d of %d in use%s", st.InUse, max(st.Ceiling, 1), held)
 }

@@ -477,14 +477,16 @@ func (r *Runner) room(launches []Launch) (int, string) {
 	return room, budgetWhy(view)
 }
 
+// budgetWhy says what holds the launches: the computer's state only when it is a real risk (a critical memory pressure, the
+// memory under its floor, an extreme load), never a `warn` pressure or a loaded computer alone (#3066).
 func budgetWhy(view resources.View) string {
-	if view.Agents.Reason == resources.ReasonMachineBusy || !view.Slots.Open {
-		if view.Machine.Pressure == resources.PressureWarn || view.Machine.Pressure == resources.PressureCritical {
-			return WhyMemory
-		}
+	if view.Agents.Reason != resources.ReasonMachineBusy {
+		return WhyAgentLimit
+	}
+	if view.Agents.Cause == resources.CauseLoad {
 		return WhyLoaded
 	}
-	return WhyAgentLimit
+	return WhyMemory
 }
 
 // start claims the launch and hands it to the launcher; true when its agent started. byHand: the developer's start-now,

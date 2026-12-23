@@ -18,9 +18,10 @@ type BrokerLimits struct {
 	Max     int
 	Ceiling int
 	Threads int
-	// Open: more than one heavy command may run. False while the computer is loaded or short of memory: a place already
-	// held is never taken back and no second one is granted, but the first is, so that work never stops for good and a
-	// queue never stays stuck with nothing in use.
+	// Open: more than one heavy command may run (HeavyOpen). False while the computer is loaded, its memory pressure is
+	// critical, or it is under warning with no memory for one more run: a place already held is never taken back and no
+	// second one is granted, but the first is, so that work never stops for good and a queue never stays stuck with nothing
+	// in use.
 	Open   bool
 	Reason string
 }
@@ -556,8 +557,8 @@ func (b *Broker) removeLocked(id string) bool {
 }
 
 // mayGrantLocked: another place may be held. The ceiling allows it, and the computer is open, except for the first place:
-// a closed computer (loaded, short of memory) holds back what comes beyond one heavy run, never the one, so that work
-// never stops for good and a queue never stays stuck with no place in use.
+// a closed computer (loaded, critical memory, a warning with no room for one more run) holds back what comes beyond one
+// heavy run, never the one, so that work never stops for good and a queue never stays stuck with no place in use.
 func (b *Broker) mayGrantLocked(limits BrokerLimits) bool {
 	return len(b.held) < limits.Ceiling && (limits.Open || len(b.held) == 0)
 }

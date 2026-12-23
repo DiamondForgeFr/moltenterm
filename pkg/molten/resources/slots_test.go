@@ -49,9 +49,9 @@ func TestTheWaitingLineSaysWhoHoldsThePlacesAndWhereYouStand(t *testing.T) {
 		{SlotStatus{State: SlotWaiting, Position: 3, InUse: 2, Ceiling: 2, Open: true, Holders: holders},
 			"waiting for a heavy-work slot: 2 of 2 in use (Hilda #2758 vitest, Sven #2761 go test), 2 ahead of you"},
 		{SlotStatus{State: SlotWaiting, Position: 1, InUse: 0, Ceiling: 2, Open: false, Reason: ReasonMachineBusy},
-			"waiting for a heavy-work slot: this computer is busy, so nothing new starts until it calms down, you are next"},
+			"waiting for a heavy-work slot: this computer is busy, so no heavy run starts beside another until it calms down, you are next"},
 		{SlotStatus{State: SlotWaiting, Position: 2, InUse: 1, Ceiling: 1, Open: false, Holders: holders[:1]},
-			"waiting for a heavy-work slot: this computer is busy, so nothing new starts until it calms down (Hilda #2758 vitest), 1 ahead of you"},
+			"waiting for a heavy-work slot: this computer is busy, so no heavy run starts beside another until it calms down (Hilda #2758 vitest), 1 ahead of you"},
 	} {
 		if got := WaitLine(tc.st); got != tc.want {
 			t.Errorf("\n%s\nwant\n%s", got, tc.want)
@@ -65,7 +65,7 @@ func TestTheBusyLineSaysWhyNothingStarted(t *testing.T) {
 	if got := BusyLine(SlotStatus{State: SlotBusy, InUse: 1, Ceiling: 1, Open: true, Holders: holders}); got != "no heavy-work slot is free: 1 of 1 in use (Hilda #2758 vitest)" {
 		t.Errorf("full: %s", got)
 	}
-	if got := BusyLine(SlotStatus{State: SlotBusy, Open: false}); got != "no heavy-work slot now: this computer is busy, so nothing new starts until it calms down" {
+	if got := BusyLine(SlotStatus{State: SlotBusy, Open: false}); got != "no heavy-work slot now: this computer is busy, so no heavy run starts beside another until it calms down" {
 		t.Errorf("closed: %s", got)
 	}
 }

@@ -20,7 +20,9 @@ import {
 const fine: StartAdvice = { past: false, working: 2, max: 6, available: 4 };
 const atTheLimit: StartAdvice = { past: true, reason: "agentlimit", working: 6, max: 6, available: 0 };
 const overTheLimit: StartAdvice = { past: true, reason: "agentlimit", working: 7, max: 6, available: 0 };
-const loaded: StartAdvice = { past: true, reason: "machinebusy", working: 2, max: 6, available: 0 };
+const strained: StartAdvice = { past: true, reason: "machinebusy", working: 2, max: 6, available: 0 };
+const shortOfMemory: StartAdvice = { ...strained, cause: "memory" };
+const overloaded: StartAdvice = { ...strained, cause: "load" };
 
 const en = (key: string, vars?: Record<string, any>) => translate("en", key, vars);
 const fr = (key: string, vars?: Record<string, any>) => translate("fr", key, vars);
@@ -60,9 +62,11 @@ describe("the question the advice asks", () => {
         expect(startQuestion(overTheLimit)).toEqual({ kind: "over", working: 7, max: 6 });
     });
 
-    it("says the computer is loaded, whatever the count", () => {
-        expect(startQuestion(loaded)).toEqual({ kind: "busy", working: 2, max: 6 });
-        expect(startQuestion({ ...loaded, working: 9 })?.kind).toBe("busy");
+    it("says the computer is under strain, and by what, whatever the count", () => {
+        expect(startQuestion(strained)).toEqual({ kind: "busy", working: 2, max: 6, cause: undefined });
+        expect(startQuestion(shortOfMemory)).toEqual({ kind: "busy", working: 2, max: 6, cause: "memory" });
+        expect(startQuestion(overloaded)).toEqual({ kind: "busy", working: 2, max: 6, cause: "load" });
+        expect(startQuestion({ ...strained, working: 9 })?.kind).toBe("busy");
     });
 
     it("takes a past advice without a reason for the agents' limit", () => {
@@ -81,8 +85,14 @@ describe("the question in words", () => {
         expect(startQuestionText(startQuestion(overTheLimit), en, enCount)).toBe(
             "7 agents already work, more than the 6 this computer takes. Start it anyway?"
         );
-        expect(startQuestionText(startQuestion(loaded), en, enCount)).toBe(
-            "This computer is loaded right now. Start it anyway?"
+        expect(startQuestionText(startQuestion(strained), en, enCount)).toBe(
+            "This computer is under heavy strain right now. Start it anyway?"
+        );
+        expect(startQuestionText(startQuestion(shortOfMemory), en, enCount)).toBe(
+            "This computer is short of memory right now. Start it anyway?"
+        );
+        expect(startQuestionText(startQuestion(overloaded), en, enCount)).toBe(
+            "This computer is heavily loaded right now. Start it anyway?"
         );
     });
 
@@ -96,13 +106,28 @@ describe("the question in words", () => {
         expect(startQuestionText(startQuestion(overTheLimit), fr, frCount)).toBe(
             "7 agents travaillent déjà, plus que les 6 que cet ordinateur supporte. Le démarrer quand même ?"
         );
-        expect(startQuestionText(startQuestion(loaded), fr, frCount)).toBe(
-            "Cet ordinateur est chargé en ce moment. Le démarrer quand même ?"
+        expect(startQuestionText(startQuestion(strained), fr, frCount)).toBe(
+            "Cet ordinateur est très sollicité en ce moment. Le démarrer quand même ?"
+        );
+        expect(startQuestionText(startQuestion(shortOfMemory), fr, frCount)).toBe(
+            "Cet ordinateur manque de mémoire en ce moment. Le démarrer quand même ?"
+        );
+        expect(startQuestionText(startQuestion(overloaded), fr, frCount)).toBe(
+            "Cet ordinateur est très chargé en ce moment. Le démarrer quand même ?"
         );
     });
 
     it("names no operating system", () => {
-        const words = [en("agentStart.busy"), fr("agentStart.busy"), en("agentStart.anyway"), en("agentStart.notNow")];
+        const words = [
+            en("agentStart.busy"),
+            fr("agentStart.busy"),
+            en("agentStart.busyMemory"),
+            fr("agentStart.busyMemory"),
+            en("agentStart.busyLoad"),
+            fr("agentStart.busyLoad"),
+            en("agentStart.anyway"),
+            en("agentStart.notNow"),
+        ];
         for (const text of words) {
             expect(text).not.toMatch(/mac|windows|linux|finder/i);
         }
@@ -135,7 +160,7 @@ describe("a start past the budget", () => {
     });
 
     it("waits for the answer, and goes on after Start anyway: the sixth agent and the seventh start", async () => {
-        for (const advice of [atTheLimit, overTheLimit, loaded]) {
+        for (const advice of [atTheLimit, overTheLimit, strained]) {
             const prompt = promptFor(advice);
             const start = vi.fn();
             const run = (async () => {

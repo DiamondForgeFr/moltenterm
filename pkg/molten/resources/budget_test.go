@@ -109,13 +109,14 @@ func TestBudgetOfEachShapeOfComputer(t *testing.T) {
 			want: wantBudget{3, 13743895347, 2, 2, 3, true, "", 6, 6, ""},
 		},
 		{
-			// A held place is never taken back and the places stay: only what may start changes.
+			// A held place is never taken back and the places stay: a second heavy run waits, the agents do not (#3066).
 			name: "loaded", machine: loaded, agents: AgentSample{Working: 2},
-			want: wantBudget{3, 13743895347, 2, 2, 3, false, ReasonMachineBusy, 6, 0, ReasonMachineBusy},
+			want: wantBudget{3, 13743895347, 2, 2, 3, false, ReasonMachineBusy, 6, 4, ""},
 		},
 		{
+			// A pressure of the memory that is read and warns, with no memory figure to cover a second run: it refuses no agent.
 			name: "memory pressure warn", machine: warn,
-			want: wantBudget{3, 13743895347, 2, 2, 3, false, ReasonMachineBusy, 6, 0, ReasonMachineBusy},
+			want: wantBudget{3, 13743895347, 2, 2, 3, false, ReasonMachineBusy, 6, 6, ""},
 		},
 		{
 			name: "memory pressure critical", machine: critical,
@@ -128,10 +129,14 @@ func TestBudgetOfEachShapeOfComputer(t *testing.T) {
 		},
 		{
 			name: "processor pressure of a loaded Linux", machine: stalled,
-			want: wantBudget{3, 13743895347, 2, 2, 3, false, ReasonMachineBusy, 6, 0, ReasonMachineBusy},
+			want: wantBudget{3, 13743895347, 2, 2, 3, false, ReasonMachineBusy, 6, 6, ""},
 		},
 		{
-			name: "busy and at the limit, the busy computer is the reason", machine: loaded, agents: AgentSample{Working: 6},
+			name: "loaded and at the limit, the agents' limit is the reason", machine: loaded, agents: AgentSample{Working: 6},
+			want: wantBudget{3, 13743895347, 2, 2, 3, false, ReasonMachineBusy, 6, 0, ReasonAgentLimit},
+		},
+		{
+			name: "critical and at the limit, the busy computer is the reason", machine: critical, agents: AgentSample{Working: 6},
 			want: wantBudget{3, 13743895347, 2, 2, 3, false, ReasonMachineBusy, 6, 0, ReasonMachineBusy},
 		},
 		{

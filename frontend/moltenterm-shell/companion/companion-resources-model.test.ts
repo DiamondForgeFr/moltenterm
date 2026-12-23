@@ -89,11 +89,11 @@ describe("the sentence: how many more agents can be launched, and why", () => {
         expect(say(one)).toBe("You can launch 1 more agent; 1 heavy run can start right away.");
     });
 
-    it("says not to launch another one at the ceiling, with the reasons", () => {
+    it("says not to launch another one at the ceiling, and a load alone adds nothing to it (#3066)", () => {
         const view = loaded();
-        expect(say(view)).toBe("Do not launch another one for now: 6 agents of 6, and this computer is loaded.");
+        expect(say(view)).toBe("Do not launch another one for now: 6 agents of 6.");
         expect(say(view, "fr")).toBe(
-            "N'en lancez pas d'autre pour l'instant : 6 agents sur 6, et cet ordinateur est chargé."
+            "N'en lancez pas d'autre pour l'instant : 6 agents sur 6."
         );
         const full = loaded();
         full.machine.loaded = false;
@@ -101,14 +101,35 @@ describe("the sentence: how many more agents can be launched, and why", () => {
         expect(say(full)).toBe("Do not launch another one for now: 6 agents of 6.");
     });
 
-    it("says why a loaded computer takes no more agents when the agents are not at their ceiling", () => {
+    it("adds the computer's state to the ceiling only when it is a real risk", () => {
         const view = loaded();
-        view.agents = { ...view.agents, working: 3, reason: "machinebusy" };
-        expect(say(view)).toBe("Do not launch another one for now: this computer is loaded.");
+        view.agents = { ...view.agents, reason: "machinebusy", cause: "load" };
+        expect(say(view)).toBe("Do not launch another one for now: 6 agents of 6, and this computer is heavily loaded.");
+        expect(plain(say(view, "fr"))).toBe(
+            "N'en lancez pas d'autre pour l'instant : 6 agents sur 6, et cet ordinateur est très chargé."
+        );
+    });
+
+    it("says why a computer at risk takes no more agents when the agents are not at their ceiling", () => {
+        const view = loaded();
+        view.agents = { ...view.agents, working: 3, reason: "machinebusy", cause: "load" };
+        expect(say(view)).toBe("Do not launch another one for now: this computer is heavily loaded.");
         const memory = loaded();
-        memory.machine = { ...memory.machine, loaded: false, pressure: "warn" };
-        memory.agents = { ...memory.agents, working: 3, reason: "machinebusy" };
+        memory.machine = { ...memory.machine, loaded: false, pressure: "critical" };
+        memory.agents = { ...memory.agents, working: 3, reason: "machinebusy", cause: "memory" };
         expect(say(memory)).toBe("Do not launch another one for now: this computer is short of memory.");
+        const other = loaded();
+        other.agents = { ...other.agents, working: 3, reason: "machinebusy" };
+        expect(say(other)).toBe("Do not launch another one for now: this computer is busy.");
+    });
+
+    it("says nothing of the computer's state when only a memory warning or a load is there", () => {
+        const warn = calm();
+        warn.machine = { ...warn.machine, pressure: "warn" };
+        expect(say(warn)).toBe("You can launch 4 more agents; 2 heavy runs can start right away.");
+        const load = loaded();
+        load.agents = { ...load.agents, working: 3, available: 3, reason: undefined };
+        expect(say(load)).toContain("You can launch 3 more agents");
     });
 
     it("says the safe default when the reading is unknown, without guessing a size", () => {
@@ -173,12 +194,12 @@ describe("the summary and the warning", () => {
         expect(resourcesBlock(tight, options()).summary).toContain("memory almost full");
     });
 
-    it("warns, compactly, when the computer is loaded: nothing heavy starts, nothing is stopped", () => {
+    it("warns, compactly, when the computer is loaded: no heavy run starts beside another, nothing is stopped", () => {
         expect(resourcesBlock(loaded(), options()).warning).toBe(
-            "This computer is loaded (2.3 per core): no new heavy work starts until it calms down. Nothing is stopped."
+            "This computer is loaded (2.3 per core): no heavy run starts beside another until it calms down. Nothing is stopped."
         );
         expect(resourcesBlock(loaded(), options({ locale: "fr" })).warning).toBe(
-            "Cet ordinateur est chargé (2,3 par cœur) : aucun nouveau travail lourd ne démarre avant qu'il se calme. Rien n'est arrêté."
+            "Cet ordinateur est chargé (2,3 par cœur) : aucun travail lourd ne démarre à côté d'un autre avant qu'il se calme. Rien n'est arrêté."
         );
         expect(resourcesBlock(busy(), options()).warning).toBeNull();
         expect(resourcesBlock(calm(), options()).warning).toBeNull();
@@ -190,13 +211,16 @@ describe("the summary and the warning", () => {
         memory.slots.open = false;
         memory.machine.pressure = "critical";
         expect(resourcesWarning(memory, w)).toContain("short of memory");
+        const warnWithRoom = busy();
+        warnWithRoom.machine.pressure = "warn";
+        expect(resourcesWarning(warnWithRoom, w)).toBeNull();
         const other = busy();
         other.slots.open = false;
         expect(resourcesWarning(other, w)).toContain("This computer is busy");
         const noLoad = loaded();
         delete noLoad.machine.percore;
         expect(resourcesWarning(noLoad, w)).toBe(
-            "This computer is loaded: no new heavy work starts until it calms down. Nothing is stopped."
+            "This computer is loaded: no heavy run starts beside another until it calms down. Nothing is stopped."
         );
     });
 });

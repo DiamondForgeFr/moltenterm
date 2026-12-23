@@ -47,23 +47,48 @@ func (c *testClock) advance(d time.Duration) {
 	c.at = c.at.Add(d)
 }
 
+// computerOf is a computer of 10 cores and 64 GiB the system read completely, with the pressure, the memory available and the
+// load over 5 minutes given: a negative number is a value the system did not give.
+func computerOf(pressure string, available int64, load5 float64) resources.Machine {
+	m := resources.Machine{System: "test", Known: true, Cores: 10, PerfCores: 10, MemTotal: 64 * resources.GiB, Pressure: pressure}
+	if available >= 0 {
+		m.MemAvailable = &available
+	}
+	if load5 >= 0 {
+		m.Load5 = &load5
+	}
+	return m
+}
+
 // fakeBudget is what this computer takes, as the test sets it.
 type fakeBudget struct {
 	lock      sync.Mutex
 	available int
 	reason    string
 	pressure  string
+	// machine, when set, is a look at the computer the real budget (resources.Budget) is worked out from, as the app does.
+	machine *resources.Machine
 }
 
 func (b *fakeBudget) set(available int, reason string, pressure string) {
 	b.lock.Lock()
 	defer b.lock.Unlock()
-	b.available, b.reason, b.pressure = available, reason, pressure
+	b.available, b.reason, b.pressure, b.machine = available, reason, pressure, nil
+}
+
+// setMachine makes the budget the one the real rules give for this look at the computer, no agent at work.
+func (b *fakeBudget) setMachine(m resources.Machine) {
+	b.lock.Lock()
+	defer b.lock.Unlock()
+	b.machine = &m
 }
 
 func (b *fakeBudget) view() resources.View {
 	b.lock.Lock()
 	defer b.lock.Unlock()
+	if b.machine != nil {
+		return resources.Budget(resources.Inputs{Machine: *b.machine})
+	}
 	pressure := b.pressure
 	if pressure == "" {
 		pressure = resources.PressureNormal

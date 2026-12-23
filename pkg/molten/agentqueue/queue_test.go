@@ -194,27 +194,77 @@ func TestALaunchJustStartedHoldsItsPlaceUntilTheBudgetCountsItsAgent(t *testing.
 
 func TestNothingStartsWhileTheBudgetHasNoRoomAndTheRowsSayWhy(t *testing.T) {
 	t.Parallel()
+	// A computer of 10 cores and 64 GiB: its floor is 6.4 GiB and its extreme load 100 over 5 minutes.
 	cases := []struct {
-		reason   string
+		name     string
+		machine  resources.Machine
 		pressure string
 		why      string
 	}{
-		{resources.ReasonMachineBusy, resources.PressureNormal, WhyLoaded},
-		{resources.ReasonMachineBusy, resources.PressureWarn, WhyMemory},
-		{resources.ReasonMachineBusy, resources.PressureCritical, WhyMemory},
-		{resources.ReasonAgentLimit, resources.PressureNormal, WhyAgentLimit},
+		{"a critical memory pressure", computerOf(resources.PressureCritical, 40*resources.GiB, 5), resources.PressureCritical, WhyMemory},
+		{"the memory under its floor", computerOf(resources.PressureNormal, 5*resources.GiB, 5), resources.PressureNormal, WhyMemory},
+		{"an extreme load", computerOf(resources.PressureNormal, 40*resources.GiB, 100), resources.PressureNormal, WhyLoaded},
 	}
 	for _, c := range cases {
 		f := makeFixture(t)
-		f.budget.set(0, c.reason, c.pressure)
+		f.budget.setMachine(c.machine)
 		a := f.add(f.project("alpha"), 1)
 		f.tick()
 		if len(f.launcher.started()) != 0 {
-			t.Fatalf("%s: started %v", c.why, f.launcher.started())
+			t.Fatalf("%s: started %v", c.name, f.launcher.started())
 		}
 		snap := f.runner.Snapshot("")
 		if snap.Reason != c.why || snap.Available != 0 || f.row(a.Id).Why != c.why {
-			t.Fatalf("%s/%s: snapshot %+v", c.reason, c.pressure, snap)
+			t.Fatalf("%s: snapshot %+v", c.name, snap)
+		}
+	}
+
+	f := makeFixture(t)
+	f.budget.set(0, resources.ReasonAgentLimit, resources.PressureNormal)
+	a := f.add(f.project("alpha"), 1)
+	f.tick()
+	if snap := f.runner.Snapshot(""); len(f.launcher.started()) != 0 || snap.Reason != WhyAgentLimit || f.row(a.Id).Why != WhyAgentLimit {
+		t.Fatalf("the agents fill their places: %+v", snap)
+	}
+}
+
+// #3066: the computer's state alone holds a launch only when it is a real risk. A warning of the memory, a loaded computer
+// and a computer whose memory just clears its floor start the launch as they would an idle one.
+func TestTheLaunchQueueStartsUnderAWarningAndALoadAndWaitsOnlyForARealRisk(t *testing.T) {
+	t.Parallel()
+	loaded := computerOf(resources.PressureNormal, 40*resources.GiB, 30)
+	loaded.Loaded = true
+	cases := []struct {
+		name    string
+		machine resources.Machine
+		starts  bool
+		why     string
+	}{
+		{"a warning that lasts, 16 GiB available (2026-12-23)", computerOf(resources.PressureWarn, 16*resources.GiB, 18), true, ""},
+		{"a warning and no memory figure", computerOf(resources.PressureWarn, -1, -1), true, ""},
+		{"a loaded computer", loaded, true, ""},
+		{"the memory at its floor", computerOf(resources.PressureNormal, 6871947673, 5), true, ""},
+		{"the memory one byte under its floor", computerOf(resources.PressureNormal, 6871947672, 5), false, WhyMemory},
+		{"the load just under 10 per core", computerOf(resources.PressureNormal, 40*resources.GiB, 99.9), true, ""},
+		{"the load at 10 per core", computerOf(resources.PressureNormal, 40*resources.GiB, 100), false, WhyLoaded},
+		{"a critical pressure", computerOf(resources.PressureCritical, 40*resources.GiB, 5), false, WhyMemory},
+	}
+	for _, c := range cases {
+		f := makeFixture(t)
+		f.budget.setMachine(c.machine)
+		a := f.add(f.project("alpha"), 1)
+		f.tick()
+		started := f.launcher.started()
+		if c.starts && (len(started) != 1 || started[0] != a.Id) {
+			t.Fatalf("%s: started %v, want the launch", c.name, started)
+		}
+		if !c.starts && len(started) != 0 {
+			t.Fatalf("%s: started %v, want none", c.name, started)
+		}
+		if c.why != "" {
+			if snap := f.runner.Snapshot(""); snap.Reason != c.why || f.row(a.Id).Why != c.why {
+				t.Fatalf("%s: snapshot %+v", c.name, snap)
+			}
 		}
 	}
 }
@@ -498,7 +548,7 @@ func TestRemoveDropsALaunchAndItsBrief(t *testing.T) {
 func TestStartNowAsksBeforeGoingPastTheBudget(t *testing.T) {
 	t.Parallel()
 	f := makeFixture(t)
-	f.budget.set(0, resources.ReasonMachineBusy, "")
+	f.budget.setMachine(computerOf(resources.PressureNormal, 40*resources.GiB, 100))
 	a := f.add(f.project("alpha"), 1)
 	answer, err := f.runner.StartNow(context.Background(), StartNowRequest{Id: a.Id})
 	if err != nil || answer.Status != StartNowConfirm || answer.Reason != WhyLoaded || !strings.Contains(answer.Message, "loaded") {

@@ -2,8 +2,10 @@ Agents are light; full test suites, builds and browser tests are not, and each o
 start a background agent, read what this computer takes: `molten resources --json` (`molten resources` prints the same, one
 fact a line; it exits 0 whatever the computer says, it is a reading and not a verdict). Start no more than
 `agents.available` agents: `agents.working` of `agents.max` are at work, sub-agents counted, and `advice` says it in one
-sentence. When `agents.available` is 0, `agents.reason` says why: `machinebusy` (the computer is loaded or short of
-memory) or `agentlimit` (the agents fill the places it has). Then do not wait: queue the launch with
+sentence. When `agents.available` is 0, `agents.reason` says why: `machinebusy` (the computer's state is a real risk, and
+`agents.cause` says which: `memory`, a critical memory pressure or less memory available than a tenth of its total, 2 GiB
+at least; `load`, 10 or more per core over 5 minutes; a warning of the memory, or a loaded computer, refuses no agent) or
+`agentlimit` (the agents fill the places it has). Then do not wait: queue the launch with
 `molten agent queue add --ticket <n> --provider <agent> --route <id> --brief <file>` (`--tier`, `--branch` (the ticket's
 own `feature/<n>-…` or `fix/<n>-…`), `--priority high|normal|low`, `--after <ticket>` when it needs another ticket merged
 first). The ticket must be an open issue of the project's repository; the queue takes 20 launches per project and 100 in
@@ -37,8 +39,8 @@ holds the slots (`slots.holders`, `slots.queued` and `slots.outside` of `molten 
 is run directly, with no shell: put a pipeline in a script file and run the file. A script that cannot wrap each of its
 commands takes one slot with `molten slot acquire`, which prints the slot's id: export it as `MOLTEN_SLOT`, and every
 `molten slot run` inside the script then runs in that slot. `molten slot release <id>` gives it back. Without
-`molten slot run`, run them at most `slots.ceiling` at a time, none while `slots.open` is `false`, and each no wider than
-`slots.threads`. `molten ci run` takes its slots itself, one for each lane of the pipeline, runs the jobs as wide as a slot and
+`molten slot run`, run them at most `slots.ceiling` at a time, a second one only while `slots.open` is `true` (the first
+always starts), and each no wider than `slots.threads`. `molten ci run` takes its slots itself, one for each lane of the pipeline, runs the jobs as wide as a slot and
 at a lower priority, and says why a job has not started while its lane waits: run it as it is. Inside a slot you hold
 (`molten slot run -- molten ci run`) its first lane runs in that slot. In Claude Code and Codex, MoltenTerm's hook puts
 `molten slot run` before the heavy command of a call you forgot to wrap, a sub-agent's included; a line that already runs

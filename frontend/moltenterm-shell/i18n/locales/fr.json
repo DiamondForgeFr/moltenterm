@@ -2577,10 +2577,10 @@
                 "memoryUnknown": "mémoire : inconnue"
             },
             "callout": {
-                "loaded": "Cet ordinateur est chargé ({load} par cœur) : aucun nouveau travail lourd ne démarre avant qu'il se calme. Rien n'est arrêté.",
-                "loadedUnknown": "Cet ordinateur est chargé : aucun nouveau travail lourd ne démarre avant qu'il se calme. Rien n'est arrêté.",
-                "memory": "Cet ordinateur manque de mémoire : aucun nouveau travail lourd ne démarre avant que ça se détende. Rien n'est arrêté.",
-                "busy": "Cet ordinateur est occupé : aucun nouveau travail lourd ne démarre avant qu'il se calme. Rien n'est arrêté.",
+                "loaded": "Cet ordinateur est chargé ({load} par cœur) : aucun travail lourd ne démarre à côté d'un autre avant qu'il se calme. Rien n'est arrêté.",
+                "loadedUnknown": "Cet ordinateur est chargé : aucun travail lourd ne démarre à côté d'un autre avant qu'il se calme. Rien n'est arrêté.",
+                "memory": "Cet ordinateur manque de mémoire : aucun travail lourd ne démarre à côté d'un autre avant que ça se détende. Rien n'est arrêté.",
+                "busy": "Cet ordinateur est occupé : aucun travail lourd ne démarre à côté d'un autre avant qu'il se calme. Rien n'est arrêté.",
                 "disk": "Il ne reste que {value} Go là où MoltenTerm garde ses données : les builds et les tests peuvent échouer faute d'espace disque."
             },
             "say": {
@@ -2611,7 +2611,7 @@
                         "one": "{count} agent sur {max}",
                         "other": "{count} agents sur {max}"
                     },
-                    "loaded": "cet ordinateur est chargé",
+                    "loaded": "cet ordinateur est très chargé",
                     "memory": "cet ordinateur manque de mémoire",
                     "busy": "cet ordinateur est occupé",
                     "and": ", et "
@@ -13149,7 +13149,7 @@
             },
             "slot": {
                 "wait": "En attente d'une place de travail lourd : {inuse} sur {ceiling} prises ({holders}).",
-                "waitBusy": "En attente d'une place de travail lourd : cet ordinateur est chargé, rien de nouveau ne démarre avant qu'il se calme."
+                "waitBusy": "En attente d'une place de travail lourd : cet ordinateur est chargé, aucun travail lourd ne démarre à côté d'un autre avant qu'il se calme."
             },
             "run": {
                 "noBuild": "Le pipeline ne déclare aucun build « {id} ».",
@@ -13332,7 +13332,7 @@
             "resources": {
                 "overTitle": "Plus d'agents travaillent que cet ordinateur n'en supporte",
                 "over": "{count} agents travaillent et cet ordinateur en supporte {max}. Rien n'est arrêté ; laissez-en finir quelques-uns avant d'en démarrer d'autres.",
-                "overBusy": "{count} agents travaillent et cet ordinateur en supporte {max}, et il est chargé en ce moment. Rien n'est arrêté ; laissez-en finir quelques-uns avant d'en démarrer d'autres.",
+                "overBusy": "{count} agents travaillent et cet ordinateur en supporte {max}, et il est très sollicité en ce moment. Rien n'est arrêté ; laissez-en finir quelques-uns avant d'en démarrer d'autres.",
                 "idle": {
                     "freedTitle": "Une place inactive a été libérée",
                     "freed": "{run} n'a rien fait pendant {minutes} min\u00a0: sa place est allée à {next}. La commande tourne toujours.",
@@ -13860,7 +13860,9 @@
             "other": "{count} agents travaillent déjà : c'est le maximum que cet ordinateur supporte. Le démarrer quand même ?"
         },
         "over": "{count} agents travaillent déjà, plus que les {max} que cet ordinateur supporte. Le démarrer quand même ?",
-        "busy": "Cet ordinateur est chargé en ce moment. Le démarrer quand même ?",
+        "busy": "Cet ordinateur est très sollicité en ce moment. Le démarrer quand même ?",
+        "busyMemory": "Cet ordinateur manque de mémoire en ce moment. Le démarrer quand même ?",
+        "busyLoad": "Cet ordinateur est très chargé en ce moment. Le démarrer quand même ?",
         "anyway": "Démarrer quand même",
         "notNow": "Pas maintenant"
     },

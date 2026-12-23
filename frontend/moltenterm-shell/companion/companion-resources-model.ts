@@ -172,6 +172,8 @@ export function sameTargets(a: Record<string, AgentTarget>, b: Record<string, Ag
     return JSON.stringify(a ?? {}) === JSON.stringify(b ?? {});
 }
 
+// Why no second heavy run starts beside another: the load, else the memory (a critical pressure, or a warning with no room
+// for one more run).
 function busyReason(view: ResourcesView): "loaded" | "memory" | "busy" {
     if (view.machine.loaded) {
         return "loaded";
@@ -179,7 +181,20 @@ function busyReason(view: ResourcesView): "loaded" | "memory" | "busy" {
     return view.machine.pressure === "warn" || view.machine.pressure === "critical" ? "memory" : "busy";
 }
 
-// What stops anything new from starting: the computer is loaded or short of memory (wavesrv's own word, slots.open).
+// Why no agent starts for the computer's state: the limit wavesrv says (agents.cause), a real risk only.
+function agentsBusyReason(view: ResourcesView): "loaded" | "memory" | "busy" {
+    switch (view.agents.cause) {
+        case "load":
+            return "loaded";
+        case "memory":
+            return "memory";
+        default:
+            return "busy";
+    }
+}
+
+// What stops a second heavy run from starting beside another: the computer is loaded, or its memory is critical or under
+// warning with no room for one more run (wavesrv's own word, slots.open). It says nothing of agents.
 export function isBusy(view: ResourcesView): boolean {
     return view?.machine?.loaded === true || view?.slots?.open === false;
 }
@@ -204,8 +219,8 @@ export function resourcesSentence(view: ResourcesView, w: ResourcesWords): Resou
         if (agents.working >= agents.max || agents.reason === "agentlimit") {
             why.push(w.tc("companion.resources.say.ceiling.agents", agents.working, { max: agents.max }));
         }
-        if (isBusy(view) || agents.reason === "machinebusy") {
-            why.push(w.t(`companion.resources.say.ceiling.${busyReason(view)}`));
+        if (agents.reason === "machinebusy") {
+            why.push(w.t(`companion.resources.say.ceiling.${agentsBusyReason(view)}`));
         }
         return {
             lead: "",
@@ -256,8 +271,8 @@ export function resourcesSummary(view: ResourcesView, w: ResourcesWords): string
     return parts.join(" · ");
 }
 
-// The compact warning: the computer is loaded or short of memory, so nothing heavy starts, and nothing is stopped. Null
-// when it is neither.
+// The compact warning: the computer is loaded or short of memory, so no heavy run starts beside another, and nothing is
+// stopped (an agent is refused only for a real risk, and the line of the agents says so). Null when it is neither.
 export function resourcesWarning(view: ResourcesView, w: ResourcesWords): string {
     if (!isBusy(view)) {
         return null;

@@ -10,9 +10,12 @@ package resources
 type StartAdvice struct {
 	// Past: one more agent goes past what this computer takes now.
 	Past bool `json:"past"`
-	// Reason says why, when Past: ReasonAgentLimit (the agents at work fill the places) or ReasonMachineBusy (the computer
-	// is loaded or short of memory). A code, which the window words.
+	// Reason says why, when Past: ReasonAgentLimit (the agents at work fill the places) or ReasonMachineBusy (the computer's
+	// state is a real risk: a critical memory pressure, the memory available under its floor, an extreme load). A code,
+	// which the window words.
 	Reason string `json:"reason,omitempty"`
+	// Cause says which limit, with ReasonMachineBusy: CauseMemory or CauseLoad (Agents.Cause).
+	Cause string `json:"cause,omitempty"`
 	// Working, Max and Available are the agents' count of the budget the advice comes from.
 	Working   int `json:"working"`
 	Max       int `json:"max"`
@@ -28,7 +31,7 @@ func AgentStartAdvice(v View) StartAdvice {
 		return advice
 	}
 	advice.Past = true
-	advice.Reason = a.Reason
+	advice.Reason, advice.Cause = a.Reason, a.Cause
 	if advice.Reason == "" {
 		advice.Reason = ReasonAgentLimit
 	}
