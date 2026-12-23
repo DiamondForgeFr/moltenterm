@@ -10,14 +10,14 @@
 // it is on screen (activity/resources-watch.ts); it asks nothing hidden or off the carpet.
 
 import { globalStore } from "@/app/store/jotaiStore";
-import { cn } from "@/util/util";
-import { ChevronDown, ChevronUp, Cpu, Gauge, ListTree, MemoryStick } from "lucide-react";
+import { cn, fireAndForget } from "@/util/util";
+import { ChevronDown, ChevronUp, Cpu, Gauge, ListTree, MemoryStick, TriangleAlert } from "lucide-react";
 import { lazy, Suspense, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { readResources, ResourcesPollMs, watchResources } from "../activity/resources-watch";
+import { freeSlot, readResources, ResourcesPollMs, watchResources } from "../activity/resources-watch";
 import { useQueueLaunches } from "../agent-queue/agent-queue-hooks";
 import { lineOf } from "../agent-queue/agent-queue-model";
 import { SeeQueue, useWaitingText } from "../agent-queue/see-queue";
-import type { AgentStatesData, ResourcesView } from "../agent-state-model";
+import type { AgentStatesData, ResourcesView, SlotFreeResult } from "../agent-state-model";
 import { useAgentsSelect } from "../agent-state-reads";
 import { sameStrings } from "../agent-state-slices";
 import { useLocale, useT } from "../i18n/i18n";
@@ -34,13 +34,19 @@ import { TabActivity, whileShown } from "../tab-activity";
 import { everyInPanel, panelActivityAtom, usePanelBlockId } from "../view360/offcarpet-model";
 import { BlockTool, CompanionBlock } from "./companion-block";
 import {
+    agentTargets,
     elsewhereNames,
+    freeTheSlot,
+    idleAgentNames,
     NarrowWidthPx,
     resourcesBlock,
+    sameTargets,
+    type AgentTarget,
+    type FreeNote,
     type ResourcesBlock,
     type ResourcesRow,
 } from "./companion-resources-model";
-import { ResourcesSettingsTool, type ResourceSettingWriter } from "./companion-resources-settings";
+import { ResourcesSettingsTool, type FreeIdleWriter, type ResourceSettingWriter } from "./companion-resources-settings";
 import "./companion-resources.css";
 import { SectionTiles } from "./companion-section-tiles";
 import "./companion-work.css";
@@ -102,6 +108,10 @@ function useNarrow(ref: React.RefObject<HTMLElement>): boolean {
     return narrow;
 }
 
+function defaultGoTo(target: AgentTarget) {
+    fireAndForget(() => import("../agent-info/agent-info-hooks").then((hooks) => hooks.goToAgent(target)));
+}
+
 function openProcesses() {
     import("../open-view")
         .then((view) => view.openMoltentermView("processviewer"))
@@ -113,11 +123,189 @@ function RowMark({ row }: { row: ResourcesRow }) {
     if (row.kind === "outside") {
         return <Tag tone="warning">{t("companion.resources.row.unqueued")}</Tag>;
     }
+    if (row.kind === "freed") {
+        return <StateMark kind="draft" className="mt-cres-mark-off" />;
+    }
     return <StateMark kind={row.kind === "holder" ? "running" : "draft"} />;
 }
 
+// What a row does with its slot and its agent: the reading asks nothing of it, the section gives it these.
+type RowActions = {
+    // Where the row's agent is, when MoltenTerm knows it.
+    target: AgentTarget;
+    onFree: (id: string) => Promise<SlotFreeResult>;
+    // The slot was freed, or could not be: the block reads again.
+    onFreed: () => void;
+    onGoTo: (target: AgentTarget) => void;
+    // The row of an idle slot starts by asking whether to free it (the preview and the tests).
+    asking?: boolean;
+};
+
+function RowText({ row }: { row: ResourcesRow }) {
+    const t = useT();
+    return (
+        <>
+            <span className="mt-cwork-sub-title truncate" data-tip={row.tip}>
+                {row.ticket > 0 ? <span className="mt-cwork-sub-id">{`#${row.ticket}`}</span> : null}
+                {[row.name, row.job].filter(Boolean).join(" · ")}
+                {row.kind === "freed" ? (
+                    <Tag tone="warning" className="mt-cres-freed-tag" data-testid="companion-resources-freed-tag">
+                        {t("companion.resources.row.freed")}
+                    </Tag>
+                ) : null}
+            </span>
+            <span className="mt-cwork-sub-meta truncate">
+                {row.meta}
+                {row.place != null ? (
+                    <>
+                        {" · "}
+                        {row.place.n}
+                        <sup>{row.place.suffix}</sup>
+                    </>
+                ) : null}
+            </span>
+        </>
+    );
+}
+
+// A slot that did nothing for long (#3063): the row says so and why it matters, and offers to give the slot back or to go to
+// the agent. Giving it back is asked in the row itself: it names the run that starts next and says the command goes on.
+function IdleHeavyRow({ row, actions }: { row: ResourcesRow; actions: RowActions }) {
+    const t = useT();
+    const idle = row.idle;
+    const [asking, setAsking] = useState(actions.asking === true);
+    const [freeing, setFreeing] = useState(false);
+    const [note, setNote] = useState<FreeNote>("");
+    const freeButton = useRef<HTMLButtonElement>(null);
+    const cancelButton = useRef<HTMLButtonElement>(null);
+    const askId = useId();
+    useEffect(() => {
+        if (asking) {
+            cancelButton.current?.focus();
+        }
+    }, [asking]);
+    const stopAsking = () => {
+        setAsking(false);
+        freeButton.current?.focus();
+    };
+    const free = async () => {
+        setFreeing(true);
+        setNote("");
+        setNote(await freeTheSlot(actions.onFree, row.id));
+        setFreeing(false);
+        setAsking(false);
+        actions.onFreed();
+    };
+    const target = idle.goTo ? actions.target : null;
+    return (
+        <li
+            className="mt-cwork-sub-row"
+            data-heat="running"
+            data-slot-idle=""
+            data-testid="companion-resources-row"
+            data-kind={row.kind}
+        >
+            <span className="mt-cwork-mark">
+                <TriangleAlert
+                    className="mt-cres-idle-icon"
+                    strokeWidth={2}
+                    aria-label={t("companion.resources.idle.mark")}
+                    data-tip={t("companion.resources.idle.mark")}
+                    data-testid="companion-resources-idle-mark"
+                />
+            </span>
+            <span className="mt-cwork-sub-body">
+                <RowText row={row} />
+                {asking ? (
+                    <span
+                        className="mt-cres-idle-ask"
+                        role="group"
+                        aria-labelledby={askId}
+                        data-testid="companion-resources-free-ask"
+                        onKeyDown={(e) => {
+                            if (e.key === "Escape") {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                stopAsking();
+                            }
+                        }}
+                    >
+                        <span id={askId} className="mt-cres-idle-ask-text">
+                            {idle.ask} <span className="mt-cres-idle-stays">{idle.stays}</span>
+                        </span>
+                        <span className="mt-cres-idle-do mt-cres-idle-do-end">
+                            <MoltenButton
+                                ref={cancelButton}
+                                variant="ghost"
+                                size="sm"
+                                disabled={freeing}
+                                data-testid="companion-resources-free-cancel"
+                                onClick={stopAsking}
+                            >
+                                {t("companion.resources.idle.cancel")}
+                            </MoltenButton>
+                            <MoltenButton
+                                variant="primary"
+                                size="sm"
+                                disabled={freeing}
+                                data-testid="companion-resources-free-confirm"
+                                onClick={() => void free()}
+                            >
+                                {t("companion.resources.idle.confirm")}
+                            </MoltenButton>
+                        </span>
+                    </span>
+                ) : (
+                    <>
+                        <span className="mt-cres-idle-say" data-testid="companion-resources-idle-say">
+                            {idle.say}
+                        </span>
+                        {note ? (
+                            <span
+                                className="mt-cres-idle-note"
+                                role="status"
+                                data-testid="companion-resources-free-note"
+                            >
+                                {t(`companion.resources.idle.${note}`)}
+                            </span>
+                        ) : null}
+                        <span className="mt-cres-idle-do">
+                            <MoltenButton
+                                ref={freeButton}
+                                variant="secondary"
+                                size="sm"
+                                aria-expanded={asking}
+                                data-testid="companion-resources-free"
+                                onClick={() => setAsking(true)}
+                            >
+                                {t("companion.resources.idle.free")}
+                            </MoltenButton>
+                            {target != null ? (
+                                <MoltenButton
+                                    variant="ghost"
+                                    size="sm"
+                                    data-testid="companion-resources-go"
+                                    onClick={() => actions.onGoTo(target)}
+                                >
+                                    {idle.goTo}
+                                </MoltenButton>
+                            ) : null}
+                        </span>
+                    </>
+                )}
+            </span>
+            <span className="mt-cwork-sub-state" data-state="idle">
+                {row.age}
+            </span>
+        </li>
+    );
+}
+
 // A heavy run as a row of the agents block: its mark, its ticket and who runs what, what it takes, and since when.
-function HeavyRow({ row }: { row: ResourcesRow }) {
+function HeavyRow({ row, actions }: { row: ResourcesRow; actions: RowActions }) {
+    if (row.idle != null) {
+        return <IdleHeavyRow row={row} actions={actions} />;
+    }
     const working = row.kind !== "queued";
     return (
         <li
@@ -130,22 +318,9 @@ function HeavyRow({ row }: { row: ResourcesRow }) {
                 <RowMark row={row} />
             </span>
             <span className="mt-cwork-sub-body">
-                <span className="mt-cwork-sub-title truncate" data-tip={row.tip}>
-                    {row.ticket > 0 ? <span className="mt-cwork-sub-id">{`#${row.ticket}`}</span> : null}
-                    {[row.name, row.job].filter(Boolean).join(" · ")}
-                </span>
-                <span className="mt-cwork-sub-meta truncate">
-                    {row.meta}
-                    {row.place != null ? (
-                        <>
-                            {" · "}
-                            {row.place.n}
-                            <sup>{row.place.suffix}</sup>
-                        </>
-                    ) : null}
-                </span>
+                <RowText row={row} />
             </span>
-            <span className="mt-cwork-sub-state" data-state={working ? "running" : undefined}>
+            <span className="mt-cwork-sub-state" data-state={working && row.kind !== "freed" ? "running" : undefined}>
                 {row.age}
             </span>
         </li>
@@ -218,14 +393,34 @@ export function ResourcesBody({
     block,
     howOpen,
     tune,
+    targets,
+    onFree = freeSlot,
+    onFreed,
+    onGoTo = defaultGoTo,
+    askingToFree,
 }: {
     block: ResourcesBlock;
     howOpen?: boolean;
     // The "To tune" band, between the meters it answers and the heavy work.
     tune?: React.ReactNode;
+    // Where the agents of the idle slots are, by first name (lower case): "Go to" is offered only for one that is known.
+    targets?: Record<string, AgentTarget>;
+    // What the rows of an idle slot do: the developer's click on "Free the slot", and "Go to".
+    onFree?: (id: string) => Promise<SlotFreeResult>;
+    onFreed?: () => void;
+    onGoTo?: (target: AgentTarget) => void;
+    // The rows of an idle slot start by asking whether to free it: the preview and the tests.
+    askingToFree?: boolean;
 }) {
     const t = useT();
     const { sentence, heavy } = block;
+    const actionsOf = (row: ResourcesRow): RowActions => ({
+        target: targets?.[row.agent.toLowerCase()] ?? null,
+        onFree,
+        onFreed: onFreed ?? (() => {}),
+        onGoTo,
+        asking: askingToFree,
+    });
     return (
         <>
             {block.warning ? (
@@ -270,7 +465,7 @@ export function ResourcesBody({
                 <BlockRows className="mt-cres-rows">
                     <ul>
                         {heavy.rows.map((row) => (
-                            <HeavyRow key={row.key} row={row} />
+                            <HeavyRow key={row.key} row={row} actions={actionsOf(row)} />
                         ))}
                         {heavy.others != null ? (
                             <li className="mt-cwork-sub-row mt-cres-slim" data-testid="companion-resources-elsewhere">
@@ -297,6 +492,13 @@ export type ResourcesSectionProps = {
     states?: AgentStatesData;
     // How a number of the gear is written (the settings, by default): given by the preview and the tests.
     onWrite?: ResourceSettingWriter;
+    // How the switch of the gear is written, and what the rows of an idle slot do (the window's own calls, by default): given
+    // by the preview and the tests.
+    onWriteFreeIdle?: FreeIdleWriter;
+    onFree?: (id: string) => Promise<SlotFreeResult>;
+    onGoTo?: (target: AgentTarget) => void;
+    // The rows of an idle slot start by asking whether to free it: the preview.
+    askingToFree?: boolean;
     // The gear's popover starts open, and so does "How it is worked out": the preview.
     settingsOpen?: boolean;
     howOpen?: boolean;
@@ -312,6 +514,10 @@ export function ResourcesSection({
     fixture,
     states,
     onWrite,
+    onWriteFreeIdle,
+    onFree,
+    onGoTo,
+    askingToFree,
     settingsOpen,
     howOpen,
     dir,
@@ -343,6 +549,13 @@ export function ResourcesSection({
         [states, storedNames, workspaceId]
     );
     const view = reading.view;
+    // The terminals of the agents whose slot is idle, so that "Go to" is drawn for the ones MoltenTerm knows.
+    const idleNames = useMemo(() => (view == null ? [] : idleAgentNames(view)), [view]);
+    const storedTargets = useAgentsSelect((data) => agentTargets(data, idleNames), sameTargets, [idleNames.join("|")]);
+    const targets = useMemo(
+        () => (states != null ? agentTargets(states, idleNames) : storedTargets),
+        [states, idleNames, storedTargets]
+    );
     const block = useMemo(
         () =>
             view == null
@@ -407,6 +620,7 @@ export function ResourcesSection({
                         view={view}
                         onChanged={() => setAgain((n) => n + 1)}
                         write={onWrite}
+                        writeFreeIdle={onWriteFreeIdle}
                         defaultOpen={settingsOpen}
                     />
                 </>
@@ -420,6 +634,11 @@ export function ResourcesSection({
                 <ResourcesBody
                     block={block}
                     howOpen={howOpen}
+                    targets={targets}
+                    onFree={onFree}
+                    onFreed={() => setAgain((n) => n + 1)}
+                    onGoTo={onGoTo}
+                    askingToFree={askingToFree}
                     tune={
                         tuneShown && tuneAnswered > 0 ? (
                             <Suspense fallback={null}>

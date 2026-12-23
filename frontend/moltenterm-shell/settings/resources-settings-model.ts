@@ -19,6 +19,10 @@ export const ResourceSettingKeys: Record<ResourceSettingId, string> = {
     agents: "molten:resources:agents",
 };
 
+// The switch "free an idle slot by itself" (#3063): on unless the developer turned it off, so turning it on clears the key.
+// Written to the same key as Settings (pkg/wconfig MoltenResourcesFreeIdle).
+export const FreeIdleKey = "molten:resources:freeidle";
+
 // must match MinSetting* and MaxSetting* in pkg/molten/resources/settings.go (the memory is in GB, whole numbers)
 export const ResourceSettingRanges: Record<ResourceSettingId, { min: number; max: number }> = {
     reservecores: { min: 1, max: 32 },

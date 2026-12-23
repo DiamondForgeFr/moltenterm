@@ -6,18 +6,34 @@
 // system that tells too little. The words are the real dictionaries' (English and French); nothing waits for a clock.
 
 import { describe, expect, it } from "vitest";
-import type { AgentStatesData, ResourcesView } from "../agent-state-model";
+import type { AgentStatesData, ResourcesView, SlotFreeResult } from "../agent-state-model";
 import { OtherWorkspace, ThisWorkspace } from "./companion-holds-fixture";
-import { busyReading, calmReading, loadedReading, setBy, unknownReading } from "./companion-resources-fixture";
 import {
+    busyReading,
+    calmReading,
+    freedReading,
+    idleElsewhereReading,
+    IdleElsewhereStates,
+    idleReading,
+    IdleStates,
+    loadedReading,
+    setBy,
+    unknownReading,
+} from "./companion-resources-fixture";
+import {
+    agentTargets,
     elsewhereNames,
+    freeTheSlot,
+    idleAgentNames,
     MaxAgentDots,
     NarrowWidthPx,
+    nextToStart,
     resourcesBlock,
     resourcesReckoning,
     resourcesSentence,
     resourcesWarning,
     resourcesWords,
+    sameTargets,
     type ResourcesOptions,
 } from "./companion-resources-model";
 
@@ -586,6 +602,191 @@ describe("a volume short of space", () => {
         const unreadable: ResourcesView = { ...view, disk: { low: false } };
         expect(resourcesBlock(unreadable, options()).diskWarning).toBeNull();
         expect(resourcesBlock({ ...view, disk: undefined }, options()).diskWarning).toBeNull();
+    });
+});
+
+// #3063 (FR-MC-058): a slot held without activity is shown, with how long and how many runs wait for it, whatever workspace holds
+// it, and a command whose slot was freed is listed once, as still running without one.
+describe("a slot that did nothing for long", () => {
+    const idle = () => idleReading(Now);
+    const freed = () => freedReading(Now);
+    const rows = (view: ResourcesView, more: Partial<ResourcesOptions> = {}) =>
+        resourcesBlock(view, options(more)).heavy.rows;
+    const holderOf = (view: ResourcesView, more: Partial<ResourcesOptions> = {}) =>
+        rows(view, more).find((r) => r.kind === "holder");
+
+    it("says how long it did nothing, how many runs wait, and that its command is not stopped (AC-3, AC-4)", () => {
+        const row = holderOf(idle(), { workspaceId: ThisWorkspace, elsewhere: new Set() });
+        expect(row.idle.say).toBe("No activity for 22 min. It may be stuck, and 2 runs wait for its slot.");
+        expect(row.idle.ask).toBe("Free this slot? Next to start: #421 Basile · tests (Go).");
+        expect(row.idle.stays).toBe("The command is not stopped: it goes on without a slot.");
+        expect(row.idle.goTo).toBe("Go to Clara");
+        expect(row.id).toBe("s9");
+        expect(row.agent).toBe("Clara");
+        expect(row.age).toBe("47 min");
+        expect(row.meta).toBe("0 cores · 0.3 GB · feature/418-export-csv");
+    });
+
+    it("says the same in French", () => {
+        const row = holderOf(idle(), { locale: "fr", workspaceId: ThisWorkspace, elsewhere: new Set() });
+        expect(plain(row.idle.say)).toBe(
+            "Aucune activité depuis 22 min. Elle est peut-être bloquée, et 2 travaux attendent sa place."
+        );
+        expect(plain(row.idle.ask)).toBe("Libérer cette place ? Démarre ensuite : #421 Basile · tests (Go).");
+        expect(row.idle.goTo).toBe("Aller à Clara");
+    });
+
+    it("counts one waiting run in the singular, and names none when nobody waits", () => {
+        const one = idle();
+        one.slots.queued = one.slots.queued.slice(0, 1);
+        expect(holderOf(one).idle.say).toBe("No activity for 22 min. It may be stuck, and 1 run waits for its slot.");
+        const none = idle();
+        none.slots.queued = [];
+        const row = holderOf(none);
+        expect(row.idle.say).toBe("No activity for 22 min. It may be stuck.");
+        expect(row.idle.ask).toBe("Free this slot?");
+    });
+
+    it("names no run that would not start when the slot is freed (AC-4)", () => {
+        // The computer takes no new heavy run while it is busy, so Basile's tests would still wait.
+        const closed = idle();
+        closed.slots.max = closed.slots.ceiling = closed.slots.inuse = 2;
+        closed.slots.open = false;
+        closed.slots.holders.push({ id: "s11", agent: "Lou", kind: "tests", since: Now - 5 * 60_000 });
+        expect(holderOf(closed, { workspaceId: ThisWorkspace }).idle.ask).toBe("Free this slot?");
+        expect(nextToStart(closed)).toBeNull();
+        // The other slot still works: freeing this one would leave the ceiling reached, so nothing starts either.
+        const full = idle();
+        full.slots.holders.push({ id: "s11", agent: "Lou", kind: "tests", since: Now - 5 * 60_000 });
+        full.slots.inuse = 2;
+        expect(nextToStart(full)).toBeNull();
+        expect(nextToStart(idle()).ticket).toBe(421);
+    });
+
+    it("has no mark on a holder that works, nor on a run that waits", () => {
+        const view = idle();
+        delete view.slots.holders[0].idlesince;
+        expect(rows(view).every((r) => r.idle == null)).toBe(true);
+        expect(resourcesBlock(view, options()).tag).toBeNull();
+    });
+
+    it("tags the line with the number of idle slots, and drops the tag when the block is narrow (AC-3)", () => {
+        expect(resourcesBlock(idle(), options()).tag).toEqual({ text: "1 idle slot", tone: "warning" });
+        expect(resourcesBlock(idle(), options({ locale: "fr" })).tag.text).toBe("1 place inactive");
+        expect(resourcesBlock(idle(), options({ narrow: true })).tag).toBeNull();
+        const two = idle();
+        two.slots.holders.push({
+            id: "s12",
+            agent: "Lou",
+            kind: "tests",
+            since: Now - 50 * 60_000,
+            idlesince: Now - 20 * 60_000,
+        });
+        expect(resourcesBlock(two, options()).tag.text).toBe("2 idle slots");
+    });
+
+    it("tags the line with the idle slots before a loaded computer: it is the one thing to act on", () => {
+        const view = idle();
+        view.machine = { ...view.machine, loaded: true };
+        expect(resourcesBlock(view, options()).tag.text).toBe("1 idle slot");
+    });
+
+    it("names an idle slot of another workspace, which a slot that works there is not (AC-3)", () => {
+        const view = idleElsewhereReading(Now);
+        const named = rows(view, { workspaceId: ThisWorkspace, elsewhere: new Set(["clara"]) });
+        expect(named.filter((r) => r.kind === "holder").map((r) => [r.name, r.idle != null])).toEqual([
+            ["Clara", true],
+        ]);
+        expect(
+            resourcesBlock(view, options({ workspaceId: ThisWorkspace, elsewhere: new Set(["clara"]) })).heavy.others
+        ).toBeNull();
+        const works = idleElsewhereReading(Now);
+        delete works.slots.holders[0].idlesince;
+        const counted = resourcesBlock(
+            works,
+            options({ workspaceId: ThisWorkspace, elsewhere: new Set(["clara"]) })
+        ).heavy;
+        expect(counted.rows.filter((r) => r.kind === "holder")).toEqual([]);
+        expect(counted.others).toBe("1 slot taken in another space");
+    });
+
+    it("finds the terminals of the agents whose slot is idle, by first name, and only those (AC-3)", () => {
+        expect(idleAgentNames(idle())).toEqual(["clara"]);
+        expect(idleAgentNames(calm())).toEqual([]);
+        expect(agentTargets(IdleStates, ["clara"])).toEqual({
+            clara: { workspaceid: ThisWorkspace, tabid: "tab-clara", blockid: "clara" },
+        });
+        expect(agentTargets(IdleElsewhereStates, ["clara"]).clara.workspaceid).toBe(OtherWorkspace);
+        expect(agentTargets(IdleStates, ["nobody"])).toEqual({});
+        expect(agentTargets(IdleStates, [])).toEqual({});
+        expect(sameTargets(agentTargets(IdleStates, ["clara"]), agentTargets(IdleStates, ["clara"]))).toBe(true);
+        expect(sameTargets(agentTargets(IdleStates, ["clara"]), {})).toBe(false);
+    });
+
+    it("lists a command whose slot was freed once, as still running without a slot, after the run that got the slot (AC-4)", () => {
+        const list = rows(freed(), { workspaceId: ThisWorkspace, elsewhere: new Set() });
+        expect(list.map((r) => [r.kind, r.ticket, r.name])).toEqual([
+            ["holder", 421, "Basile"],
+            ["queued", 425, "Sven"],
+            ["freed", 418, "Clara"],
+        ]);
+        const row = list.find((r) => r.kind === "freed");
+        expect(row.meta).toBe("still running without a slot · 0 cores · 0.3 GB");
+        expect(row.age).toBe("48 min");
+        expect(row.idle).toBeNull();
+        expect(resourcesBlock(freed(), options()).heavy.count).toBe("1 slot of 1");
+    });
+
+    it("does not count a freed command as a run outside the queue, and says nothing idle once it is freed", () => {
+        expect(resourcesBlock(freed(), options()).tag).toBeNull();
+        const unqueued = freed();
+        unqueued.slots.outside.push({ agent: "Ingrid", kind: "buildfrontend", since: Now - 60_000 });
+        const block = resourcesBlock(unqueued, options());
+        expect(block.tag).toEqual({ text: "+1 unqueued", tone: "warning" });
+        expect(block.heavy.rows.map((r) => r.kind)).toEqual(["holder", "queued", "freed", "outside"]);
+    });
+
+    it("says the freed command in French", () => {
+        const row = resourcesBlock(freed(), options({ locale: "fr" })).heavy.rows.find((r) => r.kind === "freed");
+        expect(row.meta).toBe("tourne toujours sans place · 0 cœur · 0,3 Go");
+    });
+
+    it("says what came of the developer's click, and never throws: the row reads the block again whatever happened (AC-4)", async () => {
+        const asked: string[] = [];
+        const answers = async (answer: SlotFreeResult | Error) => {
+            return await freeTheSlot(async (id) => {
+                asked.push(id);
+                if (answer instanceof Error) {
+                    throw answer;
+                }
+                return answer;
+            }, "s9");
+        };
+        expect(await answers({ freed: true })).toBe("");
+        expect(await answers({ freed: false, reason: "gone" })).toBe("gone");
+        expect(await answers({ freed: false, reason: "active" })).toBe("active");
+        expect(await answers({ freed: false })).toBe("gone");
+        expect(await answers(new Error("no route"))).toBe("error");
+        expect(asked).toEqual(["s9", "s9", "s9", "s9", "s9"]);
+    });
+
+    it("keeps its words and its branch in a narrow block, and leaves out the numbers it drops", () => {
+        const row = holderOf(idle(), { narrow: true, workspaceId: ThisWorkspace, elsewhere: new Set() });
+        expect(row.meta).toBe("feature/418-export-csv");
+        expect(row.idle.say).toContain("No activity for 22 min");
+    });
+
+    it("leaves no word undone, in either language, and names no system", () => {
+        const system = /\b(?:mac|macos|os x|linux|windows|ubuntu|darwin|finder|explorer)\b/i;
+        for (const locale of ["en", "fr"]) {
+            for (const view of [idle(), idleElsewhereReading(Now), freed()]) {
+                for (const narrow of [false, true]) {
+                    const text = JSON.stringify(resourcesBlock(view, options({ locale, narrow })));
+                    expect(text, locale).not.toMatch(/companion\.resources\./);
+                    expect(text, locale).not.toMatch(system);
+                }
+            }
+        }
     });
 });
 

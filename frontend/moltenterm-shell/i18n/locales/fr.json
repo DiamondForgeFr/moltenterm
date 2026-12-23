@@ -1545,6 +1545,10 @@
                 "label": "Agents à la fois",
                 "description": "Agents qui travaillent ensemble. Vide : calculé."
             },
+            "molten:resources:freeidle": {
+                "label": "Libérer seul une place inactive",
+                "description": "Après 30 min sans activité, quand un autre travail attend. La commande n'est pas arrêtée."
+            },
             "moltenterm:codingagent": {
                 "label": "Agent de code par défaut",
                 "description": "L'agent que MoltenTerm lance pour les revues, les notes de version et le compagnon quand un projet n'en a choisi aucun.",
@@ -2539,7 +2543,29 @@
             "gb": "{value} Go",
             "tag": {
                 "loaded": "chargé",
-                "unqueued": "+{count} hors file"
+                "unqueued": "+{count} hors file",
+                "idle": {
+                    "one": "{count} place inactive",
+                    "other": "{count} places inactives"
+                }
+            },
+            "idle": {
+                "mark": "Place inactive",
+                "say": "Aucune activité depuis {age}. Elle est peut-être bloquée.",
+                "sayWaiting": {
+                    "one": "Aucune activité depuis {age}. Elle est peut-être bloquée, et {count} travail attend sa place.",
+                    "other": "Aucune activité depuis {age}. Elle est peut-être bloquée, et {count} travaux attendent sa place."
+                },
+                "free": "Libérer la place…",
+                "goTo": "Aller à {name}",
+                "ask": "Libérer cette place\u00a0?",
+                "askNext": "Libérer cette place\u00a0? Démarre ensuite\u00a0: {run}.",
+                "stays": "La commande n'est pas arrêtée\u00a0: elle continue sans place.",
+                "cancel": "Annuler",
+                "confirm": "Libérer la place",
+                "gone": "Cette place est déjà libre.",
+                "active": "Sa commande travaille de nouveau\u00a0: la place est gardée.",
+                "error": "La place n'a pas pu être libérée."
             },
             "summary": {
                 "computer": "Cet ordinateur",
@@ -2646,6 +2672,8 @@
                 "queued": "en file",
                 "waiting": "depuis {age}",
                 "startedOutside": "lancé sans place",
+                "stillRunning": "tourne toujours sans place",
+                "freed": "place libérée",
                 "unqueued": "hors file",
                 "elsewhere": {
                     "one": "{count} place prise dans un autre espace",
@@ -13304,7 +13332,17 @@
             "resources": {
                 "overTitle": "Plus d'agents travaillent que cet ordinateur n'en supporte",
                 "over": "{count} agents travaillent et cet ordinateur en supporte {max}. Rien n'est arrêté ; laissez-en finir quelques-uns avant d'en démarrer d'autres.",
-                "overBusy": "{count} agents travaillent et cet ordinateur en supporte {max}, et il est chargé en ce moment. Rien n'est arrêté ; laissez-en finir quelques-uns avant d'en démarrer d'autres."
+                "overBusy": "{count} agents travaillent et cet ordinateur en supporte {max}, et il est chargé en ce moment. Rien n'est arrêté ; laissez-en finir quelques-uns avant d'en démarrer d'autres.",
+                "idle": {
+                    "freedTitle": "Une place inactive a été libérée",
+                    "freed": "{run} n'a rien fait pendant {minutes} min\u00a0: sa place est allée à {next}. La commande tourne toujours.",
+                    "freedNone": "{run} n'a rien fait pendant {minutes} min\u00a0: sa place a été libérée. La commande tourne toujours.",
+                    "holdsTitle": "Une place inactive retient un travail",
+                    "holds": "{run} n'a rien fait pendant {minutes} min et {next} attend sa place. Libérez-la depuis le bloc Ressources quand vous voulez, ou laissez-la.",
+                    "holdsNone": "{run} n'a rien fait pendant {minutes} min et un travail attend sa place. Libérez-la depuis le bloc Ressources quand vous voulez, ou laissez-la.",
+                    "goTo": "Aller à {name}",
+                    "goToTerminal": "Aller à son terminal"
+                }
             },
             "deps": {
                 "behindTitle": "{dependent} est en retard sur {source}",
