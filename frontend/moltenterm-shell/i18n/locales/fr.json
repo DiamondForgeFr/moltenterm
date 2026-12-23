@@ -10674,6 +10674,9 @@
             }
         },
         "validate": {
+            "changes": "Un relecteur a demandé des modifications : elles retiennent la fusion.",
+            "threadsOpen": "Des conversations de revue sont encore ouvertes ({count}) : réglez-les d'abord.",
+            "threadsUnread": "Les conversations de revue n’ont pas pu être lues : la fusion attend la prochaine lecture.",
             "inGroup": "Dans la fusion groupée en cours vers {base} : elle sera fusionnée à son tour. Annulez la fusion pour la reprendre.",
             "groupRunning": "Une fusion groupée vers {base} est en cours ; fusionner celle-ci maintenant peut obliger les suivantes à être rebasées.",
             "fixFirst": "Le correctif {fix} passe en premier : un correctif obligatoire est en cours sur {base}.",
@@ -10929,6 +10932,9 @@
                 "failing": "CI en échec : {names}",
                 "changes": "Modifications demandées",
                 "reviewRequired": "Revue requise",
+                "threadsOpenOne": "1 conversation de revue à régler",
+                "threadsOpen": "{count} conversations de revue à régler",
+                "threadsUnread": "Conversations de revue pas encore lues",
                 "blockedRule": "Bloquée par une règle",
                 "draftReady": "Brouillon à tester",
                 "ciTrust": "CI locale en attente de votre approbation",
@@ -10971,6 +10977,8 @@
                 "fixMerge": "les autres pull requests vers {base} l'attendent",
                 "fixMergeAlone": "il corrige {base}",
                 "approval": "GitHub attend une approbation",
+                "threads": "une conversation de revue est encore ouverte",
+                "threadsUnread": "l'inconnu n'est jamais prêt : elle attend la prochaine lecture",
                 "reasons": "{reasons}",
                 "yours": "à vous",
                 "ciTrust": "ses commandes doivent être approuvées avant que la CI tourne ({names})",
@@ -11095,6 +11103,8 @@
                     "interrupted": "la tâche de {name} s'est arrêtée avant la fin",
                     "conflicts": "conflits avec {base}",
                     "changes": "modifications demandées",
+                    "threadsOpen": "une conversation de revue est encore ouverte",
+                    "threadsUnread": "les conversations de revue n’ont pas pu être lues",
                     "queueStopped": "la file de fusion s'est arrêtée dessus",
                     "ciTrust": "la CI locale attend votre accord",
                     "ciStopped": "la CI locale a été interrompue",
@@ -11351,7 +11361,50 @@
             "none": "Aucune pull request ouverte vers",
             "working": "Du travail est en cours dans cette section"
         },
+        "words": {
+            "ticket": "Ticket #{number}",
+            "task": "Tâche #{number}",
+            "pr": "PR #{number}"
+        },
+        "ticket": {
+            "merged": {
+                "one": "{count} partie fusionnée sur {total}",
+                "other": "{count} parties fusionnées sur {total}"
+            },
+            "readyCount": {
+                "one": "{count} prête",
+                "other": "{count} prêtes"
+            },
+            "readyOf": {
+                "one": "{count} partie prête sur {total}",
+                "other": "{count} parties prêtes sur {total}"
+            },
+            "needsOf": {
+                "one": "{count} partie vous attend sur {total}",
+                "other": "{count} parties vous attendent sur {total}"
+            },
+            "moreParts": {
+                "one": "{count} autre partie non affichée",
+                "other": "{count} autres parties non affichées"
+            },
+            "parts": "Parties du ticket {number}"
+        },
+        "part": {
+            "merged": "Fusionnée",
+            "closed": "Fermée",
+            "todo": "À faire",
+            "missing": "Il manque : {what}",
+            "prDraft": "PR #{number}, brouillon"
+        },
         "summary": {
+            "inProgress": {
+                "one": "{count} en cours",
+                "other": "{count} en cours"
+            },
+            "partsReady": {
+                "one": "{count} pull request prête",
+                "other": "{count} pull requests prêtes"
+            },
             "yours": {
                 "one": "{count} pull request vous attend",
                 "other": "{count} pull requests vous attendent"
@@ -11978,9 +12031,19 @@
                 "comments": "Aucun commentaire non publié",
                 "rebase": "GitHub peut la fusionner par rebase",
                 "restart": "Aucune reprise du travail en cours",
-                "stacked": "Pas construite sur une autre pull request ouverte"
+                "stacked": "Pas construite sur une autre pull request ouverte",
+                "review": "Aucune modification demandée",
+                "threads": "Aucune conversation de revue laissée ouverte",
+                "head": "Toujours le commit que la ligne montrait"
             },
             "checkCode": {
+                "changes": "Un relecteur a demandé des modifications : elles retiennent la fusion tant que la revue n'est pas réglée.",
+                "threadsopen": {
+                    "one": "1 conversation de revue est encore ouverte : réglez-la d'abord.",
+                    "other": "{count} conversations de revue sont encore ouvertes : réglez-les d'abord."
+                },
+                "threadsunread": "GitHub n'a pas répondu sur les conversations de revue : dans l'inconnu, la fusion attend.",
+                "headsince": "La pull request a bougé depuis que la ligne l'a montrée : lisez le nouveau commit, puis validez à nouveau.",
                 "notopen": "La pull request est {state}.",
                 "draft": "La pull request est un brouillon : marquez-la prête pour la revue d'abord.",
                 "failing": "{count} en échec : {names}. GitHub les exige et refuse la fusion tant qu'elles échouent.",

@@ -11,7 +11,7 @@
 import { joinPhrases, phrase, type Phrase } from "../i18n/phrase";
 import { groupMergeRunning, type BatchRun } from "./reviews-batch-model";
 import { Forecast, impactedBy, impactsOf, pathsText } from "./reviews-forecast-model";
-import type { ReviewPr, ReviewsAnswer } from "./reviews-model";
+import { reviewHolds, type ReviewPr, type ReviewsAnswer } from "./reviews-model";
 import { orderTier, putFirst, suggestedMergeOrder, type FirstInOrder } from "./reviews-order-model";
 
 // Merge in this order is offered from this many chosen steps (#1211: "Merge this 1" when one PR can merge now).
@@ -100,7 +100,7 @@ function conflictsBase(pr: ReviewPr): boolean {
 // already conflicting with the base too, which the order leaves out and the queue names. Failing or blocked PRs are
 // not steps: they sit in Blocked with their own action.
 export function queueCandidates(ready: readonly ReviewPr[]): ReviewPr[] {
-    return (ready ?? []).filter((pr) => !pr.draft && (orderTier(pr) < 2 || conflictsBase(pr)));
+    return (ready ?? []).filter((pr) => !pr.draft && !reviewHolds(pr) && (orderTier(pr) < 2 || conflictsBase(pr)));
 }
 
 // queueMergeable (#1211): the developer can merge the PR now: ready for review, its CI green, no conflict with the

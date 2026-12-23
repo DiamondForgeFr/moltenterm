@@ -121,6 +121,14 @@ export function checkDetail(t: Translate, check: ReviewMergeCheck): string {
             return t("review.validate.checkCode.mergecommit", { base: check.base ?? "" });
         case "stacked":
             return t("review.validate.checkCode.stacked", { prs: prList(check.names), base: check.base ?? "" });
+        case "changes":
+            return t("review.validate.checkCode.changes");
+        case "threadsopen":
+            return plural(t, "review.validate.checkCode.threadsopen", check.count ?? 0);
+        case "threadsunread":
+            return t("review.validate.checkCode.threadsunread");
+        case "headsince":
+            return t("review.validate.checkCode.headsince");
     }
     return "";
 }

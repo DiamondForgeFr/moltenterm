@@ -87,6 +87,45 @@ export type ReviewPr = {
     waitson?: ReviewDependency[];
     // The fingerprint of the security block its failed scan belongs to (FR-REV-036), in the answer's securityblocks.
     securityblock?: string;
+    // Its review threads, as the reports query read them (FR-REV-037); absent only in an answer from before that field.
+    threads?: ReviewThreads;
+};
+
+// must match ReviewThreads in pkg/molten/mission/reviews_parts.go
+export type ReviewThreads = { read: boolean; unresolved?: number };
+
+// What the review threads of a PR hold back (FR-REV-037): "open" an unresolved thread, "unread" threads nobody could read
+// (unknown is never ready), "clear" none left open. An answer with no threads field holds nothing back.
+export type ThreadsState = "clear" | "open" | "unread";
+
+export function threadsOf(pr: ReviewPr): ThreadsState {
+    if (pr?.threads == null) {
+        return "clear";
+    }
+    if ((pr.threads.unresolved ?? 0) > 0) {
+        return "open";
+    }
+    return pr.threads.read ? "clear" : "unread";
+}
+
+// must match ReviewTicketPart and ReviewTicketParts in pkg/molten/mission/reviews_parts.go
+export type ReviewTicketPart = {
+    number: number;
+    title: string;
+    url?: string;
+    state: "open" | "closed";
+    type?: string;
+};
+
+export type ReviewTicketParts = {
+    number: number;
+    title: string;
+    url?: string;
+    state: "open" | "closed";
+    type?: string;
+    parts: ReviewTicketPart[];
+    // GitHub's count of sub-tickets when it is more than the parts read.
+    total?: number;
 };
 
 // must match ReviewDependency in pkg/molten/mission/reviews_waits.go
@@ -129,6 +168,10 @@ export type ReviewsAnswer = {
     // The fixes of those blocks (FR-REV-036 AC9 to AC13, security-fix-model.ts): the ones in flight and the ones that ended
     // lately.
     securityfixes?: SecurityFix[];
+    // The tickets of the listed pull requests that hold parts (FR-REV-037): their direct sub-tickets. partsread: GitHub
+    // answered, even with no ticket holding parts; without it the pull requests show as they always did.
+    ticketparts?: ReviewTicketParts[];
+    partsread?: boolean;
 };
 
 export type Tone = "success" | "failure" | "pending" | "neutral";
@@ -808,9 +851,15 @@ export function splitReviews(answer: ReviewsAnswer, readied?: ReadiedPrs): Revie
 
 export type ReviewCounts = { toreview: number; mergeable: number; drafts: number };
 
-// mergeableNow: GitHub says the PR merges cleanly (#683) and no check fails or still runs.
+// reviewHolds (FR-REV-037): the PR's review holds its merge back: a change a reviewer asked for, a thread still open, or
+// threads nobody could read.
+export function reviewHolds(pr: ReviewPr): boolean {
+    return (pr?.reviewdecision ?? "").toUpperCase() === "CHANGES_REQUESTED" || threadsOf(pr) !== "clear";
+}
+
+// mergeableNow: GitHub says the PR merges cleanly (#683), no check fails or still runs and its review holds nothing back.
 export function mergeableNow(pr: ReviewPr): boolean {
-    if (pr.draft || pr.merge !== "clean") {
+    if (pr.draft || pr.merge !== "clean" || reviewHolds(pr)) {
         return false;
     }
     const ci = pr.ci?.state ?? "none";
