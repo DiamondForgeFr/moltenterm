@@ -393,6 +393,7 @@ func TestTheViewSaysWhatEachSettingIsWorthAndWhatAutomaticGives(t *testing.T) {
 		ReserveMem:   Setting{Value: 13743895347, Auto: 13743895347},
 		Slots:        Setting{Value: 2, Auto: 2},
 		Agents:       Setting{Value: 6, Auto: 6},
+		FreeIdle:     Switch{Value: true, Auto: true},
 	}
 	if view.Settings != want {
 		t.Errorf("nothing set:\n got %+v\nwant %+v", view.Settings, want)

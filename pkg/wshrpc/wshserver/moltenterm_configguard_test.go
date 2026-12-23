@@ -49,6 +49,11 @@ func TestMoltenConsentConfigCallers(t *testing.T) {
 		{wconfig.ConfigKey_MoltenResourcesSlots: 8, wconfig.ConfigKey_MoltenResourcesAgents: 32},
 		{wconfig.ConfigKey_MoltenResourcesReserveCores: 1, wconfig.ConfigKey_MoltenResourcesReserveMem: 1},
 		{wconfig.ConfigKey_MoltenResourcesSlots: nil},
+		// #3063: freeing an idle slot by itself is the developer's; an agent cannot switch it on to take a run's slot, nor
+		// off to keep its own.
+		{wconfig.ConfigKey_MoltenResourcesFreeIdle: true},
+		{wconfig.ConfigKey_MoltenResourcesFreeIdle: false},
+		{wconfig.ConfigKey_MoltenResourcesFreeIdle: nil},
 	}
 	for _, from := range []routetest.From{e.Window(), e.Electron()} {
 		for _, meta := range consent {

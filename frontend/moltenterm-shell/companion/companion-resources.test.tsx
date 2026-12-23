@@ -273,7 +273,9 @@ describe("a slot that did nothing for long", () => {
             '<span class="mt-cres-idle-stays">The command is not stopped: it goes on without a slot.</span>'
         );
         expect(asking).toMatch(/data-testid="companion-resources-free-cancel"[^>]*>Cancel<\/button>/);
-        expect(asking).toMatch(/data-testid="companion-resources-free-confirm"[^>]*>Free the slot<\/button>/);
+        expect(asking).toMatch(
+            /data-testid="companion-resources-free-confirm"[^>]*>Free the slot<i class="molten-btn-wave"/
+        );
         expect(asking).not.toContain("companion-resources-idle-say");
         expect(asking).not.toContain("companion-resources-go");
     });
@@ -288,8 +290,8 @@ describe("a slot that did nothing for long", () => {
     it("lists the freed command once, as still running without a slot, after the run that got the slot (AC-4)", () => {
         const freed = idleSection({ fixture: freedReading(Now) });
         expect(freed).not.toContain("data-slot-idle");
-        expect(freed.match(/#418/g)).toHaveLength(1);
-        expect(freed).toContain('data-kind="freed"');
+        expect(freed.match(/<span class="mt-cwork-sub-id">#418<\/span>/g)).toHaveLength(1);
+        expect(freed.match(/data-kind="freed"/g)).toHaveLength(1);
         expect(freed).toContain('data-testid="companion-resources-freed-tag"');
         expect(freed).toContain(">slot freed<");
         expect(freed).toContain("still running without a slot · 0 cores · 0.3 GB");
@@ -307,7 +309,8 @@ describe("a slot that did nothing for long", () => {
         expect(narrow).toContain("No activity for 22 min. It may be stuck, and 2 runs wait for its slot.");
         expect(narrow).toContain("Free the slot…");
         expect(narrow).toContain("Go to Clara");
-        expect(narrow).not.toContain("0.3 GB");
+        expect(narrow).toContain("feature/418-export-csv");
+        expect(narrow).not.toContain("0 cores · 0.3 GB");
     });
 
     it("says every word in French, and shows no word it could not find, in either language", () => {

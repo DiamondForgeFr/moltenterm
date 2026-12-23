@@ -128,13 +128,17 @@
     justify-content: flex-end;
 }
 
-/* The question is asked in the row, under a dashed hairline: it names the run that starts next and says the command goes on. */
+/* The question is asked in the row, under a dashed hairline: it names the run that starts next and says the command goes on.
+   The hairline is a one-pixel gradient, not a border: nothing in the block draws a box of its own. */
 .mt-cres-idle-ask {
     display: flex;
     flex-direction: column;
     margin-top: 4px;
     padding-top: 8px;
-    border-top: 1px dashed var(--mt-line-2);
+    background-image: linear-gradient(to right, var(--mt-line-2) 50%, transparent 50%);
+    background-size: 6px 1px;
+    background-repeat: repeat-x;
+    background-position: left top;
     color: var(--mt-text-1);
     font-size: var(--mt-text-12);
     line-height: 1.45;
