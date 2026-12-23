@@ -203,6 +203,55 @@ describe("one filled button for the whole panel", () => {
     });
 });
 
+describe("one card per fix (#3064: two blocks that one fix covers)", () => {
+    // The trunk's scan read twice on one commit, the advisory database one advisory apart: two sets, one fix.
+    const fewer: SecurityBlock = {
+        ...Block,
+        fingerprint: "cccc",
+        advisories: [Block.advisories[0]],
+        prs: [{ number: 4300, checks: [Scan], shared: true, reasons: ["trunk"] }],
+    };
+
+    it("gives one card for a fix in flight, with every advisory and pull request of both blocks", () => {
+        for (const state of ["waiting", "working", "needsyou", "ready"] as const) {
+            const a = answer([fix(state, { pr: 4110 })], {
+                securityblocks: [Block, fewer],
+                ready: [pr(4102, "aaaa"), pr(4105, "aaaa"), pr(4107, "aaaa"), pr(4300, "cccc")],
+            });
+            const list = views(a);
+            expect(list).toHaveLength(1);
+            expect(list[0]).toMatchObject({ key: "aaaa", step: state, prs: [4102, 4105, 4107, 4300] });
+            expect(list[0].advisories.map((x) => x.id)).toEqual(["GO-2026-9101", "GHSA-xxxx-0000-yyyy"]);
+            expect(list[0].block.prs.map((p) => p.number)).toEqual([4102, 4105, 4107, 4300]);
+        }
+    });
+
+    it("keeps the advisories only the later block names", () => {
+        const more: SecurityBlock = {
+            ...Block,
+            fingerprint: "dddd",
+            advisories: [...Block.advisories, { id: "GO-2026-9102", package: "go.exemple.io/autre" }],
+            prs: [],
+        };
+        const covering = fix("working", { extra: ["GO-2026-9102"] });
+        const list = views(answer([covering], { securityblocks: [Block, more] }));
+        expect(list).toHaveLength(1);
+        expect(list[0].advisories.map((x) => x.id)).toEqual(["GO-2026-9101", "GHSA-xxxx-0000-yyyy", "GO-2026-9102"]);
+    });
+
+    it("gives one card for a merged fix, and none when the developer hid it", () => {
+        const merged = fix("merged", { pr: 4110, mergedat: Now - 60_000, unblocks: [4102, 4105, 4107] });
+        const a = answer([merged], { securityblocks: [Block, fewer] });
+        expect(views(a)).toHaveLength(1);
+        const hidden = { later: () => false, dismissed: (key: string) => key === mergedFixKey(merged) };
+        expect(securityFixBlockViews(a, "unasked", Now, hidden)).toEqual([]);
+    });
+
+    it("still asks twice for two blocks no fix stands for", () => {
+        expect(views(answer([], { securityblocks: [Block, fewer] }))).toHaveLength(2);
+    });
+});
+
 describe("after the merge (mockup step 4)", () => {
     const merged = (over: Partial<SecurityFix> = {}) =>
         fix("merged", { pr: 4110, mergedat: Now - 60_000, unblocks: [4102, 4105, 4107], ...over });

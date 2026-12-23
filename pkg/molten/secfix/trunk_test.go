@@ -33,6 +33,133 @@ func trunkRun(name string, conclusion string, run int64, job int64) string {
 	return fmt.Sprintf(`{"name":%q,"conclusion":%q,"html_url":"https://github.com/o/r/actions/runs/%d/job/%d"}`, name, conclusion, run, job)
 }
 
+// trunkRunAt is a run that says when it started, as GitHub's check runs do, with its own check run id.
+func trunkRunAt(name string, conclusion string, run int64, job int64, startedAt string) string {
+	return fmt.Sprintf(`{"id":%d,"name":%q,"conclusion":%q,"html_url":"https://github.com/o/r/actions/runs/%d/job/%d","started_at":%q,"completed_at":%q}`,
+		job, name, conclusion, run, job, startedAt, startedAt)
+}
+
+func advisoryIds(prefix string, n int) []string {
+	out := make([]string, 0, n)
+	for i := 1; i <= n; i++ {
+		out = append(out, fmt.Sprintf("%s-%04d", prefix, i))
+	}
+	return out
+}
+
+const secondScan = "Dependency security / Scan npm"
+
+func twoScansPolicy() Policy {
+	policy := declaredPolicy()
+	policy.Declaration.Checks = []string{scanName, secondScan}
+	return policy
+}
+
+// One commit of the trunk can have several runs of one scan (the push, then a scheduled run), each reading the advisory
+// database of its own day (#3064). The check counts once, by its latest run, whatever order GitHub lists them in.
+func TestAssessReadsATrunkCheckOnceByItsLatestRun(t *testing.T) {
+	t.Parallel()
+	eight, seven := advisoryIds("GO-2099", 8), advisoryIds("GO-2099", 7)
+	for name, c := range map[string]struct {
+		older, newer []string
+	}{
+		"the latest names one advisory fewer": {eight, seven},
+		"the latest names one advisory more":  {seven, eight},
+	} {
+		for _, newerFirst := range []bool{false, true} {
+			s := makeScenario(t)
+			s.reports[901] = blockedReport(t, c.older...)
+			s.reports[902] = blockedReport(t, c.newer...)
+			older := trunkRunAt(scanName, "failure", 901, 9011, "2026-12-22T08:00:00Z")
+			newer := trunkRunAt(scanName, "failure", 902, 9021, "2026-12-23T03:00:00Z")
+			runs := []string{older, newer}
+			if newerFirst {
+				runs = []string{newer, older}
+			}
+			in := Input{Dir: "/p", Trunk: "develop", WatchTrunk: true, Policy: declaredPolicy()}
+			result := MakeReader().Assess(context.Background(), s.withTrunkChecks(runs...), in)
+			if len(result.Blocks) != 1 {
+				t.Fatalf("%s (newer listed first %v): one block for one check, got %d: %+v", name, newerFirst, len(result.Blocks), result.Blocks)
+			}
+			block := result.Blocks[0]
+			if !reflect.DeepEqual(ids(block), c.newer) || block.TrunkRun != 902 || block.Fingerprint != Fingerprint(c.newer) {
+				t.Fatalf("%s (newer listed first %v): the latest run's set, got %v from run %d", name, newerFirst, ids(block), block.TrunkRun)
+			}
+		}
+	}
+}
+
+// A scan that failed and then passed on the same commit is green: the older failure makes no block. A run that ended on no
+// verdict (cancelled, skipped, still running) does not stand for the check either.
+func TestAssessMakesNoTrunkBlockForAFailureALaterRunCleared(t *testing.T) {
+	t.Parallel()
+	s := makeScenario(t)
+	s.reports[901] = blockedReport(t, "GO-2099-0001", "GO-2099-0002")
+	failed := trunkRunAt(scanName, "failure", 901, 9011, "2026-12-22T08:00:00Z")
+	green := trunkRunAt(scanName, "success", 902, 9021, "2026-12-23T03:00:00Z")
+	in := Input{Dir: "/p", Trunk: "develop", WatchTrunk: true, Policy: declaredPolicy()}
+	for _, runs := range [][]string{{failed, green}, {green, failed}} {
+		if result := MakeReader().Assess(context.Background(), s.withTrunkChecks(runs...), in); len(result.Blocks) != 0 {
+			t.Fatalf("the latest run passed: %+v", result.Blocks)
+		}
+	}
+	cancelled := trunkRunAt(scanName, "cancelled", 903, 9031, "2026-12-23T04:00:00Z")
+	if result := MakeReader().Assess(context.Background(), s.withTrunkChecks(failed, cancelled), in); len(result.Blocks) != 1 {
+		t.Fatalf("a cancelled run says nothing, the failure stands: %+v", result.Blocks)
+	}
+}
+
+// Two scan checks of the trunk that name overlapping advisories are one block: one fix stands for both, with every
+// advisory either names. Two with nothing in common stay two blocks.
+func TestAssessJoinsTrunkChecksThatOverlap(t *testing.T) {
+	t.Parallel()
+	s := makeScenario(t)
+	s.reports[901] = blockedReport(t, "GO-2099-0001", "GO-2099-0002")
+	s.reports[902] = blockedReport(t, "GO-2099-0002", "GO-2099-0003")
+	s.reports[903] = blockedReport(t, "GO-2099-0004")
+	s.reports[904] = blockedReport(t, "GO-2099-0005")
+	in := Input{Dir: "/p", Trunk: "develop", WatchTrunk: true, Policy: twoScansPolicy()}
+	gh := s.withTrunkChecks(trunkRunAt(scanName, "failure", 901, 9011, "2026-12-23T03:00:00Z"), trunkRunAt(secondScan, "failure", 902, 9021, "2026-12-23T03:01:00Z"))
+	result := MakeReader().Assess(context.Background(), gh, in)
+	want := []string{"GO-2099-0001", "GO-2099-0002", "GO-2099-0003"}
+	if len(result.Blocks) != 1 || !reflect.DeepEqual(ids(result.Blocks[0]), want) || result.Blocks[0].Fingerprint != Fingerprint(want) {
+		t.Fatalf("one block with the advisories of both checks: %+v", result.Blocks)
+	}
+	if block := result.Blocks[0]; block.TrunkRun != 902 || !block.TrunkFailing || !block.TrunkNamed || block.Origin != OriginDeclared || block.Source != SourceReport {
+		t.Fatalf("block = %+v", block)
+	}
+	gh = s.withTrunkChecks(trunkRunAt(scanName, "failure", 903, 9031, "2026-12-23T03:00:00Z"), trunkRunAt(secondScan, "failure", 904, 9041, "2026-12-23T03:01:00Z"))
+	result = MakeReader().Assess(context.Background(), gh, in)
+	if len(result.Blocks) != 2 || !reflect.DeepEqual(ids(result.Blocks[0]), []string{"GO-2099-0004"}) || !reflect.DeepEqual(ids(result.Blocks[1]), []string{"GO-2099-0005"}) {
+		t.Fatalf("two scans with nothing in common: %+v", result.Blocks)
+	}
+}
+
+// A third set that overlaps two blocks which did not overlap each other joins all three, whatever order they come in.
+func TestAssessJoinsTrunkBlocksASetBridges(t *testing.T) {
+	t.Parallel()
+	const thirdScan = "Security audit"
+	s := makeScenario(t)
+	s.reports[901] = blockedReport(t, "GO-2099-0001")
+	s.reports[902] = blockedReport(t, "GO-2099-0002")
+	s.logs[9031] = "##[error]GO-2099-0001 example.com/fake/lib@v1.2.0\n##[error]GO-2099-0002 example.com/fake/lib@v1.2.0\n"
+	policy := twoScansPolicy()
+	policy.Confirmed = []string{thirdScan}
+	in := Input{Dir: "/p", Trunk: "develop", WatchTrunk: true, Policy: policy}
+	a := trunkRunAt(scanName, "failure", 901, 9011, "2026-12-23T03:00:00Z")
+	b := trunkRunAt(secondScan, "failure", 902, 9021, "2026-12-23T03:00:00Z")
+	c := trunkRunAt(thirdScan, "failure", 903, 9031, "2026-12-23T03:00:00Z")
+	for _, runs := range [][]string{{a, b, c}, {c, a, b}, {a, c, b}} {
+		result := MakeReader().Assess(context.Background(), s.withTrunkChecks(runs...), in)
+		if len(result.Blocks) != 1 || !reflect.DeepEqual(ids(result.Blocks[0]), []string{"GO-2099-0001", "GO-2099-0002"}) {
+			t.Fatalf("one block: %+v", result.Blocks)
+		}
+		if result.Blocks[0].Origin != OriginConfirmed {
+			t.Fatalf("a confirmed check is in the block: %+v", result.Blocks[0])
+		}
+	}
+}
+
 func TestAssessReadsATrunkThatIsRedWithNoOpenPullRequest(t *testing.T) {
 	t.Parallel()
 	s := makeScenario(t)
