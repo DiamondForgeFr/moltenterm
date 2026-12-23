@@ -259,8 +259,8 @@ func TestAnUnknownSlotCommandIsAnError(t *testing.T) {
 	if _, err := slotCall(context.Background(), oneSlotBroker(), nil, "moltenslotnothing", localroute.Caller{}, nil); err == nil {
 		t.Error("an error")
 	}
-	if isSlotCommand("moltenresources") || !isSlotCommand(molten.SlotAcquireCommand) || !isSlotCommand(molten.SlotRenewCommand) || !isSlotCommand(molten.SlotReleaseCommand) {
-		t.Error("the three slot commands, and no other")
+	if isSlotCommand("moltenresources") || !isSlotCommand(molten.SlotAcquireCommand) || !isSlotCommand(molten.SlotRenewCommand) || !isSlotCommand(molten.SlotReleaseCommand) || !isSlotCommand(molten.SlotFreeCommand) {
+		t.Error("the four slot commands, and no other")
 	}
 }
 
@@ -284,5 +284,43 @@ func TestTheSlotCommandsAreAnsweredToLocalTerminalsOnly(t *testing.T) {
 	var released resources.SlotReleased
 	if err := utilfn.ReUnmarshal(&released, answer); err != nil || released.Released {
 		t.Errorf("nothing was held under that id: %+v %v", answer, err)
+	}
+}
+
+// #3063 (AC-8): freeing the place of an idle command is the developer's, from a window: no terminal, so no agent, ever
+// frees one, its own included.
+func TestFreeingASlotIsAnsweredToWindowsOnly(t *testing.T) {
+	t.Parallel()
+	e := routetest.Make(t)
+	link, err := localroute.MakeLink(e.Router, agentRoute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	refused := append([]routetest.From{e.Terminal(), e.Electron()}, e.NonLocal()...)
+	routetest.MustRefuse(t, link, refused, molten.SlotFreeCommand, map[string]any{"id": "s1-x"})
+
+	if !agentRoute.Policy.Admits(molten.SlotFreeCommand, localroute.Caller{IsWindow: true}) {
+		t.Error("a window frees a slot")
+	}
+	for _, caller := range []localroute.Caller{{IsLocalTerminal: true}, {IsElectron: true}, {}} {
+		if agentRoute.Policy.Admits(molten.SlotFreeCommand, caller) {
+			t.Errorf("%+v frees a slot", caller)
+		}
+	}
+}
+
+func TestFreeingASlotAnswersWhatItDid(t *testing.T) {
+	t.Parallel()
+	broker := oneSlotBroker()
+	window := localroute.Caller{IsWindow: true}
+	answer, err := slotCall(context.Background(), broker, nil, molten.SlotFreeCommand, window, resources.SlotFreeRequest{Id: "s9-nobody"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res := answer.(resources.FreeResult); res.Freed || res.Reason != resources.FreeGone {
+		t.Errorf("no such place: %+v", res)
+	}
+	if _, err := slotCall(context.Background(), broker, nil, molten.SlotFreeCommand, window, "not a request"); err == nil {
+		t.Error("a request that is no request is an error")
 	}
 }

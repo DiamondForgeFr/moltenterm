@@ -52,7 +52,7 @@ func TestTheJsonOfAViewKeepsItsShape(t *testing.T) {
 		"reserve":  {"cores", "mem"},
 		"slots":    {"ceiling", "holders", "inuse", "max", "open", "outside", "queued", "threads", "width"},
 		"agents":   {"available", "max", "measured", "mem", "permem", "permemfrom", "perslot", "perslotfrom", "working"},
-		"settings": {"agents", "reservecores", "reservemem", "slots"},
+		"settings": {"agents", "freeidle", "reservecores", "reservemem", "slots"},
 		"disk":     {"low"},
 	}
 	for group, want := range groups {

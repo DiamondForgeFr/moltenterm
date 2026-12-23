@@ -57,6 +57,8 @@ type Settings struct {
 	ReserveMem   int64
 	Slots        int
 	Agents       int
+	// FreeIdleOff: the developer turned "free an idle slot by itself" off (#3063). Its zero is automatic, which is on.
+	FreeIdleOff bool
 }
 
 // AgentSample is what the agents are at one look.
@@ -78,6 +80,8 @@ type HeavyWork struct {
 	Holders []HeavyRun
 	Queued  []HeavyRun
 	Outside []HeavyRun
+	// Freed are the commands whose place was given back while they run (#3063): the view lists them among Outside, once.
+	Freed []HeavyRun
 	// OutsideUnavailable: the look for heavy commands outside the queue could not read the process table (a system that
 	// gives none), so Outside is empty for lack of looking, not for lack of such commands.
 	OutsideUnavailable bool
@@ -241,6 +245,7 @@ func Budget(in Inputs) View {
 			ReserveMem:   Setting{Set: s.ReserveMem > 0, Value: sh.reserveMem, Auto: autoReserve.reserveMem},
 			Slots:        Setting{Set: s.Slots > 0, Value: int64(sh.slots), Auto: int64(autoSlots.slots)},
 			Agents:       Setting{Set: s.Agents > 0, Value: int64(sh.agentsMax), Auto: int64(autoAgents.agentsMax)},
+			FreeIdle:     Switch{Set: s.FreeIdleOff, Value: !s.FreeIdleOff, Auto: true},
 		},
 		Disk: in.Disk.judged(),
 	}
@@ -250,10 +255,15 @@ func Budget(in Inputs) View {
 
 // outsideCores is what the heavy commands outside the queue take of the cores the places could have: each counts as wide as
 // a place (threads) at least, a measured wider one as wide as it is; and the cores those commands are measured to use, to
-// leave out of the other work of the computer.
+// leave out of the other work of the computer. A command whose place was freed (#3063) counts for the cores it is measured
+// to use only: it was idle when its place went to another run, which would otherwise find the width of that place still taken.
 func outsideCores(runs []HeavyRun, threads int) (counted float64, measured float64) {
 	for _, run := range runs {
-		counted += math.Max(run.Cores, float64(threads))
+		if run.Freed {
+			counted += math.Max(run.Cores, 0)
+		} else {
+			counted += math.Max(run.Cores, float64(threads))
+		}
 		measured += math.Max(run.Cores, 0)
 	}
 	return counted, measured

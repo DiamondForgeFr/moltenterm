@@ -167,6 +167,12 @@ type SlotReleased struct {
 	Released bool `json:"released"`
 }
 
+// SlotFreeRequest asks to free the place of an idle command (#3063): the developer's, from a window. The answer is a
+// FreeResult.
+type SlotFreeRequest struct {
+	Id string `json:"id"`
+}
+
 func slotStamp(state string, position int) string {
 	return state + ":" + strconv.Itoa(position)
 }
@@ -284,7 +290,11 @@ func slotRows(s Slots) []string {
 		lines = append(lines, fmt.Sprintf("waits: %s, place %d", RunWords(run), run.Position))
 	}
 	for _, run := range s.Outside {
-		lines = append(lines, "outside the queue: "+RunWords(run))
+		words := RunWords(run)
+		if run.Freed {
+			words += ", its slot was freed while it runs"
+		}
+		lines = append(lines, "outside the queue: "+words)
 	}
 	if s.OutsideUnavailable {
 		lines = append(lines, "outside the queue: not looked for, this system gives no process table")
@@ -302,6 +312,9 @@ func heldWords(run HeavyRun) string {
 	}
 	if run.Over {
 		words += ", over the ceiling"
+	}
+	if run.IdleSince > 0 {
+		words += ", idle since " + time.UnixMilli(run.IdleSince).UTC().Format(time.RFC3339)
 	}
 	return words
 }

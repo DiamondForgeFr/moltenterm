@@ -183,6 +183,7 @@ const (
 	ConfigKey_MoltenResourcesReserveMem      = "molten:resources:reservemem"
 	ConfigKey_MoltenResourcesSlots           = "molten:resources:slots"
 	ConfigKey_MoltenResourcesAgents          = "molten:resources:agents"
+	ConfigKey_MoltenResourcesFreeIdle        = "molten:resources:freeidle"
 
 	ConfigKey_MoltentermSettingsReveal       = "moltenterm:settingsreveal"
 	ConfigKey_MoltentermTheme                = "moltenterm:theme"

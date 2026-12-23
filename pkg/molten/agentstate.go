@@ -52,6 +52,9 @@ const (
 	SlotAcquireCommand = "moltenslotacquire"
 	SlotRenewCommand   = "moltenslotrenew"
 	SlotReleaseCommand = "moltenslotrelease"
+	// The developer frees the place of an idle command (#3063, FR-MC-058): answers pkg/molten/resources' FreeResult. The
+	// windows only: an agent or a terminal never frees a place, its own included.
+	SlotFreeCommand = "moltenslotfree"
 
 	// The last first name a pane's agent had (FR-CONT-014), kept in the block's meta so a session that outlives a
 	// restart of MoltenTerm (a durable terminal) gets it back.

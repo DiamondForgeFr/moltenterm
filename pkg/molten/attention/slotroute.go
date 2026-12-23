@@ -30,7 +30,7 @@ const (
 
 func isSlotCommand(command string) bool {
 	switch command {
-	case molten.SlotAcquireCommand, molten.SlotRenewCommand, molten.SlotReleaseCommand:
+	case molten.SlotAcquireCommand, molten.SlotRenewCommand, molten.SlotReleaseCommand, molten.SlotFreeCommand:
 		return true
 	}
 	return false
@@ -89,6 +89,12 @@ func handleSlotCommand(ctx context.Context, env slotEnv, command string, caller 
 			return nil, err
 		}
 		return resources.SlotReleased{Released: env.broker.Release(req.Id)}, nil
+	case molten.SlotFreeCommand:
+		var req resources.SlotFreeRequest
+		if err := utilfn.ReUnmarshal(&req, data); err != nil {
+			return nil, err
+		}
+		return env.broker.Free(req.Id), nil
 	}
 	return nil, fmt.Errorf("unknown slot command %q", command)
 }

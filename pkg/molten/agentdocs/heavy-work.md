@@ -44,6 +44,15 @@ at a lower priority, and says why a job has not started while its lane waits: ru
 `molten slot run` before the heavy command of a call you forgot to wrap, a sub-agent's included; a line that already runs
 `molten slot` is left as you wrote it, and `molten ci run` is left as it is.
 
+A slot whose command does almost nothing is shown before anything is taken away: after 15 minutes held and 10 without
+activity (the processor time of the command and of everything it started), `slots.holders[].idlesince` (Unix ms) and the
+`idle since` of `molten slot status` say since when. It is the processor only: a command that waits for the network or for a
+person looks idle, so keep such a wait out of a slot you hold. After 30 minutes without activity, when another run waits for
+the slot, MoltenTerm gives it back by itself (the developer can turn that off in the Resources block's settings, and frees a
+slot by hand from its window). Nothing is stopped: the command goes on without a slot, `slots.outside` lists it with
+`freed` at `true`, and renewing the slot does not take it back for as long as the command runs. A computer that could not
+be read over the whole time, a first look, a sleep or a restart of MoltenTerm never makes a slot idle.
+
 When the budget or the placements of the local CI no longer fit (the repository became public, a runner came or went, a
 job waits for a slot in most of its runs, memory is under pressure), `molten resources tune` (`--json` for the same in
 JSON) says what MoltenTerm proposes: where a job runs (`placement`), the heavy-work slots, the kept cores or the agents

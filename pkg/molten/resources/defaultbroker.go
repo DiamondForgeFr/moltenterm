@@ -4,6 +4,7 @@
 package resources
 
 import (
+	"slices"
 	"sync"
 	"time"
 )
@@ -17,7 +18,9 @@ const SlotLimitsAge = time.Second
 var DefaultBroker = MakeBroker(BrokerConfig{
 	Limits:   Default.limitsOf(SlotLimitsAge),
 	Liveness: func() Liveness { return Default.src.platform.liveness() },
-	Measure:  SystemMeasurer().Measure,
+	Measure:  defaultMeasurer.Measure,
+	Cpu:      defaultMeasurer.Readings,
+	FreeIdle: func() bool { return !Default.SettingsNow().FreeIdleOff },
 	Done: func(done HeavyDone) {
 		if learner := Default.Learner(); learner != nil && Default.src.platform.supported() {
 			learner.NoteRun(done)
@@ -25,8 +28,11 @@ var DefaultBroker = MakeBroker(BrokerConfig{
 	},
 })
 
+var defaultMeasurer = SystemMeasurer()
+
 func init() {
 	Default.UseHeavy(DefaultBroker.Heavy)
+	Default.UseFreed(DefaultBroker.FreedRuns)
 }
 
 // limitsOf is what the slots read: the budget's places, their width and whether the computer is open, from one look at the
@@ -45,7 +51,8 @@ func (r *Reader) limitsOf(age time.Duration) func(cores float64) BrokerLimits {
 		if has && now.Sub(at) >= 0 && now.Sub(at) < age {
 			return last
 		}
-		view := Budget(Inputs{At: now.UnixMilli(), Machine: r.Machine(), Heavy: HeavyWork{Cores: cores, Outside: r.outsideRecent()}, Settings: r.SettingsNow()})
+		outside := append(slices.Clone(r.outsideRecent()), r.freedNow()...)
+		view := Budget(Inputs{At: now.UnixMilli(), Machine: r.Machine(), Heavy: HeavyWork{Cores: cores, Outside: outside}, Settings: r.SettingsNow()})
 		last = BrokerLimits{Max: view.Slots.Max, Ceiling: view.Slots.Ceiling, Threads: view.Slots.Threads, Open: view.Slots.Open, Reason: view.Slots.Reason}
 		at, has = now, true
 		return last

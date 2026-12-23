@@ -364,7 +364,6 @@ var settings = []Setting{
 	{Key: "molten:resources:reservemem", Section: SectionAgents, Group: "Resources", Label: "Memory kept for you", Description: "Memory left to your own apps. Empty: worked out.", Control: ControlNumber, Range: rng(1, 512, 1), Unit: "GB"},
 	{Key: "molten:resources:slots", Section: SectionAgents, Group: "Resources", Label: "Heavy commands at once", Description: "Full test suites and builds at once. Empty: worked out.", Control: ControlNumber, Range: rng(1, 8, 1), Unit: "slots"},
 	{Key: "molten:resources:agents", Section: SectionAgents, Group: "Resources", Label: "Agents at once", Description: "Agents working together. Empty: worked out.", Control: ControlNumber, Range: rng(1, 32, 1), Unit: "agents"},
-
 	// Terminal accessibility (#808): append to preserve existing row orders; the screen groups it under Behaviour.
 	{Key: "moltenterm:terminalscreenreader", Section: SectionTerminal, Group: "Behaviour", Label: "Screen reader support", Description: "Automatic follows system detection. On and Off override it, without restarting terminals.", Control: ControlSelect, Options: []Option{{Value: "auto", Label: "Automatic"}, {Value: "on", Label: "On"}, {Value: "off", Label: "Off"}}},
 
@@ -409,6 +408,10 @@ var settings = []Setting{
 	// Not used lately list set them, so the screen has no row for them.
 	hidden("boss:usageshow"),
 	hidden("boss:usagehide"),
+
+	// Agents, Resources (#3063, FR-MC-058): a slot whose command did nothing for 30 min is freed when another run waits. Last,
+	// to keep the row orders of the entries above; the screen puts it under the four numbers of its group.
+	{Key: "molten:resources:freeidle", Section: SectionAgents, Group: "Resources", Label: "Free an idle slot by itself", Description: "After 30 min without activity, when another run waits. The command is not stopped.", Control: ControlToggle, Default: true},
 }
 
 func init() {
