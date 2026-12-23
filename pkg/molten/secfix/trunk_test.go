@@ -109,6 +109,44 @@ func TestAssessMakesNoTrunkBlockForAFailureALaterRunCleared(t *testing.T) {
 	}
 }
 
+// A latest run that names no advisory (it timed out, or its report and log say none) says nothing of the scan: the older
+// failed run that named advisories is still the check's reading. A green run stops the walk, and the runs older than it
+// are never read.
+func TestAssessReadsAnOlderFailureWhenTheLatestRunNamesNothing(t *testing.T) {
+	t.Parallel()
+	in := Input{Dir: "/p", Trunk: "develop", WatchTrunk: true, Policy: declaredPolicy()}
+	want := []string{"GO-2099-0001", "GO-2099-0002"}
+	named := trunkRunAt(scanName, "failure", 901, 9011, "2026-12-22T08:00:00Z")
+	for _, c := range []struct{ name, latest string }{
+		{"timed_out", trunkRunAt(scanName, "timed_out", 902, 9021, "2026-12-23T03:00:00Z")},
+		{"failure_naming_nothing", trunkRunAt(scanName, "failure", 903, 9031, "2026-12-23T03:00:00Z")},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			s := makeScenario(t)
+			s.reports[901] = blockedReport(t, want...)
+			s.reports[903] = []byte(`{"schema":1,"status":"scanner-input-failure","findings":[]}`)
+			for _, runs := range [][]string{{named, c.latest}, {c.latest, named}} {
+				result := MakeReader().Assess(context.Background(), s.withTrunkChecks(runs...), in)
+				if len(result.Blocks) != 1 || !reflect.DeepEqual(ids(result.Blocks[0]), want) || result.Blocks[0].TrunkRun != 901 {
+					t.Errorf("one block from the older run, got %+v", result.Blocks)
+				}
+			}
+		})
+	}
+	t.Run("green_then_timed_out", func(t *testing.T) {
+		s := makeScenario(t)
+		s.reports[901] = blockedReport(t, want...)
+		green := trunkRunAt(scanName, "success", 904, 9041, "2026-12-22T20:00:00Z")
+		timedOut := trunkRunAt(scanName, "timed_out", 905, 9051, "2026-12-23T03:00:00Z")
+		if result := MakeReader().Assess(context.Background(), s.withTrunkChecks(named, green, timedOut), in); len(result.Blocks) != 0 {
+			t.Errorf("a green run after the failure clears it, whatever came after: %+v", result.Blocks)
+		}
+		if got := s.count("run download 901"); got != 0 {
+			t.Errorf("a run older than a green one is never read: %d reads", got)
+		}
+	})
+}
+
 // Two scan checks of the trunk that name overlapping advisories are one block: one fix stands for both, with every
 // advisory either names. Two with nothing in common stay two blocks.
 func TestAssessJoinsTrunkChecksThatOverlap(t *testing.T) {
