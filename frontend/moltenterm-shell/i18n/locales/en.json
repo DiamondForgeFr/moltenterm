@@ -1346,6 +1346,10 @@
                 "label": "Agents at once",
                 "description": "Agents working together. Empty: worked out."
             },
+            "molten:resources:freeidle": {
+                "label": "Free an idle slot by itself",
+                "description": "After 30 min without activity, when another run waits. The command is not stopped."
+            },
             "moltenterm:codingagent": {
                 "label": "Default coding agent",
                 "description": "The agent MoltenTerm starts for reviews, release notes and the companion when a project chose none.",
@@ -2539,7 +2543,29 @@
             "gb": "{value} GB",
             "tag": {
                 "loaded": "loaded",
-                "unqueued": "+{count} unqueued"
+                "unqueued": "+{count} unqueued",
+                "idle": {
+                    "one": "{count} idle slot",
+                    "other": "{count} idle slots"
+                }
+            },
+            "idle": {
+                "mark": "Idle slot",
+                "say": "No activity for {age}. It may be stuck.",
+                "sayWaiting": {
+                    "one": "No activity for {age}. It may be stuck, and {count} run waits for its slot.",
+                    "other": "No activity for {age}. It may be stuck, and {count} runs wait for its slot."
+                },
+                "free": "Free the slot…",
+                "goTo": "Go to {name}",
+                "ask": "Free this slot?",
+                "askNext": "Free this slot? Next to start: {run}.",
+                "stays": "The command is not stopped: it goes on without a slot.",
+                "cancel": "Cancel",
+                "confirm": "Free the slot",
+                "gone": "This slot is free already.",
+                "active": "Its command works again: the slot stays.",
+                "error": "The slot could not be freed."
             },
             "summary": {
                 "computer": "This computer",
@@ -2646,6 +2672,8 @@
                 "queued": "queued",
                 "waiting": "for {age}",
                 "startedOutside": "started without a slot",
+                "stillRunning": "still running without a slot",
+                "freed": "slot freed",
                 "unqueued": "unqueued",
                 "elsewhere": {
                     "one": "{count} slot taken in another space",
@@ -13304,7 +13332,17 @@
             "resources": {
                 "overTitle": "More agents work than this computer takes",
                 "over": "{count} agents work and this computer takes {max}. Nothing is stopped; let some of them finish before you start more.",
-                "overBusy": "{count} agents work and this computer takes {max}, and it is loaded now. Nothing is stopped; let some of them finish before you start more."
+                "overBusy": "{count} agents work and this computer takes {max}, and it is loaded now. Nothing is stopped; let some of them finish before you start more.",
+                "idle": {
+                    "freedTitle": "An idle slot was freed",
+                    "freed": "{run} did nothing for {minutes} min, so its slot went to {next}. The command is still running.",
+                    "freedNone": "{run} did nothing for {minutes} min, so its slot was freed. The command is still running.",
+                    "holdsTitle": "An idle slot holds up a run",
+                    "holds": "{run} did nothing for {minutes} min and {next} waits for its slot. Free it from the Resources block when you want to, or leave it.",
+                    "holdsNone": "{run} did nothing for {minutes} min and a run waits for its slot. Free it from the Resources block when you want to, or leave it.",
+                    "goTo": "Go to {name}",
+                    "goToTerminal": "Go to its terminal"
+                }
             },
             "deps": {
                 "behindTitle": "{dependent} is behind {source}",

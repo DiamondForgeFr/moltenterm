@@ -67,6 +67,83 @@
     width: auto;
 }
 
+/* A command whose slot was given back keeps the hollow mark of what is not in the queue, dashed: it runs, and the slot is not
+   its own (#3063). */
+.mt-cres .mt-cres-mark-off {
+    border-style: dashed;
+}
+
+.mt-cres-freed-tag {
+    margin-left: 8px;
+    vertical-align: 1px;
+}
+
+/* A slot that did nothing for long (#3063, FR-MC-058): a flat row with a rail on its left edge, in the warning colour, and
+   a faint wash of it. It is a row of the block, not a box in it. Its words and its buttons are under the title, in the
+   row's own body. */
+.mt-cres .mt-cwork-sub-row[data-slot-idle] {
+    position: relative;
+    align-items: flex-start;
+    background: color-mix(in srgb, var(--mt-state-warning) 6%, transparent);
+}
+
+.mt-cres .mt-cwork-sub-row[data-slot-idle]::before {
+    content: "";
+    position: absolute;
+    inset: 6px auto 6px 0;
+    width: 3px;
+    background: var(--mt-state-warning);
+}
+
+.mt-cres-idle-icon {
+    width: 13px;
+    height: 13px;
+    color: var(--mt-state-warning);
+}
+
+.mt-cres .mt-cwork-sub-state[data-state="idle"] {
+    color: var(--mt-state-warning);
+}
+
+.mt-cres-idle-say,
+.mt-cres-idle-note {
+    color: var(--mt-text-2);
+    font-size: var(--mt-text-12);
+    line-height: 1.45;
+}
+
+.mt-cres-idle-note {
+    color: var(--mt-text-3);
+}
+
+.mt-cres-idle-do {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+    padding-top: 4px;
+}
+
+.mt-cres-idle-do-end {
+    justify-content: flex-end;
+}
+
+/* The question is asked in the row, under a dashed hairline: it names the run that starts next and says the command goes on. */
+.mt-cres-idle-ask {
+    display: flex;
+    flex-direction: column;
+    margin-top: 4px;
+    padding-top: 8px;
+    border-top: 1px dashed var(--mt-line-2);
+    color: var(--mt-text-1);
+    font-size: var(--mt-text-12);
+    line-height: 1.45;
+}
+
+.mt-cres-idle-stays {
+    color: var(--mt-text-3);
+}
+
 .mt-cres-empty {
     padding: 12px var(--df-block-pad);
 }

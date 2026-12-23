@@ -9,7 +9,13 @@
 
 import { TabRpcClient } from "@/app/store/wshrpcutil";
 import { useEffect, useState } from "react";
-import { AgentStatesRoute, ResourcesCommand, ResourcesView } from "../agent-state-model";
+import {
+    AgentStatesRoute,
+    ResourcesCommand,
+    ResourcesView,
+    SlotFreeCommand,
+    SlotFreeResult,
+} from "../agent-state-model";
 import { TabActivity, whileShown } from "../tab-activity";
 
 // How often the reading is asked again while it shows.
@@ -21,6 +27,19 @@ export async function readResources(): Promise<ResourcesView> {
         route: AgentStatesRoute,
         timeout: ResourcesRpcTimeoutMs,
     });
+}
+
+// Gives back the heavy-work slot `id` names, asked from the window by the developer's own click (#3063): wavesrv refuses the
+// same command from an agent or a terminal. The answer says what it did, and why not when it did nothing.
+export async function freeSlot(id: string): Promise<SlotFreeResult> {
+    return await TabRpcClient.wshRpcCall(
+        SlotFreeCommand,
+        { id },
+        {
+            route: AgentStatesRoute,
+            timeout: ResourcesRpcTimeoutMs,
+        }
+    );
 }
 
 export type ResourcesWatch = {

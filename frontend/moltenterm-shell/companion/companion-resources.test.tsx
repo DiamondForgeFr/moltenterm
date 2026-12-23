@@ -15,6 +15,11 @@ import { AgentsLine, ResourcesBody, ResourcesSection } from "./companion-resourc
 import {
     busyReading,
     calmReading,
+    freedReading,
+    idleElsewhereReading,
+    IdleElsewhereStates,
+    idleReading,
+    IdleStates,
     loadedReading,
     ResourcesStates,
     unknownReading,
@@ -205,6 +210,135 @@ describe("what the block says", () => {
         expect(html).toContain("This computer · 4 cores · load unknown · memory: unknown");
         expect(html.match(/class="df-meter"/g)).toHaveLength(1);
         expect(html).toContain("busy share unknown");
+    });
+});
+
+// #3063 (FR-MC-058): a slot held without activity is a row of its own, flat with a rail, that says why and offers two ways out;
+// freeing it is asked in the row, and what was freed is listed once.
+describe("a slot that did nothing for long", () => {
+    const idleSection = (more: Partial<React.ComponentProps<typeof ResourcesSection>> = {}) =>
+        renderToStaticMarkup(
+            <ResourcesSection workspaceId="ws1" fixture={idleReading(Now)} states={IdleStates} {...more} />
+        );
+    const html = idleSection();
+
+    it("marks the row with an alert and says how long it did nothing and how many runs wait for its slot (AC-3)", () => {
+        expect(html).toContain('data-slot-idle=""');
+        expect(html).toContain('data-testid="companion-resources-idle-mark"');
+        expect(html).toContain('aria-label="Idle slot"');
+        expect(html).toContain(
+            '<span class="mt-cres-idle-say" data-testid="companion-resources-idle-say">No activity for 22 min. It may be stuck, and 2 runs wait for its slot.</span>'
+        );
+        expect(html).toContain('<span class="mt-cwork-sub-id">#418</span>Clara · browser tests');
+        expect(html).toContain("0 cores · 0.3 GB · feature/418-export-csv");
+        expect(html).toContain('data-state="idle">47 min<');
+    });
+
+    it("offers to free the slot, in the row, and to go to the agent, as the block's buttons (AC-3)", () => {
+        expect(html).toMatch(
+            /<button[^>]*aria-expanded="false"[^>]*data-testid="companion-resources-free"[^>]*>Free the slot…<\/button>/
+        );
+        expect(html).toMatch(/<button[^>]*data-testid="companion-resources-go"[^>]*>Go to Clara<\/button>/);
+        expect(html).toContain("molten-btn-secondary");
+        expect(html).toContain("molten-btn-ghost");
+        expect(html).not.toContain("companion-resources-free-ask");
+        expect(html).not.toContain("molten-btn molten-btn-sm");
+    });
+
+    it("tags the line with the number of idle slots (AC-3)", () => {
+        expect(html).toContain(
+            '<span data-testid="companion-resources-tag" class="df-tag" data-tone="warning">1 idle slot</span>'
+        );
+    });
+
+    it("goes to nobody it does not know: no 'Go to' for an agent that MoltenTerm has no terminal of", () => {
+        const unknown = idleSection({ states: ResourcesStates });
+        expect(unknown).toContain("Free the slot…");
+        expect(unknown).not.toContain("companion-resources-go");
+        expect(unknown).not.toContain("Go to Clara");
+    });
+
+    it("draws the row of an idle slot of another workspace, which a slot that works there is not (AC-3)", () => {
+        const elsewhere = idleSection({ fixture: idleElsewhereReading(Now), states: IdleElsewhereStates });
+        expect(elsewhere).toContain('data-slot-idle=""');
+        expect(elsewhere).toContain("Go to Clara");
+        expect(elsewhere).not.toContain("companion-resources-elsewhere");
+    });
+
+    it("asks in the row, which names the run that starts next and says the command is not stopped (AC-4)", () => {
+        const asking = idleSection({ askingToFree: true });
+        expect(asking).toContain('data-testid="companion-resources-free-ask"');
+        expect(asking).toContain("Free this slot? Next to start: #421 Basile · tests (Go).");
+        expect(asking).toContain(
+            '<span class="mt-cres-idle-stays">The command is not stopped: it goes on without a slot.</span>'
+        );
+        expect(asking).toMatch(/data-testid="companion-resources-free-cancel"[^>]*>Cancel<\/button>/);
+        expect(asking).toMatch(/data-testid="companion-resources-free-confirm"[^>]*>Free the slot<\/button>/);
+        expect(asking).not.toContain("companion-resources-idle-say");
+        expect(asking).not.toContain("companion-resources-go");
+    });
+
+    it("keeps the orange for the one button that frees the slot, and for no other (AC-4)", () => {
+        const asking = idleSection({ askingToFree: true });
+        expect(asking.match(/class="molten-btn molten-btn-sm"/g)).toHaveLength(1);
+        expect(asking).toMatch(/class="molten-btn molten-btn-sm"[^>]*data-testid="companion-resources-free-confirm"/);
+        expect(html).not.toMatch(/class="molten-btn molten-btn-sm"/);
+    });
+
+    it("lists the freed command once, as still running without a slot, after the run that got the slot (AC-4)", () => {
+        const freed = idleSection({ fixture: freedReading(Now) });
+        expect(freed).not.toContain("data-slot-idle");
+        expect(freed.match(/#418/g)).toHaveLength(1);
+        expect(freed).toContain('data-kind="freed"');
+        expect(freed).toContain('data-testid="companion-resources-freed-tag"');
+        expect(freed).toContain(">slot freed<");
+        expect(freed).toContain("still running without a slot · 0 cores · 0.3 GB");
+        expect(freed).toContain("mt-cres-mark-off");
+        expect(freed.indexOf('data-kind="holder"')).toBeLessThan(freed.indexOf('data-kind="queued"'));
+        expect(freed.indexOf('data-kind="queued"')).toBeLessThan(freed.indexOf('data-kind="freed"'));
+        expect(freed).not.toContain("unqueued");
+        expect(freed).not.toContain("idle slot");
+    });
+
+    it("keeps the reason and the buttons in a narrow block, and drops the tag and the numbers", () => {
+        const block = resourcesBlock(idleReading(Now), { locale: "en", now: Now, narrow: true, workspaceId: "ws1" });
+        const narrow = renderToStaticMarkup(<ResourcesBody block={block} targets={{ clara: { blockid: "clara" } }} />);
+        expect(block.tag).toBeNull();
+        expect(narrow).toContain("No activity for 22 min. It may be stuck, and 2 runs wait for its slot.");
+        expect(narrow).toContain("Free the slot…");
+        expect(narrow).toContain("Go to Clara");
+        expect(narrow).not.toContain("0.3 GB");
+    });
+
+    it("says every word in French, and shows no word it could not find, in either language", () => {
+        inLanguage("fr", () => {
+            const fr = idleSection({ askingToFree: true });
+            expect(fr).toContain("Libérer cette place");
+            expect(fr).toContain("Démarre ensuite");
+            expect(fr).toContain("La commande n&#x27;est pas arrêtée");
+            expect(fr).toContain(">Annuler<");
+            expect(fr).toContain(">Libérer la place<");
+            expect(fr).toContain("1 place inactive");
+            expect(fr).not.toMatch(/companion\.resources\./);
+            const listed = idleSection({ fixture: freedReading(Now) });
+            expect(listed).toContain("place libérée");
+            expect(listed).toContain("tourne toujours sans place");
+        });
+        for (const language of ["en", "fr"]) {
+            inLanguage(language, () => {
+                expect(idleSection({ askingToFree: true }), language).not.toMatch(/companion\.resources\./);
+                expect(idleSection(), language).not.toMatch(/\b(?:mac|macos|linux|windows|ubuntu|darwin|finder)\b/i);
+            });
+        }
+    });
+
+    it("draws the rail and the wash with the heat scale's tokens and no colour or weight of its own", () => {
+        const body = css.replace(/\/\*[\s\S]*?\*\//g, "");
+        expect(body).toMatch(
+            /\[data-slot-idle\]\s*\{[^}]*color-mix\(in srgb, var\(--mt-state-warning\) 6%, transparent\)/
+        );
+        expect(body).toMatch(/\[data-slot-idle\]::before\s*\{[^}]*background: var\(--mt-state-warning\)/);
+        expect(body).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(|hsl\(|font-weight:\s*\d/i);
     });
 });
 

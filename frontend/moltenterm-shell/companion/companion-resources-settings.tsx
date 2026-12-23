@@ -18,11 +18,13 @@ import {
     autoWords,
     decideCommit,
     fieldText,
+    FreeIdleKey,
     ResourceSettingIds,
     ResourceSettingKeys,
     settingOf,
     type ResourceSettingId,
 } from "../settings/resources-settings-model";
+import { SwitchTrack } from "../suite/controls";
 import { TextField } from "../suite/fields";
 import { BlockTool } from "./companion-block";
 import { resourcesWords } from "./companion-resources-model";
@@ -33,6 +35,58 @@ export async function writeResourceSetting(id: ResourceSettingId, value: number)
 }
 
 export type ResourceSettingWriter = (id: ResourceSettingId, value: number) => Promise<void>;
+
+// The switch written: off is written as false, and on clears the key, since on is what automatic gives (#3063).
+export async function writeFreeIdleSetting(on: boolean): Promise<void> {
+    await writeSettings({ [FreeIdleKey]: on ? null : false });
+}
+
+export type FreeIdleWriter = (on: boolean) => Promise<void>;
+
+// "Free an idle slot by itself" (FR-MC-058): a switch, with what it does under its label. The mark and the buttons of an idle
+// slot stay whatever it says: it only decides whether MoltenTerm frees the slot without being asked.
+function FreeIdleRow({ view, write }: { view: ResourcesView; write: FreeIdleWriter }) {
+    const t = useT();
+    const helpId = useId();
+    const saved = view?.settings?.freeidle?.value;
+    const [failed, setFailed] = useState(false);
+    if (saved == null) {
+        return null;
+    }
+    const toggle = async () => {
+        setFailed(false);
+        try {
+            await write(!saved);
+        } catch (e) {
+            console.log("companion: resources setting", FreeIdleKey, e);
+            setFailed(true);
+        }
+    };
+    return (
+        <button
+            type="button"
+            role="switch"
+            aria-checked={saved}
+            aria-describedby={helpId}
+            className="mt-cb-setting mt-cres-setting mt-cres-switch"
+            data-testid="companion-resources-setting-freeidle"
+            onClick={() => void toggle()}
+        >
+            <span className="mt-cb-setting-label mt-cres-setting-label">
+                {t(`settings.items.${FreeIdleKey}.label`)}
+                <span id={helpId} className="mt-cres-setting-auto">
+                    {t(`settings.items.${FreeIdleKey}.description`)}
+                </span>
+                {failed ? (
+                    <span role="alert" className="mt-cres-setting-error">
+                        {t("companion.resources.settings.error")}
+                    </span>
+                ) : null}
+            </span>
+            <SwitchTrack on={saved} />
+        </button>
+    );
+}
 
 function SettingRow({ id, view, write }: { id: ResourceSettingId; view: ResourcesView; write: ResourceSettingWriter }) {
     const t = useT();
@@ -116,10 +170,12 @@ export function focusFirstField(body: HTMLElement): boolean {
 export function ResourcesSettingsBody({
     view,
     write,
+    writeFreeIdle = writeFreeIdleSetting,
     bodyRef,
 }: {
     view: ResourcesView;
     write: ResourceSettingWriter;
+    writeFreeIdle?: FreeIdleWriter;
     bodyRef?: React.RefObject<HTMLDivElement>;
 }) {
     const t = useT();
@@ -130,6 +186,7 @@ export function ResourcesSettingsBody({
             {ResourceSettingIds.map((id) => (
                 <SettingRow key={id} id={id} view={view} write={write} />
             ))}
+            <FreeIdleRow view={view} write={writeFreeIdle} />
         </div>
     );
 }
@@ -140,11 +197,13 @@ export function ResourcesSettingsTool({
     view,
     onChanged,
     write = writeResourceSetting,
+    writeFreeIdle = writeFreeIdleSetting,
     defaultOpen = false,
 }: {
     view: ResourcesView;
     onChanged: () => void;
     write?: ResourceSettingWriter;
+    writeFreeIdle?: FreeIdleWriter;
     // The popover starts open (the preview and its screenshots): once the gear is drawn, which it is anchored to.
     defaultOpen?: boolean;
 }) {
@@ -164,6 +223,10 @@ export function ResourcesSettingsTool({
     }, [defaultOpen]);
     const writeAndRead: ResourceSettingWriter = async (id, value) => {
         await write(id, value);
+        onChanged();
+    };
+    const writeSwitchAndRead: FreeIdleWriter = async (on) => {
+        await writeFreeIdle(on);
         onChanged();
     };
     return (
@@ -190,7 +253,12 @@ export function ResourcesSettingsTool({
                     initialFocus={-1}
                     onPlaced={onPlaced}
                 >
-                    <ResourcesSettingsBody view={view} write={writeAndRead} bodyRef={body} />
+                    <ResourcesSettingsBody
+                        view={view}
+                        write={writeAndRead}
+                        writeFreeIdle={writeSwitchAndRead}
+                        bodyRef={body}
+                    />
                 </MenuPopover>
             ) : null}
         </>
