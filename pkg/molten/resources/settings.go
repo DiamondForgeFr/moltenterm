@@ -26,6 +26,8 @@ type RawSettings struct {
 	ReserveMemGiB *int64
 	Slots         *int64
 	Agents        *int64
+	// FreeIdle is the switch "free an idle slot by itself" (#3063): nil is automatic, which is on.
+	FreeIdle *bool
 }
 
 // SettingsOf reads the raw values: a value out of its range is automatic, as is one that is missing.
@@ -35,6 +37,7 @@ func SettingsOf(raw RawSettings) Settings {
 		ReserveMem:   inRange(raw.ReserveMemGiB, MinSettingReserveMemGiB, MaxSettingReserveMemGiB) * GiB,
 		Slots:        int(inRange(raw.Slots, MinSettingSlots, MaxSettingSlots)),
 		Agents:       int(inRange(raw.Agents, MinSettingAgents, MaxSettingAgents)),
+		FreeIdleOff:  raw.FreeIdle != nil && !*raw.FreeIdle,
 	}
 }
 
@@ -66,10 +69,20 @@ type Setting struct {
 	Auto  int64 `json:"auto"`
 }
 
+// Switch is a setting that is on or off: whether the developer's choice is in force (it differs from automatic), what is in
+// use, and what automatic gives.
+type Switch struct {
+	Set   bool `json:"set"`
+	Value bool `json:"value"`
+	Auto  bool `json:"auto"`
+}
+
 // SettingsView is what the settings say in a View.
 type SettingsView struct {
 	ReserveCores Setting `json:"reservecores"`
 	ReserveMem   Setting `json:"reservemem"`
 	Slots        Setting `json:"slots"`
 	Agents       Setting `json:"agents"`
+	// FreeIdle: an idle slot is freed by itself when another run waits (#3063). On unless the developer turned it off.
+	FreeIdle Switch `json:"freeidle"`
 }

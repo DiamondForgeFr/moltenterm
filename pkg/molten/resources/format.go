@@ -150,6 +150,9 @@ func settingLines(v View) []string {
 	if len(set) > 0 {
 		lines = append(lines, "set by the developer: "+strings.Join(set, ", "))
 	}
+	if v.Settings.FreeIdle.Set {
+		lines = append(lines, "idle slots: not freed by themselves (the developer turned it off)")
+	}
 	var learned []string
 	if v.Agents.PerMemFrom == FromLearned {
 		learned = append(learned, fmt.Sprintf("%s of memory an agent", gib(v.Agents.PerMem)))

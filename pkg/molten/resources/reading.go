@@ -113,6 +113,7 @@ type Reader struct {
 	lock  sync.Mutex
 	cpu   cpuState
 	heavy atomic.Pointer[func() HeavyWork]
+	freed atomic.Pointer[func() []HeavyRun]
 	// outside is the look for heavy commands that hold no place (#2771), which reads the process table when it is asked to.
 	outside outsideState
 	// The developer's settings, what is learned of the agents and where the data lives (#2773): none until wavesrv says.
@@ -134,6 +135,19 @@ func MakeReader() *Reader {
 // they are empty.
 func (r *Reader) UseHeavy(fn func() HeavyWork) {
 	r.heavy.Store(&fn)
+}
+
+// UseFreed tells where the commands whose place was given back while they run are listed (the broker's, #3063): the ceiling
+// of the places counts them with the heavy commands outside the queue.
+func (r *Reader) UseFreed(fn func() []HeavyRun) {
+	r.freed.Store(&fn)
+}
+
+func (r *Reader) freedNow() []HeavyRun {
+	if fn := r.freed.Load(); fn != nil && *fn != nil {
+		return (*fn)()
+	}
+	return nil
 }
 
 func (r *Reader) heavyNow() HeavyWork {

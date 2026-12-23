@@ -43,6 +43,7 @@ var moltenConsentConfigKeys = map[string]bool{
 	wconfig.ConfigKey_MoltenResourcesReserveMem:   true,
 	wconfig.ConfigKey_MoltenResourcesSlots:        true,
 	wconfig.ConfigKey_MoltenResourcesAgents:       true,
+	wconfig.ConfigKey_MoltenResourcesFreeIdle:     true,
 }
 
 func moltenCheckConfigWrite(ctx context.Context, meta waveobj.MetaMapType) error {

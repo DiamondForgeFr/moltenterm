@@ -136,6 +136,41 @@ func SystemMeasurer() *Measurer {
 	})
 }
 
+// Readings is the processor time each process of the tree of each place has used since it started (#3063): the idle look's.
+// It keeps nothing, so it never disturbs the looks of Measure, whose cores are told from its own last sample. A tree is
+// read whole or not at all: a process of it that is in the table and cannot be read leaves the place with no entry, since
+// what that process did cannot be said (an unreadable tree is never idle).
+func (m *Measurer) Readings(refs []HolderRef) map[string]CpuReading {
+	rtn := map[string]CpuReading{}
+	if m.src.Table == nil || m.src.Cpu == nil {
+		return rtn
+	}
+	table, err := m.src.Table()
+	if err != nil || table == nil {
+		return rtn
+	}
+	for _, ref := range refs {
+		if !table.Same(ref.Pid, ref.PidStartMs) {
+			continue
+		}
+		tree := []*proctree.Proc{table.Get(ref.Pid)}
+		tree = append(tree, table.Descendants(ref.Pid)...)
+		reading := CpuReading{}
+		for _, proc := range tree {
+			cpu, ok := m.src.Cpu(proc.Pid)
+			if !ok {
+				reading = nil
+				break
+			}
+			reading[ProcCpu{Pid: proc.Pid, StartMs: proc.StartMs}] = cpu
+		}
+		if len(reading) > 0 {
+			rtn[ref.Id] = reading
+		}
+	}
+	return rtn
+}
+
 // Measure is what the tree of each place takes. A place whose process is not in the table is left out. The first look at a
 // place has no cores: they are told from two looks.
 func (m *Measurer) Measure(refs []HolderRef) map[string]Usage {

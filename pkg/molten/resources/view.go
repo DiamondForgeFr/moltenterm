@@ -30,7 +30,9 @@
 //	    "max": 2, "ceiling": 2, "inuse": 0,        heavy-work places; how many may run at once now; how many run
 //	    "threads": 3,                              the width of one heavy run (GOMAXPROCS, VITEST_MAX_WORKERS)
 //	    "open": true, "reason": "",                false with "machinebusy": no heavy run starts beside another (the first still does)
-//	    "holders": [], "queued": [], "outside": [],   rows (HeavyRun): who holds a place, who waits for one, who runs with none (#2771)
+//	    "holders": [], "queued": [], "outside": [],   rows (HeavyRun): who holds a place, who waits for one, who runs with none (#2771);
+//	                                                  a holder that did nothing for long has "idlesince" (unix ms, #3063), a command whose
+//	                                                  place was freed while it runs is an outside row with "freed": true
 //	    "outsideunavailable": true,                   only when the process table cannot be read here: "outside" is empty for lack of looking
 //	    "width": []                                   kinds of heavy command run at two widths, with whether the wider one was faster (#2773)
 //	  },
@@ -46,7 +48,8 @@
 //	    "reservecores": { "set": false, "value": 3, "auto": 3 },    cores kept for the developer's own apps
 //	    "reservemem":   { "set": false, "value": 13743895347, "auto": 13743895347 },   bytes
 //	    "slots":        { "set": true, "value": 4, "auto": 2 },     heavy-work places
-//	    "agents":       { "set": false, "value": 6, "auto": 6 }     agents at work at once
+//	    "agents":       { "set": false, "value": 6, "auto": 6 },    agents at work at once
+//	    "freeidle":     { "set": false, "value": true, "auto": true }   an idle slot is freed by itself when another run waits (#3063)
 //	  },
 //	  "disk": { "data": { "free": 412316860416, "total": 994662584320 }, "low": false },   the volume the data lives on (absent: unreadable)
 //	  "advice": "..."                              one sentence for a session to act on
@@ -138,6 +141,11 @@ type HeavyRun struct {
 	Dir       string `json:"dir,omitempty"`
 	Finishing bool   `json:"finishing,omitempty"`
 	Developer bool   `json:"developer,omitempty"`
+	// IdleSince is since when the process tree of a place did almost nothing, in unix milliseconds: the place is idle (#3063,
+	// FR-MC-058). Absent while it works, and for a place that could not be read over the whole period (holders only).
+	IdleSince int64 `json:"idlesince,omitempty"`
+	// Freed: the place of this command was given back while it runs, so it runs with none (outside only).
+	Freed bool `json:"freed,omitempty"`
 }
 
 // Slots are the heavy-work places.
