@@ -33,6 +33,8 @@ type fakePr struct {
 	Checks     []map[string]string
 	MergeOid   string
 	Body       string
+	// NoRefs: GitHub links no closing issue, as for a PR that does not target the default branch (#3079).
+	NoRefs bool
 }
 
 func (p fakePr) json() []byte {
@@ -54,6 +56,9 @@ func (p fakePr) json() []byte {
 	}
 	if p.MergeOid != "" {
 		data["mergeCommit"] = map[string]string{"oid": p.MergeOid}
+	}
+	if p.NoRefs {
+		data["closingIssuesReferences"] = []map[string]int{}
 	}
 	out, _ := json.Marshal(data)
 	return out
@@ -164,6 +169,7 @@ func (g *fakeGh) writes() [][]string {
 type fakeHook struct {
 	lock    sync.Mutex
 	planned int
+	plans   []MergedPr
 	runs    []MergedPr
 }
 
@@ -171,6 +177,7 @@ func (h *fakeHook) Plan(ctx context.Context, pr MergedPr) []CleanupStepResult {
 	h.lock.Lock()
 	defer h.lock.Unlock()
 	h.planned++
+	h.plans = append(h.plans, pr)
 	return []CleanupStepResult{{Id: CleanupStepTicketClose, State: CleanupStatePlanned, Ticket: pr.Ticket}}
 }
 
@@ -237,6 +244,29 @@ func TestMergePlanClean(t *testing.T) {
 	}
 	if len(gh.writes()) != 0 {
 		t.Errorf("a plan writes nothing: %v", gh.writes())
+	}
+}
+
+// #3079: a PR into develop has no closingIssuesReferences; the plan reads its body's closing keywords, as the cleanup
+// does, and its ticket is the one the body closes.
+func TestMergePlanReadsTheBodyClosingKeywords(t *testing.T) {
+	serialTest(t, "installs the process-wide post-merge hook")
+	hook := &fakeHook{}
+	SetPostMerge(hook)
+	defer SetPostMerge(nil)
+	pr := cleanPr()
+	pr.NoRefs, pr.Body = true, "Does the thing.\n\nResolves #590\nPart of #12\n<!-- Closes #13 -->"
+	gh := &fakeGh{views: []fakePr{pr}}
+	m, dir, _ := testMerger(t, gh)
+	plan, err := m.Plan(context.Background(), planReq(dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if plan.Ticket != 590 || !slices.Equal(plan.closing, []int{590}) {
+		t.Errorf("plan: ticket %d, closing %v", plan.Ticket, plan.closing)
+	}
+	if len(hook.plans) != 1 || !slices.Equal(hook.plans[0].Closing, []int{590}) {
+		t.Errorf("the cleanup's plan reads the same closing issues: %+v", hook.plans)
 	}
 }
 

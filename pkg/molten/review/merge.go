@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"log"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -19,6 +18,7 @@ import (
 	"github.com/wavetermdev/waveterm/pkg/molten"
 	"github.com/wavetermdev/waveterm/pkg/molten/agentsign"
 	"github.com/wavetermdev/waveterm/pkg/molten/mission"
+	"github.com/wavetermdev/waveterm/pkg/molten/ticketref"
 	"github.com/wavetermdev/waveterm/pkg/molten/uimsg"
 	"github.com/wavetermdev/waveterm/pkg/panichandler"
 )
@@ -682,16 +682,20 @@ func warningsOf(checks []MergeCheck) []string {
 	return rtn
 }
 
-func ticketOf(req int, pr ghMergePr) int {
+// closingOf: the issues the PR closes, GitHub's references then its body's keywords, as the cleanup reads them (#3079).
+func closingOf(repo string, pr ghMergePr) []int {
+	refs := make([]int, 0, len(pr.ClosingIssuesReferences))
+	for _, ref := range pr.ClosingIssuesReferences {
+		refs = append(refs, ref.Number)
+	}
+	return ticketref.ClosingIssues(refs, pr.Body, repo)
+}
+
+func ticketOf(req int, closing []int) int {
 	if req > 0 {
 		return req
 	}
-	for _, ref := range pr.ClosingIssuesReferences {
-		if ref.Number > 0 {
-			return ref.Number
-		}
-	}
-	return 0
+	return ticketref.Closing(closing)
 }
 
 func (m *Merger) inputs(ctx context.Context, dir string, k PrKey) (ghMergePr, mission.ReviewCi, int, State, error) {
@@ -739,6 +743,7 @@ func (m *Merger) Plan(ctx context.Context, req MergePlanRequest) (MergePlan, err
 		checks = append(checks, MergeCheck{Id: CheckIdStacked, State: CheckFail, Code: CheckCodeStacked, Names: names, Base: pr.BaseRefName})
 	}
 	blocking := blockingOf(checks)
+	closing := closingOf(req.Repo, pr)
 	plan := MergePlan{
 		Id:         uuid.NewString(),
 		Repo:       req.Repo,
@@ -746,7 +751,7 @@ func (m *Merger) Plan(ctx context.Context, req MergePlanRequest) (MergePlan, err
 		Dir:        req.Dir,
 		Title:      pr.Title,
 		Url:        pr.Url,
-		Ticket:     ticketOf(req.Ticket, pr),
+		Ticket:     ticketOf(req.Ticket, closing),
 		HeadRef:    pr.HeadRefName,
 		BaseRef:    pr.BaseRefName,
 		HeadOid:    pr.HeadRefOid,
@@ -765,11 +770,7 @@ func (m *Merger) Plan(ctx context.Context, req MergePlanRequest) (MergePlan, err
 	if blocking != nil {
 		plan.Blocking = blocking.Id
 	}
-	for _, ref := range pr.ClosingIssuesReferences {
-		if ref.Number > 0 && !slices.Contains(plan.closing, ref.Number) {
-			plan.closing = append(plan.closing, ref.Number)
-		}
-	}
+	plan.closing = closing
 	if queueable(checks) {
 		plan.GreenOnly = m.greenOnly != nil && m.greenOnly()
 		plan.CanQueue = !plan.GreenOnly
