@@ -143,7 +143,7 @@ describe("which pull requests are the parts of a ticket", () => {
 });
 
 describe("the state of each part", () => {
-    it("reads merged, ready, running, missing something and to do, in that order", () => {
+    it("lists merged, ready, started and to do, the started ones in the order they were read", () => {
         const answer = mockupAnswer();
         const upcoming = upcomingOf([subagentOn("feature/425-export", `#425 export the ledger`)], [
             { branch: "feature/425-export", ticket: 425 },
@@ -157,8 +157,8 @@ describe("the state of each part", () => {
         expect(groups[0].parts.map((p) => [p.number, p.state])).toEqual([
             [421, "merged"],
             [422, "ready"],
-            [425, "running"],
             [423, "missing"],
+            [425, "running"],
             [424, "todo"],
         ]);
     });
