@@ -133,7 +133,12 @@ function actionTitle(action: CardAction, pr: ReviewPr, name: Phrase): Phrase {
 // A confirmation asked in the card before an action runs (#943: it asks, it never blocks).
 type CardConfirm = { action: CardAction; text: Phrase };
 
+// A part of a ticket card (FR-REV-037): the row is the part's own, flat, under its ticket's card, with the part's number
+// (Task for a sub-ticket, PR for a pull request) and title in place of the ticket's.
+export type ReviewRowPart = { kind: "task" | "pr"; number: number; url: string; title: string };
+
 export function ReviewRow({
+    part,
     pr,
     selected,
     marked,
@@ -162,6 +167,8 @@ export function ReviewRow({
     afterFix,
     onSeeAlert,
 }: {
+    // The row is a part of a ticket's card, not a card of its own.
+    part?: ReviewRowPart;
     // The agent that owns the work and the lead that handed it over (FR-REV-034); ownerByHand: nobody signed this one,
     // in a list where agents sign.
     owner?: OwnerFacts;
@@ -489,7 +496,11 @@ export function ReviewRow({
             data-works={card.motion || undefined}
             aria-label={[
                 rank != null ? t("reviews.order.rankTitle", { rank }) : "",
-                head.ticket ? t("reviews.aria.ticket", { ticket: head.ticket, title: head.title }) : head.title,
+                part != null
+                    ? `${t(part.kind === "task" ? "reviews.words.task" : "reviews.words.pr", { number: part.number })}: ${part.title}`
+                    : head.ticket
+                      ? t("reviews.aria.ticket", { ticket: head.ticket, title: head.title })
+                      : head.title,
                 t("reviews.aria.pr", { number: pr.number }),
                 pr.draft ? t("reviews.card.draftTag") : "",
                 why ? `${sentence} · ${why}` : sentence,
@@ -509,26 +520,50 @@ export function ReviewRow({
             }}
             onFocus={onSelect}
             className={cn(
-                "group relative flex cursor-pointer flex-col gap-1 px-4 py-2.5 outline-none hover:bg-hover focus-visible:bg-hover",
+                "group relative flex cursor-pointer flex-col gap-1 outline-none hover:bg-hover focus-visible:bg-hover",
+                part == null ? "px-4 py-2.5" : "py-[7px]",
                 selected && "bg-hover/60",
                 marked && "ring-2 ring-accent/70 ring-inset",
                 relationClass(relation?.role)
             )}
             data-relation={relation?.role || undefined}
+            data-part={part != null ? `${part.kind}:${part.number}` : undefined}
         >
-            <span
-                className="absolute inset-y-0 left-0 w-[3px]"
-                style={{ background: RailColours[card.tone] }}
-                aria-hidden
-                data-testid="reviews-card-rail"
-            />
-            <div className="flex items-start justify-between gap-3">
-                <div className="flex min-w-0 flex-col gap-1">
-                    <div className="flex min-w-0 items-center gap-1.5 text-13 leading-5 font-medium">
+            {part == null ? (
+                <span
+                    className="absolute inset-y-0 left-0 w-[3px]"
+                    style={{ background: RailColours[card.tone] }}
+                    aria-hidden
+                    data-testid="reviews-card-rail"
+                />
+            ) : null}
+            <div className={cn("flex items-start justify-between", part == null ? "gap-3" : "gap-2.5")}>
+                {part != null ? (
+                    <StateMark kind={ToneMarks[card.tone]} className="mt-[5px] shrink-0" testId="reviews-card-dot" />
+                ) : null}
+                <div className="flex min-w-0 flex-1 flex-col gap-1">
+                    <div
+                        className={cn(
+                            "flex min-w-0 items-center gap-1.5 font-medium",
+                            part == null ? "text-13 leading-5" : "text-12 leading-[17px]"
+                        )}
+                    >
                         <MergeOrderRank rank={rank} />
                         {/* One number per card (#1108): the ticket, else the PR's; beside a ticket the PR's number is a
-                            muted fact (#1351). Each opens its page (#1921). */}
-                        {head.ticket ? (
+                            muted fact (#1351). Each opens its page (#1921). A word stands before it (FR-REV-037 AC8). */}
+                        {part != null ? (
+                            <NumberLink
+                                kind={part.kind === "task" ? "ticket" : "pr"}
+                                number={part.number}
+                                url={part.url}
+                                className="shrink-0 font-normal text-muted"
+                                testId="reviews-card-number"
+                            >
+                                {t(part.kind === "task" ? "reviews.words.task" : "reviews.words.pr", {
+                                    number: part.number,
+                                })}
+                            </NumberLink>
+                        ) : head.ticket ? (
                             <NumberLink
                                 kind="ticket"
                                 number={pr.ticket}
@@ -536,7 +571,7 @@ export function ReviewRow({
                                 className="shrink-0 font-normal text-muted"
                                 testId="reviews-card-number"
                             >
-                                {head.ticket}
+                                {t("reviews.words.ticket", { number: pr.ticket })}
                             </NumberLink>
                         ) : (
                             <NumberLink
@@ -546,16 +581,16 @@ export function ReviewRow({
                                 className="shrink-0 font-normal text-muted"
                                 testId="reviews-card-number"
                             >
-                                #{pr.number}
+                                {t("reviews.words.pr", { number: pr.number })}
                             </NumberLink>
                         )}
                         <span
                             className="min-w-0 truncate"
                             data-tip={t("reviews.card.prChipTitle", { number: pr.number, branch: pr.branch })}
                         >
-                            {head.title}
+                            {part != null ? part.title : head.title}
                         </span>
-                        {pr.draft ? (
+                        {pr.draft && part == null ? (
                             <Tag data-tip={t("reviews.card.draftTagTitle")} data-testid="reviews-draft-tag">
                                 {t("reviews.card.draftTag")}
                             </Tag>
@@ -576,18 +611,23 @@ export function ReviewRow({
                         sentence={sentence}
                         why={why}
                         working={false}
+                        bare={part != null}
                         wrap={
                             card.kind === "security-blocked" ||
                             card.kind === "security-alert" ||
                             card.kind === "fix-held"
                         }
                     />
-                    <CardStatusLine
-                        running={card.status.running}
-                        moving={card.motion === "state"}
-                        waiting={(card.kind === "security-blocked" || card.kind === "fix-held") && !card.status.running}
-                        text={status}
-                    />
+                    {part == null || card.status.running ? (
+                        <CardStatusLine
+                            running={card.status.running}
+                            moving={card.motion === "state"}
+                            waiting={
+                                (card.kind === "security-blocked" || card.kind === "fix-held") && !card.status.running
+                            }
+                            text={status}
+                        />
+                    ) : null}
                     {wait ? (
                         <div
                             className="flex min-w-0 items-center gap-1.5 text-11 leading-4 text-secondary"
@@ -603,7 +643,7 @@ export function ReviewRow({
                         className="relative flex min-h-4 flex-wrap items-center gap-x-3 gap-y-1 text-11 leading-4"
                         data-testid="reviews-card-facts"
                     >
-                        {head.ticket ? (
+                        {head.ticket || part != null ? (
                             <NumberLink
                                 kind="pr"
                                 number={pr.number}
@@ -612,7 +652,9 @@ export function ReviewRow({
                                 title={t("reviews.card.prChipTitle", { number: pr.number, branch: pr.branch })}
                                 testId="reviews-card-pr"
                             >
-                                {t("reviews.card.prChip", { number: pr.number })}
+                                {t(pr.draft && part != null ? "reviews.part.prDraft" : "reviews.card.prChip", {
+                                    number: pr.number,
+                                })}
                             </NumberLink>
                         ) : null}
                         {facts.map((f) => (
@@ -641,7 +683,10 @@ export function ReviewRow({
                         mark={batchMark}
                         number={pr.ticket || pr.number}
                         base={pr.base}
-                        busy={busy === "batch-retry" || (["rebase", "unstack"].includes(batchMark?.stop?.action) && busy === "rebase")}
+                        busy={
+                            busy === "batch-retry" ||
+                            (["rebase", "unstack"].includes(batchMark?.stop?.action) && busy === "rebase")
+                        }
                         onAction={onStopAction}
                         onOpenLink={(url) => fireAndForget(() => openWebLink(url))}
                     />
@@ -786,12 +831,15 @@ export function CardStateLine({
     sentence,
     why,
     working,
+    bare,
     wrap,
 }: {
     tone: CardTone;
     sentence: string;
     why: string;
     working: boolean;
+    // A part of a ticket's card carries its mark at the left of the row: the line has none of its own.
+    bare?: boolean;
     // The line runs over as many lines as it needs, instead of one cut short: a security block's reason (FR-REV-036) is
     // long, and is what the card is about.
     wrap?: boolean;
@@ -807,7 +855,7 @@ export function CardStateLine({
                 <span className="-mx-1 inline-flex shrink-0 scale-75 self-center" data-testid="reviews-card-working">
                     <DominoLoader />
                 </span>
-            ) : (
+            ) : bare ? null : (
                 <StateMark kind={ToneMarks[tone]} className="self-center" testId="reviews-card-dot" />
             )}
             <span className={cn("min-w-0", !wrap && "truncate")} data-tip={why ? `${sentence} · ${why}` : sentence}>

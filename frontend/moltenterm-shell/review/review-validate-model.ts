@@ -64,6 +64,9 @@ export class ReviewValidateModel {
     stateAtom: PrimitiveAtom<ReviewState>;
     validateAtom = atom(ClosedSheet) as PrimitiveAtom<ReviewValidateState>;
     host: ReviewValidateHost;
+    // The head a panel row showed (FR-REV-037 AC7): the plan reads the head again and stops on another one, so the
+    // developer never merges code the row did not stand for. A Review tab sends none: it keeps the head it reviewed.
+    rowHead?: string;
 
     constructor(prAtom: Atom<ReviewPrInfo>, stateAtom: PrimitiveAtom<ReviewState>, host: ReviewValidateHost) {
         this.prAtom = prAtom;
@@ -150,7 +153,13 @@ export class ReviewValidateModel {
         const pr = this.pr();
         globalStore.set(this.validateAtom, (v) => ({ ...v, loading: true, error: null }));
         try {
-            const plan = await reviewMergePlan({ dir: pr.dir, repo: pr.repo, number: pr.number, ticket: pr.ticket });
+            const plan = await reviewMergePlan({
+                dir: pr.dir,
+                repo: pr.repo,
+                number: pr.number,
+                ticket: pr.ticket,
+                head: this.rowHead || undefined,
+            });
             globalStore.set(this.validateAtom, (v) =>
                 v.open ? { ...v, loading: false, plan, override: false, method: chosenMethod(plan, v.method) } : v
             );
@@ -299,6 +308,7 @@ export function openSheetValidate(
         inTab: false,
         reviewNewCommits,
     });
+    model.rowHead = pr.headoid;
     let stopped = false;
     const unsub = subscribeReviewState(pr.repo, pr.number, (state) => model.applyState(state));
     fireAndForget(async () => {
