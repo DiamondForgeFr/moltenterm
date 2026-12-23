@@ -5,6 +5,8 @@ package resources
 
 import (
 	"encoding/json"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -75,9 +77,22 @@ func (l *idleLab) setReading(id string, reading CpuReading) {
 	l.cpu[id] = reading
 }
 
+// renewAll is every wrapper renewing its lease, as each does every SlotRenewEvery: a request that stopped asking leaves the
+// queue, and a grant that nobody claims is freed, which the hours of looks of these tests must not do.
+func (l *idleLab) renewAll() {
+	b := l.broker
+	b.lock.Lock()
+	defer b.lock.Unlock()
+	now := l.now()
+	for _, e := range slices.Concat(b.held, b.queue) {
+		b.renewLocked(e.id, now)
+	}
+}
+
 // look moves the clock on by one beat, gives the tree of place id (one process) the processor time total, and takes the look.
 func (l *idleLab) look(id string, pid int32, total time.Duration) {
 	l.advance(IdleLookEvery)
+	l.renewAll()
 	l.setReading(id, CpuReading{procOf(pid): total})
 	l.broker.LookIdle()
 }
@@ -92,6 +107,7 @@ func (l *idleLab) quiet(id string, pid int32, total time.Duration, d time.Durati
 // blindLook is a look that reads nothing of the tree.
 func (l *idleLab) blindLook(id string) {
 	l.advance(IdleLookEvery)
+	l.renewAll()
 	l.setReading(id, nil)
 	l.broker.LookIdle()
 }
@@ -228,12 +244,38 @@ func TestAPlaceWhoseTreeCannotBeReadIsNeverIdleNorFreed(t *testing.T) {
 	if l.idleSince(st.Id) != 0 {
 		t.Errorf("a look that read nothing cut the period in two")
 	}
-	l.quiet(st.Id, 11, time.Second, IdleLookEvery)
+	// The stretch began with the first look that read the tree: 10 min of it are 21 looks.
+	l.quiet(st.Id, 11, time.Second, 2*IdleLookEvery)
 	if l.idleSince(st.Id) == 0 {
 		t.Errorf("10 min read without a hole")
 	}
 	if st := l.broker.Status(waiting.Id); st.State != SlotWaiting {
 		t.Errorf("the run that waits still waits: %+v", st)
+	}
+}
+
+// AC-1: a look that read nothing is no proof the command did nothing: a place that was idle is neither marked nor freed at
+// that look, and the period starts again at the next one.
+func TestALookThatReadNothingNeitherMarksNorFreesAPlace(t *testing.T) {
+	t.Parallel()
+	l := makeIdleLab(t, 1)
+	first := l.broker.Enter(request("Clara", 11, 418, "e2e"))
+	l.quiet(first.Id, 11, time.Second, IdleFreeAfter+IdleWindow)
+	if l.idleSince(first.Id) == 0 {
+		t.Fatal("idle for 40 min, nobody waits: marked")
+	}
+	second := l.broker.Enter(request("Basile", 12, 421, "tests"))
+
+	l.blindLook(first.Id)
+	if got := l.idleSince(first.Id); got != 0 {
+		t.Errorf("a look that read nothing marks nothing: %d", got)
+	}
+	if len(l.told()) != 0 || l.broker.Status(second.Id).State != SlotWaiting || l.broker.Status(first.Id).State != SlotGranted {
+		t.Errorf("and frees nothing: %v", kindsOf(l.told()))
+	}
+	l.look(first.Id, 11, time.Second)
+	if got := l.idleSince(first.Id); got != 0 || len(l.told()) != 0 {
+		t.Errorf("the period starts again at the next look: %d %v", got, kindsOf(l.told()))
 	}
 }
 
@@ -272,10 +314,10 @@ func TestAGapOfTheLongestLookIsNotAHoleAndALongerOneIs(t *testing.T) {
 			t.Parallel()
 			l := makeIdleLab(t, 1)
 			st := l.broker.Enter(request("Clara", 11, 418, "e2e"))
-			l.look(st.Id, 11, time.Second)
-			l.quiet(st.Id, 11, time.Second, 9*time.Minute)
+			l.quiet(st.Id, 11, time.Second, 13*time.Minute)
 			l.advance(tc.gap - IdleLookEvery)
-			l.quiet(st.Id, 11, time.Second, IdleMinHeld)
+			// Held for over 15 min by the end; a gap that is not a hole leaves 16 min of quiet, one that is leaves 1 min.
+			l.quiet(st.Id, 11, time.Second, 3*IdleLookEvery)
 			if got := l.idleSince(st.Id) != 0; got != tc.idle {
 				t.Errorf("idle after a gap of %v: %v, want %v", tc.gap, got, tc.idle)
 			}
@@ -453,6 +495,7 @@ func TestAPlaceIsNotFreedWhenTheRunThatWaitsCouldNotStartAnyway(t *testing.T) {
 	l.setLimits(BrokerLimits{Max: 2, Ceiling: 2, Threads: 3, Open: false, Reason: ReasonMachineBusy})
 	for elapsed := time.Duration(0); elapsed < 2*time.Hour; elapsed += IdleLookEvery {
 		l.advance(IdleLookEvery)
+		l.renewAll()
 		l.setReading(first.Id, CpuReading{procOf(11): time.Second})
 		l.setReading(second.Id, CpuReading{procOf(12): time.Second})
 		l.broker.LookIdle()
@@ -463,6 +506,7 @@ func TestAPlaceIsNotFreedWhenTheRunThatWaitsCouldNotStartAnyway(t *testing.T) {
 
 	l.setLimits(BrokerLimits{Max: 2, Ceiling: 2, Threads: 3, Open: true})
 	l.advance(IdleLookEvery)
+	l.renewAll()
 	l.setReading(first.Id, CpuReading{procOf(11): time.Second})
 	l.setReading(second.Id, CpuReading{procOf(12): time.Second})
 	l.broker.LookIdle()
@@ -543,6 +587,7 @@ func TestAFreedCommandCannotTakeItsPlaceBackByRenewing(t *testing.T) {
 	renew := SlotRequest{Id: first.Id, Held: true, Holder: holder.Holder}
 	for i := 0; i < 5; i++ {
 		l.advance(SlotRenewEvery)
+		l.renewAll()
 		if st := l.broker.Renew(renew); st.State != SlotGone {
 			t.Fatalf("renewal %d: %s (%+v)", i, st.State, st)
 		}
@@ -914,13 +959,13 @@ func TestTheViewAndTheWordsSayWhichSlotsAreIdleAndSinceWhen(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{`"idlesince":` + "1766482200000", `"freed":true`} {
+	for _, want := range []string{`"idlesince":` + strconv.FormatInt(since.UnixMilli(), 10), `"freed":true`} {
 		if !strings.Contains(string(raw), want) {
 			t.Errorf("%s is missing from %s", want, raw)
 		}
 	}
 	lines := strings.Join(Lines(view), "\n")
-	for _, want := range []string{"holds: Clara #418 e2e [s7-ab], idle since 2026-12-23T09:30:00Z", "outside the queue: Basile #421 go test, its slot was freed while it runs"} {
+	for _, want := range []string{"holds: Clara #418 browser tests [s7-ab], idle since 2026-12-23T09:30:00Z", "outside the queue: Basile #421 go test, its slot was freed while it runs"} {
 		if !strings.Contains(lines, want) {
 			t.Errorf("%q is missing from:\n%s", want, lines)
 		}
