@@ -1,0 +1,388 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>#3067 Terminal ou Conversation (v2)</title>
+<style>
+:root{
+  --s0:#141210;--s1:#1a1815;--s2:#23201c;--s3:#2b2723;
+  --t1:#f2ede6;--t2:#c3bbb1;--t3:#a0968b;
+  --l1:rgba(242,237,230,.08);--l2:rgba(242,237,230,.14);
+  --action:#ff7c0d;--action-fg:#000;--action-text:#ff9a45;
+  --run:#ffb547;--ok:#4cc38a;--wait:#b59cf5;--bad:#ff8a9a;--badline:#ee4f6b;
+  --veil:#fff;--sink:#000;--shadow:0 6px 20px -4px rgb(0 0 0/.5);--pop:0 16px 40px -8px rgb(0 0 0/.6);
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;--ease:cubic-bezier(.2,0,0,1);
+}
+html[data-theme=light]{
+  --s0:#efeae3;--s1:#f8f5f0;--s2:#fff;--s3:#fff;
+  --t1:#1f1a15;--t2:#4d453d;--t3:#6b6158;
+  --l1:rgba(31,26,21,.09);--l2:rgba(31,26,21,.16);
+  --action-text:#a84a00;--run:#b86e00;--ok:#1e7f52;--wait:#6e52c8;--bad:#b42e4a;--badline:#b42e4a;
+  --veil:#1f1a15;--sink:#b5aca2;--shadow:0 6px 20px -4px rgb(31 26 21/.18);--pop:0 16px 40px -8px rgb(31 26 21/.24);
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--s0);color:var(--t1);font:13px/1.55 "IBM Plex Sans",Inter,system-ui,sans-serif;height:100vh;display:flex;flex-direction:column}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;padding:0}
+:focus-visible{outline:2px solid color-mix(in srgb,var(--action) 65%,transparent);outline-offset:2px}
+svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;flex:none;display:block}
+
+/* Outils de la maquette, hors de l'app */
+.lab{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;padding:8px 16px;border-bottom:1px dashed var(--l2);font-size:12px;color:var(--t3)}
+.lab b{color:var(--t2);font-weight:500}
+.lab span{display:flex;gap:2px;align-items:center;flex-wrap:wrap}
+.lab button{padding:2px 8px;border-radius:4px;color:var(--t3)}
+.lab button[aria-pressed=true]{background:color-mix(in srgb,var(--veil) 10%,transparent);color:var(--t1)}
+
+.stage{flex:1;min-height:0;padding:16px;display:flex;justify-content:center}
+.pane{position:relative;width:100%;max-width:1180px;display:flex;flex-direction:column;min-height:0;border:1px solid color-mix(in srgb,var(--action) 65%,transparent);border-radius:6px;background:var(--s1);box-shadow:var(--shadow);overflow:hidden;container-type:inline-size}
+.pane.narrow{max-width:430px}
+.bar{height:36px;flex:none;display:flex;align-items:center;gap:8px;padding:0 10px;background:var(--s0);border-bottom:1px solid color-mix(in srgb,var(--run) 45%,transparent)}
+.bar svg{width:14px;height:14px}
+.bar .name{font-weight:600;font-size:12px}
+.bar .ctx{color:var(--t3);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1}
+.ico{width:28px;height:28px;border-radius:4px;display:grid;place-items:center;color:var(--t2);flex:none}
+.ico:hover{background:color-mix(in srgb,var(--veil) 8%,transparent);color:var(--t1)}
+.seg{display:inline-flex;flex:none;padding:2px;border:1px solid var(--l2);border-radius:4px;margin-right:4px}
+.seg button{display:inline-flex;gap:6px;align-items:center;height:20px;padding:0 8px;border-radius:4px;color:var(--t3);font-size:12px}
+.seg button:hover{color:var(--t1)}
+.seg button[aria-checked=true]{background:color-mix(in srgb,var(--t1) 10%,transparent);color:var(--t1);box-shadow:inset 0 -2px 0 var(--action)}
+@container (max-width:560px){.seg .w{display:none}}
+
+.conv{flex:1;min-height:0;display:flex;flex-direction:column}
+.scroll{flex:1;min-height:0;overflow:auto;padding:28px 20px 20px}
+.col{max-width:720px;margin:0 auto}
+
+/* Message du développeur */
+.me{margin:0 0 24px auto;width:fit-content;max-width:82%;display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+.me .txt{padding:9px 15px;border-radius:14px;background:color-mix(in srgb,var(--veil) 8%,transparent);font-size:14px;white-space:pre-wrap;overflow-wrap:anywhere}
+.pics{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}
+.pic{border-radius:6px;overflow:hidden;line-height:0;border:1px solid var(--l2);transition:border-color .12s}
+.pic:hover{border-color:var(--t3)}
+.pic img{height:150px;max-width:260px;object-fit:cover;display:block}
+
+/* Le travail, replié en une ligne */
+details>summary{list-style:none;cursor:pointer}
+summary::-webkit-details-marker{display:none}
+.chev{width:14px;height:14px;transition:transform .12s var(--ease)}
+details[open]>summary>.chev{transform:rotate(90deg)}
+.work{margin:0 0 14px}
+.work>summary{display:flex;align-items:center;gap:6px;width:fit-content;min-height:28px;border-radius:4px;color:var(--t3)}
+.work>summary:hover{color:var(--t1)}
+.steps{padding:4px 0 8px;color:var(--t2)}
+.steps p{margin:8px 0 4px}
+.step{display:flex;gap:10px;align-items:center;min-height:26px}
+.step svg{width:14px;height:14px;color:var(--t3)}
+.step .path{font:12px var(--mono);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* La réponse */
+.ai{font-size:15px;line-height:1.65;margin:0 0 16px}
+.ai p{margin:0 0 10px}.ai p:last-child{margin:0}
+.ai code{font:13px var(--mono);background:color-mix(in srgb,var(--veil) 8%,transparent);padding:1px 5px;border-radius:4px}
+
+/* Les changements : un seul bloc, des lignes à plat */
+.changes{border:1px solid var(--l2);border-radius:6px;background:var(--s2);margin:0 0 10px;overflow:hidden}
+.chead{display:flex;align-items:center;gap:10px;padding:8px 8px 8px 14px;font-weight:500}
+.chead .sp{flex:1}
+.file{border-top:1px solid var(--l1)}
+.file>summary{display:flex;align-items:center;gap:10px;min-height:34px;padding:0 14px}
+.file>summary:hover{background:color-mix(in srgb,var(--veil) 4%,transparent)}
+.file .path{font:12px var(--mono);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.plus{color:var(--ok);font:12px var(--mono)}.minus{color:var(--bad);font:12px var(--mono)}
+.diff{font:12px/1.65 var(--mono);background:color-mix(in srgb,var(--sink) 25%,transparent);overflow-x:auto;padding:6px 0}
+.diff div{padding:0 14px;white-space:pre;min-width:max-content}
+.diff .a{background:color-mix(in srgb,var(--ok) 14%,transparent)}
+.diff .d{background:color-mix(in srgb,var(--badline) 16%,transparent)}
+.after{display:flex;gap:2px;margin:0 0 26px -6px;color:var(--t3)}
+.after .ico{color:var(--t3)}.after svg{width:14px;height:14px}
+
+/* Il a besoin de toi */
+.ask{border-left:2px solid var(--wait);padding:2px 0 2px 16px;margin:0 0 20px}
+.ask h3{margin:0 0 8px;font-size:15px;font-weight:600;text-wrap:balance}
+.cmd{font:13px/1.6 var(--mono);background:color-mix(in srgb,var(--sink) 30%,transparent);border-radius:4px;padding:10px 14px;overflow-x:auto;white-space:pre}
+.meta{font-size:12px;color:var(--t3)}
+.acts{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px}
+.btn{min-height:30px;padding:0 14px;border-radius:6px;border:1px solid var(--l2);font-size:13px;font-weight:500}
+.btn:hover{background:color-mix(in srgb,var(--veil) 6%,transparent)}
+.btn.pri{background:var(--action);border-color:var(--action);color:var(--action-fg)}
+.btn.sm{min-height:26px;padding:0 10px;font-size:12px}
+.lnk{color:var(--t2);text-decoration:underline;text-underline-offset:3px;font-size:12px;padding:4px}
+.lnk:hover{color:var(--t1)}
+.opt{display:flex;gap:12px;align-items:baseline;width:100%;text-align:left;border-top:1px solid var(--l1);padding:10px 8px;font-size:14px}
+.opt:hover{background:color-mix(in srgb,var(--veil) 6%,transparent)}
+.opt kbd{font:12px var(--mono);color:var(--t3)}
+.opt small{display:block;color:var(--t3);font-size:12px}
+
+/* Début */
+.hello{min-height:46vh;display:flex;flex-direction:column;justify-content:flex-end;gap:6px;padding-bottom:12px}
+.hello h2{margin:0 0 10px;font-size:26px;font-weight:500;letter-spacing:-.01em;text-wrap:balance}
+.start{display:flex;gap:12px;align-items:center;text-align:left;min-height:38px;padding:0 8px;margin:0 -8px;border-radius:6px;color:var(--t2);font-size:14px}
+.start:hover{background:color-mix(in srgb,var(--veil) 6%,transparent);color:var(--t1)}
+
+/* Champ de saisie */
+.foot{flex:none;padding:0 20px 16px}
+.state{display:flex;gap:9px;align-items:center;min-height:32px;padding:0 4px;color:var(--t2)}
+.state .sp{flex:1}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--ok);flex:none}
+.dominos{display:flex;gap:3px}.dominos i{width:3px;height:11px;background:var(--run);border-radius:1px;animation:dom 1s infinite}
+.dominos i:nth-child(2){animation-delay:.12s}.dominos i:nth-child(3){animation-delay:.24s}.dominos i:nth-child(4){animation-delay:.36s}
+@keyframes dom{0%,60%,100%{transform:none;opacity:.45}30%{transform:rotate(18deg);opacity:1}}
+.box{position:relative;border:1px solid var(--l2);border-radius:14px;background:var(--s2);box-shadow:var(--shadow);transition:border-color .12s}
+.box:focus-within{border-color:color-mix(in srgb,var(--t1) 34%,transparent)}
+.box.drop{border-color:var(--action);background:color-mix(in srgb,var(--action) 9%,var(--s2))}
+.thumbs{display:flex;flex-wrap:wrap;gap:8px;padding:12px 12px 0}
+.thumb{position:relative;width:68px;height:68px}
+.thumb .pic{width:100%;height:100%}.thumb img{width:100%;height:100%;object-fit:cover}
+.thumb .rm{position:absolute;top:-6px;right:-6px;width:20px;height:20px;border-radius:50%;background:var(--t1);color:var(--s1);display:grid;place-items:center}
+.thumb .rm svg{width:11px;height:11px;stroke-width:3}
+textarea{display:block;width:100%;border:0;background:none;color:inherit;font:inherit;font-size:15px;line-height:1.5;resize:none;outline:0;padding:14px 16px 4px;min-height:44px;max-height:200px;field-sizing:content}
+textarea:focus-visible{outline:0}
+textarea::placeholder{color:var(--t3);opacity:1}
+.tools{display:flex;align-items:center;gap:4px;padding:6px 8px 8px}
+.tools .sp{flex:1}
+.round{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;color:var(--t2);flex:none}
+.round svg{width:18px;height:18px}
+.round:hover{background:color-mix(in srgb,var(--veil) 9%,transparent);color:var(--t1)}
+.round.go{background:var(--action);color:var(--action-fg)}.round.go:hover{background:color-mix(in srgb,var(--action) 86%,#fff)}
+.round.stop{background:var(--t1);color:var(--s1)}
+.chip{display:flex;align-items:center;gap:6px;height:30px;padding:0 10px;border-radius:15px;color:var(--t2);font-size:12px;white-space:nowrap}
+.chip:hover{background:color-mix(in srgb,var(--veil) 9%,transparent);color:var(--t1)}
+.ring{width:16px;height:16px}.ring circle{stroke-width:3}
+@container (max-width:560px){.chip .w{display:none}}
+.menu{position:absolute;left:8px;bottom:50px;z-index:3;min-width:240px;padding:6px;border:1px solid var(--l2);border-radius:6px;background:var(--s3);box-shadow:var(--pop)}
+.menu button{display:flex;gap:10px;align-items:center;width:100%;min-height:32px;padding:0 10px;border-radius:4px;text-align:left}
+.menu button:hover{background:color-mix(in srgb,var(--veil) 8%,transparent)}
+.menu .meta{margin-left:auto}
+
+/* Voix : la coulée */
+.voice{display:flex;align-items:center;gap:8px;padding:8px}
+.wave{flex:1;min-width:0;height:34px;display:flex;align-items:center;justify-content:center;gap:3px;overflow:hidden}
+.wave i{width:3px;flex:none;height:30px;border-radius:2px;background:linear-gradient(var(--run),var(--action));transform:scaleY(.14);animation:pour 1.1s var(--ease) infinite alternate}
+@keyframes pour{to{transform:scaleY(var(--h))}}
+.heard{padding:14px 16px 2px;font-size:15px;min-height:44px}
+.heard em{font-style:normal;color:var(--t3)}
+.voicehint{padding:0 16px 10px}
+
+/* Image en grand */
+dialog{border:0;padding:0;background:none;max-width:92vw;max-height:92vh}
+dialog::backdrop{background:rgb(0 0 0/.72)}
+dialog img{display:block;max-width:92vw;max-height:84vh;border-radius:6px}
+dialog .ico{position:fixed;top:14px;right:14px;background:var(--s3);color:var(--t1)}
+
+.tui{flex:1;min-height:0;overflow:auto;background:#100e0c;color:#d8d2c9;font:12.5px/1.6 var(--mono);padding:14px 16px;white-space:pre-wrap}
+.tui .o{color:#ff9a45}.tui .g{color:#8e8780}.tui .k{color:#4cc38a}.tui .r{color:#ff8a9a}
+.tui .in{border-top:1px solid #57504a;border-bottom:1px solid #57504a;padding:4px 0;margin-top:12px}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.wave i{transform:scaleY(var(--h))}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-term" viewBox="0 0 24 24"><path d="M4 17l6-5-6-5M12 19h8"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4"/></symbol>
+  <symbol id="i-wave" viewBox="0 0 24 24"><path d="M3 11v2M7.5 8v8M12 4v16M16.500 8v8M21 11v2"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></symbol>
+  <symbol id="i-img" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.500" cy="9.500" r="1.500"/><path d="M21 16l-5-5L6 20"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8zM14 3v5h5"/></symbol>
+  <symbol id="i-crop" viewBox="0 0 24 24"><path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4"/></symbol>
+  <symbol id="i-find" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.500-4.500"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4V4h11v1"/></symbol>
+  <symbol id="i-sound" viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9zM17 9a4 4 0 0 1 0 6"/></symbol>
+</svg>
+
+<div class="lab">
+  <strong>Maquette #3067, v2</strong>
+  <span data-group="state"><b>Moment</b>
+    <button data-v="new" aria-pressed="false">Début</button><button data-v="work" aria-pressed="false">Travaille</button><button data-v="perm" aria-pressed="false">Autorisation</button><button data-v="ask" aria-pressed="false">Question</button><button data-v="done" aria-pressed="true">Terminé</button></span>
+  <span data-group="agent"><b>Agent</b><button data-v="claude" aria-pressed="true">Claude Code</button><button data-v="codex" aria-pressed="false">Codex</button></span>
+  <span data-group="width"><b>Largeur</b><button data-v="wide" aria-pressed="true">Large</button><button data-v="narrow" aria-pressed="false">Étroite</button></span>
+  <span data-group="theme"><b>Thème</b><button data-v="dark" aria-pressed="true">Sombre</button><button data-v="light" aria-pressed="false">Clair</button></span>
+</div>
+
+<div class="stage"><section class="pane" id="pane">
+  <header class="bar">
+    <svg style="color:var(--action-text)"><use href="#i-term"/></svg>
+    <span class="name">Jules</span><span class="ctx" id="ctx"></span>
+    <div class="seg" role="radiogroup" aria-label="Apparence de l'agent">
+      <button role="radio" id="b-term" aria-checked="false" aria-label="Terminal" title="Terminal"><svg><use href="#i-term"/></svg><span class="w">Terminal</span></button>
+      <button role="radio" id="b-conv" aria-checked="true" aria-label="Conversation" title="Conversation"><svg><use href="#i-chat"/></svg><span class="w">Conversation</span></button>
+    </div>
+    <button class="ico" aria-label="Connexions de l'agent"><svg viewBox="0 0 24 24"><path d="M9 2v6M15 2v6M6 8h12v3a6 6 0 0 1-12 0zM12 17v5"/></svg></button>
+    <button class="ico" aria-label="Commandes et options"><svg viewBox="0 0 24 24"><path d="M3 6h11M18 6h3M3 12h3M10 12h11M3 18h9M16 18h5"/><circle cx="16" cy="6" r="2"/><circle cx="8" cy="12" r="2"/><circle cx="14" cy="18" r="2"/></svg></button>
+    <button class="ico" aria-label="Agrandir"><svg viewBox="0 0 24 24"><path d="M12 4h8v8M12 20H4v-8"/></svg></button>
+    <button class="ico" aria-label="Fermer"><svg><use href="#i-x"/></svg></button>
+  </header>
+
+  <div class="conv" id="conv">
+    <div class="scroll" id="scroll"><div class="col">
+
+      <div class="hello" data-when="new">
+        <h2>On fait quoi dans demo-shop ?</h2>
+        <button class="start" data-fill="Explique-moi comment ce projet est organisé."><svg><use href="#i-find"/></svg>Comprendre le projet</button>
+        <button class="start" data-fill="Il y a un bug : "><svg><use href="#i-crop"/></svg>Corriger un bug, capture à l'appui</button>
+        <button class="start" data-fill="J'aimerais ajouter "><svg><use href="#i-plus"/></svg>Ajouter une fonction</button>
+      </div>
+
+      <div data-when="work perm ask done">
+        <div class="me"><div class="pics"><button class="pic" aria-label="Voir l'image en grand"><img class="demo" alt="Capture du panier, total affiché 47,70 €"></button></div>
+          <div class="txt">Le total du panier est faux avec un code promo, regarde. Tu peux corriger et ajouter un test ?</div></div>
+      </div>
+
+      <div data-when="work perm ask">
+        <div class="ai"><p>Trouvé : la remise s'applique aussi à la livraison. Je la limite aux articles.</p></div>
+        <details class="work"><summary>4 fichiers lus, 2 modifiés<svg class="chev"><use href="#i-chev"/></svg></summary>
+          <div class="steps"><div class="step"><svg><use href="#i-find"/></svg><span class="path">applyPromo</span></div><div class="step"><svg><use href="#i-file"/></svg><span class="path">src/cart/total.ts</span><span class="plus">+2</span><span class="minus">−3</span></div><div class="step"><svg><use href="#i-file"/></svg><span class="path">src/cart/total.test.ts</span><span class="plus">+12</span></div></div></details>
+      </div>
+
+      <div data-when="done">
+        <details class="work"><summary>A travaillé 54 s<svg class="chev"><use href="#i-chev"/></svg></summary>
+          <div class="steps"><p>Je regarde d'abord comment le total est calculé.</p>
+            <div class="step"><svg><use href="#i-find"/></svg><span class="path">applyPromo</span></div>
+            <div class="step"><svg><use href="#i-file"/></svg><span class="path">src/cart/total.ts</span></div>
+            <div class="step"><svg><use href="#i-file"/></svg><span class="path">src/cart/promo.ts</span></div>
+            <p>Trouvé : la remise s'applique aussi à la livraison.</p>
+            <div class="step"><svg><use href="#i-term"/></svg><span class="path">npm test -- cart</span><svg style="color:var(--ok)"><use href="#i-check"/></svg></div></div></details>
+        <div class="ai"><p>C'est corrigé : la remise ne porte plus que sur les articles, pas sur la livraison. Ton panier affiche maintenant <strong>48,00 €</strong>.</p><p>J'ai ajouté un test pour ce cas, et les 18 tests du panier passent.</p></div>
+        <div class="changes"><div class="chead">2 fichiers modifiés <span class="plus">+14</span><span class="minus">−3</span><span class="sp"></span><button class="btn sm">Relire</button></div>
+          <details class="file"><summary><span class="path">src/cart/total.ts</span><span class="plus">+2</span><span class="minus">−3</span><svg class="chev"><use href="#i-chev"/></svg></summary>
+            <div class="diff"><div>  const subtotal = sum(items);</div><div class="d">- const gross = subtotal + shipping;</div><div class="d">- const discount = applyPromo(gross, promo);</div><div class="d">- return gross - discount;</div><div class="a">+ const discount = applyPromo(subtotal, promo);</div><div class="a">+ return subtotal - discount + shipping;</div></div></details>
+          <details class="file"><summary><span class="path">src/cart/total.test.ts</span><span class="plus">+12</span><svg class="chev"><use href="#i-chev"/></svg></summary>
+            <div class="diff"><div class="a">+ it("ne remise pas la livraison", () => {</div><div class="a">+   expect(total(cart, "TEST10")).toBe(48);</div><div class="a">+ });</div></div></details></div>
+        <div class="after"><button class="ico" aria-label="Copier la réponse" title="Copier"><svg><use href="#i-copy"/></svg></button><button class="ico" aria-label="Écouter la réponse" title="Écouter"><svg><use href="#i-sound"/></svg></button></div>
+      </div>
+
+      <div data-when="perm"><div class="ask"><h3>Je peux lancer les tests du panier ?</h3><div class="cmd">npm test -- cart</div>
+        <div class="acts"><button class="btn pri">Autoriser</button><button class="btn">Refuser</button><button class="lnk go-term">Répondre dans le terminal</button><span class="meta">Reste 1:52</span></div></div></div>
+
+      <div data-when="ask"><div class="ask"><h3>Un code promo peut-il aussi offrir la livraison ?</h3>
+        <button class="opt"><kbd>1</kbd><span>Non, jamais<small>La remise porte seulement sur les articles.</small></span></button>
+        <button class="opt"><kbd>2</kbd><span>Oui, pour certains codes<small>J'ajoute une option au code promo.</small></span></button>
+        <div class="acts"><button class="lnk go-term">Répondre dans le terminal</button></div></div></div>
+
+      <div id="sent"></div>
+    </div></div>
+
+    <div class="foot"><div class="col">
+      <div class="state" id="state"></div>
+      <div class="box" id="box">
+        <div id="typing">
+          <div class="thumbs" id="thumbs" hidden></div>
+          <textarea id="msg" rows="1" aria-label="Message à Jules" placeholder="Demande quelque chose à Jules"></textarea>
+          <div class="tools">
+            <button class="round" id="add" aria-label="Ajouter" aria-expanded="false" title="Ajouter une image ou un fichier"><svg><use href="#i-plus"/></svg></button>
+            <button class="chip go-term" title="Changer de modèle dans le terminal"><span id="model"></span><svg class="chev" style="transform:rotate(90deg)"><use href="#i-chev"/></svg></button>
+            <span class="chip" data-when="work perm ask done" title="Contexte utilisé"><svg class="ring" viewBox="0 0 24 24" style="transform:rotate(-90deg)"><circle cx="12" cy="12" r="9" style="opacity:.25"/><circle cx="12" cy="12" r="9" pathLength="100" stroke-dasharray="38 100"/></svg><span class="w">38 %</span></span>
+            <span class="sp"></span>
+            <button class="round" id="mic" aria-label="Dicter" title="Dicter"><svg><use href="#i-mic"/></svg></button>
+            <button class="round" id="talk" aria-label="Parler avec Jules" title="Parler avec Jules"><svg><use href="#i-wave"/></svg></button>
+            <button class="round stop" id="stop" aria-label="Arrêter Jules" title="Arrêter" hidden><svg viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="1.500" fill="currentColor"/></svg></button>
+            <button class="round go" id="send" aria-label="Envoyer" title="Envoyer" hidden><svg style="stroke-width:2.500"><use href="#i-up"/></svg></button>
+          </div>
+        </div>
+        <div id="voice" hidden>
+          <div class="heard" id="heard" aria-live="polite"></div>
+          <div class="voicehint meta" id="vhint"></div>
+          <div class="voice"><button class="round" id="vcancel" aria-label="Annuler" title="Annuler"><svg><use href="#i-x"/></svg></button><div class="wave" id="wave" aria-hidden="true"></div><button class="round go" id="vok"></button></div>
+        </div>
+        <div class="menu" id="menu" hidden>
+          <button id="pick"><svg><use href="#i-img"/></svg>Image<span class="meta">coller ou glisser</span></button>
+          <button id="shot"><svg><use href="#i-crop"/></svg>Capturer une page</button>
+          <button><svg><use href="#i-file"/></svg>Fichier du projet<span class="meta">@</span></button>
+        </div>
+        <input type="file" id="file" accept="image/*" multiple hidden>
+      </div>
+    </div></div>
+  </div>
+  <div class="tui" id="tui" hidden></div>
+</section></div>
+<dialog id="big" aria-label="Image en grand"><button class="ico" aria-label="Fermer"><svg><use href="#i-x"/></svg></button><img alt=""></dialog>
+
+<script>
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const Demo="data:image/svg+xml,"+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="520" height="300" font-family="sans-serif"><rect width="520" height="300" fill="#fdfcfa"/><text x="32" y="52" font-size="24" font-weight="700" fill="#222">Votre panier</text><g font-size="17" fill="#444"><text x="32" y="102">Tasse en grès × 2</text><text x="430" y="102">50,00 €</text><text x="32" y="138">Livraison</text><text x="438" y="138">3,00 €</text><text x="32" y="174" fill="#1e7f52">Code TEST10</text><text x="428" y="174" fill="#1e7f52">−5,30 €</text></g><path d="M32 200h456" stroke="#ddd"/><text x="32" y="242" font-size="21" font-weight="700" fill="#222">Total</text><rect x="404" y="216" width="92" height="38" rx="6" fill="none" stroke="#e0402f" stroke-width="3"/><text x="414" y="242" font-size="20" font-weight="700" fill="#222">47,70 €</text></svg>');
+let state="done",agent="claude",pics=[],mode="",timer;
+const wait=t=>`<span class="dot" style="background:var(--wait)"></span><span>${t}</span>`;
+const States={new:"",done:"",
+  work:'<span class="dominos" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span>Lance les tests du panier</span><span class="sp"></span><span class="meta">48 s</span>',
+  perm:wait("Jules attend ton accord"),ask:wait("Jules attend ta réponse")};
+const icon=n=>`<svg><use href="#i-${n}"/></svg>`;
+function tui(){
+  const c=agent==="claude",b=c?'<span class="o">⏺</span>':'<span class="g">•</span>';
+  let s=`<span class="o">${c?"✻ Claude Code":">_ OpenAI Codex"}</span>  <span class="g">~/demo-shop</span>\n\n`;
+  if(state!=="new")s+=`<span class="g">${c?">":"›"}</span> [Image #1] Le total du panier est faux avec un code promo, regarde.\n\n${b} Trouvé : la remise s'applique aussi à la livraison.\n\n${b} Update(src/cart/total.ts)\n  <span class="r">- return gross - discount;</span>\n  <span class="k">+ return subtotal - discount + shipping;</span>\n\n`;
+  if(state==="done")s+=`${b} C'est corrigé. Les 18 tests du panier passent.\n`;
+  if(state==="work")s+=`<span class="o">✳ Lance les tests…</span> <span class="g">(48s · esc to interrupt)</span>\n`;
+  if(state==="perm")s+=`Bash command\n  npm test -- cart\n\nDo you want to proceed?\n<span class="o">❯ 1. Yes</span>\n  2. No\n`;
+  if(state==="ask")s+=`Un code promo peut-il aussi offrir la livraison ?\n<span class="o">❯ 1. Non, jamais</span>\n  2. Oui, pour certains codes\n`;
+  $("#tui").innerHTML=s+'<div class="in">&gt; ▮</div>';
+}
+function buttons(){
+  const has=$("#msg").value.trim()!==""||pics.length>0,busy=state==="work";
+  $("#send").hidden=!has;$("#stop").hidden=!busy||has;$("#talk").hidden=has||busy;
+}
+function render(){
+  $$("[data-when]").forEach(e=>e.hidden=!e.dataset.when.split(" ").includes(state));
+  $("#state").innerHTML=States[state];$("#state").hidden=!States[state];
+  $("#ctx").textContent=(agent==="claude"?"Claude Code":"Codex")+" · demo-shop";
+  $("#model").textContent=agent==="claude"?"Opus 5.6":"Modèle Codex";
+  $("#msg").placeholder=state==="work"?"Ajoute une précision, Jules la lira":"Demande quelque chose à Jules";
+  tui();buttons();bottom();
+}
+function bottom(){const s=$("#scroll");s.scrollTop=s.scrollHeight}
+function show(conv){$("#conv").hidden=!conv;$("#tui").hidden=conv;$("#b-conv").setAttribute("aria-checked",conv);$("#b-term").setAttribute("aria-checked",!conv)}
+function picture(src){const b=document.createElement("button");b.className="pic";b.setAttribute("aria-label","Voir l'image en grand");const i=new Image();i.src=src;i.alt="Image jointe";b.append(i);return b}
+function drawThumbs(){
+  const t=$("#thumbs");t.replaceChildren(...pics.map((src,n)=>{const d=document.createElement("div");d.className="thumb";const r=document.createElement("button");r.className="rm";r.setAttribute("aria-label","Retirer l'image");r.innerHTML=icon("x");r.onclick=()=>{pics.splice(n,1);drawThumbs()};d.append(picture(src),r);return d}));
+  t.hidden=!pics.length;buttons();
+}
+function addFiles(files){for(const f of files)if(f.type.startsWith("image/"))pics.push(URL.createObjectURL(f));drawThumbs()}
+function send(text){
+  text=(text??$("#msg").value).trim();if(!text&&!pics.length)return;
+  if(state==="new"||state==="done"){state="work"}
+  const m=document.createElement("div");m.className="me";
+  if(pics.length){const p=document.createElement("div");p.className="pics";p.append(...pics.map(picture));m.append(p)}
+  if(text){const x=document.createElement("div");x.className="txt";x.textContent=text;m.append(x)}
+  $("#sent").append(m);pics=[];$("#msg").value="";drawThumbs();render();
+}
+function voice(kind){
+  mode=kind;const on=kind!=="";$("#typing").hidden=on;$("#voice").hidden=!on;clearInterval(timer);if(!on)return;
+  const said="Ajoute aussi un test pour un code promo expiré".split(" ");let n=0;
+  $("#heard").innerHTML="<em>Je t'écoute…</em>";
+  $("#vhint").textContent=kind==="talk"?"Jules te répondra à voix haute. Une autorisation se donne toujours d'un clic.":"";
+  $("#vhint").hidden=kind!=="talk";
+  $("#vok").innerHTML=icon(kind==="talk"?"up":"check");$("#vok").setAttribute("aria-label",kind==="talk"?"Envoyer":"Garder le texte");$("#vok").title=kind==="talk"?"Envoyer":"Garder le texte";
+  $("#wave").innerHTML=Array.from({length:44},(_,i)=>`<i style="--h:${(.25+.75*Math.abs(Math.sin(i*1.7)*Math.cos(i*.31))).toFixed(2)};animation-delay:-${(i*.137%1.1).toFixed(2)}s"></i>`).join("");
+  timer=setInterval(()=>{if(n>=said.length)return clearInterval(timer);n++;$("#heard").textContent=said.slice(0,n).join(" ")},260);
+  $("#vok").focus();
+}
+$$(".demo").forEach(i=>i.src=Demo);
+$("#b-conv").onclick=()=>show(true);$("#b-term").onclick=()=>show(false);
+$$(".go-term").forEach(b=>b.onclick=()=>show(false));
+$$(".start").forEach(b=>b.onclick=()=>{$("#msg").value=b.dataset.fill;$("#msg").focus();buttons()});
+$("#msg").oninput=buttons;
+$("#msg").onkeydown=e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing){e.preventDefault();send()}};
+$("#msg").onpaste=e=>{if(e.clipboardData.files.length){e.preventDefault();addFiles(e.clipboardData.files)}};
+$("#send").onclick=()=>send();$("#stop").onclick=()=>{state="done";render()};
+const menu=v=>{$("#menu").hidden=!v;$("#add").setAttribute("aria-expanded",v)};
+$("#add").onclick=e=>{e.stopPropagation();menu($("#menu").hidden)};document.addEventListener("click",()=>menu(false));document.addEventListener("keydown",e=>{if(e.key==="Escape"){menu(false);voice("")}});
+$("#pick").onclick=()=>$("#file").click();$("#file").onchange=e=>{addFiles(e.target.files);e.target.value=""};
+$("#shot").onclick=()=>{pics.push(Demo);drawThumbs()};
+const box=$("#pane");box.ondragover=e=>{e.preventDefault();$("#box").classList.add("drop")};box.ondragleave=()=>$("#box").classList.remove("drop");box.ondrop=e=>{e.preventDefault();$("#box").classList.remove("drop");addFiles(e.dataTransfer.files)};
+$("#mic").onclick=()=>voice("dictate");$("#talk").onclick=()=>voice("talk");$("#vcancel").onclick=()=>voice("");
+$("#vok").onclick=()=>{const said=$("#heard").querySelector("em")?"":$("#heard").textContent,k=mode;voice("");if(k==="talk")return send(said);$("#msg").value=[$("#msg").value,said].filter(Boolean).join(" ");$("#msg").focus();buttons()};
+document.addEventListener("click",e=>{const p=e.target.closest(".pic");if(p){$("#big img").src=p.querySelector("img").src;$("#big img").alt=p.querySelector("img").alt;$("#big").showModal()}});
+$("#big").onclick=()=>$("#big").close();
+$$("[data-group]").forEach(g=>g.onclick=e=>{const b=e.target.closest("button");if(!b)return;
+  g.querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed",x===b));const v=b.dataset.v;
+  if(g.dataset.group==="state"){state=v;$("#sent").replaceChildren();voice("")}if(g.dataset.group==="agent")agent=v;
+  if(g.dataset.group==="width")$("#pane").classList.toggle("narrow",v==="narrow");
+  if(g.dataset.group==="theme")document.documentElement.dataset.theme=v;render()});
+render();
+</script>
+</body>
+</html>
