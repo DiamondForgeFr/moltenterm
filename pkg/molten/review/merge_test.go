@@ -35,6 +35,8 @@ type fakePr struct {
 	Body       string
 	// NoRefs: GitHub links no closing issue, as for a PR that does not target the default branch (#3079).
 	NoRefs bool
+	// ReviewDecision: GitHub's review decision ("CHANGES_REQUESTED", "APPROVED", ""), FR-REV-037.
+	ReviewDecision string
 }
 
 func (p fakePr) json() []byte {
@@ -53,6 +55,7 @@ func (p fakePr) json() []byte {
 		"closingIssuesReferences": []map[string]int{{"number": 590}},
 		"body":                    p.Body,
 		"author":                  map[string]string{"login": "devlogin"},
+		"reviewDecision":          p.ReviewDecision,
 	}
 	if p.MergeOid != "" {
 		data["mergeCommit"] = map[string]string{"oid": p.MergeOid}
@@ -94,11 +97,37 @@ type fakeGh struct {
 	onCall func(g *fakeGh, args []string)
 	// rebaseable: what the REST pull request says of rebaseable (#2946); "" fails that read, as an unknown.
 	rebaseable string
+	// threads: the reviewThreads object the GraphQL read of the PR's review threads answers (FR-REV-037); "" answers none,
+	// threadsErr fails that read, threadScript answers each read in turn (the last one repeats) instead of threads.
+	// threadReads counts the reads.
+	threads      string
+	threadsErr   error
+	threadScript []string
+	threadReads  int
+}
+
+// threadsAnswer is gh api graphql's answer to the read of a PR's review threads.
+func threadsAnswer(threads string) []byte {
+	if threads == "" {
+		threads = `{"totalCount":0,"nodes":[]}`
+	}
+	return []byte(`{"data":{"repository":{"pullRequest":{"reviewThreads":` + threads + `}}}}`)
 }
 
 func (g *fakeGh) run(ctx context.Context, dir string, args ...string) ([]byte, error) {
 	g.lock.Lock()
 	defer g.lock.Unlock()
+	if len(args) > 2 && args[0] == "api" && args[1] == "graphql" {
+		read := g.threadReads
+		g.threadReads++
+		if g.threadsErr != nil {
+			return nil, g.threadsErr
+		}
+		if len(g.threadScript) > 0 {
+			return threadsAnswer(g.threadScript[min(read, len(g.threadScript)-1)]), nil
+		}
+		return threadsAnswer(g.threads), nil
+	}
 	if len(args) == 4 && args[0] == "api" && args[1] == "repos/"+testRepo+"/pulls/7" && args[2] == "--jq" && args[3] == ".rebaseable" {
 		if g.rebaseable == "" {
 			return nil, fmt.Errorf("HTTP 404")
