@@ -7,12 +7,17 @@
 /* global setTimeout */
 
 import {
+  connect,
   connectMain,
   evaluate,
   InventoryExpr,
   isContextLost,
+  listTargets,
   neverRan,
   OnScreenTabIdExpr,
+  pageForTab,
+  TabViewUrl,
+  ViewStateExpr,
   visiblePage,
 } from "./cdp.mjs";
 
@@ -42,6 +47,31 @@ const InstallExpr = `(() => { const { BaseWindow, dialog } = require("electron")
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// The window states of the idle measurement (#2857), through the app's own window methods. In the background test mode
+// focus and blur move the virtual focus (moltenterm-background.ts) and never the user's; hide and minimise are real.
+const DriveWindowExprs = {
+  focused: `require("electron").BaseWindow.getAllWindows().forEach((w) => w.focus()); 1`,
+  unfocused: `require("electron").BaseWindow.getAllWindows().forEach((w) => w.blur()); 1`,
+  hidden: `require("electron").BaseWindow.getAllWindows().forEach((w) => w.hide()); 1`,
+  minimised: `require("electron").BaseWindow.getAllWindows().forEach((w) => w.minimize()); 1`,
+};
+
+const UndoWindowExpr = `(() => { for (const w of require("electron").BaseWindow.getAllWindows()) {
+    if (w.isMinimized()) w.restore(); if (!w.isVisible()) w.showInactive(); } return 1; })()`;
+
+// A page target's evaluation, closed after; null when the page does not answer.
+async function evalTarget(target, expr) {
+  let c = null;
+  try {
+    c = await connect(target.webSocketDebuggerUrl, { timeoutMs: 5000 });
+    return { value: await evaluate(c, expr) };
+  } catch (e) {
+    return { error: e.message };
+  } finally {
+    c?.close();
+  }
+}
+
 // The tab activity model reads the window's focus from the main process (DS-PERF-008). The harness never takes the
 // user's focus: the window reports itself focused and announces it, which is all a focused window changes for the
 // view; Chromium draws a visible window the same, focused or not (#473 checked it against a real focus on the same
@@ -56,6 +86,8 @@ export class Driver {
   main = null;
   // Whether the window can be minimised and restored.
   canMinimise = true;
+  // Whether the window states (focused, unfocused, hidden, minimised) are driven by the driver itself (#2857).
+  drivesWindow = true;
 
   constructor(inst) {
     this.inst = inst;
@@ -291,5 +323,37 @@ export class Driver {
     return this.mainEval(
       `require("electron").BaseWindow.getAllWindows().map((w) => ({ focused: w.isFocused(), visible: w.isVisible(), minimized: w.isMinimized() }))`
     );
+  }
+
+  // Puts the window in `state` with the app's own methods: {how, driven}.
+  async driveWindow(state) {
+    const expr = DriveWindowExprs[state];
+    if (!expr) {
+      return { how: null, driven: false, reason: `unknown window state ${state}` };
+    }
+    await this.mainEval(expr);
+    return { how: "main", driven: true, reason: null };
+  }
+
+  // Back to a shown window that is not minimised (the focus is the next state's to set).
+  async undoWindow() {
+    await this.mainEval(UndoWindowExpr);
+  }
+
+  // What each tab view says of itself, whether its window shows or not.
+  async viewStates() {
+    const pages = (await listTargets(this.inst.port)).filter((t) => t.type === "page" && TabViewUrl.test(t.url ?? ""));
+    const rows = await Promise.all(pages.map((t) => evalTarget(t, ViewStateExpr)));
+    return rows.filter((r) => r.value != null).map((r) => r.value);
+  }
+
+  pageForTab(tabId) {
+    return pageForTab(this.inst.port, tabId);
+  }
+
+  // `expr` evaluated in every webview whose address matches `urlRe`: {id, url, value} or {id, url, error}.
+  async evalWebviews(urlRe, expr) {
+    const targets = (await listTargets(this.inst.port)).filter((t) => t.type === "webview" && urlRe.test(t.url ?? ""));
+    return Promise.all(targets.map(async (t) => ({ id: t.id, url: t.url, ...(await evalTarget(t, expr)) })));
   }
 }

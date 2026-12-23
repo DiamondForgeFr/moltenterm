@@ -265,6 +265,20 @@ export function renderMarkdown(report, evaluation) {
     );
     out.push("");
   }
+  // Metrics that budgets.json does not name (the packaged baseline's scenarios, #2857): reported, never gated.
+  const named = new Set(evaluation.rows.map((r) => r.id));
+  const unnamed = Object.entries(report.metrics ?? {}).filter(([id, v]) => !named.has(id) && v?.value != null);
+  if (unnamed.length) {
+    out.push("### Without a budget (reported only)");
+    out.push("");
+    out.push(
+      ...detailTable(
+        ["Metric", "Value", "Samples", "Spread"],
+        unnamed.map(([id, v]) => [id, fmt(v.value), fmt(v.n), v.spreadPct == null ? "—" : `${v.spreadPct} %`])
+      )
+    );
+    out.push("");
+  }
   const d = report.details ?? {};
   out.push(`<details><summary>Details</summary>`);
   out.push("");
@@ -361,6 +375,82 @@ export function renderMarkdown(report, evaluation) {
     out.push("#### Agents at work with transcripts");
     out.push("");
     out.push("```json", JSON.stringify(d.transcripts, null, 1), "```", "");
+  }
+  if (d.hiddenViews) {
+    out.push(`#### Hidden tab views (MB, ${d.hiddenViews.workspaces ?? "?"} workspaces)`);
+    out.push("");
+    out.push(
+      ...detailTable(
+        ["Asked", "Hidden seen", "Total", "Per hidden view", "All hidden views", "Active view", "GPU"],
+        Object.values(d.hiddenViews.counts ?? {}).map((r) => [
+          fmt(r.asked),
+          fmt(r.hidden),
+          fmt(r.total?.value),
+          fmt(r.perView?.value),
+          fmt(r.hiddenSum?.value),
+          fmt(r.active?.value),
+          fmt(r.gpu?.value),
+        ])
+      )
+    );
+    const g = d.hiddenViews.gpu;
+    if (g) {
+      out.push(
+        "",
+        `GPU process with ${g.terminals} terminals in one view: ${fmt(g.shownGpu?.value, "MB")} shown, ` +
+          `${fmt(g.hiddenGpu?.value, "MB")} ${g.hiddenWaitS} s after it was hidden.`
+      );
+    }
+    out.push("");
+  }
+  if (d.webviews) {
+    const w = d.webviews;
+    const row = (name, r) => [
+      name,
+      fmt(r?.guest?.value),
+      fmt(r?.total?.value),
+      r?.rate ? `${r.rate.ticksPerS} / ${r.rate.framesPerS}` : "—",
+      fmt(r?.present),
+    ];
+    out.push(`#### Browser panel page (MB; moltenterm:hiddenpagediscardmin ${w.discardMin})`);
+    out.push("");
+    out.push(
+      ...detailTable(
+        ["State", "Page", "Total", "Timer runs / frames a second", "Webviews"],
+        [row("shown", w.shown), row(`hidden ${w.frozen?.afterS ?? "?"} s`, w.frozen), row("after the discard", w.discarded)]
+      )
+    );
+    out.push(
+      "",
+      `Frozen: ${w.frozen?.isFrozen ?? "unknown"}. Discarded ${w.discardAfterS == null ? "not within the wait" : `${w.discardAfterS} s after it was hidden`}` +
+        `${w.discardLogged ? " (logged by the app)" : ""}.`,
+      ""
+    );
+  }
+  if (d.restart) {
+    out.push("#### wavesrv restart while agents work");
+    out.push("");
+    out.push("```json", JSON.stringify(d.restart, null, 1), "```", "");
+  }
+  if (d.windowStates) {
+    out.push(`#### Window states (${d.windowStates.background ? "background test mode" : "foreground"})`);
+    out.push("");
+    out.push(
+      ...detailTable(
+        ["Condition", "How", "Reached", "CPU", "Memory", "Animations", "Frames/s", "Why not"],
+        Object.entries(d.windowStates.states ?? {}).map(([k, r]) => [
+          k,
+          r.how ?? "—",
+          r.driven ? (r.reached ? (r.held === false ? "lost while sampled" : "yes") : `no (${r.observed?.state ?? "?"})`) : "not driven",
+          fmt(r.cpu?.value, "%"),
+          fmt(r.memMB, "MB"),
+          fmt(r.animations),
+          fmt(r.trace?.animationFramesPerS),
+          r.reason ?? "",
+        ])
+      )
+    );
+    out.push("");
   }
   if (d.renderer) {
     out.push("#### Renderer (visible tab, idle)");

@@ -18,8 +18,8 @@ Without building first: `node scripts/perf/perf.mjs run --profile full`.
 
 | Option             | Meaning                                                                                                    |
 | ------------------ | ---------------------------------------------------------------------------------------------------------- |
-| `--profile`        | `full` (default), `quick` or `ci`                                                                          |
-| `--scenarios a,b`  | Subset of `bundle`, `startup`, `session`, `leaks`, `load`, `mods`, `working`, `transcripts`                |
+| `--profile`        | `full` (default), `quick`, `ci` or `audit` (the packaged baseline, see "The packaged baseline" below)     |
+| `--scenarios a,b`  | Subset of `bundle`, `startup`, `session`, `leaks`, `load`, `mods`, `working`, `transcripts`, `hiddenviews`, `webviews`, `restart`, `windowstates` |
 | `--out dir`        | Report folder (default `dist/perf/<timestamp>-<profile>/`): `report.json`, `report.md`, trace              |
 | `--gate ci\|local` | Exit 1 when a gated metric fails (or a scenario fails); without it the run only reports                    |
 | `--baseline file`  | Compare with another report instead of the stored baseline (a "before" run, for instance)                  |
@@ -29,6 +29,8 @@ Without building first: `node scripts/perf/perf.mjs run --profile full`.
 | `--app checkout`   | Measure the build of another checkout (built, with its `node_modules`), e.g. a worktree of the base commit |
 | `--executable app` | Measure a packaged build: `MoltenTerm.app` or its executable. See "Packaged builds" below                  |
 | `--foreground`     | Launch without the background test mode (#495): the window may take the focus                              |
+| `--window-states a,b` | `windowstates` only: a subset of `focused`, `unfocused`, `hidden`, `minimised` (default: all four)      |
+| `--ax-minimise`    | `windowstates` on a packaged build: minimise its window through the Accessibility API (needs the permission) |
 
 Other commands:
 
@@ -72,6 +74,10 @@ report and the next one still runs.
 | `mods`        | Idle CPU and memory with the built-in mods on and off (`molten/mods.json` disables `copy-box`); then 10 small user mods (a command and a 1 s timer each) against none, both at 6 workspaces (FR-PERF-014-AC1)                                                                                                                                       |
 | `working`     | CPU with 3, then 10 agents working on the focused tab: the starter panels replaced by terminals whose shell is a script that only sleeps, each set to `working` through `moltenagentstateset`; the window reports itself focused (it never takes the focus)                                                                                         |
 | `transcripts` | Agents at work on a project (#2856): six terminals whose agents' transcripts grow by 2 KB a second, their companions open, Mission Control asking for the project, an agent that commits, a fake `gh`, a Codex tree. CPU, programs started, `gh` calls, snapshot writes and the counters, over a window. See "The transcripts scenario"             |
+| `hiddenviews` | Memory per hidden tab view with 3, 2 and 0 of them at 6 workspaces (`moltenterm:hiddentabviews`, relaunched for each), then the GPU process with 20 terminals in one view, shown and 15 s after it was hidden. See "The packaged baseline"                                                                                                       |
+| `webviews`    | A browser panel's page (a local page that draws every frame) shown, hidden and frozen, then discarded (`moltenterm:hiddenpagediscardmin` 1 min): its memory, the tree's, its timer runs a second, when it went. See "The packaged baseline"                                                                                                      |
+| `restart`     | wavesrv stopped while the `transcripts` agents work: the app's exit, wave-ready after it is started again, every pane's shell running and every companion live again, from the stop. See "The packaged baseline"                                                                                                                                 |
+| `windowstates` | Idle CPU, memory, running animations and frames with the window focused, unfocused, hidden and minimised, at 1 and 6 workspaces. Not in any profile: it is run apart. See "The packaged baseline"                                                                                                                                               |
 
 Measurement protocol (DS-PERF-001): idle CPU is the whole process tree in % of one core, from cumulative CPU time
 (`ps` on macOS, `/proc` on Linux) over consecutive 5 s intervals after a settle (60 s and 12 samples in `full`), the
@@ -113,8 +119,9 @@ node scripts/perf/perf.mjs run --executable <the 1.0.1 app> --profile full --out
   not single out one renderer attributes nothing (the page's memory is then left out, not guessed).
 - **What differs.** Workspace operations (`ws.*`) are timed by a 20 ms poll of the tab views, where the dev build is
   timed by a 4 ms poll of Electron main, so a packaged run is compared with another packaged run only. The window cannot
-  be minimised or given the focus from a page: the minimised idle states are not measured (`idle.cpu*MinimisedPct` are
-  absent) and the window keeps the virtual focus of the background test mode. The `bundle` scenario reads a checkout's
+  be minimised or given the focus from a page: the minimised idle states of `session` are not measured
+  (`idle.cpu*MinimisedPct` are absent) and the window keeps the virtual focus of the background test mode; `windowstates`
+  drives it from outside where the system allows it (see "The packaged baseline"). The `bundle` scenario reads a checkout's
   `dist/frontend` and is left out (asking for it with `--executable` is an error).
 - **Baseline.** The stored baseline is a dev build's. A packaged run has none unless `--baseline <a packaged report>` is
   given, and `--gate` is refused without one. `perf.mjs baseline <report> --id v1.0.0` stores the packaged report like
@@ -154,6 +161,90 @@ status), and the numbers are not those of agents being followed. The panes are l
 holds its transcript, and its agent is set `working` through `moltenagentstateset`), because a window cannot report a
 transcript for a terminal; a pane's script calling `molten agent session` is the other way. In `full`, wavesrv's CPU profile of the first 30 s of the
 window (`debug:pprofport`) is saved as `pprof-transcripts.pb.gz` in the report folder: `go tool pprof -top <file>`.
+
+## The packaged baseline (#2857)
+
+Phase 2 of the audit (#2829) measures the packaged v1.0.0 as the baseline of 1.0.1. The `audit` profile is `full` with
+the counts the ticket asks for: 3 cold and 5 warm launches (`full` makes 3 and 4) and 10 minutes of agents at work
+(`full` watches 5), plus the scenarios `hiddenviews`, `webviews` and `restart` (`lib/audit.mjs`). The window states
+are run apart, in the foreground. 1.0.1 is measured later with the same two commands and `--baseline` on the v1.0.0
+reports.
+
+```
+# Everything but the window states: about 45 min, in the background test mode (never takes the focus).
+node scripts/perf/perf.mjs run --executable <v1.0.0 MoltenTerm.app> --profile audit --out /tmp/perf-v1.0.0 --id v1.0.0
+# The window states: about 14 min, in the foreground (takes the focus: run it when nobody uses the computer).
+node scripts/perf/perf.mjs run --executable <v1.0.0 MoltenTerm.app> --profile audit --scenarios windowstates --foreground --ax-minimise --out /tmp/perf-v1.0.0-windows --id v1.0.0-windows
+```
+
+One scenario alone is `--scenarios <name>` on the first command. The times are worked out from the settings (settles,
+samples, waits), not measured yet:
+
+| Scenario       | Command                                            | Time    | Focus                                    |
+| -------------- | -------------------------------------------------- | ------- | ---------------------------------------- |
+| `startup`      | `--profile audit --scenarios startup`              | ~3 min  | never                                    |
+| `transcripts`  | `--profile audit --scenarios transcripts`          | ~12 min | never                                    |
+| `hiddenviews`  | `--profile audit --scenarios hiddenviews`          | ~7 min  | never                                    |
+| `webviews`     | `--profile audit --scenarios webviews`             | ~4 min  | never                                    |
+| `restart`      | `--profile audit --scenarios restart`              | ~4 min  | never                                    |
+| `windowstates` | `--profile audit --scenarios windowstates --foreground --ax-minimise` | ~14 min | takes it (focused, then given back) |
+| `windowstates` | `--profile audit --scenarios windowstates` (background)               | ~8 min  | never; unfocused and minimised not driven |
+
+None of their metrics is in `budgets.json`: the report lists them under "Without a budget (reported only)", with a
+section of details for each scenario, and nothing of them is gated. A budget for one of them is the developer's call.
+Each scenario stops what it started in its `finally` block, on success and on failure: its instance and its tree, the
+page server, the agents' timers and transcripts, a window it hid or minimised (shown again) and the focus (given back).
+`audit.test.mjs` and `window-os.test.mjs` run them against a stand-in app and fakes of the pages and of the system.
+
+- **`hiddenviews`.** One instance, 6 workspaces. For each count it writes `moltenterm:hiddentabviews` (3, then 2), starts
+  the app again (clean views), shows every other workspace once and comes back to the first, waits until two reads of
+  the views agree, settles 60 s and takes 4 memory snapshots. v1.0.0 keeps 1 to 10 hidden views (a 0 in the settings is
+  1), so **0** is the app started again on its 6 workspaces and left on the first: the other workspaces have no view
+  until they are shown. The report gives the count asked and the count seen (`views.hidden{3,2,0}Count`), the tree
+  (`views.hidden*TotalMB`), a hidden view's share (`views.hidden*PerViewMB`), all hidden views (`views.hidden*SumMB`) and
+  the GPU process (`views.hidden*GpuMB`). Then 20 terminals whose shell only sleeps open in the view on screen: the GPU
+  process with them shown, and 15 s after another workspace hid them (`views.gpuTerminals{Shown,Hidden}MB`).
+- **`webviews`.** `moltenterm:hiddenpagediscardmin` is 1 minute for the run. A page served by the harness on
+  `127.0.0.1` (a canvas drawn every frame and a 16 ms timer that counts its runs) opens in a browser panel, as a page the
+  user typed so that it asks nothing. Shown: its webview's memory (`webview.shownMB`), the tree's
+  (`webview.totalShownMB`) and its timer runs a second (`webview.ticksShownPerS`). A new workspace then hides it; 10 s
+  later (the app freezes a page 5 s after) the same, `webview.frozenMB` and `webview.ticksFrozenPerS` (0 when frozen; a
+  page that is only hidden still runs about once a second). Then the wait for its webview to go (`webview.discardAfterS`,
+  and whether the app logged its discard) and the tree once it went (`webview.totalDiscardedMB`). The server is closed at
+  the end, whatever happened.
+- **`restart`.** The world of `transcripts` (six agents at work, companions open, Mission Control asked), settled 30 s,
+  then wavesrv is stopped (SIGTERM). v1.0.0 quits when wavesrv ends, so the harness starts it again on the same data, as
+  the developer would, without killing what survived (durable shells reattach). Measured from the stop:
+  `restart.appExitMs`, `restart.waveReadyMs`, `restart.terminalsLiveMs` (every pane's shell `running` again, from
+  `GetControllerStatus`), `restart.companionsLiveMs` (as many companions live as before the stop) and
+  `restart.viewsLiveMs` (both). A build that starts wavesrv again by itself is left to do it (`restart.inPlace` 1, no
+  relaunch). Two minutes at most for the views to come back; past it, the report says which did not.
+- **`windowstates`.** At 1 workspace, then at 6 (made, the app started again, each shown once), each state is driven,
+  then checked against what the tab view on screen says of itself (`moltenTabActivity`: `active`, `visible`, `hidden`,
+  `minimized`); only a state reached gets numbers, after a 10 s settle: the tree's idle CPU over 12 samples of 5 s,
+  memory, the animations running (`document.getAnimations()`) and the frames over a 5 s trace
+  (`window.{cpu,mem,animations,frames}<1ws|6ws><State>`). Each state is undone right after (shown again, not minimised),
+  and the program that had the focus before the run gets it back at the end.
+
+What cannot be measured from outside a packaged app, said plainly (the report gives each state's reason; no state is
+ever faked in the page, which would make the activity model tell the page something the window is not):
+
+- **The dev build's main process is not there.** A packaged app has no inspector (#1975), so its window is driven by the
+  operating system: on macOS, NSRunningApplication activates or hides a program by its pid (no permission), and
+  minimising needs the Accessibility API (System Events), which needs this terminal allowed in System Settings, Privacy &
+  Security, Accessibility, and `--ax-minimise`. Elsewhere than macOS, only the focus the window opens with is measured.
+- **Unfocused needs `--foreground`.** In the background test mode the window keeps a virtual focus whatever program is
+  active. In the foreground, unfocused is the program that was active before the run made active again. Without one, the
+  state is "not driven"; when macOS refuses the activation (macOS 14 and later may refuse it to a program that is not in
+  front), it is "not reached", with what the view said.
+- **Minimised needs `--foreground` and `--ax-minimise`.** In the background mode, a window brought back through the
+  Accessibility API may make the instance active; without the permission, the state is "not driven".
+- **Hidden** is the program hidden (its menu's Hide). Its views say `minimized` (the window is not shown) or `hidden`:
+  both count as hidden.
+- **0 hidden views** cannot be asked of v1.0.0 (see `hiddenviews`), and the main process's own memory per window and its
+  tab view cache (`window:maxtabcachesize`) cannot be read without the inspector: the renderers' processes are.
+- **Frames** come from a trace of the tab view over the debugging port: a window that is not drawn shows no frames,
+  which is what it does, not a failure.
 
 ## Counters (#2856)
 

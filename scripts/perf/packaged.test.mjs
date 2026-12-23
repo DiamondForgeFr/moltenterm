@@ -521,7 +521,7 @@ describe("what `run` is asked to do", () => {
     expect(plan.executable).toBeNull();
     expect(plan.scenarios).toEqual(["bundle", "startup", "leaks"]);
     expect(planRun({}, known).scenarios).toEqual(Profiles.full.scenarios);
-    expect(() => planRun({ profile: "nope" }, known)).toThrow(/unknown profile nope \(full, quick, ci\)/);
+    expect(() => planRun({ profile: "nope" }, known)).toThrow(/unknown profile nope \(full, quick, ci, audit\)/);
     expect(() => planRun({ scenarios: "startup,nope" }, known)).toThrow(/unknown scenario nope/);
   });
 
@@ -556,5 +556,35 @@ describe("what `run` is asked to do", () => {
       expect(Profiles[name].transcripts.windowS).toBeGreaterThan(0);
     }
     expect(Profiles.ci.scenarios).not.toContain("transcripts");
+  });
+
+  // #2857: the counts the ticket asks for (3 cold and 5 warm launches, 10 minutes of agents at work) are the audit
+  // profile's; full keeps its own, which the stored baselines were measured with.
+  it("plans the packaged baseline's counts and scenarios with the audit profile", () => {
+    const { exe } = fakeApp();
+    const a = Profiles.audit;
+    expect(a.coldRuns).toBe(3);
+    expect(a.warmRuns).toBe(5);
+    expect(a.transcripts.windowS).toBe(600);
+    expect(Profiles.full.warmRuns).toBe(4);
+    expect(Profiles.full.transcripts.windowS).toBe(300);
+    const plan = planRun({ executable: exe, profile: "audit" }, known);
+    expect(plan.scenarios).toEqual([...Profiles.full.scenarios.filter((s) => s !== "bundle"), "hiddenviews", "webviews", "restart"]);
+    expect(plan.scenarios).not.toContain("windowstates");
+    for (const s of ["hiddenviews", "webviews", "restart", "windowstates"]) {
+      expect(Runners[s]).toBeTypeOf("function");
+    }
+    expect(Profiles.full.hiddenViews.counts).toEqual([3, 2, 0]);
+    expect(Profiles.full.windowStates.workspaces).toEqual([1, 6]);
+  });
+
+  it("takes the window states to measure and the Accessibility minimise as options", () => {
+    expect(planRun({}, known).options).toEqual({ windowStates: null, axMinimise: false });
+    expect(planRun({ "window-states": "hidden,focused", "ax-minimise": true }, known).options).toEqual({
+      windowStates: ["focused", "hidden"],
+      axMinimise: true,
+    });
+    expect(() => planRun({ "window-states": "focused,asleep" }, known)).toThrow(/unknown window state asleep/);
+    expect(() => planRun({ "window-states": true }, known)).toThrow(/needs a list/);
   });
 });
