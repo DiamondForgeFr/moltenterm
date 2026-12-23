@@ -4,8 +4,9 @@
 
 // MoltenTerm performance harness (FR-PERF-006). See scripts/perf/README.md.
 //
-//   node scripts/perf/perf.mjs run [--profile full|quick|ci] [--scenarios a,b] [--out dir] [--id name] [--gate ci|local]
+//   node scripts/perf/perf.mjs run [--profile full|quick|ci|audit] [--scenarios a,b] [--out dir] [--id name] [--gate ci|local]
 //                                [--tmp dir] [--keep] [--baseline file] [--app checkout | --executable app] [--foreground]
+//                                [--window-states a,b] [--ax-minimise]
 //   node scripts/perf/perf.mjs check <report.json> [--scope ci|local] [--baseline file]
 //   node scripts/perf/perf.mjs compare <a.json> <b.json>
 //   node scripts/perf/perf.mjs baseline <report.json> [--id name]
@@ -104,7 +105,7 @@ function writeReport(outDir, report, evaluation) {
 }
 
 async function cmdRun(opts) {
-  const { profileName, profile, scenarios, executable } = planRun(opts, { Profiles, Runners });
+  const { profileName, profile, scenarios, executable, options } = planRun(opts, { Profiles, Runners });
   setBackgroundMode(!opts.foreground);
   const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
   const outDir = path.resolve(opts.out ?? path.join(RepoRoot, "dist", "perf", `${stamp}-${profileName}`));
@@ -140,6 +141,7 @@ async function cmdRun(opts) {
   const ctx = {
     repoRoot: appRoot,
     executable,
+    options,
     tmpBase: path.resolve(typeof opts.tmp === "string" ? opts.tmp : "/tmp"),
     outDir,
     profile,

@@ -8,6 +8,9 @@
 
 import fs from "node:fs";
 import path from "node:path";
+// The scenarios of the packaged baseline (#2857). audit.mjs imports this module back: it uses its functions only when a
+// scenario runs, and the runners below are function declarations, bound before either module runs.
+import { runHiddenViews, runRestart, runWebviews, runWindowStates } from "./audit.mjs";
 import { analyzeBundle } from "./bundle.mjs";
 import { counterRates, ghRate, rateOf, readCounters, readGhCalls, snapshotRate, SnapshotWatcher } from "./counters.mjs";
 import { BusyLoad, freePort, Instance } from "./instance.mjs";
@@ -29,10 +32,38 @@ const MemLoops = 20;
 // counters are read, how often the project is asked for, how often the agent commits, and the CPU profile of wavesrv
 // taken during the window (0: none). A test shortens startS (the wait after the app is ready, 3 s by default) and
 // growEveryMs (the transcripts' growth tick, 1 s by default; a tick adds its share of the 2 KB a second).
+//
+// The scenarios of the packaged baseline (#2857, lib/audit.mjs), which a profile runs only when it lists them (`audit`
+// does) but every profile can be asked for with --scenarios:
+// - hiddenViews: the hidden view counts measured (moltenterm:hiddentabviews; 0 is the relaunched app, whose other
+//   workspaces have no view yet), the workspaces, the settle before memory, and the GPU process with `gpuTerminals`
+//   terminals in one view, shown then `gpuHiddenWaitS` after it was hidden;
+// - webviews: moltenterm:hiddenpagediscardmin for the run, the settle of the shown page, the wait after it was hidden
+//   (the app freezes a page 5 s after), and the longest wait for its discard;
+// - restart: the agents' world of `transcripts` (its size), the settle before wavesrv is stopped, how long the app may
+//   take to quit or recover, and how long until every pane and companion is live again;
+// - windowStates: the states and workspace counts of the idle measurement, and the settle after each state is reached.
+// A test shortens their fixed pauses: startS (after a launch, 3 s), memGapS (between memory snapshots, 3 s), pollMs (a
+// look at the views or pages, 1 s; 500 ms for restart, 250 ms for windowStates), gpuSettleS (the terminals opened, 10 s)
+// and pageTimeoutS (the browser panel's page running, 30 s).
+const HiddenViewsFull = { counts: [3, 2, 0], workspaces: 6, settleS: 60, gpuTerminals: 20, gpuHiddenWaitS: 15 };
+const WebviewsFull = { discardMin: 1, shownSettleS: 10, frozenWaitS: 10, discardTimeoutS: 180, tickWindowS: 3 };
+const RestartFull = { size: "full", settleS: 30, exitTimeoutS: 30, liveTimeoutS: 120, askEveryS: 15, commitEveryS: 30 };
+const WindowStatesFull = {
+  states: ["focused", "unfocused", "hidden", "minimised"],
+  workspaces: [1, 6],
+  settleS: 10,
+  reachTimeoutS: 10,
+};
+
 export const Profiles = {
   full: {
     scenarios: ["bundle", "startup", "session", "leaks", "load", "mods", "working", "transcripts"],
     transcripts: { size: "full", settleS: 20, windowS: 300, askEveryS: 15, commitEveryS: 30, pprofS: 30 },
+    hiddenViews: HiddenViewsFull,
+    webviews: WebviewsFull,
+    restart: RestartFull,
+    windowStates: WindowStatesFull,
     coldRuns: 3,
     warmRuns: 4,
     settleS: 60,
@@ -53,6 +84,10 @@ export const Profiles = {
   quick: {
     scenarios: ["bundle", "startup", "session", "leaks", "load", "mods", "working", "transcripts"],
     transcripts: { size: "quick", settleS: 10, windowS: 60, askEveryS: 15, commitEveryS: 20, pprofS: 0 },
+    hiddenViews: { ...HiddenViewsFull, settleS: 20, gpuHiddenWaitS: 12 },
+    webviews: WebviewsFull,
+    restart: { ...RestartFull, size: "quick", settleS: 10, commitEveryS: 20 },
+    windowStates: { ...WindowStatesFull, settleS: 5 },
     coldRuns: 2,
     warmRuns: 2,
     settleS: 20,
@@ -85,6 +120,18 @@ export const Profiles = {
   },
 };
 
+// The packaged baseline of the audit (#2857): `full` with the counts the ticket asks for (3 cold launches and 5 warm,
+// where `full` makes 4 warm; 10 minutes of agents at work, where `full` watches 5) and the scenarios of lib/audit.mjs.
+// The window states are measured in a run of their own with --foreground (README, "The packaged baseline"): in the
+// background test mode the window keeps a virtual focus, so it cannot be unfocused. 1.0.1 is compared with v1.0.0 on
+// this same profile.
+Profiles.audit = {
+  ...Profiles.full,
+  scenarios: [...Profiles.full.scenarios, "hiddenviews", "webviews", "restart"],
+  warmRuns: 5,
+  transcripts: { ...Profiles.full.transcripts, windowS: 600 },
+};
+
 const log = (msg) => console.error(`perf: ${msg}`);
 
 // The instance of a scenario: the dev build of the checkout, or the packaged app `run --executable` names.
@@ -102,7 +149,7 @@ export function launchInstance(ctx, inst, { extraEnv = {} } = {}) {
 }
 
 // Memory of the tree, with each tab view's renderer attributed to it (active, hidden, spare) and the webviews.
-async function memoryWithViews(inst, driver) {
+export async function memoryWithViews(inst, driver) {
   const mem = memory(inst.pid);
   let inv = [];
   try {
@@ -134,7 +181,7 @@ async function memoryWithViews(inst, driver) {
 // The programs wavesrv started for its own work (FR-PERF-011, pkg/molten/spawns); null on a build without the counter.
 const SpawnsExpr = `TabRpcClient.wshRpcCall("moltenmissionspawns", {}, { route: "molten:mission", timeout: 5000 })`;
 
-async function readSpawns(driver) {
+export async function readSpawns(driver) {
   try {
     return await driver.pageEval(SpawnsExpr);
   } catch {
@@ -740,7 +787,7 @@ const CompanionLeaseMs = 20000;
 
 // Runs `fn` every `everyMs` until stopped; a run still going when the next is due is not started again, and a failing
 // run is only a missed one.
-function every(everyMs, fn) {
+export function every(everyMs, fn) {
   let busy = false;
   const timer = setInterval(() => {
     if (busy) {
@@ -806,6 +853,70 @@ export function transcriptMetrics({ cpu, spawns, counters, gh, snapshots, compan
   return metrics;
 }
 
+// The agents' world of the transcripts scenario, launched and at work: the invented data, the app started on it, six
+// panes whose agents work, their companions followed, Mission Control asked for the project, the transcripts growing and
+// the agent committing. `stops` holds what the caller stops, in reverse order, in its finally block; `relaunch` starts
+// the app again on the same data (the restart scenario, #2857).
+export async function startAgentsAtWork(ctx, inst, driver, w, stops) {
+  const p = ctx.profile;
+  const data = makeWorkingData(inst.root, DataSizes[w.size]);
+  const shellPath = path.join(inst.root, "agent-shell.sh");
+  fs.writeFileSync(shellPath, "#!/bin/sh\n/bin/sleep 86400\n", { mode: 0o755 });
+  const pprofPort = await freePort();
+  inst.writeConfig("settings.json", { "debug:pprofport": pprofPort });
+  const launch = async () => {
+    await launchInstance(ctx, inst, { extraEnv: workingEnv(inst.root, data) });
+    const t = await inst.waitReady((p.readyTimeoutS ?? 60) * 1000);
+    if (t.timedOut) {
+      throw new Error("the app did not reach wave-ready");
+    }
+    await driver.attach();
+    await driver.stopPoll();
+    return t;
+  };
+  await launch();
+  await sleep((w.startS ?? 3) * 1000);
+
+  const blocks = await driver.pageEval(
+    TranscriptsSetupExpr(
+      data.claude.map((f) => f.cwd),
+      shellPath
+    )
+  );
+  await driver.emulateFocus();
+  for (const blockid of blocks) {
+    await driver.pageEval(AgentStartExpr(blockid));
+  }
+  // A companion that cannot be opened is a status of its own, which the report shows.
+  const openCompanions = async () => {
+    const statuses = [];
+    for (const blockid of blocks) {
+      try {
+        statuses.push((await driver.pageEval(CompanionOpenExpr(blockid)))?.status ?? null);
+      } catch (e) {
+        statuses.push(`error: ${e.message}`);
+      }
+    }
+    return statuses;
+  };
+  const opened = await openCompanions();
+  stops.push(every(CompanionLeaseMs, openCompanions));
+  await driver.pageEval(MissionAskExpr(data.project, w.askEveryS));
+  stops.push(every(w.askEveryS * 1000, () => driver.pageEval(MissionAskExpr(data.project, w.askEveryS))));
+
+  const grower = new TranscriptGrower({
+    claude: data.claude,
+    codexNewest: data.codexNewest[0],
+    intervalMs: w.growEveryMs ?? 1000,
+  });
+  grower.start();
+  stops.push(() => grower.stop());
+  const committer = new AgentCommitter(data.project);
+  committer.start(w.commitEveryS * 1000);
+  stops.push(() => committer.stop());
+  return { data, blocks, pprofPort, opened, openCompanions, grower, committer, relaunch: launch };
+}
+
 // Agents at work on a project (#2856): six terminals whose agents' transcripts grow by 2 KB a second (five of a few
 // hundred KB, one of 100 MB), their companions open, the project's Mission Control read as a view reads it, an agent
 // that commits now and then, a gh that logs each call, and a Codex tree of 2,000 rollouts. The window is the audit's
@@ -818,57 +929,13 @@ export async function runTranscripts(ctx) {
   const driver = makeDriver(inst);
   const stops = [];
   try {
-    const data = makeWorkingData(inst.root, DataSizes[w.size]);
-    const shellPath = path.join(inst.root, "agent-shell.sh");
-    fs.writeFileSync(shellPath, "#!/bin/sh\n/bin/sleep 86400\n", { mode: 0o755 });
-    const pprofPort = await freePort();
-    inst.writeConfig("settings.json", { "debug:pprofport": pprofPort });
-    await launchInstance(ctx, inst, { extraEnv: workingEnv(inst.root, data) });
-    const t = await inst.waitReady((p.readyTimeoutS ?? 60) * 1000);
-    if (t.timedOut) {
-      throw new Error("the app did not reach wave-ready");
-    }
-    await driver.attach();
-    await driver.stopPoll();
-    await sleep((w.startS ?? 3) * 1000);
-
-    const blocks = await driver.pageEval(
-      TranscriptsSetupExpr(
-        data.claude.map((f) => f.cwd),
-        shellPath
-      )
+    const { data, blocks, pprofPort, opened, openCompanions, grower, committer } = await startAgentsAtWork(
+      ctx,
+      inst,
+      driver,
+      w,
+      stops
     );
-    await driver.emulateFocus();
-    for (const blockid of blocks) {
-      await driver.pageEval(AgentStartExpr(blockid));
-    }
-    // A companion that cannot be opened is a status of its own, which the report shows.
-    const openCompanions = async () => {
-      const statuses = [];
-      for (const blockid of blocks) {
-        try {
-          statuses.push((await driver.pageEval(CompanionOpenExpr(blockid)))?.status ?? null);
-        } catch (e) {
-          statuses.push(`error: ${e.message}`);
-        }
-      }
-      return statuses;
-    };
-    const opened = await openCompanions();
-    stops.push(every(CompanionLeaseMs, openCompanions));
-    await driver.pageEval(MissionAskExpr(data.project, w.askEveryS));
-    stops.push(every(w.askEveryS * 1000, () => driver.pageEval(MissionAskExpr(data.project, w.askEveryS))));
-
-    const grower = new TranscriptGrower({
-      claude: data.claude,
-      codexNewest: data.codexNewest[0],
-      intervalMs: w.growEveryMs ?? 1000,
-    });
-    grower.start();
-    stops.push(() => grower.stop());
-    const committer = new AgentCommitter(data.project);
-    committer.start(w.commitEveryS * 1000);
-    stops.push(() => committer.stop());
 
     await sleep(w.settleS * 1000);
     const watcher = new SnapshotWatcher(path.join(inst.dataDir, "molten", "mission"));
@@ -966,4 +1033,8 @@ export const Runners = {
   mods: runMods,
   working: runWorking,
   transcripts: runTranscripts,
+  hiddenviews: runHiddenViews,
+  webviews: runWebviews,
+  restart: runRestart,
+  windowstates: runWindowStates,
 };

@@ -151,6 +151,17 @@ export async function pinDefaultContext(client) {
   return client;
 }
 
+// A tab view loads the app's page from the package: served by the app scheme (molten-app://app/index.html, #2847), a
+// file (file://.../frontend/index.html) before.
+export const TabViewUrl = /^molten-app:\/\/app\/index\.html|\/frontend\/index\.html/;
+
+// What a tab view says of itself (#2857): its tab, its activity state (DS-PERF-008), its document's visibility and focus.
+export const ViewStateExpr = `(() => ({
+    tabId: globalThis.globalAtoms ? globalStore.get(globalAtoms.staticTabId) ?? null : null,
+    state: globalThis.moltenTabActivity?.state() ?? null,
+    visibility: document.visibilityState,
+    focused: document.hasFocus() }))()`;
+
 // Tab id shown on screen: the tab view at the window's origin with a non-zero width.
 export const OnScreenTabIdExpr = `(() => { const { BaseWindow } = require("electron");
     return BaseWindow.getAllWindows().filter((w) => !w.isDestroyed()).flatMap((w) => w.contentView.children)
