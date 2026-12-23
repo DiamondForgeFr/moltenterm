@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>#3067 Terminal ou Conversation (v2)</title>
+<title>#3067 Terminal ou Conversation (v3, validée)</title>
 <style>
 :root{
   --s0:#141210;--s1:#1a1815;--s2:#23201c;--s3:#2b2723;
@@ -81,14 +81,28 @@ details[open]>summary>.chev{transform:rotate(90deg)}
 .ai p{margin:0 0 10px}.ai p:last-child{margin:0}
 .ai code{font:13px var(--mono);background:color-mix(in srgb,var(--veil) 8%,transparent);padding:1px 5px;border-radius:4px}
 
-/* Les changements : un seul bloc, des lignes à plat */
-.changes{border:1px solid var(--l2);border-radius:6px;background:var(--s2);margin:0 0 10px;overflow:hidden}
-.chead{display:flex;align-items:center;gap:10px;padding:8px 8px 8px 14px;font-weight:500}
-.chead .sp{flex:1}
-.file{border-top:1px solid var(--l1)}
-.file>summary{display:flex;align-items:center;gap:10px;min-height:34px;padding:0 14px}
-.file>summary:hover{background:color-mix(in srgb,var(--veil) 4%,transparent)}
-.file .path{font:12px var(--mono);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* Les étapes, sur un fil : faite, en cours, à venir */
+.line{list-style:none;margin:0;padding:0}
+#live{margin:0 0 20px}#live .work{margin:0}
+.stp{position:relative}
+.stp::before{content:"";position:absolute;left:11px;top:0;bottom:0;width:2px;background:var(--l2)}
+.stp.ok::before{background:color-mix(in srgb,var(--ok) 55%,transparent)}
+.line>.stp:first-child::before{top:17px}.line>.stp:last-child::before{bottom:auto;height:17px}
+.line>.stp:first-child:last-child::before{display:none}
+.stp summary,.row{position:relative;display:flex;align-items:center;gap:10px;min-height:34px;padding:0 8px 0 6px;border-radius:4px;color:var(--t3);font-size:14px}
+.stp summary{width:fit-content;max-width:100%;color:var(--t2)}
+.stp summary:hover{color:var(--t1)}
+.nm{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mark{width:12px;height:12px;border-radius:50%;border:2px solid var(--t3);background:var(--s1);flex:none}
+.stp.ok .mark{border-color:var(--ok)}
+.now .row{color:var(--t1);font-weight:500;background:color-mix(in srgb,var(--run) 9%,var(--s1))}
+.now .row .meta{margin-left:auto;font-weight:400}
+.now .dominos{width:12px;gap:2px;justify-content:center}.now .dominos i{width:2px}
+.now .dot{width:12px;height:12px}
+.stp .steps{padding:0 0 12px 28px;font-size:13px}
+.stp .diff{border-radius:4px;margin-top:4px}
+.review{margin-left:8px;min-height:28px;padding:0 8px;border-radius:4px;color:var(--t2);font-size:12px}
+.review:hover{background:color-mix(in srgb,var(--veil) 8%,transparent);color:var(--t1)}
 .plus{color:var(--ok);font:12px var(--mono)}.minus{color:var(--bad);font:12px var(--mono)}
 .diff{font:12px/1.65 var(--mono);background:color-mix(in srgb,var(--sink) 25%,transparent);overflow-x:auto;padding:6px 0}
 .diff div{padding:0 14px;white-space:pre;min-width:max-content}
@@ -97,9 +111,39 @@ details[open]>summary>.chev{transform:rotate(90deg)}
 .after{display:flex;gap:2px;margin:0 0 26px -6px;color:var(--t3)}
 .after .ico{color:var(--t3)}.after svg{width:14px;height:14px}
 
-/* Il a besoin de toi */
-.ask{border-left:2px solid var(--wait);padding:2px 0 2px 16px;margin:0 0 20px}
-.ask h3{margin:0 0 8px;font-size:15px;font-weight:600;text-wrap:balance}
+/* Copier : un bouton au même endroit partout */
+.copy{width:28px;height:28px;border-radius:4px;display:grid;place-items:center;color:var(--t3);flex:none}
+.copy svg{width:14px;height:14px}
+.copy:hover{background:color-mix(in srgb,var(--veil) 9%,transparent);color:var(--t1)}
+.copy.ok{color:var(--ok)}
+.code{position:relative;margin:0 0 10px}
+.code .cmd{padding-right:46px}
+.code>.copy{position:absolute;top:7px;right:7px}
+.me{position:relative}
+.me>.copy{position:absolute;left:-34px;bottom:5px}
+.said{position:relative}
+.said>.copy{position:absolute;right:-34px;top:-2px}
+@container (max-width:800px){.said>.copy{right:-6px;background:var(--s1)}}
+.me>.copy,.said>.copy{opacity:0;transition:opacity .12s}
+.me:hover>.copy,.said:hover>.copy,.me>.copy:focus-visible,.said>.copy:focus-visible,.copy.ok{opacity:1!important}
+@media (hover:none){.me>.copy,.said>.copy{opacity:1}}
+::selection{background:color-mix(in srgb,var(--action) 34%,transparent)}
+
+/* Il a besoin de toi : la demande prend la place du champ */
+.need{border-color:color-mix(in srgb,var(--wait) 55%,transparent);padding:14px 16px 12px}
+.need h3{margin:0 0 10px;font-size:15px;font-weight:600;text-wrap:balance}
+.need .step-n{font-size:12px;color:var(--t3);margin:0 0 2px;display:flex;gap:8px;align-items:center}
+.other{display:flex;gap:12px;align-items:center;border-top:1px solid var(--l1);padding:4px 8px}
+.other kbd{font:12px var(--mono);color:var(--t3)}
+.other input{flex:1;min-width:0;height:34px;border:0;background:none;color:inherit;font:inherit;font-size:14px;outline:0}
+.other input::placeholder{color:var(--t3);opacity:1}
+.other:focus-within{background:color-mix(in srgb,var(--veil) 6%,transparent)}
+.opt .tick{width:16px;height:16px;border:1px solid var(--t3);border-radius:4px;display:grid;place-items:center;align-self:center;flex:none}
+.opt .tick svg{width:12px;height:12px;stroke-width:3;opacity:0}
+.opt[aria-checked=true] .tick{background:var(--t1);border-color:var(--t1);color:var(--s1)}.opt[aria-checked=true] .tick svg{opacity:1}
+.acts .sp{flex:1}
+.qa{margin:0 0 20px;color:var(--t2);font-size:14px}
+.qa div{padding:3px 0}.qa b{color:var(--t1);font-weight:500}
 .cmd{font:13px/1.6 var(--mono);background:color-mix(in srgb,var(--sink) 30%,transparent);border-radius:4px;padding:10px 14px;overflow-x:auto;white-space:pre}
 .meta{font-size:12px;color:var(--t3)}
 .acts{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px}
@@ -123,7 +167,11 @@ details[open]>summary>.chev{transform:rotate(90deg)}
 /* Champ de saisie */
 .foot{flex:none;padding:0 20px 16px}
 .state{display:flex;gap:9px;align-items:center;min-height:32px;padding:0 4px;color:var(--t2)}
-.state .sp{flex:1}
+/* L'agent réfléchit : là où sa réponse va s'écrire */
+.think{display:flex;gap:10px;align-items:center;min-height:28px;margin:0 0 20px;color:var(--t2);font-size:14px}
+.foot{position:relative}
+.pill{position:absolute;left:50%;top:-42px;transform:translateX(-50%);z-index:2;display:flex;gap:9px;align-items:center;height:32px;padding:0 14px;border:1px solid var(--l2);border-radius:16px;background:var(--s3);box-shadow:var(--shadow);color:var(--t2);font-size:12px;white-space:nowrap}
+.pill:hover{color:var(--t1)}
 .dot{width:8px;height:8px;border-radius:50%;background:var(--ok);flex:none}
 .dominos{display:flex;gap:3px}.dominos i{width:3px;height:11px;background:var(--run);border-radius:1px;animation:dom 1s infinite}
 .dominos i:nth-child(2){animation-delay:.12s}.dominos i:nth-child(3){animation-delay:.24s}.dominos i:nth-child(4){animation-delay:.36s}
@@ -196,9 +244,10 @@ dialog .ico{position:fixed;top:14px;right:14px;background:var(--s3);color:var(--
 </svg>
 
 <div class="lab">
-  <strong>Maquette #3067, v2</strong>
+  <strong>Maquette #3067, v3</strong>
   <span data-group="state"><b>Moment</b>
     <button data-v="new" aria-pressed="false">Début</button><button data-v="work" aria-pressed="false">Travaille</button><button data-v="perm" aria-pressed="false">Autorisation</button><button data-v="ask" aria-pressed="false">Question</button><button data-v="done" aria-pressed="true">Terminé</button></span>
+  <span data-group="work"><b>Travail</b><button data-v="short" aria-pressed="true">Court</button><button data-v="long" aria-pressed="false">Long</button></span>
   <span data-group="agent"><b>Agent</b><button data-v="claude" aria-pressed="true">Claude Code</button><button data-v="codex" aria-pressed="false">Codex</button></span>
   <span data-group="width"><b>Largeur</b><button data-v="wide" aria-pressed="true">Large</button><button data-v="narrow" aria-pressed="false">Étroite</button></span>
   <span data-group="theme"><b>Thème</b><button data-v="dark" aria-pressed="true">Sombre</button><button data-v="light" aria-pressed="false">Clair</button></span>
@@ -228,47 +277,28 @@ dialog .ico{position:fixed;top:14px;right:14px;background:var(--s3);color:var(--
         <button class="start" data-fill="J'aimerais ajouter "><svg><use href="#i-plus"/></svg>Ajouter une fonction</button>
       </div>
 
-      <div data-when="work perm ask done">
-        <div class="me"><div class="pics"><button class="pic" aria-label="Voir l'image en grand"><img class="demo" alt="Capture du panier, total affiché 47,70 €"></button></div>
+      <div data-when="work perm ask idle done">
+        <div class="me" data-work="long" hidden><div class="txt">Je veux des codes promo qui offrent la livraison, du panier jusqu'à la facture. Un seul code par commande.</div></div>
+        <div class="me" data-work="short"><div class="pics"><button class="pic" aria-label="Voir l'image en grand"><img class="demo" alt="Capture du panier, total affiché 47,70 €"></button></div>
           <div class="txt">Le total du panier est faux avec un code promo, regarde. Tu peux corriger et ajouter un test ?</div></div>
       </div>
 
-      <div data-when="work perm ask">
-        <div class="ai"><p>Trouvé : la remise s'applique aussi à la livraison. Je la limite aux articles.</p></div>
-        <details class="work"><summary>4 fichiers lus, 2 modifiés<svg class="chev"><use href="#i-chev"/></svg></summary>
-          <div class="steps"><div class="step"><svg><use href="#i-find"/></svg><span class="path">applyPromo</span></div><div class="step"><svg><use href="#i-file"/></svg><span class="path">src/cart/total.ts</span><span class="plus">+2</span><span class="minus">−3</span></div><div class="step"><svg><use href="#i-file"/></svg><span class="path">src/cart/total.test.ts</span><span class="plus">+12</span></div></div></details>
-      </div>
-
       <div data-when="done">
-        <details class="work"><summary>A travaillé 54 s<svg class="chev"><use href="#i-chev"/></svg></summary>
-          <div class="steps"><p>Je regarde d'abord comment le total est calculé.</p>
-            <div class="step"><svg><use href="#i-find"/></svg><span class="path">applyPromo</span></div>
-            <div class="step"><svg><use href="#i-file"/></svg><span class="path">src/cart/total.ts</span></div>
-            <div class="step"><svg><use href="#i-file"/></svg><span class="path">src/cart/promo.ts</span></div>
-            <p>Trouvé : la remise s'applique aussi à la livraison.</p>
-            <div class="step"><svg><use href="#i-term"/></svg><span class="path">npm test -- cart</span><svg style="color:var(--ok)"><use href="#i-check"/></svg></div></div></details>
-        <div class="ai"><p>C'est corrigé : la remise ne porte plus que sur les articles, pas sur la livraison. Ton panier affiche maintenant <strong>48,00 €</strong>.</p><p>J'ai ajouté un test pour ce cas, et les 18 tests du panier passent.</p></div>
-        <div class="changes"><div class="chead">2 fichiers modifiés <span class="plus">+14</span><span class="minus">−3</span><span class="sp"></span><button class="btn sm">Relire</button></div>
-          <details class="file"><summary><span class="path">src/cart/total.ts</span><span class="plus">+2</span><span class="minus">−3</span><svg class="chev"><use href="#i-chev"/></svg></summary>
-            <div class="diff"><div>  const subtotal = sum(items);</div><div class="d">- const gross = subtotal + shipping;</div><div class="d">- const discount = applyPromo(gross, promo);</div><div class="d">- return gross - discount;</div><div class="a">+ const discount = applyPromo(subtotal, promo);</div><div class="a">+ return subtotal - discount + shipping;</div></div></details>
-          <details class="file"><summary><span class="path">src/cart/total.test.ts</span><span class="plus">+12</span><svg class="chev"><use href="#i-chev"/></svg></summary>
-            <div class="diff"><div class="a">+ it("ne remise pas la livraison", () => {</div><div class="a">+   expect(total(cart, "TEST10")).toBe(48);</div><div class="a">+ });</div></div></details></div>
-        <div class="after"><button class="ico" aria-label="Copier la réponse" title="Copier"><svg><use href="#i-copy"/></svg></button><button class="ico" aria-label="Écouter la réponse" title="Écouter"><svg><use href="#i-sound"/></svg></button></div>
+        <div id="past"></div>
+        <div class="ai" data-work="long" hidden><p>C'est en place : un code promo peut maintenant offrir la livraison. Le panier, le paiement et la facture affichent le même total, et un deuxième code est refusé avec un message clair.</p><p>Les 312 tests passent. Il reste une chose à faire de ton côté : appliquer la mise à jour de la base avant la mise en ligne.</p></div>
+        <div class="ai" data-work="short"><p>C'est corrigé : la remise ne porte plus que sur les articles, pas sur la livraison. Ton panier affiche maintenant <strong>48,00 €</strong>.</p><p>J'ai ajouté un test pour ce cas, et les 18 tests du panier passent. Pour les relancer :</p><div class="code"><div class="cmd">npm test -- cart</div></div></div>
+        <div class="after"><button class="copy" id="copyall" aria-label="Copier la réponse" title="Copier la réponse"><svg><use href="#i-copy"/></svg></button><button class="ico" aria-label="Écouter la réponse" title="Écouter"><svg><use href="#i-sound"/></svg></button><button class="review" title="Ouvrir les changements pour les relire">Relire les changements <span data-work="short"><span class="plus">+14</span> <span class="minus">−3</span></span><span data-work="long" hidden><span class="plus">+221</span> <span class="minus">−26</span></span></button></div>
       </div>
-
-      <div data-when="perm"><div class="ask"><h3>Je peux lancer les tests du panier ?</h3><div class="cmd">npm test -- cart</div>
-        <div class="acts"><button class="btn pri">Autoriser</button><button class="btn">Refuser</button><button class="lnk go-term">Répondre dans le terminal</button><span class="meta">Reste 1:52</span></div></div></div>
-
-      <div data-when="ask"><div class="ask"><h3>Un code promo peut-il aussi offrir la livraison ?</h3>
-        <button class="opt"><kbd>1</kbd><span>Non, jamais<small>La remise porte seulement sur les articles.</small></span></button>
-        <button class="opt"><kbd>2</kbd><span>Oui, pour certains codes<small>J'ajoute une option au code promo.</small></span></button>
-        <div class="acts"><button class="lnk go-term">Répondre dans le terminal</button></div></div></div>
 
       <div id="sent"></div>
+      <div id="live" data-when="work perm ask idle" role="status"></div>
     </div></div>
 
     <div class="foot"><div class="col">
-      <div class="state" id="state"></div>
+      <button class="pill" id="pill" hidden></button>
+      <div class="box need" data-when="perm" role="group" aria-label="Autorisation demandée"><h3>Je peux lancer les tests du panier ?</h3><div class="code"><div class="cmd">npm test -- cart</div></div>
+        <div class="acts"><button class="btn pri" id="allow">Autoriser</button><button class="btn" id="deny">Refuser</button><span class="meta">Reste 1:52</span><span class="sp"></span><button class="lnk go-term">Répondre dans le terminal</button></div></div>
+      <div class="box need" id="q" data-when="ask" role="group" aria-label="Question de Jules"></div>
       <div class="box" id="box">
         <div id="typing">
           <div class="thumbs" id="thumbs" hidden></div>
@@ -276,7 +306,7 @@ dialog .ico{position:fixed;top:14px;right:14px;background:var(--s3);color:var(--
           <div class="tools">
             <button class="round" id="add" aria-label="Ajouter" aria-expanded="false" title="Ajouter une image ou un fichier"><svg><use href="#i-plus"/></svg></button>
             <button class="chip go-term" title="Changer de modèle dans le terminal"><span id="model"></span><svg class="chev" style="transform:rotate(90deg)"><use href="#i-chev"/></svg></button>
-            <span class="chip" data-when="work perm ask done" title="Contexte utilisé"><svg class="ring" viewBox="0 0 24 24" style="transform:rotate(-90deg)"><circle cx="12" cy="12" r="9" style="opacity:.25"/><circle cx="12" cy="12" r="9" pathLength="100" stroke-dasharray="38 100"/></svg><span class="w">38 %</span></span>
+            <span class="chip" data-when="work perm ask idle done" title="Contexte utilisé"><svg class="ring" viewBox="0 0 24 24" style="transform:rotate(-90deg)"><circle cx="12" cy="12" r="9" style="opacity:.25"/><circle cx="12" cy="12" r="9" pathLength="100" stroke-dasharray="38 100"/></svg><span class="w">38 %</span></span>
             <span class="sp"></span>
             <button class="round" id="mic" aria-label="Dicter" title="Dicter"><svg><use href="#i-mic"/></svg></button>
             <button class="round" id="talk" aria-label="Parler avec Jules" title="Parler avec Jules"><svg><use href="#i-wave"/></svg></button>
@@ -306,10 +336,46 @@ dialog .ico{position:fixed;top:14px;right:14px;background:var(--s3);color:var(--
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const Demo="data:image/svg+xml,"+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="520" height="300" font-family="sans-serif"><rect width="520" height="300" fill="#fdfcfa"/><text x="32" y="52" font-size="24" font-weight="700" fill="#222">Votre panier</text><g font-size="17" fill="#444"><text x="32" y="102">Tasse en grès × 2</text><text x="430" y="102">50,00 €</text><text x="32" y="138">Livraison</text><text x="438" y="138">3,00 €</text><text x="32" y="174" fill="#1e7f52">Code TEST10</text><text x="428" y="174" fill="#1e7f52">−5,30 €</text></g><path d="M32 200h456" stroke="#ddd"/><text x="32" y="242" font-size="21" font-weight="700" fill="#222">Total</text><rect x="404" y="216" width="92" height="38" rx="6" fill="none" stroke="#e0402f" stroke-width="3"/><text x="414" y="242" font-size="20" font-weight="700" fill="#222">47,70 €</text></svg>');
 let state="done",agent="claude",pics=[],mode="",timer;
-const wait=t=>`<span class="dot" style="background:var(--wait)"></span><span>${t}</span>`;
-const States={new:"",done:"",
-  work:'<span class="dominos" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span>Lance les tests du panier</span><span class="sp"></span><span class="meta">48 s</span>',
-  perm:wait("Jules attend ton accord"),ask:wait("Jules attend ta réponse")};
+/* Tout ce qui se passe entre la question et la réponse */
+const read=(i,t)=>`<div class="step">${icon(i)}<span class="path">${t}</span></div>`;
+const diff=(f,rows)=>`<div class="step">${`<svg><use href="#i-file"/></svg>`}<span class="path">${f}</span></div><div class="diff">${rows.map(r=>`<div class="${r[0]==="+"?"a":r[0]==="-"?"d":""}">${r}</div>`).join("")}</div>`;
+let at=3;
+const steps=()=>[
+  {t:"Cherche d'où vient l'erreur",s:"14 s",d:`<p>Je regarde d'abord comment le total est calculé.</p>${read("find","applyPromo")}${read("file","src/cart/total.ts")}${read("file","src/cart/promo.ts")}<p>Trouvé : la remise s'applique aussi à la livraison.</p>`},
+  {t:"Corrige le calcul du total",s:"11 s",n:'<span class="plus">+2</span><span class="minus">−3</span>',d:diff("src/cart/total.ts",["  const subtotal = sum(items);","- const gross = subtotal + shipping;","- const discount = applyPromo(gross, promo);","- return gross - discount;","+ const discount = applyPromo(subtotal, promo);","+ return subtotal - discount + shipping;"])},
+  {t:"Ajoute un test",s:"17 s",n:'<span class="plus">+12</span>',d:diff("src/cart/total.test.ts",['+ it("ne remise pas la livraison", () => {','+   expect(total(cart, "TEST10")).toBe(48);',"+ });"])},
+  {t:"Lance les tests du panier",s:"12 s",d:`${read("term","npm test -- cart")}<p>18 tests passent.</p>`}];
+const nums=(a,d)=>`<span class="plus">+${a}</span>${d?`<span class="minus">−${d}</span>`:""}`;
+const longSteps=()=>[
+  {t:"Lit le panier, le paiement et la facture",s:"48 s",d:`<p>Je regarde où passe un code promo aujourd'hui.</p>${read("find","promo")}${read("file","src/cart/total.ts")}${read("file","src/cart/promo.ts")}${read("file","src/checkout/payment.ts")}${read("file","src/invoice/lines.ts")}<p>Un code n'est connu que du panier : le paiement et la facture ne voient que le total.</p>`},
+  {t:"Ajoute « livraison offerte » au code promo",s:"32 s",n:nums(9,1),d:diff("src/cart/promo.ts",["  type Promo = {","-   percent: number;","+   percent?: number;","+   freeShipping?: boolean;","  };"])},
+  {t:"Applique la livraison offerte au total",s:"26 s",n:nums(6,2),d:diff("src/cart/total.ts",["- return subtotal - discount + shipping;","+ const fee = promo?.freeShipping ? 0 : shipping;","+ return subtotal - discount + fee;"])},
+  {t:"Prépare la mise à jour de la base",s:"41 s",n:nums(18),d:diff("db/014_free_shipping.sql",["+ ALTER TABLE promo","+   ADD COLUMN free_shipping boolean NOT NULL DEFAULT false;"])},
+  {t:"Affiche « Livraison offerte » dans le panier",s:"52 s",n:nums(24,6),d:`${read("file","src/cart/summary.tsx")}${read("file","src/cart/summary.css")}`},
+  {t:"Refuse deux codes à la suite",s:"37 s",n:nums(15,3),d:read("file","src/cart/promo.ts")},
+  {t:"Ajoute les messages d'erreur",s:"19 s",n:nums(12),d:`${read("file","src/i18n/fr.json")}${read("file","src/i18n/en.json")}`},
+  {t:"Ajoute 6 tests du panier",s:"1 min 04 s",n:nums(88),d:read("file","src/cart/promo.test.ts")},
+  {t:"Lance les tests du panier",s:"22 s",d:`${read("term","npm test -- cart")}<p>24 tests passent.</p>`},
+  {t:"Transmet le code au paiement",s:"45 s",n:nums(21,8),d:read("file","src/checkout/payment.ts")},
+  {t:"Ajoute la ligne sur la facture",s:"33 s",n:nums(17,4),d:read("file","src/invoice/lines.ts")},
+  {t:"Vérifie le parcours dans le navigateur",s:"1 min 12 s",d:`${read("crop","Panier, paiement, facture")}<p>Le total est le même aux trois endroits.</p>`},
+  {t:"Lance tous les tests",s:"58 s",d:`${read("term","npm test")}<p>312 tests passent.</p>`},
+  {t:"Met à jour la documentation",s:"24 s",n:nums(11,2),d:read("file","docs/promo.md")}];
+let long=false;
+const dominos='<span class="dominos" aria-hidden="true"><i></i><i></i><i></i><i></i></span>';
+const chev='<svg class="chev"><use href="#i-chev"/></svg>';
+const doneStep=x=>`<li class="stp ok"><details><summary><span class="mark"></span><span class="nm">${x.t}</span>${x.n||""}<span class="meta">${x.s}</span>${chev}</summary><div class="steps">${x.d}</div></details></li>`;
+const folded=(l,label)=>l.length?`<details class="work" open><summary>${label}${chev}</summary><ol class="line">${l.map(doneStep).join("")}</ol></details>`:"";
+function drawSteps(){
+  const all=long?longSteps():steps();if(state==="ask")at=1;if(state==="work"||state==="perm")at=long?8:3;
+  $$("[data-work]").forEach(e=>e.hidden=e.dataset.work!==(long?"long":"short"));
+  if(state==="done"){$("#past").innerHTML=folded(all,`${all.length} étapes, ${long?"9 min 13 s":"54 s"}`);return}
+  const next=x=>`<li class="stp"><span class="row"><span class="mark"></span><span class="nm">${x.t}</span></span></li>`;
+  const todo=all.slice(at+1),near=todo.length>4?todo.slice(0,2):todo,far=todo.slice(near.length);
+  const now={work:[dominos,"6 s"],perm:['<span class="dot" style="background:var(--wait)"></span>',"attend ton accord"],ask:['<span class="dot" style="background:var(--wait)"></span>',"attend ta réponse"],idle:['<span class="mark"></span>',"en pause"]}[state];
+  $("#live").innerHTML=now?folded(all.slice(0,at),at>1?`${at} étapes faites sur ${all.length}`:`1 étape faite sur ${all.length}`)+
+    `<ol class="line"><li class="stp now"><span class="row">${now[0]}<span class="nm">${all[at].t}</span><span class="meta">${now[1]}</span></span></li>${near.map(next).join("")}</ol>${far.length?`<details class="work later"><summary>${far.length} autres à venir${chev}</summary><ol class="line">${far.map(next).join("")}</ol></details>`:""}`:"";
+}
 const icon=n=>`<svg><use href="#i-${n}"/></svg>`;
 function tui(){
   const c=agent==="claude",b=c?'<span class="o">⏺</span>':'<span class="g">•</span>';
@@ -327,13 +393,80 @@ function buttons(){
 }
 function render(){
   $$("[data-when]").forEach(e=>e.hidden=!e.dataset.when.split(" ").includes(state));
-  $("#state").innerHTML=States[state];$("#state").hidden=!States[state];
+  drawSteps();
   $("#ctx").textContent=(agent==="claude"?"Claude Code":"Codex")+" · demo-shop";
   $("#model").textContent=agent==="claude"?"Opus 5.6":"Modèle Codex";
   $("#msg").placeholder=state==="work"?"Ajoute une précision, Jules la lira":"Demande quelque chose à Jules";
-  tui();buttons();bottom();
+  $("#box").hidden=state==="perm"||state==="ask";
+  if(state==="ask")drawQ();
+  copies();tui();buttons();bottom();
 }
-function bottom(){const s=$("#scroll");s.scrollTop=s.scrollHeight}
+/* Les questions, une à la fois, à la place du champ */
+const Qs=[
+  {t:"Un code promo peut-il aussi offrir la livraison ?",o:[["Non, jamais","La remise porte seulement sur les articles."],["Oui, pour certains codes","J'ajoute une option au code promo."]]},
+  {t:"Quels cas je teste aussi ?",multi:true,o:[["Un code expiré",""],["Un panier vide",""],["Deux codes à la suite",""]]}];
+let qi=0,answers=[];
+function drawQ(){
+  const q=Qs[qi],m=q.multi;
+  $("#q").innerHTML=`<div class="step-n">Question ${qi+1} sur ${Qs.length}${m?", plusieurs réponses possibles":""}</div><h3>${q.t}</h3>`+
+    q.o.map(([l,d],i)=>`<button class="opt" data-i="${i}"${m?' role="checkbox" aria-checked="false"':""}><kbd>${i+1}</kbd>${m?`<span class="tick">${icon("check")}</span>`:""}<span>${l}${d?`<small>${d}</small>`:""}</span></button>`).join("")+
+    `<label class="other"><kbd>${q.o.length+1}</kbd><input id="other" aria-label="Une autre réponse" placeholder="Une autre réponse"></label>`+
+    `<div class="acts"><button class="btn pri" id="answer" ${m?"":"hidden"}>Répondre</button>${qi?'<button class="btn" id="qback">Question précédente</button>':""}<span class="sp"></span><button class="lnk" id="skip">Ne pas répondre</button><button class="lnk" id="qterm">Répondre dans le terminal</button></div>`;
+  $("#q").querySelectorAll(".opt").forEach(b=>b.onclick=()=>{
+    if(!m)return answer(q.o[+b.dataset.i][0]);
+    b.setAttribute("aria-checked",b.getAttribute("aria-checked")!=="true")});
+  $("#other").oninput=()=>{if(!m)$("#answer").hidden=!$("#other").value.trim()};
+  $("#other").onkeydown=e=>{if(e.key==="Enter"&&!e.isComposing)$("#answer").click()};
+  $("#answer").onclick=()=>{
+    const all=[...$("#q").querySelectorAll('.opt[aria-checked="true"]')].map(b=>q.o[+b.dataset.i][0]);
+    if($("#other").value.trim())all.push($("#other").value.trim());
+    if(all.length)answer(all.join(", "))};
+  if(qi)$("#qback").onclick=()=>{qi--;answers.pop();drawQ()};
+  $("#skip").onclick=()=>note([["Question sans réponse",Qs[qi].t]],"idle");
+  $("#qterm").onclick=()=>show(false);
+  $("#q .opt").focus({preventScroll:true});
+}
+function answer(a){answers.push([Qs[qi].t,a]);if(++qi<Qs.length)return drawQ();note(answers,"work")}
+function note(rows,next){
+  const d=document.createElement("div");d.className="qa";
+  d.append(...rows.map(([q,a])=>{const r=document.createElement("div"),b=document.createElement("b");b.textContent=a;r.append(q+" ",b);return r}));
+  $("#sent").append(d);qi=0;answers=[];state=next;render();if(next==="idle")$("#msg").focus();
+}
+$("#allow").onclick=()=>note([["Autorisé :","npm test -- cart"]],"work");
+$("#deny").onclick=()=>note([["Refusé :","npm test -- cart"]],"idle");
+document.addEventListener("keydown",e=>{
+  if(state!=="ask"||$("#conv").hidden||e.metaKey||e.ctrlKey||e.altKey)return;
+  if(e.key==="Escape")return $("#skip").click();
+  const opts=[...$("#q").querySelectorAll(".opt"),$("#other")],at=opts.indexOf(document.activeElement);
+  if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();return opts[(at+(e.key==="ArrowDown"?1:-1)+opts.length)%opts.length].focus()}
+  if(e.target.id==="other"||!/^[1-9]$/.test(e.key))return;
+  const o=opts[+e.key-1];if(!o)return;e.preventDefault();o.id==="other"?o.focus():o.click();
+});
+/* Copier : le texte propre, sans les bords ni les retours à la ligne du terminal */
+async function copy(b,text){
+  try{await navigator.clipboard.writeText(text)}catch{return}
+  b.classList.add("ok");b.innerHTML=icon("check");const l=b.title;b.title="Copié";b.setAttribute("aria-label","Copié");
+  setTimeout(()=>{b.classList.remove("ok");b.innerHTML=icon("copy");b.title=l;b.setAttribute("aria-label",l)},1400);
+}
+const plain=el=>{const c=el.cloneNode(true);c.querySelectorAll(".copy").forEach(x=>x.remove());return [...c.children].map(x=>x.textContent).join("\n\n")};
+function copies(){
+  const add=(el,label,get)=>{if(el.querySelector(":scope>.copy"))return;const b=document.createElement("button");b.className="copy";b.title=label;b.setAttribute("aria-label",label);b.innerHTML=icon("copy");b.onclick=()=>copy(b,get());el.append(b)};
+  $$(".me").forEach(e=>e.querySelector(".txt")&&add(e,"Copier le message",()=>e.querySelector(".txt").textContent));
+  $$(".said").forEach(e=>add(e,"Copier le texte",()=>plain(e)));
+  $$(".code").forEach(e=>add(e,"Copier la commande",()=>e.querySelector(".cmd").textContent));
+  $$(".diff").forEach(d=>{
+    if(d.parentElement.classList.contains("code"))return;
+    const w=document.createElement("div");w.className="code";w.style.margin=0;d.replaceWith(w);w.append(d);
+    add(w,"Copier le nouveau code",()=>[...d.children].filter(x=>!x.classList.contains("d")).map(x=>x.textContent.slice(2)).join("\n"))});
+}
+function bottom(){const s=$("#scroll");s.scrollTop=s.scrollHeight;pill()}
+/* Remonté dans le fil : l'état reste visible, un clic ramène en bas */
+function pill(){
+  const s=$("#scroll"),up=s.scrollHeight-s.scrollTop-s.clientHeight>60;
+  $("#pill").hidden=!up;if(!up)return;
+  $("#pill").innerHTML=state==="work"?'<span class="dominos" aria-hidden="true"><i></i><i></i><i></i><i></i></span>Lance les tests du panier':'<svg style="width:14px;height:14px;transform:rotate(90deg)"><use href="#i-chev"/></svg>Revenir en bas';
+}
+$("#scroll").addEventListener("scroll",pill);$("#pill").onclick=bottom;addEventListener("resize",pill);
 function show(conv){$("#conv").hidden=!conv;$("#tui").hidden=conv;$("#b-conv").setAttribute("aria-checked",conv);$("#b-term").setAttribute("aria-checked",!conv)}
 function picture(src){const b=document.createElement("button");b.className="pic";b.setAttribute("aria-label","Voir l'image en grand");const i=new Image();i.src=src;i.alt="Image jointe";b.append(i);return b}
 function drawThumbs(){
@@ -343,7 +476,7 @@ function drawThumbs(){
 function addFiles(files){for(const f of files)if(f.type.startsWith("image/"))pics.push(URL.createObjectURL(f));drawThumbs()}
 function send(text){
   text=(text??$("#msg").value).trim();if(!text&&!pics.length)return;
-  if(state==="new"||state==="done"){state="work"}
+  if(["new","done","idle"].includes(state))state="work";
   const m=document.createElement("div");m.className="me";
   if(pics.length){const p=document.createElement("div");p.className="pics";p.append(...pics.map(picture));m.append(p)}
   if(text){const x=document.createElement("div");x.className="txt";x.textContent=text;m.append(x)}
@@ -361,6 +494,7 @@ function voice(kind){
   $("#vok").focus();
 }
 $$(".demo").forEach(i=>i.src=Demo);
+$("#copyall").onclick=e=>copy(e.currentTarget,plain($('[data-when="done"] .ai:not([hidden])')));
 $("#b-conv").onclick=()=>show(true);$("#b-term").onclick=()=>show(false);
 $$(".go-term").forEach(b=>b.onclick=()=>show(false));
 $$(".start").forEach(b=>b.onclick=()=>{$("#msg").value=b.dataset.fill;$("#msg").focus();buttons()});
@@ -379,7 +513,8 @@ document.addEventListener("click",e=>{const p=e.target.closest(".pic");if(p){$("
 $("#big").onclick=()=>$("#big").close();
 $$("[data-group]").forEach(g=>g.onclick=e=>{const b=e.target.closest("button");if(!b)return;
   g.querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed",x===b));const v=b.dataset.v;
-  if(g.dataset.group==="state"){state=v;$("#sent").replaceChildren();voice("")}if(g.dataset.group==="agent")agent=v;
+  if(g.dataset.group==="state"){state=v;qi=0;answers=[];$("#sent").replaceChildren();voice("")}if(g.dataset.group==="agent")agent=v;
+  if(g.dataset.group==="work"){long=v==="long";$("#sent").replaceChildren()}
   if(g.dataset.group==="width")$("#pane").classList.toggle("narrow",v==="narrow");
   if(g.dataset.group==="theme")document.documentElement.dataset.theme=v;render()});
 render();
