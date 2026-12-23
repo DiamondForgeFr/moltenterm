@@ -364,7 +364,7 @@ func TestStopSecurityFixLeavesWorkThatIsNotMoltenTerms(t *testing.T) {
 	}
 	// A fix that waits has no agent to stop.
 	w := makeSecurityFixture(t)
-	w.set(func() { w.loaded = true })
+	w.set(func() { w.strained = true })
 	w.ask(block)
 	res, err = w.r.StopSecurityFix(context.Background(), SecurityFixStopRequest{Dir: w.dir, Fingerprint: block.Fingerprint})
 	if err != nil || res.Status != SecurityFixStoppedStatus || len(w.stopped) != 0 || w.fix(block).State != secfix.FixStopped {

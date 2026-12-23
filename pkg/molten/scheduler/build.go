@@ -68,7 +68,7 @@ func (s *Scheduler) read() reading {
 	snap := Snapshot{At: now.UnixMilli(), Priorities: prio, Running: []RunningRow{}, Waiting: []Row{}, Yours: []Row{}, LongWait: []string{}}
 	snap.Room = Room{
 		Slots:  RoomPlaces{Max: res.Slots.Max, Ceiling: res.Slots.Ceiling, InUse: res.Slots.InUse, Open: res.Slots.Open, Reason: res.Slots.Reason},
-		Agents: RoomAgents{Working: res.Agents.Working, Max: res.Agents.Max, Available: res.Agents.Available, Reason: res.Agents.Reason},
+		Agents: RoomAgents{Working: res.Agents.Working, Max: res.Agents.Max, Available: res.Agents.Available, Reason: roomAgentsWhy(res.Agents)},
 	}
 	for _, h := range res.Slots.Holders {
 		snap.Running = append(snap.Running, RunningRow{Id: h.Id, Kind: h.Kind, Dir: h.Dir, Ticket: h.Ticket, Agent: h.Agent, Branch: h.Branch,
@@ -101,7 +101,7 @@ func (s *Scheduler) read() reading {
 			out.Agent, out.Branch = v.Holder.Agent, v.Holder.Branch
 			out.TicketUrl = s.ticketUrl(t.Dir, t.Ticket)
 			if res.Slots.Reason == resources.ReasonMachineBusy {
-				out.Wait = agentqueue.WhyLoaded
+				out.Wait = slotWaitWhy(res.Machine)
 			}
 		}
 		snap.Waiting = append(snap.Waiting, out)
@@ -110,6 +110,27 @@ func (s *Scheduler) read() reading {
 	snap.LongWait = LongWaiting(snap.Waiting, now)
 	rd.snap = snap
 	return rd
+}
+
+// slotWaitWhy is what a run waits for when no second heavy run may start beside another: the load, else the memory (a
+// critical pressure, or a warning with no room for one more run). The first heavy run never waits for it.
+func slotWaitWhy(m resources.Machine) string {
+	if m.Loaded {
+		return agentqueue.WhyLoaded
+	}
+	return agentqueue.WhyMemory
+}
+
+// roomAgentsWhy is the code the Queue view words for the room of agents (agentqueue's Why codes): the load or the memory when
+// the computer's state refuses an agent, else the limit of the agents at work.
+func roomAgentsWhy(a resources.Agents) string {
+	switch {
+	case a.Reason != resources.ReasonMachineBusy:
+		return a.Reason
+	case a.Cause == resources.CauseLoad:
+		return agentqueue.WhyLoaded
+	}
+	return agentqueue.WhyMemory
 }
 
 // holdsStart: the launch keeps its place in the order but the picker skips it now.

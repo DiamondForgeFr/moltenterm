@@ -136,6 +136,10 @@ export type ResourcesAgents = {
     max: number;
     available: number;
     reason?: string;
+    // The limit that refuses an agent, with reason "machinebusy": "memory" (a critical pressure, or the memory available under
+    // its floor) or "load" (the 5-minute load at 10 per core or more) (#3066). A warning pressure or a loaded computer alone
+    // refuse nothing.
+    cause?: "memory" | "load";
     perslot: number;
     permem: number;
     // Where those two come from, and since when what was learned was taken (Unix ms, absent unless learned) (#2773).

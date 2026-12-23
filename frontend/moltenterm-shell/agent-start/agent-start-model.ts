@@ -18,17 +18,20 @@ const AdviceTimeoutMs = 4000;
 // must match StartAdvice in pkg/molten/resources/startadvice.go
 export type StartAdvice = {
     past: boolean;
-    // "agentlimit": the agents at work fill the places; "machinebusy": the computer is loaded or short of memory.
+    // "agentlimit": the agents at work fill the places; "machinebusy": the computer's state is a real risk (a critical memory
+    // pressure, the memory under its floor, an extreme load), and cause says which one (#3066).
     reason?: string;
+    cause?: string;
     working: number;
     max: number;
     available: number;
 };
 
-// limit: the agents at work are the most the computer takes. over: more work than it takes. busy: the computer is loaded.
+// limit: the agents at work are the most the computer takes. over: more work than it takes. busy: the computer's state is a
+// real risk, and cause says which: its memory or its load.
 export type StartQuestionKind = "limit" | "over" | "busy";
 
-export type StartQuestion = { kind: StartQuestionKind; working: number; max: number };
+export type StartQuestion = { kind: StartQuestionKind; working: number; max: number; cause?: "memory" | "load" };
 
 // The question the advice asks, null when one more agent may start without one.
 export function startQuestion(advice: StartAdvice): StartQuestion {
@@ -38,7 +41,8 @@ export function startQuestion(advice: StartAdvice): StartQuestion {
     const working = advice.working ?? 0;
     const max = advice.max ?? 0;
     if (advice.reason === "machinebusy") {
-        return { kind: "busy", working, max };
+        const cause = advice.cause === "memory" || advice.cause === "load" ? advice.cause : undefined;
+        return { kind: "busy", working, max, cause };
     }
     return { kind: working > max ? "over" : "limit", working, max };
 }
@@ -50,6 +54,12 @@ type CountWords = (key: string, count: number, vars?: I18nVars) => string;
 export function startQuestionText(question: StartQuestion, t: Words, tCount: CountWords): string {
     switch (question.kind) {
         case "busy":
+            if (question.cause === "memory") {
+                return t("agentStart.busyMemory");
+            }
+            if (question.cause === "load") {
+                return t("agentStart.busyLoad");
+            }
             return t("agentStart.busy");
         case "over":
             return t("agentStart.over", { count: question.working, max: question.max });

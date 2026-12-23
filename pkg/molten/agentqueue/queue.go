@@ -81,8 +81,9 @@ const (
 	StateHeld     = "held"
 
 	// Why a launch waits, as codes the window words in the interface language. WhyQueue: other launches start first.
-	// WhyLoaded, WhyMemory, WhyAgentLimit: the budget gives no agent's room (the computer is loaded, short of memory, or
-	// its agents fill their places). WhyAfter: the ticket it follows (WaitingFor) has no merged pull request yet. WhyFailed:
+	// WhyLoaded, WhyMemory, WhyAgentLimit: the budget gives no agent's room (the computer's load is extreme, it is short of
+	// memory, or its agents fill their places; a `warn` memory pressure or a loaded computer alone hold nothing, #3066).
+	// WhyAfter: the ticket it follows (WaitingFor) has no merged pull request yet. WhyFailed:
 	// it failed to start MaxTries times. WhyStarting: the launcher works on it.
 	// WhyTicket: its ticket is not known yet to be an open issue of the project's own repository (closed, of another
 	// repository, or GitHub could not be read). WhyRetry: its last start failed and it waits until RetryAt.

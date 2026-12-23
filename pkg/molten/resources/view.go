@@ -23,7 +23,7 @@
 //	    "cpupressure": 12.5,                       percent of the last 10 s in which a task waited for a processor (Linux with pressure-stall data only)
 //	    "memtotal": 68719476736, "memavailable": 30064771072, "swapused": 0,   bytes (absent: unknown)
 //	    "pressure": "normal",                      normal | warn | critical | unknown (never "normal" when it could not be read)
-//	    "loaded": false                            the load is judged heavy: no new heavy run starts
+//	    "loaded": false                            the load is judged heavy: no heavy run starts beside another
 //	  },
 //	  "reserve": { "cores": 3, "mem": 13743895347 },   what is kept for the developer's own apps
 //	  "slots": {
@@ -38,7 +38,7 @@
 //	  },
 //	  "agents": {
 //	    "working": 4, "max": 6, "available": 2,    agents at work (sub-agents included); the most the computer takes; what may start
-//	    "reason": "",                              "machinebusy" or "agentlimit" when available is 0
+//	    "reason": "", "cause": "",                 "machinebusy" or "agentlimit" when available is 0; with "machinebusy", "cause" is "memory" or "load"
 //	    "perslot": 3, "permem": 1610612736,        agents per heavy place; the memory one agent is reckoned at
 //	    "permemfrom": "default", "perslotfrom": "default",   where those two come from: default, measured (memory only) or learned (#2773)
 //	    "permemsince": 0, "perslotsince": 0,       since when what was learned was taken, unix ms (absent unless learned)
@@ -67,8 +67,10 @@ const (
 	// PressureUnknown: the system does not say, or could not be read. It never stands for "normal".
 	PressureUnknown = "unknown"
 
-	// ReasonMachineBusy: the computer is loaded or short of memory, so nothing new starts. The word is the security fix's
-	// own (secfix.ReasonMachineBusy), so a launch that waits tells the same thing everywhere.
+	// ReasonMachineBusy: the state of the computer refuses what asks. For an agent that is a real risk only (a critical
+	// memory pressure, the memory available under its floor, an extreme load: AgentCause says which, #3066); for a heavy run
+	// beside another it is a load, a critical pressure or a warning with no room for one more run (HeavyOpen). The word is
+	// the security fix's own (secfix.ReasonMachineBusy), so a launch that waits tells the same thing everywhere.
 	ReasonMachineBusy = "machinebusy"
 	// ReasonAgentLimit: the agents at work fill the places the computer has (secfix.ReasonAgentLimit).
 	ReasonAgentLimit = "agentlimit"
@@ -158,8 +160,9 @@ type Slots struct {
 	InUse   int `json:"inuse"`
 	// Threads is the width of one heavy run: the value of GOMAXPROCS and VITEST_MAX_WORKERS for a run that takes a place.
 	Threads int `json:"threads"`
-	// Open: a new heavy run may start. False while the computer is loaded or short of memory (Reason says
-	// ReasonMachineBusy); a place already held is never taken back.
+	// Open: a heavy run may start beside another (the first one always starts). False while the computer is loaded, its
+	// memory pressure is critical, or it is under warning with no memory for one more run (Reason says ReasonMachineBusy,
+	// HeavyOpen); a place already held is never taken back. It says nothing of agents, which Agents.Available does.
 	Open   bool   `json:"open"`
 	Reason string `json:"reason,omitempty"`
 	// The rows are never null.
@@ -179,11 +182,15 @@ type Slots struct {
 // Agents are how many agents work and how many the computer takes.
 type Agents struct {
 	// Working counts the agents at work and their live sub-agents, Max what the computer takes, Available what may start
-	// now: 0 while the computer is busy (Reason ReasonMachineBusy) or the agents fill their places (ReasonAgentLimit).
+	// now: 0 while the computer's state is a real risk (Reason ReasonMachineBusy, and Cause says which limit) or the agents
+	// fill their places (ReasonAgentLimit). A `warn` memory pressure or a loaded computer alone refuse nothing (#3066).
 	Working   int    `json:"working"`
 	Max       int    `json:"max"`
 	Available int    `json:"available"`
 	Reason    string `json:"reason,omitempty"`
+	// Cause is the limit that refuses an agent, with Reason ReasonMachineBusy: CauseMemory (a critical pressure, or the memory
+	// available under its floor) or CauseLoad (the load over 5 minutes at 10 per core or more). Absent otherwise.
+	Cause string `json:"cause,omitempty"`
 	// PerSlot is the agents one heavy place serves (an agent in delivery spends about a third of its time in tests and
 	// builds, until this computer's own agents say how much); PerMem the memory one agent is reckoned at, in bytes
 	// (DefaultPerAgentMem until two were measured, or learned).

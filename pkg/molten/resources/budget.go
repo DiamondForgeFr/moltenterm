@@ -175,7 +175,7 @@ func Budget(in Inputs) View {
 	sh := shapeOf(in, s)
 	cores := max(m.Cores, 1)
 
-	open := !m.Loaded && m.Pressure != PressureWarn && m.Pressure != PressureCritical
+	open := HeavyOpen(m)
 	reason := ""
 	if !open {
 		reason = ReasonMachineBusy
@@ -200,15 +200,16 @@ func Budget(in Inputs) View {
 	working := max(0, in.Agents.Working)
 	available := max(0, sh.agentsMax-working)
 	agentReason := ""
+	agentCause := AgentCause(m)
 	switch {
-	case !open:
+	case agentCause != "":
 		available, agentReason = 0, ReasonMachineBusy
 	case available == 0:
 		agentReason = ReasonAgentLimit
 	}
 
 	agents := Agents{
-		Working: working, Max: sh.agentsMax, Available: available, Reason: agentReason,
+		Working: working, Max: sh.agentsMax, Available: available, Reason: agentReason, Cause: agentCause,
 		PerSlot: sh.perSlot, PerMem: sh.perMem, Measured: in.Agents.Measured,
 		PerMemFrom: sh.perMemFrom, PerSlotFrom: sh.perSlotFrom,
 	}

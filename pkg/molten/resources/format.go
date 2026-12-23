@@ -20,7 +20,8 @@ func Advice(v View) string {
 	return main
 }
 
-// adviceExtras are the sentences that come after the advice on what may start: the disk, and the widths that were tried.
+// adviceExtras are the sentences that come after the advice on what may start: the disk, the widths that were tried, and a
+// memory pressure that warns without refusing.
 func adviceExtras(v View) []string {
 	var extras []string
 	if v.Disk.Low && v.Disk.Data != nil {
@@ -32,6 +33,13 @@ func adviceExtras(v View) []string {
 				kindWords(note.Kind), note.Wide, durationWords(note.WideMs), note.Narrow, durationWords(note.NarrowMs)))
 		}
 	}
+	if v.Machine.Known && v.Machine.Pressure == PressureWarn && v.Agents.Reason != ReasonMachineBusy {
+		warning := "Its memory is under pressure (warn): that refuses no agent."
+		if v.Slots.Open {
+			warning += " There is memory for a second heavy command."
+		}
+		extras = append(extras, warning)
+	}
 	return extras
 }
 
@@ -41,8 +49,8 @@ func adviceMain(v View) string {
 		return fmt.Sprintf("This computer's resources cannot be read well enough, so the safe default applies: %s at a time, at most %s (%d working). You can start %s.",
 			count(s.Max, "heavy command"), count(a.Max, "agent"), a.Working, count(a.Available, "more agent"))
 	}
-	if !s.Open {
-		return fmt.Sprintf("Do not start another agent now: %s. Wait until it calms down; nothing is stopped.", busyCause(m))
+	if a.Reason == ReasonMachineBusy {
+		return fmt.Sprintf("Do not start another agent now: %s. Wait until it eases; nothing is stopped.", agentCauseWords(m))
 	}
 	if a.Available == 0 {
 		return fmt.Sprintf("Do not start another agent: %d are working and this computer takes %d.", a.Working, a.Max)
@@ -50,6 +58,9 @@ func adviceMain(v View) string {
 	rule := fmt.Sprintf("Run at most %s at once (full test suites, builds, browser tests), each at most %d threads wide.", count(s.Ceiling, "heavy command"), s.Threads)
 	if s.Ceiling < s.Max {
 		rule = fmt.Sprintf("Other work takes the computer: run at most %s at once (full test suites, builds, browser tests), each at most %d threads wide.", count(s.Ceiling, "heavy command"), s.Threads)
+	}
+	if !s.Open {
+		rule = fmt.Sprintf("Run one heavy command at a time for now, since %s: a second one would wait, the first starts at once (full test suites, builds, browser tests), each at most %d threads wide.", heavyCauseWords(m), s.Threads)
 	}
 	rule += " Run them through `molten slot run -- <command>`, which waits for its turn and sets the width."
 	if s.InUse > 0 || len(s.Queued) > 0 {
@@ -68,25 +79,6 @@ func runsWords(runs []HeavyRun) string {
 		words = append(words, RunWords(run))
 	}
 	return strings.Join(words, ", ")
-}
-
-// busyCause says why nothing new starts: the load, the memory, or both.
-func busyCause(m Machine) string {
-	var causes []string
-	if m.Loaded {
-		if m.PerCore != nil {
-			causes = append(causes, fmt.Sprintf("this computer is loaded (%.1f per core)", *m.PerCore))
-		} else {
-			causes = append(causes, "this computer is loaded")
-		}
-	}
-	if m.Pressure == PressureWarn || m.Pressure == PressureCritical {
-		causes = append(causes, fmt.Sprintf("its memory is under pressure (%s)", m.Pressure))
-	}
-	if len(causes) == 0 {
-		return "this computer is busy"
-	}
-	return strings.Join(causes, " and ")
 }
 
 func count(n int, noun string) string {
@@ -121,7 +113,7 @@ func Lines(v View) []string {
 	)
 	lines = append(lines, slotRows(v.Slots)...)
 	lines = append(lines,
-		fmt.Sprintf("agents: %d working, at most %d, %d may start now%s", v.Agents.Working, v.Agents.Max, v.Agents.Available, reasonWords(v.Agents.Reason)),
+		fmt.Sprintf("agents: %d working, at most %d, %d may start now%s", v.Agents.Working, v.Agents.Max, v.Agents.Available, reasonWords(v.Agents.Reason, v.Agents.Cause)),
 	)
 	lines = append(lines, settingLines(v)...)
 	lines = append(lines, "advice: "+v.Advice)
@@ -221,9 +213,12 @@ func openWords(s Slots) string {
 	return "closed (" + s.Reason + ")"
 }
 
-func reasonWords(reason string) string {
+func reasonWords(reason string, cause string) string {
 	if reason == "" {
 		return ""
+	}
+	if cause != "" {
+		return " (" + reason + ": " + cause + ")"
 	}
 	return " (" + reason + ")"
 }

@@ -2577,10 +2577,10 @@
                 "memoryUnknown": "memory: unknown"
             },
             "callout": {
-                "loaded": "This computer is loaded ({load} per core): no new heavy work starts until it calms down. Nothing is stopped.",
-                "loadedUnknown": "This computer is loaded: no new heavy work starts until it calms down. Nothing is stopped.",
-                "memory": "This computer is short of memory: no new heavy work starts until it eases. Nothing is stopped.",
-                "busy": "This computer is busy: no new heavy work starts until it calms down. Nothing is stopped.",
+                "loaded": "This computer is loaded ({load} per core): no heavy run starts beside another until it calms down. Nothing is stopped.",
+                "loadedUnknown": "This computer is loaded: no heavy run starts beside another until it calms down. Nothing is stopped.",
+                "memory": "This computer is short of memory: no heavy run starts beside another until it eases. Nothing is stopped.",
+                "busy": "This computer is busy: no heavy run starts beside another until it calms down. Nothing is stopped.",
                 "disk": "Only {value} GB are free where MoltenTerm keeps its data: builds and test runs may fail for want of disk space."
             },
             "say": {
@@ -2611,7 +2611,7 @@
                         "one": "{count} agent of {max}",
                         "other": "{count} agents of {max}"
                     },
-                    "loaded": "this computer is loaded",
+                    "loaded": "this computer is heavily loaded",
                     "memory": "this computer is short of memory",
                     "busy": "this computer is busy",
                     "and": ", and "
@@ -13149,7 +13149,7 @@
             },
             "slot": {
                 "wait": "Waiting for a heavy-work slot: {inuse} of {ceiling} taken ({holders}).",
-                "waitBusy": "Waiting for a heavy-work slot: this computer is busy, so nothing new starts until it calms down."
+                "waitBusy": "Waiting for a heavy-work slot: this computer is busy, so no heavy run starts beside another until it calms down."
             },
             "run": {
                 "noBuild": "The pipeline declares no build “{id}”.",
@@ -13332,7 +13332,7 @@
             "resources": {
                 "overTitle": "More agents work than this computer takes",
                 "over": "{count} agents work and this computer takes {max}. Nothing is stopped; let some of them finish before you start more.",
-                "overBusy": "{count} agents work and this computer takes {max}, and it is loaded now. Nothing is stopped; let some of them finish before you start more.",
+                "overBusy": "{count} agents work and this computer takes {max}, and it is under heavy strain now. Nothing is stopped; let some of them finish before you start more.",
                 "idle": {
                     "freedTitle": "An idle slot was freed",
                     "freed": "{run} did nothing for {minutes} min, so its slot went to {next}. The command is still running.",
@@ -13860,7 +13860,9 @@
             "other": "{count} agents already work: that is the most this computer takes. Start it anyway?"
         },
         "over": "{count} agents already work, more than the {max} this computer takes. Start it anyway?",
-        "busy": "This computer is loaded right now. Start it anyway?",
+        "busy": "This computer is under heavy strain right now. Start it anyway?",
+        "busyMemory": "This computer is short of memory right now. Start it anyway?",
+        "busyLoad": "This computer is heavily loaded right now. Start it anyway?",
         "anyway": "Start anyway",
         "notNow": "Not now"
     },

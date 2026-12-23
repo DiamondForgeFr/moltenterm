@@ -30,7 +30,8 @@ type SlotBusy struct {
 	Holders []resources.HeavyRun `json:"holders"`
 	InUse   int                  `json:"inuse"`
 	Ceiling int                  `json:"ceiling"`
-	// Open is false while the computer is busy: no place is granted before it calms down, even a free one.
+	// Open is false while the computer is busy (loaded, a critical memory pressure, or a warning with no room for one more
+	// run): no second place is granted before it calms down, even a free one.
 	Open bool `json:"open"`
 }
 

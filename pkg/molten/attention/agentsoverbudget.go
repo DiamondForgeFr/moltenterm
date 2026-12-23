@@ -37,8 +37,9 @@ func AgentStartAdvice() resources.StartAdvice {
 	return resources.AgentStartAdvice(ResourcesView())
 }
 
-// agentsOverNotice is the notice of a budget the agents went over: how many work, how many the computer takes, and the
-// load when it is loaded too.
+// agentsOverNotice is the notice of a budget the agents went over: how many work, how many the computer takes, and that the
+// computer is under strain when its state refuses an agent too (a critical memory pressure, the memory under its floor, an
+// extreme load: #3066).
 func agentsOverNotice(v resources.View) molten.NotificationInput {
 	count := strconv.Itoa(v.Agents.Working)
 	most := strconv.Itoa(v.Agents.Max)
@@ -49,8 +50,8 @@ func agentsOverNotice(v resources.View) molten.NotificationInput {
 		Title:     "More agents work than this computer takes",
 		TitleText: uimsg.Make("notif.resources.overTitle"),
 	}
-	if !v.Slots.Open {
-		input.Message = fmt.Sprintf("%s agents work and this computer takes %s, and it is loaded now. Nothing is stopped; let some of them finish before you start more.", count, most)
+	if v.Agents.Reason == resources.ReasonMachineBusy {
+		input.Message = fmt.Sprintf("%s agents work and this computer takes %s, and it is under heavy strain now. Nothing is stopped; let some of them finish before you start more.", count, most)
 		input.MessageText = uimsg.Make("notif.resources.overBusy", "count", count, "max", most)
 		return input
 	}

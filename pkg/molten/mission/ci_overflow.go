@@ -191,7 +191,8 @@ func commandsWithOverflow(commands []TrustedCommand, overflow ciOverflow) []Trus
 }
 
 // computerLoaded: no heavy-work place is open for a new heavy run now (FR-SHELL-161), because every one is taken or the
-// computer is busy or short of memory. A CI with no places is never loaded.
+// computer is busy (loaded, a critical memory pressure, or a warning with no room for one more run). A CI with no places is
+// never loaded.
 func (c *Ci) computerLoaded() bool {
 	if c.slots == nil {
 		return false
