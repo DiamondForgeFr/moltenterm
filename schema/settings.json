@@ -2230,6 +2230,19 @@
             "order": 159
           }
         },
+        "molten:resources:freeidle": {
+          "type": "boolean",
+          "description": "Free a heavy-work slot by itself once its command did nothing for 30 minutes while another run waits for it. The command is never stopped. Unset: on",
+          "x-moltenterm": {
+            "section": "agents",
+            "group": "Resources",
+            "label": "Free an idle slot by itself",
+            "description": "After 30 min without activity, when another run waits. The command is not stopped.",
+            "control": "toggle",
+            "default": true,
+            "order": 190
+          }
+        },
         "moltenterm:settingsreveal": {
           "type": "boolean",
           "description": "A settings block opened in the library is revealed by molten flows that cool and break open, under 700 ms; false, or reduced motion, fades it in instead",
