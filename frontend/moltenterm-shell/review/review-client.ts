@@ -450,6 +450,7 @@ export function reviewMergePlan(req: {
     repo: string;
     number: number;
     ticket?: number;
+    head?: string;
 }): Promise<ReviewMergePlan> {
     return call(MergePlanCommand, req, GitTimeoutMs);
 }

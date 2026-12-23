@@ -45,7 +45,7 @@ import {
     queueOrder,
 } from "./reviews-batch-model";
 import { ReviewRow } from "./reviews-card";
-import { busyAgentOf, type CardTurn, heldByFix, TurnTitleKeys } from "./reviews-card-model";
+import { busyAgentOf, heldByFix, TurnTitleKeys, type CardTurn } from "./reviews-card-model";
 import { CheckAgentsButton, CheckAgentsReport, useCheckAgents } from "./reviews-check";
 import { useReviews } from "./reviews-client";
 import { EdgeWhere, ForecastLinks } from "./reviews-forecast";
@@ -115,6 +115,7 @@ import { ReviewsSection } from "./reviews-section";
 import {
     batchBannerTurn,
     cardStates,
+    familiesOf,
     filledAction,
     queueSectionOf,
     sectionOf,
@@ -123,7 +124,25 @@ import {
     withTurnShown,
 } from "./reviews-sections-model";
 import { ReviewsModel } from "./reviews-store";
-import { agentsSummary, leftoversSummary, readySummary, runningSummary, yoursSummary } from "./reviews-summary";
+import {
+    agentsSummary,
+    leftoversSummary,
+    progressSummary,
+    readySummary,
+    runningSummary,
+    yoursSummary,
+} from "./reviews-summary";
+import { PartSummaryRow, TicketCard } from "./reviews-ticket-card";
+import {
+    entryPrs,
+    entryWorks,
+    partHome,
+    readyParts,
+    sectionCount,
+    sectionEntries,
+    ticketGroups,
+    type SectionEntry,
+} from "./reviews-ticket-model";
 import { useUpcomingAnswer } from "./reviews-upcoming-client";
 import type { ReviewsViewModel } from "./reviews-view-model";
 import { useOutsideOtherProjects } from "./reviews-workspace";
@@ -401,6 +420,16 @@ function ReviewsList({
     );
     const listSplit = scoped.shown;
     const listed = useMemo(() => [...listSplit.ready, ...listSplit.drafts], [listSplit]);
+    const listedNumbers = useMemo(() => new Set(listed.map((pr) => pr.number)), [listed]);
+    // The tickets that are one card with parts (FR-REV-037): the ones with a pull request the view lists.
+    const families = useMemo(() => familiesOf(listedAll, ctx), [listedAll, ctx]);
+    const tickets = useMemo(
+        () =>
+            ticketGroups(families, cards, ctx).filter((g) =>
+                g.parts.some((p) => p.pr != null && listedNumbers.has(p.pr.number))
+            ),
+        [families, cards, ctx, listedNumbers]
+    );
     // What the group actions say of the list they act on: whose it is, and how many others they leave alone.
     const groupScope = useMemo(() => scopeLabel(view.scope, scoped.hidden.length), [view.scope, scoped.hidden.length]);
     const mergedNumbers = useMemo(() => (answer.merged ?? []).map((pr) => pr.number), [answer.merged]);
@@ -491,32 +520,61 @@ function ReviewsList({
     const sectionsByState = useMemo(() => {
         let rtn = withTurnShown(sectionsByTurn(listed, cards, sort, ranks), "waiting", bannerInWaiting || batchPointer);
         rtn = withTurnShown(rtn, "waiting", (leftoverTurns.waiting?.length ?? 0) > 0);
+        rtn = withTurnShown(rtn, "waiting", tickets.length > 0);
         return withTurnShown(rtn, "yours", (leftoverTurns.yours?.length ?? 0) > 0);
-    }, [listed, cards, sort, ranks, bannerInWaiting, batchPointer, leftoverTurns]);
+    }, [listed, cards, sort, ranks, bannerInWaiting, batchPointer, leftoverTurns, tickets]);
+    // What each section lists (FR-REV-037): a ticket with parts is one card, whole in In progress and by its parts in
+    // Ready to merge and Needs you; each pull request not in a ticket is a card of its own.
+    const baseEntries = useMemo(() => {
+        const rtn: Partial<Record<CardTurn, SectionEntry[]>> = {};
+        for (const s of sectionsByState) {
+            rtn[s.turn] = sectionEntries(s.turn, s.prs, tickets, cards);
+        }
+        return rtn;
+    }, [sectionsByState, tickets, cards]);
+    const ownerOfEntry = useCallback(
+        (entry: SectionEntry) => {
+            if (entry.kind === "pr") {
+                return ownerOf(entry.pr);
+            }
+            return entry.parts.map((p) => (p.pr != null ? ownerOf(p.pr) : "")).find((name) => name !== "") ?? "";
+        },
+        [ownerOf]
+    );
     // Without a filter, work in progress groups under the lead at the top of its owner's chain (FR-REV-034 AC7); the
     // work nobody owns folds into a group of its own. A section keeps the order its groups give it.
     const owned = useMemo(() => listedAll.some((pr) => ownerOf(pr) !== ""), [listedAll, ownerOf]);
     const [noAgentOpen, setNoAgentOpen] = useState(false);
     const leadGroups = useMemo(() => {
-        const rtn: Partial<Record<CardTurn, LeadGroup<ReviewPr>[]>> = {};
+        const rtn: Partial<Record<CardTurn, LeadGroup<SectionEntry>[]>> = {};
         if (view.names != null || !owned) {
             return rtn;
         }
         for (const s of sectionsByState) {
             if (s.turn === "waiting" || s.turn === "agents") {
-                rtn[s.turn] = groupByLead(s.prs, ownerOf, edges);
+                rtn[s.turn] = groupByLead(baseEntries[s.turn], ownerOfEntry, edges);
             }
         }
         return rtn;
-    }, [view.names, owned, sectionsByState, ownerOf, edges]);
+    }, [view.names, owned, sectionsByState, baseEntries, ownerOfEntry, edges]);
+    const entries = useMemo(() => {
+        const rtn: Partial<Record<CardTurn, SectionEntry[]>> = {};
+        for (const s of sectionsByState) {
+            rtn[s.turn] = leadGroups[s.turn] ? leadGroups[s.turn].flatMap((g) => g.rows) : baseEntries[s.turn];
+        }
+        return rtn;
+    }, [sectionsByState, leadGroups, baseEntries]);
+    // The pull requests of a section, in the order its cards are drawn: a pull request is one row of the keyboard and
+    // one count, whatever the sections its ticket shows in.
     const sections = useMemo(
         () =>
-            sectionsByState.map((s) =>
-                leadGroups[s.turn] ? { ...s, prs: leadGroups[s.turn].flatMap((g) => g.rows) } : s
-            ),
-        [sectionsByState, leadGroups]
+            sectionsByState.map((s) => ({
+                ...s,
+                prs: entries[s.turn].flatMap((e) => entryPrs(e, s.turn, cards, listedNumbers)),
+            })),
+        [sectionsByState, entries, cards, listedNumbers]
     );
-    const groupFolded = (turn: CardTurn, group: LeadGroup<ReviewPr>) =>
+    const groupFolded = (turn: CardTurn, group: LeadGroup<SectionEntry>) =>
         group.lead === NoLead && !noAgentOpen && (leadGroups[turn]?.length ?? 0) > 1;
     const filled = useMemo(
         () =>
@@ -541,7 +599,9 @@ function ReviewsList({
             leadGroups[s.turn]
                 ? {
                       ...s,
-                      prs: leadGroups[s.turn].filter((g) => !groupFolded(s.turn, g)).flatMap((g) => g.rows),
+                      prs: leadGroups[s.turn]
+                          .filter((g) => !groupFolded(s.turn, g))
+                          .flatMap((g) => g.rows.flatMap((e) => entryPrs(e, s.turn, cards, listedNumbers))),
                   }
                 : s
         ),
@@ -763,6 +823,45 @@ function ReviewsList({
         afterFix: shown ? queueAfterFix(queue, pr.number) : null,
         onSeeAlert: seeAlert,
     });
+    // A pull request's row, or a ticket's card with its parts (FR-REV-037). A part in Ready to merge or Needs you is the
+    // panel's own row of its pull request, flat under the ticket; in In progress every part is read only, and the row of a
+    // pull request that is listed there is the one that carries its number on the keyboard.
+    const renderEntry = (entry: SectionEntry, turn: CardTurn) => {
+        if (entry.kind === "pr") {
+            return <ReviewRow key={entry.key} {...rowProps(entry.pr)} />;
+        }
+        const owner = ownerOfEntry(entry);
+        return (
+            <TicketCard key={entry.key} entry={entry} turn={turn} owner={ownerFacts(owner, edges)} ownerByHand={owned}>
+                {entry.parts.map((part) => {
+                    const pr = part.pr;
+                    const home = pr != null && listedNumbers.has(pr.number) && partHome(part, cards) === turn;
+                    if (turn === "waiting" || pr == null) {
+                        return (
+                            <PartSummaryRow
+                                key={part.key}
+                                part={part}
+                                home={home}
+                                selected={home && selected === pr.number}
+                                marked={home && marked === pr.number}
+                                onSelect={() => setSelected(pr.number)}
+                                onOpen={() => openReview(pr)}
+                            />
+                        );
+                    }
+                    return (
+                        <ReviewRow
+                            key={part.key}
+                            {...rowProps(pr)}
+                            owner={null}
+                            ownerByHand={false}
+                            part={{ kind: part.kind, number: part.number, url: part.url, title: part.title }}
+                        />
+                    );
+                })}
+            </TicketCard>
+        );
+    };
     // Everyone who owns work in the project, for the Owners menu: the pull requests and the tickets without one yet.
     const ownerCounts = useMemo(
         () =>
@@ -853,6 +952,10 @@ function ReviewsList({
             case "ready":
                 return readySummary(words, prs.length, firstInOrder);
             case "waiting": {
+                const cardsHere = entries.waiting ?? [];
+                if (cardsHere.some((e) => e.kind === "ticket")) {
+                    return progressSummary(words, cardsHere.length, readyParts(cardsHere));
+                }
                 const running = prs.filter((pr) => cards[pr.number]?.works);
                 return runningSummary(
                     words,
@@ -941,7 +1044,8 @@ function ReviewsList({
                         {sections.map((section) => {
                             const isOpen = turnOpen(section.turn);
                             const turnLeftovers = leftoverTurns[section.turn] ?? [];
-                            const count = section.prs.length + turnLeftovers.length;
+                            const turnEntries = entries[section.turn] ?? [];
+                            const count = sectionCount(section.turn, turnEntries, section.prs) + turnLeftovers.length;
                             const groups = leadGroups[section.turn];
                             return (
                                 <ReviewsSection
@@ -959,7 +1063,7 @@ function ReviewsList({
                                     onToggle={() => ReviewsFolds.getInstance().set(section.turn, !isOpen)}
                                     testId={`reviews-section-${section.turn}-toggle`}
                                     working={
-                                        section.prs.some((pr) => cards[pr.number]?.works)
+                                        turnEntries.some((e) => entryWorks(e, cards))
                                             ? t("reviews.sections.working")
                                             : undefined
                                     }
@@ -1013,12 +1117,9 @@ function ReviewsList({
                                                                       role="list"
                                                                       data-testid={`reviews-section-${section.turn}-list`}
                                                                   >
-                                                                      {group.rows.map((pr) => (
-                                                                          <ReviewRow
-                                                                              key={pr.number}
-                                                                              {...rowProps(pr)}
-                                                                          />
-                                                                      ))}
+                                                                      {group.rows.map((entry) =>
+                                                                          renderEntry(entry, section.turn)
+                                                                      )}
                                                                   </BlockRows>
                                                               )}
                                                           </Fragment>
@@ -1031,9 +1132,7 @@ function ReviewsList({
                                                     data-testid={`reviews-section-${section.turn}-list`}
                                                 >
                                                     {groups == null
-                                                        ? section.prs.map((pr) => (
-                                                              <ReviewRow key={pr.number} {...rowProps(pr)} />
-                                                          ))
+                                                        ? turnEntries.map((entry) => renderEntry(entry, section.turn))
                                                         : null}
                                                     {turnLeftovers.map((row) => (
                                                         <LeftoverOwnerCard
