@@ -16,10 +16,11 @@ import { branchAgents, type AgentBarFacts, type UpcomingAnswer } from "./reviews
 
 export { groupedPrNumbers, groupedTickets, ticketFamilies } from "./reviews-ticket-families";
 
-// A part's state, in the order the parts are listed: merged, ready, running, missing something, to do.
 export type PartState = "merged" | "ready" | "running" | "missing" | "todo";
 
-export const PartStates: PartState[] = ["merged", "ready", "running", "missing", "todo"];
+// The parts are listed merged, ready, started, to do (FR-REV-037 AC1). A part that misses something and a part an agent
+// works on are both started: the mockup lists them in the order they were read, not one state before the other.
+const PartRanks: Record<PartState, number> = { merged: 0, ready: 1, missing: 2, running: 2, todo: 3 };
 
 // A grouped pull request that only waits for an agent is in the ticket's In progress card, not in "With the agents" (the
 // ticket's card is whole there): its turn reads In progress.
@@ -171,8 +172,8 @@ function partOf(member: FamilyMember, cards: Record<number, CardState>, ctx: Par
     return { ...base, state: "todo", text: phrase("reviews.part.todo") };
 }
 
-// ticketGroups: the families with their parts' states, the parts in the order merged, ready, running, missing, to do and
-// as they were read inside a state.
+// ticketGroups: the families with their parts' states, the parts in the order merged, ready, started, to do and as they
+// were read inside a rank.
 export function ticketGroups(
     families: readonly TicketFamily[],
     cards: Record<number, CardState>,
@@ -181,7 +182,7 @@ export function ticketGroups(
     return families.map((f) => {
         const parts = f.members
             .map((m, i) => ({ p: partOf(m, cards, ctx), i }))
-            .sort((a, b) => PartStates.indexOf(a.p.state) - PartStates.indexOf(b.p.state) || a.i - b.i)
+            .sort((a, b) => PartRanks[a.p.state] - PartRanks[b.p.state] || a.i - b.i)
             .map((x) => x.p);
         return {
             key: `ticket:${f.ticket}`,
