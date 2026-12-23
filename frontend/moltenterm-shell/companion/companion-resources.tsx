@@ -179,14 +179,21 @@ function IdleHeavyRow({ row, actions }: { row: ResourcesRow; actions: RowActions
     const freeButton = useRef<HTMLButtonElement>(null);
     const cancelButton = useRef<HTMLButtonElement>(null);
     const askId = useId();
+    const backToFree = useRef(false);
+    // The button that asked is not mounted while the question is open: focus goes back to it once the row draws it again.
     useEffect(() => {
         if (asking) {
             cancelButton.current?.focus();
+            return;
+        }
+        if (backToFree.current) {
+            backToFree.current = false;
+            freeButton.current?.focus();
         }
     }, [asking]);
     const stopAsking = () => {
+        backToFree.current = true;
         setAsking(false);
-        freeButton.current?.focus();
     };
     const free = async () => {
         setFreeing(true);
