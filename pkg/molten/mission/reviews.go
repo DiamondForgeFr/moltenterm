@@ -210,9 +210,10 @@ type ReviewsAnswer struct {
 	// lately, whether the developer asked for them or the consent started them.
 	SecurityFixes []secfix.Fix `json:"securityfixes,omitempty"`
 	// The tickets that hold parts (FR-REV-037, reviews_parts.go): the listed pull requests' tickets with sub-tickets, and
-	// their parents, once the reports query read them. Empty when they could not be read: the panel then shows the
-	// pull requests as it always did.
+	// their parents, once the reports query read them. PartsRead says the read succeeded, even with no ticket holding
+	// parts; without it (GitHub could not be read) the panel shows the pull requests as it always did.
 	TicketParts []ReviewTicketParts `json:"ticketparts,omitempty"`
+	PartsRead   bool                `json:"partsread,omitempty"`
 }
 
 type ghReviewRollup struct {
@@ -595,6 +596,7 @@ type reviewReportsState struct {
 	waits    map[int][]ReviewDependency
 	threads  map[int]ReviewThreads
 	parts    []ReviewTicketParts
+	partsOk  bool
 	err      string
 	usedAt   time.Time
 	repoRef  string
@@ -749,7 +751,7 @@ func (r *Reviews) prepareReports(answer *ReviewsAnswer, force bool) bool {
 	if len(prs) == 0 {
 		state.key, state.at, state.err = key, now, ""
 		state.reports, state.tickets, state.commits, state.waits = nil, nil, nil, nil
-		state.threads, state.parts = nil, nil
+		state.threads, state.parts, state.partsOk = nil, nil, false
 		return false
 	}
 	if state.running {
@@ -794,6 +796,7 @@ func (r *Reviews) applyLocked(answer *ReviewsAnswer, state *reviewReportsState) 
 	}
 	answer.ReportsError = state.err
 	answer.TicketParts = state.parts
+	answer.PartsRead = state.partsOk
 	fill := func(list []ReviewPr) {
 		for i := range list {
 			pr := &list[i]
@@ -842,10 +845,10 @@ func (r *Reviews) readReports(dir string) {
 	if err != nil {
 		msg = err.Error()
 		log.Printf("molten: reading the review reports of %s: %v\n", dir, err)
-		r.storeThreadsAndParts(dir, nil, nil)
+		r.storeThreadsAndParts(dir, nil, nil, false)
 	} else {
 		r.storeCommits(dir, facts.commits)
-		r.storeThreadsAndParts(dir, facts.threads, facts.parts)
+		r.storeThreadsAndParts(dir, facts.threads, facts.parts, facts.partsRead)
 		if facts.waitsErr != nil {
 			log.Printf("molten: reading what the pull requests of %s wait on: %v\n", dir, facts.waitsErr)
 		} else {
@@ -915,11 +918,11 @@ func (r *Reviews) storeCommits(dir string, commits map[int][]string) {
 
 // storeThreadsAndParts keeps each PR's review threads and the tickets that hold parts, as a query read them
 // (FR-REV-037).
-func (r *Reviews) storeThreadsAndParts(dir string, threads map[int]ReviewThreads, parts []ReviewTicketParts) {
+func (r *Reviews) storeThreadsAndParts(dir string, threads map[int]ReviewThreads, parts []ReviewTicketParts, partsRead bool) {
 	r.lock.Lock()
 	defer r.lock.Unlock()
 	if state := r.reports[dir]; state != nil {
-		state.threads, state.parts = threads, parts
+		state.threads, state.parts, state.partsOk = threads, parts, partsRead
 	}
 }
 
@@ -1084,8 +1087,9 @@ type reviewFacts struct {
 	waitsErr error
 	// FR-REV-037: each PR's review threads, and the tickets that hold parts; parts stays empty when GitHub of this
 	// project does not know sub-tickets.
-	threads map[int]ReviewThreads
-	parts   []ReviewTicketParts
+	threads   map[int]ReviewThreads
+	parts     []ReviewTicketParts
+	partsRead bool
 }
 
 // ghRepoBaseArgs: the query variables naming the repository, and its host for GitHub Enterprise.
@@ -1201,6 +1205,7 @@ func readAllReviewFacts(ctx context.Context, run Runner, dir string, repoRef str
 	facts := reviewFacts{reports: reports, tickets: tickets, commits: commits, threads: threadsOfPrs(nodes, prs)}
 	if partsRead {
 		facts.parts = ticketPartsOf(nodes, prs)
+		facts.partsRead = true
 	}
 	facts.waits, facts.waitsErr = readReviewWaits(ctx, run, dir, base, prs, declared, blocked)
 	return facts, nil

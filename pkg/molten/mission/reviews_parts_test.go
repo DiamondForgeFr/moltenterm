@@ -100,8 +100,8 @@ func TestReadReviewFactsThreadsAndParts(t *testing.T) {
 		},
 	}
 	// Ticket 20's parent is an Epic, a grouper: it is not among the parts, 20 keeps its own card and its own parts.
-	if !reflect.DeepEqual(facts.parts, wantParts) {
-		t.Fatalf("parts:\n got %+v\nwant %+v", facts.parts, wantParts)
+	if !reflect.DeepEqual(facts.parts, wantParts) || !facts.partsRead {
+		t.Fatalf("parts:\n got %+v (read %v)\nwant %+v", facts.parts, facts.partsRead, wantParts)
 	}
 }
 
@@ -147,8 +147,8 @@ func TestReadReviewFactsPartsUnreadable(t *testing.T) {
 	if len(queries) != 3 {
 		t.Fatalf("relations, then parts, then neither: %d queries", len(queries))
 	}
-	if len(facts.parts) != 0 {
-		t.Fatalf("no parts were read: %+v", facts.parts)
+	if len(facts.parts) != 0 || facts.partsRead {
+		t.Fatalf("no parts were read, and the read says so: %+v %v", facts.parts, facts.partsRead)
 	}
 	if facts.threads[10] != (ReviewThreads{Read: true, Unresolved: 1}) || facts.reports[10].State != ReviewReportMissing {
 		t.Fatalf("the threads and the reports still come: %+v %+v", facts.threads, facts.reports)
@@ -169,12 +169,13 @@ func TestReviewsReadReportsFailureForgetsThreads(t *testing.T) {
 		repoRef: "acme/app", queryFor: []ReviewPr{{Number: 10}},
 		threads: map[int]ReviewThreads{10: {Read: true}},
 		parts:   []ReviewTicketParts{{Number: 20}},
+		partsOk: true,
 	}
 	reviews.readReports(dir)
 	answer := ReviewsAnswer{Dir: dir, Ready: []ReviewPr{{Number: 10}}}
 	reviews.applyKnownReports(&answer)
-	if answer.Ready[0].Threads.Read || len(answer.TicketParts) != 0 {
-		t.Fatalf("a failed read keeps nothing: %+v %+v", answer.Ready[0].Threads, answer.TicketParts)
+	if answer.Ready[0].Threads.Read || len(answer.TicketParts) != 0 || answer.PartsRead {
+		t.Fatalf("a failed read keeps nothing: %+v %+v %v", answer.Ready[0].Threads, answer.TicketParts, answer.PartsRead)
 	}
 }
 
@@ -186,9 +187,12 @@ func TestReviewsApplyThreadsAndParts(t *testing.T) {
 	reviews := MakeReviews(nil, nil, nil)
 	reviews.reports[dir] = &reviewReportsState{}
 	parts := []ReviewTicketParts{{Number: 20, Title: "Fonts", Parts: []ReviewTicketPart{{Number: 21, State: ReviewPartOpen}}}}
-	reviews.storeThreadsAndParts(dir, map[int]ReviewThreads{10: {Read: true, Unresolved: 2}}, parts)
+	reviews.storeThreadsAndParts(dir, map[int]ReviewThreads{10: {Read: true, Unresolved: 2}}, parts, true)
 	answer := ReviewsAnswer{Dir: dir, Ready: []ReviewPr{{Number: 10}, {Number: 11}}, Drafts: []ReviewPr{{Number: 12}}}
 	reviews.applyKnownReports(&answer)
+	if !answer.PartsRead {
+		t.Fatalf("the answer says the parts were read")
+	}
 	if answer.Ready[0].Threads != (ReviewThreads{Read: true, Unresolved: 2}) {
 		t.Fatalf("threads applied: %+v", answer.Ready[0].Threads)
 	}
