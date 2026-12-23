@@ -53,6 +53,15 @@ export function runningSummary(w: SummaryWords, count: number, firstStatus?: str
     return line([w.tc("reviews.summary.running", count), firstStatus]);
 }
 
+// In progress when it holds a ticket with parts (FR-REV-037): how many cards are in progress, tickets and pull requests
+// each once, and how many pull requests of the tickets wait for the developer in Ready to merge.
+export function progressSummary(w: SummaryWords, count: number, ready: number): string | undefined {
+    if (count === 0) {
+        return undefined;
+    }
+    return line([w.tc("reviews.summary.inProgress", count), ready > 0 && w.tc("reviews.summary.partsReady", ready)]);
+}
+
 // With the agents: how many are with their agents, and how many of them wait on another pull request.
 export function agentsSummary(w: SummaryWords, count: number, waiting: number): string | undefined {
     if (count === 0) {

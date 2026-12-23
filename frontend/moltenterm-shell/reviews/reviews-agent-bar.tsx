@@ -162,6 +162,8 @@ export function makeCardContext(
         boardText: (status: string) => boardStatusText(t, status),
         batchRun: (base: string) => runs[queueKey(dir, base)] ?? null,
         security: securityCardFacts(answer),
+        prBranches: new Set([...(answer?.ready ?? []), ...(answer?.drafts ?? [])].map((pr) => pr.branch)),
+        tickets: { parts: answer?.ticketparts ?? [], merged: answer?.merged ?? [], read: answer?.partsread === true },
     };
 }
 

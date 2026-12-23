@@ -145,6 +145,10 @@ function idleWhy(input: CardInput, kind: CardStateKind, who: StatusWho, now: num
             );
         case "draft-ready":
             return phrase("reviews.card.status.why.draftToTest", { ci: ciEndedWhy(input, now, true) });
+        case "threads-open":
+            return phrase("reviews.card.status.why.threadsOpen");
+        case "threads-unread":
+            return phrase("reviews.card.status.why.threadsUnread");
     }
     return ciEndedWhy(input, now, true);
 }

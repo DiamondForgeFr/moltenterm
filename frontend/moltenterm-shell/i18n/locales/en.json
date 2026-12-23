@@ -10685,7 +10685,10 @@
             "fixFirstNoRef": "A mandatory fix runs on {base}: it merges first.",
             "agentWorking": "{name} is still working on it: follow it, or stop it first.",
             "ciRunning": "Its checks still run: wait for them.",
-            "mergeChecking": "GitHub is still checking the merge: wait for it."
+            "mergeChecking": "GitHub is still checking the merge: wait for it.",
+            "changes": "A reviewer asked for changes: they hold the merge.",
+            "threadsOpen": "Review threads are still open ({count}): settle them first.",
+            "threadsUnread": "The review threads could not be read yet: the merge waits for the next read."
         },
         "rebase": {
             "button": "Ask for a rebase",
@@ -10929,6 +10932,9 @@
                 "failing": "CI failing: {names}",
                 "changes": "Changes requested",
                 "reviewRequired": "Review required",
+                "threadsOpenOne": "1 review thread to settle",
+                "threadsOpen": "{count} review threads to settle",
+                "threadsUnread": "Review threads not read yet",
                 "blockedRule": "Blocked by a rule",
                 "draftReady": "Draft to test",
                 "ciTrust": "Local CI waiting for your approval",
@@ -10971,6 +10977,8 @@
                 "nobody": "nobody on it",
                 "onHead": "on the latest commit",
                 "approval": "GitHub awaits an approval",
+                "threads": "a reviewer's thread is still open",
+                "threadsUnread": "unknown is never ready: it waits for the next read",
                 "reasons": "{reasons}",
                 "yours": "yours",
                 "ciTrust": "its commands must be approved before the CI runs ({names})",
@@ -11095,6 +11103,8 @@
                     "interrupted": "{name}'s task stopped before it was done",
                     "conflicts": "conflicts with {base}",
                     "changes": "changes requested",
+                    "threadsOpen": "a review thread is still open",
+                    "threadsUnread": "the review threads could not be read",
                     "queueStopped": "the merge queue stopped on it",
                     "ciTrust": "the local CI waits for your approval",
                     "ciStopped": "the local CI was interrupted",
@@ -11351,7 +11361,50 @@
             "none": "No pull request open into",
             "working": "Work in progress in this section"
         },
+        "words": {
+            "ticket": "Ticket #{number}",
+            "task": "Task #{number}",
+            "pr": "PR #{number}"
+        },
+        "ticket": {
+            "merged": {
+                "one": "{count} part merged of {total}",
+                "other": "{count} parts merged of {total}"
+            },
+            "readyCount": {
+                "one": "{count} ready",
+                "other": "{count} ready"
+            },
+            "readyOf": {
+                "one": "{count} part ready of {total}",
+                "other": "{count} parts ready of {total}"
+            },
+            "needsOf": {
+                "one": "{count} part needs you of {total}",
+                "other": "{count} parts need you of {total}"
+            },
+            "moreParts": {
+                "one": "{count} more part not shown",
+                "other": "{count} more parts not shown"
+            },
+            "parts": "Parts of ticket {number}"
+        },
+        "part": {
+            "merged": "Merged",
+            "closed": "Closed",
+            "todo": "To do",
+            "missing": "Missing: {what}",
+            "prDraft": "PR #{number}, draft"
+        },
         "summary": {
+            "inProgress": {
+                "one": "{count} in progress",
+                "other": "{count} in progress"
+            },
+            "partsReady": {
+                "one": "{count} pull request ready",
+                "other": "{count} pull requests ready"
+            },
             "yours": {
                 "one": "{count} pull request waits for you",
                 "other": "{count} pull requests wait for you"
@@ -11978,7 +12031,10 @@
                 "comments": "No unpublished comment",
                 "restart": "No restart of the work in flight",
                 "rebase": "GitHub can merge it by rebase",
-                "stacked": "Not built on another open pull request"
+                "stacked": "Not built on another open pull request",
+                "review": "No change requested",
+                "threads": "No review thread left open",
+                "head": "Still the commit the row showed"
             },
             "checkCode": {
                 "notopen": "The pull request is {state}.",
@@ -12000,7 +12056,14 @@
                 },
                 "inflight": "Restart work was sent on this head and nothing was pushed since: an agent may still be working on it.",
                 "mergecommit": "This branch contains a merge commit, so GitHub cannot merge it by rebase. Pick a merge commit or a squash below, or have the agent rebase it into a straight line on {base} (Rebase with the agent, in the Integration panel).",
-                "stacked": "Built on {prs}, still open: merged alone, it would bring {prs}'s commits into {base}."
+                "stacked": "Built on {prs}, still open: merged alone, it would bring {prs}'s commits into {base}.",
+                "changes": "A reviewer asked for changes: they hold the merge until the review is settled.",
+                "threadsopen": {
+                    "one": "1 review thread is still open: settle it first.",
+                    "other": "{count} review threads are still open: settle them first."
+                },
+                "threadsunread": "GitHub did not answer about the review threads: with that unknown, the merge waits.",
+                "headsince": "The pull request moved since the row showed it: read the new commit, then validate again."
             },
             "checks": {
                 "allPass": {

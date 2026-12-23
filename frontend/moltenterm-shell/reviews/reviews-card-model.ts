@@ -12,7 +12,15 @@ import { phrase, type Phrase } from "../i18n/phrase";
 import { when } from "../time-format";
 import { batchStatePhrase } from "./reviews-batch-agent";
 import type { BatchItem, BatchRun, GroupHold } from "./reviews-batch-model";
-import { blockedReasons, checkNames, checksOf, LeadFacts, ReviewDependency, ReviewPr } from "./reviews-model";
+import {
+    blockedReasons,
+    checkNames,
+    checksOf,
+    LeadFacts,
+    ReviewDependency,
+    ReviewPr,
+    threadsOf,
+} from "./reviews-model";
 import { cardStatus, type CardStatus } from "./reviews-status-model";
 import type { PrTask, PrTaskState } from "./reviews-task-model";
 import type { AgentBarFacts, DraftTurn } from "./reviews-upcoming-model";
@@ -45,7 +53,9 @@ export const CardStateKinds = [
     "ci-trust",
     "ci-stopped",
     "review-required",
+    "threads-open",
     "ci-elsewhere",
+    "threads-unread",
     "draft-ready",
     "ci-running",
     "ready",
@@ -227,7 +237,9 @@ export const CardStateTones: Record<CardStateKind, CardTone> = {
     "ci-trust": "you",
     "ci-stopped": "you",
     "review-required": "you",
+    "threads-open": "you",
     "ci-elsewhere": "wait",
+    "threads-unread": "wait",
     "draft-ready": "you",
     "ci-running": "running",
     ready: "ready",
@@ -249,7 +261,9 @@ const Turns: Record<CardStateKind, CardTurn> = {
     "ci-trust": "yours",
     "ci-stopped": "yours",
     "review-required": "yours",
+    "threads-open": "yours",
     "ci-elsewhere": "yours",
+    "threads-unread": "waiting",
     "draft-ready": "yours",
     "ci-running": "waiting",
     ready: "ready",
@@ -266,6 +280,7 @@ const QuietKinds = new Set<CardStateKind>([
     "waiting-on",
     "agent-finish",
     "ci-elsewhere",
+    "threads-unread",
     "security-blocked",
     "security-alert",
     "fix-held",
@@ -428,6 +443,22 @@ export function validateRefusal(pr: ReviewPr): Phrase {
     if (pr.merge === "blocked") {
         return phrase("reviews.merge.blockedWhy", { reasons: blockedReasons(pr).join("; ") });
     }
+    return mergeHeldBy(pr);
+}
+
+// mergeHeldBy (FR-REV-037): what the pull request's review holds back, as the merge action says it: a change a reviewer
+// asked for, a thread still open, threads nobody could read (unknown is never ready).
+export function mergeHeldBy(pr: ReviewPr): Phrase {
+    if (changesRequested(pr)) {
+        return phrase("reviews.validate.changes");
+    }
+    const threads = threadsOf(pr);
+    if (threads === "open") {
+        return phrase("reviews.validate.threadsOpen", { count: pr.threads?.unresolved ?? 0 });
+    }
+    if (threads === "unread") {
+        return phrase("reviews.validate.threadsUnread");
+    }
     return null;
 }
 
@@ -547,12 +578,20 @@ function pickKind(input: CardInput, waiting: AgentBarFacts, working: AgentBarFac
     if (pr.merge === "blocked" && (reviewRequired(pr) || !ciPending(pr))) {
         return "review-required";
     }
+    // FR-REV-037: a thread still open on a pull request is the developer's to settle, whatever its checks do meanwhile.
+    if (!pr.draft && threadsOf(pr) === "open") {
+        return "threads-open";
+    }
     if (ciPending(pr) || pr.merge === "unknown") {
         return "ci-running";
     }
     // No run of it on this computer: it may run on another one, so neither running nor interrupted (#1713).
     if (checksOf(pr.ci, "notlocal").length > 0) {
         return "ci-elsewhere";
+    }
+    // Threads nobody could read are unknown, and unknown is never ready: the card waits for the next read.
+    if (!pr.draft && threadsOf(pr) === "unread") {
+        return "threads-unread";
     }
     if (pr.draft) {
         return "draft-ready";
@@ -604,11 +643,12 @@ function cardFacts(input: CardInput, kind: CardStateKind, said: Set<string>): Ca
         });
     } else if (checks.length > 0 && failed.length === 0 && pending === 0) {
         // Skipped or neutral checks are done but not green (#1085): no check mark, and they are named.
+        // FR-REV-037 AC9: a skipped check is not a missing one, so the count is of the checks that ran: "CI 9/9, 1 skipped".
         facts.push({
             id: "ci",
             text: phrase("reviews.card.fact.ciSkipped", {
                 success,
-                total: checks.length,
+                total: success,
                 skipped: checks.length - success,
             }),
             tone: "muted",
@@ -1182,6 +1222,22 @@ export function cardState(input: CardInput): CardState {
             }
             primary = AssistedReview();
             menu = [mergeAction(input, null), Launch(), Github()];
+            break;
+        case "threads-open": {
+            const count = pr.threads?.unresolved ?? 0;
+            sentence = phrase(count === 1 ? "reviews.card.state.threadsOpenOne" : "reviews.card.state.threadsOpen", {
+                count,
+            });
+            why = phrase("reviews.card.why.threads");
+            primary = Github();
+            menu = [AssistedReview(), mergeAction(input, null), Launch()];
+            break;
+        }
+        case "threads-unread":
+            sentence = phrase("reviews.card.state.threadsUnread");
+            why = phrase("reviews.card.why.threadsUnread");
+            primary = null;
+            menu = [mergeAction(input, null), Github()];
             break;
         case "draft-ready":
             sentence = phrase("reviews.card.state.draftReady");

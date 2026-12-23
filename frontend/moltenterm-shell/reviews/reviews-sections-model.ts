@@ -22,6 +22,8 @@ import {
 import type { ReviewMergedPr } from "./reviews-merged-model";
 import { checksOf, RebaseAsk, ReviewPr } from "./reviews-model";
 import { headStillFails, PrTask, prTaskState, taskAgent, taskAgentLive } from "./reviews-task-model";
+import { groupedPrNumbers, ticketFamilies, type FamilyInput, type TicketFamily } from "./reviews-ticket-families";
+import { partCard } from "./reviews-ticket-model";
 import {
     AgentBarFacts,
     branchAgents,
@@ -53,11 +55,22 @@ export type CardContext = {
     // What the project's shared security blocks and fixes say of each pull request, by number (FR-REV-036): every reader of
     // the card states (the panel, the sidebar's dots) gets it with the context, so a card is counted where it is listed.
     security?: Record<number, SecurityCardFacts>;
+    // The heads of the project's open pull requests (FR-REV-037): the branch of another open pull request is another
+    // part of a ticket, never a retry of this card's.
+    prBranches?: ReadonlySet<string>;
+    // What the tickets with parts are read from (FR-REV-037, reviews-ticket-model.ts): every reader of the card states gets
+    // it with the context, so a pull request is counted where its ticket's card lists it.
+    tickets?: Omit<FamilyInput, "listed">;
 };
+
+// familiesOf: the tickets shown as one card with parts among the pull requests the panel lists.
+export function familiesOf(prs: readonly ReviewPr[], ctx: CardContext): TicketFamily[] {
+    return ctx.tickets == null ? [] : ticketFamilies({ ...ctx.tickets, listed: prs });
+}
 
 // cardAgents: every agent of the PR's branch, and the merge queue's agent while the queue works on the PR (#1128).
 export function cardAgents(pr: ReviewPr, ctx: CardContext): AgentBarFacts[] {
-    const agents = branchAgents(ctx.upcoming, ctx.states, pr.branch, pr.ticket, pr.number);
+    const agents = branchAgents(ctx.upcoming, ctx.states, pr.branch, pr.ticket, pr.number, ctx.prBranches);
     return withBatchAgent(agents, ctx.batchRun?.(pr.base), pr, ctx.states);
 }
 
@@ -103,7 +116,7 @@ export function cardInputOf(pr: ReviewPr, ask: RebaseAsk, ctx: CardContext): Car
         recentCommit: !!draft?.commitat && ctx.now - draft.commitat < DraftActiveMs,
         headFails: headStillFails(pr, agents[0] ?? null, taskState),
         rerunnable: checksOf(pr.ci, "failure").some((c) => (c.runid ?? 0) > 0),
-        others: prOtherBranches(ctx.upcoming, pr),
+        others: prOtherBranches(ctx.upcoming, pr).filter((o) => !ctx.prBranches?.has(o.branch)),
         batch: batchItem != null ? { run, item: batchItem } : undefined,
         waitsOn: openWaits(pr),
         now: ctx.now,
@@ -126,8 +139,10 @@ export function cardStates(
     ctx: CardContext
 ): Record<number, CardState> {
     const rtn: Record<number, CardState> = {};
+    const grouped = groupedPrNumbers(familiesOf(prs, ctx));
     for (const pr of prs) {
-        rtn[pr.number] = cardState(cardInputOf(pr, asks?.[askKey(pr.number)], ctx));
+        const card = cardState(cardInputOf(pr, asks?.[askKey(pr.number)], ctx));
+        rtn[pr.number] = grouped.has(pr.number) ? partCard(card) : card;
     }
     return rtn;
 }
