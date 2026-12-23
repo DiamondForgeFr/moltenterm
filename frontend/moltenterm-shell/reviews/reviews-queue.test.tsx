@@ -285,10 +285,10 @@ describe("choosing the group merge and one number per card (#1108)", () => {
 
     it("shows the ticket as the card's number and the PR as a chip; the PR's own number without a ticket", () => {
         const html = rowHtml(pr(1096, { ticket: 1091, tickettitle: "Queue selection" }));
-        expect(html).toMatch(/data-testid="reviews-card-number">#1091</);
+        expect(html).toMatch(/data-testid="reviews-card-number">Ticket #1091</);
         expect(html).toMatch(/data-testid="reviews-card-pr">PR #1096</);
         const bare = rowHtml(pr(1096));
-        expect(bare).toMatch(/data-testid="reviews-card-number">#1096</);
+        expect(bare).toMatch(/data-testid="reviews-card-number">PR #1096</);
         expect(bare).not.toContain('data-testid="reviews-card-pr"');
     });
 });
