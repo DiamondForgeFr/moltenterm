@@ -79,6 +79,8 @@ const (
 	CleanupCodeNotMerged     = "notmerged"
 	CleanupCodePrUnconfirmed = "prunconfirmed"
 	CleanupCodeNoTicket      = "noticket"
+	// notclosing: the PR names a ticket (the caller's, or its branch's) but does not close it (#3079).
+	CleanupCodeNotClosing    = "notclosing"
 	CleanupCodeClosed        = "closed"
 	CleanupCodeAlreadyClosed = "alreadyclosed"
 	CleanupCodeNoSfWorkflow  = "nosfworkflow"
@@ -546,7 +548,7 @@ func (r *cleanupRun) closingIssues() []int {
 func (r *cleanupRun) closeTicket() CleanupStepResult {
 	issues := r.closingIssues()
 	if len(issues) == 0 {
-		return skipped(CleanupStepTicketClose, CleanupCodeNoTicket)
+		return unclosedTicket(CleanupStepTicketClose, r.ticket)
 	}
 	closed := false
 	for _, n := range issues {
@@ -603,24 +605,42 @@ func ticketDoneShown(dir string) bool {
 	return molten.UsesSaaSFoundry(dir)
 }
 
-// ticketDone moves the ticket to Done through the project's workflow; its PR-merged guard verifies the merge. A project
-// without sf-workflow has no board MoltenTerm moves.
+// unclosedTicket is the skip of a ticket step when the PR closes no issue: notclosing names the ticket the caller or the
+// branch gives (a "Part of #N" PR, a release line's carry PR), noticket when there is none.
+func unclosedTicket(id string, ticket int) CleanupStepResult {
+	if ticket <= 0 {
+		return skipped(id, CleanupCodeNoTicket)
+	}
+	return withTicket(skipped(id, CleanupCodeNotClosing), ticket)
+}
+
+// ticketDone moves to Done, through the project's workflow, the issues the PR closes and only those (#3079): sf-workflow's
+// update-status closes the issue too, so moving a ticket the PR only takes part in would close what closeTicket refuses to
+// close. Its PR-merged guard verifies the merge. A project without sf-workflow has no board MoltenTerm moves.
 func (r *cleanupRun) ticketDone() CleanupStepResult {
-	if r.ticket <= 0 {
-		return skipped(CleanupStepTicketDone, CleanupCodeNoTicket)
+	issues := r.closingIssues()
+	if len(issues) == 0 {
+		return unclosedTicket(CleanupStepTicketDone, r.ticket)
 	}
 	if !UsesSfWorkflow(r.dir) {
-		return withTicket(skipped(CleanupStepTicketDone, CleanupCodeNoSfWorkflow), r.ticket)
+		return withTicket(skipped(CleanupStepTicketDone, CleanupCodeNoSfWorkflow), issues[0])
 	}
 	cli := filepath.Join(r.dir, CleanupWorkflowCliPath)
-	ticket := strconv.Itoa(r.ticket)
-	if out, err := r.c.env.Run(r.ctx, r.dir, "bash", cli, "status", ticket); err == nil && strings.Contains(string(out), cleanupWorkflowDoneMatch) {
-		return withTicket(skipped(CleanupStepTicketDone, CleanupCodeAlreadyDone), r.ticket)
+	moved := false
+	for _, n := range issues {
+		ticket := strconv.Itoa(n)
+		if out, err := r.c.env.Run(r.ctx, r.dir, "bash", cli, "status", ticket); err == nil && strings.Contains(string(out), cleanupWorkflowDoneMatch) {
+			continue
+		}
+		if _, err := r.c.env.Run(r.ctx, r.dir, "bash", cli, "update-status", ticket, "Done"); err != nil {
+			return withTicket(failed(CleanupStepTicketDone, err), n)
+		}
+		moved = true
 	}
-	if _, err := r.c.env.Run(r.ctx, r.dir, "bash", cli, "update-status", ticket, "Done"); err != nil {
-		return withTicket(failed(CleanupStepTicketDone, err), r.ticket)
+	if !moved {
+		return withTicket(skipped(CleanupStepTicketDone, CleanupCodeAlreadyDone), issues[0])
 	}
-	return withTicket(done(CleanupStepTicketDone, CleanupCodeMovedDone), r.ticket)
+	return withTicket(done(CleanupStepTicketDone, CleanupCodeMovedDone), issues[0])
 }
 
 // worktreeEntries reads the project's worktrees as path → branch (refs/heads/… or "" when detached).

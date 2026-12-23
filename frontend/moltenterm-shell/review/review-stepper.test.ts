@@ -493,10 +493,41 @@ describe("Validate's stepper", () => {
         );
     });
 
+    it("says a ticket the pull request does not close keeps its column, before and after the merge (#3079)", () => {
+        const notClosing: ReviewCleanupStepResult[] = [
+            { id: "ticket-close", state: "planned", code: "notclosing", ticket: 672 },
+            { id: "ticket-done", state: "planned", code: "notclosing", ticket: 672 },
+        ];
+        const lines = (t: Translate, steps: ReviewCleanupStepResult[], done: boolean) =>
+            step(
+                buildValidateSteps(t, {
+                    plan: plan({ cleanup: done ? [] : steps }),
+                    record: done ? merged : null,
+                    cleanup: done ? { ...cleanup(steps[0], steps[1]), steps } : null,
+                    headref: "x",
+                    baseref: "develop",
+                }),
+                "ticket"
+            ).rows.map((r) => r.lines[0]);
+        expect(lines(en, notClosing, false)).toEqual([
+            "#672 stays open: the pull request does not close it.",
+            "#672 keeps its column: the pull request does not close it.",
+        ]);
+        const skipped = notClosing.map((s) => ({ ...s, state: "skipped" }) as ReviewCleanupStepResult);
+        expect(lines(en, skipped, true)).toEqual([
+            "Nothing to do: the pull request does not close #672, which stays open.",
+            "Nothing to do: the pull request does not close #672, which keeps its column.",
+        ]);
+        expect(lines(fr, skipped, true)).toEqual([
+            "Rien à faire\u00a0: la pull request ne ferme pas #672, qui reste ouvert.",
+            "Rien à faire\u00a0: la pull request ne ferme pas #672, qui garde sa colonne.",
+        ]);
+    });
+
     it("has a sentence for every code wavesrv sends", () => {
         const cleanupCodes: Record<string, string[]> = {
-            "ticket-close": ["closed", "alreadyclosed", "noticket", "prunconfirmed"],
-            "ticket-done": ["moveddone", "alreadydone", "noticket", "nosfworkflow", "prunconfirmed"],
+            "ticket-close": ["closed", "alreadyclosed", "noticket", "notclosing", "prunconfirmed"],
+            "ticket-done": ["moveddone", "alreadydone", "noticket", "notclosing", "nosfworkflow", "prunconfirmed"],
             "review-worktree": [
                 "removed",
                 "noreviewtree",
@@ -544,8 +575,8 @@ describe("Validate's stepper", () => {
             ],
         };
         const planCodes: Record<string, string[]> = {
-            "ticket-close": [undefined, "noticket"],
-            "ticket-done": [undefined, "noticket", "nosfworkflow"],
+            "ticket-close": [undefined, "noticket", "notclosing"],
+            "ticket-done": [undefined, "noticket", "notclosing", "nosfworkflow"],
             "review-worktree": ["willremove", "noreviewtree"],
             "agent-worktree": ["willremove", "noagenttree"],
             "local-branch": [undefined],

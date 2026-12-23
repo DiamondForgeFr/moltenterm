@@ -12120,12 +12120,14 @@
                     "label": "Close the ticket",
                     "plan": {
                         "none": "#{ticket} will be closed.",
-                        "noticket": "Nothing to do: no ticket found for this pull request."
+                        "noticket": "Nothing to do: no ticket found for this pull request.",
+                        "notclosing": "#{ticket} stays open: the pull request does not close it."
                     },
                     "did": {
                         "closed": "#{ticket} closed.",
                         "alreadyclosed": "Nothing to do: #{ticket} was already closed.",
                         "noticket": "Nothing to do: no ticket found for this pull request.",
+                        "notclosing": "Nothing to do: the pull request does not close #{ticket}, which stays open.",
                         "prunconfirmed": "Not run: the merge could not be confirmed.",
                         "none": "#{ticket} could not be closed."
                     }
@@ -12135,12 +12137,14 @@
                     "plan": {
                         "none": "#{ticket} will move to Done.",
                         "noticket": "Nothing to do: no ticket found for this pull request.",
+                        "notclosing": "#{ticket} keeps its column: the pull request does not close it.",
                         "nosfworkflow": "Nothing to do: the project has no workflow board (sf-workflow)."
                     },
                     "did": {
                         "moveddone": "#{ticket} moved to Done.",
                         "alreadydone": "Nothing to do: #{ticket} was already Done.",
                         "noticket": "Nothing to do: no ticket found for this pull request.",
+                        "notclosing": "Nothing to do: the pull request does not close #{ticket}, which keeps its column.",
                         "nosfworkflow": "Nothing to do: the project has no workflow board (sf-workflow).",
                         "prunconfirmed": "Not run: the merge could not be confirmed.",
                         "none": "#{ticket} could not be moved to Done."
