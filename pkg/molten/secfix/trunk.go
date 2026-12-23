@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // A trunk that is red with no open pull request (FR-REV-036 AC16): the scan the project declared, or the developer
@@ -32,12 +33,17 @@ func (r Result) TrunkOnly() Result {
 	return out
 }
 
+type ghTrunkCheckRun struct {
+	Id          int64  `json:"id"`
+	Name        string `json:"name"`
+	Conclusion  string `json:"conclusion"`
+	HtmlUrl     string `json:"html_url"`
+	StartedAt   string `json:"started_at"`
+	CompletedAt string `json:"completed_at"`
+}
+
 type ghTrunkCheckRuns struct {
-	CheckRuns []struct {
-		Name       string `json:"name"`
-		Conclusion string `json:"conclusion"`
-		HtmlUrl    string `json:"html_url"`
-	} `json:"check_runs"`
+	CheckRuns []ghTrunkCheckRun `json:"check_runs"`
 }
 
 var actionsUrlRe = regexp.MustCompile(`/actions/runs/(\d+)(?:/job/(\d+))?`)
@@ -76,9 +82,74 @@ func failedConclusion(conclusion string) bool {
 	return false
 }
 
+// verdictConclusion: the run ended on a verdict. A skipped, cancelled or unfinished run says nothing of the scan.
+func verdictConclusion(conclusion string) bool {
+	return failedConclusion(conclusion) || strings.ToLower(conclusion) == "success"
+}
+
+// runTime is when the run started, or ended when it never said; the zero time when it says neither.
+func runTime(run ghTrunkCheckRun) time.Time {
+	for _, at := range []string{run.StartedAt, run.CompletedAt} {
+		if t, err := time.Parse(time.RFC3339, at); err == nil {
+			return t
+		}
+	}
+	return time.Time{}
+}
+
+func laterRun(a ghTrunkCheckRun, b ghTrunkCheckRun) bool {
+	ta, tb := runTime(a), runTime(b)
+	if !ta.Equal(tb) {
+		return ta.After(tb)
+	}
+	return a.Id > b.Id
+}
+
+// latestVerdicts keeps, for each check of the commit, its latest run that ended on a verdict, in the order the checks
+// first appear. One commit can have several runs of one check (the push, then a scheduled run, or a rerun in another
+// suite): filter=latest folds reruns within a suite only, and each run reads the advisory database of its own day. The
+// latest says what the scan says now; an older failure, a green run after it included, says nothing more.
+func latestVerdicts(runs []ghTrunkCheckRun) []ghTrunkCheckRun {
+	index := map[string]int{}
+	var out []ghTrunkCheckRun
+	for _, run := range runs {
+		if !verdictConclusion(run.Conclusion) {
+			continue
+		}
+		key := normalizeName(run.Name)
+		at, ok := index[key]
+		if !ok {
+			index[key] = len(out)
+			out = append(out, run)
+			continue
+		}
+		if laterRun(run, out[at]) {
+			out[at] = run
+		}
+	}
+	return out
+}
+
+// joinBlock adds a trunk block's set to another whose advisories overlap it: one fix stands for both, so they are one block.
+func joinBlock(into Block, other Block) Block {
+	into.Advisories = mergeAdvisories(into.Advisories, other.Advisories)
+	into.Fingerprint = Fingerprint(Ids(into.Advisories))
+	if other.Origin != OriginDeclared {
+		into.Origin = OriginConfirmed
+	}
+	if other.Source != SourceReport {
+		into.Source = SourceLog
+	}
+	if other.TrunkRun > into.TrunkRun {
+		into.TrunkRun = other.TrunkRun
+	}
+	return into
+}
+
 // trunkOnlyBlocks are the blocks of the scan failing on the trunk with advisories no pull request's block holds. A scan
 // that fails with no advisory to read (it could not run, its report and log say none) makes no block: nothing is there to
-// fix. gh failing says nothing.
+// fix. Each check counts once, by its latest run, and checks whose advisories overlap make one block, the way one fix
+// stands for them. gh failing says nothing.
 func (r *Reader) trunkOnlyBlocks(ctx context.Context, gh Gh, in Input, existing []Block) []Block {
 	if !in.watchesTrunk() {
 		return nil
@@ -94,8 +165,7 @@ func (r *Reader) trunkOnlyBlocks(ctx context.Context, gh Gh, in Input, existing 
 		}
 	}
 	var blocks []Block
-	seen := map[string]bool{}
-	for _, run := range runs.CheckRuns {
+	for _, run := range latestVerdicts(runs.CheckRuns) {
 		if !failedConclusion(run.Conclusion) {
 			continue
 		}
@@ -121,13 +191,33 @@ func (r *Reader) trunkOnlyBlocks(ctx context.Context, gh Gh, in Input, existing 
 		for _, id := range ids {
 			fresh = fresh || !taken[id]
 		}
-		fingerprint := Fingerprint(ids)
-		if !fresh || seen[fingerprint] {
+		if !fresh {
 			continue
 		}
-		seen[fingerprint] = true
-		blocks = append(blocks, Block{Fingerprint: fingerprint, Check: CleanLine(run.Name, 80), Origin: class, Source: reading.Source,
-			Advisories: reading.Advisories, TrunkFailing: true, TrunkNamed: true, TrunkRun: check.RunId, Shared: true, Prs: []BlockPr{}})
+		block := Block{Fingerprint: Fingerprint(ids), Check: CleanLine(run.Name, 80), Origin: class, Source: reading.Source,
+			Advisories: reading.Advisories, TrunkFailing: true, TrunkNamed: true, TrunkRun: check.RunId, Shared: true, Prs: []BlockPr{}}
+		// The new set may bridge two blocks that did not overlap each other: every block it touches joins it, in the place
+		// of the first.
+		at := -1
+		var kept []Block
+		for _, other := range blocks {
+			if !overlaps(idSet(block.Advisories), idSet(other.Advisories)) {
+				kept = append(kept, other)
+				continue
+			}
+			if at < 0 {
+				at = len(kept)
+				kept = append(kept, other)
+				continue
+			}
+			kept[at] = joinBlock(kept[at], other)
+		}
+		if at < 0 {
+			blocks = append(kept, block)
+			continue
+		}
+		kept[at] = joinBlock(kept[at], block)
+		blocks = kept
 	}
 	return blocks
 }
