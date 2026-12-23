@@ -171,6 +171,9 @@ type ReviewPr struct {
 	// SecurityBlock (FR-REV-036): the fingerprint of the security block the PR's failed scan belongs to, once its
 	// advisories were read (reviews_security.go); the block itself is in the answer's SecurityBlocks.
 	SecurityBlock string `json:"securityblock,omitempty"`
+	// Threads (FR-REV-037): its review threads, once the reports query read them. Always sent: a pull request whose
+	// threads were not read is not ready to merge.
+	Threads ReviewThreads `json:"threads"`
 	// What the PR's body says it waits on, read with the PR.
 	declared []reviewDeclared
 }
@@ -206,6 +209,10 @@ type ReviewsAnswer struct {
 	// The fixes of those blocks (FR-REV-036 AC9 to AC13, reviews_securityfix.go): the ones in flight and the ones that ended
 	// lately, whether the developer asked for them or the consent started them.
 	SecurityFixes []secfix.Fix `json:"securityfixes,omitempty"`
+	// The tickets that hold parts (FR-REV-037, reviews_parts.go): the listed pull requests' tickets with sub-tickets, and
+	// their parents, once the reports query read them. Empty when they could not be read: the panel then shows the
+	// pull requests as it always did.
+	TicketParts []ReviewTicketParts `json:"ticketparts,omitempty"`
 }
 
 type ghReviewRollup struct {
@@ -586,6 +593,8 @@ type reviewReportsState struct {
 	tickets  map[int]reviewTicket
 	commits  map[int][]string
 	waits    map[int][]ReviewDependency
+	threads  map[int]ReviewThreads
+	parts    []ReviewTicketParts
 	err      string
 	usedAt   time.Time
 	repoRef  string
@@ -740,6 +749,7 @@ func (r *Reviews) prepareReports(answer *ReviewsAnswer, force bool) bool {
 	if len(prs) == 0 {
 		state.key, state.at, state.err = key, now, ""
 		state.reports, state.tickets, state.commits, state.waits = nil, nil, nil, nil
+		state.threads, state.parts = nil, nil
 		return false
 	}
 	if state.running {
@@ -783,11 +793,15 @@ func (r *Reviews) applyLocked(answer *ReviewsAnswer, state *reviewReportsState) 
 		answer.ReportsAt = state.at.UnixMilli()
 	}
 	answer.ReportsError = state.err
+	answer.TicketParts = state.parts
 	fill := func(list []ReviewPr) {
 		for i := range list {
 			pr := &list[i]
 			if report, ok := state.reports[pr.Number]; ok {
 				pr.Report = report
+			}
+			if threads, ok := state.threads[pr.Number]; ok {
+				pr.Threads = threads
 			}
 			if ticket, ok := state.tickets[pr.Ticket]; ok && pr.Ticket > 0 {
 				pr.TicketTitle, pr.TicketUrl = ticket.Title, ticket.Url
@@ -828,8 +842,10 @@ func (r *Reviews) readReports(dir string) {
 	if err != nil {
 		msg = err.Error()
 		log.Printf("molten: reading the review reports of %s: %v\n", dir, err)
+		r.storeThreadsAndParts(dir, nil, nil)
 	} else {
 		r.storeCommits(dir, facts.commits)
+		r.storeThreadsAndParts(dir, facts.threads, facts.parts)
 		if facts.waitsErr != nil {
 			log.Printf("molten: reading what the pull requests of %s wait on: %v\n", dir, facts.waitsErr)
 		} else {
@@ -897,6 +913,16 @@ func (r *Reviews) storeCommits(dir string, commits map[int][]string) {
 	}
 }
 
+// storeThreadsAndParts keeps each PR's review threads and the tickets that hold parts, as a query read them
+// (FR-REV-037).
+func (r *Reviews) storeThreadsAndParts(dir string, threads map[int]ReviewThreads, parts []ReviewTicketParts) {
+	r.lock.Lock()
+	defer r.lock.Unlock()
+	if state := r.reports[dir]; state != nil {
+		state.threads, state.parts = threads, parts
+	}
+}
+
 // storeWaits keeps what each PR waits on, as a query read it (#1841).
 func (r *Reviews) storeWaits(dir string, waits map[int][]ReviewDependency) {
 	r.lock.Lock()
@@ -953,6 +979,12 @@ type ghReviewNode struct {
 			} `json:"commit"`
 		} `json:"nodes"`
 	} `json:"commits"`
+	// FR-REV-037: a pull request's review threads, and a ticket's state, type, sub-tickets and parent (reviews_parts.go).
+	ReviewThreads *ghReviewThreads `json:"reviewThreads"`
+	State         string           `json:"state"`
+	IssueType     *ghTypeName      `json:"issueType"`
+	SubIssues     *ghSubIssues     `json:"subIssues"`
+	Parent        *ghParentIssue   `json:"parent"`
 }
 
 // IsTestReport says whether a comment is a test report: its heading names one ("## Test report (#N)", the canonical
@@ -997,22 +1029,26 @@ func latestTestReport(comments []ghReviewComment) (string, bool) {
 // reviewReportsQuery reads, in one GraphQL query, the last comments of each PR and of its ticket, and the ticket's
 // title. With relations, also the issues GitHub says block each ticket (#1841). Numbers are integers formatted here,
 // never text from GitHub.
-func reviewReportsQuery(prs []ReviewPr, relations bool) string {
+func reviewReportsQuery(prs []ReviewPr, relations bool, parts bool) string {
 	blockedBy := ""
 	if relations {
 		blockedBy = fmt.Sprintf(" blockedBy(first:%d){nodes{__typename number title url state}}", reviewBlockedByRead)
+	}
+	subTickets := ""
+	if parts {
+		subTickets = reviewPartsFields()
 	}
 	var sb strings.Builder
 	sb.WriteString("query($owner:String!,$name:String!){repository(owner:$owner,name:$name){")
 	seen := map[int]bool{}
 	for _, pr := range prs {
-		fmt.Fprintf(&sb, "p%d:pullRequest(number:%d){title url comments(last:%d){nodes{body url author{login}}} commits(last:%d){nodes{commit{message}}}}",
-			pr.Number, pr.Number, reviewCommentsRead, reviewCommitsRead)
+		fmt.Fprintf(&sb, "p%d:pullRequest(number:%d){title url comments(last:%d){nodes{body url author{login}}} commits(last:%d){nodes{commit{message}}}%s}",
+			pr.Number, pr.Number, reviewCommentsRead, reviewCommitsRead, reviewThreadsFields())
 		if pr.Ticket <= 0 || pr.Ticket == pr.Number || seen[pr.Ticket] {
 			continue
 		}
 		seen[pr.Ticket] = true
-		fmt.Fprintf(&sb, "t%d:issueOrPullRequest(number:%d){...on Issue{title url body comments(last:%d){nodes{body url}}%s}}", pr.Ticket, pr.Ticket, reviewCommentsRead, blockedBy)
+		fmt.Fprintf(&sb, "t%d:issueOrPullRequest(number:%d){...on Issue{title url body comments(last:%d){nodes{body url}}%s%s}}", pr.Ticket, pr.Ticket, reviewCommentsRead, blockedBy, subTickets)
 	}
 	sb.WriteString("}}")
 	return sb.String()
@@ -1046,6 +1082,10 @@ type reviewFacts struct {
 	commits  map[int][]string
 	waits    map[int][]ReviewDependency
 	waitsErr error
+	// FR-REV-037: each PR's review threads, and the tickets that hold parts; parts stays empty when GitHub of this
+	// project does not know sub-tickets.
+	threads map[int]ReviewThreads
+	parts   []ReviewTicketParts
 }
 
 // ghRepoBaseArgs: the query variables naming the repository, and its host for GitHub Enterprise.
@@ -1072,8 +1112,8 @@ func authorComments(comments []ghReviewComment, author string) []string {
 	return rtn
 }
 
-func queryReviewNodes(ctx context.Context, run Runner, dir string, base []string, prs []ReviewPr, relations bool) (map[string]*ghReviewNode, error) {
-	args := append([]string{"api", "graphql", "-f", "query=" + reviewReportsQuery(prs, relations)}, base...)
+func queryReviewNodes(ctx context.Context, run Runner, dir string, base []string, prs []ReviewPr, relations bool, parts bool) (map[string]*ghReviewNode, error) {
+	args := append([]string{"api", "graphql", "-f", "query=" + reviewReportsQuery(prs, relations, parts)}, base...)
 	out, err := run(ctx, dir, "gh", args...)
 	var answer struct {
 		Data struct {
@@ -1095,10 +1135,16 @@ func readAllReviewFacts(ctx context.Context, run Runner, dir string, repoRef str
 	if !ok {
 		return reviewFacts{}, fmt.Errorf("no repository to read the test reports from")
 	}
-	nodes, err := queryReviewNodes(ctx, run, dir, base, prs, true)
+	partsRead := true
+	nodes, err := queryReviewNodes(ctx, run, dir, base, prs, true, true)
 	if err != nil {
-		// A GitHub without issue relationships (an older GitHub Enterprise) refuses the whole query.
-		nodes, err = queryReviewNodes(ctx, run, dir, base, prs, false)
+		// A GitHub without issue relationships (an older GitHub Enterprise) refuses the whole query: it is asked again
+		// without them, then without the sub-tickets too, and the panel shows the pull requests as it always did.
+		nodes, err = queryReviewNodes(ctx, run, dir, base, prs, false, true)
+	}
+	if err != nil {
+		partsRead = false
+		nodes, err = queryReviewNodes(ctx, run, dir, base, prs, false, false)
 	}
 	if err != nil {
 		return reviewFacts{}, err
@@ -1152,7 +1198,10 @@ func readAllReviewFacts(ctx context.Context, run Runner, dir string, repoRef str
 			declared[pr.Number] = waits
 		}
 	}
-	facts := reviewFacts{reports: reports, tickets: tickets, commits: commits}
+	facts := reviewFacts{reports: reports, tickets: tickets, commits: commits, threads: threadsOfPrs(nodes, prs)}
+	if partsRead {
+		facts.parts = ticketPartsOf(nodes, prs)
+	}
 	facts.waits, facts.waitsErr = readReviewWaits(ctx, run, dir, base, prs, declared, blocked)
 	return facts, nil
 }
