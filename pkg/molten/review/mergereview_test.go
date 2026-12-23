@@ -6,6 +6,7 @@ package review
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 )
 
@@ -202,5 +203,47 @@ func TestMergeOfTheDevelopersOwnPrClaimsNoApproval(t *testing.T) {
 		if len(write) > 1 && write[0] == "pr" && write[1] != "merge" {
 			t.Errorf("only the merge is written, never an approval or a review: %v", write)
 		}
+	}
+}
+
+// AC11: merging one part of a ticket closes nothing but what its own body closes. A part that says "Part of #420" leaves
+// the parent ticket where it is, and a part that resolves its own sub-ticket hands the cleanup that sub-ticket alone.
+func TestMergeOfAPartMovesNoTicketItDoesNotClose(t *testing.T) {
+	serialTest(t, "installs the process-wide post-merge hook")
+	cases := []struct {
+		name string
+		body string
+		want []int
+	}{
+		{"names the parent as its whole", "The cards.\n\nPart of #420", nil},
+		{"resolves its own sub-ticket", "The cards.\n\nPart of #420\nResolves #422", []int{422}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			hook := &fakeHook{}
+			SetPostMerge(hook)
+			defer SetPostMerge(nil)
+			pr := cleanPr()
+			pr.NoRefs, pr.Body = true, tc.body
+			gh := &fakeGh{views: []fakePr{pr}, threads: threadsAllShut}
+			m, dir, _ := testMerger(t, gh)
+			plan, err := m.Plan(context.Background(), planReq(dir))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(plan.closing, tc.want) {
+				t.Errorf("the plan closes %v, want %v", plan.closing, tc.want)
+			}
+			if len(tc.want) == 0 && plan.Ticket != 0 {
+				t.Errorf("a part that closes nothing names no ticket: %d", plan.Ticket)
+			}
+			if _, err := m.Merge(MergeRequest{PrKey: testKey, PlanId: plan.Id}); err != nil {
+				t.Fatal(err)
+			}
+			m.wait(testKey)
+			if len(hook.runs) != 1 || !slices.Equal(hook.runs[0].Closing, tc.want) {
+				t.Errorf("the cleanup gets the issues the body closes, no other: %+v", hook.runs)
+			}
+		})
 	}
 }
