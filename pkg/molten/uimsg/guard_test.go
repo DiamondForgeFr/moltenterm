@@ -50,6 +50,7 @@ var englishFields = map[string]string{
 	"resources.Agents.Reason":               "a code (ReasonMachineBusy, ReasonAgentLimit), the budget `molten resources --json` gives agents; the companion block words it (#2766)",
 	"resources.StartAdvice.Reason":          "a code (ReasonMachineBusy, ReasonAgentLimit) the windows word under agentStart.* when they ask before an agent starts past the budget (#2770)",
 	"resources.SlotStatus.Reason":           "a code (ReasonMachineBusy) in the answer wavesrv gives `molten slot run`, which words its waiting line in English for the agent that reads it (#2767)",
+	"resources.FreeResult.Reason":           "a code (FreeGone, FreeActive) in the answer to freeing an idle slot, which the Resources block words under companion.resources.idle.gone and .active (#3063)",
 	"agentqueue.Row.Why":                    "a code (Why…) `molten agent queue list` words in English for agents; the queue's window words it (#2985)",
 	"agentqueue.Snapshot.Reason":            "a code (WhyLoaded, WhyMemory, WhyAgentLimit) `molten agent queue list` words in English; the queue's window words it (#2985)",
 	"agentqueue.StartNowAnswer.Reason":      "the same code, in the answer to `molten agent queue start-now`, which a window words when it asks before going past the budget (#2985)",
