@@ -53,6 +53,8 @@ export const ProviderSubjectPrefixes: Record<string, string> = {
     "companion.gauges.kimi.": "the Kimi adapter's own source, credential scope and limitations",
     "companion.gauges.reason.kimi.": "the Kimi adapter's own availability reasons",
     "agent.hooks.": "an agent adapter's own hook contract, target file and lifecycle",
+    // The agents whose terminal can open as a conversation (#3068): each is named as a choice, by the tool's own name.
+    "settings.items.agent:conversation.options.": "the tool's own name, as a choice",
     "companion.integration.persistent": "a persistent hook adapter's own product and lifecycle",
 };
 

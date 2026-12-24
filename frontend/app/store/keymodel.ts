@@ -40,6 +40,7 @@ import { stepPanel } from "../../moltenterm-shell/shortcuts/panel-step"; // MOLT
 import { openNewPrivatePage } from "../../moltenterm-shell/browser/private-page-open"; // MOLTENTERM-PATCH (#2727)
 import { registerWindowKeys } from "../../moltenterm-shell/shortcuts/window-keys"; // MOLTENTERM-PATCH (#1759)
 import { keyboardFocusInTerminalOrEditor } from "../../moltenterm-shell/shortcuts/window-keys-focus"; // MOLTENTERM-PATCH (#1759)
+import { registerConversationKeys } from "../../moltenterm-shell/conversation/look-keys"; // MOLTENTERM-PATCH (#3068)
 import { registerSidebarKeys } from "../../moltenterm-shell/sidebar/sidebar-keys"; // MOLTENTERM-PATCH (#1183)
 import { openTopFieldFromKey, registerTopFieldKeys } from "../../moltenterm-shell/sidebar/top-field-store"; // MOLTENTERM-PATCH (#1187, #1759)
 import {
@@ -873,6 +874,8 @@ function registerGlobalKeys() {
     registerCarpetKeys(globalKeyMap);
     // MOLTENTERM-PATCH (#825): equalize the tab's panel widths
     registerEqualizeKeys(globalKeyMap);
+    // MOLTENTERM-PATCH (#3068): Cmd+Shift+Y (Ctrl+Shift+Y elsewhere) switches a terminal between Terminal and Conversation
+    registerConversationKeys(globalKeyMap);
     // MOLTENTERM-PATCH (#1183): Cmd+S hides or shows the workspace sidebar
     registerSidebarKeys(globalKeyMap);
     registerNewViewKeys(globalKeyMap); // MOLTENTERM-PATCH (#1232)
