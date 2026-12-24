@@ -25,7 +25,7 @@ import { MoltenButton } from "../suite/button";
 import { Tag } from "../suite/labels";
 import { DominoLoader } from "../suite/suite";
 import { useCopiedFlash } from "../suite/use-copied-flash";
-import { commandOf, copyText, diffLines, newCodeOf } from "./conversation-copy";
+import { commandOf, copyText, diffLines, lineSaysCommand, newCodeOf } from "./conversation-copy";
 import { useConversationEnv } from "./conversation-env";
 import { ConversationMarkdown } from "./conversation-markdown";
 import { ConvEdit, ConvFamily, ConvItem, toolState } from "./conversation-model";
@@ -214,24 +214,41 @@ export const ToolDetail = memo(function ToolDetail({ item, open }: { item: ConvI
         return null;
     }
     const command = call.family === "command" ? commandOf(call) : null;
+    // What is drawn is what a copy puts on the clipboard: a hidden character is a mark in both.
+    const text = command == null ? "" : copyText(command.text, true).text;
+    const hasOutput = call.result != null && call.result !== "";
+    // The line of the call says a short command whole: with no output either, there is nothing more for a block to say, and
+    // the line carries the copy control.
+    const lineIsEnough = command != null && !hasOutput && !call.resultcut && lineSaysCommand(call, command);
+    const copy =
+        text !== "" ? (
+            <div className="mt-conv-tools">
+                <CopyButton
+                    text={command.text}
+                    marked
+                    label={t("conversation.copy.command")}
+                    testId="conversation-copy-command"
+                />
+            </div>
+        ) : null;
     return (
         <div className="mt-conv-call">
-            <ToolHeader item={item} open={open} />
-            {command != null && command.text !== "" ? (
+            {lineIsEnough ? (
                 <div className="mt-conv-hold" data-testid="conversation-command">
-                    <pre className="mt-conv-code">{command.text}</pre>
-                    <div className="mt-conv-tools">
-                        <CopyButton
-                            text={command.text}
-                            marked
-                            label={t("conversation.copy.command")}
-                            testId="conversation-copy-command"
-                        />
-                    </div>
+                    <ToolHeader item={item} open={open} />
+                    {copy}
+                </div>
+            ) : (
+                <ToolHeader item={item} open={open} />
+            )}
+            {text !== "" && !lineIsEnough ? (
+                <div className="mt-conv-hold" data-testid="conversation-command">
+                    <pre className="mt-conv-code">{text}</pre>
+                    {copy}
                 </div>
             ) : null}
             {command?.cut ? <CutNote /> : null}
-            {command != null && call.result ? (
+            {command != null && hasOutput ? (
                 <pre className="mt-conv-code mt-conv-result" data-testid="conversation-result">
                     {call.result}
                 </pre>

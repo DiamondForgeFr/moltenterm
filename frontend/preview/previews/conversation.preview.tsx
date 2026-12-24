@@ -456,6 +456,13 @@ const frames: FrameSpec[] = [
     { name: "unfolded", state: fromNarration, agent: agentOf("working"), memory: unfoldedStep(fromNarration, "all") },
     { name: "permission", state: waitsForYou, agent: agentOf("waiting", { message: "Allow npm test -- cart?" }) },
     { name: "done", state: answered, agent: agentOf("idle"), terminal: true },
+    {
+        name: "unfolded-done",
+        state: answered,
+        agent: agentOf("idle"),
+        memory: unfoldedStep(answered, "all"),
+        terminal: true,
+    },
     { name: "turns", state: finished, agent: agentOf("idle"), terminal: true },
     { name: "images", state: withImages, agent: agentOf("idle"), images: true },
     { name: "subagents", state: withSubagents, agent: agentOf("working"), earlier: earlierHeld },
