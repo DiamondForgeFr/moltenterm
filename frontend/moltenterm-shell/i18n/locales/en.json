@@ -2187,14 +2187,17 @@
         },
         "steps": {
             "list": "Steps",
-            "plan": "{done} of {total} steps done",
+            "plan": {
+                "one": "{count} of {total} steps done",
+                "other": "{count} of {total} steps done"
+            },
             "count": {
                 "one": "{count} step",
                 "other": "{count} steps"
             },
             "more": {
-                "one": "{count} more step to come",
-                "other": "{count} more steps to come"
+                "one": "{count} more to come",
+                "other": "{count} more to come"
             }
         },
         "step": {
@@ -2236,6 +2239,10 @@
             "files": {
                 "one": "1 changed file",
                 "other": "{count} changed files"
+            },
+            "past": {
+                "one": "{count} more file changed, not detailed here. It is in the terminal.",
+                "other": "{count} more files changed, not detailed here. They are in the terminal."
             },
             "none": "The changes of this answer are not detailed here. They are in the terminal."
         },

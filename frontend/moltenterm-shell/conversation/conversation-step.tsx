@@ -7,7 +7,7 @@
 // line that counts the steps. A step in progress carries the loader and its time, or what it waits for.
 
 import { ChevronDown, ChevronRight } from "lucide-react";
-import { memo } from "react";
+import { memo, useMemo } from "react";
 import { useT, useTCount } from "../i18n/i18n";
 import { useNow } from "../project/use-now";
 import { StatusDot } from "../suite/labels";
@@ -16,7 +16,7 @@ import { duration } from "../time-format";
 import { useFold } from "./conversation-env";
 import { ConvItem } from "./conversation-model";
 import { AgentText, ToolDetail } from "./conversation-parts";
-import { splitToCome, Step, WorkBlock } from "./conversation-steps";
+import { detailOf, splitToCome, Step, WorkBlock } from "./conversation-steps";
 
 // How long a step in progress has gone, ticking while the view shows.
 export function LiveTime({ since }: { since?: number }) {
@@ -119,7 +119,8 @@ export const StepView = memo(function StepView({
 }) {
     const t = useT();
     const [shown, setShown] = useFold(`${blockKey}/${step.key}`, false);
-    const expandable = step.items.length > 0;
+    const detail = useMemo(() => detailOf(step), [step]);
+    const expandable = detail.length > 0;
     const waiting = open && step.status === "doing" ? waitingOf(step) : null;
     const time =
         step.status === "doing" ? (
@@ -169,7 +170,7 @@ export const StepView = memo(function StepView({
             ) : (
                 <div className="mt-conv-step-line">{line}</div>
             )}
-            {expandable && shown ? <StepDetail items={step.items} open={open} /> : null}
+            {expandable && shown ? <StepDetail items={detail} open={open} /> : null}
         </li>
     );
 });
@@ -183,7 +184,7 @@ export const WorkView = memo(function WorkView({ block, open }: { block: WorkBlo
     const first = folded[0];
     const head =
         block.total !== undefined
-            ? t("conversation.steps.plan", { done: block.done, total: block.total })
+            ? tc("conversation.steps.plan", block.done, { total: block.total })
             : tc("conversation.steps.count", block.steps.length);
     return (
         <section className="mt-conv-work" data-testid="conversation-work" data-source={block.source}>

@@ -37,9 +37,10 @@ import {
     EarlierHeld,
     isNearEnd,
     NoEarlier,
+    visibleSubagents,
 } from "./conversation-model";
 import { StartingPoints } from "./conversation-starts";
-import { planTurn } from "./conversation-steps";
+import { plannedTurn } from "./conversation-steps";
 import { EarlierLine, EndedLine, TurnView } from "./conversation-turn";
 import "./conversation.css";
 
@@ -275,12 +276,11 @@ function ConversationList({
 }
 
 // The title of the step the agent is on, for the control that goes back to the end.
-function currentStep(state: ConversationState, works: boolean): string {
-    const last: ConvTurn = state.turns[state.turns.length - 1];
-    if (last == null || last.ended || state.ended || !works) {
+function currentStep(last: ConvTurn, ended: boolean, works: boolean): string {
+    if (last == null || last.ended || ended || !works) {
         return "";
     }
-    for (const block of [...planTurn(last, true).blocks].reverse()) {
+    for (const block of [...plannedTurn(last, true).blocks].reverse()) {
         if (block.kind !== "work") {
             continue;
         }
@@ -327,6 +327,9 @@ export function ConversationView({
     const t = useT();
     const works = agentWorks(agent);
     const rows = useMemo(() => conversationRows(state, earlier), [state, earlier]);
+    const lastTurn: ConvTurn = state.turns[state.turns.length - 1];
+    const step = useMemo(() => currentStep(lastTurn, state.ended, works), [lastTurn, state.ended, works]);
+    const subagents = useMemo(() => visibleSubagents(state.subagents, lastTurn), [state.subagents, lastTurn]);
     const [reviewing, setReviewing] = useState<ConvTurn>(null);
     const [following, setFollowing] = useState(true);
     const toEnd = useRef<() => void>(() => {});
@@ -383,8 +386,8 @@ export function ConversationView({
                     {showsList && !state.ended ? (
                         <LiveStrip
                             agent={agent}
-                            subagents={state.subagents}
-                            step={currentStep(state, works)}
+                            subagents={subagents}
+                            step={step}
                             scrolledUp={!following}
                             onEnd={() => toEnd.current()}
                         />

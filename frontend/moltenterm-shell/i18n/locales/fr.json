@@ -2187,14 +2187,17 @@
         },
         "steps": {
             "list": "Étapes",
-            "plan": "{done} sur {total} étapes terminées",
+            "plan": {
+                "one": "{count} étape faite sur {total}",
+                "other": "{count} étapes faites sur {total}"
+            },
             "count": {
                 "one": "{count} étape",
                 "other": "{count} étapes"
             },
             "more": {
-                "one": "{count} étape à venir de plus",
-                "other": "{count} étapes à venir de plus"
+                "one": "{count} autre à venir",
+                "other": "{count} autres à venir"
             }
         },
         "step": {
@@ -2236,6 +2239,10 @@
             "files": {
                 "one": "1 fichier modifié",
                 "other": "{count} fichiers modifiés"
+            },
+            "past": {
+                "one": "{count} autre fichier modifié, non détaillé ici. Il est dans le terminal.",
+                "other": "{count} autres fichiers modifiés, non détaillés ici. Ils sont dans le terminal."
             },
             "none": "Les modifications de cette réponse ne sont pas détaillées ici. Elles sont dans le terminal."
         },

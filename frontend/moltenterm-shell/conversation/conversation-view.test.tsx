@@ -6,6 +6,7 @@
 // languages. The tests run in a plain Node environment, so the virtualised list draws its frame here and its turns are drawn
 // one by one, as the list does; what the developer unfolded is given to the turn through the folds' store.
 
+import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it } from "vitest";
 import type { AgentStateInfo } from "../agent-state-model";
@@ -23,7 +24,7 @@ import {
     emptyConversation,
 } from "./conversation-model";
 import { planTurn, WorkBlock } from "./conversation-steps";
-import { TurnView } from "./conversation-turn";
+import { EarlierLine, TurnView } from "./conversation-turn";
 import { ConversationView } from "./conversation-view";
 
 afterEach(async () => {
@@ -290,7 +291,6 @@ describe("the steps of the agent's work (AC-2, AC-9)", () => {
         const key = workKey(turn);
         const html = draw(turn, { folds: { [`${key}/step:o3`]: true } });
         expect(html).toContain('data-testid="conversation-step-detail"');
-        expect(html).toContain("Now the edit.");
         expect(html).toContain("src/secret-name.go");
         expect(html).toContain('data-testid="conversation-diff"');
         expect(html).toContain('data-kind="add"');
@@ -303,6 +303,82 @@ describe("the steps of the agent's work (AC-2, AC-9)", () => {
         expect(html).toContain('aria-label="Copy the command"');
         // The other step stays folded.
         expect(html.match(/data-testid="conversation-step-detail"/g)).toHaveLength(1);
+    });
+
+    it("says a step's first sentence once: its title is not the first line of its unfolded text again", () => {
+        const turn = worked();
+        const key = workKey(turn);
+        // "Now the edit." is only the title of its step: no text is drawn under it.
+        const only = draw(turn, { folds: { [`${key}/step:o3`]: true } });
+        expect(only.match(/Now the edit/g)).toHaveLength(1);
+        // The only text copy control left is the answer's own.
+        expect(only.match(/data-testid="conversation-copy-text"/g)).toHaveLength(1);
+        // "I read the file first. Then I change it.": the title says the first sentence, the detail the rest.
+        const more = draw(turn, { folds: { [`${key}/step:o1`]: true } });
+        expect(more.match(/I read the file first/g)).toHaveLength(1);
+        expect(more).toContain("Then I change it.");
+        expect(more.match(/data-testid="conversation-copy-text"/g)).toHaveLength(2);
+    });
+
+    it("has no control to unfold a step that has nothing to say beyond its title", () => {
+        const turn = turnOf(
+            [item("o0", "user", { text: "go" }), item("o1", "text", { text: "Looking around.", at: 2000 })],
+            {}
+        );
+        const html = draw(turn, { open: true });
+        expect(html).toContain("Looking around");
+        expect(html).not.toContain('data-testid="conversation-step-toggle"');
+    });
+
+    it("shows a command in its own block only when the line of the call does not say it whole", () => {
+        const draws = (extra: Partial<ConvToolCall>, texts: Partial<ConvItem> = {}) => {
+            const turn = turnOf(
+                [
+                    item("o0", "user", { text: "go" }),
+                    item("o1", "text", { text: "Running it.", at: 2000 }),
+                    item("o2", "tool", { at: 3000, tool: call({ done: true, ...extra }), ...texts }),
+                    item("o3", "text", { text: "Done.", at: 4000 }),
+                ],
+                { ended: true }
+            );
+            return draw(turn, { folds: { [`${workKey(turn)}/step:o1`]: true } });
+        };
+        // A short command on one line, whole in the line, with no output: the line is all there is, and it carries the copy.
+        const short = draws({ target: "go vet ./...", input: '{"command":"go vet ./..."}' });
+        expect(short.match(/>go vet \.\/\.\.\.</g)).toHaveLength(1);
+        expect(short).not.toContain("mt-conv-code");
+        expect(short).toContain('aria-label="Copy the command"');
+        // With an output, with several lines, or cut: the block says more.
+        const output = draws({ target: "go vet ./...", input: '{"command":"go vet ./..."}', result: "ok" });
+        expect(output).toContain("mt-conv-code");
+        expect(output).toContain('data-testid="conversation-result"');
+        const several = draws({ target: "echo a", input: '{"command":"echo a\\necho b"}' });
+        expect(several).toContain("mt-conv-code");
+        expect(several).toContain("echo b");
+        const cut = draws({ target: "echo a", input: '{"command":"echo a', inputcut: true });
+        expect(cut).toContain("mt-conv-code");
+    });
+
+    it("marks the hidden characters of a command it draws, as its copy does", () => {
+        const turn = turnOf(
+            [
+                item("o0", "user", { text: "go" }),
+                item("o1", "text", { text: "Running it.", at: 2000 }),
+                item("o2", "tool", {
+                    at: 3000,
+                    tool: call({
+                        done: true,
+                        target: "rm report<U+202E>fdp",
+                        input: '{"command":"rm report\u202Efdp\\necho ok"}',
+                    }),
+                }),
+                item("o3", "text", { text: "Done.", at: 4000 }),
+            ],
+            { ended: true }
+        );
+        const html = draw(turn, { folds: { [`${workKey(turn)}/step:o1`]: true } });
+        expect(html).toContain("rm report&lt;U+202E&gt;fdp");
+        expect(html).not.toContain("\u202E");
     });
 
     it("folds the whole list into its one line, which keeps counting the steps", () => {
@@ -386,7 +462,7 @@ describe("the steps of the agent's work (AC-2, AC-9)", () => {
         expect(html).toContain("Later a");
         expect(html).toContain("Later b");
         expect(html).not.toContain("Later c");
-        expect(html).toContain("3 more steps to come");
+        expect(html).toContain("3 more to come");
         expect(html).toContain('data-testid="conversation-come-toggle"');
         const key = workKey(turn, true);
         const opened = draw(turn, { open: true, folds: { [`${key}:come`]: true } });
@@ -515,6 +591,20 @@ describe("what the view leaves to the terminal (AC-4)", () => {
         expect(html).toContain("Go to the terminal");
     });
 
+    it("gives the line of the earlier messages left to the terminal the same control that goes there", () => {
+        const line = (env: Partial<ConversationEnv>) =>
+            renderToStaticMarkup(
+                <ConversationEnvContext.Provider value={{ folds: makeFoldStore(), ...env }}>
+                    <EarlierLine mode="terminal" />
+                </ConversationEnvContext.Provider>
+            );
+        const there = line({ onShowTerminal: () => {} });
+        expect(there).toContain("Earlier messages are shown in the terminal");
+        expect(there).toContain('data-testid="conversation-earlier-terminal"');
+        expect(there).toContain("Go to the terminal");
+        expect(line({})).not.toContain("conversation-earlier-terminal");
+    });
+
     it("draws a compaction and a clear as dividers, and the end of the agent and earlier messages as lines", () => {
         const html = draw(turnOf([item("o1", "compact"), item("o2", "clear")]));
         expect(html).toContain("Conversation compacted here");
@@ -583,6 +673,34 @@ describe("the state of the agent (AC-3, AC-10)", () => {
         expect(there).not.toContain("Now I change the code");
     });
 
+    it("lists no sub-agent that finished before the turn on screen began, and keeps the others", () => {
+        const subs: ConvSubagent[] = [
+            { id: "old", description: "Finished long ago", state: "done", started: 1000, ended: 5000 },
+            { id: "now", description: "Finished in this turn", state: "done", started: 9000, ended: 12000 },
+            { id: "run", description: "Still at work", state: "running", started: 1000 },
+            { id: "bad", description: "Failed earlier", state: "failed", started: 1000, ended: 2000 },
+            { id: "quiet", description: "Gone quiet", state: "quiet", started: 1000 },
+        ];
+        const html = renderToStaticMarkup(
+            <ConversationView
+                state={ready([turnOf([item("o0", "user", { text: "go" })], { start: 8000 })], { subagents: subs })}
+                agent={agent({ state: "working", since: 8000 })}
+            />
+        );
+        expect(html).not.toContain("Finished long ago");
+        for (const name of ["Finished in this turn", "Still at work", "Failed earlier", "Gone quiet"]) {
+            expect(html, name).toContain(name);
+        }
+        // Where the turn does not say when it began, all of them stay.
+        const unknown = renderToStaticMarkup(
+            <ConversationView
+                state={ready([turnOf([item("o0", "user", { text: "go" })], { start: undefined })], { subagents: subs })}
+                agent={agent({ state: "working", since: 8000 })}
+            />
+        );
+        expect(unknown).toContain("Finished long ago");
+    });
+
     it("sits under the list of a conversation, whose last turn goes on only while the agent works", () => {
         const state = ready([turnOf([item("o0", "user", { text: "go" })])]);
         const html = renderToStaticMarkup(
@@ -594,6 +712,15 @@ describe("the state of the agent (AC-3, AC-10)", () => {
             <ConversationView state={{ ...state, ended: true }} agent={agent({ state: "idle" })} />
         );
         expect(ended).not.toContain("conversation-strip");
+    });
+});
+
+describe("the look of the working marks", () => {
+    // Read while the file is collected: a stylesheet read has no timeout there.
+    const css = readFileSync(new URL("./conversation.css", import.meta.url), "utf8");
+
+    it("draws the dominoes of the view in the running amber of the validated mockup, not in the text colour", () => {
+        expect(css).toMatch(/\.mt-conv \.df-domino-loader\s*\{[^}]*color:\s*var\(--mt-state-running\)/);
     });
 });
 
@@ -641,7 +768,8 @@ describe("the languages", () => {
             "Commande",
             "Modification",
             "Lecture",
-            "3 étapes à venir de plus",
+            "3 autres à venir",
+            "0 étape faite sur 6",
             "Aller au terminal",
             "Conversation effacée ici",
             "Conversation compactée ici",

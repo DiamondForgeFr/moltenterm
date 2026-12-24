@@ -14,7 +14,7 @@ import { Tag } from "../suite/labels";
 import { newCodeOf } from "./conversation-copy";
 import { ConvTurn } from "./conversation-model";
 import { CopyButton, CutNote, DiffView } from "./conversation-parts";
-import { ChangedFile, changesOf, turnLines } from "./conversation-steps";
+import { ChangedFile, changesOf, filesPastKept, turnLines } from "./conversation-steps";
 
 function FileChange({ file }: { file: ChangedFile }) {
     const t = useT();
@@ -70,12 +70,16 @@ export function ConversationChanges({ turn, onClose }: { turn: ConvTurn; onClose
     const t = useT();
     const tc = useTCount();
     const files = changesOf(turn);
+    const past = filesPastKept(turn);
     const lines = turnLines(turn);
     return (
         <DialogFrame
             role="conversation-changes"
             title={t("conversation.changes.title")}
-            subtitle={tc("conversation.changes.summary", files.length, { added: lines.added, removed: lines.removed })}
+            subtitle={tc("conversation.changes.summary", files.length + past, {
+                added: lines.added,
+                removed: lines.removed,
+            })}
             subtitleWraps
             wide
             fill
@@ -92,11 +96,18 @@ export function ConversationChanges({ turn, onClose }: { turn: ConvTurn; onClose
                     {t("conversation.changes.none")}
                 </div>
             ) : (
-                <ul className="mt-conv-files" aria-label={tc("conversation.changes.files", files.length)}>
-                    {files.map((file) => (
-                        <FileChange key={file.path} file={file} />
-                    ))}
-                </ul>
+                <>
+                    <ul className="mt-conv-files" aria-label={tc("conversation.changes.files", files.length)}>
+                        {files.map((file) => (
+                            <FileChange key={file.path} file={file} />
+                        ))}
+                    </ul>
+                    {past > 0 ? (
+                        <div className="text-muted" data-testid="conversation-changes-past">
+                            {tc("conversation.changes.past", past)}
+                        </div>
+                    ) : null}
+                </>
             )}
         </DialogFrame>
     );

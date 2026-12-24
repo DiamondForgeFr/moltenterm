@@ -16,6 +16,7 @@ import {
     ConversationState,
     ConversationView,
     ConvItem,
+    ConvSubagent,
     ConvToolCall,
     ConvTurn,
     EarlierHeld,
@@ -27,6 +28,7 @@ import {
     NoEarlier,
     sessionTitle,
     toolState,
+    visibleSubagents,
 } from "./conversation-model";
 
 const item = (key: string, rev: number, extra: Partial<ConvItem> = {}): ConvItem => ({
@@ -382,5 +384,43 @@ describe("the names shared with wavesrv", () => {
         for (const status of ["loading", "ready", "reason"]) {
             expect(conversation, status).toMatch(new RegExp(`ConvStatus\\w+\\s+= "${status}"`));
         }
+    });
+
+    it("are the fields a call carries for the files it changed", () => {
+        const timeline = go("companion/timeline.go");
+        for (const field of ["edits", "files", "added", "removed"]) {
+            expect(timeline, field).toContain(`json:"${field},omitempty"`);
+        }
+    });
+});
+
+describe("the sub-agents the strip lists", () => {
+    const subs: ConvSubagent[] = [
+        { id: "a", state: "done", started: 1000, ended: 5000 },
+        { id: "b", state: "done", started: 1000, ended: 9000 },
+        { id: "c", state: "done", started: 9500 },
+        { id: "d", state: "running", started: 1000 },
+        { id: "e", state: "failed", started: 1000, ended: 2000 },
+        { id: "f", state: "stopped", started: 1000, ended: 2000 },
+        { id: "g", state: "quiet", started: 1000 },
+    ];
+    const turnAt = (start?: number): ConvTurn => ({ key: "o0", rev: 1, start });
+
+    it("drop the ones that finished before the last turn began, and keep every other", () => {
+        expect(visibleSubagents(subs, turnAt(8000)).map((s) => s.id)).toEqual(["b", "c", "d", "e", "f", "g"]);
+        expect(visibleSubagents(subs, turnAt(10000)).map((s) => s.id)).toEqual(["d", "e", "f", "g"]);
+    });
+
+    it("take the start of a finished one for its end when the end is not known", () => {
+        const noEnd: ConvSubagent[] = [{ id: "x", state: "done", started: 1000 }];
+        expect(visibleSubagents(noEnd, turnAt(8000))).toEqual([]);
+        expect(visibleSubagents([{ id: "y", state: "done" }], turnAt(8000))).toHaveLength(1);
+    });
+
+    it("are all kept where the turn does not say when it began, and are the same list when none leaves", () => {
+        expect(visibleSubagents(subs, turnAt(undefined))).toBe(subs);
+        expect(visibleSubagents(subs, undefined)).toBe(subs);
+        expect(visibleSubagents(subs, turnAt(1))).toBe(subs);
+        expect(visibleSubagents(undefined, turnAt(1))).toBeUndefined();
     });
 });

@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // The pages of earlier turns (FR-CONV-002, AC-5): a window of the transcript before the oldest turn the view holds, read
@@ -338,6 +339,35 @@ func TestReadFromTheMiddleOfTheOnlyTurnShowsItUntilTheNextOne(t *testing.T) {
 	turns := allTurns(t, s)
 	if len(turns) != 2 || turns[0].Key != keyOf(offsets[1]) {
 		t.Errorf("once another turn begins, the partial one is left to the page before: %d turns from %s", len(turns), turns[0].Key)
+	}
+}
+
+// The scan of a transcript for a picture holds imageScanLock while a hover over a picture waits on it: a page of earlier
+// turns, which parses megabytes, is not made to wait for that scan, nor does it make a hover wait.
+func TestConversationEarlierTurnsDoNotHoldThePictureScan(t *testing.T) {
+	f := makeConversationFixture(t, "claude-turns.jsonl")
+	v := waitConversation(t, f.m, "b1", "conv", 0, ready(2))
+	imageScanLock.Lock()
+	held := true
+	release := func() {
+		if held {
+			held = false
+			imageScanLock.Unlock()
+		}
+	}
+	defer release()
+	done := make(chan error, 1)
+	go func() {
+		_, err := f.m.EarlierTurns("b1", "conv", v.Keys[1])
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(time.Minute):
+		t.Fatal("a page waited for the picture scan")
 	}
 }
 

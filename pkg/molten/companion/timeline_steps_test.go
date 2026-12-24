@@ -168,6 +168,9 @@ func TestTimelineEditsKeepTheirDiffs(t *testing.T) {
 	if tool.Added != convMaxEdits+3 || tool.Removed != convMaxEdits+3 {
 		t.Errorf("the counts add up all of them: +%d -%d", tool.Added, tool.Removed)
 	}
+	if tool.Files != convMaxEdits+3 {
+		t.Errorf("the call says how many files it changed, the ones past its kept diffs included: %d", tool.Files)
+	}
 	if tool.Path != "/work/demo/f0.go" {
 		t.Errorf("path: %q", tool.Path)
 	}

@@ -9,7 +9,12 @@ import type { ConvItem, ConvToolCall, ConvTurn } from "./conversation-model";
 import {
     Block,
     changesOf,
+    detailOf,
+    filesPastKept,
+    plannedTurn,
     planTurn,
+    restAfterTitle,
+    reusePlan,
     splitToCome,
     stepCount,
     TitleMaxChars,
@@ -319,5 +324,175 @@ describe("what a turn changed", () => {
             ["a.go", 7, 1, false, 2],
             ["b.go", 1, 0, true, 1],
         ]);
+    });
+
+    it("counts the files a call changed past the ones whose diff it keeps, as its totals do", () => {
+        const edits = Array.from({ length: 8 }, (_, i) => ({
+            path: `f${i}.go`,
+            added: 1,
+            removed: 1,
+            diff: "@@ -1 +1 @@\n-a\n+b\n",
+        }));
+        const bulk = tool("Bash", { added: 11, removed: 11, files: 11, edits });
+        const one = tool("Edit", {
+            added: 1,
+            files: 1,
+            edits: [{ path: "g.go", added: 1, diff: "@@ -1 +1 @@\n+x\n" }],
+        });
+        const t = turn([user("go"), bulk, one], { ended: true });
+        expect(changesOf(t)).toHaveLength(9);
+        expect(filesPastKept(t)).toBe(3);
+        expect(filesPastKept(turn([user("go"), one]))).toBe(0);
+        expect(filesPastKept(turn([user("go")]))).toBe(0);
+    });
+});
+
+describe("the steps of a plan whose snapshots hold the steps the turn changed", () => {
+    it("tell a step by its text and not by its place, so the same step is the same wherever a snapshot lists it", () => {
+        const items = [
+            user("go"),
+            plan(2000, ["B", "in_progress"]),
+            tool("Read"),
+            plan(5000, ["B", "completed"], ["D", "in_progress"]),
+            tool("Edit", { added: 2 }),
+            plan(8000, ["A", "in_progress"], ["B", "completed"], ["D", "completed"]),
+            tool("Bash"),
+        ];
+        const [block] = work(planTurn(turn(items), true).blocks);
+        expect(block.steps.map((s) => [s.title, s.status, s.key])).toEqual([
+            ["A", "doing", "plan:0:A"],
+            ["B", "done", "plan:0:B"],
+            ["D", "done", "plan:0:D"],
+        ]);
+        expect(block.steps[1]).toMatchObject({ start: 2000, end: 5000 });
+        expect(block.steps[2]).toMatchObject({ start: 5000, end: 8000 });
+        expect(block.steps[0].start).toBe(8000);
+        expect(block.steps[1].items.map((i) => i.tool?.name)).toEqual(["Read"]);
+        expect(block.steps[2].items.map((i) => i.tool?.name)).toEqual(["Edit"]);
+        expect(block.steps[0].items.map((i) => i.tool?.name)).toEqual(["Bash"]);
+    });
+
+    it("give two steps of the same text a key each, and keep a step's key when a step is added before it", () => {
+        const first = work(
+            planTurn(turn([user("go"), plan(2000, ["Same", "completed"], ["Same", "pending"])]), true).blocks
+        )[0];
+        expect(first.steps.map((s) => s.key)).toEqual(["plan:0:Same", "plan:1:Same"]);
+        const before = work(planTurn(turn([user("go"), plan(2000, ["Last", "pending"])]), true).blocks)[0];
+        const after = work(
+            planTurn(
+                turn([
+                    user("go"),
+                    plan(2000, ["Last", "pending"]),
+                    plan(3000, ["New", "pending"], ["Last", "pending"]),
+                ]),
+                true
+            ).blocks
+        )[0];
+        expect(after.steps.find((s) => s.title === "Last").key).toBe(before.steps[0].key);
+    });
+});
+
+describe("what a turn's plan keeps of the one drawn before it", () => {
+    const items = () => [
+        user("go"),
+        plan(2000, ["A", "completed"], ["B", "in_progress"], ["C", "pending"]),
+        tool("Read"),
+        text("Done reading."),
+    ];
+
+    it("is the same plan when nothing changed, and the same blocks and steps for what did not change", () => {
+        const base = items();
+        const held = planTurn(turn(base), true);
+        expect(reusePlan(planTurn(turn(base), true), held)).toBe(held);
+        // One more call, for the step in progress: the other steps are the same objects, and the one that changed is new.
+        const next = reusePlan(planTurn(turn([...base, tool("Edit", { added: 1 })]), true), held);
+        expect(next).not.toBe(held);
+        expect(next.blocks[0]).toBe(held.blocks[0]);
+        const [before] = work(held.blocks);
+        const [after] = work(next.blocks);
+        expect(after.steps[0]).toBe(before.steps[0]);
+        expect(after.steps[2]).toBe(before.steps[2]);
+        expect(after.steps[1]).not.toBe(before.steps[1]);
+        expect(after.steps[1].items).toHaveLength(before.steps[1].items.length + 1);
+    });
+
+    it("is the new plan when a step's status or time changed, and when there is nothing before it", () => {
+        const base = items();
+        const held = planTurn(turn(base), true);
+        const ended = reusePlan(planTurn(turn(base, { ended: true }), false), held);
+        const [before] = work(held.blocks);
+        const [after] = work(ended.blocks);
+        expect(after.steps[1]).not.toBe(before.steps[1]);
+        expect(after.steps[1].status).toBe("left");
+        const fresh = planTurn(turn(base), true);
+        expect(reusePlan(fresh, undefined)).toBe(fresh);
+    });
+
+    it("plans a turn as it is held once, whoever asks", () => {
+        const t = turn(items());
+        expect(plannedTurn(t, true)).toBe(plannedTurn(t, true));
+        expect(plannedTurn(t, false)).not.toBe(plannedTurn(t, true));
+        expect(plannedTurn(t, false).blocks.length).toBeGreaterThan(0);
+    });
+});
+
+describe("the detail of a step read from what the agent says", () => {
+    it("shows what a text says beyond its title, which the line of the step already says", () => {
+        expect(restAfterTitle("I read the file first. Then I change it.", "I read the file first")).toBe(
+            "Then I change it."
+        );
+        expect(restAfterTitle("Now the edit.", "Now the edit")).toBe("");
+        expect(restAfterTitle("Now the tests:\n\n```\ngo test\n```", "Now the tests")).toBe("```\ngo test\n```");
+        expect(restAfterTitle("**Done.** Now the tests pass", "Done")).toBe("Now the tests pass");
+        expect(restAfterTitle("Looking at it. **Next** is the parser.\nMore.", "Looking at it")).toBe(
+            "**Next** is the parser.\nMore."
+        );
+        expect(restAfterTitle("- `hello.go` first", "hello.go first")).toBe("");
+        expect(
+            restAfterTitle(
+                "## Looking at [the parser](https://example.com/p) now. Then more",
+                "Looking at the parser now"
+            )
+        ).toBe("Then more");
+    });
+
+    it("keeps the text whole when its title is not the start of it", () => {
+        const long = `${"word ".repeat(40)}end. After`;
+        expect(restAfterTitle(long, titleOf(long))).toBeNull();
+        expect(restAfterTitle("```go\nx\n```\nafter", "after")).toBeNull();
+        expect(restAfterTitle("Hello there. More", "Something else")).toBeNull();
+        expect(restAfterTitle("Hello", "")).toBeNull();
+    });
+
+    const narrated = (say: string) => {
+        const read = tool("Read", { target: "a.go" });
+        const [block] = work(
+            planTurn(turn([user("go"), text(say, 2000), read, text("Then the answer.")], { ended: true }), false).blocks
+        );
+        return block.steps[0];
+    };
+
+    it("leaves out of the unfolded step the first text that is only its title, and shortens one that says more", () => {
+        const only = narrated("Reading the file.");
+        expect(only.items).toHaveLength(2);
+        expect(detailOf(only).map((i) => i.kind)).toEqual(["tool"]);
+        const more = narrated("Reading the file. It is short.");
+        const detail = detailOf(more);
+        expect(detail.map((i) => i.kind)).toEqual(["text", "tool"]);
+        expect(detail[0].text).toBe("It is short.");
+        expect(detail[0].key).toBe(more.items[0].key);
+        // The text itself is not changed, and what is left of it is the same object while it does not change.
+        expect(more.items[0].text).toBe("Reading the file. It is short.");
+        expect(detailOf(more)[0]).toBe(detail[0]);
+    });
+
+    it("does not touch the items of a step of the agent's plan, whose title is the plan's own words", () => {
+        const items = [
+            user("go"),
+            plan(2000, ["Read the code", "in_progress"]),
+            text("Read the code. Then more.", 2500),
+        ];
+        const [block] = work(planTurn(turn(items), true).blocks);
+        expect(detailOf(block.steps[0])).toBe(block.steps[0].items);
     });
 });
