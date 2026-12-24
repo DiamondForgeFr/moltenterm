@@ -225,8 +225,19 @@ export function depsCallsOf(files: Record<string, string>): string[] {
         .map(([file]) => file);
 }
 
+// A drop from another application is a gesture, and what it carries as an address is never fetched: the field reads the files
+// of a drop and takes no other way to the network than the window's own calls to wavesrv.
+const NetworkCall =
+    /\b(fetch|XMLHttpRequest|sendBeacon|EventSource|WebSocket)\b\s*[(.]|\bnew\s+(Image|XMLHttpRequest|EventSource|WebSocket)\b/;
+export function networkCallsOf(files: Record<string, string>): string[] {
+    return Object.entries(files)
+        .filter(([, source]) => NetworkCall.test(source))
+        .map(([file]) => file);
+}
+
 const Violations: string[] = [];
 const ViewsScanned = new Set<string>();
+const NetworkSources: Record<string, string> = {};
 const Sources: Record<string, string> = {};
 const WireSources: Record<string, string> = {};
 const DepsSources: Record<string, string> = {};
@@ -241,6 +252,9 @@ for (const file of sourcesOf(join(Root, "frontend"))) {
     }
     if (file.includes(`${join("moltenterm-shell", "conversation")}`) && !file.endsWith("composer-window.ts")) {
         DepsSources[relative(Root, file)] = source;
+    }
+    if (file.includes(join("moltenterm-shell", "conversation", "composer"))) {
+        NetworkSources[relative(Root, file)] = source;
     }
     if (!MayCall.test(source)) {
         continue;
@@ -282,6 +296,12 @@ describe("what sends a message, stops the agent or answers the agent", () => {
     it("has the model of the attachments alone call the window's deps that stage, list or capture", () => {
         expect(Object.keys(DepsSources).some((f) => f.endsWith(DepsFile))).toBe(true);
         expect(depsCallsOf(DepsSources)).toEqual([]);
+    });
+
+    it("fetches nothing: a dropped address is never loaded, and no field of the composer reaches the network itself", () => {
+        expect(Object.keys(NetworkSources).some((f) => f.endsWith("composer-view.tsx"))).toBe(true);
+        expect(Object.keys(NetworkSources).some((f) => f.endsWith("composer-attach.ts"))).toBe(true);
+        expect(networkCallsOf(NetworkSources)).toEqual([]);
     });
 });
 
@@ -456,6 +476,17 @@ describe("the guard itself", () => {
                 "a/quiet.ts": "const unrelated = 1;",
             })
         ).toEqual(["a/composer-model.ts", "a/composer-view.tsx"]);
+    });
+
+    it("finds a call that reaches the network, and leaves a word that only looks like one", () => {
+        expect(
+            networkCallsOf({
+                "a/composer-view.tsx": "const r = await fetch(e.dataTransfer.getData('text/uri-list'));",
+                "a/composer-attach.ts": "const x = new Image(); x.src = url;",
+                "a/composer-wire.ts": "const s = new WebSocket(url);",
+                "a/quiet.ts": "const fetched = 1; const prefetchable = fetchedAt;",
+            })
+        ).toEqual(["a/composer-view.tsx", "a/composer-attach.ts", "a/composer-wire.ts"]);
     });
 
     it("finds a proof of a gesture made anywhere but where it is judged", () => {

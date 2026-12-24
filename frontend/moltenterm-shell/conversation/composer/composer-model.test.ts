@@ -679,6 +679,16 @@ describe("the way to the terminal", () => {
         f.model.goToTerminal();
         expect(f.visits()).toBe(1);
     });
+
+    it("types nothing, so the model's control (AC-10) leaves a draft where it is and sends no key", () => {
+        const f = makeFixture();
+        f.model.edit("a draft");
+        f.model.goToTerminal();
+        expect(f.visits()).toBe(1);
+        expect(f.calls).toHaveLength(0);
+        expect(f.stops).toHaveLength(0);
+        expect(keptOf(f.blockId)?.draft).toBe("a draft");
+    });
 });
 
 describe("a field that goes with its terminal", () => {
