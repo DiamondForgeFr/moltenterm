@@ -157,6 +157,15 @@ describe("the window driven from outside", () => {
     expect(w.drive("minimised")).toMatchObject({ driven: false });
   });
 
+  it("leaves a hide the system answers false to be judged by the view, and still undoes it", () => {
+    const control = fakeControl();
+    control.hide = () => false;
+    const w = new OutsideWindowDriver({ pid: 10, control, background: false, platform: "darwin", other: 20 });
+    expect(w.drive("hidden")).toMatchObject({ how: "hide", driven: true });
+    w.restore();
+    expect(control.calls).toEqual(["unhide"]);
+  });
+
   it("leaves the focus alone in the background test mode, and drives nothing without a control", () => {
     const control = fakeControl();
     const bg = new OutsideWindowDriver({ pid: 10, control, background: true, platform: "darwin", other: 20 });
