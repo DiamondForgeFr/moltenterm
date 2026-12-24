@@ -86,7 +86,9 @@ type ConversationResult struct {
 }
 
 // The screens a slash command opens in Claude Code, which the view never drives: the field gives way to the terminal. A
-// command that takes arguments (/model opus, /mcp reconnect x) opens none. Confirmed by experiment E5 on a real session.
+// command that takes arguments (/model opus, /mcp reconnect x) opens none. This list comes from the agent's documentation
+// and was never run against a real session (experiment E5 of #3070 does it). The watch follows a menu through this list
+// alone, so the menu of a command missing from it is not seen: that is the risk E5 closes.
 var menuCommands = map[string][]string{
 	molten.AgentIdClaude: {
 		"/model", "/resume", "/config", "/permissions", "/mcp", "/agents", "/hooks", "/memory", "/status", "/theme",
@@ -94,8 +96,8 @@ var menuCommands = map[string][]string{
 	},
 }
 
-// An agent the conversation view writes to, and whether it queues the messages typed while it works (a Claude Code
-// property; Codex waits for experiment E4).
+// An agent the conversation view writes to, and whether it queues the messages typed while it works (what Claude Code's
+// documentation says, to be confirmed on a real session by experiment E4 of #3070; Codex waits for the same experiment).
 var conversationAgents = map[string]bool{molten.AgentIdClaude: true}
 var queuingAgents = map[string]bool{molten.AgentIdClaude: true}
 

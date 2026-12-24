@@ -160,7 +160,9 @@ func TestConversationRefusals(t *testing.T) {
 		{name: "too long", text: strings.Repeat("x", MaxConversationText+1), reason: InputReasonTooLong},
 		{name: "waiting for an answer", setup: func(f *inputTerm) { f.run.State = molten.AgentStateWaiting }, reason: InputReasonWaiting, offer: OfferGoto},
 		{name: "working, without the permission hook", setup: func(f *inputTerm) { f.run.State = molten.AgentStateWorking },
-			tweak:  func(env *Env) { env.Integration = func(string) (molten.AgentIntegrationReport, bool) { return molten.AgentIntegrationReport{}, false } },
+			tweak: func(env *Env) {
+				env.Integration = func(string) (molten.AgentIntegrationReport, bool) { return molten.AgentIntegrationReport{}, false }
+			},
 			reason: InputReasonWorking, offer: OfferInterrupt},
 		{name: "working, a hook that cannot hold approvals", setup: func(f *inputTerm) { f.run.State = molten.AgentStateWorking },
 			tweak: func(env *Env) {
