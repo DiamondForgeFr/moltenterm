@@ -348,10 +348,13 @@ describe("the steps of the agent's work (AC-2, AC-9)", () => {
         expect(short.match(/>go vet \.\/\.\.\.</g)).toHaveLength(1);
         expect(short).not.toContain("mt-conv-code");
         expect(short).toContain('aria-label="Copy the command"');
-        // With an output, with several lines, or cut: the block says more.
+        // With an output the command is still said once, by the line, which keeps the copy: the output is the one block.
         const output = draws({ target: "go vet ./...", input: '{"command":"go vet ./..."}', result: "ok" });
-        expect(output).toContain("mt-conv-code");
+        expect(output.match(/>go vet \.\/\.\.\.</g)).toHaveLength(1);
+        expect(output.match(/mt-conv-code/g)).toHaveLength(1);
         expect(output).toContain('data-testid="conversation-result"');
+        expect(output).toContain('aria-label="Copy the command"');
+        // With several lines, or cut: the block says more.
         const several = draws({ target: "echo a", input: '{"command":"echo a\\necho b"}' });
         expect(several).toContain("mt-conv-code");
         expect(several).toContain("echo b");

@@ -140,7 +140,8 @@ export function commandOf(call: ConvToolCall): { text: string; cut: boolean } {
 }
 
 // A command the call's own line already says whole: one short line that is the call's target. The block under the line shows
-// the command only when it says more, a longer or a several-lines command or a cut one.
+// the command only when it says more, a longer or a several-lines command or a cut one; the result, if any, is a block of its
+// own either way.
 export const ShortCommandChars = 80;
 
 export function lineSaysCommand(call: ConvToolCall, command: { text: string; cut: boolean }): boolean {
