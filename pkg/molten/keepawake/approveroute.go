@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
+	"github.com/wavetermdev/waveterm/pkg/molten/agentquestion"
 	"github.com/wavetermdev/waveterm/pkg/molten/attention"
 	"github.com/wavetermdev/waveterm/pkg/molten/uimsg"
 	"github.com/wavetermdev/waveterm/pkg/wconfig"
@@ -101,7 +102,19 @@ func (s *service) answerPermission(ctx context.Context, req PermissionRequest) P
 	}
 	deny := DenyReason(check)
 	if deny != "" && s.gate != nil {
-		s.gate.NoteTerminalOnly(req, deny)
+		note := deny
+		if req.ToolName == agentquestion.Tool {
+			// The agent's question is the deny list's, for the terminal, unless a conversation view shows the terminal
+			// (gateroute.go): then it is held for that view to answer, or left to the terminal for the reason it cannot be.
+			held, unread, handled := s.questionOf(req)
+			if handled {
+				return held
+			}
+			if unread {
+				note = reasonQuestionUnread
+			}
+		}
+		s.gate.NoteTerminalOnly(req, note)
 	}
 	var answer PermissionAnswer
 	if s.keeper.HasCoffee(info.WorkspaceId) {

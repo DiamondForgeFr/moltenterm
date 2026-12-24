@@ -545,15 +545,19 @@ func TestGateRouteIsForTheWindowsOnly(t *testing.T) {
 	for command, data := range map[string]any{GateStateCommand: nil, GateAnswerCommand: answer, GateModeCommand: mode, GateWatchCommand: watch} {
 		routetest.MustRefuse(t, link, nonUi, command, data)
 	}
+	// The answer and the watch are the windows' alone (#3070): Electron main reads the state and sets a mode, no more.
+	routetest.MustRefuse(t, link, []routetest.From{e.Electron()}, GateAnswerCommand, answer)
+	routetest.MustRefuse(t, link, []routetest.From{e.Electron()}, GateWatchCommand, watch)
 	if len(requestsOf(g.s.gate, "block-1")) != 1 || g.s.gate.Autonomous("block-1", gateSession, testRun) {
 		t.Fatal("a refused caller answered a request or set a mode")
 	}
 	for _, from := range []routetest.From{e.Window(), e.Electron()} {
-		for command, data := range map[string]any{GateStateCommand: nil, GateWatchCommand: watch} {
-			if _, errStr := routetest.Ask(t, link, from, command, data); errStr != "" {
-				t.Errorf("%s from %s: %s", command, from.Name, errStr)
-			}
+		if _, errStr := routetest.Ask(t, link, from, GateStateCommand, nil); errStr != "" {
+			t.Errorf("%s from %s: %s", GateStateCommand, from.Name, errStr)
 		}
+	}
+	if _, errStr := routetest.Ask(t, link, e.Window(), GateWatchCommand, watch); errStr != "" {
+		t.Errorf("%s from the window: %s", GateWatchCommand, errStr)
 	}
 	out, errStr := routetest.Ask(t, link, e.Window(), GateAnswerCommand, answer)
 	if errStr != "" || out.(map[string]any)["status"] != GateAnswered {

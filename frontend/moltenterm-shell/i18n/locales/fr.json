@@ -13934,6 +13934,7 @@
         "keepawake": {
             "deny": {
                 "question": "une question à laquelle vous seul pouvez répondre",
+                "questionunread": "une question que MoltenTerm ne peut pas afficher en entier",
                 "keychain": "lit le trousseau",
                 "remove": "supprime hors du dossier de la session : {detail}",
                 "forcepush": "push forcé ou suppression d'une branche principale : {detail}",

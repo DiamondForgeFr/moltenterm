@@ -182,6 +182,59 @@ func TestAgentPermissionPrintsTheAnswersToAQuestion(t *testing.T) {
 	}
 }
 
+// FR-CONV-003 (#3070): a question held for the conversation view is awaited in the hook's second call, and the answer the
+// view gave prints as the hook's allow with the tool's updated input (questions and answers); declining prints a deny with
+// the words of the decline and no input; a question nobody holds prints nothing and leaves the agent's own dialog.
+func TestAgentPermissionPrintsTheConversationViewsAnswerToAHeldQuestion(t *testing.T) {
+	input := `{"session_id":"abc123","cwd":"/Users/me/work/app","hook_event_name":"PermissionRequest","tool_name":"AskUserQuestion",` +
+		`"tool_input":{"questions":[{"question":"Which promo codes count?","header":"Scope","options":[{"label":"All of them","description":"every code"},{"label":"Only the new ones","description":""}],"multiSelect":false}]}}`
+	req, ok := readPermissionRequest(strings.NewReader(input), "block-1", "claude")
+	if !ok || req.ToolName != "AskUserQuestion" || req.HoldMs <= 0 {
+		t.Fatalf("request %+v", req)
+	}
+	held := func(final keepawake.PermissionAnswer) func(string, any, int64) (keepawake.PermissionAnswer, error) {
+		return func(command string, data any, timeoutMs int64) (keepawake.PermissionAnswer, error) {
+			if command == keepawake.PermissionCommand {
+				return keepawake.PermissionAnswer{Wait: "req-1", WaitMs: 90_000}, nil
+			}
+			return final, nil
+		}
+	}
+	printed := func(final keepawake.PermissionAnswer) string {
+		var out bytes.Buffer
+		runAgentPermission(strings.NewReader(input), &out, "block-1", "claude", func(req keepawake.PermissionRequest) (keepawake.PermissionAnswer, error) {
+			return exchangePermission(held(final), req, false)
+		})
+		return out.String()
+	}
+	allowed := printed(keepawake.PermissionAnswer{Decision: keepawake.PermissionAllow, Input: map[string]any{
+		"questions": req.ToolInput["questions"], "answers": map[string]any{"Which promo codes count?": "Only the new ones"},
+	}})
+	var parsed struct {
+		HookSpecificOutput struct {
+			Decision struct {
+				Behavior     string         `json:"behavior"`
+				UpdatedInput map[string]any `json:"updatedInput"`
+			} `json:"decision"`
+		} `json:"hookSpecificOutput"`
+	}
+	if err := json.Unmarshal([]byte(allowed), &parsed); err != nil {
+		t.Fatalf("output %q: %v", allowed, err)
+	}
+	decision := parsed.HookSpecificOutput.Decision
+	answers, _ := decision.UpdatedInput["answers"].(map[string]any)
+	if decision.Behavior != "allow" || answers["Which promo codes count?"] != "Only the new ones" || decision.UpdatedInput["questions"] == nil {
+		t.Fatalf("printed %q", allowed)
+	}
+	declined := printed(keepawake.PermissionAnswer{Decision: keepawake.PermissionDeny, Message: "The developer declined to answer this question in MoltenTerm."})
+	if !strings.Contains(declined, `"behavior":"deny"`) || !strings.Contains(declined, "declined to answer") || strings.Contains(declined, "updatedInput") {
+		t.Fatalf("a decline printed %q", declined)
+	}
+	if left := printed(keepawake.PermissionAnswer{}); left != "" {
+		t.Fatalf("a question handed back to the terminal printed %q", left)
+	}
+}
+
 // FR-SHELL-064: Codex's PermissionRequest input (its documented fields, an apply_patch) gets the same answer, in the
 // output shape Codex documents.
 func TestAgentPermissionCodexInput(t *testing.T) {

@@ -13934,6 +13934,7 @@
         "keepawake": {
             "deny": {
                 "question": "a question only you can answer",
+                "questionunread": "a question MoltenTerm cannot show in full",
                 "keychain": "reads the keychain",
                 "remove": "deletes outside the session's folder: {detail}",
                 "forcepush": "force push or deletion of a main branch: {detail}",
