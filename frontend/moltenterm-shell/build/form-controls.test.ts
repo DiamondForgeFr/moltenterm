@@ -43,6 +43,7 @@ export const RawFieldAllowed: Record<string, string> = {
     "frontend/moltenterm-shell/sidebar/top-field-open.tsx": "a command surface: the top field's open state",
     "frontend/moltenterm-shell/browser/browser-nav-bar.tsx": "the browser's address field: transparent until it is hovered, part of the bar",
     "frontend/moltenterm-shell/boss/brokk-talk.tsx": "the chat composer of Brokk's panel, its own surface",
+    "frontend/moltenterm-shell/conversation/composer/composer-view.tsx": "the chat composer of a terminal's conversation: the box around it is the field's frame, as Brokk's",
     "frontend/moltenterm-shell/brainstorm/brainstorm-panel.tsx": "an inline editor that replaces a row's text in place",
     "frontend/moltenterm-shell/library/materials-section.tsx": "inline rename editors that replace a row's text in place",
     // Written in two parts: agent-note-privacy.test.ts reads every file for that module's name.

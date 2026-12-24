@@ -2269,6 +2269,27 @@
             "retry": "Réessayer",
             "dismiss": "Fermer ce message"
         },
+        "composer": {
+            "label": "Message à {name}",
+            "placeholder": "Demande quelque chose à {name}",
+            "placeholderWorking": "Ajoute une précision, {name} la lira",
+            "send": "Envoyer",
+            "sending": "Envoi…",
+            "stop": "Arrêter {name}",
+            "sentList": "Messages en cours d'envoi",
+            "unseen": "Pas vu dans la session : regardez dans le terminal.",
+            "goToTerminal": "Aller au terminal",
+            "close": "Fermer",
+            "typed": "Le texte est aussi dans l'invite de {name}, mais n'est pas envoyé. Un nouvel envoi le remplace.",
+            "clearAndSend": "Effacer l'invite du terminal et envoyer",
+            "unreachable": "MoltenTerm n'a pas pu joindre le terminal.",
+            "shownTitle": "Affiché dans le terminal",
+            "shownWaiting": "{name} attend quelque chose. Répondez dans le terminal.",
+            "shownMenu": "{name} a ouvert un menu. Utilisez-le dans le terminal, puis revenez écrire.",
+            "shownOff": "Ce que vous écrivez ici n'arrive pas dans la session de {name}. Écrivez dans le terminal.",
+            "shownKept": "Votre texte est gardé.",
+            "back": "Écrire un message"
+        },
         "tool": {
             "read": "Lecture",
             "edit": "Modification",

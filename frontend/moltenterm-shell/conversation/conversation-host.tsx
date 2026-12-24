@@ -10,6 +10,7 @@
 import { openLink } from "@/app/store/global";
 import { useCallback, useEffect, useMemo } from "react";
 import { useSharedAgent } from "../agent-state-reads";
+import { ConversationComposer } from "./composer/composer";
 import { fillDraft, useDraftField } from "./conversation-draft";
 import { keep, keptOf } from "./conversation-kept";
 import { ConversationState, EarlierHeld, NoEarlier } from "./conversation-model";
@@ -44,20 +45,23 @@ export function ConversationHostView({
     const onStart = useCallback((text: string) => void fillDraft(blockId, text), [blockId]);
     const onShowTerminal = useCallback(() => void LookStore.getInstance().choose(blockId, "terminal"), [blockId]);
     return (
-        <ConversationView
-            state={state}
-            earlier={earlier}
-            agent={agent}
-            blockId={blockId}
-            onLink={openAddress}
-            onShowTerminal={onShowTerminal}
-            onLoadEarlier={onLoadEarlier}
-            onStart={hasField ? onStart : undefined}
-            memory={memory}
-            onAnchor={(anchor) => keep(blockId, { anchor })}
-            onSizes={(sizes) => keep(blockId, { sizes })}
-            onFolds={(folds) => keep(blockId, { folds })}
-        />
+        <>
+            <ConversationView
+                state={state}
+                earlier={earlier}
+                agent={agent}
+                blockId={blockId}
+                onLink={openAddress}
+                onShowTerminal={onShowTerminal}
+                onLoadEarlier={onLoadEarlier}
+                onStart={hasField ? onStart : undefined}
+                memory={memory}
+                onAnchor={(anchor) => keep(blockId, { anchor })}
+                onSizes={(sizes) => keep(blockId, { sizes })}
+                onFolds={(folds) => keep(blockId, { folds })}
+            />
+            <ConversationComposer blockId={blockId} state={state} />
+        </>
     );
 }
 

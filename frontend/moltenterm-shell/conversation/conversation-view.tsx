@@ -151,7 +151,7 @@ function ConversationList({
         // The focus a switch gave the conversation waited for the list: it goes to it now, for the keys that scroll.
         const holder = el?.closest<HTMLElement>("[data-conv-focus]");
         if (el != null && holder != null && document.activeElement === holder) {
-            el.focus({ preventScroll: true });
+            (holder.querySelector<HTMLElement>("[data-conv-input]") ?? el).focus({ preventScroll: true });
         }
         onFollowing?.(following.current);
         if (toEnd != null) {

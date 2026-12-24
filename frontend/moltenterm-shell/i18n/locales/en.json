@@ -2269,6 +2269,27 @@
             "retry": "Try again",
             "dismiss": "Close this message"
         },
+        "composer": {
+            "label": "Message to {name}",
+            "placeholder": "Ask {name} something",
+            "placeholderWorking": "Add a detail, {name} will read it",
+            "send": "Send",
+            "sending": "Sending…",
+            "stop": "Stop {name}",
+            "sentList": "Messages on their way",
+            "unseen": "Not seen in the session: look in the terminal.",
+            "goToTerminal": "Go to the terminal",
+            "close": "Close",
+            "typed": "The text is also in {name}'s prompt, but not sent. Sending again replaces it.",
+            "clearAndSend": "Clear the terminal's prompt and send",
+            "unreachable": "MoltenTerm could not reach the terminal.",
+            "shownTitle": "Shown in the terminal",
+            "shownWaiting": "{name} is asking for something. Answer it in the terminal.",
+            "shownMenu": "{name} opened a menu. Use it in the terminal, then come back to write.",
+            "shownOff": "What you write here does not reach {name}'s session. Write in the terminal.",
+            "shownKept": "Your text is kept.",
+            "back": "Write a message"
+        },
         "tool": {
             "read": "Read",
             "edit": "Edit",
