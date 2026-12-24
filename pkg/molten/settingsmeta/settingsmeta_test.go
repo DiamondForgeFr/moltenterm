@@ -226,6 +226,23 @@ func TestBrokkTipsIsASwitchOnByDefault(t *testing.T) {
 	}
 }
 
+// FR-CONV-002 (#3069): the conversation view is hidden behind a switch that is off until the view is built.
+func TestConversationPreviewIsASwitchOffByDefault(t *testing.T) {
+	s, ok := Lookup("conversation:preview")
+	if !ok || s.Hidden {
+		t.Fatalf("conversation:preview must be a shown setting")
+	}
+	if s.Section != SectionAgents || s.Group != "Companion" {
+		t.Errorf("conversation:preview is in %s/%q, want the Agents section's Companion group", s.Section, s.Group)
+	}
+	if s.Control != ControlToggle {
+		t.Errorf("conversation:preview is a %s, want a toggle", s.Control)
+	}
+	if s.Default != nil {
+		t.Errorf("conversation:preview defaults to %v, want off when unset", s.Default)
+	}
+}
+
 // FR-BOSS-009, AC75 (#2203): Brokk's proximity is a choice on a scale that 1.1.0 extends, never a switch.
 func TestBrokkProximityIsAChoiceThatCanGrow(t *testing.T) {
 	s, ok := Lookup("boss:proximity")

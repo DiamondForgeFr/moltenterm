@@ -1,0 +1,7 @@
+{"type":"user","message":{"role":"user","content":"Show me the report"},"uuid":"x1","sessionId":"c0000005-0000-0000-0000-000000000005","cwd":"/work/demo","version":"2.1.300","timestamp":"2026-12-01T14:00:00.000Z"}
+{"type":"some-future-record","sessionId":"c0000005-0000-0000-0000-000000000005","payload":{"secret":"never shown"}}
+{"type":"some-other-record","sessionId":"c0000005-0000-0000-0000-000000000005"}
+this line is not JSON at all
+{"type":"system","subtype":"a_new_notice","content":"never shown","uuid":"xs1","sessionId":"c0000005-0000-0000-0000-000000000005","timestamp":"2026-12-01T14:00:01.000Z"}
+{"type":"assistant","message":{"id":"m1","role":"assistant","content":[{"type":"text","text":"Here it is."},{"type":"mystery_block","data":"never shown"}]},"uuid":"xa1","sessionId":"c0000005-0000-0000-0000-000000000005","timestamp":"2026-12-01T14:00:02.000Z"}
+{"type":"user","message":{"role":"user","content":"Thanks"},"uuid":"x2","sessionId":"c0000005-0000-0000-0000-000000000005","timestamp":"2026-12-01T14:01:00.000Z"}

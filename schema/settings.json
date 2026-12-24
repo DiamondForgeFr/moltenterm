@@ -2072,6 +2072,18 @@
             "order": 74
           }
         },
+        "conversation:preview": {
+          "type": "boolean",
+          "description": "A preview while it is built: the command panel shows an agent's session as a read-only conversation that follows it live. Off when unset",
+          "x-moltenterm": {
+            "section": "agents",
+            "group": "Companion",
+            "label": "Conversation view (preview)",
+            "description": "A preview while it is built: show an agent's session as a conversation, from the command panel. Read-only.",
+            "control": "toggle",
+            "order": 191
+          }
+        },
         "boss:usageshow": {
           "items": {
             "type": "string"

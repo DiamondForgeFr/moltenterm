@@ -281,6 +281,9 @@ type SettingsType struct {
 	// MOLTENTERM-PATCH (#2941): Brokk's tips (FR-BOSS-015, frontend/moltenterm-shell/boss/brokk-tips.ts).
 	BossTips *bool `json:"boss:tips,omitempty" jsonschema_description:"Now and then a MoltenTerm tip in Brokk's bubble, at most one a day. On when unset; false shows no tip"`
 
+	// MOLTENTERM-PATCH (#3069): the conversation view of an agent's session (FR-CONV-002, frontend/moltenterm-shell/conversation).
+	ConversationPreview bool `json:"conversation:preview,omitempty" jsonschema_description:"A preview while it is built: the command panel shows an agent's session as a read-only conversation that follows it live. Off when unset"`
+
 	// MOLTENTERM-PATCH (#2341): the developer's choice over which providers Brokk's usage grid shows (FR-BOSS-009, AC97, frontend/moltenterm-shell/boss/brokk-usage-model.ts).
 	BossUsageShow []string `json:"boss:usageshow,omitempty" jsonschema_description:"Coding agents (claude, codex) that Brokk's usage grid always shows, even when they were not used for 7 days and their plan is not paid. Set from a row's menu in the grid and from the Not used lately list"`
 	BossUsageHide []string `json:"boss:usagehide,omitempty" jsonschema_description:"Coding agents (claude, codex) that Brokk's usage grid never shows, even on a paid plan. Set from a row's menu in the grid"`

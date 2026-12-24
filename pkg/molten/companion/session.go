@@ -189,6 +189,8 @@ type Session struct {
 	publishInputs   map[string]map[string]string
 	// materialSink takes each signal instead of the bounded list (a past session read whole, FR-MAT-008).
 	materialSink func(MaterialSignal)
+	// tl: the conversation, only while a conversation view holds the session (timeline.go).
+	tl *Timeline
 }
 
 func MakeSession() *Session {
@@ -406,6 +408,9 @@ func (s *Session) AddText(text string, at int64) {
 		cur.at = at
 	}
 	s.noteLinks(text, at)
+	if s.tl != nil {
+		s.tl.agentText(text, at)
+	}
 	s.touch()
 }
 
@@ -417,6 +422,9 @@ func (s *Session) AddToolCall(id string, tool string, args string, at int64) {
 		cur.toolSinceText = true
 	}
 	s.topicTool(at)
+	if s.tl != nil {
+		s.tl.toolCall(id, tool, args, at)
+	}
 	if id == "" {
 		s.touch()
 		return
@@ -431,6 +439,9 @@ func (s *Session) AddToolCall(id string, tool string, args string, at int64) {
 
 // MarkApproval records an explicit permission request (the call may not have been seen as a tool call).
 func (s *Session) MarkApproval(id string, tool string, args string, at int64) {
+	if s.tl != nil {
+		s.tl.approval(id)
+	}
 	for i := range s.pending {
 		if id != "" && s.pending[i].Id == id {
 			s.pending[i].Approval = true
@@ -473,6 +484,9 @@ func (s *Session) EndTurn() {
 	s.turnsEnded++
 	s.turnOpen = false
 	s.closeTurnAnswer(true)
+	if s.tl != nil {
+		s.tl.endTurn(s.recordAt)
+	}
 	if len(s.pending) == 0 {
 		return
 	}
@@ -604,6 +618,9 @@ func (s *Session) AddFileEdit(path string, kind string, diff string, at int64) {
 	added, removed := countDiff(diff)
 	fc.added += added
 	fc.removed += removed
+	if s.tl != nil {
+		s.tl.fileEdit(path, diff)
+	}
 	if diff != "" && !s.lean {
 		diff = cutString(diff, MaxDiffBytes)
 		if !strings.HasSuffix(diff, "\n") {
