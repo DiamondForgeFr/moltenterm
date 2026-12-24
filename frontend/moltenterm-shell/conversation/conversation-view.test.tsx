@@ -725,6 +725,27 @@ describe("the look of the working marks", () => {
     it("draws the dominoes of the view in the running amber of the validated mockup, not in the text colour", () => {
         expect(css).toMatch(/\.mt-conv \.df-domino-loader\s*\{[^}]*color:\s*var\(--mt-state-running\)/);
     });
+
+    // The rail is drawn over each step's box, from its top to its bottom. A margin at the end of a step collapses out of
+    // that box, so the line would stop where the detail ends and start again at the next mark: the air under a detail is
+    // padding. jsdom has no layout, so this reads the cause in the stylesheet.
+    const declaration = (selector: string, property: string): string => {
+        const rule = css.match(new RegExp(`(?:^|\\n)${selector.replace(/[.:]/g, "\\$&")}\\s*\\{([^}]*)\\}`))?.[1] ?? "";
+        return rule.match(new RegExp(`(?:^|[\\s;])${property}:\\s*([^;]+);`))?.[1].trim() ?? "";
+    };
+    const bottomOf = (shorthand: string): string => {
+        const parts = shorthand.split(/\s+/);
+        return parts.length < 3 ? parts[0] : parts[2];
+    };
+
+    it("keeps the air under a step's detail inside the step's box, where the rail runs", () => {
+        expect(declaration(".mt-conv-step::before", "top")).toBe("0");
+        expect(declaration(".mt-conv-step::before", "bottom")).toBe("0");
+        expect(bottomOf(declaration(".mt-conv-detail", "margin"))).toBe("0");
+        expect(declaration(".mt-conv-detail", "margin-bottom")).toBe("");
+        expect(bottomOf(declaration(".mt-conv-detail", "padding"))).not.toBe("0");
+        expect(bottomOf(declaration(".mt-conv-detail", "padding"))).not.toBe("");
+    });
 });
 
 describe("the languages", () => {
