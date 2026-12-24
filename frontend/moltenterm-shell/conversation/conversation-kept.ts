@@ -65,8 +65,16 @@ export function keep(blockId: string, patch: Partial<KeptConversation>) {
     kept.set(blockId, { ...held, ...patch });
 }
 
+const forgetters = new Set<(blockId: string) => void>();
+
+// What else the window holds for a terminal's conversation (the message field's model, #3070) goes with the memory.
+export function onForgetKept(handler: (blockId: string) => void) {
+    forgetters.add(handler);
+}
+
 export function forgetKept(blockId: string) {
     kept.delete(blockId);
+    forgetters.forEach((handler) => handler(blockId));
 }
 
 // A conversation worth keeping is one that was read: a reason or a first load says nothing the next look would not.

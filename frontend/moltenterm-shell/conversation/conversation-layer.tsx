@@ -81,7 +81,11 @@ export function ConversationLayerView({
                     if (el == null) {
                         return false;
                     }
-                    (el.querySelector<HTMLElement>(".mt-conv-scroll") ?? el).focus({ preventScroll: true });
+                    (
+                        el.querySelector<HTMLElement>("[data-conv-input]") ??
+                        el.querySelector<HTMLElement>(".mt-conv-scroll") ??
+                        el
+                    ).focus({ preventScroll: true });
                     return true;
                 },
                 holdsFocus: () => root.current?.contains(document.activeElement) === true,
