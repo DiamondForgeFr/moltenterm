@@ -337,9 +337,15 @@ func (m *Manager) Open(blockId string, viewId string) (CompanionView, error) {
 			return CompanionView{}, err
 		}
 	}
+	held := m.leaseHeld(blockId, viewId)
 	w, err := m.lease(blockId, viewId)
 	if err != nil {
 		return CompanionView{}, err
+	}
+	if !held {
+		// A block a conversation view holds publishes no view for the companion (publishIfChanged): the first one that
+		// opens is told now, not at the next tick.
+		w.poke()
 	}
 	return w.view(false), nil
 }
@@ -1133,6 +1139,8 @@ type watcher struct {
 	convWanted    bool
 	convRetryAt   time.Time
 	convPublished string
+	// companionWanted: a companion view holds the block, which is who the companion's event is for (the loop's own).
+	companionWanted bool
 }
 
 func makeWatcher(m *Manager, blockId string) *watcher {
@@ -1198,6 +1206,7 @@ func (w *watcher) loop() {
 			return
 		}
 		w.convWanted = w.m.conversationHeld(w)
+		w.companionWanted = w.m.companionHeld(w)
 		more := w.step()
 		w.publishIfChanged()
 		w.publishLimitsIfChanged()
@@ -1917,7 +1926,7 @@ func parseRecordLine(adapter Adapter, s *Session, line []byte) {
 				s.NoteToolTooLarge(string(m[1]))
 				s.SubagentResult(string(m[1]), bytes.Contains(line, asyncLaunchedMarker), false, "")
 			} else {
-				s.NoteUnknown("record too large", 0)
+				s.NoteUnknown("record too large", "", 0)
 			}
 			if bytes.Contains(line, taskNotificationMarker) {
 				ends, _ := taskNotifications(string(line))
@@ -1932,7 +1941,7 @@ func parseRecordLine(adapter Adapter, s *Session, line []byte) {
 	var rec map[string]any
 	if json.Unmarshal(line, &rec) != nil {
 		s.countLine(false, false)
-		s.NoteUnknown("record", 0)
+		s.NoteUnknown("record", "", 0)
 		if adapter.Id() == molten.AgentIdKimi {
 			s.MarkUnsupported()
 		}
@@ -1999,6 +2008,13 @@ func (w *watcher) viewKey() string {
 func (w *watcher) publishIfChanged() {
 	w.publishConversationIfChanged()
 	if w.m.publish == nil {
+		return
+	}
+	if !w.companionWanted {
+		// A conversation view alone holds the block: the companion's view, which carries the session's path and title,
+		// is for no one, and any local terminal may follow its event (metaguard.CheckSubscribe). The first companion
+		// that opens is told at once.
+		w.published = ""
 		return
 	}
 	key := w.viewKey()

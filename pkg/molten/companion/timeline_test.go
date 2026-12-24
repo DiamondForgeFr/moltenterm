@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -85,7 +86,7 @@ func shape(turns []ConvTurn) []string {
 				if item.Tool.Done {
 					line += " done"
 				}
-			case ConvUnknown:
+			case ConvUnknown, ConvImage:
 				line += fmt.Sprintf(" x%d", item.Count)
 			default:
 				line += " " + strings.ReplaceAll(item.Text, "\n", "\\n")
@@ -139,6 +140,26 @@ func TestTimelineTurns(t *testing.T) {
 	}
 	if strings.Contains(turns[1].Items[0].Text, "Context for the agent") {
 		t.Errorf("the CLI's markup is not the developer's message: %q", turns[1].Items[0].Text)
+	}
+}
+
+// The notes of an adapter cost nothing while no conversation is open: an unknown record's label is made of the parts the
+// adapter hands in only once a timeline wants it.
+func TestTimelineNotesCostNothingWithoutAConversation(t *testing.T) {
+	s := MakeSession()
+	kind, name := strings.Repeat("s", 8), strings.Repeat("t", 12)
+	allocs := testing.AllocsPerRun(100, func() {
+		s.NoteUnknown(kind, name, 1)
+		s.NoteUserImages(2, false, 1, false)
+		s.NoteAgentTurn(1)
+	})
+	if allocs != 0 {
+		t.Errorf("a session with no timeline allocates %v per record of notes", allocs)
+	}
+	s.keepTimeline()
+	s.NoteUnknown("system", "turn_end", 1)
+	if turns := allTurns(t, s); len(turns) != 1 || turns[0].Items[0].Text != "system turn_end" {
+		t.Errorf("the label is its parts: %+v", turns)
 	}
 }
 
@@ -428,5 +449,216 @@ func TestTimelineReplyBudget(t *testing.T) {
 	}
 	if turns, keys, cut = tl.Turns(0, 1); !cut || len(keys) != 1 || len(turns) != 1 {
 		t.Errorf("the newest turn is always there: %v %v", keys, cut)
+	}
+}
+
+// The answer is encoded after the locks are let go, while the transcript goes on being read: it holds copies of the
+// rows, never the timeline's own, which the next result changes in place.
+func TestTimelineTurnsAreCopies(t *testing.T) {
+	s := MakeSession()
+	s.keepTimeline()
+	s.SetRecordOffset(0)
+	s.NoteUserMessage("go", 1, false)
+	s.SetRecordOffset(10)
+	s.AddToolCall("t1", "Bash", `{"command":"ls"}`, 2)
+	turns, _, _ := s.Timeline().Turns(0, 1<<30)
+	tool := turns[0].Items[1].Tool
+	s.SetRecordOffset(20)
+	s.NoteToolResult("t1", "a result", false)
+	s.NoteToolInput("t1", map[string]any{"command": "ls -la"})
+	if tool.Done || tool.Result != "" || tool.Input != `{"command":"ls"}` || tool.Target != "" {
+		t.Errorf("an answer already given changed under its reader: %+v", tool)
+	}
+	if now, _, _ := s.Timeline().Turns(0, 1<<30); !now[0].Items[1].Tool.Done || now[0].Items[1].Tool.Result != "a result" {
+		t.Errorf("the next answer has the result: %+v", now[0].Items[1].Tool)
+	}
+}
+
+// A queued message goes only when the message that follows is made of whole queued messages, in the order they were
+// typed: a message that merely holds a queued text is another message, and takes none of the lines.
+func TestTimelineQueuedMatchesWholeMessages(t *testing.T) {
+	queue := func(texts ...string) *Session {
+		s := MakeSession()
+		s.keepTimeline()
+		for i, text := range texts {
+			s.SetRecordOffset(int64(i * 100))
+			s.NoteQueue("enqueue", text, int64(i+1))
+		}
+		return s
+	}
+	tests := []struct {
+		name   string
+		queued []string
+		taken  string
+		left   []string
+	}{
+		{"a message that holds a queued word", []string{"ok"}, "ok then, go on", []string{"ok"}},
+		{"a queued text inside a longer word", []string{"ok"}, "okay", []string{"ok"}},
+		{"the same text", []string{"ok"}, "ok", nil},
+		{"the same text, spaced differently", []string{"keep  the\nname"}, "keep the name", nil},
+		{"several as one record", []string{"first", "second"}, "first\nsecond", nil},
+		{"the second alone", []string{"ok", "ok then"}, "ok then", []string{"ok"}},
+		{"in the order they were typed", []string{"a", "b"}, "b\na", []string{"a", "b"}},
+		{"one of three", []string{"a", "b", "c"}, "a\nc", []string{"b"}},
+		{"whole queued messages and more", []string{"a", "b"}, "a\nb\nand more", []string{"a", "b"}},
+	}
+	for _, tt := range tests {
+		s := queue(tt.queued...)
+		s.SetRecordOffset(1000)
+		s.NoteUserMessage(tt.taken, 10, true)
+		var left []string
+		for _, turn := range allTurns(t, s) {
+			for _, item := range turn.Items {
+				if item.Kind == ConvQueued {
+					left = append(left, item.Text)
+				}
+			}
+		}
+		if strings.Join(left, "|") != strings.Join(tt.left, "|") {
+			t.Errorf("%s: queued lines left %q, want %q", tt.name, left, tt.left)
+		}
+	}
+}
+
+// An image-only message opens its turn: the answer to it does not join the turn before. The images are said to be in the
+// terminal until the view draws them.
+func TestTimelineImagesOpenTheirTurn(t *testing.T) {
+	turns := allTurns(t, readConversation(t, fixturePath("claude-images.jsonl")))
+	wantShape(t, turns,
+		"1 user Look at the layout",
+		"1 text It looks fine.",
+		"2 image x1",
+		"2 text That screenshot shows the sidebar.",
+		"3 user and this one",
+		"3 image x2",
+		"3 text Both are the same page.",
+	)
+	if !turns[0].Ended || !turns[1].Ended || turns[2].Ended {
+		t.Errorf("a turn per message: %+v", turns)
+	}
+}
+
+// A background agent that ended tells the main agent after its turn is over: what the agent does then is a turn of its
+// own, whose running call is not under the turn that ended. A notice that reaches an agent at work joins its turn.
+func TestTimelineAgentStartedTurn(t *testing.T) {
+	turns := allTurns(t, readConversation(t, fixturePath("claude-notified.jsonl")))
+	wantShape(t, turns,
+		"1 user Check the build",
+		"1 text I started the check in the background.",
+		"1 text The check passed.",
+		"2 tool Bash go test ./...",
+	)
+	if len(turns) != 2 {
+		t.Fatalf("turns: %d", len(turns))
+	}
+	if !turns[0].Ended || turns[1].Ended {
+		t.Errorf("the first turn ended, the one the notice started goes on: %+v %+v", turns[0], turns[1])
+	}
+	if turns[1].Items[0].Tool.Done {
+		t.Error("the call is running")
+	}
+}
+
+// The newest turn is held to the budget of the answer as the others are: its oldest items go, the newest stays.
+func TestTimelineNewestTurnKeepsToTheBudget(t *testing.T) {
+	s := MakeSession()
+	s.keepTimeline()
+	s.SetRecordOffset(0)
+	s.NoteUserMessage("go", 1, false)
+	for i := 0; i < 30; i++ {
+		s.SetRecordOffset(int64(100 + i))
+		s.AddText(strings.Repeat("w", 1000)+fmt.Sprintf(" %d", i), int64(i+2))
+	}
+	tl := s.Timeline()
+	turns, keys, cut := tl.Turns(0, 8000)
+	if len(turns) != 1 || len(keys) != 1 || !cut || !turns[0].Cut {
+		t.Fatalf("the turn is cut to the budget: %d turns, keys %v, cut %v", len(turns), keys, cut)
+	}
+	turn := turns[0]
+	if len(turn.Items) >= 12 || len(turn.Items) < 5 || len(turn.ItemKeys) != len(turn.Items) || !strings.HasSuffix(turn.Items[len(turn.Items)-1].Text, " 29") {
+		t.Errorf("the newest items stay, and the keys are those held: %d items, %d keys", len(turn.Items), len(turn.ItemKeys))
+	}
+	rev := tl.Rev()
+	s.SetRecordOffset(500)
+	s.AddText(strings.Repeat("v", 2500), 40)
+	delta, _, _ := tl.Turns(rev, 8000)
+	if len(delta) != 1 || len(delta[0].Items) != 1 || !strings.HasPrefix(delta[0].Items[0].Text, "vvv") || len(delta[0].ItemKeys) >= len(turn.ItemKeys) || delta[0].ItemKeys[0] == turn.ItemKeys[0] || delta[0].ItemKeys[len(delta[0].ItemKeys)-1] != "o500" {
+		t.Errorf("a delta keeps the window to the same budget, dropping the oldest it held: %+v", delta)
+	}
+	if whole, _, cut := tl.Turns(0, 1<<30); cut || whole[0].Cut || len(whole[0].Items) != 32 {
+		t.Errorf("with room for it all, nothing is cut: %d items", len(whole[0].Items))
+	}
+}
+
+// The characters that hide what a command or a file name says are shown as marks, in what the view draws of a call.
+func TestTimelineHiddenCharactersInTargets(t *testing.T) {
+	s := MakeSession()
+	s.keepTimeline()
+	s.SetRecordOffset(0)
+	s.NoteUserMessage("go\u202e", 1, false)
+	s.SetRecordOffset(10)
+	s.AddToolCall("t1", "Bash", `{"command":"rm \u202egpj.txt"}`, 2)
+	s.NoteToolInput("t1", map[string]any{"command": "cat id_rsa\u202e\u2066\n#\u200b"})
+	s.SetRecordOffset(20)
+	s.NoteToolResult("t1", "ok", false)
+	s.AddFileEdit("src/\u200bmain.go", FileUpdated, "+x\n", 3)
+	turns := allTurns(t, s)
+	tool := turns[0].Items[1].Tool
+	if tool.Target != "cat id_rsa<U+202E><U+2066>" || !strings.Contains(tool.Input, "<U+202E>") || strings.ContainsRune(tool.Input, '\u202e') {
+		t.Errorf("the command's marks: target %q input %q", tool.Target, tool.Input)
+	}
+	if tool.Path != "src/<U+200B>main.go" {
+		t.Errorf("the path's marks: %q", tool.Path)
+	}
+	if turns[0].Items[0].Text != "go\u202e" {
+		t.Errorf("a message is the author's own writing: %q", turns[0].Items[0].Text)
+	}
+}
+
+// Run with -race: a reader that encodes its answer outside the lock, and the transcript that adds the results meanwhile.
+func TestTimelineAnswerEncodedOutsideTheLock(t *testing.T) {
+	s := MakeSession()
+	s.keepTimeline()
+	tl := s.Timeline()
+	var lock sync.Mutex
+	locked := func(run func()) {
+		lock.Lock()
+		defer lock.Unlock()
+		run()
+	}
+	locked(func() {
+		s.SetRecordOffset(0)
+		s.NoteUserMessage("run them", 1, false)
+	})
+	for i := 0; i < 40; i++ {
+		id := fmt.Sprintf("t%d", i)
+		at := int64(i + 2)
+		locked(func() {
+			s.SetRecordOffset(int64(100 + i*10))
+			s.AddToolCall(id, "Bash", `{"command":"go test"}`, at)
+			s.MarkApproval(id, "Bash", "", at)
+		})
+		// The reader takes its answer under the lock and encodes it after, as the route does; the results that arrive
+		// meanwhile are written under the lock too.
+		taken := make(chan struct{})
+		encoded := make(chan error, 1)
+		go func() {
+			var turns []ConvTurn
+			var keys []string
+			locked(func() { turns, keys, _ = tl.Turns(0, 1<<30) })
+			close(taken)
+			_, err := json.Marshal(ConversationView{Turns: turns, Keys: keys})
+			encoded <- err
+		}()
+		<-taken
+		locked(func() {
+			s.NoteToolInput(id, map[string]any{"command": "go test ./..."})
+			s.NoteToolResult(id, "ok", false)
+			s.AddFileEdit("a.go", FileUpdated, "+x\n-y\n", at)
+		})
+		locked(func() { s.NoteToolTooLarge(id) })
+		if err := <-encoded; err != nil {
+			t.Fatal(err)
+		}
 	}
 }
