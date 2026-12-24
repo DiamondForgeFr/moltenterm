@@ -294,6 +294,29 @@ describe("values", () => {
         expect(isChanged(entry("web:defaulturl"), builtinDefaults["web:defaulturl"])).toBe(false);
     });
 
+    // FR-CONV-002 (#3069): the conversation view's switch, off until the view is built, in the Agents section.
+    it("holds the conversation view's preview as a switch that is off by default, in both languages", () => {
+        expect(entry("conversation:preview")).toMatchObject({
+            section: "agents",
+            control: "toggle",
+            group: "Companion",
+        });
+        expect(isChanged(entry("conversation:preview"), undefined)).toBe(false);
+        expect(isChanged(entry("conversation:preview"), true)).toBe(true);
+        for (const [code, language] of [
+            ["en", "en"],
+            ["fr", "fr"],
+        ] as const) {
+            const localized = localizeSettingEntry(entry("conversation:preview"), (key, vars) =>
+                translate(language, key, vars)
+            );
+            expect(localized.label, code).toMatch(/\S/);
+            expect(localized.label, code).toMatch(/\((preview|aperçu)\)/);
+            expect(localized.description, code).toMatch(/\S/);
+            expect(localized.description, code).not.toMatch(/\n/);
+        }
+    });
+
     it("keeps a typed number inside the range and on the step", () => {
         const e = entry("tab:holdtoclosems");
         expect(clampSetting(e, "120")).toBe(200);

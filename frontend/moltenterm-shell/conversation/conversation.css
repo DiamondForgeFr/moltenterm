@@ -1,0 +1,315 @@
+/* Copyright 2026, DiamondForge */
+/* SPDX-License-Identifier: AGPL-3.0-only */
+
+/* The conversation of an agent's session (FR-CONV-002, #3069), after the validated mockup of #3067: one column of at most
+   720 px, centred, the developer's messages in a soft bubble on the right, the agent's text as plain reading type, and
+   what the agent did as flat rows. Colour is the theme's: veil and sink for what raises and lowers, the state tokens for
+   what happened. */
+
+.mt-conv {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+    min-width: 0;
+    height: 100%;
+}
+
+.mt-conv-scroll {
+    flex: 1;
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    padding: 28px 20px 20px;
+    overscroll-behavior: contain;
+}
+
+.mt-conv-col {
+    position: relative;
+    width: 100%;
+    max-width: 720px;
+    margin: 0 auto;
+}
+
+.mt-conv-row {
+    padding-bottom: 12px;
+}
+
+.mt-conv-row[data-kind="user"],
+.mt-conv-row[data-kind="queued"] {
+    padding-bottom: 16px;
+}
+
+/* The calls of one stretch of work read as one list, with a gap before and after it. The gap before sits on the row that
+   follows, never on a sibling selector: the list draws only the rows in view, and a row's height must not depend on
+   whether its neighbour is drawn. */
+.mt-conv-row[data-kind="tool"] {
+    padding-bottom: 0;
+}
+
+.mt-conv-row[data-kind="text"],
+.mt-conv-row[data-kind="queued"],
+.mt-conv-row[data-kind="compact"],
+.mt-conv-row[data-kind="unknown"],
+.mt-conv-row[data-kind="interrupted"] {
+    padding-top: 12px;
+}
+
+/* The developer's message */
+.mt-conv-me {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 6px;
+    width: fit-content;
+    max-width: 82%;
+    margin-left: auto;
+}
+
+.mt-conv-me-text {
+    padding: 9px 15px;
+    border-radius: var(--mt-radius-bubble);
+    background: color-mix(in srgb, var(--mt-veil) 8%, transparent);
+    color: var(--mt-text-1);
+    font-size: var(--mt-text-15);
+    line-height: 1.5;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+/* A message the agent has not taken yet is the same bubble, drawn lighter, with its tag under it. */
+.mt-conv-me[data-queued] .mt-conv-me-text {
+    background: transparent;
+    border: 1px dashed var(--mt-line-2);
+    color: var(--mt-text-2);
+}
+
+/* The agent's text */
+.mt-conv-ai {
+    color: var(--mt-text-1);
+    font-size: var(--mt-text-15);
+    line-height: 1.65;
+    overflow-wrap: anywhere;
+}
+
+.mt-conv-ai p {
+    margin: 0 0 10px;
+}
+
+.mt-conv-ai > :last-child {
+    margin-bottom: 0;
+}
+
+.mt-conv-ai ul,
+.mt-conv-ai ol {
+    margin: 0 0 10px;
+    padding-left: 22px;
+}
+
+/* The reset the app's stylesheets start from takes the markers off every list. */
+.mt-conv-ai ul {
+    list-style: disc;
+}
+
+.mt-conv-ai ol {
+    list-style: decimal;
+}
+
+.mt-conv-ai li {
+    margin: 2px 0;
+}
+
+.mt-conv-ai li::marker {
+    color: var(--mt-text-3);
+}
+
+.mt-conv-ai blockquote {
+    margin: 0 0 10px;
+    padding-left: 12px;
+    border-left: 2px solid var(--mt-line-2);
+    color: var(--mt-text-2);
+}
+
+.mt-conv-ai hr {
+    border: 0;
+    border-top: 1px solid var(--mt-line-2);
+    margin: 14px 0;
+}
+
+.mt-conv-ai code {
+    font-family: var(--font-mono, ui-monospace, Menlo, monospace);
+    font-size: var(--mt-text-13);
+    padding: 1px 5px;
+    border-radius: var(--mt-radius-control);
+    background: color-mix(in srgb, var(--mt-veil) 8%, transparent);
+}
+
+.mt-conv-ai pre {
+    margin: 0 0 10px;
+    padding: 10px 14px;
+    overflow-x: auto;
+    border-radius: var(--mt-radius-control);
+    background: color-mix(in srgb, var(--mt-sink) 30%, transparent);
+    line-height: 1.6;
+}
+
+.mt-conv-ai pre code {
+    padding: 0;
+    background: none;
+    white-space: pre;
+}
+
+.mt-conv-md-h {
+    font-weight: var(--mt-weight-semibold);
+}
+
+.mt-conv-md-img {
+    color: var(--mt-text-3);
+}
+
+.mt-conv-md-link[data-clickable] {
+    color: var(--mt-action-text);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    cursor: pointer;
+}
+
+.mt-conv-md-link[data-clickable]:focus-visible {
+    outline: 2px solid var(--mt-focus-ring);
+    outline-offset: 2px;
+    border-radius: var(--mt-radius-control);
+}
+
+.mt-conv-md-href {
+    color: var(--mt-text-3);
+    font-size: var(--mt-text-13);
+    overflow-wrap: anywhere;
+}
+
+.mt-conv-md-table {
+    max-width: 100%;
+    margin: 0 0 10px;
+    overflow-x: auto;
+}
+
+.mt-conv-md-table table {
+    border-collapse: collapse;
+    font-size: var(--mt-text-13);
+}
+
+.mt-conv-md-table th,
+.mt-conv-md-table td {
+    padding: 4px 10px;
+    border: 1px solid var(--mt-line-2);
+    text-align: left;
+}
+
+.mt-conv-md-table th {
+    font-weight: var(--mt-weight-semibold);
+}
+
+/* What the agent did: a flat row, never a card. */
+.mt-conv-tool {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 30px;
+    padding: 0 8px 0 6px;
+    color: var(--mt-text-3);
+    font-size: var(--mt-text-13);
+}
+
+.mt-conv-tool-icon {
+    flex: none;
+    width: 14px;
+    height: 14px;
+}
+
+.mt-conv-tool-name {
+    flex: none;
+    color: var(--mt-text-2);
+}
+
+.mt-conv-tool-target {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-family: var(--font-mono, ui-monospace, Menlo, monospace);
+    font-size: var(--mt-text-12);
+}
+
+.mt-conv-tool-diff {
+    flex: none;
+    display: inline-flex;
+    gap: 6px;
+    font-family: var(--font-mono, ui-monospace, Menlo, monospace);
+    font-size: var(--mt-text-12);
+}
+
+.mt-conv-tool-added {
+    color: var(--mt-state-ready);
+}
+
+.mt-conv-tool-removed {
+    color: var(--mt-state-blocked-text);
+}
+
+.mt-conv-tool-state {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-left: auto;
+    padding-left: 8px;
+    font-size: var(--mt-text-12);
+}
+
+.mt-conv-tool[data-state="failed"] .mt-conv-tool-name {
+    color: var(--mt-state-blocked-text);
+}
+
+/* The lines the view draws around the items: a compaction, what the terminal shows, what ended or was cut. */
+.mt-conv-compact {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    color: var(--mt-text-3);
+    font-size: var(--mt-text-12);
+}
+
+.mt-conv-compact::before,
+.mt-conv-compact::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background: var(--mt-line-2);
+}
+
+.mt-conv-note {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 28px;
+    color: var(--mt-text-3);
+    font-size: var(--mt-text-12);
+    overflow-wrap: anywhere;
+}
+
+.mt-conv-note svg {
+    flex: none;
+    width: 14px;
+    height: 14px;
+}
+
+.mt-conv-note[data-centered] {
+    justify-content: center;
+    text-align: center;
+}
+
+.mt-conv-cut {
+    margin-top: 4px;
+    color: var(--mt-text-3);
+    font-size: var(--mt-text-12);
+}
