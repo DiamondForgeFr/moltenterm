@@ -9,12 +9,13 @@
 // card was drawn, and the gesture is not a key repeat. A click counts only with the press that began it, a click from the
 // keyboard only with the key that began it; a click made by a script (no press, no key) counts for nothing. Every decision of a
 // card takes a Gesture, which only this rule makes: the model cannot be called without the proof, and a handler that forgets
-// the rule does not compile.
+// the rule does not compile. The number of a choice and Escape, which the card takes from its own focus, also need the keyboard
+// to have rested for SettleMs before them (KeyClock): the card may have taken the focus from a field the developer was typing in.
 //
 // The times are the events' own (Event.timeStamp) against the clock the card was drawn on (performance.now()), so that a
 // press queued before the card was drawn but handled after it is still refused. Pure, so the rule is tested without a window.
 
-import { useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 
 // Long enough for a double click or a key held down to end, short enough that nobody notices it.
 export const SettleMs = 400;
@@ -27,11 +28,50 @@ function gestureBy(by: Gesture["by"]): Gesture {
     return { by } as unknown as Gesture;
 }
 
+// When the keyboard was last used, in the clock of the events: a number or Escape answers a card only after the keyboard rested,
+// and a key typed into the field a moment before the card took its place is a key of the keyboard too (so the clock is the
+// window's, not the card's: it was running before the card existed). Each key down is told to it (useKeyClock); it keeps the
+// two last, so the key being judged can ask how long the keyboard was quiet before it, whether or not it was told of it yet.
+export class KeyClock {
+    private last = Number.NEGATIVE_INFINITY;
+    private before = Number.NEGATIVE_INFINITY;
+
+    keyDown(at: number) {
+        if (at > this.last) {
+            this.before = this.last;
+            this.last = at;
+        }
+    }
+
+    // How long the keyboard had been quiet when the key at `at` went down: the time since the key before it.
+    quietFor(at: number): number {
+        return at - (this.last >= at ? this.before : this.last);
+    }
+}
+
+// The window's keyboard.
+export const Keyboard = new KeyClock();
+
+// Tells the keyboard's clock of every key that goes down in the window, in the capture phase so that no field's own handler can
+// keep one from it.
+export function useKeyClock(clock: KeyClock = Keyboard) {
+    useEffect(() => {
+        const onKey = (e: KeyboardEvent) => clock.keyDown(e.timeStamp);
+        document.addEventListener("keydown", onKey, true);
+        return () => document.removeEventListener("keydown", onKey, true);
+    }, [clock]);
+}
+
 export class Freshness {
     // Nothing is fresh before the card is drawn.
     private drawnAt = Number.POSITIVE_INFINITY;
     private pointer = false;
     private key = false;
+    private clock: KeyClock;
+
+    constructor(clock: KeyClock = Keyboard) {
+        this.clock = clock;
+    }
 
     // The card, or the question it shows, was drawn at `at`.
     draw(at: number) {
@@ -63,9 +103,16 @@ export class Freshness {
         return ok ? gestureBy(by) : null;
     }
 
-    // A key the card itself takes (a number, Escape, Enter in its field).
+    // A key the card takes inside its own field (Enter, Escape typed there): the developer is writing in it on purpose.
     acceptKey(at: number, repeat: boolean): Gesture {
         return !repeat && this.settled(at) ? gestureBy("key") : null;
+    }
+
+    // A key the card takes from its own focus (the number of a choice, Escape): besides the settled card, the keyboard rested
+    // for SettleMs before the key, so a developer who was typing when the card took the field's place never answers it with the
+    // digit or the Escape that was meant for what they wrote. Every key keeps pushing it back, the ones that do nothing here too.
+    acceptShortcut(at: number, repeat: boolean): Gesture {
+        return !repeat && this.settled(at) && this.clock.quietFor(at) >= SettleMs ? gestureBy("key") : null;
     }
 }
 

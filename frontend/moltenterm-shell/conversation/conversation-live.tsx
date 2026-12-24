@@ -34,15 +34,26 @@ export function turnSaysWorking(last: ConvTurn, ended: boolean, agent: AgentStat
     return plannedTurn(last, true).idle;
 }
 
+// The agent's last call is a question nobody has answered yet: what it waits for is the developer's answer, whatever its own
+// notification says (it asks for "permission to use" the tool).
+export function questionWaiting(last: ConvTurn, ended: boolean): boolean {
+    if (last == null || last.ended || ended) {
+        return false;
+    }
+    const item = last.items?.[last.items.length - 1];
+    return item?.kind === "tool" && item.tool?.family === "question" && !item.tool.done && !item.tool.error;
+}
+
 type Say = { mark: "loader" | "done" | StatusDotState; key: string; timed: boolean; detail: string };
 
-function sayOf(agent: AgentStateInfo): Say {
-    const detail = agent.message ? serverText(agent.messagetext, agent.message) : "";
+// answer: it waits for the answer to a question. asking: a card of the message field's place says what it waits for.
+function sayOf(agent: AgentStateInfo, answer: boolean, asking: boolean): Say {
+    const detail = agent.message && !answer && !asking ? serverText(agent.messagetext, agent.message) : "";
     switch (agent.state) {
         case "working":
             return { mark: "loader", key: agent.background ? "background" : "working", timed: true, detail: "" };
         case "waiting":
-            return { mark: "waiting", key: "waiting", timed: true, detail };
+            return { mark: "waiting", key: answer ? "waitingAnswer" : "waiting", timed: true, detail };
         case "error":
             return { mark: "blocked", key: "stopped", timed: false, detail };
         case "done":
@@ -102,6 +113,8 @@ export function LiveStrip({
     subagents,
     step,
     inTurn = false,
+    answer = false,
+    asking = false,
     scrolledUp,
     onEnd,
 }: {
@@ -112,16 +125,22 @@ export function LiveStrip({
     // The turn on screen says the agent works (turnSaysWorking): the line is left to it while the end of the list is in view.
     // Scrolled up, that line is out of view and the control that goes back to the end says it.
     inTurn?: boolean;
+    // The last call is a question that waits for the developer's answer: the line says so in its own words.
+    answer?: boolean;
+    // A card in the message field's place holds the question or the request (composer-ask.ts, cardInSlot): it says what the
+    // agent waits for, so the line does not say it again above it. Scrolled up, the control that goes back to the end stays,
+    // with the step and with no repeated words.
+    asking?: boolean;
     scrolledUp: boolean;
     onEnd: () => void;
 }) {
     const t = useT();
     const subs = subagents ?? [];
-    const said = inTurn && !scrolledUp;
+    const said = (inTurn || asking) && !scrolledUp;
     if ((agent?.state == null || said) && subs.length === 0) {
         return null;
     }
-    const say = agent?.state == null || said ? null : sayOf(agent);
+    const say = agent?.state == null || said ? null : sayOf(agent, answer, asking);
     const content =
         say == null ? null : (
             <>

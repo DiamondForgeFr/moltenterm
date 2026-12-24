@@ -121,14 +121,24 @@
     background: color-mix(in srgb, var(--mt-veil) 6%, transparent);
 }
 
+/* The words start where the labels of the choices start: the number's width and gap are the rows' own, a question that takes
+   several choices has the width of its tick box before the labels (the gap stands for it), and the field has no padding of its
+   own, so its text is at the row's edge and not 12 px in. */
 .mt-ask-words.df-input {
     flex: 1;
     min-width: 0;
     height: 34px;
+    padding-inline: 0;
     border: 0;
     background: none;
     box-shadow: none;
     font-size: var(--mt-text-13);
+}
+
+.mt-ask-check-gap {
+    flex: none;
+    width: 16px;
+    height: 16px;
 }
 
 .mt-ask-foot {
@@ -168,4 +178,28 @@
 .mt-ask-permission:focus-visible {
     outline: 2px solid var(--mt-focus);
     outline-offset: 2px;
+}
+
+/* The sentence of the request is the card's title here, as a question's text is the title of its card; in the Companion's block
+   (companion-dashboard.css) it keeps its own look. */
+.mt-ask-permission .mt-cdash-perm-line {
+    color: var(--mt-text-1);
+    font-size: var(--mt-text-15);
+    font-weight: var(--mt-weight-semibold);
+    line-height: 1.4;
+}
+
+/* The control that copies the request's text sits in the corner of its box, and the text keeps clear of it. */
+.mt-ask-code {
+    position: relative;
+}
+
+.mt-ask-code > .mt-cdash-perm-args {
+    padding-right: 44px;
+}
+
+.mt-ask-code-copy {
+    position: absolute;
+    top: 4px;
+    right: 6px;
 }

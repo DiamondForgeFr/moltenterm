@@ -15,8 +15,13 @@ import { useT } from "../i18n/i18n";
 import { CompanionBlock } from "./companion-block";
 import { ArrangeGhost } from "./companion-ghost";
 import { CompanionView, permissionRequest } from "./companion-model";
-import { PermissionRequestCard, permissionTerminalOf, PermitRequestCard } from "./companion-permission";
-import { PermitDecision, requestOfBlock } from "./companion-permit-model";
+import {
+    PermissionRequestCard,
+    permissionTerminalOf,
+    PermitRequestCard,
+    QuestionHeldCard,
+} from "./companion-permission";
+import { heldQuestionOfBlock, PermitDecision, requestOfBlock } from "./companion-permit-model";
 import { PermitModel, usePermitState, useTick } from "./companion-permit-store";
 import { SectionTiles } from "./companion-section-tiles";
 
@@ -39,9 +44,10 @@ export function PermissionBlock({
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState("");
     const held = requestOfBlock(state, target);
+    const question = heldQuestionOfBlock(state, target);
     const transcript = permissionRequest(view.pending, agentState?.state);
     const now = useTick(held?.state === "held");
-    if (held == null && transcript == null) {
+    if (held == null && question == null && transcript == null) {
         return <ArrangeGhost key="permission" id="permission" kind="when" />;
     }
     const showTerminal = () => fireAndForget(() => goToAgent(permissionTerminalOf(target, agentState)));
@@ -49,7 +55,7 @@ export function PermissionBlock({
         setBusy(true);
         setError("");
         try {
-            const result = await model.answer(held, decision);
+            const result = await model.answer(question ?? held, decision);
             if (result.status === "gone") {
                 setError(t("companion.permit.gone"));
             } else if (result.status !== "answered") {
@@ -71,10 +77,12 @@ export function PermissionBlock({
             key="permission"
             flowId="permission"
             tone="waiting"
-            label={t("companion.permissionRequest")}
+            label={t(question != null ? "companion.questionRequest" : "companion.permissionRequest")}
             icon={SectionTiles.permission}
         >
-            {held != null ? (
+            {question != null ? (
+                <QuestionHeldCard request={question} t={t} agent={lead} busy={busy} error={error} onAnswer={answer} />
+            ) : held != null ? (
                 <PermitRequestCard
                     request={held}
                     t={t}

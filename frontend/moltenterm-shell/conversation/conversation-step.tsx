@@ -14,7 +14,7 @@ import { StatusDot } from "../suite/labels";
 import { DominoLoader } from "../suite/suite";
 import { duration } from "../time-format";
 import { useFold } from "./conversation-env";
-import { ConvItem } from "./conversation-model";
+import { askedLines, ConvItem } from "./conversation-model";
 import { AgentText, ToolDetail } from "./conversation-parts";
 import { detailOf, splitToCome, Step, WorkBlock } from "./conversation-steps";
 
@@ -45,10 +45,43 @@ export function waitingOf(step: Step): "permission" | "answer" | null {
     if (last?.kind !== "tool" || last.tool == null || last.tool.done || last.tool.error) {
         return null;
     }
-    if (last.tool.approval) {
-        return "permission";
+    if (last.tool.family === "question") {
+        return "answer";
     }
-    return last.tool.family === "question" ? "answer" : null;
+    return last.tool.approval ? "permission" : null;
+}
+
+// The questions the step's calls asked and what became of them, one line each, in the step where they were asked: not behind
+// the step's fold, so a question and its answer stay in the conversation whoever answered and wherever.
+function AskedLines({ items }: { items: ConvItem[] }) {
+    const t = useT();
+    const calls = items.flatMap((item) => {
+        const lines = item.kind === "tool" ? askedLines(item.tool) : null;
+        return lines == null ? [] : [{ key: item.key, lines }];
+    });
+    if (calls.length === 0) {
+        return null;
+    }
+    return (
+        <ul className="mt-conv-asked" aria-label={t("conversation.asked.list")} data-testid="conversation-asked">
+            {calls.flatMap((call) =>
+                call.lines.map((line, i) => (
+                    <li key={`${call.key}:${i}`} className="mt-conv-asked-line" data-testid="conversation-asked-line">
+                        <span className="mt-conv-asked-q">{line.question}</span>{" "}
+                        {line.notAnswered ? (
+                            <span className="mt-conv-asked-none" data-testid="conversation-asked-none">
+                                {t("conversation.asked.none")}
+                            </span>
+                        ) : line.answer !== "" ? (
+                            <strong className="mt-conv-asked-a" data-testid="conversation-asked-answer">
+                                {line.answer}
+                            </strong>
+                        ) : null}
+                    </li>
+                ))
+            )}
+        </ul>
+    );
 }
 
 function StepTitle({ step }: { step: Step }) {
@@ -170,6 +203,7 @@ export const StepView = memo(function StepView({
             ) : (
                 <div className="mt-conv-step-line">{line}</div>
             )}
+            <AskedLines items={step.items} />
             {expandable && shown ? <StepDetail items={detail} open={open} /> : null}
         </li>
     );

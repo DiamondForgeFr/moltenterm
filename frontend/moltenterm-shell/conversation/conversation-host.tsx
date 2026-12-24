@@ -10,7 +10,7 @@
 import { openLink } from "@/app/store/global";
 import { useCallback, useEffect, useMemo } from "react";
 import { useSharedAgent } from "../agent-state-reads";
-import { ConversationComposer } from "./composer/composer";
+import { ConversationComposer, useCardInSlot } from "./composer/composer";
 import { fillDraft, useDraftField, useSentCount } from "./conversation-draft";
 import { keep, keptOf } from "./conversation-kept";
 import { ConversationState, EarlierHeld, NoEarlier } from "./conversation-model";
@@ -39,6 +39,7 @@ export function ConversationHostView({
     const agent = useSharedAgent(blockId);
     const hasField = useDraftField(blockId);
     const sent = useSentCount(blockId);
+    const asking = useCardInSlot(blockId);
     const memory = useMemo(() => {
         const kept = keptOf(blockId);
         return kept == null ? undefined : { anchor: kept.anchor, sizes: kept.sizes, folds: kept.folds };
@@ -57,6 +58,7 @@ export function ConversationHostView({
                 onLoadEarlier={onLoadEarlier}
                 onStart={hasField ? onStart : undefined}
                 toEndSignal={sent}
+                asking={asking}
                 memory={memory}
                 onAnchor={(anchor) => keep(blockId, { anchor })}
                 onSizes={(sizes) => keep(blockId, { sizes })}

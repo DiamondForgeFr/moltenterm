@@ -9,7 +9,7 @@
 
 import { useAtomValue } from "jotai";
 import { ArrowUp, Square, X } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { answerable, PermitRequest } from "../../companion/companion-permit-model";
 import { useTick } from "../../companion/companion-tick";
 import { useT } from "../../i18n/i18n";
@@ -19,7 +19,9 @@ import { Callout } from "../../suite/labels";
 import { DominoLoader } from "../../suite/suite";
 import { holdDraftField } from "../conversation-draft";
 import type { ConversationState } from "../conversation-model";
-import { questionsShownWhole } from "./composer-ask";
+import { cardInSlot, questionsShownWhole } from "./composer-ask";
+import { useKeyClock } from "./composer-fresh";
+import { FocusHandoff } from "./composer-handoff";
 import { keyIntent } from "./composer-keys";
 import { ComposerModel, ComposerNotice, PendingMessage, ShownLine, ShownWhy } from "./composer-model";
 import { PermissionSlot } from "./composer-permission";
@@ -232,6 +234,7 @@ function Ask({
     name,
     kept,
     now,
+    cardRef,
     onGoToTerminal,
 }: {
     model: ComposerModel;
@@ -240,6 +243,7 @@ function Ask({
     name: string;
     kept: boolean;
     now: number;
+    cardRef: React.RefObject<HTMLDivElement>;
     onGoToTerminal: () => void;
 }) {
     if (request == null) {
@@ -249,12 +253,12 @@ function Ask({
         return <Shown why="expired" name={name} kept={kept} onGoToTerminal={onGoToTerminal} />;
     }
     if (slot !== "question") {
-        return <PermissionSlot model={model} request={request} name={name} now={now} />;
+        return <PermissionSlot model={model} request={request} name={name} now={now} cardRef={cardRef} />;
     }
     if (!questionsShownWhole(request.questions)) {
         return <Shown why="cut" name={name} kept={kept} onGoToTerminal={onGoToTerminal} />;
     }
-    return <QuestionCard model={model} request={request} name={name} now={now} />;
+    return <QuestionCard model={model} request={request} name={name} now={now} cardRef={cardRef} />;
 }
 
 export function ComposerView({ model, state }: { model: ComposerModel; state: ConversationState }) {
@@ -269,6 +273,30 @@ export function ComposerView({ model, state }: { model: ComposerModel; state: Co
     const request = useAtomValue(model.deps.request);
     const now = useTick(request?.state === "held");
     const hasAgent = facts.agent !== "";
+    useKeyClock();
+    const card = useRef<HTMLDivElement>(null);
+    // The field had the keyboard when it left the screen: the card that takes its place takes the keyboard, on its own element and
+    // never on a choice or a button; a field that did not have it leaves the card to a click or a Tab (composer-handoff.ts).
+    const handoff = useRef<FocusHandoff>(null);
+    if (handoff.current == null) {
+        handoff.current = new FocusHandoff();
+    }
+    // The ref is stable and returns its cleanup: React runs it before the field is taken out of the page, when the field still
+    // is, or is not, the element that has the keyboard.
+    const fieldRef = useCallback((el: HTMLTextAreaElement) => {
+        field.current = el;
+        handoff.current.fieldShown();
+        return () => {
+            handoff.current.fieldLeft(el != null && el === el.ownerDocument.activeElement);
+            field.current = null;
+        };
+    }, []);
+    const cardShown = cardInSlot(slot, request, now);
+    useLayoutEffect(() => {
+        if (handoff.current.cardTakes(cardShown)) {
+            card.current?.focus();
+        }
+    }, [cardShown, slot]);
     useEffect(() => {
         model.observe(state);
     }, [model, state]);
@@ -375,6 +403,7 @@ export function ComposerView({ model, state }: { model: ComposerModel; state: Co
                         name={name}
                         kept={draft.trim() !== ""}
                         now={now}
+                        cardRef={card}
                         onGoToTerminal={onGoToTerminalClick}
                     />
                 ) : slot !== "" ? (
@@ -388,7 +417,7 @@ export function ComposerView({ model, state }: { model: ComposerModel; state: Co
                 ) : (
                     <div className="mt-composer-box">
                         <textarea
-                            ref={field}
+                            ref={fieldRef}
                             className="mt-composer-field"
                             rows={1}
                             value={draft}
