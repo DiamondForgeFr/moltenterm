@@ -1,0 +1,231 @@
+// Copyright 2026, DiamondForge
+// SPDX-License-Identifier: AGPL-3.0-only
+
+// One turn of the conversation (FR-CONV-002, #3069): the developer's message, the steps of the agent's work, its answer and
+// what it leaves to the terminal. A turn is one row of the list, so that the list's heights are those of the turns, and it
+// is drawn again only when its own items change.
+
+import { CircleSlash, GitCompareArrows, SquareTerminal } from "lucide-react";
+import { memo, useMemo } from "react";
+import { useT } from "../i18n/i18n";
+import { MoltenButton } from "../suite/button";
+import { Tag } from "../suite/labels";
+import { DominoLoader } from "../suite/suite";
+import { answerText } from "./conversation-copy";
+import { useConversationEnv } from "./conversation-env";
+import { MessageImages } from "./conversation-images";
+import { ConvItem, ConvTurn } from "./conversation-model";
+import { AgentText, CopyButton, CutNote } from "./conversation-parts";
+import { LiveTime, WorkView } from "./conversation-step";
+import { Block, hasChanges, planTurn, turnLines } from "./conversation-steps";
+
+function UserMessage({ item }: { item: ConvItem }) {
+    const t = useT();
+    const queued = item.kind === "queued";
+    const hasText = (item.text ?? "") !== "";
+    return (
+        <div
+            className="mt-conv-me"
+            data-queued={queued ? "" : undefined}
+            role="article"
+            aria-label={t(queued ? "conversation.queuedMessage" : "conversation.userMessage")}
+        >
+            <MessageImages images={item.images} at={item.at} />
+            {hasText ? (
+                <div className="mt-conv-me-text" data-testid={queued ? "conversation-queued" : "conversation-user"}>
+                    {item.text}
+                </div>
+            ) : null}
+            {item.cut ? <CutNote /> : null}
+            {queued ? <Tag pattern="dashed">{t("conversation.queued")}</Tag> : null}
+            {hasText ? (
+                <div className="mt-conv-tools" data-flow="">
+                    <CopyButton
+                        text={item.text}
+                        label={t("conversation.copy.message")}
+                        testId="conversation-copy-message"
+                    />
+                </div>
+            ) : null}
+        </div>
+    );
+}
+
+function Note({ item }: { item: ConvItem }) {
+    const t = useT();
+    const { onShowTerminal } = useConversationEnv();
+    if (item.kind === "compact" || item.kind === "clear") {
+        return (
+            <div className="mt-conv-compact" role="separator" data-testid={`conversation-${item.kind}`}>
+                {t(item.kind === "clear" ? "conversation.clear" : "conversation.compact")}
+            </div>
+        );
+    }
+    return (
+        <div className="mt-conv-note" data-testid="conversation-unknown">
+            <SquareTerminal aria-hidden />
+            <span>
+                {(item.count ?? 1) > 1
+                    ? t("conversation.unknownMany", { count: item.count })
+                    : t("conversation.unknown")}
+            </span>
+            {onShowTerminal != null ? (
+                <MoltenButton
+                    type="button"
+                    variant="link"
+                    size="sm"
+                    onClick={onShowTerminal}
+                    data-testid="conversation-show-terminal"
+                >
+                    {t("conversation.goTerminal")}
+                </MoltenButton>
+            ) : null}
+        </div>
+    );
+}
+
+function BlockView({ block, open }: { block: Block; open: boolean }) {
+    switch (block.kind) {
+        case "message":
+            return <UserMessage item={block.item} />;
+        case "note":
+            return <Note item={block.item} />;
+        case "work":
+            return <WorkView block={block} open={open} />;
+        case "answer":
+            return (
+                <div className="mt-conv-answer" data-testid="conversation-answer">
+                    {block.items.map((item) => (
+                        <AgentText key={item.key} item={item} />
+                    ))}
+                </div>
+            );
+    }
+}
+
+// Under the answer of a turn that is over: the whole answer in one gesture, and the changes it made for review, never a list
+// of files in the answer itself.
+function AnswerBar({ turn, blocks }: { turn: ConvTurn; blocks: Block[] }) {
+    const t = useT();
+    const { onReview } = useConversationEnv();
+    const answer = [...blocks]
+        .reverse()
+        .find((block): block is Extract<Block, { kind: "answer" }> => block.kind === "answer");
+    const changed = onReview != null && hasChanges(turn);
+    if (answer == null && !changed) {
+        return null;
+    }
+    const lines = turnLines(turn);
+    return (
+        <div className="mt-conv-answerbar" data-testid="conversation-answerbar">
+            {answer != null ? (
+                <CopyButton
+                    text={() => answerText(answer.items.map((item) => item.text))}
+                    label={t("conversation.copy.answer")}
+                    testId="conversation-copy-answer"
+                />
+            ) : null}
+            {changed ? (
+                <MoltenButton
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => onReview(turn)}
+                    data-testid="conversation-review"
+                >
+                    <GitCompareArrows size={14} aria-hidden />
+                    {t("conversation.changes.review")}
+                    <span className="mt-conv-tool-diff">
+                        {lines.added > 0 ? <span className="mt-conv-tool-added">+{lines.added}</span> : null}
+                        {lines.removed > 0 ? <span className="mt-conv-tool-removed">−{lines.removed}</span> : null}
+                    </span>
+                </MoltenButton>
+            ) : null}
+        </div>
+    );
+}
+
+// The agent works and nothing the turn holds says what it does yet: the place the answer will be written says it works.
+function WorkingRow({ since }: { since?: number }) {
+    const t = useT();
+    return (
+        <div className="mt-conv-working" data-testid="conversation-working">
+            <DominoLoader />
+            <span>{t("conversation.step.working")}</span>
+            <LiveTime since={since} />
+        </div>
+    );
+}
+
+export const TurnView = memo(function TurnView({ turn, open }: { turn: ConvTurn; open: boolean }) {
+    const t = useT();
+    const plan = useMemo(() => planTurn(turn, open), [turn, open]);
+    return (
+        <div className="mt-conv-turn" data-testid="conversation-turn" data-open={open ? "" : undefined}>
+            {plan.blocks.map((block) => (
+                <div
+                    key={block.kind === "message" || block.kind === "note" ? block.item.key : block.key}
+                    className="mt-conv-block"
+                    data-kind={block.kind}
+                >
+                    <BlockView block={block} open={open} />
+                </div>
+            ))}
+            {plan.idle ? (
+                <div className="mt-conv-block" data-kind="working">
+                    <WorkingRow since={turn.start} />
+                </div>
+            ) : null}
+            {turn.interrupted ? (
+                <div className="mt-conv-block" data-kind="note">
+                    <div className="mt-conv-note" data-testid="conversation-interrupted">
+                        <CircleSlash aria-hidden />
+                        {t("conversation.interrupted")}
+                    </div>
+                </div>
+            ) : null}
+            {open ? null : <AnswerBar turn={turn} blocks={plan.blocks} />}
+        </div>
+    );
+});
+
+// The line for what the view reads no further than: the earlier messages, left to the terminal.
+export function EarlierLine({ mode, onMore }: { mode: "more" | "loading" | "terminal"; onMore?: () => void }) {
+    const t = useT();
+    if (mode === "terminal") {
+        return (
+            <div className="mt-conv-note" data-centered="" data-testid="conversation-earlier">
+                {t("conversation.earlier")}
+            </div>
+        );
+    }
+    return (
+        <div className="mt-conv-note" data-centered="" data-testid="conversation-earlier-more">
+            {mode === "loading" ? (
+                <>
+                    <DominoLoader />
+                    {t("conversation.earlierLoading")}
+                </>
+            ) : (
+                <MoltenButton
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={onMore}
+                    data-testid="conversation-load-earlier"
+                >
+                    {t("conversation.earlierMore")}
+                </MoltenButton>
+            )}
+        </div>
+    );
+}
+
+export function EndedLine() {
+    const t = useT();
+    return (
+        <div className="mt-conv-note" data-centered="" data-testid="conversation-ended">
+            {t("conversation.ended")}
+        </div>
+    );
+}

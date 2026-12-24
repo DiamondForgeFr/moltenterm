@@ -6,13 +6,30 @@
 // text they were writing. A view that is not in front lets its lease go and its list unmount; coming back, it shows what
 // it kept at the place it was, and asks wavesrv for what changed since.
 
-import { ConversationState } from "./conversation-model";
+import { ConversationState, EarlierHeld, NoEarlier } from "./conversation-model";
 
 // Where the developer was in the list: at its end (what arrives scrolls into view), or on a row, a number of pixels
 // from the row's top.
 export type ScrollAnchor = { following: boolean; key?: string; offset?: number };
 
 export const FollowingEnd: ScrollAnchor = { following: true };
+
+// What the developer unfolded or folded, by the key of what folds: a step's detail, a turn's list of steps. Only what they
+// changed is kept, the rest is the default, and the most recent changes are the ones kept.
+export type Folds = Record<string, boolean>;
+
+export const MaxFolds = 400;
+
+export function withFold(folds: Folds, key: string, open: boolean): Folds {
+    const next = { ...folds };
+    delete next[key];
+    next[key] = open;
+    const keys = Object.keys(next);
+    for (const old of keys.slice(0, Math.max(0, keys.length - MaxFolds))) {
+        delete next[old];
+    }
+    return next;
+}
 
 export type KeptConversation = {
     state: ConversationState;
@@ -21,6 +38,10 @@ export type KeptConversation = {
     sizes: Record<string, number>;
     // The message being written: the field of #3067's step 4 reads and writes it here, so a switch loses nothing.
     draft: string;
+    folds: Folds;
+    // The turns read before the ones wavesrv keeps (conversation-earlier.ts), so that the developer who read back finds
+    // them again.
+    earlier: EarlierHeld;
 };
 
 const kept = new Map<string, KeptConversation>();
@@ -33,7 +54,14 @@ export function keep(blockId: string, patch: Partial<KeptConversation>) {
     if (!blockId) {
         return;
     }
-    const held = kept.get(blockId) ?? { state: null, anchor: FollowingEnd, sizes: {}, draft: "" };
+    const held = kept.get(blockId) ?? {
+        state: null,
+        anchor: FollowingEnd,
+        sizes: {},
+        draft: "",
+        folds: {},
+        earlier: NoEarlier,
+    };
     kept.set(blockId, { ...held, ...patch });
 }
 
@@ -109,5 +137,5 @@ export function placeRows(keys: string[], sizes: Record<string, number>, estimat
     });
 }
 
-// What the list hands back to be kept: where the developer was, and the heights of the rows.
-export type ScrollMemory = { anchor: ScrollAnchor; sizes: Record<string, number> };
+// What the list hands back to be kept: where the developer was, the heights of the rows, and what they folded.
+export type ScrollMemory = { anchor: ScrollAnchor; sizes: Record<string, number>; folds?: Folds };

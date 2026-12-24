@@ -11,14 +11,15 @@ import { globalStore } from "@/app/store/jotaiStore";
 import { makeORef } from "@/app/store/wos";
 import { waveEventSubscribeSingle } from "@/app/store/wps";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { CompanionRoute } from "../companion/companion-model";
 import { TabActivity, whileShown } from "../tab-activity";
 import { isShowing } from "../tab-activity-model";
 import { everyInPanel, panelActivityAtom } from "../view360/offcarpet-model";
+import { EarlierPager, makeEarlierPager } from "./conversation-earlier";
 import { ConversationDeps, followConversation } from "./conversation-follow";
-import { keepState, keptOf } from "./conversation-kept";
-import { ConversationEvent, ConversationState, emptyConversation } from "./conversation-model";
+import { keep, keepState, keptOf } from "./conversation-kept";
+import { ConversationEvent, ConversationState, EarlierHeld, emptyConversation, NoEarlier } from "./conversation-model";
 
 const RpcTimeoutMs = 5000;
 
@@ -61,24 +62,57 @@ export function windowConversationDeps(activity: ConversationActivity = TabActiv
     };
 }
 
-export function useConversation(blockId: string): ConversationState {
+export type ConversationFeed = {
+    state: ConversationState;
+    // The turns read before the ones wavesrv keeps, and the way to read the page before them.
+    earlier: EarlierHeld;
+    loadEarlier: () => void;
+};
+
+export function useConversation(blockId: string): ConversationFeed {
     const [state, setState] = useState<ConversationState>(() => keptOf(blockId)?.state ?? emptyConversation());
+    const [earlier, setEarlier] = useState<EarlierHeld>(() => keptOf(blockId)?.earlier ?? NoEarlier);
+    const pager = useRef<EarlierPager>(null);
     useEffect(() => {
         const kept = keptOf(blockId)?.state ?? null;
         setState(kept ?? emptyConversation());
+        setEarlier(keptOf(blockId)?.earlier ?? NoEarlier);
         if (!blockId) {
             return;
         }
-        return followConversation({
+        const viewId = crypto.randomUUID();
+        const deps = windowConversationDeps(panelConversationActivity(blockId));
+        let current = kept ?? emptyConversation();
+        const reader = makeEarlierPager({
             blockId,
-            viewId: crypto.randomUUID(),
-            deps: windowConversationDeps(panelConversationActivity(blockId)),
+            viewId,
+            deps,
+            initial: keptOf(blockId)?.earlier,
+            oldest: () => current.turns[0]?.key,
+        });
+        pager.current = reader;
+        reader.subscribe((held) => {
+            keep(blockId, { earlier: held });
+            setEarlier(held);
+        });
+        const stop = followConversation({
+            blockId,
+            viewId,
+            deps,
             initial: kept,
             onState: (next) => {
+                reader.follow(current, next);
+                current = next;
                 keepState(blockId, next);
                 setState(next);
             },
         });
+        return () => {
+            stop();
+            reader.stop();
+            pager.current = null;
+        };
     }, [blockId]);
-    return state;
+    const loadEarlier = useCallback(() => void pager.current?.load(), []);
+    return { state, earlier, loadEarlier };
 }
