@@ -22,7 +22,11 @@ export function ImageViewer({ image, n, onClose }: { image: DraftImage; n: numbe
     return (
         <DialogFrame
             role="composer-image"
-            title={t("conversation.composer.imageTitle", { n })}
+            title={
+                image.page
+                    ? t("conversation.composer.imageTitlePage", { n, page: image.page })
+                    : t("conversation.composer.imageTitle", { n })
+            }
             subtitle={subtitle}
             widthClass="w-fit min-w-[360px]"
             onEscape={onClose}
