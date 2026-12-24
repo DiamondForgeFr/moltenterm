@@ -62,11 +62,13 @@ type imageRequest struct {
 	At      int64  `json:"at,omitempty"`
 }
 
-// conversationRequest: Since is the revision the window holds (0 for none).
+// conversationRequest: Since is the revision the window holds (0 for none); Before, for the earlier turns, is the key of
+// the oldest turn the window holds.
 type conversationRequest struct {
 	BlockId string `json:"blockid"`
 	ViewId  string `json:"viewid"`
 	Since   int64  `json:"since,omitempty"`
+	Before  string `json:"before,omitempty"`
 }
 
 type subagentDetailRequest struct {
@@ -137,6 +139,12 @@ func (l *routeLink) handle(command string, caller localroute.Caller, data any) (
 			return nil, err
 		}
 		return l.m.Conversation(req.BlockId, req.ViewId, req.Since)
+	case molten.ConversationEarlierCommand:
+		var req conversationRequest
+		if err := utilfn.ReUnmarshal(&req, data); err != nil {
+			return nil, err
+		}
+		return l.m.EarlierTurns(req.BlockId, req.ViewId, req.Before)
 	case molten.ConversationCloseCommand:
 		var req conversationRequest
 		if err := utilfn.ReUnmarshal(&req, data); err != nil {

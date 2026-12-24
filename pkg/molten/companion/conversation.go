@@ -5,10 +5,12 @@ package companion
 
 import (
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
+	"github.com/wavetermdev/waveterm/pkg/molten/termtext"
 	"github.com/wavetermdev/waveterm/pkg/molten/uimsg"
 )
 
@@ -69,6 +71,39 @@ type ConversationView struct {
 	Keys  []string   `json:"keys,omitempty"`
 	// Earlier: older turns exist than the ones Keys lists.
 	Earlier bool `json:"earlier,omitempty"`
+	// Subagents: the sub-agents the main agent started, whole at every answer: the view draws a line for each, and their
+	// state changes with no new turn.
+	Subagents []ConvSubagent `json:"subagents,omitempty"`
+}
+
+// convMaxSubagents is how many sub-agents an answer lists, the ones at work first.
+const convMaxSubagents = 24
+
+func convSubagents(subs []SubagentInfo) []ConvSubagent {
+	if len(subs) == 0 {
+		return nil
+	}
+	out := make([]ConvSubagent, 0, min(len(subs), convMaxSubagents))
+	for _, s := range subs {
+		out = append(out, ConvSubagent{
+			Id: s.Id, Description: cutString(termtext.RevealHidden(termtext.Plain(oneLine(s.Description))), convTargetRunes*2),
+			Kind: cutString(termtext.RevealHidden(termtext.Plain(oneLine(s.Kind))), 80), State: s.State, Background: s.Background,
+			Started: s.Started, Ended: s.Ended, Since: s.Since, Waiting: s.Waiting, ParentId: s.ParentId,
+		})
+	}
+	sort.SliceStable(out, func(i, j int) bool { return subagentRank(out[i].State) < subagentRank(out[j].State) })
+	if len(out) > convMaxSubagents {
+		out = out[:convMaxSubagents]
+	}
+	return out
+}
+
+// subagentRank orders the lines: the sub-agents at work come first.
+func subagentRank(state string) int {
+	if state == SubagentRunning {
+		return 0
+	}
+	return 1
 }
 
 // ConversationPing tells a window that its conversation changed. It carries no text of the session.
@@ -161,7 +196,9 @@ func (w *watcher) syncConversation() {
 	}
 }
 
-// conversationKey changes with what a conversation view shows: the watcher's state and the timeline's revision.
+// conversationKey changes with what a conversation view shows: the watcher's state, the timeline's revision and what the
+// strip of sub-agents holds. A sub-agent ends, is found quiet or starts waiting with no record in the transcript, so no
+// turn changes: the session's version and the lead work's revision are the ones that move then.
 func (w *watcher) conversationKey() (string, int64) {
 	if !w.convWanted {
 		return "", 0
@@ -169,13 +206,14 @@ func (w *watcher) conversationKey() (string, int64) {
 	w.lock.Lock()
 	defer w.lock.Unlock()
 	defer w.lockSession()()
-	rev := int64(0)
+	rev, sv := int64(0), int64(0)
 	if w.session != nil {
+		sv = w.session.Version
 		if tl := w.session.Timeline(); tl != nil {
 			rev = tl.Rev()
 		}
 	}
-	return fmt.Sprintf("%d/%d", w.version, rev), rev
+	return fmt.Sprintf("%d/%d/%d/%d", w.version, rev, sv, w.m.registry().Revision(w.blockId)), rev
 }
 
 func (w *watcher) publishConversationIfChanged() {
@@ -228,6 +266,7 @@ func (w *watcher) conversation(since int64) ConversationView {
 	var cut bool
 	v.Turns, v.Keys, cut = tl.Turns(since, convReplyBytes)
 	v.Earlier = cut || tl.Earlier()
+	v.Subagents = convSubagents(w.m.withLeadWork(w.blockId, s.Subagents()))
 	return v
 }
 

@@ -74,6 +74,15 @@ export const HeavySources = [
     "moltenterm-shell/conversation/conversation-host.tsx",
     "moltenterm-shell/conversation/conversation-markdown.tsx",
     "moltenterm-shell/conversation/conversation-view.tsx",
+    // What the view draws of a turn (#3069): its steps, its parts, the state under the list, the images, the starting points
+    // and the review of the changes (a dialog, loaded when its control is first used).
+    "moltenterm-shell/conversation/conversation-changes.tsx",
+    "moltenterm-shell/conversation/conversation-images.tsx",
+    "moltenterm-shell/conversation/conversation-live.tsx",
+    "moltenterm-shell/conversation/conversation-parts.tsx",
+    "moltenterm-shell/conversation/conversation-starts.tsx",
+    "moltenterm-shell/conversation/conversation-step.tsx",
+    "moltenterm-shell/conversation/conversation-turn.tsx",
     "moltenterm-shell/mission/cicd-view.tsx",
     "moltenterm-shell/mission/line-map-build.ts",
     "moltenterm-shell/mission/line-map-view.tsx",

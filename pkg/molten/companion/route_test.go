@@ -27,6 +27,7 @@ func TestRouteCallers(t *testing.T) {
 		molten.CompanionUsageExperimentalCommand, molten.CompanionImageCommand,
 		// The conversation of a session is read by the window alone, as the companion's own views are.
 		molten.ConversationCommand, molten.ConversationCloseCommand, molten.ConversationAvailableCommand,
+		molten.ConversationEarlierCommand,
 	} {
 		routetest.MustRefuse(t, link, e.NonWindows(), command, view)
 	}

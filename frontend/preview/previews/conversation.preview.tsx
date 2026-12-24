@@ -2,18 +2,28 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 // The conversation of an agent's session (FR-CONV-002, #3069) on invented data, in the states of the validated mockup of
-// #3067 that this step builds: an agent at work, a long finished turn with its text, a call that waits for permission, a
-// message the agent has not taken yet, a session that holds nothing yet, and the reasons there is no conversation. The
-// frames hold the real view. ?lang=fr shows them in French, ?theme=light in the light theme, ?width=N sets their width
-// (360 for the narrow one) and ?frame=<name> shows one frame alone. The terminal's own switch and the layer are in terminal-look.preview.tsx.
+// #3067: an agent at work from its plan, from what it says between its calls, a step unfolded, a call that waits for
+// permission, a finished answer with its changes to review, a message with pictures, sub-agents, earlier messages, an
+// empty session with its starting points, and the reasons there is no conversation. The frames hold the real view.
+// ?lang=fr shows them in French, ?theme=light in the light theme, ?width=N sets their width (360 for the narrow one),
+// ?height=N their height, and ?frame=<name> shows one frame alone. The terminal's own switch and the layer are in
+// terminal-look.preview.tsx.
 
+import { AgentStateInfo } from "../../moltenterm-shell/agent-state-model";
+import { CompanionImage } from "../../moltenterm-shell/companion/companion-tips-model";
+import { Folds, ScrollMemory } from "../../moltenterm-shell/conversation/conversation-kept";
 import {
+    conversationRows,
     ConversationState,
     ConvItem,
+    ConvSubagent,
     ConvToolCall,
     ConvTurn,
+    EarlierHeld,
     emptyConversation,
+    NoEarlier,
 } from "../../moltenterm-shell/conversation/conversation-model";
+import { planTurn, WorkBlock } from "../../moltenterm-shell/conversation/conversation-steps";
 import { ConversationView } from "../../moltenterm-shell/conversation/conversation-view";
 import { I18nModel } from "../../moltenterm-shell/i18n/i18n";
 
@@ -36,18 +46,26 @@ const Width = Number(query.get("width")) || 1180;
 const Height = Number(query.get("height")) || 640;
 const Only = query.get("frame");
 
+// The frames start a minute ago, so the clocks of what is still going on read seconds, as they would at work; the
+// durations between records are fixed.
+const T0 = Date.now() - 60_000;
+const sec = (n: number) => T0 + n * 1000;
+
 let nextKey = 0;
 function item(kind: ConvItem["kind"], extra: Partial<ConvItem> = {}): ConvItem {
     nextKey += 1;
     return { key: `o${nextKey * 100}`, rev: nextKey, kind, ...extra };
 }
-const user = (text: string, extra: Partial<ConvItem> = {}) => item("user", { text, ...extra });
-const text = (value: string) => item("text", { text: value });
-const tool = (call: Partial<ConvToolCall> & Pick<ConvToolCall, "name" | "family">) =>
-    item("tool", { tool: { done: true, ...call } });
+const user = (value: string, extra: Partial<ConvItem> = {}) => item("user", { text: value, ...extra });
+const said = (value: string, at: number) => item("text", { text: value, at: sec(at) });
+const tool = (at: number, call: Partial<ConvToolCall> & Pick<ConvToolCall, "name" | "family">) =>
+    item("tool", { at: sec(at), tool: { done: true, ...call } });
+const plan = (at: number, steps: [string, string][]) =>
+    item("plan", { at: sec(at), plan: steps.map(([text, status]) => ({ text, status })) });
 const turn = (items: ConvItem[], extra: Partial<ConvTurn> = {}): ConvTurn => ({
     key: items[0].key,
     rev: items[items.length - 1].rev,
+    start: sec(0),
     items,
     ...extra,
 });
@@ -59,49 +77,152 @@ const ready = (turns: ConvTurn[], extra: Partial<ConversationState> = {}): Conve
     ...extra,
 });
 
-const question = user(
-    say(
-        "The cart total is wrong with a promo code. Can you fix it and add a test?",
-        "Le total du panier est faux avec un code promo. Tu peux corriger et ajouter un test ?"
-    )
-);
+const question = () =>
+    user(
+        say(
+            "The cart total is wrong with a promo code. Can you fix it and add a test?",
+            "Le total du panier est faux avec un code promo. Tu peux corriger et ajouter un test ?"
+        ),
+        { at: sec(0) }
+    );
 
-const atWork: ConversationState = ready([
+const Diff = [
+    "@@ -41,9 +41,10 @@ export function total(cart: Cart) {",
+    "     const lines = cart.lines.map(lineTotal);",
+    "-    const promo = applyPromo(sum(lines), cart.promo);",
+    "-    const shipping = shippingFor(cart, promo);",
+    "-    return promo + shipping;",
+    "+    const shipping = shippingFor(cart, sum(lines));",
+    "+    return applyPromo(sum(lines) + shipping, cart.promo);",
+    " }",
+    "",
+].join("\n");
+
+const editTotal = (at: number, extra: Partial<ConvToolCall> = {}) =>
+    tool(at, {
+        name: "Edit",
+        family: "edit",
+        target: "src/cart/total.ts",
+        added: 2,
+        removed: 3,
+        edits: [{ path: "src/cart/total.ts", kind: "update", added: 2, removed: 3, diff: Diff }],
+        ...extra,
+    });
+
+const editTest = (at: number) =>
+    tool(at, {
+        name: "Write",
+        family: "edit",
+        target: "src/cart/total.test.ts",
+        added: 12,
+        edits: [
+            {
+                path: "src/cart/total.test.ts",
+                kind: "add",
+                added: 12,
+                diff:
+                    "@@ -0,0 +1,12 @@\n" +
+                    '+import { total } from "./total";\n+\n' +
+                    '+it("applies a promo code after the shipping", () => {\n' +
+                    '+    const cart = { lines: [{ price: 40 }], shipping: 5, promo: "TEN" };\n' +
+                    "+    expect(total(cart)).toBe(40.5);\n" +
+                    "+});\n",
+            },
+        ],
+    });
+
+const runTests = (at: number, extra: Partial<ConvToolCall> = {}) =>
+    tool(at, {
+        name: "Bash",
+        family: "command",
+        target: "npm test -- cart",
+        input: '{"command":"npm test -- cart","description":"Run the cart tests"}',
+        result: "PASS src/cart/total.test.ts\n  applies a promo code after the shipping\n\nTests: 1 passed, 1 total",
+        ...extra,
+    });
+
+// Work with many steps, from the agent's plan: two done, one on, five to come (the first two show, the others fold).
+const fromPlan: ConversationState = ready([
     turn([
-        question,
-        text(say("I'll start with how the total is computed.", "Je commence par voir comment le total est calculé.")),
-        tool({ name: "Read", family: "read", target: "src/cart/total.ts" }),
-        tool({ name: "Grep", family: "search", target: "applyPromo" }),
-        text(
+        question(),
+        plan(2, [
+            ["Find where the total is computed", "completed"],
+            ["Apply the promo code after the shipping", "completed"],
+            ["Add a test for a promo code with free shipping", "in_progress"],
+            ["Check the invoice and the payment", "pending"],
+            ["Update the checkout page", "pending"],
+            ["Run the whole suite", "pending"],
+            ["Update the changelog", "pending"],
+            ["Open the pull request", "pending"],
+        ]),
+        tool(5, { name: "Read", family: "read", target: "src/cart/total.ts" }),
+        tool(9, { name: "Grep", family: "search", target: "applyPromo" }),
+        editTotal(21),
+        editTest(34),
+        runTests(40, { done: false, result: undefined }),
+    ]),
+]);
+
+// Work read from what the agent says between its calls: no step to come, no total.
+const fromNarration: ConversationState = ready([
+    turn([
+        question(),
+        said(
+            say("I'll start with how the total is computed.", "Je commence par voir comment le total est calculé."),
+            2
+        ),
+        tool(4, { name: "Read", family: "read", target: "src/cart/total.ts" }),
+        tool(7, { name: "Grep", family: "search", target: "applyPromo" }),
+        said(
             say(
                 "The promo code is applied before the shipping is added, so the total ignores it. I'll apply it last.",
                 "Le code promo est appliqué avant l'ajout de la livraison, donc le total l'ignore. Je l'applique en dernier."
-            )
+            ),
+            12
         ),
-        tool({ name: "Edit", family: "edit", target: "src/cart/total.ts", added: 2, removed: 3 }),
-        tool({ name: "Edit", family: "edit", target: "src/cart/total.test.ts", added: 12 }),
-        tool({ name: "Bash", family: "command", target: "npm test -- cart", done: false }),
+        editTotal(20),
+        said(say("Now a test for it.", "Maintenant un test pour ça."), 30),
+        editTest(34),
+        runTests(40, { done: false, result: undefined }),
     ]),
 ]);
 
 const waitsForYou: ConversationState = ready([
     turn([
-        question,
-        tool({ name: "Read", family: "read", target: "src/cart/total.ts" }),
-        tool({ name: "Edit", family: "edit", target: "src/cart/total.ts", added: 2, removed: 3 }),
-        tool({ name: "Bash", family: "command", target: "npm test -- cart", done: false, approval: true }),
+        question(),
+        said(say("The change is in. I'll run the tests.", "La modification est faite. Je lance les tests."), 4),
+        tool(6, { name: "Read", family: "read", target: "src/cart/total.ts" }),
+        editTotal(20),
+        said(say("Running the suite.", "Je lance la suite de tests."), 30),
+        runTests(32, { done: false, approval: true, result: undefined }),
     ]),
 ]);
 
-const done: ConversationState = ready(
+const finished: ConversationState = ready(
     [
         turn(
             [
-                question,
-                tool({ name: "Read", family: "read", target: "src/cart/total.ts" }),
-                tool({ name: "Edit", family: "edit", target: "src/cart/total.ts", added: 2, removed: 3 }),
-                tool({ name: "Bash", family: "command", target: "npm test -- cart" }),
-                text(
+                question(),
+                said(
+                    say(
+                        "I'll start with how the total is computed.",
+                        "Je commence par voir comment le total est calculé."
+                    ),
+                    2
+                ),
+                tool(4, { name: "Read", family: "read", target: "src/cart/total.ts" }),
+                said(
+                    say(
+                        "The promo code is applied before the shipping is added. I'll apply it last.",
+                        "Le code promo est appliqué avant l'ajout de la livraison. Je l'applique en dernier."
+                    ),
+                    12
+                ),
+                editTotal(20),
+                said(say("Now a test for it.", "Maintenant un test pour ça."), 30),
+                editTest(34),
+                runTests(40),
+                said(
                     say(
                         "The total now applies the promo code last, so the cart, the payment and the invoice show the same amount.\n\n" +
                             "- the fix is in `src/cart/total.ts`\n" +
@@ -113,63 +234,257 @@ const done: ConversationState = ready(
                             "- un test couvre un code promo avec livraison offerte\n\n" +
                             "```ts\nexport function total(cart: Cart) {\n  return applyPromo(cart.subtotal + cart.shipping, cart.promo);\n}\n```\n\n" +
                             "Les notes sont dans [le guide des prix](https://example.invalid/docs/pricing). Il reste une chose pour vous : appliquer la mise à jour de la base avant la mise en ligne."
-                    )
+                    ),
+                    47
                 ),
             ],
-            { ended: true }
+            { ended: true, end: sec(48) }
         ),
         turn(
             [
-                user(say("Thanks. Anything about the invoice?", "Merci. Et la facture ?")),
+                user(say("Thanks. Anything about the invoice?", "Merci. Et la facture ?"), { at: sec(80) }),
                 item("unknown", { text: "system future", count: 1 }),
-                text(
+                said(
                     say(
                         "The invoice reads the same total, nothing to change.",
                         "La facture lit le même total, rien à changer."
-                    )
+                    ),
+                    86
                 ),
             ],
-            { ended: true }
+            { ended: true, start: sec(80), end: sec(87) }
         ),
         turn(
             [
-                user(say("Now rename the helper.", "Maintenant renomme la fonction.")),
-                tool({ name: "Edit", family: "edit", target: "src/cart/total.ts", added: 1, removed: 1, error: true }),
+                user(say("Now rename the helper.", "Maintenant renomme la fonction."), { at: sec(120) }),
+                said(say("Renaming it everywhere.", "Je la renomme partout."), 122),
+                tool(124, {
+                    name: "Edit",
+                    family: "edit",
+                    target: "src/cart/total.ts",
+                    added: 1,
+                    removed: 1,
+                    error: true,
+                }),
             ],
-            {
-                ended: true,
-                interrupted: true,
-            }
+            { ended: true, interrupted: true, start: sec(120), end: sec(130) }
         ),
     ],
     { earlier: true }
 );
 
+// The first turn of the session above, on its own: a finished answer with its changes to review.
+const answered: ConversationState = ready([finished.turns[0]]);
+
+// A message with pictures: two that open, one that cannot be read.
+const withImages: ConversationState = ready([
+    turn(
+        [
+            user(
+                say(
+                    "The total looks like this on the checkout page. Same on the invoice?",
+                    "Le total ressemble à ça sur la page de paiement. Pareil sur la facture ?"
+                ),
+                {
+                    at: sec(0),
+                    images: [
+                        { n: 1, at: sec(0) },
+                        { n: 2, at: sec(0) },
+                        { n: 9, at: sec(0) },
+                    ],
+                }
+            ),
+            said(
+                say(
+                    "Yes: both show the amount before the promo code. The fix covers the two pages.",
+                    "Oui : les deux montrent le montant avant le code promo. La correction couvre les deux pages."
+                ),
+                6
+            ),
+        ],
+        { ended: true, end: sec(7) }
+    ),
+]);
+
+const subagents: ConvSubagent[] = [
+    {
+        id: "s1",
+        description: say("Review the cart changes", "Relire les changements du panier"),
+        state: "running",
+        started: sec(30),
+    },
+    {
+        id: "s2",
+        description: say("Search the logs for the failed payments", "Chercher les paiements échoués dans les journaux"),
+        state: "done",
+        started: sec(5),
+        ended: sec(47),
+    },
+    {
+        id: "s3",
+        description: say("Run the end-to-end suite", "Lancer la suite de bout en bout"),
+        state: "running",
+        waiting: true,
+        started: sec(30),
+    },
+    { id: "s4", kind: "general-purpose", state: "failed", started: sec(12), ended: sec(20) },
+];
+
+const withSubagents: ConversationState = { ...fromNarration, subagents };
+
 const withQueue: ConversationState = ready([
     turn([
-        question,
-        text(say("Reading the tests first.", "Je lis d'abord les tests.")),
-        tool({ name: "Read", family: "read", target: "src/cart/total.test.ts" }),
-        tool({ name: "Bash", family: "command", target: "npm test -- cart", done: false }),
+        question(),
+        said(say("Reading the tests first.", "Je lis d'abord les tests."), 2),
+        tool(4, { name: "Read", family: "read", target: "src/cart/total.test.ts" }),
+        runTests(8, { done: false, result: undefined }),
         item("queued", { text: say("Also add a case with two codes.", "Ajoute aussi un cas avec deux codes.") }),
     ]),
 ]);
 
 const compacted: ConversationState = ready(
     [
-        turn([question, text(say("The fix is in.", "La correction est faite.")), item("compact")], { ended: true }),
-        turn([user(say("Continue with the invoice.", "Continue avec la facture.")), text(say("On it.", "J'y vais."))]),
+        turn([question(), said(say("The fix is in.", "La correction est faite."), 3), item("compact")], {
+            ended: true,
+            end: sec(4),
+        }),
+        turn(
+            [
+                user(say("Continue with the invoice.", "Continue avec la facture."), { at: sec(20) }),
+                item("clear"),
+                said(say("On it.", "J'y vais."), 22),
+            ],
+            {
+                start: sec(20),
+            }
+        ),
     ],
     { ended: true }
 );
 
-const frames: { name: string; state: ConversationState }[] = [
-    { name: "work", state: atWork },
-    { name: "permission", state: waitsForYou },
-    { name: "done", state: done },
-    { name: "queued", state: withQueue },
-    { name: "compacted", state: compacted },
-    { name: "empty", state: ready([]) },
+// Earlier messages that were read before the window (conversation-earlier.ts): a few of them above, and more still.
+const earlierTurns: ConvTurn[] = [
+    turn(
+        [
+            user(say("Where is the shipping computed?", "Où est calculée la livraison ?"), { at: sec(-400) }),
+            said(
+                say("In `shippingFor`, in `src/cart/shipping.ts`.", "Dans `shippingFor`, dans `src/cart/shipping.ts`."),
+                -396
+            ),
+        ],
+        { ended: true, start: sec(-400), end: sec(-395) }
+    ),
+    turn(
+        [
+            user(say("And the promo codes?", "Et les codes promo ?"), { at: sec(-300) }),
+            said(say("`applyPromo` reads them from the cart.", "`applyPromo` les lit dans le panier."), -296),
+        ],
+        { ended: true, start: sec(-300), end: sec(-295) }
+    ),
+];
+const earlierHeld: EarlierHeld = { ...NoEarlier, turns: earlierTurns, more: true };
+const earlierEnd: EarlierHeld = { ...NoEarlier, turns: earlierTurns, terminal: true };
+
+const agentOf = (state: AgentStateInfo["state"], extra: Partial<AgentStateInfo> = {}): AgentStateInfo => ({
+    blockid: "preview-terminal",
+    version: 1,
+    state,
+    since: sec(0),
+    ...extra,
+});
+
+// A small synthetic picture for the images of the frames: nothing of anyone's.
+function syntheticImage(n: number): Promise<CompanionImage> {
+    if (n > 5) {
+        return Promise.reject(new Error("no such image"));
+    }
+    const canvas = document.createElement("canvas");
+    canvas.width = 640;
+    canvas.height = 400;
+    const ctx = canvas.getContext("2d");
+    const fill = ctx.createLinearGradient(0, 0, 640, 400);
+    fill.addColorStop(0, "#27303f");
+    fill.addColorStop(1, "#4a3a5c");
+    ctx.fillStyle = fill;
+    ctx.fillRect(0, 0, 640, 400);
+    ctx.fillStyle = "rgba(255,255,255,0.12)";
+    ctx.fillRect(24, 24, 160, 352);
+    for (let i = 0; i < 6; i++) {
+        ctx.fillStyle = i === n % 6 ? "rgba(255,170,90,0.85)" : "rgba(255,255,255,0.35)";
+        ctx.fillRect(40, 48 + i * 40, 128, 14);
+        ctx.fillStyle = "rgba(255,255,255,0.22)";
+        ctx.fillRect(216, 48 + i * 40, 280 + ((i * 53) % 120), 14);
+    }
+    ctx.fillStyle = "rgba(255,255,255,0.8)";
+    ctx.font = "20px sans-serif";
+    ctx.fillText(`Synthetic screenshot #${n}`, 216, 352);
+    return Promise.resolve({ mime: "image/png", data: canvas.toDataURL("image/png").split(",")[1] });
+}
+
+// The folds of a frame, set the way the developer would: the key of a step is the key of its work block and its own.
+function unfoldedStep(state: ConversationState, which: "first" | "last" | "all"): ScrollMemory {
+    const last = state.turns[state.turns.length - 1];
+    const block = planTurn(last, true).blocks.find((b): b is WorkBlock => b.kind === "work");
+    const steps = which === "last" ? block.steps.slice(-1) : which === "first" ? block.steps.slice(0, 1) : block.steps;
+    const folds: Folds = {};
+    for (const step of steps) {
+        folds[`${block.key}/${step.key}`] = true;
+    }
+    return { anchor: { following: true }, sizes: {}, folds };
+}
+
+// The list opens on its first turn instead of its end, so the developer is "scrolled up": the control that goes back to the
+// end, with the step the agent is on, takes the place of the state line.
+function firstTurnKey(state: ConversationState, earlier: EarlierHeld): string {
+    return conversationRows(state, earlier).find((row) => row.kind === "turn").key;
+}
+
+type FrameSpec = {
+    name: string;
+    state: ConversationState;
+    agent?: AgentStateInfo;
+    earlier?: EarlierHeld;
+    memory?: ScrollMemory;
+    starts?: boolean;
+    images?: boolean;
+    terminal?: boolean;
+};
+
+const frames: FrameSpec[] = [
+    { name: "work", state: fromPlan, agent: agentOf("working") },
+    { name: "narration", state: fromNarration, agent: agentOf("working") },
+    { name: "unfolded", state: fromNarration, agent: agentOf("working"), memory: unfoldedStep(fromNarration, "all") },
+    { name: "permission", state: waitsForYou, agent: agentOf("waiting", { message: "Allow npm test -- cart?" }) },
+    { name: "done", state: answered, agent: agentOf("idle"), terminal: true },
+    {
+        name: "unfolded-done",
+        state: answered,
+        agent: agentOf("idle"),
+        memory: unfoldedStep(answered, "all"),
+        terminal: true,
+    },
+    { name: "turns", state: finished, agent: agentOf("idle"), terminal: true },
+    { name: "images", state: withImages, agent: agentOf("idle"), images: true },
+    { name: "subagents", state: withSubagents, agent: agentOf("working"), earlier: earlierHeld },
+    { name: "earlier", state: finished, agent: agentOf("idle"), earlier: earlierEnd, terminal: true },
+    {
+        name: "scrolled",
+        state: withSubagents,
+        agent: agentOf("working"),
+        earlier: earlierHeld,
+        memory: { anchor: { following: false, key: firstTurnKey(withSubagents, earlierHeld), offset: 0 }, sizes: {} },
+    },
+    { name: "queued", state: withQueue, agent: agentOf("working") },
+    { name: "compacted", state: compacted, agent: agentOf("working") },
+    {
+        name: "stopped",
+        state: fromNarration,
+        agent: agentOf("error", {
+            message: say("Usage limit reached. Resets at 18:00.", "Limite d'usage atteinte. Reprise à 18:00."),
+        }),
+    },
+    { name: "empty", state: ready([]), starts: true },
+    { name: "nofield", state: ready([]) },
     { name: "loading", state: emptyConversation() },
     {
         name: "reason",
@@ -189,16 +504,27 @@ const frames: { name: string; state: ConversationState }[] = [
     },
 ];
 
-function Frame({ name, state }: { name: string; state: ConversationState }) {
+function Frame({ spec }: { spec: FrameSpec }) {
     return (
         <div className="flex flex-col gap-1">
-            <div className="text-11 text-muted">{name}</div>
+            <div className="text-11 text-muted">{spec.name}</div>
             <div
                 className="flex overflow-hidden rounded-6 border border-border bg-surface-1"
                 style={{ width: Width, height: Height }}
-                data-testid={`conversation-frame-${name}`}
+                data-testid={`conversation-frame-${spec.name}`}
             >
-                <ConversationView state={state} onLink={(url) => console.log("open", url)} />
+                <ConversationView
+                    state={spec.state}
+                    agent={spec.agent}
+                    earlier={spec.earlier}
+                    memory={spec.memory}
+                    blockId="preview-terminal"
+                    loadImage={spec.images ? syntheticImage : undefined}
+                    onLink={(url) => console.log("open", url)}
+                    onShowTerminal={spec.terminal ? () => console.log("show the terminal") : undefined}
+                    onLoadEarlier={() => console.log("load earlier")}
+                    onStart={spec.starts ? (text) => console.log("start", text) : undefined}
+                />
             </div>
         </div>
     );
@@ -210,7 +536,7 @@ export function ConversationPreview() {
             {frames
                 .filter((frame) => !Only || Only === frame.name)
                 .map((frame) => (
-                    <Frame key={frame.name} name={frame.name} state={frame.state} />
+                    <Frame key={frame.name} spec={frame} />
                 ))}
         </div>
     );

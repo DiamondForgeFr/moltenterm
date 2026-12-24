@@ -2158,8 +2158,102 @@
         "queued": "En attente de l'agent",
         "unknown": "Affiché dans le terminal",
         "unknownMany": "Affiché dans le terminal ({count})",
-        "image": "Une image s'affiche dans le terminal",
-        "imageMany": "{count} images s'affichent dans le terminal",
+        "earlierMore": "Afficher les messages plus anciens",
+        "earlierLoading": "Lecture des messages plus anciens…",
+        "clear": "Conversation effacée ici",
+        "goTerminal": "Aller au terminal",
+        "backToEnd": "Revenir à la fin",
+        "copy": {
+            "message": "Copier ce message",
+            "text": "Copier ce texte",
+            "command": "Copier la commande",
+            "code": "Copier le nouveau code",
+            "answer": "Copier la réponse",
+            "done": "Copié",
+            "hidden": {
+                "one": "Copié, 1 caractère caché affiché sous forme de repère",
+                "other": "Copié, {count} caractères cachés affichés sous forme de repères"
+            }
+        },
+        "image": {
+            "alt": "Image {n}",
+            "open": "Afficher l'image {n} en grand",
+            "loading": "Lecture de l'image {n}…",
+            "gone": "L'image {n} n'a pas pu être lue"
+        },
+        "edit": {
+            "added": "Nouveau fichier",
+            "deleted": "Supprimé"
+        },
+        "steps": {
+            "list": "Étapes",
+            "plan": {
+                "one": "{count} étape faite sur {total}",
+                "other": "{count} étapes faites sur {total}"
+            },
+            "count": {
+                "one": "{count} étape",
+                "other": "{count} étapes"
+            },
+            "more": {
+                "one": "{count} autre à venir",
+                "other": "{count} autres à venir"
+            }
+        },
+        "step": {
+            "done": "Terminée",
+            "doing": "En cours",
+            "todo": "À venir",
+            "left": "Non faite",
+            "stopped": "Arrêtée",
+            "waiting": "En attente de vous",
+            "waitingPermission": "En attente de votre autorisation",
+            "waitingAnswer": "En attente de votre réponse",
+            "working": "Travaille"
+        },
+        "state": {
+            "working": "Travaille",
+            "background": "Des sous-agents travaillent",
+            "waiting": "En attente de vous",
+            "stopped": "Arrêté",
+            "done": "Terminé",
+            "idle": "Au repos"
+        },
+        "subagent": {
+            "list": "Sous-agents",
+            "unnamed": "Sous-agent",
+            "running": "Travaille",
+            "waiting": "Attend ses tâches en arrière-plan",
+            "done": "Terminé",
+            "failed": "Échec",
+            "stopped": "Arrêté",
+            "quiet": "Silencieux"
+        },
+        "changes": {
+            "review": "Examiner les modifications",
+            "title": "Modifications de cette réponse",
+            "summary": {
+                "one": "{count} fichier modifié, +{added} −{removed}",
+                "other": "{count} fichiers modifiés, +{added} −{removed}"
+            },
+            "files": {
+                "one": "1 fichier modifié",
+                "other": "{count} fichiers modifiés"
+            },
+            "past": {
+                "one": "{count} autre fichier modifié, non détaillé ici. Il est dans le terminal.",
+                "other": "{count} autres fichiers modifiés, non détaillés ici. Ils sont dans le terminal."
+            },
+            "none": "Les modifications de cette réponse ne sont pas détaillées ici. Elles sont dans le terminal."
+        },
+        "starts": {
+            "title": "Commencer par un message",
+            "hint": "Choisir une proposition remplit le champ du message. Rien n'est envoyé tant que vous ne l'envoyez pas.",
+            "explain": "Explique comment ce projet est organisé",
+            "plan": "Trouve ce qui est à corriger et propose un plan",
+            "review": "Relis les modifications que j'ai faites jusqu'ici",
+            "tests": "Écris des tests pour le code que j'ai modifié en dernier"
+        },
         "userMessage": "Votre message",
         "queuedMessage": "Votre message, en attente de l'agent",
         "agentMessage": "La réponse de l'agent",

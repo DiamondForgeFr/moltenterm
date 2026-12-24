@@ -31,29 +31,25 @@
     margin: 0 auto;
 }
 
+/* A row is a turn, drawn whole, so that the list's heights are the turns' and a row's height never depends on whether its
+   neighbour is drawn. */
 .mt-conv-row {
+    padding-bottom: 28px;
+}
+
+.mt-conv-row[data-kind="earlier"],
+.mt-conv-row[data-kind="ended"] {
     padding-bottom: 12px;
 }
 
-.mt-conv-row[data-kind="user"],
-.mt-conv-row[data-kind="queued"] {
-    padding-bottom: 16px;
+.mt-conv-turn {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
 }
 
-/* The calls of one stretch of work read as one list, with a gap before and after it. The gap before sits on the row that
-   follows, never on a sibling selector: the list draws only the rows in view, and a row's height must not depend on
-   whether its neighbour is drawn. */
-.mt-conv-row[data-kind="tool"] {
-    padding-bottom: 0;
-}
-
-.mt-conv-row[data-kind="text"],
-.mt-conv-row[data-kind="queued"],
-.mt-conv-row[data-kind="compact"],
-.mt-conv-row[data-kind="unknown"],
-.mt-conv-row[data-kind="image"],
-.mt-conv-row[data-kind="interrupted"] {
-    padding-top: 12px;
+.mt-conv-block {
+    min-width: 0;
 }
 
 /* The developer's message */
@@ -313,4 +309,574 @@
     margin-top: 4px;
     color: var(--mt-text-3);
     font-size: var(--mt-text-12);
+}
+
+/* One gesture copies (AC-11): a small control that stands on the corner of what it copies, shown on hover and focus, and
+   always while it says Copied. Where there is no hover, it is always there. */
+.mt-conv-hold {
+    position: relative;
+}
+
+.mt-conv-tools {
+    position: absolute;
+    top: -6px;
+    right: -6px;
+    z-index: 1;
+    display: inline-flex;
+    align-items: center;
+    opacity: 0;
+    transition: opacity var(--mt-duration-fast) var(--mt-ease);
+}
+
+.mt-conv-tools[data-flow] {
+    position: static;
+}
+
+.mt-conv-hold:hover > .mt-conv-tools,
+.mt-conv-hold:focus-within > .mt-conv-tools,
+.mt-conv-me:hover > .mt-conv-tools,
+.mt-conv-me:focus-within > .mt-conv-tools,
+.mt-conv-tools:has(.mt-conv-copy[data-copied]) {
+    opacity: 1;
+}
+
+@media (hover: none) {
+    .mt-conv-tools {
+        opacity: 1;
+    }
+}
+
+.mt-conv-copy {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.mt-conv-copied {
+    color: var(--mt-text-2);
+    font-size: var(--mt-text-12);
+    white-space: nowrap;
+}
+
+/* The developer's own images, at their place */
+.mt-conv-thumbs {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+}
+
+.mt-conv-thumb {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: 0;
+    background: none;
+    border-radius: var(--mt-radius-control);
+    overflow: hidden;
+    outline: 1px solid var(--mt-line-2);
+    outline-offset: -1px;
+    cursor: pointer;
+}
+
+.mt-conv-thumb:focus-visible {
+    outline: 2px solid var(--mt-focus-ring);
+}
+
+.mt-conv-thumb img {
+    display: block;
+    height: 150px;
+    width: auto;
+    max-width: 100%;
+    object-fit: contain;
+}
+
+.mt-conv-thumb[data-pending] {
+    width: 160px;
+    background: color-mix(in srgb, var(--mt-sink) 30%, transparent);
+    cursor: default;
+}
+
+/* What the agent did, as steps on one line of progress (AC-2): the count that folds the list, then every step on a rail
+   (done, in progress, to come) with its detail folded. */
+.mt-conv-work {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.mt-conv-work-head {
+    display: flex;
+    align-items: center;
+    min-height: 28px;
+    color: var(--mt-text-3);
+    font-size: var(--mt-text-12);
+}
+
+.mt-conv-work-toggle,
+.mt-conv-step-line {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0 8px 0 6px;
+    border: 0;
+    background: none;
+    color: var(--mt-text-2);
+    font: inherit;
+    font-size: var(--mt-text-13);
+    text-align: left;
+    border-radius: var(--mt-radius-control);
+}
+
+.mt-conv-work-toggle {
+    min-height: 28px;
+    gap: 6px;
+    flex: none;
+    cursor: pointer;
+    font-size: var(--mt-text-13);
+}
+
+button.mt-conv-step-line {
+    cursor: pointer;
+}
+
+.mt-conv-work-toggle:hover,
+button.mt-conv-step-line:hover {
+    background: color-mix(in srgb, var(--mt-veil) 6%, transparent);
+}
+
+.mt-conv-work-toggle:focus-visible,
+button.mt-conv-step-line:focus-visible {
+    outline: 2px solid var(--mt-focus-ring);
+    outline-offset: -2px;
+}
+
+.mt-conv-work-toggle svg,
+.mt-conv-step-meta svg {
+    flex: none;
+    width: 14px;
+    height: 14px;
+}
+
+.mt-conv-work-count {
+    font-weight: var(--mt-weight-medium);
+}
+
+.mt-conv-steps {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+/* The rail: a 2 px line through the marks, green over a done step, grey over the others. It stops short of each mark, so
+   that it needs no fill behind it, and runs from the first mark to the last. */
+.mt-conv-step {
+    --mt-conv-rail: var(--mt-line-2);
+    position: relative;
+}
+
+.mt-conv-step[data-status="done"] {
+    --mt-conv-rail: color-mix(in srgb, var(--mt-state-ready) 55%, transparent);
+}
+
+.mt-conv-step::before {
+    content: "";
+    position: absolute;
+    left: 11px;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    background: linear-gradient(to bottom, var(--mt-conv-rail) 0 11px, transparent 11px 23px, var(--mt-conv-rail) 23px);
+}
+
+.mt-conv-steps > .mt-conv-step:first-child::before {
+    top: 23px;
+    background: var(--mt-conv-rail);
+}
+
+.mt-conv-steps > .mt-conv-step:is(:last-child, :has(+ .mt-conv-come))::before {
+    bottom: auto;
+    height: 11px;
+    background: var(--mt-conv-rail);
+}
+
+.mt-conv-steps > .mt-conv-step:first-child:is(:last-child, :has(+ .mt-conv-come))::before {
+    display: none;
+}
+
+.mt-conv-step-line {
+    width: fit-content;
+    max-width: 100%;
+    min-height: 34px;
+}
+
+.mt-conv-step[data-status="doing"] > .mt-conv-step-line {
+    width: 100%;
+    background: color-mix(in srgb, var(--mt-state-running) 9%, transparent);
+    color: var(--mt-text-1);
+    font-weight: var(--mt-weight-medium);
+}
+
+.mt-conv-step[data-status="doing"][data-waiting] > .mt-conv-step-line {
+    background: color-mix(in srgb, var(--mt-state-waiting) 10%, transparent);
+}
+
+.mt-conv-step-mark {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 12px;
+    height: 12px;
+}
+
+.mt-conv-ring {
+    box-sizing: border-box;
+    width: 12px;
+    height: 12px;
+    border: 2px solid var(--mt-state-draft);
+    border-radius: 50%;
+}
+
+.mt-conv-ring[data-done] {
+    border-color: var(--mt-state-ready);
+}
+
+.mt-conv-step-title {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.mt-conv-step[data-status="doing"] .mt-conv-step-title {
+    flex: 1 1 auto;
+}
+
+.mt-conv-step-target {
+    color: var(--mt-text-3);
+    font-family: var(--font-mono, ui-monospace, Menlo, monospace);
+    font-size: var(--mt-text-12);
+}
+
+.mt-conv-step[data-status="todo"] .mt-conv-step-title,
+.mt-conv-step[data-status="left"] .mt-conv-step-title {
+    color: var(--mt-text-3);
+}
+
+.mt-conv-step-meta {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    color: var(--mt-text-3);
+    font-size: var(--mt-text-12);
+    font-weight: var(--mt-weight-regular);
+}
+
+.mt-conv-step[data-status="doing"] .mt-conv-step-meta {
+    margin-left: auto;
+}
+
+.mt-conv-time {
+    color: var(--mt-text-3);
+    font-size: var(--mt-text-12);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.mt-conv-waiting {
+    color: var(--mt-state-waiting);
+}
+
+/* The air under a detail is padding, not a margin: a margin at the end of a step collapses out of its box and the rail, which
+   is drawn over the step's box, would stop short of the next mark. */
+.mt-conv-detail {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin: 0 0 0 28px;
+    padding: 0 0 12px;
+}
+
+/* A call and what it did: its line, then the command and what it printed, or the change and its diff. */
+.mt-conv-call {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+}
+
+.mt-conv-code {
+    margin: 0;
+    padding: 8px 12px;
+    max-height: 260px;
+    overflow: auto;
+    border-radius: var(--mt-radius-control);
+    background: color-mix(in srgb, var(--mt-sink) 30%, transparent);
+    color: var(--mt-text-1);
+    font-family: var(--font-mono, ui-monospace, Menlo, monospace);
+    font-size: var(--mt-text-12);
+    line-height: 1.55;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.mt-conv-result {
+    color: var(--mt-text-2);
+}
+
+.mt-conv-edit {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+}
+
+.mt-conv-edit-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    font-size: var(--mt-text-12);
+}
+
+.mt-conv-edit-path {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--mt-text-2);
+    font-family: var(--font-mono, ui-monospace, Menlo, monospace);
+}
+
+.mt-conv-edit-head > .mt-conv-copy {
+    margin-left: auto;
+}
+
+.mt-conv-diff {
+    max-height: 320px;
+    overflow: auto;
+    border-radius: var(--mt-radius-control);
+    background: color-mix(in srgb, var(--mt-sink) 30%, transparent);
+    font-family: var(--font-mono, ui-monospace, Menlo, monospace);
+    font-size: var(--mt-text-12);
+    line-height: 1.55;
+}
+
+.mt-conv-diff-line {
+    position: relative;
+    min-width: max-content;
+    padding: 0 12px 0 24px;
+    color: var(--mt-text-2);
+    white-space: pre;
+}
+
+.mt-conv-diff-line[data-kind="add"] {
+    background: color-mix(in srgb, var(--mt-state-ready) 14%, transparent);
+    color: var(--mt-text-1);
+}
+
+.mt-conv-diff-line[data-kind="del"] {
+    background: color-mix(in srgb, var(--mt-state-blocked) 14%, transparent);
+    color: var(--mt-text-1);
+}
+
+/* The mark of a line is drawn, not written, so that selecting code never takes it along. */
+.mt-conv-diff-line[data-kind="add"]::before,
+.mt-conv-diff-line[data-kind="del"]::before {
+    position: absolute;
+    left: 9px;
+}
+
+.mt-conv-diff-line[data-kind="add"]::before {
+    content: "+";
+    color: var(--mt-state-ready);
+}
+
+.mt-conv-diff-line[data-kind="del"]::before {
+    content: "−";
+    color: var(--mt-state-blocked-text);
+}
+
+.mt-conv-diff-line[data-kind="hunk"],
+.mt-conv-diff-line[data-kind="note"] {
+    color: var(--mt-text-3);
+}
+
+/* The answer, and what is under it */
+.mt-conv-answer {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.mt-conv-answerbar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.mt-conv-review {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.mt-conv-review .mt-conv-tool-diff {
+    margin-left: 2px;
+}
+
+/* The agent works and nothing the turn holds says what it does: the place of its answer says so. */
+/* The dominoes of the view (a step in progress, the agent that works, the earlier messages being read) fall in the running
+   amber the validated mockup draws them in (#3067), not in the text colour the loader takes by default. */
+.mt-conv .df-domino-loader {
+    color: var(--mt-state-running);
+}
+
+.mt-conv-working {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 28px;
+    color: var(--mt-text-2);
+    font-size: var(--mt-text-13);
+}
+
+/* The state of the agent, under the list and always in view (AC-3, AC-10) */
+.mt-conv-strip {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    width: 100%;
+    max-width: 760px;
+    max-height: 40%;
+    margin: 0 auto;
+    padding: 4px 20px 10px;
+    overflow-y: auto;
+}
+
+.mt-conv-state {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 28px;
+    padding: 0 4px;
+    color: var(--mt-text-2);
+    font-size: var(--mt-text-13);
+}
+
+.mt-conv-state-text {
+    font-weight: var(--mt-weight-medium);
+}
+
+.mt-conv-state-detail {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--mt-text-3);
+    font-size: var(--mt-text-12);
+}
+
+.mt-conv-pill {
+    display: inline-flex;
+    align-items: center;
+    align-self: flex-start;
+    max-width: 100%;
+    gap: 6px;
+}
+
+.mt-conv-subs {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.mt-conv-sub {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 26px;
+    padding: 0 4px;
+    color: var(--mt-text-2);
+    font-size: var(--mt-text-12);
+}
+
+.mt-conv-sub-name {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.mt-conv-sub-state {
+    flex: none;
+    color: var(--mt-text-3);
+}
+
+/* What an empty session offers (AC-8) */
+.mt-conv-starts {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 24px 20px;
+    text-align: center;
+}
+
+.mt-conv-starts-icon {
+    width: 28px;
+    height: 28px;
+    color: var(--mt-text-3);
+}
+
+.mt-conv-starts-title {
+    margin: 0;
+    color: var(--mt-text-1);
+    font-size: var(--mt-text-15);
+    font-weight: var(--mt-weight-semibold);
+}
+
+.mt-conv-starts-hint {
+    margin: 0 0 8px;
+    color: var(--mt-text-3);
+    font-size: var(--mt-text-13);
+}
+
+.mt-conv-starts-list {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    width: 100%;
+    max-width: 420px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.mt-conv-starts-list button {
+    width: 100%;
+    justify-content: flex-start;
+    text-align: left;
+}
+
+/* The changes of a turn, for review */
+.mt-conv-files {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.mt-conv-file + .mt-conv-file {
+    border-top: 1px solid var(--mt-line-2);
 }

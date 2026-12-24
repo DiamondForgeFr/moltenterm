@@ -40,10 +40,32 @@ func (s *Session) NoteRecordId(id string) {
 	}
 }
 
-// NoteUserMessage shows a message of the developer; viaQueue: it reached the agent in the middle of its turn.
-func (s *Session) NoteUserMessage(text string, at int64, viaQueue bool) {
+// NoteUserMessage shows a message of the developer, with the images it holds; viaQueue: it reached the agent in the
+// middle of its turn.
+func (s *Session) NoteUserMessage(text string, images []ConvImage, at int64, viaQueue bool) {
 	if s.tl != nil {
-		s.tl.userMessage(text, at, viaQueue)
+		s.tl.userMessage(text, images, at, viaQueue)
+	}
+}
+
+// NoteClear: the developer cleared the conversation here (/clear).
+func (s *Session) NoteClear(at int64) {
+	if s.tl != nil {
+		s.tl.clear(at)
+	}
+}
+
+// notePlan gives the timeline the agent's task list as it stands after a change; full: the record gave the whole list.
+func (s *Session) notePlan(full bool) {
+	if s.tl != nil {
+		s.tl.plan(s.todos, s.recordAt, full)
+	}
+}
+
+// noteUnknownTask: the record changes a task this read never saw created, and gives no text for it.
+func (s *Session) noteUnknownTask() {
+	if s.tl != nil && !s.tl.skip {
+		s.tl.noteUnresolved()
 	}
 }
 
@@ -95,13 +117,6 @@ func (s *Session) NoteCompact(at int64) {
 func (s *Session) NoteUnknown(kind string, name string, at int64) {
 	if s.tl != nil {
 		s.tl.unknown(strings.TrimSpace(kind+" "+name), at)
-	}
-}
-
-// NoteUserImages: the message being parsed holds count images; hasText tells whether it holds text too.
-func (s *Session) NoteUserImages(count int, hasText bool, at int64, viaQueue bool) {
-	if s.tl != nil {
-		s.tl.userImages(count, hasText, at, viaQueue)
 	}
 }
 
