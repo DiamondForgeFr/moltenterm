@@ -89,6 +89,65 @@ export function PermissionRequestCard({
     );
 }
 
+// A question of the agent that the gate holds for a conversation view (FR-CONV-003, #3070): the companion cannot answer it, and
+// only says so, as a line, with the way to answer it in the terminal instead. The one click gives the question back to the
+// agent's own prompt (a decision of the gate, never an answer) and goes there. Nothing of what the agent asks is shown.
+export function QuestionHeldCard({
+    request,
+    t,
+    agent,
+    busy,
+    error,
+    onAnswer,
+}: {
+    request: PermitRequest;
+    t: TFunction;
+    // The agent's first name, "" when unknown.
+    agent?: string;
+    busy?: boolean;
+    error?: string;
+    onAnswer: (decision: PermitDecision) => void;
+}) {
+    if (request == null) {
+        return null;
+    }
+    const name = agent || t("companion.permit.agentPlain");
+    return (
+        <div
+            className="flex flex-col gap-2.5"
+            data-testid="companion-question"
+            data-state={request.state}
+            aria-busy={busy ? true : undefined}
+        >
+            <div className="mt-cdash-perm-line">{t("companion.permit.questionLine", { name })}</div>
+            <div className="mt-cdash-perm-meta" data-testid="companion-question-where">
+                {t("companion.permit.questionWhere")}
+            </div>
+            <div className="mt-cdash-perm-act">
+                <MoltenButton
+                    type="button"
+                    variant="ghost"
+                    className="rounded-4 px-2 py-1 underline underline-offset-2"
+                    data-testid="companion-question-terminal"
+                    disabled={busy}
+                    onClick={() => onAnswer("terminal")}
+                >
+                    {t("companion.permit.terminal")}
+                </MoltenButton>
+            </div>
+            {error ? (
+                <div
+                    className={cn("mt-cdash-perm-meta", "mt-cdash-perm-error")}
+                    role="alert"
+                    data-testid="companion-permit-error"
+                >
+                    {error}
+                </div>
+            ) : null}
+        </div>
+    );
+}
+
 export type PermitRequestCardProps = {
     request: PermitRequest;
     t: TFunction;
@@ -101,6 +160,12 @@ export type PermitRequestCardProps = {
     error?: string;
     onAnswer: (decision: PermitDecision) => void;
     onShowTerminal: () => void;
+    // The card of the Companion's block (the default), or the conversation's, in the message field's place (FR-CONV-003): the
+    // same card and the same rules, with its sentence as the title of the card and, on the text of the request, the control
+    // that copies it, which the conversation draws (renderCopy: the Companion has none) and which the card offers for a text
+    // shown whole only.
+    variant?: "companion" | "conversation";
+    renderCopy?: (text: string) => React.ReactNode;
 };
 
 // The body of the permission block for a request MoltenTerm knows exactly (#2474): the sentence for what is asked, the
@@ -115,6 +180,8 @@ export function PermitRequestCard({
     error,
     onAnswer,
     onShowTerminal,
+    variant = "companion",
+    renderCopy,
 }: PermitRequestCardProps) {
     if (request == null) {
         return null;
@@ -123,19 +190,29 @@ export function PermitRequestCard({
     const text = requestText(request);
     const folder = folderName(request.cwd);
     const held = request.state === "held";
+    const copy = variant === "conversation" && !request.clipped && renderCopy != null ? renderCopy(text) : null;
+    const code = text ? (
+        <pre className="mt-cdash-perm-args mt-cdash-perm-text" tabIndex={0} data-testid="companion-permit-text">
+            {text}
+        </pre>
+    ) : null;
     return (
         <div
             className="flex flex-col gap-2.5"
             data-testid="companion-permission"
             data-state={request.state}
+            data-variant={variant === "conversation" ? variant : undefined}
             aria-busy={busy ? true : undefined}
         >
             <div className="mt-cdash-perm-line">{t(`companion.permit.line.${permitKind(request.tool)}`, { name })}</div>
-            {text ? (
-                <pre className="mt-cdash-perm-args mt-cdash-perm-text" tabIndex={0} data-testid="companion-permit-text">
-                    {text}
-                </pre>
-            ) : null}
+            {code != null && copy != null ? (
+                <div className="mt-ask-code" data-testid="composer-permission-code">
+                    {code}
+                    <span className="mt-ask-code-copy">{copy}</span>
+                </div>
+            ) : (
+                code
+            )}
             <div className="mt-cdash-perm-meta" data-testid="companion-permit-meta">
                 {folder
                     ? t("companion.permit.meta", { tool: request.tool, folder })

@@ -4,7 +4,12 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { I18nModel, t } from "../i18n/i18n";
-import { PermissionRequestCard, permissionTerminalOf, PermitRequestCard } from "./companion-permission";
+import {
+    PermissionRequestCard,
+    permissionTerminalOf,
+    PermitRequestCard,
+    QuestionHeldCard,
+} from "./companion-permission";
 import type { PermitRequest } from "./companion-permit-model";
 
 const request = { id: "c1", tool: "Bash", args: '{"command":"ls"}' } as any;
@@ -166,6 +171,77 @@ describe("the permission card of a held request (#2474)", () => {
             expect(html).toContain("Répondre dans le terminal");
             expect(html).toContain("Repasse au terminal dans 1:52");
             expect(html).toContain("Outil : Bash · dossier : app");
+        } finally {
+            i18n.setLanguageSetting("");
+        }
+    });
+});
+
+describe("the companion's line for a question held for a conversation view (#3070)", () => {
+    const ask: PermitRequest = {
+        id: "q1",
+        blockid: "b1",
+        tool: "AskUserQuestion",
+        at: 1_000_000,
+        state: "held",
+        kind: "question",
+        deadline: 1_000_000 + 112_000,
+        questions: [
+            {
+                question: "Which promo codes count?",
+                options: [{ label: "All of them" }, { label: "Only the new ones" }],
+            },
+        ],
+    };
+    const line = (over: { busy?: boolean; error?: string; agent?: string } = {}) => ({
+        request: ask,
+        t,
+        agent: "Flore",
+        onAnswer: vi.fn(),
+        ...over,
+    });
+
+    it("says that the agent asks, where the question waits, and offers the terminal, never an answer of its own", () => {
+        const html = renderToStaticMarkup(<QuestionHeldCard {...line()} />);
+        expect(html).toContain('data-testid="companion-question"');
+        expect(html).toContain("Flore asks you a question");
+        expect(html).toContain("waits in this terminal&#x27;s conversation");
+        expect(html).toContain(t("companion.permit.terminal"));
+        for (const id of ["allow", "deny"]) {
+            expect(html).not.toContain(`data-testid="companion-permit-${id}"`);
+        }
+        expect(html).not.toContain("<pre");
+    });
+
+    it("shows nothing of what the agent asks: no question, no choice", () => {
+        const html = renderToStaticMarkup(<QuestionHeldCard {...line()} />);
+        expect(html).not.toContain("Which promo codes count?");
+        expect(html).not.toContain("All of them");
+    });
+
+    it("hands the question back to the terminal from a click on its control, and from nowhere else", () => {
+        const props = line();
+        const element = QuestionHeldCard(props);
+        expect(props.onAnswer).not.toHaveBeenCalled();
+        find(element, (n) => n.props?.["data-testid"] === "companion-question-terminal").props.onClick();
+        expect(props.onAnswer.mock.calls.map((c) => c[0])).toEqual(["terminal"]);
+        const busy = QuestionHeldCard(line({ busy: true }));
+        expect(find(busy, (n) => n.props?.["data-testid"] === "companion-question-terminal").props.disabled).toBe(true);
+    });
+
+    it("says when the answer did not go through, and shows nothing without a request", () => {
+        const html = renderToStaticMarkup(<QuestionHeldCard {...line({ error: "The answer did not go through." })} />);
+        expect(html).toContain('role="alert"');
+        expect(QuestionHeldCard({ ...line(), request: null })).toBeNull();
+    });
+
+    it("reads in French", () => {
+        const i18n = I18nModel.getInstance();
+        try {
+            i18n.setLanguageSetting("fr");
+            const html = renderToStaticMarkup(<QuestionHeldCard {...line()} />);
+            expect(html).toContain("Flore vous pose une question");
+            expect(html).toContain("Répondre dans le terminal");
         } finally {
             i18n.setLanguageSetting("");
         }

@@ -649,6 +649,30 @@ button.mt-conv-step-line:focus-visible {
     padding: 0 0 12px;
 }
 
+/* The questions of a step and their answers (AC-12), one line each under the step's line, outside its fold: the question in the
+   text colour of what the agent says, the answer in bold. Padding, not a margin, for the same reason as the detail's. */
+.mt-conv-asked {
+    list-style: none;
+    margin: 0 0 0 28px;
+    padding: 2px 8px 10px 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    color: var(--mt-text-2);
+    font-size: var(--mt-text-13);
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+
+.mt-conv-asked-a {
+    color: var(--mt-text-1);
+    font-weight: var(--mt-weight-semibold);
+}
+
+.mt-conv-asked-none {
+    color: var(--mt-text-3);
+}
+
 /* A call and what it did: its line, then the command and what it printed, or the change and its diff. */
 .mt-conv-call {
     display: flex;

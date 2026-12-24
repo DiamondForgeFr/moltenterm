@@ -8,6 +8,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+    askedLines,
     ConversationCloseCommand,
     ConversationCommand,
     ConversationEarlierCommand,
@@ -361,6 +362,48 @@ describe("following the end of the list", () => {
 });
 
 // The window's names are wavesrv's: a drift between them would be mute, so the Go sources are read.
+describe("the lines a finished question leaves in the conversation (AC-12)", () => {
+    const ask = (extra: Partial<ConvToolCall> = {}): ConvToolCall => ({
+        name: "AskUserQuestion",
+        family: "question",
+        done: true,
+        asked: [
+            { question: "First?", answer: "Yes", answered: true },
+            { question: "Second?", answer: "No, never", answered: true },
+        ],
+        ...extra,
+    });
+
+    it("gives each question with the answer the transcript records", () => {
+        expect(askedLines(ask())).toEqual([
+            { question: "First?", answer: "Yes", notAnswered: false },
+            { question: "Second?", answer: "No, never", notAnswered: false },
+        ]);
+    });
+
+    it("says a declined question was not answered, whatever its record holds", () => {
+        const declined = ask({ error: true, asked: [{ question: "First?" }, { question: "Second?" }] });
+        expect(askedLines(declined).map((line) => line.notAnswered)).toEqual([true, true]);
+        const held = ask({ error: true });
+        expect(askedLines(held).map((line) => line.notAnswered)).toEqual([false, false]);
+    });
+
+    it("says the question left out of an answered call was not answered", () => {
+        const partly = ask({ asked: [{ question: "First?", answer: "Yes", answered: true }, { question: "Second?" }] });
+        expect(askedLines(partly).map((line) => line.notAnswered)).toEqual([false, true]);
+    });
+
+    it("shows the questions alone when the call ended and the record gave no answer, and nothing while it waits", () => {
+        const none = ask({ asked: [{ question: "First?" }] });
+        expect(askedLines(none)).toEqual([{ question: "First?", answer: "", notAnswered: false }]);
+        expect(askedLines(ask({ done: false }))).toBeNull();
+        expect(askedLines(ask({ asked: [] }))).toBeNull();
+        expect(askedLines(ask({ asked: undefined }))).toBeNull();
+        expect(askedLines({ name: "Bash", family: "command", done: true, asked: [{ question: "x" }] })).toBeNull();
+        expect(askedLines(null)).toBeNull();
+    });
+});
+
 describe("the names shared with wavesrv", () => {
     const go = (file: string) => readFileSync(join(__dirname, "../../../pkg/molten", file), "utf8");
 

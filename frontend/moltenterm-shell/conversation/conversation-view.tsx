@@ -29,7 +29,7 @@ import {
     scrollTopOf,
     sizesOf,
 } from "./conversation-kept";
-import { agentWorks, LiveStrip, turnSaysWorking } from "./conversation-live";
+import { agentWorks, LiveStrip, questionWaiting, turnSaysWorking } from "./conversation-live";
 import {
     ConversationRow,
     conversationRows,
@@ -350,6 +350,7 @@ export function ConversationView({
     onLoadEarlier,
     onStart,
     toEndSignal = 0,
+    asking = false,
     className,
     memory,
     onAnchor,
@@ -375,6 +376,8 @@ export function ConversationView({
     // Changes when the developer sends a message from the field (conversation-draft.ts): the newest turn comes into view,
     // where the answer will appear, even for one who scrolled up. Loading earlier turns never changes it.
     toEndSignal?: number;
+    // A card of the message field's place holds what the agent waits for: the state line leaves it to the card (LiveStrip).
+    asking?: boolean;
     className?: string;
 } & ListMemory) {
     const t = useT();
@@ -383,6 +386,7 @@ export function ConversationView({
     const lastTurn: ConvTurn = state.turns[state.turns.length - 1];
     const step = useMemo(() => currentStep(lastTurn, state.ended, works), [lastTurn, state.ended, works]);
     const inTurn = useMemo(() => turnSaysWorking(lastTurn, state.ended, agent), [lastTurn, state.ended, agent]);
+    const answer = useMemo(() => questionWaiting(lastTurn, state.ended), [lastTurn, state.ended]);
     const subagents = useMemo(() => visibleSubagents(state.subagents, lastTurn), [state.subagents, lastTurn]);
     const [reviewing, setReviewing] = useState<ConvTurn>(null);
     const [following, setFollowing] = useState(true);
@@ -451,6 +455,8 @@ export function ConversationView({
                             subagents={subagents}
                             step={step}
                             inTurn={inTurn}
+                            answer={answer}
+                            asking={asking}
                             scrolledUp={!following}
                             onEnd={() => toEnd.current()}
                         />

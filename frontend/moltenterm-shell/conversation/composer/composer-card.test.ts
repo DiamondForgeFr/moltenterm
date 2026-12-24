@@ -314,6 +314,24 @@ describe("a permission request", () => {
         expect(world.sent[0].decision).toBe("deny");
     });
 
+    it("is never allowed when two names of its input read the same on screen, and may be denied", async () => {
+        const toolinput = { command: "npm test", "run\u200B": "1", "run<U+200B>": "2" };
+        const { card, world } = makeCard(permissionRequest({ toolinput }));
+        card.decideFromCard(world.current, "allow", gesture());
+        expect(world.sent).toEqual([]);
+        card.decideFromCard(world.current, "deny", gesture());
+        await flush();
+        expect(world.sent.map((s) => s.decision)).toEqual(["deny"]);
+    });
+
+    it("is allowed when its input holds a name that is only __proto__ and is shown whole", async () => {
+        const toolinput = JSON.parse('{"command":"npm test","__proto__":{"x":"y"}}');
+        const { card, world } = makeCard(permissionRequest({ toolinput }));
+        card.decideFromCard(world.current, "allow", gesture());
+        await flush();
+        expect(world.sent.map((s) => s.decision)).toEqual(["allow"]);
+    });
+
     it("is never allowed once the request is one the gate keeps for the terminal", () => {
         const { card, world } = makeCard(permissionRequest({ state: "terminal", reason: "forcepush" }));
         card.decideFromCard(world.current, "allow", gesture());

@@ -25,7 +25,7 @@ import {
     PermitPick,
     PermitRequest,
 } from "../../companion/companion-permit-model";
-import { MaxAnswer, questionsShownWhole } from "./composer-ask";
+import { MaxAnswer, questionsShownWhole, requestShownWhole } from "./composer-ask";
 import type { Gesture } from "./composer-fresh";
 
 // Where the developer is in a question's answers: the request they belong to, the question shown, a pick for each question,
@@ -220,7 +220,7 @@ export class CardModel {
         }
         const wanted =
             decision === "terminal" || (!isQuestion(request) && (decision === "allow" || decision === "deny"));
-        if (!wanted || (decision === "allow" && request.clipped === true)) {
+        if (!wanted || (decision === "allow" && (request.clipped === true || !requestShownWhole(request)))) {
             return;
         }
         const step = this.step(request);

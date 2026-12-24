@@ -9,8 +9,10 @@
 //
 // What answers is a key or a click handler of this file, named on... or written in the attribute, and each takes the proof of a
 // fresh gesture first (composer-fresh.ts): a card that has just appeared is not answered by what was meant for the field. The
-// card never takes the keyboard by itself, so a digit typed in the field's last moment goes to the field. The agent's text is
-// shown with its hidden characters as marks (composer-ask.ts).
+// card never takes the keyboard by itself: the view (composer-view.tsx) puts it on the card's element, never on a choice, when
+// the card takes the place of a field that had it, and a number or Escape then answers only once the card has settled and the
+// keyboard has rested, so a digit typed in the field's last moment answers nothing. The agent's text is shown with its hidden
+// characters as marks (composer-ask.ts).
 
 import { cn } from "@/util/util";
 import { useAtomValue } from "jotai";
@@ -20,7 +22,6 @@ import { countdownText, PermitRequest } from "../../companion/companion-permit-m
 import { useT } from "../../i18n/i18n";
 import { MoltenButton } from "../../suite/button";
 import { TextField } from "../../suite/fields";
-import { Tag } from "../../suite/labels";
 import { MaxAnswer, shownQuestion } from "./composer-ask";
 import "./composer-ask.css";
 import { pickAnswered, stepOf } from "./composer-card";
@@ -36,11 +37,14 @@ export function QuestionCard({
     request,
     name,
     now,
+    cardRef,
 }: {
     model: ComposerModel;
     request: PermitRequest;
     name: string;
     now: number;
+    // The card's own element, which the view puts the keyboard on when the card takes the place of a field that had it.
+    cardRef?: React.RefObject<HTMLDivElement>;
 }) {
     const t = useT();
     const stepNow = useAtomValue(model.card.stepAtom);
@@ -51,12 +55,14 @@ export function QuestionCard({
     const pick = step.picks[index];
     const last = index === total - 1;
     const { fresh, handlers, take } = useFresh(`${request.id}:${index}`);
-    const root = useRef<HTMLDivElement>(null);
+    const own = useRef<HTMLDivElement>(null);
+    const root = cardRef ?? own;
     const words = useRef<HTMLInputElement>(null);
     const busy = step.sent;
     const left = request.deadline == null ? null : request.deadline - now;
     const showsConfirm = shown.multi || pick.text.trim() !== "";
     const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+        const inWords = (e.target as HTMLElement).tagName === "INPUT";
         const intent = cardKeyIntent({
             key: e.key,
             altKey: e.altKey,
@@ -64,12 +70,12 @@ export function QuestionCard({
             metaKey: e.metaKey,
             isComposing: e.nativeEvent.isComposing,
             keyCode: e.keyCode,
-            inWords: (e.target as HTMLElement).tagName === "INPUT",
+            inWords,
         });
         if (intent.kind === "none") {
             return;
         }
-        const gesture = fresh.acceptKey(e.timeStamp, e.repeat);
+        const gesture = inWords ? fresh.acceptKey(e.timeStamp, e.repeat) : fresh.acceptShortcut(e.timeStamp, e.repeat);
         if (gesture == null) {
             return;
         }
@@ -124,9 +130,9 @@ export function QuestionCard({
                     })}
                 </span>
                 {shown.header ? (
-                    <Tag data-testid="composer-question-header" className="mt-ask-header">
+                    <span className="sr-only" data-testid="composer-question-header">
                         {shown.header}
-                    </Tag>
+                    </span>
                 ) : null}
             </div>
             <p className="mt-ask-title" data-testid="composer-question-text">
@@ -184,6 +190,7 @@ export function QuestionCard({
                     <span className="mt-ask-num" aria-hidden="true">
                         {shown.choices.length < 9 ? shown.choices.length + 1 : ""}
                     </span>
+                    {shown.multi ? <span className="mt-ask-check-gap" aria-hidden="true" /> : null}
                     <TextField
                         ref={words}
                         className="mt-ask-words"
