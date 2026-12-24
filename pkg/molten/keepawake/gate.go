@@ -295,9 +295,6 @@ type gateEntry struct {
 	// taken: the request left the gate's list (answered, released, replaced or dropped).
 	taken    bool
 	parkedAt time.Time
-	// claimed: a view's claim held the request when it was opened, so that the request is given back when none does any more
-	// (a request opened with no claim at all has none to lose: only the gate's own tests open one).
-	claimed bool
 	// flight: the number the request was given at the hook's first call (flight.go), 0 for one that had none.
 	flight int64
 }
@@ -547,7 +544,7 @@ func (g *Gate) releaseUnclaimedLocked(blockId string) bool {
 	g.pruneClaimsAtLocked(blockId, now)
 	released := false
 	for id, e := range g.pending {
-		if e.view.BlockId != blockId || e.view.State != RequestHeld || !e.claimed || g.claimLeftLocked(e, now) > 0 {
+		if e.view.BlockId != blockId || e.view.State != RequestHeld || g.claimLeftLocked(e, now) > 0 {
 			continue
 		}
 		delete(g.pending, id)
@@ -590,7 +587,10 @@ type HoldRequest struct {
 }
 
 // Open keeps the request for the developer's answer, at most Hold from now, and says at once that it does: the hook
-// awaits it with Wait. It returns "" when there is no time to be answered (Hold under minHold).
+// awaits it with Wait. It returns "" when there is no time to be answered (Hold under minHold) and when no claim holds
+// what the request is shown for (a window shows the terminal: Watch and WatchView), then the agent's own prompt asks it.
+// The claim is looked at in the same lock as the request is kept: a view that leaves between the caller's own look
+// (Watching, WatchingQuestions) and this call must not leave a request that nobody is left to give back.
 func (g *Gate) Open(h HoldRequest) string {
 	if h.Hold < minHold {
 		return ""
@@ -611,13 +611,12 @@ func (g *Gate) Open(h HoldRequest) string {
 	e.answer, e.finished = make(chan gateDecision, 1), make(chan struct{})
 	timer, stop := g.env.Timer(h.Hold)
 	e.stop = stop
-	var lapse <-chan time.Time
-	stopLapse := func() {}
-	if left := g.claimLeft(e); left > 0 {
-		e.claimed = true
-		lapse, stopLapse = g.env.Timer(left)
+	left, kept := g.addClaimed(e)
+	if !kept {
+		stop()
+		return ""
 	}
-	g.add(e)
+	lapse, stopLapse := g.env.Timer(left)
 	go func() {
 		defer func() {
 			panichandler.PanicHandler("molten:keepawake:gatedeadline", recover())
@@ -759,6 +758,23 @@ func (g *Gate) makeEntry(req PermissionRequest, state string, reason string) *ga
 func (g *Gate) add(e *gateEntry) {
 	g.lock.Lock()
 	defer g.lock.Unlock()
+	g.addLocked(e)
+}
+
+// addClaimed is add for a request that a claim holds: it keeps the entry, and says how long the claim still holds it, only
+// when some claim does, looked at in the same lock. Otherwise nothing is kept, and the older request of the terminal stays.
+func (g *Gate) addClaimed(e *gateEntry) (time.Duration, bool) {
+	g.lock.Lock()
+	defer g.lock.Unlock()
+	left := g.claimLeftLocked(e, g.env.Now())
+	if left <= 0 {
+		return 0, false
+	}
+	g.addLocked(e)
+	return left, true
+}
+
+func (g *Gate) addLocked(e *gateEntry) {
 	now := g.env.Now()
 	for id, p := range g.parked {
 		if now.Sub(p.parkedAt) > parkKeep {
