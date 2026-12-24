@@ -8,30 +8,55 @@
 // the conversation first shows (conversation-layer.tsx).
 
 import { openLink } from "@/app/store/global";
-import { useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo } from "react";
+import { useSharedAgent } from "../agent-state-reads";
+import { fillDraft, useDraftField } from "./conversation-draft";
 import { keep, keptOf } from "./conversation-kept";
-import { ConversationState } from "./conversation-model";
+import { ConversationState, EarlierHeld, NoEarlier } from "./conversation-model";
 import { ConversationView } from "./conversation-view";
 import { LookReason, refusalOf } from "./look-model";
+import { LookStore } from "./look-store";
 import { useConversation } from "./use-conversation";
 
 function openAddress(url: string) {
     void openLink(url, true);
 }
 
-// The view with the memory of its terminal: it comes back at the place it was left, with the rows at the heights they had.
-export function ConversationHostView({ blockId, state }: { blockId: string; state: ConversationState }) {
+// The view with the memory of its terminal: it comes back at the place it was left, with the rows at the heights they had
+// and what the developer folded still folded.
+export function ConversationHostView({
+    blockId,
+    state,
+    earlier = NoEarlier,
+    onLoadEarlier,
+}: {
+    blockId: string;
+    state: ConversationState;
+    earlier?: EarlierHeld;
+    onLoadEarlier?: () => void;
+}) {
+    const agent = useSharedAgent(blockId);
+    const hasField = useDraftField(blockId);
     const memory = useMemo(() => {
         const kept = keptOf(blockId);
-        return kept == null ? undefined : { anchor: kept.anchor, sizes: kept.sizes };
+        return kept == null ? undefined : { anchor: kept.anchor, sizes: kept.sizes, folds: kept.folds };
     }, [blockId]);
+    const onStart = useCallback((text: string) => void fillDraft(blockId, text), [blockId]);
+    const onShowTerminal = useCallback(() => void LookStore.getInstance().choose(blockId, "terminal"), [blockId]);
     return (
         <ConversationView
             state={state}
+            earlier={earlier}
+            agent={agent}
+            blockId={blockId}
             onLink={openAddress}
+            onShowTerminal={onShowTerminal}
+            onLoadEarlier={onLoadEarlier}
+            onStart={hasField ? onStart : undefined}
             memory={memory}
             onAnchor={(anchor) => keep(blockId, { anchor })}
             onSizes={(sizes) => keep(blockId, { sizes })}
+            onFolds={(folds) => keep(blockId, { folds })}
         />
     );
 }
@@ -44,7 +69,7 @@ export function ConversationHost({
     // The session turned out to be one the view cannot show: the terminal is in front again, with the reason.
     onRefuse: (reason: LookReason) => void;
 }) {
-    const state = useConversation(blockId);
+    const { state, earlier, loadEarlier } = useConversation(blockId);
     useEffect(() => {
         if (state.status === "reason") {
             onRefuse(refusalOf(state.message, state.messagetext));
@@ -53,5 +78,5 @@ export function ConversationHost({
     if (state.status === "reason") {
         return null;
     }
-    return <ConversationHostView blockId={blockId} state={state} />;
+    return <ConversationHostView blockId={blockId} state={state} earlier={earlier} onLoadEarlier={loadEarlier} />;
 }

@@ -11,14 +11,32 @@ import type { ServerText } from "../i18n/server-text";
 // must match pkg/molten/agentcompanion.go
 export const ConversationCommand = "moltenconversation";
 export const ConversationCloseCommand = "moltenconversationclose";
+export const ConversationEarlierCommand = "moltenconversationearlier";
 export const ConversationEvent = "molten:conversation";
 
 // must match pkg/molten/companion/conversation.go
 export type ConversationStatus = "loading" | "ready" | "reason";
 
 // must match pkg/molten/companion/timeline.go
-export type ConvItemKind = "user" | "text" | "tool" | "compact" | "queued" | "unknown" | "image";
+export type ConvItemKind = "user" | "text" | "tool" | "compact" | "clear" | "queued" | "unknown" | "plan";
 export type ConvFamily = "read" | "edit" | "command" | "search" | "web" | "agent" | "question" | "other";
+
+// must match ConvImage in pkg/molten/companion/timeline.go: the number of an image in the session and the time of its
+// message, which wavesrv reads it by. Never a path or an address.
+export type ConvImage = { n: number; at?: number };
+
+// must match ConvEdit in pkg/molten/companion/timeline.go: what one call changed in one file, as unified hunks.
+export type ConvEdit = {
+    path: string;
+    kind?: string;
+    added?: number;
+    removed?: number;
+    diff?: string;
+    cut?: boolean;
+};
+
+// must match Todo in pkg/molten/companion/session.go
+export type ConvPlanStep = { text: string; status: string; at?: number };
 
 // must match ConvToolCall in pkg/molten/companion/timeline.go
 export type ConvToolCall = {
@@ -34,6 +52,7 @@ export type ConvToolCall = {
     added?: number;
     removed?: number;
     path?: string;
+    edits?: ConvEdit[];
     approval?: boolean;
     done?: boolean;
 };
@@ -47,8 +66,24 @@ export type ConvItem = {
     id?: string;
     text?: string;
     tool?: ConvToolCall;
+    images?: ConvImage[];
+    plan?: ConvPlanStep[];
     count?: number;
     cut?: boolean;
+};
+
+// must match ConvSubagent in pkg/molten/companion/timeline.go
+export type ConvSubagent = {
+    id: string;
+    description?: string;
+    kind?: string;
+    state: string;
+    background?: boolean;
+    started?: number;
+    ended?: number;
+    since?: number;
+    waiting?: boolean;
+    parentid?: string;
 };
 
 // must match ConvTurn in pkg/molten/companion/timeline.go. In an answer, items holds the items that changed and
@@ -89,6 +124,16 @@ export type ConversationView = {
     turns?: ConvTurn[];
     keys?: string[];
     earlier?: boolean;
+    subagents?: ConvSubagent[];
+};
+
+// must match ConversationEarlier in pkg/molten/companion/timeline_page.go: the turns before the oldest one the window
+// holds, oldest first, each one over.
+export type ConversationEarlierPage = {
+    blockid: string;
+    turns?: ConvTurn[];
+    earlier?: boolean;
+    unreadable?: boolean;
 };
 
 // What the window keeps of the conversation: complete turns, oldest first, and the revision it holds.
@@ -101,10 +146,11 @@ export type ConversationState = {
     ended: boolean;
     turns: ConvTurn[];
     earlier: boolean;
+    subagents: ConvSubagent[];
 };
 
 export function emptyConversation(status: ConversationStatus = "loading"): ConversationState {
-    return { status, message: "", rev: 0, ended: false, turns: [], earlier: false };
+    return { status, message: "", rev: 0, ended: false, turns: [], earlier: false, subagents: [] };
 }
 
 export type Folded = {
@@ -164,8 +210,14 @@ function unchanged(state: ConversationState, view: ConversationView): boolean {
         keys.every((key, index) => state.turns[index].key === key) &&
         state.ended === (view.ended === true) &&
         state.earlier === (view.earlier === true) &&
-        sameSession(state.session, view.session)
+        sameSession(state.session, view.session) &&
+        sameSubagents(state.subagents, view.subagents ?? [])
     );
+}
+
+// At most a couple of dozen small entries, which wavesrv sends whole at every answer: told apart by their content.
+function sameSubagents(a: ConvSubagent[], b: ConvSubagent[]): boolean {
+    return a === b || JSON.stringify(a ?? []) === JSON.stringify(b ?? []);
 }
 
 // foldConversation puts wavesrv's answer into what the window holds. A turn or an item that did not change keeps its
@@ -233,23 +285,32 @@ export function foldConversation(state: ConversationState, view: ConversationVie
             ended: view.ended === true,
             turns,
             earlier: view.earlier === true,
+            subagents: sameSubagents(state.subagents, view.subagents ?? []) ? state.subagents : (view.subagents ?? []),
         },
         reset: false,
     };
 }
 
-// A row of the list: an item of a turn, or one of the lines the view adds around them.
-export type ConversationRowKind = ConvItemKind | "interrupted" | "earlier" | "ended";
+export type ToolState = "done" | "failed" | "waiting" | "pending" | "unknown";
+
+// What the list holds of the turns before the ones wavesrv keeps (conversation-earlier.ts): the turns read so far, oldest
+// first, whether more can be read, whether a page is being read, and whether the rest is left to the terminal.
+export type EarlierHeld = { turns: ConvTurn[]; more: boolean; loading: boolean; terminal: boolean };
+
+export const NoEarlier: EarlierHeld = { turns: [], more: false, loading: false, terminal: false };
+
+// A row of the list: a turn with what it holds, or one of the lines the view adds around them.
+export type ConversationRowKind = "turn" | "earlier" | "ended";
 
 export type ConversationRow = {
     key: string;
     kind: ConversationRowKind;
-    item?: ConvItem;
-    // The tool call's state, for a row of kind tool.
-    tool?: ToolState;
+    turn?: ConvTurn;
+    // The turn is the last one and nothing says it is over: what it does goes on.
+    open?: boolean;
+    // For the row of the earlier turns: what it offers.
+    earlier?: "more" | "loading" | "terminal";
 };
-
-export type ToolState = "done" | "failed" | "waiting" | "pending" | "unknown";
 
 // What a call's row says of its outcome, never more than the transcript shows: a call with no result in a turn that went
 // on, or in a session whose agent has stopped, says nothing, instead of claiming it still runs.
@@ -269,25 +330,27 @@ export function toolState(call: ConvToolCall, open: boolean): ToolState {
     return open ? "pending" : "unknown";
 }
 
-export function conversationRows(state: ConversationState): ConversationRow[] {
+// One row per turn: a turn is drawn as a whole (its messages, its steps, its answer), so that the list's heights are
+// those of the turns. The turns held earlier come first, with the line that offers the ones before them.
+export function conversationRows(state: ConversationState, earlier: EarlierHeld = NoEarlier): ConversationRow[] {
     const rows: ConversationRow[] = [];
-    if (state.earlier) {
-        rows.push({ key: "earlier", kind: "earlier" });
+    const offered = earlier.turns.length === 0 ? state.earlier : earlier.more || earlier.terminal;
+    if (offered && state.turns.length > 0) {
+        rows.push({
+            key: "earlier",
+            kind: "earlier",
+            earlier: earlier.loading ? "loading" : earlier.terminal ? "terminal" : "more",
+        });
+    }
+    const held = new Set(state.turns.map((turn) => turn.key));
+    for (const turn of earlier.turns) {
+        if (!held.has(turn.key)) {
+            rows.push({ key: turn.key, kind: "turn", turn });
+        }
     }
     const last = state.turns.length - 1;
     state.turns.forEach((turn, index) => {
-        const open = index === last && !turn.ended && !state.ended;
-        for (const item of turn.items ?? []) {
-            rows.push({
-                key: item.key,
-                kind: item.kind,
-                item,
-                tool: item.kind === "tool" ? toolState(item.tool, open) : undefined,
-            });
-        }
-        if (turn.interrupted) {
-            rows.push({ key: `${turn.key}.interrupted`, kind: "interrupted" });
-        }
+        rows.push({ key: turn.key, kind: "turn", turn, open: index === last && !turn.ended && !state.ended });
     });
     if (state.ended && state.turns.length > 0) {
         rows.push({ key: "ended", kind: "ended" });
