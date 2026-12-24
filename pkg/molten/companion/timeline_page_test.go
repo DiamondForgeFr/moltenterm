@@ -4,6 +4,7 @@
 package companion
 
 import (
+	"bytes"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -249,7 +250,6 @@ func TestEarlierTurnsATurnOverTheBudgetIsCutAndSaysSo(t *testing.T) {
 // A transcript read from a point inside a turn (the tail of a long one) starts with records whose message is before the
 // read. The window does not hold that turn: the first page reads it whole, so every turn is there once, whole, in order.
 func TestReadFromTheMiddleOfATurnEveryTurnIsThereOnceAndWhole(t *testing.T) {
-	lowerPageWindows(t, 3*1024, 1024*1024)
 	path, offsets := writeLongTranscript(t, t.TempDir(), 30, 300, -1)
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -276,34 +276,49 @@ func TestReadFromTheMiddleOfATurnEveryTurnIsThereOnceAndWhole(t *testing.T) {
 		t.Error("the turn left out is before the first one held")
 	}
 
-	var earlier []ConvTurn
-	before, _ := turnOffset(live[0].Key)
-	for pages := 0; ; pages++ {
-		page, err := readTurnsBefore(path, a, before)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if page.Unreadable || len(page.Turns) == 0 || pages > 30 {
-			t.Fatalf("page %d: %+v", pages, page)
-		}
-		earlier = append(append([]ConvTurn{}, page.Turns...), earlier...)
-		if !page.Earlier {
-			break
-		}
-		before, _ = turnOffset(page.Turns[0].Key)
-	}
-	all := append(earlier, live...)
-	if len(all) != 30 {
-		t.Fatalf("%d turns across the pages and the window, want 30", len(all))
-	}
-	for i, turn := range all {
-		if turn.Key != keyOf(offsets[i]) {
-			t.Fatalf("turn %d is %s, want %s: once, in order", i, turn.Key, keyOf(offsets[i]))
-		}
-		wantShape(t, []ConvTurn{turn},
-			fmt.Sprintf("1 user question %d", i),
-			fmt.Sprintf("1 text answer %d %s", i, strings.Repeat("w", 300)),
-		)
+	// The window a page reads starts in every kind of place of turn 8: on its first line, inside its question (the first
+	// record read is then the answer, which opens a turn whose message is before the window), inside its answer and
+	// inside the record that ends it.
+	answer := offsets[8] + int64(bytes.IndexByte(data[offsets[8]:], '\n')) + 1
+	end := answer + int64(bytes.IndexByte(data[answer:], '\n')) + 1
+	for name, at := range map[string]int64{
+		"at the start of a turn": offsets[8],
+		"in a question":          offsets[8] + 20,
+		"in an answer":           answer + 20,
+		"in an end":              end + 20,
+	} {
+		t.Run(name, func(t *testing.T) {
+			lowerPageWindows(t, offsets[11]-at, 1024*1024)
+			var earlier []ConvTurn
+			before, _ := turnOffset(live[0].Key)
+			for pages := 0; ; pages++ {
+				page, err := readTurnsBefore(path, a, before)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if page.Unreadable || len(page.Turns) == 0 || pages > 30 {
+					t.Fatalf("page %d: %+v", pages, page)
+				}
+				earlier = append(append([]ConvTurn{}, page.Turns...), earlier...)
+				if !page.Earlier {
+					break
+				}
+				before, _ = turnOffset(page.Turns[0].Key)
+			}
+			all := append(earlier, live...)
+			if len(all) != 30 {
+				t.Fatalf("%d turns across the pages and the window, want 30", len(all))
+			}
+			for i, turn := range all {
+				if turn.Key != keyOf(offsets[i]) {
+					t.Fatalf("turn %d is %s, want %s: once, in order", i, turn.Key, keyOf(offsets[i]))
+				}
+				wantShape(t, []ConvTurn{turn},
+					fmt.Sprintf("1 user question %d", i),
+					fmt.Sprintf("1 text answer %d %s", i, strings.Repeat("w", 300)),
+				)
+			}
+		})
 	}
 }
 
