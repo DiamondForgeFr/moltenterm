@@ -134,16 +134,16 @@ export const StepView = memo(function StepView({
                 <StepMark step={step} waiting={waiting != null} />
             </span>
             <StepTitle step={step} />
+            {waiting != null ? (
+                <span className="mt-conv-waiting" data-testid="conversation-step-waiting">
+                    {t(
+                        waiting === "permission"
+                            ? "conversation.step.waitingPermission"
+                            : "conversation.step.waitingAnswer"
+                    )}
+                </span>
+            ) : null}
             <span className="mt-conv-step-meta">
-                {waiting != null ? (
-                    <span className="mt-conv-waiting" data-testid="conversation-step-waiting">
-                        {t(
-                            waiting === "permission"
-                                ? "conversation.step.waitingPermission"
-                                : "conversation.step.waitingAnswer"
-                        )}
-                    </span>
-                ) : null}
                 <LineCounts added={step.added} removed={step.removed} />
                 {time}
                 {expandable ? shown ? <ChevronDown aria-hidden /> : <ChevronRight aria-hidden /> : null}
