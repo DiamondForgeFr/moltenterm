@@ -80,33 +80,56 @@ export function LookSwitchView({
     );
 }
 
-// Whether the header holding ref is narrower than px, kept current as the panel is resized and measured before the first
-// paint, so a narrow header never shows the words for a frame.
-function useHeaderNarrowerThan(ref: React.RefObject<Element>, px: number): boolean {
+// Tells whether the header holding anchor is narrower than px, now and as it is resized. Nothing observes the header while
+// the switch is not drawn, which is every terminal's case with the setting off. Returns what stops it.
+export function watchHeaderWidth(
+    anchor: Element,
+    px: number,
+    active: boolean,
+    onNarrow: (narrow: boolean) => void,
+    makeObserver: (onResize: () => void) => Pick<ResizeObserver, "observe" | "disconnect"> = (onResize) =>
+        new ResizeObserver(onResize)
+): () => void {
+    const header = active ? anchor?.closest(".block-frame-default-header") : null;
+    if (header == null) {
+        return () => {};
+    }
+    const update = () => onNarrow(contentBoxWidth(header) < px);
+    update();
+    const observer = makeObserver(update);
+    observer.observe(header);
+    return () => observer.disconnect();
+}
+
+// Whether the header holding ref is narrower than px, measured before the first paint, so a narrow header never shows the
+// words for a frame.
+function useHeaderNarrowerThan(ref: React.RefObject<Element>, px: number, active: boolean): boolean {
     const [narrow, setNarrow] = useState(false);
-    useLayoutEffect(() => {
-        const header = ref.current?.closest(".block-frame-default-header");
-        if (header == null) {
-            return;
-        }
-        const update = () => setNarrow(contentBoxWidth(header) < px);
-        update();
-        const observer = new ResizeObserver(update);
-        observer.observe(header);
-        return () => observer.disconnect();
-    }, [px]);
+    useLayoutEffect(() => watchHeaderWidth(ref.current, px, active, setNarrow), [px, active]);
     return narrow;
+}
+
+// A look chosen on the switch. The keyboard goes with a choice made by the pointer; one made with the switch's own keys
+// (the arrows, Enter) leaves it on the switch, where the developer is.
+export function chooseOnSwitch(
+    blockId: string,
+    look: Look,
+    switchHasKeyboard: boolean,
+    store: Pick<LookStore, "choose"> = LookStore.getInstance()
+) {
+    void store.choose(blockId, look);
+    if (!switchHasKeyboard) {
+        focusLook(blockId, look);
+    }
 }
 
 // The switch of one terminal's header.
 export function LookSwitch({ blockId }: { blockId: string }) {
     const state = useLook(blockId);
     const anchor = useRef<HTMLSpanElement>(null);
-    const iconsOnly = useHeaderNarrowerThan(anchor, LookIconsOnlyPx);
-    const onChoose = (look: Look) => {
-        void LookStore.getInstance().choose(blockId, look);
-        focusLook(blockId, look);
-    };
+    const iconsOnly = useHeaderNarrowerThan(anchor, LookIconsOnlyPx, state.shown);
+    const onChoose = (look: Look) =>
+        chooseOnSwitch(blockId, look, anchor.current?.contains(document.activeElement) === true);
     return (
         <span ref={anchor} className="contents">
             <LookSwitchView state={state} onChoose={onChoose} iconsOnly={iconsOnly} />

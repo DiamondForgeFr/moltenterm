@@ -2177,7 +2177,8 @@
             "conversationTip": "Afficher la conversation ({shortcut})",
             "fallback": "Le terminal reste affiché. {reason}",
             "choose": "Choisir la session",
-            "retry": "Réessayer"
+            "retry": "Réessayer",
+            "dismiss": "Fermer ce message"
         },
         "tool": {
             "read": "Lecture",
