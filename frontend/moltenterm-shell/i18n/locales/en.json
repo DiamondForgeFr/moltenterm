@@ -11393,6 +11393,7 @@
             "merged": "Merged",
             "closed": "Closed",
             "todo": "To do",
+            "started": "Started, no pull request yet",
             "missing": "Missing: {what}",
             "prDraft": "PR #{number}, draft"
         },

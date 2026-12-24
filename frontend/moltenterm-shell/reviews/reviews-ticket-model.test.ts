@@ -7,7 +7,7 @@
 import { describe, expect, it } from "vitest";
 import { setTestMatrix } from "../agent-info/agent-features-fixture";
 import { wordPhrase } from "../i18n/phrase";
-import { groupedPrNumbers, groupedTickets, ticketFamilies } from "./reviews-ticket-families";
+import { groupedPrNumbers, ticketFamilies } from "./reviews-ticket-families";
 import {
     answerOf,
     groupsOf,
@@ -32,7 +32,7 @@ import {
     type SectionEntry,
     type TicketEntry,
 } from "./reviews-ticket-model";
-import { upcomingRows } from "./reviews-upcoming-model";
+import { upcomingRows, type BranchAgent } from "./reviews-upcoming-model";
 
 setTestMatrix();
 
@@ -129,19 +129,79 @@ describe("which pull requests are the parts of a ticket", () => {
         expect(groups[0].total).toBe(60);
     });
 
-    it("names the pull requests a ticket card holds, and the tickets whose branches it takes out of Upcoming", () => {
+    it("names the pull requests a ticket card holds", () => {
         const { families } = groupsOf(mockupAnswer());
         expect([...groupedPrNumbers(families)].sort()).toEqual([431, 432]);
-        expect([...groupedTickets(families)].sort()).toEqual([420, 421, 422, 423, 424]);
+    });
+});
+
+// Started work is never lost to the ticket card: a branch leaves Upcoming only when a part row stands for its work, an
+// open pull request or an agent at work on it. Any other keeps its row, with Resume, as it did before the ticket was
+// shown as parts, and its part says it is started, not "To do".
+describe("the branches of a ticket's parts and Upcoming", () => {
+    const Todo = { branch: "feature/424-todo", ticket: 424 };
+    const Other = { branch: "feature/999-unrelated", ticket: 999 };
+
+    function rowsAndParts(agents: BranchAgent[], branches: object[], states = statesOf(leadState())) {
+        const answer = mockupAnswer();
+        const upcoming = upcomingOf(agents, branches as never);
+        const part = groupsOf(answer, upcoming, states).groups[0].parts.find((p) => p.number === 424);
+        return { rows: upcomingRows(upcoming, answer, states).map((b) => b.branch), part };
+    }
+
+    it("keeps a pushed branch that no agent works on, and its part says started, not to do", () => {
+        const { rows, part } = rowsAndParts([], [Todo, Other]);
+        expect(rows).toEqual([Todo.branch, Other.branch]);
+        expect(part.state).toBe("missing");
+        expect(wordPhrase(part.text)).toBe("Started, no pull request yet");
     });
 
-    it("takes the branches of a ticket's sub-tickets out of Upcoming: only tickets that have not started stay", () => {
-        const answer = mockupAnswer();
-        const upcoming = upcomingOf([], [
-            { branch: "feature/424-todo", ticket: 424 },
-            { branch: "feature/999-unrelated", ticket: 999 },
-        ] as never);
-        expect(upcomingRows(upcoming, answer).map((b) => b.branch)).toEqual(["feature/999-unrelated"]);
+    it("keeps the branch a sub-agent stopped on, or went quiet on", () => {
+        for (const state of ["done", "quiet"] as const) {
+            const { rows, part } = rowsAndParts([subagentOn(Todo.branch, "#424 the part", { state })], [Todo]);
+            expect(rows).toEqual([Todo.branch]);
+            expect(part.state).toBe("missing");
+        }
+    });
+
+    it("keeps the branch of an agent that waits for the developer: the answer is asked for in Upcoming", () => {
+        const panel: BranchAgent = {
+            kind: "panel",
+            branch: Todo.branch,
+            worktree: "/w/feature-424-todo",
+            blockid: "lead",
+            firstname: "Odile",
+            started: Now - 3_600_000,
+        };
+        const { rows, part } = rowsAndParts([panel], [Todo], statesOf(leadState({ state: "waiting" })));
+        expect(rows).toEqual([Todo.branch]);
+        expect(part.state).toBe("missing");
+    });
+
+    it("takes out the branch a part row stands for: an agent at work on it", () => {
+        const { rows, part } = rowsAndParts([subagentOn(Todo.branch, "#424 the part")], [Todo, Other]);
+        expect(rows).toEqual([Other.branch]);
+        expect(part.state).toBe("running");
+    });
+
+    it("takes out the branch of a ticket that has a pull request listed, as it always did", () => {
+        const listed = { branch: "feature/422-other", ticket: 422 };
+        const { rows } = rowsAndParts([], [listed, Other]);
+        expect(rows).toEqual([Other.branch]);
+    });
+
+    it("keeps a branch of the parent ticket that no part row shows, an agent at work on it included", () => {
+        const parent = { branch: `feature/${Parent}-parent`, ticket: Parent };
+        expect(rowsAndParts([], [parent]).rows).toEqual([parent.branch]);
+        expect(rowsAndParts([subagentOn(parent.branch, `#${Parent} the parent`)], [parent]).rows).toEqual([
+            parent.branch,
+        ]);
+    });
+
+    it("keeps every branch when GitHub did not answer about the sub-tickets", () => {
+        const answer = mockupAnswer({ partsread: false });
+        const upcoming = upcomingOf([subagentOn(Todo.branch, "#424 the part")], [Todo] as never);
+        expect(upcomingRows(upcoming, answer, statesOf(leadState())).map((b) => b.branch)).toEqual([Todo.branch]);
     });
 });
 

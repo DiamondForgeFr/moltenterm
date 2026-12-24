@@ -11393,6 +11393,7 @@
             "merged": "Fusionnée",
             "closed": "Fermée",
             "todo": "À faire",
+            "started": "Commencée, pas encore de pull request",
             "missing": "Il manque : {what}",
             "prDraft": "PR #{number}, brouillon"
         },

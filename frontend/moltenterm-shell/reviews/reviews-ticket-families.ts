@@ -185,11 +185,3 @@ export function wholeDelivery(input: FamilyInput): (pr: number) => boolean | und
         return pr.ticketcloses == null ? undefined : pr.ticketcloses === "yes";
     };
 }
-
-// The tickets a card with parts stands for: its own number and its sub-tickets', so that their branches are not listed
-// again as upcoming work (Upcoming holds only the tickets that have not started).
-export function groupedTickets(families: readonly TicketFamily[]): Set<number> {
-    return new Set(
-        families.flatMap((f) => [f.ticket, ...f.members.filter((m) => m.kind === "task").map((m) => m.number)])
-    );
-}

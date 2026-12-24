@@ -117,8 +117,9 @@ export function UpcomingSection({
     const answer = useUpcomingAnswer(dir);
     const upcoming = useMemo(() => liveUpcoming(answer, now), [answer, now]);
     const folds = useAtomValue(ReviewsFolds.getInstance().foldsAtom);
-    const rows = useMemo(
-        () => upcomingRows(upcoming, reviews).filter((b) => inScope(branchOwner(upcoming, b.branch), names)),
+    const rows = useAgentsRead(
+        (states) =>
+            upcomingRows(upcoming, reviews, states).filter((b) => inScope(branchOwner(upcoming, b.branch), names)),
         [upcoming, reviews, names]
     );
     const entries = useAgentsRead(
