@@ -171,6 +171,9 @@ func (s *Session) closeTurnAnswer(ended bool) {
 func (s *Session) NoteTurnEnd() {
 	s.turnOpen = false
 	s.closeTurnAnswer(true)
+	if s.tl != nil {
+		s.tl.endTurn(s.recordAt)
+	}
 }
 
 // notePublishInput keeps the linked files a publishing call names, until its result arrives.

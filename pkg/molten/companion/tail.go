@@ -46,6 +46,8 @@ type follower struct {
 	skipping bool
 	buf      []byte
 	stats    ReadStats
+	// lineAt: the offset in the file of the line emit is given, which the conversation's keys are made of.
+	lineAt int64
 }
 
 func openFollower(path string) (*follower, error) {
@@ -141,7 +143,11 @@ func (f *follower) poll(emit func(line []byte)) (reset bool, more bool, err erro
 }
 
 func (f *follower) feed(data []byte, emit func(line []byte)) {
+	// data ends at f.offset: the offset of a line is the file's, whatever the buffers that carried it.
+	base := f.offset - int64(len(data))
+	total := len(data)
 	for len(data) > 0 {
+		at := total - len(data)
 		idx := bytes.IndexByte(data, '\n')
 		if idx < 0 {
 			if !f.skipping {
@@ -160,7 +166,9 @@ func (f *follower) feed(data []byte, emit func(line []byte)) {
 			continue
 		}
 		var line []byte
+		start := base + int64(at)
 		if len(f.partial) > 0 {
+			start -= int64(len(f.partial))
 			line = append(f.partial, chunk...)
 			f.partial = nil
 		} else {
@@ -170,6 +178,7 @@ func (f *follower) feed(data []byte, emit func(line []byte)) {
 			continue
 		}
 		if len(bytes.TrimSpace(line)) > 0 {
+			f.lineAt = start
 			emit(line)
 		}
 	}

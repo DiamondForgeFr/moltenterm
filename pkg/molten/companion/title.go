@@ -43,6 +43,30 @@ func cleanTitleText(text string) string {
 	return oneLine(text)
 }
 
+// cleanUserText is the user's own text of a message with its lines kept: Claude Code's markup blocks removed.
+func cleanUserText(text string) string {
+	for _, re := range titleBlockRegexes {
+		text = re.ReplaceAllString(text, "")
+	}
+	return strings.TrimSpace(titleStrayTag.ReplaceAllString(text, ""))
+}
+
+var commandArgsRegex = regexp.MustCompile(`(?s)<command-args>(.*?)</command-args>`)
+
+// commandLine is a slash command as the developer typed it ("/review 123"), "" when the record is not a command.
+func commandLine(text string) string {
+	name := commandName(text)
+	if name == "" {
+		return ""
+	}
+	if m := commandArgsRegex.FindStringSubmatch(text); m != nil {
+		if args := oneLine(m[1]); args != "" {
+			return name + " " + args
+		}
+	}
+	return name
+}
+
 // commandName is the slash command a record records ("/clear"), or "" when the record is not a command.
 func commandName(text string) string {
 	m := commandNameRegex.FindStringSubmatch(text)

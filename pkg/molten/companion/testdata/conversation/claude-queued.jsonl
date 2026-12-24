@@ -1,0 +1,14 @@
+{"type":"user","message":{"role":"user","content":"Refactor the parser"},"uuid":"q1","sessionId":"c0000002-0000-0000-0000-000000000002","cwd":"/work/demo","version":"2.1.300","timestamp":"2026-12-01T11:00:00.000Z"}
+{"type":"assistant","message":{"id":"m1","role":"assistant","content":[{"type":"tool_use","id":"toolu_a","name":"Grep","input":{"pattern":"func parse","path":"/work/demo"}}]},"uuid":"qa1","sessionId":"c0000002-0000-0000-0000-000000000002","timestamp":"2026-12-01T11:00:01.000Z"}
+{"type":"queue-operation","operation":"enqueue","timestamp":"2026-12-01T11:00:02.000Z","sessionId":"c0000002-0000-0000-0000-000000000002","content":"also keep the old name working"}
+{"type":"queue-operation","operation":"enqueue","timestamp":"2026-12-01T11:00:02.500Z","sessionId":"c0000002-0000-0000-0000-000000000002","content":"and add a test"}
+{"type":"queue-operation","operation":"enqueue","timestamp":"2026-12-01T11:00:02.800Z","sessionId":"c0000002-0000-0000-0000-000000000002","content":"<task-notification>\n<task-id>a1</task-id>\n<tool-use-id>toolu_x</tool-use-id>\n<status>completed</status>\n</task-notification>"}
+{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_a","content":"parser.go:12:func parse(\nparser.go:40:func parseLine("}]},"uuid":"qu2","sessionId":"c0000002-0000-0000-0000-000000000002","timestamp":"2026-12-01T11:00:03.000Z"}
+{"type":"queue-operation","operation":"dequeue","timestamp":"2026-12-01T11:00:03.100Z","sessionId":"c0000002-0000-0000-0000-000000000002"}
+{"type":"attachment","attachment":{"type":"queued_command","prompt":"also keep the old name working"},"uuid":"qat1","sessionId":"c0000002-0000-0000-0000-000000000002","timestamp":"2026-12-01T11:00:03.200Z"}
+{"type":"assistant","message":{"id":"m2","role":"assistant","content":[{"type":"text","text":"I will keep `parse` as an alias."}]},"uuid":"qa2","sessionId":"c0000002-0000-0000-0000-000000000002","timestamp":"2026-12-01T11:00:04.000Z"}
+{"type":"system","subtype":"turn_duration","durationMs":4000,"uuid":"qs1","sessionId":"c0000002-0000-0000-0000-000000000002","timestamp":"2026-12-01T11:00:04.500Z"}
+{"type":"user","message":{"role":"user","content":"and add a test"},"uuid":"qu3","sessionId":"c0000002-0000-0000-0000-000000000002","timestamp":"2026-12-01T11:00:05.000Z"}
+{"type":"queue-operation","operation":"enqueue","timestamp":"2026-12-01T11:00:06.000Z","sessionId":"c0000002-0000-0000-0000-000000000002","content":"never mind the docs"}
+{"type":"queue-operation","operation":"popAll","timestamp":"2026-12-01T11:00:07.000Z","sessionId":"c0000002-0000-0000-0000-000000000002"}
+{"type":"queue-operation","operation":"enqueue","timestamp":"2026-12-01T11:00:08.000Z","sessionId":"c0000002-0000-0000-0000-000000000002","content":"a message still waiting"}
