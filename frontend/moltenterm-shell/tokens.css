@@ -90,6 +90,11 @@
        same kind of bubble, as the validated mockup of #3067 draws it (#3069). Only boss/brokk-bubble.css and
        conversation/conversation.css read it (boss/brokk-bubble-model.test.ts). */
     --mt-radius-bubble: 14px;
+    /* The column of a terminal's conversation (#3069, #3070), as the validated mockup of #3067 draws it: its list, the state line
+       under it and the message field are one column, this wide between gutters of this size, at every width of the panel.
+       Only conversation/conversation.css and conversation/composer/composer.css read them (conversation-column.test.ts). */
+    --mt-conv-column: 720px;
+    --mt-conv-gutter: 20px;
 
     /* Cast iron (theme "Coulée" step 2, FR-SHELL-115): fixed warm greys, the same in every workspace. None of them
        mixes the workspace colour, which marks the place only (--mt-place, #1319), so a contrast holds once for every

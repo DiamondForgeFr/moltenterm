@@ -2,14 +2,15 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 /* The message field of a terminal's conversation (FR-CONV-003, #3070), after the validated mockup of #3067: under the
-   conversation, in the same column of at most 720 px, a soft box whose border lightens while it has the keyboard, the text at
-   15 px, and one round control at the right of its foot that sends, or stops the agent while it works and the field is
-   empty. What the mockup draws for later steps (images, model, context, voice) is not drawn. Colour is the theme's. */
+   conversation, in its column (--mt-conv-column between --mt-conv-gutter, tokens.css: the list's, the state line's and this
+   one's edges are the same at every width, so a message on its way sits where the recorded one will), a soft box whose
+   border lightens while it has the keyboard, the text at 15 px, and one round control at the right of its foot that sends,
+   or stops the agent while it works and the field is empty. What the mockup draws for later steps (images, model, context,
+   voice) is not drawn. Colour is the theme's. */
 
 .mt-composer {
     flex: none;
     min-width: 0;
-    container-type: inline-size;
 }
 
 .mt-composer-col {
@@ -17,9 +18,9 @@
     flex-direction: column;
     gap: 10px;
     width: 100%;
-    max-width: 720px;
+    max-width: calc(var(--mt-conv-column) + 2 * var(--mt-conv-gutter));
     margin: 0 auto;
-    padding: 0 20px 16px;
+    padding: 0 var(--mt-conv-gutter) 16px;
     min-width: 0;
 }
 
@@ -165,14 +166,4 @@
 
 .mt-composer-round[data-hidden] {
     visibility: hidden;
-}
-
-@container (max-width: 480px) {
-    .mt-composer-col {
-        padding: 0 12px 12px;
-    }
-
-    .mt-composer-sent-text {
-        max-width: 92%;
-    }
 }
