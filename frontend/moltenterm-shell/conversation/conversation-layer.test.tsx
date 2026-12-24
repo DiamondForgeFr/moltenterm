@@ -248,6 +248,19 @@ describe("the terminal's view", () => {
         expect(termSource).toContain("covered={conversationInFront}");
     });
 
+    // The find bar is the terminal's, and the conversation hides what it searches: it closes with the cover and does not
+    // open under it. These are text tests: the window's key handler and the view need a browser to run.
+    it("closes its find bar when the conversation comes in front, and the window opens none under it", () => {
+        const effect = termSource.indexOf(
+            "if (conversationInFront) {\n            globalStore.set(searchProps.isOpen, false);"
+        );
+        expect(effect).toBeGreaterThan(-1);
+        const keymodel = readFileSync(new URL("../../app/store/keymodel.ts", import.meta.url), "utf8");
+        const activate = keymodel.indexOf("if (conversationInFront(getFocusedBlockInStaticTab())) {");
+        expect(activate).toBeGreaterThan(-1);
+        expect(keymodel.slice(activate, activate + 120)).toContain("return false;");
+    });
+
     it("keeps the terminal's own menu, which has Paste, away from the conversation", () => {
         const handler = termSource.indexOf("const handleContextMenu");
         const body = termSource.slice(handler, termSource.indexOf("[model, conversationInFront]", handler));
