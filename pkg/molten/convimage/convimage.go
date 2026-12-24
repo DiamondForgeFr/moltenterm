@@ -49,6 +49,13 @@ const (
 	MaxSide   = 16384
 	// SweepAge: a copy older than this is a copy nobody came back for.
 	SweepAge = 24 * time.Hour
+	// SentKeep: how long the copies of a message that was typed stay after it left. The agent took each image when its
+	// placeholder showed, and the window drops the copies as soon as the session shows the message; this is for the message
+	// the window never saw settle (a window that was closed, a session that shows nothing), whose copies would count against
+	// MaxPerBlock until SweepAge.
+	SentKeep = 30 * time.Minute
+	// SweepEvery: how often wavesrv sweeps while it runs, so that nothing waits for the next start.
+	SweepEvery = 10 * time.Minute
 
 	DirName  = "conversation-images"
 	dirMode  = 0700
@@ -93,11 +100,13 @@ type Store struct {
 	root string
 	now  func() time.Time
 	lock sync.Mutex
+	// sent: when the message that holds a copy was typed, by the copy's path.
+	sent map[string]time.Time
 }
 
 // MakeStore keeps the copies under root/DirName. root is MoltenTerm's cache folder.
 func MakeStore(root string) *Store {
-	return &Store{root: filepath.Join(root, DirName), now: time.Now}
+	return &Store{root: filepath.Join(root, DirName), now: time.Now, sent: map[string]time.Time{}}
 }
 
 func refusal(reason string, text *uimsg.Text, message string) StageResult {
@@ -143,6 +152,12 @@ func (s *Store) Stage(blockId string, data []byte) StageResult {
 	dir := s.dirOf(blockId)
 	if err := s.ensureDir(dir); err != nil {
 		return refusal(ReasonUnavailable, uimsg.Make("termupdate.conversation.image.unavailable"), "The image cannot be kept for this terminal.")
+	}
+	if len(s.listLocked(dir)) >= MaxPerBlock {
+		s.sweepLocked()
+		if err := s.ensureDir(dir); err != nil {
+			return refusal(ReasonUnavailable, uimsg.Make("termupdate.conversation.image.unavailable"), "The image cannot be kept for this terminal.")
+		}
 	}
 	if len(s.listLocked(dir)) >= MaxPerBlock {
 		return refusal(ReasonTooMany, uimsg.Make("termupdate.conversation.image.toomanywaiting"), "Too many images are waiting for this terminal.")
@@ -236,17 +251,58 @@ func (s *Store) DropBlock(blockId string) {
 	os.RemoveAll(s.dirOf(blockId))
 }
 
-// Sweep deletes the copies older than SweepAge, and the folders it empties: the ones of terminals closed while wavesrv was
-// not running, or whose draft nobody came back to. It returns how many copies it deleted.
+// MarkSent notes that the message holding these copies was typed: from now on they are kept SentKeep, not SweepAge.
+func (s *Store) MarkSent(blockId string, ids []string) {
+	if !ValidBlock(blockId) {
+		return
+	}
+	s.lock.Lock()
+	defer s.lock.Unlock()
+	now := s.now()
+	for _, id := range ids {
+		if path, ok := s.PathOf(blockId, id); ok {
+			s.sent[path] = now
+		}
+	}
+}
+
+// Sweep deletes the copies older than SweepAge and those of a message typed more than SentKeep ago, and the folders it
+// empties: the ones of terminals closed while wavesrv was not running, or whose draft nobody came back to. It returns how
+// many copies it deleted.
 func (s *Store) Sweep() int {
 	s.lock.Lock()
 	defer s.lock.Unlock()
+	return s.sweepLocked()
+}
+
+// SweepLoop sweeps at each tick of `every` until stop is closed; a nil stop never ends. It does not sweep when it starts: the
+// caller sweeps once, then hands the rest to the loop.
+func (s *Store) SweepLoop(stop <-chan struct{}, every time.Duration) {
+	ticker := time.NewTicker(every)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-stop:
+			return
+		case <-ticker.C:
+			s.Sweep()
+		}
+	}
+}
+
+func (s *Store) sweepLocked() int {
 	blocks, err := os.ReadDir(s.root)
 	if err != nil {
 		return 0
 	}
-	cutoff := s.now().Add(-SweepAge)
+	now := s.now()
+	cutoff := now.Add(-SweepAge)
 	removed := 0
+	for path := range s.sent {
+		if _, err := os.Lstat(path); err != nil {
+			delete(s.sent, path)
+		}
+	}
 	for _, b := range blocks {
 		dir := filepath.Join(s.root, b.Name())
 		info, err := os.Lstat(dir)
@@ -259,8 +315,11 @@ func (s *Store) Sweep() int {
 				os.Remove(filepath.Join(dir, e.Name()))
 				continue
 			}
-			if fi.ModTime().Before(cutoff) {
-				if os.Remove(filepath.Join(dir, e.Name())) == nil {
+			path := filepath.Join(dir, e.Name())
+			sentAt, sent := s.sent[path]
+			if fi.ModTime().Before(cutoff) || (sent && now.Sub(sentAt) >= SentKeep) {
+				if os.Remove(path) == nil {
+					delete(s.sent, path)
 					removed++
 				}
 			}
@@ -270,28 +329,45 @@ func (s *Store) Sweep() int {
 	return removed
 }
 
-// inspect tells what the bytes are, never decoding their pixels: the signature, the size the header claims, and that the
-// file ends as its type says.
+// inspect tells what the bytes are, never decoding their pixels, in three layers that each refuse on their own: the type the
+// signature gives (sniffedType: only the raster types), the size the header claims (headerSize: a decoder that reads the
+// header and nothing after it), and that the file ends as its type says (wholeFile).
 func inspect(data []byte) (mime string, w int, h int, reason string) {
-	head := data
-	if len(head) > 512 {
-		head = head[:512]
-	}
-	mime = http.DetectContentType(head)
-	if _, ok := extensions[mime]; !ok {
+	mime, ok := sniffedType(data)
+	if !ok {
 		return "", 0, 0, ReasonNotImage
 	}
-	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
-	if err != nil || cfg.Width <= 0 || cfg.Height <= 0 {
+	w, h, ok = headerSize(data)
+	if !ok {
 		return "", 0, 0, ReasonMalformed
 	}
-	if cfg.Width > MaxSide || cfg.Height > MaxSide || int64(cfg.Width)*int64(cfg.Height) > MaxPixels {
+	if w > MaxSide || h > MaxSide || int64(w)*int64(h) > MaxPixels {
 		return "", 0, 0, ReasonPixels
 	}
 	if !wholeFile(mime, data) {
 		return "", 0, 0, ReasonMalformed
 	}
-	return mime, cfg.Width, cfg.Height, ""
+	return mime, w, h, ""
+}
+
+// sniffedType is the type the first bytes give, and whether it is one the store keeps.
+func sniffedType(data []byte) (string, bool) {
+	head := data
+	if len(head) > 512 {
+		head = head[:512]
+	}
+	mime := http.DetectContentType(head)
+	_, ok := extensions[mime]
+	return mime, ok
+}
+
+// headerSize is the size the header claims, read by the decoder of its format without decoding a pixel.
+func headerSize(data []byte) (int, int, bool) {
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
+	if err != nil || cfg.Width <= 0 || cfg.Height <= 0 {
+		return 0, 0, false
+	}
+	return cfg.Width, cfg.Height, true
 }
 
 // wholeFile checks that the file ends as its type does, from the bytes alone: a truncated file or one with another file's

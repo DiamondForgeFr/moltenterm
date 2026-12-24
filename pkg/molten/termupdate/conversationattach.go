@@ -6,6 +6,7 @@ package termupdate
 import (
 	"context"
 	"fmt"
+	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -13,6 +14,7 @@ import (
 	"sync"
 	"unicode"
 
+	"github.com/wavetermdev/waveterm/pkg/molten"
 	"github.com/wavetermdev/waveterm/pkg/molten/agenttoolkit"
 	"github.com/wavetermdev/waveterm/pkg/molten/fileconfine"
 	"github.com/wavetermdev/waveterm/pkg/molten/uimsg"
@@ -44,7 +46,9 @@ const (
 	AttachReasonNoAgent  = "noagent"
 	AttachReasonOutside  = "outside"
 	AttachReasonNoFolder = "nofolder"
-	AttachReasonSearch   = "search"
+	// AttachReasonNoProject: the workspace has no project and the agent's folder is in no repository.
+	AttachReasonNoProject = "noproject"
+	AttachReasonSearch    = "search"
 
 	SlashSourceBuiltin = "builtin"
 	SlashSourceCommand = "command"
@@ -165,11 +169,17 @@ func (u *Updater) ConversationFiles(ctx context.Context, req ConversationFilesRe
 		reason, text, message := noAgentAttach(name)
 		return ConversationFilesResult{Result: AttachRefused, Reason: reason, MessageText: text, Message: message}
 	}
-	if req.Project != "" {
-		if check := fileconfine.Check(cwd, req.Project); !check.Inside {
-			return ConversationFilesResult{Result: AttachRefused, Reason: AttachReasonOutside,
-				MessageText: uimsg.Make("termupdate.conversation.files.outside"), Message: "This terminal's folder is outside the project: its files are not listed."}
+	bound := req.Project
+	if bound == "" {
+		bound = u.repositoryOf(cwd)
+		if bound == "" {
+			return ConversationFilesResult{Result: AttachRefused, Reason: AttachReasonNoProject,
+				MessageText: uimsg.Make("termupdate.conversation.files.noproject"), Message: "This terminal's folder is in no project and no repository: its files are not listed."}
 		}
+	}
+	if check := fileconfine.Check(cwd, bound); !check.Inside {
+		return ConversationFilesResult{Result: AttachRefused, Reason: AttachReasonOutside,
+			MessageText: uimsg.Make("termupdate.conversation.files.outside"), Message: "This terminal's folder is outside the project: its files are not listed."}
 	}
 	search := getFileSearch()
 	if search == nil {
@@ -191,6 +201,27 @@ func (u *Updater) ConversationFiles(ctx context.Context, req ConversationFilesRe
 		rtn.Files = append(rtn.Files, mentionOf(m))
 	}
 	return rtn
+}
+
+func (u *Updater) repositoryOf(folder string) string {
+	if u.env.Repository == nil {
+		return ""
+	}
+	return u.env.Repository(folder)
+}
+
+// projectRepository is the repository that holds folder, the bound of the @ list when the workspace has no project. A
+// repository whose root is the home folder or the root of a volume is no project: an agent started in the home folder would
+// list everything the home folder holds.
+func projectRepository(folder string) string {
+	root := molten.FindGitRoot(folder)
+	if root == "" || root == filepath.VolumeName(root)+string(filepath.Separator) {
+		return ""
+	}
+	if home, err := os.UserHomeDir(); err == nil && filepath.Clean(home) == root {
+		return ""
+	}
+	return root
 }
 
 // mentionOf is the entry a match makes, with the reason it cannot be typed.
