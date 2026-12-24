@@ -140,7 +140,8 @@ function planSteps(items: ConvItem[], ctx: RunContext): Step[] {
     for (const snapshot of snapshots) {
         snapshot.plan.slice(0, n).forEach((todo, i) => {
             const status = planStatus(todo.status);
-            if (status !== "pending" && startAt[i] === undefined) {
+            // A step first seen done began when the one before it ended: the snapshot only says when it was ticked.
+            if (status === "in_progress" && startAt[i] === undefined) {
                 startAt[i] = snapshot.at;
             }
             if (status === "completed" && endAt[i] === undefined) {
