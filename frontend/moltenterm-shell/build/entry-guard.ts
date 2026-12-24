@@ -69,9 +69,8 @@ export const HeavySources = [
     "moltenterm-shell/sidebar/sidebar-agent-account.tsx",
     "moltenterm-shell/suite/account-tag.tsx",
     "moltenterm-shell/companion/companion-view.tsx",
-    // The conversation of an agent's session (FR-CONV-002, #3069): its Markdown, its list and its host load with the first
-    // open, which the command panel reaches through the one dynamic import of conversation/open-conversation.ts.
-    "moltenterm-shell/conversation/conversation-dialog.tsx",
+    // The conversation of an agent's session (FR-CONV-002, #3069, #3068): its Markdown, its list and its host load the
+    // first time a terminal shows its conversation, through the one dynamic import of conversation/conversation-layer.tsx.
     "moltenterm-shell/conversation/conversation-host.tsx",
     "moltenterm-shell/conversation/conversation-markdown.tsx",
     "moltenterm-shell/conversation/conversation-view.tsx",

@@ -15,7 +15,8 @@
 
 import { getBlockTermDurableAtom, globalStore } from "@/app/store/global";
 import { findCompanionBlock, toggleCompanion } from "../../companion/companion-open";
-import { openConversation } from "../../conversation/open-conversation";
+import { conversationToggleKeys, toggleFocusedLook } from "../../conversation/look-keys";
+import { LookStore } from "../../conversation/look-store";
 import { t } from "../../i18n/i18n";
 import { formatShortcutById } from "../../shortcuts/format";
 import { readSettings } from "../bindings";
@@ -74,8 +75,9 @@ export function companionItem(ctx: PanelContext, open: boolean): PanelItem {
     };
 }
 
-// The conversation view is a preview (FR-CONV-002, #3069): it shows only with the conversation:preview setting on, for
-// the Claude Code session of a local terminal, the one agent whose session it reads so far.
+// The conversation view is a preview (FR-CONV-002, #3069, #3068): it shows only with the conversation:preview setting on,
+// for the Claude Code session of a local terminal, the one agent whose session it reads so far. It does what the switch
+// of the terminal's header does: the conversation over the terminal, or the terminal back.
 export function conversationItem(ctx: PanelContext): PanelItem {
     if (readSettings("conversation:preview") !== true) {
         return null;
@@ -83,13 +85,17 @@ export function conversationItem(ctx: PanelContext): PanelItem {
     if (!ctx.capabilities.has("terminal") || !ctx.capabilities.has("agent:claude") || ctx.capabilities.has("remote")) {
         return null;
     }
+    const conversation = LookStore.getInstance().state(ctx.blockId).wanted === "conversation";
     return {
         id: "molten:conversation",
         type: "action",
-        label: t("cmdpanel.conversation.open"),
-        icon: "message",
-        keywords: ["conversation", "chat", "messages", "session", "transcript", "preview"],
-        run: () => openConversation(ctx.blockId),
+        label: t(conversation ? "cmdpanel.conversation.close" : "cmdpanel.conversation.open"),
+        icon: conversation ? "terminal" : "message",
+        shortcut: conversationToggleKeys(),
+        keywords: ["conversation", "chat", "messages", "session", "transcript", "terminal", "preview"],
+        run: () => {
+            toggleFocusedLook(ctx.blockId);
+        },
     };
 }
 
