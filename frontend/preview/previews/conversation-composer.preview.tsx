@@ -5,8 +5,11 @@
 // sessions: the real conversation host, with its list, the agent's state line under it and the real field under that, in the
 // states of the validated mockup of #3067: at rest, the agent at work with several steps and the stop control, a message
 // being sent, sent (its record in the conversation), refused with its reason, not seen in the session, a text with several
-// lines, and the line that stands in the field's place when the agent asks for something in its terminal. There is no
-// backend: the agent's state and the messages on their way are set by hand, and nothing is typed anywhere.
+// lines, and the line that stands in the field's place when the agent asks for something in its terminal. The agent's
+// questions and permission requests (step 5a) take the field's place: one question, two with the way back, several
+// choices, the developer's own words, a permission request, one shown cut, one sent back to the terminal and one that came
+// too late. There is no backend: the agent's state, the gate's request and the messages on their way are set by hand, and
+// nothing is typed anywhere.
 // ?frame=<name> shows one frame alone, ?lang=fr the French, ?theme=light the light theme, ?width=N the width (360 for the
 // narrow one) and ?height=N the height.
 
@@ -15,6 +18,7 @@ import { atom, Provider } from "jotai";
 import { useCallback, useState } from "react";
 import { AgentStateInfo } from "../../moltenterm-shell/agent-state-model";
 import { AgentStates } from "../../moltenterm-shell/agent-state-store";
+import type { PermitPick, PermitRequest } from "../../moltenterm-shell/companion/companion-permit-model";
 import {
     ComposerDeps,
     ComposerModel,
@@ -158,6 +162,89 @@ const waitsForYou = ready([
     ]),
 ]);
 
+const asksYou = (target: string, input?: string) =>
+    ready([
+        turn([
+            question(),
+            said(
+                say("I need to know one thing before I go on.", "J'ai besoin d'un renseignement avant de continuer."),
+                4
+            ),
+            tool(6, { name: "Read", family: "read", target: "src/cart/total.ts" }),
+            tool(20, { name: "Edit", family: "edit", target: "src/cart/total.ts", added: 2, removed: 3 }),
+            tool(30, { name: "AskUserQuestion", family: "question", target, input, done: false, approval: true }),
+        ]),
+    ]);
+
+const askTarget = say("Can a promo code also give free shipping?", "Un code promo peut-il aussi offrir la livraison ?");
+const askedQuestion = asksYou(askTarget);
+const askedPermission = waitsForYou;
+
+const InAnHour = 3_600_000;
+
+const shipping = (): PermitRequest["questions"][number] => ({
+    question: say("Can a promo code also give free shipping?", "Un code promo peut-il aussi offrir la livraison ?"),
+    header: say("Shipping", "Livraison"),
+    options: [
+        {
+            label: say("No, never", "Non, jamais"),
+            description: say("The discount applies to items only.", "La remise ne porte que sur les articles."),
+        },
+        {
+            label: say("Yes, for some codes", "Oui, pour certains codes"),
+            description: say("I add an option to the promo code.", "J'ajoute une option au code promo."),
+        },
+    ],
+});
+
+const cases = (): PermitRequest["questions"][number] => ({
+    question: say("Which cases do I test too?", "Quels cas dois-je aussi tester ?"),
+    header: say("Tests", "Tests"),
+    multiselect: true,
+    options: [
+        {
+            label: say("An expired code", "Un code expiré"),
+            description: say("Refused with a message.", "Refusé avec un message."),
+        },
+        {
+            label: say("An empty cart", "Un panier vide"),
+            description: say("No discount, no error.", "Aucune remise, aucune erreur."),
+        },
+        {
+            label: say("Two codes in a row", "Deux codes à la suite"),
+            description: say("Only the last one counts.", "Seul le dernier compte."),
+        },
+    ],
+});
+
+const askedOf = (
+    blockId: string,
+    questions: PermitRequest["questions"],
+    extra: Partial<PermitRequest> = {}
+): PermitRequest => ({
+    id: `ask-${blockId}`,
+    blockid: blockId,
+    tool: "AskUserQuestion",
+    at: Date.now(),
+    state: "held",
+    kind: "question",
+    deadline: Date.now() + InAnHour,
+    questions,
+    ...extra,
+});
+
+const permissionOf = (blockId: string, extra: Partial<PermitRequest> = {}): PermitRequest => ({
+    id: `perm-${blockId}`,
+    blockid: blockId,
+    tool: "Bash",
+    toolinput: { command: "npm test -- cart" },
+    cwd: "/work/demo-shop",
+    at: Date.now(),
+    state: "held",
+    deadline: Date.now() + 112_000,
+    ...extra,
+});
+
 const earlierTurns: ConvTurn[] = [
     turn(
         [
@@ -283,12 +370,22 @@ type Frame = {
     state: ConversationState;
     agent?: AgentWord;
     ask?: string;
+    // What the gate holds for the terminal, as the window reads it.
+    request?: (blockId: string) => PermitRequest;
     earlier?: EarlierHeld;
     // The earlier turns come three at a time, as the list asks for them, from this pool (the oldest last read first).
     pageable?: boolean;
     pool?: ConvTurn[];
     setup?: (model: ComposerModel, run: string) => void;
 };
+
+// Where the developer stands in the questions of the request the frame holds: the step is set as the card would have left it,
+// since no gesture is made in this page (the card's methods that answer take the proof of one, which only a window makes).
+function stepTo(model: ComposerModel, index: number, picks: PermitPick[]) {
+    const held = globalStore.get(model.deps.request);
+    globalStore.set(model.card.stepAtom, { id: held.id, index, picks, sent: false });
+}
+const nothing: PermitPick = { choices: [], text: "" };
 
 const onItsWay = (run: string, phase: PendingMessage["phase"], text: string): PendingMessage => ({
     id: `p-${phase}`,
@@ -376,6 +473,117 @@ const frames: Frame[] = [
         state: atRest,
         setup: (m, run) => globalStore.set(m.menuAtom, run),
     },
+    {
+        name: "question",
+        state: askedQuestion,
+        agent: "waiting",
+        ask: askTarget,
+        request: (b) => askedOf(b, [shipping(), cases()]),
+        setup: (m) => m.edit(shortFollowUp),
+    },
+    {
+        name: "question-single",
+        state: askedQuestion,
+        agent: "waiting",
+        ask: askTarget,
+        request: (b) => askedOf(b, [shipping()]),
+    },
+    {
+        name: "question-two",
+        state: askedQuestion,
+        agent: "waiting",
+        ask: askTarget,
+        request: (b) => askedOf(b, [shipping(), cases()]),
+        setup: (m) => stepTo(m, 1, [{ choices: [1], text: "" }, nothing]),
+    },
+    {
+        name: "question-multi",
+        state: askedQuestion,
+        agent: "waiting",
+        ask: askTarget,
+        request: (b) => askedOf(b, [shipping(), cases()]),
+        setup: (m) =>
+            stepTo(m, 1, [
+                { choices: [1], text: "" },
+                { choices: [0, 2], text: "" },
+            ]),
+    },
+    {
+        name: "question-own",
+        state: askedQuestion,
+        agent: "waiting",
+        ask: askTarget,
+        request: (b) => askedOf(b, [shipping(), cases()]),
+        setup: (m) =>
+            stepTo(m, 0, [
+                { choices: [], text: say("Only for the codes that say so", "Seulement pour les codes qui le disent") },
+                nothing,
+            ]),
+    },
+    {
+        name: "question-cut",
+        state: askedQuestion,
+        agent: "waiting",
+        ask: askTarget,
+        request: (b) => askedOf(b, [{ ...shipping(), question: "x".repeat(600) }]),
+    },
+    {
+        name: "question-late",
+        state: askedQuestion,
+        agent: "waiting",
+        ask: askTarget,
+        request: (b) => askedOf(b, [shipping()], { deadline: Date.now() - 5000 }),
+    },
+    {
+        name: "answered",
+        state: asksYou(
+            askTarget,
+            say(
+                `"${shipping().question}" = "${shipping().options[0].label}"`,
+                `« ${shipping().question} » = « ${shipping().options[0].label} »`
+            )
+        ),
+        agent: "working",
+    },
+    {
+        name: "permission",
+        state: askedPermission,
+        agent: "waiting",
+        ask: "Allow npm test -- cart?",
+        request: (b) => permissionOf(b),
+        setup: (m) => m.edit(shortFollowUp),
+    },
+    {
+        name: "permission-cut",
+        state: askedPermission,
+        agent: "waiting",
+        ask: "Allow npm test -- cart?",
+        request: (b) =>
+            permissionOf(b, {
+                toolinput: { command: `npm test -- cart ${"--reporter=verbose ".repeat(40)}` },
+                clipped: true,
+            }),
+    },
+    {
+        name: "permission-terminal",
+        state: askedPermission,
+        agent: "waiting",
+        ask: "Allow git push --force?",
+        request: (b) =>
+            permissionOf(b, {
+                toolinput: { command: "git push --force origin main" },
+                state: "terminal",
+                deadline: undefined,
+                reason: say("it rewrites the shared history", "elle réécrit l'historique partagé"),
+            }),
+    },
+    {
+        name: "permission-late",
+        state: askedPermission,
+        agent: "waiting",
+        ask: "Allow npm test -- cart?",
+        request: (b) => permissionOf(b, { deadline: Date.now() - 5000 }),
+    },
     { name: "earlier", state: atRest, earlier: earlierHeld },
     { name: "empty", state: ready([]) },
     { name: "long", state: longState, earlier: longEarlier(3), pageable: true },
@@ -400,17 +608,21 @@ globalStore.set(AgentStates.getInstance().dataAtom, {
 });
 
 // Nothing is typed anywhere here: the calls never answer, and a click on a control does what the real one would ask of
-// the window, which has no terminal in this page.
-setComposerDeps(
-    (blockId): ComposerDeps => ({
-        facts: atom(factsOf(infoOf(frames.find((frame) => blockOf(frame) === blockId)))),
+// the window, which has no terminal in this page. The request the gate holds is the frame's, set once.
+setComposerDeps((blockId): ComposerDeps => {
+    const frame = frames.find((f) => blockOf(f) === blockId);
+    return {
+        facts: atom(factsOf(infoOf(frame))),
         send: () => new Promise(() => {}),
         interrupt: () => new Promise(() => {}),
         now: () => Date.now(),
         after: () => () => {},
         gotoTerminal: () => {},
-    })
-);
+        request: atom(frame.request?.(blockId) ?? (null as PermitRequest)),
+        answer: () => new Promise(() => {}),
+        watch: () => () => {},
+    };
+});
 
 const seeded = new Set<string>();
 

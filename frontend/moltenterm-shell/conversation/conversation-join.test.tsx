@@ -18,7 +18,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AgentStateInfo, EmptyAgentStates } from "../agent-state-model";
 import { AgentStates } from "../agent-state-store";
 import { I18nModel } from "../i18n/i18n";
-import { ComposerDeps, ComposerFacts, ComposerModel } from "./composer/composer-model";
+import { ComposerDeps, ComposerFacts, ComposerModel, NoGate } from "./composer/composer-model";
 import { MaxMessageChars } from "./composer/composer-types";
 import { composerOf, resetComposers, setComposerDeps, windowComposerDeps } from "./composer/composer-window";
 import { fillDraft, hasDraftField, holdDraftField, sentCountOf } from "./conversation-draft";
@@ -66,6 +66,7 @@ function makeFixture(initial: Partial<ComposerFacts> = {}) {
         now: () => clock,
         after: () => () => {},
         gotoTerminal: () => {},
+        ...NoGate,
     };
     const model = new ComposerModel(blockId, deps);
     return {

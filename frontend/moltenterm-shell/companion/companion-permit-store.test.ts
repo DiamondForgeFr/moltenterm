@@ -92,6 +92,37 @@ describe("the windows' copy of the permission gate", () => {
         expect(calls("agentpermitanswer")[1][1].decision).toBe("terminal");
     });
 
+    it("sends the picks of a question, in places, only with the answer to it", async () => {
+        m.rpc.mockResolvedValue({ version: 1, requests: [], autonomy: [] });
+        const model = PermitModel.getInstance();
+        await vi.advanceTimersByTimeAsync(0);
+        m.rpc.mockReset();
+        m.rpc.mockResolvedValue({ status: "answered" });
+        const picks = [{ choices: [1], text: "" }];
+        await model.answer({ id: "q1", blockid: "b1" }, "answer", picks);
+        await model.answer({ id: "q1", blockid: "b1" }, "deny", picks);
+        await model.answer({ id: "q1", blockid: "b1" }, "allow", picks);
+        expect(calls("agentpermitanswer").map((c) => c[1])).toEqual([
+            { id: "q1", blockid: "b1", decision: "answer", picks },
+            { id: "q1", blockid: "b1", decision: "deny" },
+            { id: "q1", blockid: "b1", decision: "allow" },
+        ]);
+    });
+
+    it("asks to hold the agent's questions only when the view that asks can answer them", async () => {
+        m.rpc.mockResolvedValue({ version: 1, requests: [], autonomy: [] });
+        const model = PermitModel.getInstance();
+        await vi.advanceTimersByTimeAsync(0);
+        m.rpc.mockReset();
+        m.rpc.mockResolvedValue({ blockid: "b1", available: true, holds: true });
+        await model.watch("b1");
+        await model.watch("b1", true);
+        expect(calls("agentpermitwatch").map((c) => c[1])).toEqual([
+            { blockid: "b1" },
+            { blockid: "b1", questions: true },
+        ]);
+    });
+
     it("sends a period only with the mode that has one", async () => {
         m.rpc.mockResolvedValue({ version: 1, requests: [], autonomy: [] });
         const model = PermitModel.getInstance();
@@ -181,6 +212,24 @@ describe("the word that a window shows the companion", () => {
         expect(calls("agentpermitwatch")).toHaveLength(1);
         act.scheduler.setState("active");
         expect(calls("agentpermitwatch")).toHaveLength(2);
+        stop();
+    });
+
+    it("says that the view takes questions on every renewal, when it does", async () => {
+        const model = await started();
+        const stop = startPermitWatch(model, "b1", activity("active"), true);
+        await vi.advanceTimersByTimeAsync(PermitWatchEveryMs * 2);
+        const sent = calls("agentpermitwatch").map((c) => c[1]);
+        expect(sent).toHaveLength(3);
+        expect(sent.every((s) => s.blockid === "b1" && s.questions === true)).toBe(true);
+        stop();
+    });
+
+    it("never asks for the questions of a view that does not take them", async () => {
+        const model = await started();
+        const stop = startPermitWatch(model, "b1", activity("active"));
+        await vi.advanceTimersByTimeAsync(PermitWatchEveryMs);
+        expect(calls("agentpermitwatch").every((c) => c[1].questions == null)).toBe(true);
         stop();
     });
 
