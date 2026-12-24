@@ -33,6 +33,10 @@ const (
 	maxSubstitutions = 256
 )
 
+// reasonQuestionUnread is a question the conversation view cannot show in full (a text past the limits of
+// pkg/molten/agentquestion, a choice twice, a shape it does not know): never answered from there, never guessed at.
+const reasonQuestionUnread = "a question MoltenTerm cannot show in full"
+
 // The tools whose request is a question to the person: approving it would answer it with nothing.
 var questionTools = map[string]bool{"AskUserQuestion": true, "ExitPlanMode": true}
 
@@ -204,6 +208,8 @@ func DenyReasonText(reason string) *uimsg.Text {
 		return nil
 	case reason == reasonQuestion:
 		return uimsg.Make("keepawake.deny.question")
+	case reason == reasonQuestionUnread:
+		return uimsg.Make("keepawake.deny.questionunread")
 	case reason == reasonKeychain:
 		return uimsg.Make("keepawake.deny.keychain")
 	case strings.HasPrefix(reason, reasonRemove):
