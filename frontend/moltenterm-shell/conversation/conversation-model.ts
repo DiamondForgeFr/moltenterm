@@ -17,7 +17,7 @@ export const ConversationEvent = "molten:conversation";
 export type ConversationStatus = "loading" | "ready" | "reason";
 
 // must match pkg/molten/companion/timeline.go
-export type ConvItemKind = "user" | "text" | "tool" | "compact" | "queued" | "unknown";
+export type ConvItemKind = "user" | "text" | "tool" | "compact" | "queued" | "unknown" | "image";
 export type ConvFamily = "read" | "edit" | "command" | "search" | "web" | "agent" | "question" | "other";
 
 // must match ConvToolCall in pkg/molten/companion/timeline.go
@@ -323,6 +323,13 @@ export function linkUrl(href: string): string {
     } catch {
         return "";
     }
+}
+
+// Whether a link's text already says the address that opens: the same characters, or the same with the slash the
+// parser adds to a bare host. A text that only looks like it (a look-alike letter in the host, which the parser turns
+// into another address) is not the address, and the view shows the one that opens.
+export function saysAddress(label: string, url: string): boolean {
+    return label === url || `${label}/` === url;
 }
 
 // How near the end of the list the developer must be for the list to follow what arrives (px).

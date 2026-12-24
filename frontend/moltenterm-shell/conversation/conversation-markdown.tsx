@@ -12,7 +12,7 @@
 import { memo, ReactNode, useMemo } from "react";
 import ReactMarkdown, { Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { linkUrl } from "./conversation-model";
+import { linkUrl, saysAddress } from "./conversation-model";
 
 export const AllowedElements = [
     "p",
@@ -86,9 +86,11 @@ function makeComponents(onLink: OnLink): Components {
             const label = textOf(children);
             const address = href ?? "";
             const url = onLink != null ? linkUrl(address) : "";
-            // What opens is what shows: the address as the parser reads it, so a look-alike host shows as it is.
+            // What opens is what shows. A text that is its own address says nothing more only when the address that
+            // opens is that text: the address parser rewrites a number as a host (0x7f.1 opens 127.0.0.1), drops a
+            // default port and turns a look-alike letter into its escaped host, and the one written would hide that.
             const shown = url !== "" ? url : address;
-            const showAddress = shown !== "" && shown !== label && address !== label;
+            const showAddress = shown !== "" && !saysAddress(label, shown);
             if (url === "") {
                 return (
                     <span className="mt-conv-md-link" data-testid="conversation-link">

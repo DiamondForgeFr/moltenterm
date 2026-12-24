@@ -328,7 +328,7 @@ describe("the names shared with wavesrv", () => {
 
     it("are the kinds, the families and the statuses of timeline.go and conversation.go", () => {
         const timeline = go("companion/timeline.go");
-        for (const kind of ["user", "text", "tool", "compact", "queued", "unknown"]) {
+        for (const kind of ["user", "text", "tool", "compact", "queued", "unknown", "image"]) {
             expect(timeline, kind).toMatch(new RegExp(`Conv\\w+\\s+= "${kind}"`));
         }
         for (const family of ["read", "edit", "command", "search", "web", "agent", "question", "other"]) {

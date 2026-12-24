@@ -22,6 +22,10 @@ export type ConversationDeps = {
     subscribe: (blockId: string, handler: () => void) => () => void;
     // Calls run every ms while the view shows; the lease lasts 45 s in wavesrv, so the period is well under it.
     every: (ms: number, run: () => void) => () => void;
+    // Whether the view shows now (its tab on screen, the window not minimised), and the handler called each time it
+    // comes back to show.
+    shown: () => boolean;
+    onShown: (handler: () => void) => () => void;
     // The error of a failed call, in the interface language.
     onError?: (e: unknown) => void;
 };
@@ -113,13 +117,25 @@ export function followConversation(follow: ConversationFollow): () => void {
         })();
     };
 
+    // A view nobody looks at asks for nothing: a question renews its lease, which would keep wavesrv reading the session
+    // for a view that is hidden while the agent works. An event that comes meanwhile leaves what the view holds stale,
+    // and the view asks once when it shows again.
+    const pullIfShown = () => {
+        if (!deps.shown()) {
+            return;
+        }
+        pull();
+    };
+
     let unsubscribe = () => {};
     try {
-        unsubscribe = deps.subscribe(blockId, pull);
+        unsubscribe = deps.subscribe(blockId, pullIfShown);
     } catch (e) {
         deps.onError?.(e);
     }
-    const stopRenew = deps.every(LeaseRenewMs, pull);
+    const stopRenew = deps.every(LeaseRenewMs, pullIfShown);
+    // The lease may have lapsed while the view was away, whether or not anything changed: asking again renews it.
+    const stopShown = deps.onShown(pull);
     pull();
 
     return () => {
@@ -128,6 +144,7 @@ export function followConversation(follow: ConversationFollow): () => void {
         }
         stopped = true;
         stopRenew();
+        stopShown();
         unsubscribe();
         // wavesrv drops the lease when it ends anyway.
         deps.call(ConversationCloseCommand, { blockid: blockId, viewid: viewId }).catch(() => {});

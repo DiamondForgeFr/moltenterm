@@ -51,6 +51,7 @@
 .mt-conv-row[data-kind="queued"],
 .mt-conv-row[data-kind="compact"],
 .mt-conv-row[data-kind="unknown"],
+.mt-conv-row[data-kind="image"],
 .mt-conv-row[data-kind="interrupted"] {
     padding-top: 12px;
 }
