@@ -11,7 +11,7 @@ import { atom, PrimitiveAtom } from "jotai";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { keptOf } from "../conversation-kept";
 import { ConversationState, ConvItem, emptyConversation } from "../conversation-model";
-import { ComposerDeps, ComposerFacts, ComposerModel, MissesToTurnOff, UnseenAfterMs } from "./composer-model";
+import { ComposerDeps, ComposerFacts, ComposerModel, MissesToTurnOff, NoGate, UnseenAfterMs } from "./composer-model";
 import { ConversationSendRequest, ConversationSendResult, MaxMessageChars, StopResult } from "./composer-types";
 
 const Idle: ComposerFacts = { agent: "claude", name: "Jules", working: false, waiting: false, run: "claude|1|1" };
@@ -51,6 +51,7 @@ function makeFixture(initial: Partial<ComposerFacts> = {}) {
         gotoTerminal: () => {
             visits++;
         },
+        ...NoGate,
     };
     const model = new ComposerModel(blockId, deps);
     return {

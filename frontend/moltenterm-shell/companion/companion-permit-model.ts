@@ -23,9 +23,26 @@ export const PermitWatchCommand = "agentpermitwatch";
 // How long a window's word that it shows the terminal's companion holds (WatchLease) is longer than three renewals.
 export const PermitWatchEveryMs = 10_000;
 
-export type PermitDecision = "allow" | "deny" | "terminal";
+// "answer" gives the answers to a held question of a conversation view; the companion never sends it.
+export type PermitDecision = "allow" | "deny" | "terminal" | "answer";
 export type PermitAnswerStatus = "answered" | "gone" | "invalid";
 export type PermitRequestState = "held" | "terminal";
+
+// must match agentquestion.Question and agentquestion.Choice in pkg/molten/agentquestion
+export type PermitChoice = { label: string; description?: string };
+export type PermitQuestion = {
+    question: string;
+    header?: string;
+    options: PermitChoice[];
+    multiselect?: boolean;
+};
+
+// What the developer chose for one question: places of the choices (never their labels, wavesrv reads the labels from the
+// question it holds) and the text of their own words. must match agentquestion.Pick
+export type PermitPick = { choices: number[]; text: string };
+
+// must match RequestKindQuestion in pkg/molten/keepawake/gate.go
+export const PermitKindQuestion = "question";
 
 // must match GateRequest in pkg/molten/keepawake/gate.go
 export type PermitRequest = {
@@ -34,18 +51,26 @@ export type PermitRequest = {
     sessionid?: string;
     agent?: string;
     tool: string;
+    // A held question carries its questions instead.
     toolinput?: Record<string, any>;
     // A long text of the input is shown cut.
     clipped?: boolean;
     cwd?: string;
     at: number;
     state: PermitRequestState;
+    // "question": the agent asks, and a conversation view answers; anything else asks for a permission.
+    kind?: string;
+    questions?: PermitQuestion[];
     // When a held request goes back to the agent's own prompt (Unix ms).
     deadline?: number;
     // Why the request stays with the developer (the deny list), with its code.
     reason?: string;
     reasontext?: ServerText;
 };
+
+export function isQuestion(request: PermitRequest): boolean {
+    return request?.kind === PermitKindQuestion;
+}
 
 export type PermitMode = "ask" | "for" | "always";
 export type PermitPeriod = "15m" | "1h" | "4h" | "tonight";
@@ -122,15 +147,26 @@ export function liveSessionId(view: CompanionView): string {
 
 // ── What a window reads ─────────────────────────────────────────────────────────────────────────────────────────────
 
-// The request the terminal's agent waits on: the newest of the terminal.
-export function requestOfBlock(state: PermitState, blockId: string): PermitRequest {
+function newestOfBlock(state: PermitState, blockId: string, keep: (r: PermitRequest) => boolean): PermitRequest {
     let rtn: PermitRequest = null;
     for (const r of state?.requests ?? []) {
-        if (r.blockid === blockId && (rtn == null || r.at >= rtn.at)) {
+        if (r.blockid === blockId && keep(r) && (rtn == null || r.at >= rtn.at)) {
             rtn = r;
         }
     }
     return rtn;
+}
+
+// The request the companion shows for the terminal's agent: the newest of the terminal. A question of the agent, held for a
+// conversation view or sent back to the terminal, is not one: the companion has no card for it (the gate keeps no tool input
+// of it) and never offers it an Allow.
+export function requestOfBlock(state: PermitState, blockId: string): PermitRequest {
+    return newestOfBlock(state, blockId, (r) => !isQuestion(r));
+}
+
+// The request a conversation view shows in the message field's place: the newest of the terminal, a held question included.
+export function askOfBlock(state: PermitState, blockId: string): PermitRequest {
+    return newestOfBlock(state, blockId, () => true);
 }
 
 export function autonomyEnded(autonomy: PermitAutonomy, now: number): boolean {

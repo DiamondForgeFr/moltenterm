@@ -8,6 +8,8 @@
 import { atom } from "jotai";
 import { agentCallName, agentPromptState, AgentStateInfo } from "../../agent-state-model";
 import { AgentStates } from "../../agent-state-store";
+import { askOfBlock } from "../../companion/companion-permit-model";
+import { PermitModel, startPermitWatch } from "../../companion/companion-permit-store";
 import { onForgetKept } from "../conversation-kept";
 import { runKey } from "../look-model";
 import { ComposerDeps, ComposerFacts, ComposerModel, NoFacts, sameFacts } from "./composer-model";
@@ -51,6 +53,10 @@ export function windowComposerDeps(blockId: string): ComposerDeps {
         },
         // The switch's own choice, loaded when it is first needed: it holds the terminal's focus routines.
         gotoTerminal: () => void import("../look-switch").then((m) => m.chooseOnSwitch(blockId, "terminal", false)),
+        // The gate's copy of this window, read from the windows-only route (companion-permit-store.ts).
+        request: atom((get) => askOfBlock(get(PermitModel.getInstance().stateAtom), blockId)),
+        answer: (request, decision, picks) => PermitModel.getInstance().answer(request, decision, picks),
+        watch: () => startPermitWatch(PermitModel.getInstance(), blockId, undefined, true),
     };
 }
 

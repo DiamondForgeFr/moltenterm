@@ -16,10 +16,18 @@
 
 import { globalStore } from "@/app/store/jotaiStore";
 import { atom, Atom, PrimitiveAtom } from "jotai";
+import {
+    isQuestion,
+    PermitAnswerResult,
+    PermitDecision,
+    PermitPick,
+    PermitRequest,
+} from "../../companion/companion-permit-model";
 import type { ServerText } from "../../i18n/server-text";
 import { noteSent } from "../conversation-draft";
 import { draftOf, keep, watchDraft } from "../conversation-kept";
 import type { ConversationState } from "../conversation-model";
+import { CardModel } from "./composer-card";
 import { echoText, findEchoes } from "./composer-echo";
 import {
     ConversationKind,
@@ -83,6 +91,24 @@ export type ComposerDeps = {
     // Runs run once after ms; the returned function cancels it.
     after: (ms: number, run: () => void) => () => void;
     gotoTerminal: () => void;
+    // The gate's newest request of the terminal, null when it has none: what stands in the field's place while it is there.
+    request: Atom<PermitRequest>;
+    // The developer's decision on a request of the gate, bound to its id (a question's answers go with picks).
+    answer: (
+        request: { id: string; blockid: string },
+        decision: PermitDecision,
+        picks?: PermitPick[]
+    ) => Promise<PermitAnswerResult>;
+    // Tells wavesrv, until the returned function is called, that a window shows this conversation: it holds the terminal's
+    // requests and the agent's questions for it only then.
+    watch: () => () => void;
+};
+
+// What a window without the permission gate gives: the agent asks nothing there, and nothing is answered.
+export const NoGate: Pick<ComposerDeps, "request" | "answer" | "watch"> = {
+    request: atom(null as PermitRequest),
+    answer: () => Promise.resolve({ status: "gone" }),
+    watch: () => () => {},
 };
 
 export type PendingPhase = "sending" | "waiting" | "unseen";
@@ -118,9 +144,16 @@ export type ComposerNotice = {
     run?: string;
 };
 
-// What stands in the field's place: the agent asks for something in its terminal (waiting), a command opened a menu there
-// (menu), or what is typed from here does not reach its session (off). "" when the field shows.
-export type ShownWhy = "" | "waiting" | "menu" | "off";
+// What stands in the field's place: a question the agent asks (question) or a permission it needs (permission), which the gate
+// knows and a card answers or sends to the terminal; the agent asks for something in its terminal that the window cannot show
+// (waiting), a command opened a menu there (menu), or what is typed from here does not reach its session (off). "" when the
+// field shows.
+export type ShownWhy = "" | "question" | "permission" | "waiting" | "menu" | "off";
+
+// What a line of the field's place says: the same three; a request whose time to answer here has passed (expired), which the
+// gate goes on holding for a moment before it gives it back to the agent's own prompt; and a question the card cannot show in
+// full (cut), which is answered in the terminal.
+export type ShownLine = "waiting" | "menu" | "off" | "expired" | "cut";
 
 export type ComposerControl = {
     kind: "send" | "stop" | "none";
@@ -158,6 +191,8 @@ export class ComposerModel {
     offAtom = atom("") as PrimitiveAtom<string>;
     slotAtom: Atom<ShownWhy>;
     controlAtom: Atom<ComposerControl>;
+    // What the developer does with the question or the permission request in the field's place.
+    card: CardModel;
     private sequence = 0;
     private noticeSequence = 0;
     private timers = new Map<string, () => void>();
@@ -184,6 +219,13 @@ export class ComposerModel {
         });
         this.slotAtom = atom((get) => {
             const facts = get(deps.facts);
+            // The gate decides what the agent waits on, not the agent's state, which can still say it works while the gate
+            // holds its request. A request the gate keeps for the terminal is a card too (it says why and where), while
+            // the agent waits.
+            const ask = get(deps.request);
+            if (ask != null && (ask.state === "held" || facts.waiting)) {
+                return ask.state === "held" && isQuestion(ask) ? "question" : "permission";
+            }
             if (facts.waiting) {
                 return "waiting";
             }
@@ -194,6 +236,22 @@ export class ComposerModel {
                 return "off";
             }
             return "";
+        });
+        this.card = new CardModel({
+            request: () => this.read(deps.request),
+            answer: (request, decision, picks) => deps.answer(request, decision, picks),
+            now: () => deps.now(),
+            gotoTerminal: () => deps.gotoTerminal(),
+            say: (reason, localKey) =>
+                this.say({
+                    reason,
+                    message: "",
+                    localKey,
+                    offer: reason === "gone" ? "" : "goto",
+                    typed: false,
+                    run: this.read(deps.facts).run,
+                }),
+            live: () => !this.disposed,
         });
         this.controlAtom = atom((get) => {
             const busy = get(this.busyAtom) || get(this.stoppingAtom);
@@ -286,6 +344,11 @@ export class ComposerModel {
 
     goToTerminal() {
         this.deps.gotoTerminal();
+    }
+
+    // While a view shows this conversation: the gate holds what the agent waits on for it.
+    startWatching(): () => void {
+        return this.deps.watch();
     }
 
     // Only a key or a click of the writer sends, and only what is in the field.

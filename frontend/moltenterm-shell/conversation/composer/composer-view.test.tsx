@@ -12,7 +12,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it } from "vitest";
 import { I18nModel } from "../../i18n/i18n";
 import { emptyConversation } from "../conversation-model";
-import { ComposerDeps, ComposerFacts, ComposerModel, NoFacts } from "./composer-model";
+import { ComposerDeps, ComposerFacts, ComposerModel, NoFacts, NoGate } from "./composer-model";
 import { ComposerView } from "./composer-view";
 
 const Idle: ComposerFacts = { agent: "claude", name: "Jules", working: false, waiting: false, run: "claude|1|1" };
@@ -28,6 +28,7 @@ function makeModel(initial: Partial<ComposerFacts> = {}) {
         now: () => 1000,
         after: () => () => {},
         gotoTerminal: () => {},
+        ...NoGate,
     };
     return { model: new ComposerModel(`view-block-${sequence}`, deps), facts };
 }
