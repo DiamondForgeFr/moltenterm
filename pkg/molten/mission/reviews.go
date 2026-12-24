@@ -628,6 +628,8 @@ type reviewReportsState struct {
 	usedAt   time.Time
 	repoRef  string
 	queryFor []ReviewPr
+	// The head each PR had when its threads were read (keepThreadsOfUnchangedHeads).
+	threadHeads map[int]string
 }
 
 type reviewTicket struct {
@@ -778,7 +780,7 @@ func (r *Reviews) prepareReports(answer *ReviewsAnswer, force bool) bool {
 	if len(prs) == 0 {
 		state.key, state.at, state.err = key, now, ""
 		state.reports, state.tickets, state.commits, state.waits = nil, nil, nil, nil
-		state.threads, state.parts, state.partsOk = nil, nil, false
+		state.threads, state.threadHeads, state.parts, state.partsOk = nil, nil, nil, false
 		return false
 	}
 	if state.running {
@@ -857,13 +859,16 @@ func (r *Reviews) takeQuery(dir string) (string, []ReviewPr) {
 }
 
 func (r *Reviews) readReports(dir string) {
+	var prs []ReviewPr
 	defer func() {
 		if rec := recover(); rec != nil {
 			panichandler.PanicHandler("molten:mission:reviews", rec)
+			r.keepThreadsOfUnchangedHeads(dir, prs)
 			r.storeReports(dir, nil, nil, "the test reports could not be read")
 		}
 	}()
-	repoRef, prs := r.takeQuery(dir)
+	var repoRef string
+	repoRef, prs = r.takeQuery(dir)
 	ctx, cancel := context.WithTimeout(context.Background(), reviewReportsTimeout)
 	defer cancel()
 	facts, err := readAllReviewFacts(ctx, r.run, dir, repoRef, prs)
@@ -872,10 +877,10 @@ func (r *Reviews) readReports(dir string) {
 	if err != nil {
 		msg = err.Error()
 		log.Printf("molten: reading the review reports of %s: %v\n", dir, err)
-		r.storeThreadsAndParts(dir, nil, nil, false)
+		r.keepThreadsOfUnchangedHeads(dir, prs)
 	} else {
 		r.storeCommits(dir, facts.commits)
-		r.storeThreadsAndParts(dir, facts.threads, facts.parts, facts.partsRead)
+		r.storeThreadsAndParts(dir, facts.threads, facts.parts, facts.partsRead, prs)
 		if facts.waitsErr != nil {
 			log.Printf("molten: reading what the pull requests of %s wait on: %v\n", dir, facts.waitsErr)
 		} else {
@@ -944,13 +949,47 @@ func (r *Reviews) storeCommits(dir string, commits map[int][]string) {
 }
 
 // storeThreadsAndParts keeps each PR's review threads and the tickets that hold parts, as a query read them
-// (FR-REV-037).
-func (r *Reviews) storeThreadsAndParts(dir string, threads map[int]ReviewThreads, parts []ReviewTicketParts, partsRead bool) {
+// (FR-REV-037), with the head each PR had in the query's own list (asked), not the collector's now: a PR pushed while
+// the query ran was read on its old head.
+func (r *Reviews) storeThreadsAndParts(dir string, threads map[int]ReviewThreads, parts []ReviewTicketParts, partsRead bool, asked []ReviewPr) {
 	r.lock.Lock()
 	defer r.lock.Unlock()
 	if state := r.reports[dir]; state != nil {
 		state.threads, state.parts, state.partsOk = threads, parts, partsRead
+		state.threadHeads = headsOfPrs(asked)
 	}
+}
+
+func headsOfPrs(prs []ReviewPr) map[int]string {
+	rtn := make(map[int]string, len(prs))
+	for _, pr := range prs {
+		rtn[pr.Number] = pr.HeadOid
+	}
+	return rtn
+}
+
+// keepThreadsOfUnchangedHeads is what a failed query leaves of the threads read before it (FR-REV-037): the threads of
+// each PR whose head is the one they were read on, as the reports of the last good query are kept; a PR with a new head
+// is unread, so nothing stays ready on a read that its new commits could have outdated. The tickets that hold parts are
+// no PR's head: they stay. A failed read must not empty the panel (every PR "not read yet"), and the plan and the click
+// read the threads again, so nothing merges on what is kept. asked: the PRs the failed query was made for, with the
+// heads they had.
+func (r *Reviews) keepThreadsOfUnchangedHeads(dir string, asked []ReviewPr) {
+	r.lock.Lock()
+	defer r.lock.Unlock()
+	state := r.reports[dir]
+	if state == nil {
+		return
+	}
+	current := headsOfPrs(asked)
+	kept := map[int]ReviewThreads{}
+	heads := map[int]string{}
+	for number, threads := range state.threads {
+		if head := current[number]; head != "" && head == state.threadHeads[number] {
+			kept[number], heads[number] = threads, head
+		}
+	}
+	state.threads, state.threadHeads = kept, heads
 }
 
 // storeWaits keeps what each PR waits on, as a query read it (#1841).

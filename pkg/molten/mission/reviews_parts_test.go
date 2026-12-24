@@ -6,6 +6,7 @@ package mission
 import (
 	"context"
 	"errors"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -254,24 +255,95 @@ func TestReadReviewFactsAsksOnceWhenTheFailureIsNotAnUnknownField(t *testing.T) 
 	}
 }
 
-// A query that fails altogether leaves no stale thread behind: what was read before is dropped, so no PR stays ready on it.
-func TestReviewsReadReportsFailureForgetsThreads(t *testing.T) {
+// A query that fails altogether does not empty the panel. This test used to assert the opposite (what was read before
+// was dropped), and one failed read, a rate limit or a lost network for a minute, then made every pull request say
+// "threads not read yet" and change section. The reports of the last good query are kept on a failure, and so are its
+// threads and parts, for each PR whose head is still the one they were read on: a PR pushed since is unread, so no PR
+// stays ready on a read its new commits could have outdated. The plan and the click read the threads again, so nothing
+// merges on what is kept.
+func TestReviewsReadReportsFailureKeepsWhatIsStillCurrent(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	fail := false
+	reviews := MakeReviews(nil, func(ctx context.Context, d string, name string, a ...string) ([]byte, error) {
+		if fail {
+			return nil, errors.New("exit status 1")
+		}
+		return []byte(reviewPartsAnswer), nil
+	}, nil)
+	prs := reviewPartsPrs()
+	for i := range prs {
+		prs[i].HeadOid = fmt.Sprintf("head%d", prs[i].Number)
+	}
+	reviews.reports[dir] = &reviewReportsState{repoRef: "acme/app", queryFor: prs}
+	reviews.readReports(dir)
+
+	fail = true
+	pushed := reviewPartsPrs()
+	for i := range pushed {
+		pushed[i].HeadOid = fmt.Sprintf("head%d", pushed[i].Number)
+		if pushed[i].Number == 13 {
+			pushed[i].HeadOid = "pushed"
+		}
+	}
+	reviews.reports[dir].queryFor = pushed
+	reviews.readReports(dir)
+
+	answer := ReviewsAnswer{Dir: dir, Ready: []ReviewPr{{Number: 10}, {Number: 11}, {Number: 13}, {Number: 15}}}
+	reviews.applyKnownReports(&answer)
+	got := map[int]ReviewThreads{}
+	for _, pr := range answer.Ready {
+		got[pr.Number] = pr.Threads
+	}
+	want := map[int]ReviewThreads{
+		10: {Read: true, Unresolved: 1},
+		11: {Read: true},
+		13: {},
+		15: {},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("a failed read keeps the threads of the PRs whose head did not change:\n got %+v\nwant %+v", got, want)
+	}
+	if len(answer.TicketParts) != 2 || !answer.PartsRead {
+		t.Fatalf("a failed read keeps the tickets that hold parts: %+v %v", answer.TicketParts, answer.PartsRead)
+	}
+	if answer.ReportsError == "" {
+		t.Fatalf("the failure is still said")
+	}
+}
+
+// The head a read is remembered on is the one of the query's own list: a PR pushed while the query ran was read on its
+// old head, and a failed read afterwards must not hand that read to its new commits.
+func TestReviewsThreadsAreKeptOnTheHeadTheyWereReadOn(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	reviews := MakeReviews(nil, nil, nil)
+	reviews.reports[dir] = &reviewReportsState{queryFor: []ReviewPr{{Number: 10, HeadOid: "new"}}}
+	reviews.storeThreadsAndParts(dir, map[int]ReviewThreads{10: {Read: true}}, nil, false, []ReviewPr{{Number: 10, HeadOid: "old"}})
+	reviews.keepThreadsOfUnchangedHeads(dir, []ReviewPr{{Number: 10, HeadOid: "new"}})
+	if got := reviews.reports[dir].threads; len(got) != 0 {
+		t.Fatalf("a read made on the old head is not kept for the new one: %+v", got)
+	}
+	reviews.storeThreadsAndParts(dir, map[int]ReviewThreads{10: {Read: true}}, nil, false, []ReviewPr{{Number: 10, HeadOid: "new"}})
+	reviews.keepThreadsOfUnchangedHeads(dir, []ReviewPr{{Number: 10, HeadOid: "new"}})
+	if got := reviews.reports[dir].threads; !got[10].Read {
+		t.Fatalf("a read made on the current head is kept: %+v", got)
+	}
+}
+
+// A first read that fails has nothing to keep: every PR is unread, as before.
+func TestReviewsReadReportsFirstFailureHasNothingToKeep(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	reviews := MakeReviews(nil, func(ctx context.Context, d string, name string, a ...string) ([]byte, error) {
 		return nil, errors.New("exit status 1")
 	}, nil)
-	reviews.reports[dir] = &reviewReportsState{
-		repoRef: "acme/app", queryFor: []ReviewPr{{Number: 10}},
-		threads: map[int]ReviewThreads{10: {Read: true}},
-		parts:   []ReviewTicketParts{{Number: 20}},
-		partsOk: true,
-	}
+	reviews.reports[dir] = &reviewReportsState{repoRef: "acme/app", queryFor: []ReviewPr{{Number: 10, HeadOid: "head10"}}}
 	reviews.readReports(dir)
 	answer := ReviewsAnswer{Dir: dir, Ready: []ReviewPr{{Number: 10}}}
 	reviews.applyKnownReports(&answer)
 	if answer.Ready[0].Threads.Read || len(answer.TicketParts) != 0 || answer.PartsRead {
-		t.Fatalf("a failed read keeps nothing: %+v %+v %v", answer.Ready[0].Threads, answer.TicketParts, answer.PartsRead)
+		t.Fatalf("nothing was read: %+v %+v %v", answer.Ready[0].Threads, answer.TicketParts, answer.PartsRead)
 	}
 }
 
@@ -283,7 +355,7 @@ func TestReviewsApplyThreadsAndParts(t *testing.T) {
 	reviews := MakeReviews(nil, nil, nil)
 	reviews.reports[dir] = &reviewReportsState{}
 	parts := []ReviewTicketParts{{Number: 20, Title: "Fonts", Parts: []ReviewTicketPart{{Number: 21, State: ReviewPartOpen}}}}
-	reviews.storeThreadsAndParts(dir, map[int]ReviewThreads{10: {Read: true, Unresolved: 2}}, parts, true)
+	reviews.storeThreadsAndParts(dir, map[int]ReviewThreads{10: {Read: true, Unresolved: 2}}, parts, true, []ReviewPr{{Number: 10, HeadOid: "head10"}})
 	answer := ReviewsAnswer{Dir: dir, Ready: []ReviewPr{{Number: 10}, {Number: 11}}, Drafts: []ReviewPr{{Number: 12}}}
 	reviews.applyKnownReports(&answer)
 	if !answer.PartsRead {
