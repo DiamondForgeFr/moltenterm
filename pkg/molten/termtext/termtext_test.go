@@ -38,3 +38,24 @@ func TestPlain(t *testing.T) {
 		}
 	}
 }
+
+func TestRevealHidden(t *testing.T) {
+	tests := []struct{ name, in, want string }{
+		{"plain text", "go test ./...", "go test ./..."},
+		{"ordinary accents and scripts", "café 日本語 Ελλάδα", "café 日本語 Ελλάδα"},
+		{"a right-to-left override", "rm \u202egpj.txt", "rm <U+202E>gpj.txt"},
+		{"the other bidirectional controls", "a\u202a\u202b\u202c\u202d\u2066\u2067\u2068\u2069b\u200e\u200f\u061c", "a<U+202A><U+202B><U+202C><U+202D><U+2066><U+2067><U+2068><U+2069>b<U+200E><U+200F><U+061C>"},
+		{"zero-width characters", "a\u200bb\u200cc\u2060d\ufeffe\u00adf", "a<U+200B>b<U+200C>c<U+2060>d<U+FEFF>e<U+00AD>f"},
+		{"a joiner between letters", "a\u200db", "a<U+200D>b"},
+		{"a family emoji", "👨\u200d👩\u200d👧 ok", "👨\u200d👩\u200d👧 ok"},
+		{"an emoji with a variation selector and a joiner", "❤\ufe0f\u200d🔥", "❤\ufe0f\u200d🔥"},
+		{"a joiner after an emoji, then a letter", "👨\u200dx", "👨<U+200D>x"},
+		{"a joiner at the end", "ab\u200d", "ab<U+200D>"},
+		{"invalid UTF-8 is left", "a\xffb\u200b", "a\xffb<U+200B>"},
+	}
+	for _, tt := range tests {
+		if got := RevealHidden(tt.in); got != tt.want {
+			t.Errorf("%s: got %q want %q", tt.name, got, tt.want)
+		}
+	}
+}

@@ -119,11 +119,20 @@ func (m *Manager) leaseHeld(blockId string, leaseId string) bool {
 
 // conversationHeld tells whether a conversation view holds the watcher's block.
 func (m *Manager) conversationHeld(w *watcher) bool {
+	return m.leaseOfKindHeld(w, true)
+}
+
+// companionHeld tells whether a companion view holds the watcher's block: a lease that is not a conversation's.
+func (m *Manager) companionHeld(w *watcher) bool {
+	return m.leaseOfKindHeld(w, false)
+}
+
+func (m *Manager) leaseOfKindHeld(w *watcher, conversation bool) bool {
 	m.lock.Lock()
 	defer m.lock.Unlock()
 	now := m.now()
 	for id, until := range w.leases {
-		if strings.HasPrefix(id, conversationLeasePrefix) && now.Before(until) {
+		if strings.HasPrefix(id, conversationLeasePrefix) == conversation && now.Before(until) {
 			return true
 		}
 	}

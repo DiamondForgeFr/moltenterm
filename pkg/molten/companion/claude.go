@@ -361,7 +361,7 @@ func (a *ClaudeAdapter) Parse(rec map[string]any, s *Session) bool {
 		case "compact_boundary":
 			s.NoteCompact(at)
 		default:
-			s.NoteUnknown("system "+sub, at)
+			s.NoteUnknown("system", sub, at)
 		}
 		return true
 	}
@@ -371,9 +371,9 @@ func (a *ClaudeAdapter) Parse(rec map[string]any, s *Session) bool {
 	// Known to Parse (a record with a session id counts as known) is not known to the conversation: it shows what it
 	// cannot show.
 	if kind == "" {
-		s.NoteUnknown("record", at)
+		s.NoteUnknown("record", "", at)
 	} else {
-		s.NoteUnknown(kind, at)
+		s.NoteUnknown(kind, "", at)
 	}
 	return kind != "" && str(rec, "sessionId") != ""
 }
@@ -384,6 +384,7 @@ func (a *ClaudeAdapter) parseUser(rec map[string]any, s *Session, at int64) {
 	if text, ok := msg["content"].(string); ok {
 		if a.parseNotifications(text, s) {
 			s.StartTurn(at)
+			s.NoteAgentTurn(at)
 			return
 		}
 		s.NoteCommand(commandName(text))
@@ -391,11 +392,12 @@ func (a *ClaudeAdapter) parseUser(rec map[string]any, s *Session, at int64) {
 			s.StartTurn(at)
 			s.AddPrompt(titlePrompt(text), at)
 		}
-		a.noteMessage(rec, s, text, at, false)
+		a.noteMessage(rec, s, text, at, false, 0)
 		return
 	}
 	prompt := false
 	callId := ""
+	images := 0
 	var texts []string
 	for _, item := range arr(msg, "content") {
 		block := asObj(item)
@@ -416,6 +418,7 @@ func (a *ClaudeAdapter) parseUser(rec map[string]any, s *Session, at int64) {
 		case "text":
 			text := str(block, "text")
 			if a.parseNotifications(text, s) {
+				s.NoteAgentTurn(at)
 				continue
 			}
 			s.NoteCommand(commandName(text))
@@ -425,8 +428,9 @@ func (a *ClaudeAdapter) parseUser(rec map[string]any, s *Session, at int64) {
 			}
 		case "image":
 			prompt = true
+			images++
 		default:
-			s.NoteUnknown("user "+str(block, "type"), at)
+			s.NoteUnknown("user", str(block, "type"), at)
 		}
 	}
 	if prompt && !isMeta && callId == "" {
@@ -434,7 +438,7 @@ func (a *ClaudeAdapter) parseUser(rec map[string]any, s *Session, at int64) {
 		if !boolean(rec, "isCompactSummary") {
 			s.AddPrompt(titlePrompt(strings.Join(texts, "\n")), at)
 		}
-		a.noteMessage(rec, s, strings.Join(texts, "\n"), at, false)
+		a.noteMessage(rec, s, strings.Join(texts, "\n"), at, false, images)
 	}
 	if result := obj(rec, "toolUseResult"); result != nil {
 		a.parseEdits(result, callId, s, at)
@@ -561,7 +565,7 @@ func (a *ClaudeAdapter) parseAssistant(rec map[string]any, s *Session, at int64)
 			a.parseSubagent(str(block, "id"), name, input, s, at)
 		case "thinking", "redacted_thinking":
 		default:
-			s.NoteUnknown("assistant "+str(block, "type"), at)
+			s.NoteUnknown("assistant", str(block, "type"), at)
 		}
 	}
 }
@@ -570,8 +574,9 @@ var claudeInterruptRegex = regexp.MustCompile(`^\[Request interrupted by user[^\
 
 // noteMessage shows a user record in the conversation: what the developer typed, without the CLI's own markup. The
 // records that hold none of it (the CLI's context for the agent, its commands' output, a compaction's summary, an
-// interruption) show as what they are, or not at all.
-func (a *ClaudeAdapter) noteMessage(rec map[string]any, s *Session, text string, at int64, viaQueue bool) {
+// interruption) show as what they are, or not at all. images: how many the message holds, which the view says are in
+// the terminal.
+func (a *ClaudeAdapter) noteMessage(rec map[string]any, s *Session, text string, at int64, viaQueue bool, images int) {
 	if s.Timeline() == nil || boolean(rec, "isMeta") {
 		return
 	}
@@ -584,7 +589,7 @@ func (a *ClaudeAdapter) noteMessage(rec map[string]any, s *Session, text string,
 		return
 	}
 	if isCommandRecord(text) {
-		s.NoteUnknown("command output", at)
+		s.NoteUnknown("command output", "", at)
 		return
 	}
 	clean := strings.TrimSpace(cleanUserText(text))
@@ -593,6 +598,7 @@ func (a *ClaudeAdapter) noteMessage(rec map[string]any, s *Session, text string,
 		return
 	}
 	s.NoteUserMessage(clean, at, viaQueue)
+	s.NoteUserImages(images, clean != "", at, viaQueue)
 }
 
 // parseSubagent follows the agents the main one starts: its Agent call (Task in older versions) names them; a
@@ -638,8 +644,12 @@ func (a *ClaudeAdapter) parseNotifications(text string, s *Session) bool {
 func (a *ClaudeAdapter) parseAttachment(att map[string]any, s *Session, at int64) {
 	switch str(att, "type") {
 	case "queued_command":
-		if prompt, ok := att["prompt"].(string); ok && !a.parseNotifications(prompt, s) {
-			a.noteMessage(nil, s, prompt, at, true)
+		if prompt, ok := att["prompt"].(string); ok {
+			if a.parseNotifications(prompt, s) {
+				s.NoteAgentTurn(at)
+			} else {
+				a.noteMessage(nil, s, prompt, at, true, 0)
+			}
 		}
 	case "task_reminder", "todo_reminder":
 		claudeReadTaskList(arr(att, "content"), s)
