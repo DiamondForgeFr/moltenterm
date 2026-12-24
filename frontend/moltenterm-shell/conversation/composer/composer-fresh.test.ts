@@ -119,8 +119,8 @@ describe("the number or Escape of a card that took the field's place", () => {
         const fresh = new Freshness(clock);
         fresh.draw(Drawn);
         // A key, as the window sees it: the clock is told first (capture phase), then the card judges it.
-        const press = (at: number, repeat = false) => {
-            clock.keyDown(at);
+        const press = (at: number, repeat = false, key = "a") => {
+            clock.keyDown(at, key);
             return fresh.acceptShortcut(at, repeat) != null;
         };
         return { clock, fresh, press };
@@ -138,19 +138,19 @@ describe("the number or Escape of a card that took the field's place", () => {
 
     it("is refused when the previous key went down less than SettleMs before, whatever that key was", () => {
         const { clock, press } = seat();
-        clock.keyDown(Settled + 100);
+        clock.keyDown(Settled + 100, "a");
         expect(press(Settled + 100 + SettleMs - 1)).toBe(false);
     });
 
     it("counts when the previous key went down SettleMs before", () => {
         const { clock, press } = seat();
-        clock.keyDown(Settled + 100);
+        clock.keyDown(Settled + 100, "a");
         expect(press(Settled + 100 + SettleMs)).toBe(true);
     });
 
     it("is refused when a key went down while the card settled, and the refused key pushes the quiet time back again", () => {
         const { clock, press } = seat();
-        clock.keyDown(Settled - 50);
+        clock.keyDown(Settled - 50, "a");
         const gap = SettleMs - 1;
         const refused = [Settled, Settled + gap, Settled + 2 * gap, Settled + 3 * gap, Settled + 4 * gap];
         expect(refused.map((at) => press(at))).toEqual([false, false, false, false, false]);
@@ -159,7 +159,7 @@ describe("the number or Escape of a card that took the field's place", () => {
 
     it("counts a key typed in the field before the card was drawn once the card settled, as the keyboard has rested since", () => {
         const { clock, press } = seat();
-        clock.keyDown(Drawn - 30);
+        clock.keyDown(Drawn - 30, "a");
         expect(press(Settled)).toBe(true);
     });
 
@@ -203,24 +203,93 @@ describe("the number or Escape of a card that took the field's place", () => {
         const clock = new KeyClock();
         const fresh = new Freshness(clock);
         fresh.draw(Drawn);
-        clock.keyDown(Settled + 10);
+        clock.keyDown(Settled + 10, "a");
         expect(fresh.acceptShortcut(Settled + 100, false)).toBeNull();
         expect(fresh.acceptShortcut(Settled + 10 + SettleMs, false)).not.toBeNull();
-        clock.keyDown(Settled + 10 + SettleMs);
+        clock.keyDown(Settled + 10 + SettleMs, "a");
         expect(fresh.acceptShortcut(Settled + 10 + SettleMs, false)).not.toBeNull();
     });
 
     it("keeps one key from being told twice to the clock, as several fields of the window would", () => {
         const { clock, fresh } = seat();
-        clock.keyDown(Settled - 1000);
-        clock.keyDown(Settled);
-        clock.keyDown(Settled);
+        clock.keyDown(Settled - 1000, "a");
+        clock.keyDown(Settled, "a");
+        clock.keyDown(Settled, "a");
         expect(fresh.acceptShortcut(Settled, false)).not.toBeNull();
     });
 
+    // A keyboard whose number row needs Shift (French AZERTY): the Shift goes down a moment before the digit, and is not typing.
+    it("counts a digit typed with Shift 30 ms after it went down, on a keyboard that rested", () => {
+        const { clock, press } = seat();
+        clock.keyDown(Settled + 10, "a");
+        clock.keyDown(Settled + 10 + SettleMs, "Shift");
+        expect(press(Settled + 10 + SettleMs + 30, false, "1")).toBe(true);
+    });
+
+    it.each(["Shift", "Control", "Alt", "AltGraph", "Meta", "CapsLock"])(
+        "is not pushed back by %s alone, held down and repeating or not",
+        (modifier) => {
+            const { clock, press } = seat();
+            clock.keyDown(Settled + 10, "a");
+            for (let at = Settled + 40; at < Settled + 10 + SettleMs; at += 50) {
+                clock.keyDown(at, modifier);
+            }
+            expect(press(Settled + 10 + SettleMs, false, "1")).toBe(true);
+        }
+    );
+
+    it.each([
+        "a",
+        "A",
+        "1",
+        "&",
+        " ",
+        "Enter",
+        "Backspace",
+        "Delete",
+        "ArrowLeft",
+        "ArrowUp",
+        "Tab",
+        "Escape",
+        "Dead",
+        "Process",
+    ])("is pushed back by %s, as every key that is not a modifier alone is", (key) => {
+        const { clock, press } = seat();
+        clock.keyDown(Settled + 100, key);
+        expect(press(Settled + 100 + SettleMs - 1, false, "1")).toBe(false);
+    });
+
+    // The sentence "Hello 12, Bob? 3" with the Shift of each capital and of each digit of an AZERTY keyboard, typed from before
+    // the card was drawn to well after it settled, a key every `every` ms: none of its digits answers, and the first one after
+    // the developer stopped does.
+    it.each([40, 90, 180, 300, 399])(
+        "answers nothing in a sentence with capitals and digits typed a key every %i ms, and answers after it",
+        (every) => {
+            const { clock, press } = seat();
+            const typed = ["H", "e", "l", "l", "o", " ", "1", "2", ",", " ", "B", "o", "b", "?", " ", "3"];
+            let at = Drawn - 5 * every;
+            let answered = 0;
+            for (let pass = 0; pass < 20 && at <= Settled + 4 * SettleMs; pass++) {
+                for (const key of typed) {
+                    const shifted = key === key.toUpperCase() && key !== " " && key !== "," ? "Shift" : "";
+                    if (shifted !== "") {
+                        clock.keyDown(at - Math.min(30, every - 1), shifted);
+                    }
+                    if (press(at, false, key)) {
+                        answered++;
+                    }
+                    at += every;
+                }
+            }
+            expect(answered).toBe(0);
+            clock.keyDown(at - every + SettleMs - 30, "Shift");
+            expect(press(at - every + SettleMs, false, "1")).toBe(true);
+        }
+    );
+
     it("leaves the Enter of the card's own field to the settled card alone", () => {
         const { clock, fresh } = seat();
-        clock.keyDown(Settled + 5);
+        clock.keyDown(Settled + 5, "a");
         expect(fresh.acceptKey(Settled + 10, false)).not.toBeNull();
         expect(fresh.acceptShortcut(Settled + 10, false)).toBeNull();
     });
