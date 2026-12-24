@@ -9,10 +9,13 @@
 // questions and permission requests (step 5a) take the field's place: one question, two with the way back, several
 // choices, the developer's own words, a permission request, one shown cut, one sent back to the terminal and one that came
 // too late; and, once answered, the question and its answer in the conversation at their place in the turn (one, two, and one
-// declined), read from the call's own result. There is no backend: the agent's state, the gate's request and the messages on
-// their way are set by hand, and nothing is typed anywhere.
+// declined), read from the call's own result. The images, the files and the commands of a message (step 5b): images in the
+// field (one being kept, one enlarged), an image the agent's terminal did not take, the add menu (click the plus), the lists of
+// an @ and of a slash, and the model and the context in the foot, with and without. There is no backend: the agent's state, the
+// gate's request, the messages on their way and the invented images, files and commands are set by hand, and nothing is typed
+// anywhere.
 // ?frame=<name> shows one frame alone, ?lang=fr the French, ?theme=light the light theme, ?width=N the width (360 for the
-// narrow one) and ?height=N the height.
+// narrow one) and ?height=N the height. The add menu opens with a click on the plus, as the real one does.
 
 import { globalStore } from "@/app/store/jotaiStore";
 import { atom, Provider } from "jotai";
@@ -20,6 +23,7 @@ import { useCallback, useState } from "react";
 import { AgentStateInfo } from "../../moltenterm-shell/agent-state-model";
 import { AgentStates } from "../../moltenterm-shell/agent-state-store";
 import type { PermitPick, PermitRequest } from "../../moltenterm-shell/companion/companion-permit-model";
+import type { AttachDeps, DraftImage, PickerState } from "../../moltenterm-shell/conversation/composer/composer-attach";
 import {
     ComposerDeps,
     ComposerModel,
@@ -28,8 +32,8 @@ import {
 import { composerOf, factsOf, setComposerDeps } from "../../moltenterm-shell/conversation/composer/composer-window";
 import { ConversationHostView } from "../../moltenterm-shell/conversation/conversation-host";
 import {
-    ConversationState,
     ConvAsked,
+    ConversationState,
     ConvItem,
     ConvToolCall,
     ConvTurn,
@@ -388,7 +392,7 @@ const variedState = ready([...Array.from({ length: 6 }, (_, i) => variedTurn(30 
 
 type AgentWord = "idle" | "working" | "waiting";
 
-const agentOf = (blockId: string, state: AgentWord, message?: string): AgentStateInfo => ({
+const agentOf = (blockId: string, state: AgentWord, message?: string, model?: string): AgentStateInfo => ({
     blockid: blockId,
     version: 1,
     agent: "claude",
@@ -399,13 +403,108 @@ const agentOf = (blockId: string, state: AgentWord, message?: string): AgentStat
     started: sec(-120),
     hooked: true,
     message,
+    modelname: model,
 });
+
+// Invented pictures: a flat ground, a disc and a bar, each in its own hue, so that thumbnails read as different images.
+const art = (ground: string, disc: string, bar: string): string =>
+    `data:image/svg+xml;utf8,${encodeURIComponent(
+        `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="240" viewBox="0 0 264 198"><rect width="264" height="198" fill="${ground}"/><circle cx="92" cy="78" r="42" fill="${disc}"/><rect x="40" y="136" width="184" height="26" rx="8" fill="${bar}"/></svg>`
+    )}`;
+const Arts = [
+    art("#2b3a4a", "#e9b45a", "#8fb3d9"),
+    art("#3d2f45", "#7fd1b0", "#d98fb3"),
+    art("#33402b", "#e8e0a0", "#9ad98f"),
+];
+const draftImage = (n: number): DraftImage => ({
+    id: `preview-img-${n}`,
+    mime: "image/png",
+    bytes: 184_320 + n * 4096,
+    width: 1280,
+    height: 960,
+    url: Arts[(n - 1) % Arts.length],
+});
+
+// What the agent's own list holds, invented: the project's files with a folder, one with a space in its name (which cannot be
+// mentioned) and one that is a link; the commands the developer has, with a menu and a plugin skill.
+const Files = [
+    { path: "src/cart/total.ts" },
+    { path: "src/cart/total.test.ts" },
+    { path: "src/cart/", isdir: true },
+    { path: "src/cart/promo codes.md", reason: "name" },
+    { path: "src/shared", reason: "link" },
+    { path: "docs/shipping.md" },
+];
+const Commands = (): PickerState["commands"] => [
+    { name: "/clear", source: "builtin" },
+    { name: "/compact", source: "builtin" },
+    { name: "/model", source: "builtin", opens: "menu" },
+    {
+        name: "/deploy",
+        source: "command",
+        scope: "project",
+        description: say("Ship the current build to the staging area", "Envoyer le build courant en préproduction"),
+    },
+    {
+        name: "/notes",
+        source: "command",
+        scope: "user",
+        description: say("Write today's notes to the journal", "Écrire les notes du jour dans le journal"),
+    },
+    {
+        name: "/design:critique",
+        source: "skill",
+        plugin: "design",
+        description: say("Critique a design and list what to change", "Critiquer une maquette et lister quoi changer"),
+    },
+];
+
+// The calls of the real window answered by invented data, so that the plus, the lists and the images can be tried in the page.
+function previewAttach(): AttachDeps {
+    let count = 0;
+    return {
+        stage: async () => {
+            count += 1;
+            return {
+                result: "staged",
+                id: `preview-new-${count}`,
+                mime: "image/png",
+                bytes: 52_000,
+                width: 640,
+                height: 480,
+            };
+        },
+        drop: async () => {},
+        listFiles: async (query) => ({
+            result: "ok",
+            files: Files.filter((f) => f.path.toLowerCase().includes(query.toLowerCase())),
+        }),
+        listCommands: async () => ({ result: "ok", commands: Commands() }),
+        capturePage: async () => ({ reason: "nopage" }),
+    };
+}
+
+const listOf = (kind: "files" | "slash", text: string, patch: Partial<PickerState> = {}): PickerState => {
+    const from = kind === "files" ? text.lastIndexOf("@") : 0;
+    return {
+        kind,
+        token: { kind, from, to: text.length, query: text.slice(from + 1) },
+        status: "ready",
+        files: kind === "files" ? Files : [],
+        commands: kind === "slash" ? Commands() : [],
+        truncated: false,
+        index: 0,
+        ...patch,
+    };
+};
 
 type Frame = {
     name: string;
     state: ConversationState;
     agent?: AgentWord;
     ask?: string;
+    // The model the agent says it runs, as its header words it.
+    model?: string;
     // What the gate holds for the terminal, as the window reads it.
     request?: (blockId: string) => PermitRequest;
     earlier?: EarlierHeld;
@@ -422,6 +521,12 @@ function stepTo(model: ComposerModel, index: number, picks: PermitPick[]) {
     globalStore.set(model.card.stepAtom, { id: held.id, index, picks, sent: false });
 }
 const nothing: PermitPick = { choices: [], text: "" };
+
+const withContext = (state: ConversationState, percent: number): ConversationState => ({
+    ...state,
+    context: { percent },
+});
+const lookAt = say("What is wrong with these two screens?", "Qu'est-ce qui ne va pas sur ces deux écrans ?");
 
 const onItsWay = (run: string, phase: PendingMessage["phase"], text: string): PendingMessage => ({
     id: `p-${phase}`,
@@ -612,6 +717,93 @@ const frames: Frame[] = [
         ask: "Allow npm test -- cart?",
         request: (b) => permissionOf(b, { deadline: Date.now() - 5000 }),
     },
+    {
+        name: "images",
+        state: withContext(atRest, 38),
+        model: "Opus 5.6",
+        setup: (m) => {
+            m.attach.restoreImages([draftImage(1), draftImage(2)]);
+            m.edit(lookAt);
+        },
+    },
+    {
+        name: "images-staging",
+        state: withContext(atRest, 38),
+        model: "Opus 5.6",
+        setup: (m) => {
+            m.attach.restoreImages([draftImage(1), draftImage(2)]);
+            globalStore.set(m.attach.stagingAtom, [{ key: "preview-staging" }]);
+            m.edit(lookAt);
+        },
+    },
+    {
+        name: "image-open",
+        state: withContext(atRest, 38),
+        model: "Opus 5.6",
+        setup: (m) => {
+            m.attach.restoreImages([draftImage(1), draftImage(2)]);
+            m.edit(lookAt);
+            globalStore.set(m.attach.viewerAtom, draftImage(1).id);
+        },
+    },
+    {
+        name: "image-sent",
+        state: atRest,
+        setup: (m, run) =>
+            globalStore.set(m.pendingAtom, [
+                { ...onItsWay(run, "waiting", lookAt), images: [draftImage(1), draftImage(2)] },
+            ]),
+    },
+    {
+        name: "image-missed",
+        state: withContext(atRest, 38),
+        model: "Opus 5.6",
+        setup: (m) => {
+            m.attach.restoreImages([draftImage(1), draftImage(2)]);
+            m.edit(lookAt);
+            globalStore.set(m.noticeAtom, {
+                id: 1,
+                reason: "imagemissing",
+                message:
+                    "Claude Code did not take the image, so nothing was sent. MoltenTerm emptied the prompt again: your message and its images are still here.",
+                messagetext: { code: "termupdate.conversation.image.missing", vars: { agent: "Claude Code" } },
+                offer: "goto",
+                typed: false,
+            });
+        },
+    },
+    {
+        name: "files",
+        state: withContext(atRest, 38),
+        model: "Opus 5.6",
+        setup: (m) => {
+            const text = say("Look at @src/", "Regarde @src/");
+            m.edit(text);
+            globalStore.set(m.attach.pickerAtom, listOf("files", text, { index: 1 }));
+        },
+    },
+    {
+        name: "files-loading",
+        state: atRest,
+        setup: (m) => {
+            const text = say("Look at @sr", "Regarde @sr");
+            m.edit(text);
+            globalStore.set(m.attach.pickerAtom, listOf("files", text, { status: "loading", files: [] }));
+        },
+    },
+    {
+        name: "slash",
+        state: withContext(atRest, 38),
+        model: "Opus 5.6",
+        setup: (m) => {
+            m.edit("/");
+            globalStore.set(m.attach.pickerAtom, listOf("slash", "/", { index: 3 }));
+        },
+    },
+    { name: "add-menu", state: withContext(atRest, 38), model: "Opus 5.6" },
+    { name: "chips", state: withContext(atRest, 38), model: "Opus 5.6" },
+    { name: "chips-model", state: atRest, model: "Opus 5.6" },
+    { name: "chips-high", state: withContext(atRest, 92), model: "Opus 5.6" },
     { name: "earlier", state: atRest, earlier: earlierHeld },
     { name: "empty", state: ready([]) },
     { name: "long", state: longState, earlier: longEarlier(3), pageable: true },
@@ -625,7 +817,7 @@ const frames: Frame[] = [
 ];
 
 const blockOf = (frame: Frame) => `preview-composer-${frame.name}`;
-const infoOf = (frame: Frame) => agentOf(blockOf(frame), frame.agent ?? "idle", frame.ask);
+const infoOf = (frame: Frame) => agentOf(blockOf(frame), frame.agent ?? "idle", frame.ask, frame.model);
 
 const shown = frames.filter((frame) => !Only || Only === frame.name);
 
@@ -649,6 +841,7 @@ setComposerDeps((blockId): ComposerDeps => {
         request: atom(frame.request?.(blockId) ?? (null as PermitRequest)),
         answer: () => new Promise(() => {}),
         watch: () => () => {},
+        attach: previewAttach(),
     };
 });
 
