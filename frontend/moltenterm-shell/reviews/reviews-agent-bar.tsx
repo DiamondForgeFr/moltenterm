@@ -170,7 +170,7 @@ export function makeCardContext(
         batchRun: (base: string) => runs[queueKey(dir, base)] ?? null,
         security: securityCardFacts(answer),
         prBranches: new Set(listed.map((pr) => pr.branch)),
-        delivery: wholeDelivery({ ...tickets, listed }),
+        delivery: wholeDelivery({ ...tickets, listed }, upcoming?.carries),
         tickets,
     };
 }

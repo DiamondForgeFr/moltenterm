@@ -12,7 +12,7 @@ import type { ReviewMergedPr } from "./reviews-merged-model";
 import type { ReviewCheck, ReviewPr, ReviewsAnswer, ReviewTicketParts } from "./reviews-model";
 import { cardStates, familiesOf, sectionsByTurn, withTurnShown, type CardContext } from "./reviews-sections-model";
 import { sectionEntries, ticketGroups, type SectionEntry } from "./reviews-ticket-model";
-import type { BranchAgent, UpcomingAnswer } from "./reviews-upcoming-model";
+import type { BranchAgent, UpcomingAnswer, UpcomingCarry } from "./reviews-upcoming-model";
 
 export const Now = Date.UTC(2026, 11, 20, 10, 0);
 export const Parent = 420;
@@ -90,8 +90,17 @@ export function answerOf(over: Partial<ReviewsAnswer> & { prs?: ReviewPr[] }): R
     };
 }
 
-export function upcomingOf(agents: BranchAgent[] = [], branches: UpcomingAnswer["branches"] = []): UpcomingAnswer {
-    return { dir: Dir, branches, agents, drafts: [], at: Now };
+export function upcomingOf(
+    agents: BranchAgent[] = [],
+    branches: UpcomingAnswer["branches"] = [],
+    carries?: UpcomingCarry[]
+): UpcomingAnswer {
+    return { dir: Dir, branches, agents, drafts: [], at: Now, ...(carries == null ? {} : { carries }) };
+}
+
+// What git said of a sub-agent's branch for a pull request (its head as pr() makes it).
+export function carry(branch: string, carries: boolean, over: Partial<UpcomingCarry> = {}): UpcomingCarry {
+    return { pr: 431, head: "head431", branch, carries, ...over };
 }
 
 export function statesOf(...infos: AgentStateInfo[]): AgentStatesData {
