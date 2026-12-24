@@ -44,6 +44,13 @@ const (
 	ConversationCommand      = "moltenconversation"
 	ConversationCloseCommand = "moltenconversationclose"
 	ConversationEvent        = "molten:conversation"
+	// Whether a terminal can show its agent's conversation in its own place (FR-CONV-001): the window asks when the
+	// block's agent changes, and the answer carries no text of the session.
+	ConversationAvailableCommand = "moltenconversationavailable"
+	// The look a terminal's agent shows in (FR-CONV-001), "terminal" or "conversation": a key of the block's meta that the
+	// window writes alone, so that no agent opens or closes its own conversation. must match
+	// frontend/moltenterm-shell/conversation/look-model.ts
+	ConversationLookMetaKey = "molten:look"
 
 	SubagentEventStart = "start"
 	SubagentEventStop  = "stop"

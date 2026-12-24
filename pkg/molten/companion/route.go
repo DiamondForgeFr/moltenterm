@@ -144,6 +144,12 @@ func (l *routeLink) handle(command string, caller localroute.Caller, data any) (
 		}
 		l.m.CloseConversation(req.BlockId, req.ViewId)
 		return nil, nil
+	case molten.ConversationAvailableCommand:
+		var req blockRequest
+		if err := utilfn.ReUnmarshal(&req, data); err != nil {
+			return nil, err
+		}
+		return l.m.ConversationAvailable(req.BlockId)
 	case molten.CompanionPickCommand:
 		var req pickRequest
 		if err := utilfn.ReUnmarshal(&req, data); err != nil {
