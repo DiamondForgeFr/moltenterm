@@ -445,4 +445,11 @@ describe("what is answered by what is on screen", () => {
         expect(source).toMatch(/cardKeyIntent\(\{[^}]*\binWords,/);
         expect(source).toMatch(/inWords \? fresh\.acceptKey\([^)]*\) : fresh\.acceptShortcut\(/);
     });
+
+    it("gives the key rule the physical key and Shift, and tells the keyboard's clock the key", () => {
+        const source = readFileSync(new URL("./composer-question.tsx", import.meta.url), "utf8");
+        expect(source).toMatch(/cardKeyIntent\(\{[^}]*\bcode: e\.code,[^}]*\bshiftKey: e\.shiftKey,/);
+        const fresh = readFileSync(new URL("./composer-fresh.ts", import.meta.url), "utf8");
+        expect(fresh).toContain("clock.keyDown(e.timeStamp, e.key)");
+    });
 });

@@ -65,6 +65,8 @@ export function QuestionCard({
         const inWords = (e.target as HTMLElement).tagName === "INPUT";
         const intent = cardKeyIntent({
             key: e.key,
+            code: e.code,
+            shiftKey: e.shiftKey,
             altKey: e.altKey,
             ctrlKey: e.ctrlKey,
             metaKey: e.metaKey,
