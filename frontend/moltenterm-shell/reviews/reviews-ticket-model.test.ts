@@ -11,11 +11,14 @@ import { groupedPrNumbers, groupedTickets, ticketFamilies } from "./reviews-tick
 import {
     answerOf,
     groupsOf,
+    leadState,
     mergedPr,
     mockupAnswer,
+    Now,
     Parent,
     pr,
     sectionsOf,
+    statesOf,
     subagentOn,
     ticket,
     upcomingOf,
@@ -233,6 +236,29 @@ describe("the state of each part", () => {
             prs: [pr(431, Parent), pr(432, Parent, { branch: "feature/420-second" })],
         });
         const aside = groupsOf(answer, upcomingOf([subagentOn("feature/420-second", `#${Parent} second part`)]));
+        expect(aside.cards[431].works).toBe(false);
+        expect(aside.cards[432].works).toBe(true);
+        expect(aside.groups[0].parts.map((p) => [p.number, p.state])).toEqual([
+            [431, "ready"],
+            [432, "running"],
+        ]);
+    });
+
+    it("a lead on this part whose only background work is in the worktree of another part does not hold this one", () => {
+        const answer = answerOf({
+            prs: [pr(431, Parent), pr(432, Parent, { branch: "feature/420-second" })],
+        });
+        const panel = {
+            kind: "panel" as const,
+            branch: "feature/420-part",
+            worktree: "/w/feature-420-part",
+            blockid: "lead",
+            firstname: "Odile",
+            started: Now - 3_600_000,
+        };
+        const upcoming = upcomingOf([panel, subagentOn("feature/420-second", `#${Parent} second part`)]);
+        const states = statesOf(leadState({ state: "working", background: true, subagents: 1 }));
+        const aside = groupsOf(answer, upcoming, states);
         expect(aside.cards[431].works).toBe(false);
         expect(aside.cards[432].works).toBe(true);
         expect(aside.groups[0].parts.map((p) => [p.number, p.state])).toEqual([
