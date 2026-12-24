@@ -588,7 +588,55 @@ button.mt-conv-step-line:focus-visible {
 }
 
 .mt-conv-waiting {
+    flex: none;
+    margin-left: auto;
     color: var(--mt-state-waiting);
+    font-size: var(--mt-text-12);
+    font-weight: var(--mt-weight-regular);
+    white-space: nowrap;
+}
+
+.mt-conv-step[data-waiting] .mt-conv-step-meta {
+    margin-left: 0;
+}
+
+/* The title is what the developer reads, so it keeps its row. The words of what the step waits for are the long part of the line
+   (170 px in French, then the changed lines, the time and the chevron, about 100 px): a 200 px title, those and the mark, the
+   gaps and the padding come to 526 px. In a list narrower than that (580 px, with room for longer counts) the words go under the
+   title, and wrap there when the list is narrower still. Measured with the title and the status words of the preview: the
+   title is whole down to 340 px, and cut by an ellipsis only below. */
+.mt-conv-steps {
+    container: mt-conv-steps / inline-size;
+}
+
+@container mt-conv-steps (max-width: 580px) {
+    .mt-conv-step[data-waiting] > .mt-conv-step-line {
+        display: grid;
+        grid-template-columns: 12px minmax(0, 1fr) auto;
+        grid-template-rows: minmax(34px, auto) auto;
+        column-gap: 10px;
+        align-content: start;
+        padding-bottom: 8px;
+    }
+
+    .mt-conv-step[data-waiting] .mt-conv-step-mark {
+        grid-area: 1 / 1;
+    }
+
+    .mt-conv-step[data-waiting] .mt-conv-step-title {
+        grid-area: 1 / 2;
+    }
+
+    .mt-conv-step[data-waiting] .mt-conv-step-meta {
+        grid-area: 1 / 3;
+    }
+
+    .mt-conv-step[data-waiting] .mt-conv-waiting {
+        grid-area: 2 / 2 / 3 / 4;
+        justify-self: start;
+        margin: -8px 0 0;
+        white-space: normal;
+    }
 }
 
 /* The air under a detail is padding, not a margin: a margin at the end of a step collapses out of its box and the rail, which
