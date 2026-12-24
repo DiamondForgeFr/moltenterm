@@ -147,6 +147,8 @@ export type BatchItem = BatchPr & {
     code?: string;
     // status: GitHub's HTTP status when it did not answer (reason unavailable), none for a timeout or the network.
     status?: number;
+    // count: the review threads still open when the plan held the merge for them (code threadsopen).
+    count?: number;
     byyou?: boolean;
     head?: string;
     rebases?: number;
@@ -801,13 +803,19 @@ const DetailReasons = new Set<BatchReason>(["mergefailed", "read", "agentstart",
 // the row: never a bare "GitHub refused the merge" when GitHub said why. The raw message stays behind Details.
 type BatchRefusal = { key: string; action: BatchStopAction; also?: BatchStopAction };
 const Refusals: { re: RegExp; refusal: BatchRefusal }[] = [
-    { re: /can[’']?t be rebased|cannot be rebased|can not be rebased/i, refusal: { key: "cannotrebase", action: "linear", also: "method" } },
+    {
+        re: /can[’']?t be rebased|cannot be rebased|can not be rebased/i,
+        refusal: { key: "cannotrebase", action: "linear", also: "method" },
+    },
     { re: /base branch was modified/i, refusal: { key: "basemoved", action: "retry" } },
     { re: /head branch was modified/i, refusal: { key: "headmoved", action: "revalidate" } },
     { re: /not mergeable|merge conflict/i, refusal: { key: "conflict", action: "rebase" } },
     { re: /approving review|review is required|changes requested/i, refusal: { key: "review", action: "github" } },
     { re: /status check|checks? (are|is) (expected|required|failing)/i, refusal: { key: "checks", action: "ci" } },
-    { re: /merge method|merges are not allowed|not allowed on this repository/i, refusal: { key: "method", action: "method" } },
+    {
+        re: /merge method|merges are not allowed|not allowed on this repository/i,
+        refusal: { key: "method", action: "method" },
+    },
     { re: /permission|not authorized|must have (push|write|admin)/i, refusal: { key: "permission", action: "github" } },
 ];
 
@@ -817,6 +825,25 @@ export function batchRefusal(detail: string): BatchRefusal {
         return null;
     }
     return Refusals.find((r) => r.re.test(detail))?.refusal ?? null;
+}
+
+// heldByReview: a merge the plan held back for the review (FR-REV-037, #3072), worded as the plan's own check words it
+// (review.validate.checkCode.*), so the stop never says only "GitHub refused the merge" when the plan said why; null
+// for any other stop. Open threads and a request for changes wait for the reviewer: Try again would be held the same
+// way, so the PR on GitHub is the way out; threads that could not be read are worth reading again.
+export function heldByReview(item: BatchItem): { sentence: string; action: BatchStopAction } {
+    if (item?.reason !== "mergefailed") {
+        return null;
+    }
+    switch (item.code) {
+        case "changes":
+            return { sentence: t("review.validate.checkCode.changes"), action: "github" };
+        case "threadsopen":
+            return { sentence: tCount("review.validate.checkCode.threadsopen", item.count ?? 1), action: "github" };
+        case "threadsunread":
+            return { sentence: t("review.validate.checkCode.threadsunread"), action: "retry" };
+    }
+    return null;
 }
 
 // The stops that are a failed launch of the queue's agent (#3002): they belong to that attempt, so an agent at work on
@@ -866,6 +893,10 @@ export function batchStopHelp(item: BatchItem, base: string, pr?: ReviewPr): Bat
             detail: "",
             cleared,
         };
+    }
+    const held = heldByReview(item);
+    if (held != null) {
+        return { sentence: held.sentence, action: held.action, outage: false, detail: "" };
     }
     const detail = DetailReasons.has(item.reason) ? [item.detail, item.code].filter(Boolean).join(" ") : "";
     const refusal = item.reason === "mergefailed" ? batchRefusal(item.detail) : null;

@@ -902,8 +902,11 @@ func TestQueueReviewThreadHoldsOnlyThatPr(t *testing.T) {
 	run := f.waitFor("#2 held and #1 merged", func(run BatchRun) bool {
 		return itemOf(run, 1).State == BatchItemMerged && itemOf(run, 2).State == BatchItemStopped
 	})
-	if two := itemOf(run, 2); two.Reason != BatchReasonMergeFailed || two.Code != CheckCodeThreadsOpen {
-		t.Fatalf("#2 says which condition holds it: %+v", two)
+	if two := itemOf(run, 2); two.Reason != BatchReasonMergeFailed || two.Code != CheckCodeThreadsOpen || two.Count != 1 {
+		t.Fatalf("#2 says which condition holds it, and how many threads: %+v", two)
+	}
+	if stop := f.notices.find(":stop:"); stop == nil || !strings.Contains(stop.Message, "review threads are still open") {
+		t.Fatalf("the notification says which condition holds #2: %+v", stop)
 	}
 	if got := f.hub.merged(); !slices.Equal(got, []int{1}) {
 		t.Fatalf("merged %v, want #1 alone", got)
@@ -1234,6 +1237,37 @@ func TestQueueableWaitsOnlyForTheCi(t *testing.T) {
 	for i, c := range cases {
 		if got := queueable(c.checks); got != c.want {
 			t.Errorf("case %d: queueable %v, want %v", i, got, c.want)
+		}
+	}
+}
+
+// FR-REV-037: a merge the plan holds for the review stops the queue's PR with the plan's own check, never as a bare
+// "merge failed", and the notification says which condition holds it.
+func TestHeldStopNamesTheReviewCheck(t *testing.T) {
+	t.Parallel()
+	threads := &MergeCheck{Id: CheckIdThreads, State: CheckFail, Code: CheckCodeThreadsOpen, Count: 3}
+	if got := heldStop(threads, threads.Code); got.reason != BatchReasonMergeFailed || got.code != CheckCodeThreadsOpen || got.count != 3 {
+		t.Fatalf("open threads: %+v", got)
+	}
+	changes := &MergeCheck{Id: CheckIdReview, State: CheckFail, Code: CheckCodeChanges}
+	if got := heldStop(changes, changes.Code); got.code != CheckCodeChanges || got.count != 0 {
+		t.Fatalf("changes requested: %+v", got)
+	}
+	other := &MergeCheck{Id: CheckIdConflict, State: CheckFail, Code: "conflicting", Count: 5}
+	if got := heldStop(other, "conflicting"); got.code != "conflicting" || got.count != 0 {
+		t.Fatalf("a hold that is not the review's keeps its code and no count: %+v", got)
+	}
+	if got := heldStop(nil, MergeCodeReread); got.code != MergeCodeReread || got.count != 0 {
+		t.Fatalf("a refusal with no check keeps the record's code: %+v", got)
+	}
+	for code, want := range map[string]string{
+		CheckCodeChanges:       "notif.review.batch.why.heldchanges",
+		CheckCodeThreadsOpen:   "notif.review.batch.why.heldthreads",
+		CheckCodeThreadsUnread: "notif.review.batch.why.heldunread",
+		"conflicting":          "notif.review.batch.why.mergefailed",
+	} {
+		if _, text := batchReasonText(BatchItem{Reason: BatchReasonMergeFailed, Code: code}, "develop"); text.Code != want {
+			t.Errorf("code %q: the notification says %s, want %s", code, text.Code, want)
 		}
 	}
 }

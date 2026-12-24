@@ -112,6 +112,14 @@ func batchReasonText(it BatchItem, base string) (string, *uimsg.Text) {
 	case BatchReasonUnknown:
 		return "GitHub did not say whether it merges cleanly", uimsg.Make("notif.review.batch.why.unknown")
 	case BatchReasonMergeFailed:
+		switch it.Code {
+		case CheckCodeChanges:
+			return "a reviewer asked for changes", uimsg.Make("notif.review.batch.why.heldchanges")
+		case CheckCodeThreadsOpen:
+			return "review threads are still open", uimsg.Make("notif.review.batch.why.heldthreads")
+		case CheckCodeThreadsUnread:
+			return "GitHub did not answer about its review threads", uimsg.Make("notif.review.batch.why.heldunread")
+		}
 		return "the merge failed: " + it.Detail + it.Code, uimsg.Make("notif.review.batch.why.mergefailed", "detail", it.Detail+it.Code)
 	case BatchReasonCannotRebase:
 		return "its branch contains a merge commit, so GitHub cannot merge it by rebase", uimsg.Make("notif.review.batch.why.cannotrebase")
