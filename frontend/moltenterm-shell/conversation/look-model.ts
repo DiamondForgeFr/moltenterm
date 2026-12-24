@@ -47,6 +47,9 @@ export type LookReason = {
     choose: boolean;
     // Asking again can change the answer: not for a remote terminal, whose session is on another machine.
     retry: boolean;
+    // Only the view can see it (a session format it cannot read), so wavesrv saying the session is there does not clear it:
+    // it stays until the developer tries again or the agent's run changes.
+    unseen?: boolean;
 };
 
 export type LookInputs = {
@@ -61,9 +64,20 @@ export type LookInputs = {
     refusal: LookReason;
 };
 
+// The one reason the view alone can give: the probe of wavesrv reads no record, so it never sees a format it cannot read.
+// Every other reason the view gives (a session being searched for, one that is guessed, a new session that has not
+// written yet) is a state wavesrv can see for itself, and its answer replaces the view's.
+export const UnseenReasonCode = "conversation.unsupported";
+
 // What the view found when it read the session and could not show it.
 export function refusalOf(message: string, messagetext?: ServerText): LookReason {
-    return { message: message ?? "", messagetext, choose: false, retry: true };
+    return {
+        message: message ?? "",
+        messagetext,
+        choose: false,
+        retry: true,
+        unseen: messagetext?.code === UnseenReasonCode,
+    };
 }
 
 export type LookState = {
@@ -78,6 +92,9 @@ export type LookState = {
     banner: LookReason;
     // Why the conversation is not available now, for the segment's tip, or null.
     reason: LookReason;
+    // The conversation is wanted and ready, and the terminal, which has the keyboard, keeps the front until it lets go of
+    // it or the developer chooses: no banner, since nothing is wrong.
+    waiting?: boolean;
 };
 
 export function readLook(value: unknown): Look {
@@ -117,6 +134,11 @@ const RemoteReason: LookReason = {
     choose: false,
     retry: false,
 };
+
+// What makes two reasons the same one: the line a developer closed comes back for another.
+export function reasonSignature(reason: LookReason): string {
+    return reason == null ? "" : `${reason.messagetext?.code ?? ""}|${reason.message}`;
+}
 
 export function availabilityReason(availability: Availability): LookReason {
     if (availability == null || availability.status === "available") {
@@ -182,10 +204,11 @@ export type LookRecord = {
 
 export const EmptyRecord: LookRecord = { key: "", availability: null, refusal: null };
 
-// Whether wavesrv's word on the session can change without the run changing: the window then listens to the companion's
-// events, which wavesrv publishes while a companion view holds the block.
+// Whether wavesrv's word on the session can change without the run changing: the window then asks again when the agent's
+// state changes (a prompt sent is what writes a session, and nothing else tells the window) and on the companion's
+// events, which wavesrv publishes only while a companion view holds the block.
 export function mayBecomeAvailable(record: LookRecord): boolean {
-    if (record.refusal != null) {
+    if (record.refusal != null && !record.refusal.unseen) {
         return true;
     }
     const status = record.availability?.status;

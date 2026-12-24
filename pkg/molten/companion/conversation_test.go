@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
+	"github.com/wavetermdev/waveterm/pkg/molten/uimsg"
 )
 
 // A bound for the waits of these tests: it only ends a failing run, whatever the load of the machine.
@@ -332,6 +333,27 @@ func TestConversationReasonOfAnUnreadableSession(t *testing.T) {
 	w.status = StatusLive
 	if text, _ := w.conversationReason(); text != nil {
 		t.Errorf("a readable session has a conversation: %+v", text)
+	}
+}
+
+// A session not found is only an answer once the loop looked for it: a view that is told "searching" before that puts the
+// terminal back for a moment that is over by its next question.
+func TestConversationIsLoadingBeforeTheFirstSearchForTheSession(t *testing.T) {
+	before := &watcher{hasRun: true, agent: "claude", status: StatusLoading}
+	if v := before.conversation(0); v.Status != ConvStatusLoading || v.MessageText != nil {
+		t.Errorf("before the first search the answer is loading: %+v", v)
+	}
+	searched := &watcher{hasRun: true, agent: "claude", status: StatusSearching}
+	if v := searched.conversation(0); v.Status != ConvStatusReason || v.MessageText == nil || v.MessageText.Code != "conversation.searching" {
+		t.Errorf("after it the session is not found: %+v", v)
+	}
+	waiting := &watcher{hasRun: true, agent: "claude", status: StatusSearching, messageText: uimsg.Make("companion.newsession"), message: "A new session started."}
+	if v := waiting.conversation(0); v.Status != ConvStatusReason || v.MessageText.Code != "companion.newsession" {
+		t.Errorf("a session the agent has not written yet keeps its own words: %+v", v)
+	}
+	other := &watcher{hasRun: true, agent: "codex", status: StatusLoading}
+	if v := other.conversation(0); v.Status != ConvStatusReason || v.MessageText.Code != "conversation.agent" {
+		t.Errorf("an agent whose session is not read has its reason at once: %+v", v)
 	}
 }
 

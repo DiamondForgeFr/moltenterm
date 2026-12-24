@@ -182,6 +182,15 @@ describe("when wavesrv's word can change without the run changing", () => {
         expect(mayBecomeAvailable(record({ availability: available, refusal: refusalOf("x") }))).toBe(true);
     });
 
+    it("is not so after a refusal that only the view can see: a format it cannot read does not change by itself", () => {
+        const unreadable = refusalOf("Claude Code 9.9 writes a session MoltenTerm cannot read.", {
+            code: "conversation.unsupported",
+        });
+        expect(unreadable.unseen).toBe(true);
+        expect(refusalOf("x", { code: "conversation.searching" }).unseen).toBe(false);
+        expect(mayBecomeAvailable(record({ availability: available, refusal: unreadable }))).toBe(false);
+    });
+
     it("is not so for an available session, a terminal without an agent or one that is remote or not asked yet", () => {
         for (const status of ["available", "noagent", "agent", "remote"] as const) {
             expect(mayBecomeAvailable(record({ availability: { blockid: "b1", status } })), status).toBe(false);

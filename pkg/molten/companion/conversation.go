@@ -204,6 +204,12 @@ func (w *watcher) conversation(since int64) ConversationView {
 		v.Status = ConvStatusLoading
 		return v
 	}
+	if w.status == StatusLoading && w.path == "" && w.hasRun && w.messageText == nil && conversationAgent(w.agent) {
+		// The loop found the agent's run and has not yet looked for its session: "not found" is not the answer yet, and a
+		// view that took it for one would put the terminal back for a moment that is over by its next question.
+		v.Status = ConvStatusLoading
+		return v
+	}
 	if text, message := w.conversationReason(); text != nil {
 		v.Status, v.MessageText, v.Message = ConvStatusReason, text, message
 		return v

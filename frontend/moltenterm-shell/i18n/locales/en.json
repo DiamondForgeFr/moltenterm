@@ -2172,7 +2172,8 @@
             "conversationTip": "Show the conversation ({shortcut})",
             "fallback": "The terminal is shown instead. {reason}",
             "choose": "Choose the session",
-            "retry": "Try again"
+            "retry": "Try again",
+            "dismiss": "Close this message"
         },
         "tool": {
             "read": "Read",

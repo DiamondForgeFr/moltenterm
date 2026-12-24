@@ -5,12 +5,11 @@
 // elsewhere (shortcuts/registry.ts). It is the terminal's own key as long as the terminal has no switch: the handler says
 // it did nothing, and the key goes on to the shell.
 
-import { globalStore } from "@/app/store/jotaiStore";
-import { getLayoutModelForStaticTab } from "@/layout/index";
+import { getBlockComponentModel } from "@/app/store/global";
 import { isMacOS } from "@/util/platformutil";
 import { formatShortcutById } from "../shortcuts/format";
 import { findShortcut } from "../shortcuts/registry";
-import { focusLook } from "./look-focus";
+import { conversationInFront, focusedBlockId, focusLook } from "./look-focus";
 import { LookStore } from "./look-store";
 
 export function conversationToggleShortcutId(mac = isMacOS()): string {
@@ -21,9 +20,15 @@ export function conversationToggleKeys(mac = isMacOS()): string {
     return formatShortcutById(conversationToggleShortcutId(mac), mac);
 }
 
-function focusedBlockId(): string {
-    const layoutModel = getLayoutModelForStaticTab();
-    return layoutModel == null ? null : (globalStore.get(layoutModel.focusedNode)?.data?.blockId ?? null);
+// Hands a key to the view of the focused block, which says whether it took it. A terminal under its conversation takes no
+// key: they are the conversation's, whose list moves by Page, Home and End like any scrolled page, and the terminal's own
+// keys (scrolling its history, switching its mode) would act on what the developer cannot see.
+export function dispatchKeyToBlock(blockId: string, waveEvent: WaveKeyboardEvent): boolean {
+    if (conversationInFront(blockId)) {
+        return false;
+    }
+    const viewModel = getBlockComponentModel(blockId)?.viewModel;
+    return viewModel?.keyDownHandler != null && !!viewModel.keyDownHandler(waveEvent);
 }
 
 export function toggleFocusedLook(blockId: string = focusedBlockId()): boolean {

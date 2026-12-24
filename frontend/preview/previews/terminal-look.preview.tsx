@@ -14,7 +14,7 @@ import { useState } from "react";
 import "../../app/block/block.scss";
 import "../../app/view/term/term.scss";
 import { ConversationHostView } from "../../moltenterm-shell/conversation/conversation-host";
-import { ConversationLayerView } from "../../moltenterm-shell/conversation/conversation-layer";
+import { ConversationLayerView, TermStageView } from "../../moltenterm-shell/conversation/conversation-layer";
 import {
     ConversationState,
     ConvItem,
@@ -194,6 +194,7 @@ const TerminalLines = [
 function SceneFrame({ scene }: { scene: Scene }) {
     const [chosen, setChosen] = useState<Look>(scene.chosen);
     const [refusal, setRefusal] = useState<LookReason>(scene.refusal ?? null);
+    const [closed, setClosed] = useState(false);
     const state = lookState({
         preview: true,
         agent: "claude",
@@ -220,7 +221,14 @@ function SceneFrame({ scene }: { scene: Scene }) {
                         <div className="block-frame-text">{iconsOnly ? "Ada" : "Ada · shop-web"}</div>
                         <div className="grow" />
                         <div className="block-frame-end-icons">
-                            <LookSwitchView state={state} onChoose={setChosen} iconsOnly={iconsOnly} />
+                            <LookSwitchView
+                                state={state}
+                                onChoose={(look) => {
+                                    setChosen(look);
+                                    setClosed(false);
+                                }}
+                                iconsOnly={iconsOnly}
+                            />
                             {["sliders", "xmark"].map((icon) => (
                                 <div key={icon} className="wave-iconbutton">
                                     <i className={`fa fa-solid fa-${icon} text-secondary`} />
@@ -230,13 +238,11 @@ function SceneFrame({ scene }: { scene: Scene }) {
                     </div>
                     <div className="block-frame-default-body flex min-h-0 grow flex-col">
                         <div className="view-term term-mode-term" data-testid="look-term-view">
-                            <div className="term-stage">
-                                <div
-                                    className="term-connectelem font-mono text-12 text-secondary"
-                                    data-testid="look-term-element"
-                                    data-covered={covered ? "" : undefined}
-                                    inert={covered}
-                                >
+                            <TermStageView
+                                covered={covered}
+                                className="font-mono text-12 text-secondary"
+                                testId="look-term-element"
+                                terminal={
                                     <div className="flex flex-col">
                                         {TerminalLines.map((line, i) => (
                                             <div key={i} className="whitespace-pre">
@@ -244,22 +250,27 @@ function SceneFrame({ scene }: { scene: Scene }) {
                                             </div>
                                         ))}
                                     </div>
-                                </div>
+                                }
+                            >
                                 <ConversationLayerView
                                     displayed={state.displayed}
                                     showing={true}
                                     blockId="preview"
-                                    banner={state.banner}
+                                    banner={closed ? null : state.banner}
                                     onRefuse={setRefusal}
                                     onChoose={() => console.log("choose the session")}
-                                    onRetry={() => setRefusal(null)}
+                                    onRetry={() => {
+                                        setRefusal(null);
+                                        setClosed(false);
+                                    }}
+                                    onDismiss={() => setClosed(true)}
                                 >
                                     <ConversationHostView
                                         blockId={`preview-${scene.name}`}
                                         state={scene.conversation}
                                     />
                                 </ConversationLayerView>
-                            </div>
+                            </TermStageView>
                         </div>
                     </div>
                 </div>

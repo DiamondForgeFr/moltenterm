@@ -1323,6 +1323,8 @@ func (w *watcher) step() bool {
 	w.lock.Unlock()
 	if newRun {
 		w.unlink()
+		// The previous run's status says nothing of this one, whose session has not been looked for yet.
+		w.setStatus(StatusLoading, nil, "")
 		w.adapter = w.m.adapterFor(run.Agent)
 		if err := w.refreshInfo(true); err != nil {
 			w.setStatus(StatusError, uimsg.Make("companion.terminalunreadable"), "This terminal could not be read.")

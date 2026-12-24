@@ -8,8 +8,9 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { I18nModel } from "../i18n/i18n";
+import { focusLook } from "./look-focus";
 import { HiddenLook, LookState } from "./look-model";
-import { LookSwitchView } from "./look-switch";
+import { chooseOnSwitch, LookSwitchView, watchHeaderWidth } from "./look-switch";
 
 vi.mock("@/app/store/global", () => ({ getBlockMetaKeyAtom: vi.fn(), getSettingsKeyAtom: vi.fn() }));
 vi.mock("@/app/store/wos", () => ({ makeORef: (type: string, id: string) => `${type}:${id}` }));
@@ -112,5 +113,72 @@ describe("the switch", () => {
         const html = draw(shown());
         expect(html).toContain('aria-label="Afficher ce terminal en"');
         expect(html).toContain('data-tip="Afficher la conversation (⇧⌘Y)"');
+    });
+});
+
+describe("where the keyboard goes when a look is chosen", () => {
+    it("follows the choice made with the pointer", () => {
+        const choose = vi.fn();
+        chooseOnSwitch("b1", "conversation", false, { choose });
+        expect(choose).toHaveBeenCalledWith("b1", "conversation");
+        expect(focusLook).toHaveBeenCalledWith("b1", "conversation");
+    });
+
+    it("stays on the switch for a choice made with its arrows, which would otherwise throw it into the conversation", () => {
+        vi.mocked(focusLook).mockClear();
+        const choose = vi.fn();
+        chooseOnSwitch("b1", "conversation", true, { choose });
+        chooseOnSwitch("b1", "terminal", true, { choose });
+        expect(choose).toHaveBeenCalledTimes(2);
+        expect(focusLook).not.toHaveBeenCalled();
+    });
+});
+
+// The header's width is read only while the switch is drawn: with the setting off, no terminal's header is observed.
+describe("the watch of the header's width", () => {
+    const header = { clientWidth: 300 } as unknown as Element;
+    const anchor = { closest: () => header } as unknown as Element;
+    const fakeObserver = () => {
+        const log = { made: 0, observed: [] as unknown[], disconnected: 0, resize: null as () => void };
+        const make = (onResize: () => void) => {
+            log.made++;
+            log.resize = onResize;
+            return {
+                observe: (el: unknown) => log.observed.push(el),
+                disconnect: () => {
+                    log.disconnected++;
+                },
+            };
+        };
+        return { log, make };
+    };
+
+    afterEach(() => {
+        vi.unstubAllGlobals();
+    });
+
+    it("observes nothing while the switch is not drawn", () => {
+        vi.stubGlobal("getComputedStyle", () => ({ paddingLeft: "0", paddingRight: "0" }));
+        const { log, make } = fakeObserver();
+        const seen: boolean[] = [];
+        const stop = watchHeaderWidth(anchor, 460, false, (narrow) => seen.push(narrow), make);
+        expect(log.made).toBe(0);
+        expect(seen).toEqual([]);
+        stop();
+    });
+
+    it("measures the header, follows its width and lets go of it", () => {
+        let padding = "0";
+        vi.stubGlobal("getComputedStyle", () => ({ paddingLeft: padding, paddingRight: "0" }));
+        const { log, make } = fakeObserver();
+        const seen: boolean[] = [];
+        const stop = watchHeaderWidth(anchor, 260, true, (narrow) => seen.push(narrow), make);
+        expect(log.observed).toEqual([header]);
+        expect(seen).toEqual([false]);
+        padding = "60px";
+        log.resize();
+        expect(seen).toEqual([false, true]);
+        stop();
+        expect(log.disconnected).toBe(1);
     });
 });
