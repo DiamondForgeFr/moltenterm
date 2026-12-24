@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
+	"github.com/wavetermdev/waveterm/pkg/molten/agentquestion"
 	"github.com/wavetermdev/waveterm/pkg/molten/uimsg"
 	"github.com/wavetermdev/waveterm/pkg/panichandler"
 )
@@ -33,6 +34,11 @@ import (
 //     agent's own prompt answers those at once, as before.
 //   - A request is opened in one call, which answers at once, and awaited in a second the hook makes only when the first
 //     said the request is held: a slow wavesrv costs a prompt that is not held no more than the short budget it always had.
+//   - A question of the agent (AskUserQuestion, FR-CONV-003, #3070) is held only for a conversation view, which says so in
+//     its watch (Gate.WatchQuestions) and answers it with the picks of each question, never with a label: the gate reads the
+//     question itself (pkg/molten/agentquestion), keeps what it read, checks the picks against it and builds the answers. A
+//     question it cannot read in full is never held. No mode and no allow ever answers a question; declining it is a deny
+//     that says so. The agent's dialog stays in the terminal and takes the question back whenever the gate lets it go.
 //   - An autonomous mode belongs to one terminal, one agent session id and one run of the agent (its process). It is never
 //     inherited by a new session nor by a new run of the same session (`claude --continue`, `--resume`, `--session-id`);
 //     a period ends by itself; "always" is the only one kept across a restart of MoltenTerm, in a file of the data folder,
@@ -52,6 +58,9 @@ const (
 	GateAllow    = "allow"
 	GateDeny     = "deny"
 	GateTerminal = "terminal"
+	// GateAnswerQuestions: the answers to a held question (GateAnswer.Picks). A question takes this, a deny (declining it)
+	// or the terminal, never an allow.
+	GateAnswerQuestions = "answer"
 
 	GateAnswered = "answered"
 	GateGone     = "gone"
@@ -60,6 +69,9 @@ const (
 	// What a request is for the windows: held for the developer's answer, or only to be answered in the terminal.
 	RequestHeld     = "held"
 	RequestTerminal = "terminal"
+
+	// RequestKindQuestion: the request is the agent's question to the developer (GateRequest.Kind).
+	RequestKindQuestion = "question"
 
 	// The modes of a session; a session with none asks (the default).
 	ModeAsk    = "ask"
@@ -102,6 +114,8 @@ const (
 	runStartTolerance = 1000
 
 	gateDenyMessage = "The developer denied this in MoltenTerm."
+	// What the agent reads when the developer declines a question: not a refusal of the work, a question left unanswered.
+	gateDeclineMessage = "The developer declined to answer this question in MoltenTerm."
 )
 
 // RunRef is a run of an agent in a terminal: its process, and when it started to tell a reused pid apart.
@@ -146,6 +160,10 @@ type GateRequest struct {
 	// Reason: why the request stays with the developer (the deny list's), State RequestTerminal.
 	Reason     string      `json:"reason,omitempty"`
 	ReasonText *uimsg.Text `json:"reasontext,omitempty"`
+	// Kind is RequestKindQuestion for a held question of the agent, empty for a permission. A held question carries what it
+	// asks in Questions, read in full by agentquestion, and no ToolInput: the window never answers from a copy of the input.
+	Kind      string                   `json:"kind,omitempty"`
+	Questions []agentquestion.Question `json:"questions,omitempty"`
 }
 
 // Autonomy is a session whose requests are approved without asking, for the run it was set in.
@@ -174,11 +192,13 @@ type GateState struct {
 	Autonomy []Autonomy    `json:"autonomy"`
 }
 
-// GateAnswer is a window's click on a held request.
+// GateAnswer is a window's click on a held request. Picks answers a held question (GateAnswerQuestions), one for each of
+// its questions, in their order.
 type GateAnswer struct {
-	Id       string `json:"id"`
-	BlockId  string `json:"blockid"`
-	Decision string `json:"decision"`
+	Id       string               `json:"id"`
+	BlockId  string               `json:"blockid"`
+	Decision string               `json:"decision"`
+	Picks    []agentquestion.Pick `json:"picks,omitempty"`
 }
 
 type GateResult struct {
@@ -240,10 +260,19 @@ type GateEnv struct {
 
 type gateDecision struct {
 	decision string
+	// answers: the answers of a question, built by the gate from the picks (GateAnswerQuestions).
+	answers map[string]string
 }
 
 type gateEntry struct {
 	view GateRequest
+	// input, questions: what a held question was asked, as the agent sent it and as the gate read it. Answers are built
+	// from these, never from what a window shows or sends back.
+	input     map[string]any
+	questions []agentquestion.Question
+	// run: the run of the agent that asked, when MoltenTerm could tell it from another. A window's answer counts only
+	// while that run is the one in the terminal.
+	run RunRef
 	// answer receives the developer's decision of a held request; finished is closed when the request left the list,
 	// answered or not; stop ends its deadline's timer.
 	answer   chan gateDecision
@@ -272,6 +301,8 @@ type Gate struct {
 	parked map[string]*gateEntry
 	modes  map[string]*gateMode
 	leases map[string]time.Time
+	// questionLeases: the terminals a conversation view shows, which answers the agent's questions (WatchQuestions).
+	questionLeases map[string]time.Time
 	// seen: the run last seen alive in a terminal, to tell its end from MoltenTerm not knowing it yet after a restart.
 	seen map[string]RunRef
 	// flights: the permission requests of each terminal that may be on its agent's screen (flight.go, #3070); flightSeq
@@ -301,7 +332,7 @@ func MakeGate(env GateEnv) *Gate {
 	}
 	g := &Gate{
 		env: env, pending: map[string]*gateEntry{}, parked: map[string]*gateEntry{}, modes: map[string]*gateMode{},
-		leases: map[string]time.Time{}, seen: map[string]RunRef{}, flights: map[string]*flight{},
+		leases: map[string]time.Time{}, questionLeases: map[string]time.Time{}, seen: map[string]RunRef{}, flights: map[string]*flight{},
 	}
 	if env.LoadAlways != nil {
 		g.loadAlways(env.LoadAlways())
@@ -354,7 +385,9 @@ func (g *Gate) State() GateState {
 		if e.view.State == RequestTerminal && now.Sub(time.UnixMilli(e.view.At)) > terminalKeep {
 			continue
 		}
-		state.Requests = append(state.Requests, e.view)
+		view := e.view
+		view.Questions = agentquestion.Copy(view.Questions)
+		state.Requests = append(state.Requests, view)
 	}
 	sort.Slice(state.Requests, func(i, j int) bool {
 		a, b := state.Requests[i], state.Requests[j]
@@ -390,13 +423,28 @@ func (g *Gate) Watch(blockId string) {
 	}
 	g.lock.Lock()
 	defer g.lock.Unlock()
+	g.renewLeaseLocked(g.leases, blockId)
+}
+
+// WatchQuestions notes that a conversation view shows the terminal, for the lease's time: only then is a question of its
+// agent held, because only a conversation view answers one. It is a lease of its own: the companion's Watch never gives it.
+func (g *Gate) WatchQuestions(blockId string) {
+	if blockId == "" {
+		return
+	}
+	g.lock.Lock()
+	defer g.lock.Unlock()
+	g.renewLeaseLocked(g.questionLeases, blockId)
+}
+
+func (g *Gate) renewLeaseLocked(leases map[string]time.Time, blockId string) {
 	now := g.env.Now()
-	for id, until := range g.leases {
+	for id, until := range leases {
 		if !until.After(now) {
-			delete(g.leases, id)
+			delete(leases, id)
 		}
 	}
-	g.leases[blockId] = now.Add(WatchLease)
+	leases[blockId] = now.Add(WatchLease)
 }
 
 func (g *Gate) Watching(blockId string) bool {
@@ -406,10 +454,19 @@ func (g *Gate) Watching(blockId string) bool {
 	return ok && until.After(g.env.Now())
 }
 
-// HoldRequest is a request to keep for the developer's answer, at most Hold.
+func (g *Gate) WatchingQuestions(blockId string) bool {
+	g.lock.Lock()
+	defer g.lock.Unlock()
+	until, ok := g.questionLeases[blockId]
+	return ok && until.After(g.env.Now())
+}
+
+// HoldRequest is a request to keep for the developer's answer, at most Hold. Questions, read by agentquestion from
+// Req.ToolInput, make it the agent's question: it is held to be answered, never allowed.
 type HoldRequest struct {
-	Req  PermissionRequest
-	Hold time.Duration
+	Req       PermissionRequest
+	Hold      time.Duration
+	Questions []agentquestion.Question
 }
 
 // Open keeps the request for the developer's answer, at most Hold from now, and says at once that it does: the hook
@@ -420,6 +477,16 @@ func (g *Gate) Open(h HoldRequest) string {
 	}
 	now := g.env.Now()
 	e := g.makeEntry(h.Req, RequestHeld, "")
+	if len(h.Questions) > 0 {
+		e.view.Kind, e.view.ToolInput, e.view.Clipped = RequestKindQuestion, nil, false
+		e.questions, e.input = agentquestion.Copy(h.Questions), h.Req.ToolInput
+		e.view.Questions = agentquestion.Copy(h.Questions)
+	}
+	if g.env.RunOf != nil {
+		if run, ok := g.env.RunOf(h.Req.BlockId); ok {
+			e.run = run
+		}
+	}
 	e.view.Deadline = now.Add(h.Hold).UnixMilli()
 	e.answer, e.finished = make(chan gateDecision, 1), make(chan struct{})
 	timer, stop := g.env.Timer(h.Hold)
@@ -461,7 +528,7 @@ func (g *Gate) wait(ctx context.Context, id string, blockId string) (PermissionA
 	defer g.forgetParked(e)
 	select {
 	case d := <-e.answer:
-		return answerOfDecision(d), e.flight
+		return answerOfDecision(e, d), e.flight
 	case <-e.finished:
 	case <-ctx.Done():
 		if g.dropIfPending(e) {
@@ -472,7 +539,7 @@ func (g *Gate) wait(ctx context.Context, id string, blockId string) (PermissionA
 	// Taken a moment before: an answer sent then is honoured, a release is not an answer.
 	select {
 	case d := <-e.answer:
-		return answerOfDecision(d), e.flight
+		return answerOfDecision(e, d), e.flight
 	default:
 		return PermissionAnswer{}, e.flight
 	}
@@ -509,7 +576,16 @@ func (g *Gate) forgetParked(e *gateEntry) {
 	delete(g.parked, e.view.Id)
 }
 
-func answerOfDecision(d gateDecision) PermissionAnswer {
+// answerOfDecision is what the hook prints for the developer's decision. A question is allowed only with its answers, which
+// the hook gives the agent as the tool's own updated input; any other decision on a question is a decline, and an allow
+// never reaches one (answer, setMode), so this is the last of three places that refuse it.
+func answerOfDecision(e *gateEntry, d gateDecision) PermissionAnswer {
+	if e.view.Kind == RequestKindQuestion {
+		if d.decision == GateAnswerQuestions && len(d.answers) > 0 {
+			return PermissionAnswer{Decision: PermissionAllow, Input: agentquestion.UpdatedInput(e.input, d.answers)}
+		}
+		return PermissionAnswer{Decision: PermissionDeny, Message: gateDeclineMessage}
+	}
 	if d.decision == GateAllow {
 		return PermissionAnswer{Decision: PermissionAllow}
 	}
@@ -597,31 +673,54 @@ func (g *Gate) dropIfPending(e *gateEntry) bool {
 }
 
 // Answer gives the developer's decision to the request held under that id in that terminal; anything else is gone. An
-// Allow is refused for a request whose input is shown cut: what cannot be read in full is answered in the terminal.
+// Allow is refused for a request whose input is shown cut: what cannot be read in full is answered in the terminal. A
+// question takes its answers (GateAnswerQuestions), a deny (declining it) or the terminal, never an allow; the answers
+// are checked against the questions the gate holds, and a permission takes no answers.
 func (g *Gate) Answer(a GateAnswer) GateResult {
-	if a.Decision != GateAllow && a.Decision != GateDeny && a.Decision != GateTerminal {
+	if a.Decision != GateAllow && a.Decision != GateDeny && a.Decision != GateTerminal && a.Decision != GateAnswerQuestions {
 		return GateResult{Status: GateInvalid}
 	}
-	result := g.answer(a)
+	var current RunRef
+	running := false
+	if g.env.RunOf != nil {
+		current, running = g.env.RunOf(a.BlockId)
+	}
+	result := g.answer(a, current, running)
 	if result.Status == GateAnswered {
 		g.changed()
 	}
 	return result
 }
 
-func (g *Gate) answer(a GateAnswer) GateResult {
+func (g *Gate) answer(a GateAnswer, current RunRef, running bool) GateResult {
 	g.lock.Lock()
 	defer g.lock.Unlock()
 	e := g.pending[a.Id]
 	if e == nil || a.Id == "" || e.view.BlockId != a.BlockId || e.view.State != RequestHeld || e.taken {
 		return GateResult{Status: GateGone}
 	}
+	// A run that MoltenTerm told apart when it asked must still be the one in the terminal: another run's dialog is not
+	// the one the developer saw, and the settle that drops its requests may not have come yet.
+	if e.run.Known() && (!running || !SameRun(e.run, current)) {
+		return GateResult{Status: GateGone}
+	}
 	if a.Decision == GateAllow && e.view.Clipped {
 		return GateResult{Status: GateInvalid}
 	}
+	question := e.view.Kind == RequestKindQuestion
+	if (question && a.Decision == GateAllow) || (!question && a.Decision == GateAnswerQuestions) {
+		return GateResult{Status: GateInvalid}
+	}
+	var answers map[string]string
+	if a.Decision == GateAnswerQuestions {
+		var ok bool
+		if answers, ok = agentquestion.AnswersOf(e.questions, a.Picks); !ok {
+			return GateResult{Status: GateInvalid}
+		}
+	}
 	delete(g.pending, a.Id)
 	if a.Decision != GateTerminal {
-		e.answer <- gateDecision{decision: a.Decision}
+		e.answer <- gateDecision{decision: a.Decision, answers: answers}
 	}
 	g.takeLocked(e)
 	return GateResult{Status: GateAnswered}
@@ -730,6 +829,7 @@ func (g *Gate) ForgetBlock(blockId string) {
 		}
 	}
 	delete(g.leases, blockId)
+	delete(g.questionLeases, blockId)
 	delete(g.seen, blockId)
 	delete(g.flights, blockId)
 	persist := false
@@ -823,7 +923,7 @@ func (g *Gate) setMode(key string, m *gateMode) []*gateEntry {
 	g.seen[m.view.BlockId] = m.view.run()
 	var answered []*gateEntry
 	for id, e := range g.pending {
-		if e.view.State != RequestHeld || e.view.Clipped || e.view.BlockId != m.view.BlockId || !strings.EqualFold(e.view.SessionId, m.view.SessionId) {
+		if e.view.State != RequestHeld || e.view.Kind == RequestKindQuestion || e.view.Clipped || e.view.BlockId != m.view.BlockId || !strings.EqualFold(e.view.SessionId, m.view.SessionId) {
 			continue
 		}
 		delete(g.pending, id)

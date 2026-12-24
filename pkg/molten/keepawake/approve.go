@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
+	"github.com/wavetermdev/waveterm/pkg/molten/agentquestion"
 	"github.com/wavetermdev/waveterm/pkg/molten/uimsg"
 )
 
@@ -66,7 +67,7 @@ type PermissionRequest struct {
 // PermissionAnswer: Decision is PermissionAllow, PermissionDeny (Brokk's own session, #2257), or empty to leave the
 // request to the agent's prompt. Updated: the agent's own suggested rules to apply ("always allow"); Message: why a
 // deny, for the agent; Input: the tool's input to run it with, an allow's only (the developer's answers to a question
-// of Brokk's agent, #2382).
+// of Brokk's agent, #2382, or of the conversation view, #3070).
 type PermissionAnswer struct {
 	Decision string         `json:"decision,omitempty"`
 	Reason   string         `json:"reason,omitempty"`
@@ -307,6 +308,10 @@ func sortSessions(sessions []AutoApproveSession) {
 
 // approvalDetail is what the log shows of a request: the command, the path, or the input itself.
 func approvalDetail(req PermissionRequest) string {
+	// The agent's question is the developer's own business: what it asks never goes to the log (FR-CONV-003, #3070).
+	if req.ToolName == agentquestion.Tool {
+		return ""
+	}
 	detail := ""
 	for _, key := range []string{"command", "file_path", "path", "notebook_path", "url", "pattern"} {
 		if s, ok := req.ToolInput[key].(string); ok && s != "" {
