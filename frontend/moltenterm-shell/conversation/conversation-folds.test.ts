@@ -62,10 +62,10 @@ describe("the folds", () => {
 });
 
 describe("the draft seam", () => {
-    it("offers nothing to write into until a message field holds it", () => {
+    it("offers nothing to write into until a message field holds it, and keeps what a hand-off says for the field to show", () => {
         expect(hasDraftField("b1")).toBe(false);
         expect(fillDraft("b1", "Explain this")).toBe(false);
-        expect(keptOf("b1")).toBeNull();
+        expect(keptOf("b1").draft).toBe("Explain this");
     });
 
     it("fills the field and the kept draft with a starting point, and sends nothing", () => {

@@ -17,7 +17,8 @@
 import { globalStore } from "@/app/store/jotaiStore";
 import { atom, Atom, PrimitiveAtom } from "jotai";
 import type { ServerText } from "../../i18n/server-text";
-import { keep, keptOf } from "../conversation-kept";
+import { noteSent } from "../conversation-draft";
+import { draftOf, keep, watchDraft } from "../conversation-kept";
 import type { ConversationState } from "../conversation-model";
 import { echoText, findEchoes } from "./composer-echo";
 import {
@@ -54,6 +55,9 @@ export type ComposerFacts = {
     // When the run started (the agent state's `started`), 0 when unknown. A message carries it, and wavesrv types it only into
     // the run it was written for: another agent that took the terminal meanwhile gets nothing.
     started?: number;
+    // The conversation's own state line draws the waiting domino (the agent works, in its prompt or in the background): the
+    // field draws none, so that the page never shows two (#3070, joined with the strip of #3069).
+    lineLoads?: boolean;
 };
 
 export const NoFacts: ComposerFacts = { agent: "", name: "", working: false, waiting: false, run: "" };
@@ -65,7 +69,8 @@ export function sameFacts(a: ComposerFacts, b: ComposerFacts): boolean {
         a.working === b.working &&
         a.waiting === b.waiting &&
         a.run === b.run &&
-        (a.started ?? 0) === (b.started ?? 0)
+        (a.started ?? 0) === (b.started ?? 0) &&
+        (a.lineLoads ?? false) === (b.lineLoads ?? false)
     );
 }
 
@@ -135,7 +140,11 @@ function charCount(text: string): number {
 export class ComposerModel {
     blockId: string;
     deps: ComposerDeps;
-    draftAtom: PrimitiveAtom<string>;
+    // The text being written is the window's kept draft (conversation-kept.ts) and nothing else: this atom only reads it, and
+    // is told when anyone writes it, the field, a starting point or a hand-off.
+    draftAtom: Atom<string>;
+    private draftVersion = atom(0) as PrimitiveAtom<number>;
+    private unwatch: () => void;
     pendingAtom = atom([] as PendingMessage[]) as PrimitiveAtom<PendingMessage[]>;
     noticeAtom = atom(null as ComposerNotice) as PrimitiveAtom<ComposerNotice>;
     // The notice while it is still about the terminal's agent.
@@ -161,7 +170,11 @@ export class ComposerModel {
     constructor(blockId: string, deps: ComposerDeps) {
         this.blockId = blockId;
         this.deps = deps;
-        this.draftAtom = atom(keptOf(blockId)?.draft ?? "") as PrimitiveAtom<string>;
+        this.draftAtom = atom((get) => {
+            get(this.draftVersion);
+            return draftOf(blockId);
+        });
+        this.unwatch = watchDraft(blockId, () => this.draftChanged());
         this.shownNoticeAtom = atom((get) => {
             const notice = get(this.noticeAtom);
             if (notice == null || notice.run == null || notice.run === get(deps.facts).run) {
@@ -230,9 +243,18 @@ export class ComposerModel {
     }
 
     private writeDraft(text: string) {
-        this.write(this.draftAtom, text);
-        if (!this.disposed) {
-            keep(this.blockId, { draft: text });
+        if (this.disposed) {
+            return;
+        }
+        keep(this.blockId, { draft: text });
+    }
+
+    // The kept draft changed, by the field or from outside (a starting point, a hand-off): the field shows it, and what was
+    // said about the last try is no longer about the text in it.
+    private draftChanged() {
+        this.write(this.draftVersion, this.read(this.draftVersion) + 1);
+        if (this.read(this.noticeAtom) != null) {
+            this.write(this.noticeAtom, null);
         }
     }
 
@@ -318,6 +340,7 @@ export class ComposerModel {
         this.writeDraft("");
         this.write(this.noticeAtom, null);
         this.write(this.busyAtom, true);
+        noteSent(this.blockId);
         let result: ConversationSendResult = null;
         try {
             result = await this.deps.send({
@@ -470,6 +493,7 @@ export class ComposerModel {
 
     dispose() {
         this.disposed = true;
+        this.unwatch();
         for (const cancel of this.timers.values()) {
             cancel();
         }
