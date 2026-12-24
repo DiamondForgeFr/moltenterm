@@ -143,8 +143,10 @@ type ConvToolCall struct {
 	Added   int    `json:"added,omitempty"`
 	Removed int    `json:"removed,omitempty"`
 	Path    string `json:"path,omitempty"`
-	// Edits: the change of each file, with its diff, the first convMaxEdits of them.
+	// Edits: the change of each file, with its diff, the first convMaxEdits of them. Files: how many files the call
+	// changed in all, which is more than Edits when it changed more than it keeps.
 	Edits []ConvEdit `json:"edits,omitempty"`
+	Files int        `json:"files,omitempty"`
 	// Approval: the call waits for the developer's permission.
 	Approval bool `json:"approval,omitempty"`
 	// Done: the result was recorded.
@@ -670,6 +672,7 @@ func (tl *Timeline) fileEdit(path string, kind string, diff string) {
 	added, removed := countDiff(diff)
 	item.Tool.Added += added
 	item.Tool.Removed += removed
+	item.Tool.Files++
 	path = cutString(termtext.RevealHidden(termtext.Plain(path)), MaxPathBytes)
 	if item.Tool.Path == "" {
 		item.Tool.Path = path

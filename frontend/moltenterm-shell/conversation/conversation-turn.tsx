@@ -6,7 +6,7 @@
 // is drawn again only when its own items change.
 
 import { CircleSlash, GitCompareArrows, SquareTerminal } from "lucide-react";
-import { memo, useMemo } from "react";
+import { memo, useRef } from "react";
 import { useT } from "../i18n/i18n";
 import { MoltenButton } from "../suite/button";
 import { Tag } from "../suite/labels";
@@ -17,7 +17,7 @@ import { MessageImages } from "./conversation-images";
 import { ConvItem, ConvTurn } from "./conversation-model";
 import { AgentText, CopyButton, CutNote } from "./conversation-parts";
 import { LiveTime, WorkView } from "./conversation-step";
-import { Block, hasChanges, planTurn, turnLines } from "./conversation-steps";
+import { Block, hasChanges, plannedTurn, reusePlan, turnLines, TurnPlan } from "./conversation-steps";
 
 function UserMessage({ item }: { item: ConvItem }) {
     const t = useT();
@@ -158,9 +158,17 @@ function WorkingRow({ since }: { since?: number }) {
     );
 }
 
+function useTurnPlan(turn: ConvTurn, open: boolean): TurnPlan {
+    const held = useRef<{ turn: ConvTurn; open: boolean; plan: TurnPlan }>(null);
+    if (held.current == null || held.current.turn !== turn || held.current.open !== open) {
+        held.current = { turn, open, plan: reusePlan(plannedTurn(turn, open), held.current?.plan) };
+    }
+    return held.current.plan;
+}
+
 export const TurnView = memo(function TurnView({ turn, open }: { turn: ConvTurn; open: boolean }) {
     const t = useT();
-    const plan = useMemo(() => planTurn(turn, open), [turn, open]);
+    const plan = useTurnPlan(turn, open);
     return (
         <div className="mt-conv-turn" data-testid="conversation-turn" data-open={open ? "" : undefined}>
             {plan.blocks.map((block) => (
@@ -193,10 +201,22 @@ export const TurnView = memo(function TurnView({ turn, open }: { turn: ConvTurn;
 // The line for what the view reads no further than: the earlier messages, left to the terminal.
 export function EarlierLine({ mode, onMore }: { mode: "more" | "loading" | "terminal"; onMore?: () => void }) {
     const t = useT();
+    const { onShowTerminal } = useConversationEnv();
     if (mode === "terminal") {
         return (
             <div className="mt-conv-note" data-centered="" data-testid="conversation-earlier">
                 {t("conversation.earlier")}
+                {onShowTerminal != null ? (
+                    <MoltenButton
+                        type="button"
+                        variant="link"
+                        size="sm"
+                        onClick={onShowTerminal}
+                        data-testid="conversation-earlier-terminal"
+                    >
+                        {t("conversation.goTerminal")}
+                    </MoltenButton>
+                ) : null}
             </div>
         );
     }

@@ -6,7 +6,16 @@
 
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { answerText, commandOf, copyText, diffLines, isHiddenCodePoint, newCodeOf } from "./conversation-copy";
+import {
+    answerText,
+    commandOf,
+    copyText,
+    diffLines,
+    isHiddenCodePoint,
+    lineSaysCommand,
+    newCodeOf,
+    ShortCommandChars,
+} from "./conversation-copy";
 
 describe("copying text", () => {
     it("is the text itself", () => {
@@ -36,7 +45,7 @@ describe("copying text", () => {
     // The one set of hidden characters: wavesrv's (pkg/molten/termtext/termtext.go) and this one are the same, so the
     // text that went through one is untouched by the other.
     it("hides the same characters as wavesrv does", () => {
-        const source = readFileSync("pkg/molten/termtext/termtext.go", "utf8");
+        const source = readFileSync(new URL("../../../pkg/molten/termtext/termtext.go", import.meta.url), "utf8");
         const body = /func isHiddenRune\(r rune\) bool \{([\s\S]*?)\n\}/.exec(source)?.[1] ?? "";
         const ranges: [number, number][] = [];
         for (const m of body.matchAll(/r >= 0x([0-9a-f]+) && r <= 0x([0-9a-f]+)/g)) {
@@ -110,6 +119,35 @@ describe("copying a command", () => {
             cut: false,
         });
         expect(commandOf(undefined)).toEqual({ text: "", cut: false });
+    });
+});
+
+describe("a command the line of its call says whole", () => {
+    const call = (command: string, target: string, extra = {}) => ({
+        name: "Bash",
+        family: "command" as const,
+        target,
+        input: JSON.stringify({ command }),
+        ...extra,
+    });
+
+    it("is one short line that the call's target already is", () => {
+        const one = call("go test ./...", "go test ./...");
+        expect(lineSaysCommand(one, commandOf(one))).toBe(true);
+    });
+
+    it("is not a command of several lines, a cut one, a long one, or one the target does not say", () => {
+        const several = call("go test ./...\necho done", "go test ./...");
+        expect(lineSaysCommand(several, commandOf(several))).toBe(false);
+        const cut = call("go test ./...", "go test ./...", { inputcut: true, input: '{"command":"go test ./...' });
+        expect(lineSaysCommand(cut, commandOf(cut))).toBe(false);
+        const long = "echo " + "x".repeat(ShortCommandChars);
+        const tall = call(long, long);
+        expect(lineSaysCommand(tall, commandOf(tall))).toBe(false);
+        const other = call("go test ./...", "Run the tests");
+        expect(lineSaysCommand(other, commandOf(other))).toBe(false);
+        const none = call("", "");
+        expect(lineSaysCommand(none, commandOf(none))).toBe(false);
     });
 });
 

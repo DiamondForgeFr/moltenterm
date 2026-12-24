@@ -53,6 +53,8 @@ export type ConvToolCall = {
     removed?: number;
     path?: string;
     edits?: ConvEdit[];
+    // How many files the call changed in all: more than edits holds when it changed more than the timeline keeps.
+    files?: number;
     approval?: boolean;
     done?: boolean;
 };
@@ -289,6 +291,18 @@ export function foldConversation(state: ConversationState, view: ConversationVie
         },
         reset: false,
     };
+}
+
+// The sub-agents the strip lists: the ones at work, quiet, stopped or failed stay, and one that finished leaves once the turn
+// it ended in is over and the next has begun (it ended before the last turn started; its start stands for its end when that is
+// not known). With no turn to tell, all stay.
+export function visibleSubagents(subagents: ConvSubagent[], last: ConvTurn | undefined): ConvSubagent[] {
+    const begun = last?.start;
+    if (begun == null || subagents == null) {
+        return subagents;
+    }
+    const kept = subagents.filter((sub) => sub.state !== "done" || (sub.ended ?? sub.started ?? begun) >= begun);
+    return kept.length === subagents.length ? subagents : kept;
 }
 
 export type ToolState = "done" | "failed" | "waiting" | "pending" | "unknown";
