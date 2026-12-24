@@ -23,6 +23,9 @@ func TestToolkitSpecialFiles(t *testing.T) {
 		if _, ok := readSkillHead(path); ok {
 			t.Fatal("FIFO accepted as skill")
 		}
+		if _, ok := readCommandHead(path); ok {
+			t.Fatal("FIFO accepted as command")
+		}
 		f, err := openNoBlock(path)
 		if err != nil {
 			t.Fatal(err)
@@ -61,5 +64,11 @@ func TestToolkitSpecialFiles(t *testing.T) {
 	}
 	if _, ok := readSkillHead(link); ok {
 		t.Fatal("symlink to FIFO accepted as skill")
+	}
+	if _, ok := readCommandHead(link); ok {
+		t.Fatal("symlink to FIFO accepted as command")
+	}
+	if _, ok := readCommandHead(device); ok {
+		t.Fatal("device accepted as command")
 	}
 }

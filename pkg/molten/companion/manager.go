@@ -216,6 +216,7 @@ type Manager struct {
 	usageVisible map[string]bool
 	// The status line relay's reports of each block, at most one a second (statuslinegate.go).
 	statusLines   map[string]*statusLineGate
+	contexts      contextStore
 	statusLineGap time.Duration
 	// The followers' loops and the usage reads they start: a closed companion's last read may still be running, and
 	// tests wait for it before the next one swaps the shared Codex usage state (#796).
@@ -444,6 +445,7 @@ func (m *Manager) ForgetBlock(blockId string) {
 	delete(m.usagePublished, blockId)
 	delete(m.usageVisible, blockId)
 	delete(m.statusLines, blockId)
+	m.contexts.forget(blockId)
 	delete(m.refusedTranscripts, blockId)
 	delete(m.plans, blockId)
 	delete(m.subagentPlans, blockId)

@@ -52,6 +52,7 @@ const (
 const (
 	maxServers        = 200
 	maxSkills         = 400
+	maxCommands       = 400
 	maxPlugins        = 200
 	maxDescriptionLen = 160
 	skillHeadBytes    = 16 * 1024
@@ -74,6 +75,17 @@ type Skill struct {
 	Description string `json:"description,omitempty"`
 	Scope       string `json:"scope"`
 	Plugin      string `json:"plugin,omitempty"`
+	// Hidden: the skill says it is not meant to be typed as a slash command (user-invocable: false).
+	Hidden bool `json:"hidden,omitempty"`
+}
+
+// Command is a slash command the session's folders hold as a file (a Markdown file of a commands folder): its name as it
+// is typed, without the slash, and the first line of its description. Its body is never read past the head.
+type Command struct {
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"`
+	Scope       string `json:"scope"`
+	Plugin      string `json:"plugin,omitempty"`
 }
 
 type Plugin struct {
@@ -90,6 +102,7 @@ type Toolkit struct {
 	Online    bool        `json:"online,omitempty"`
 	Servers   []McpServer `json:"servers,omitempty"`
 	Skills    []Skill     `json:"skills,omitempty"`
+	Commands  []Command   `json:"commands,omitempty"`
 	Plugins   []Plugin    `json:"plugins,omitempty"`
 }
 
@@ -186,6 +199,7 @@ func openRegular(path string, maxSize int64) *os.File {
 type skillHead struct {
 	Name        string `yaml:"name"`
 	Description string `yaml:"description"`
+	Invocable   *bool  `yaml:"user-invocable"`
 }
 
 // readSkills lists the skills of a folder: each sub-folder holding a SKILL.md, named by its front matter (or the
@@ -209,7 +223,8 @@ func readSkills(dir string, scope string, plugin string) []Skill {
 		if name == "" {
 			name = e.Name()
 		}
-		rtn = append(rtn, Skill{Name: name, Description: oneLine(head.Description), Scope: scope, Plugin: plugin})
+		rtn = append(rtn, Skill{Name: name, Description: oneLine(head.Description), Scope: scope, Plugin: plugin,
+			Hidden: head.Invocable != nil && !*head.Invocable})
 	}
 	return rtn
 }
@@ -280,6 +295,20 @@ func finish(tk Toolkit) Toolkit {
 	}
 	sort.SliceStable(skills, func(i, j int) bool { return less(skills[i].Scope, skills[i].Name, skills[j].Scope, skills[j].Name) })
 	tk.Skills = capped(skills, maxSkills)
+	seenCommand := map[string]bool{}
+	var commands []Command
+	for _, c := range tk.Commands {
+		key := c.Plugin + "\x00" + c.Name
+		if seenCommand[key] {
+			continue
+		}
+		seenCommand[key] = true
+		commands = append(commands, c)
+	}
+	sort.SliceStable(commands, func(i, j int) bool {
+		return less(commands[i].Scope, commands[i].Name, commands[j].Scope, commands[j].Name)
+	})
+	tk.Commands = capped(commands, maxCommands)
 	sort.SliceStable(tk.Plugins, func(i, j int) bool { return strings.ToLower(tk.Plugins[i].Name) < strings.ToLower(tk.Plugins[j].Name) })
 	tk.Plugins = capped(tk.Plugins, maxPlugins)
 	return tk

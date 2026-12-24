@@ -20,8 +20,14 @@ func TestRouteAnswersWindowsOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	req := map[string]any{"blockid": "block-other", "action": "mode", "confirmed": true}
-	for _, command := range []string{ListCommand, CheckCommand, RunCommand, AgentInputInfoCommand, AgentInputCommand, AgentRestartCommand, ConversationSendCommand} {
+	attachCommands := []string{ConversationImageStageCommand, ConversationImageDropCommand, ConversationFilesCommand, ConversationSlashCommand}
+	for _, command := range append([]string{ListCommand, CheckCommand, RunCommand, AgentInputInfoCommand, AgentInputCommand, AgentRestartCommand, ConversationSendCommand}, attachCommands...) {
 		routetest.MustRefuse(t, link, e.NonWindows(), command, req)
+	}
+	// FR-CONV-003 (#3070), AC-7 to AC-9: the images, the files and the commands of a message are the window's own as well. A
+	// terminal, an agent or a page reads no folder of another terminal and stages no image through them, not even for its own block.
+	for _, command := range attachCommands {
+		routetest.MustRefuse(t, link, []routetest.From{e.Terminal()}, command, map[string]any{"blockid": routetest.TerminalBlock, "data": "iVBORw0KGgo=", "ids": []string{"x"}})
 	}
 	ownBlock := map[string]any{"blockid": routetest.TerminalBlock, "confirmed": true}
 	routetest.MustRefuse(t, link, []routetest.From{e.Terminal()}, AgentInputCommand, ownBlock)

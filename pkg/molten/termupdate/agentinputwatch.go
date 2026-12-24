@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -379,6 +380,8 @@ type paneInput struct {
 	// other than MoltenTerm. Stopping the agent may put them back in its prompt (S4 of the review of #3088).
 	queued        int
 	queuedForeign bool
+	// imageMax: the highest "[Image #N]" the agent drew in this run (placeholders.go).
+	imageMax int
 }
 
 // The kinds of menu a submitted line may open (menuOpening).
@@ -542,6 +545,10 @@ type inputWatch struct {
 	launched map[string]bool
 	line     map[string][]byte
 	now      func() time.Time
+	// holders: per terminal, the count of the placeholders an image paste waits for (placeholders.go); armed counts them,
+	// so that the output path looks at no chunk for one when none waits.
+	holders map[string]*placeholderHolder
+	armed   atomic.Int32
 }
 
 func makeInputWatch(runOf func(string) (molten.AgentRunInfo, bool), precise func(string) bool) *inputWatch {
@@ -558,6 +565,7 @@ func makeInputWatch(runOf func(string) (molten.AgentRunInfo, bool), precise func
 		line:     map[string][]byte{},
 		now:      time.Now,
 		heard:    map[string]int64{},
+		holders:  map[string]*placeholderHolder{},
 	}
 	w.since = w.now().UnixMilli()
 	return w
@@ -1044,6 +1052,7 @@ func (m *menuTrack) hooked(hookedAt int64) {
 }
 
 func (w *inputWatch) output(blockId string, data []byte) {
+	w.notePlaceholders(blockId, data)
 	mode, modeAt, menuAt := scanClaudeScreen(data)
 	shell := ShowsClaudeShellMode(data)
 	if modeAt < 0 && menuAt < 0 && !shell {

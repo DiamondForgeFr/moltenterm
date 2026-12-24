@@ -74,6 +74,9 @@ type ConversationView struct {
 	// Subagents: the sub-agents the main agent started, whole at every answer: the view draws a line for each, and their
 	// state changes with no new turn.
 	Subagents []ConvSubagent `json:"subagents,omitempty"`
+	// Context: the share of the context window the agent says the session uses, only when it said so for this very session
+	// (contextuse.go); absent otherwise, and the view then shows no gauge.
+	Context *ConversationContext `json:"context,omitempty"`
 }
 
 // convMaxSubagents is how many sub-agents an answer lists, the ones at work first.
@@ -213,7 +216,8 @@ func (w *watcher) conversationKey() (string, int64) {
 			rev = tl.Rev()
 		}
 	}
-	return fmt.Sprintf("%d/%d/%d/%d", w.version, rev, sv, w.m.registry().Revision(w.blockId)), rev
+	return fmt.Sprintf("%d/%d/%d/%d/%s", w.version, rev, sv, w.m.registry().Revision(w.blockId),
+		w.m.contexts.key(w.blockId, transcriptSessionId(w.path))), rev
 }
 
 func (w *watcher) publishConversationIfChanged() {
@@ -267,6 +271,7 @@ func (w *watcher) conversation(since int64) ConversationView {
 	v.Turns, v.Keys, cut = tl.Turns(since, convReplyBytes)
 	v.Earlier = cut || tl.Earlier()
 	v.Subagents = convSubagents(w.m.withLeadWork(w.blockId, s.Subagents()))
+	v.Context = w.m.contexts.of(w.blockId, transcriptSessionId(w.path))
 	return v
 }
 
