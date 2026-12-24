@@ -79,7 +79,11 @@ type Env struct {
 	ReadTable func() (*proctree.Table, error)
 	ReadArgs  func(pid int32) (string, []string)
 	Cwd       func(pid int32) string
-	AgentRun  func(blockId string) (molten.AgentRunInfo, bool)
+	// Repository is the root of the repository that holds a folder, "" when none does or the root is not a project's (a
+	// home folder that is a repository itself): the @ list of the conversation view is bound by it when the workspace has no
+	// project. nil: no folder is in a repository.
+	Repository func(folder string) string
+	AgentRun   func(blockId string) (molten.AgentRunInfo, bool)
 	// FindSession resolves the session of a block's agent (companion.FindResumeSession).
 	FindSession func(blockId string, agent string, wait time.Duration) companion.ResumeSession
 	SendInput   func(blockId string, data []byte) error

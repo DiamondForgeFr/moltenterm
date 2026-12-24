@@ -122,13 +122,14 @@ func TestAnImageOfEachRasterTypeIsKept(t *testing.T) {
 	}
 }
 
-// The type is told from the bytes, never from what the window or the name says (the window says nothing of it).
+// The type is told from the bytes, never from what the window or the name says (the window says nothing of it). Two layers
+// refuse, the signature and the decoder of the header, and each is held to its own reason: a test that took either reason
+// would pass when one of the layers was gone, the other one refusing in its place.
 func TestTheTypeIsToldFromTheBytes(t *testing.T) {
 	t.Parallel()
 	svg := []byte(`<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><script>alert(1)</script></svg>`)
 	for name, data := range map[string][]byte{
 		"an SVG named like a PNG":     svg,
-		"an SVG after a PNG's name":   append([]byte("\x89PNG\r\n\x1a\n"), svg...),
 		"plain text":                  []byte("not an image at all"),
 		"an HTML page":                []byte("<!doctype html><html><body>hi</body></html>"),
 		"a PDF":                       []byte("%PDF-1.7\n1 0 obj\n"),
@@ -136,9 +137,101 @@ func TestTheTypeIsToldFromTheBytes(t *testing.T) {
 		"a bare RIFF that is no WebP": append([]byte("RIFF\x10\x00\x00\x00WAVEfmt "), make([]byte, 8)...),
 	} {
 		got := newStore(t).Stage(testBlock, data)
-		if got.Result != StatusRefused || (got.Reason != ReasonNotImage && got.Reason != ReasonMalformed) || got.Id != "" || got.MessageText == nil {
-			t.Errorf("%s: got %+v", name, got)
+		if got.Result != StatusRefused || got.Reason != ReasonNotImage || got.Id != "" || got.MessageText == nil {
+			t.Errorf("%s: the signature did not refuse it as what it is: %+v", name, got)
 		}
+	}
+}
+
+// The signature alone: what it lets through is a type the store keeps, what it refuses is not an image of those types.
+func TestTheSignatureLayerRefusesOnItsOwn(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		data []byte
+		mime string
+		ok   bool
+	}{
+		"a PNG":          {pngBytes(t), "image/png", true},
+		"a JPEG":         {jpegBytes(t), "image/jpeg", true},
+		"a GIF":          {gifBytes(t), "image/gif", true},
+		"a PNG name":     {[]byte("\x89PNG\r\n\x1a\nnothing else"), "image/png", true},
+		"text":           {[]byte("not an image at all"), "", false},
+		"a BMP":          {append([]byte("BM"), make([]byte, 60)...), "", false},
+		"an SVG":         {[]byte(`<svg xmlns="http://www.w3.org/2000/svg"></svg>`), "", false},
+		"nothing":        {nil, "", false},
+		"a PDF":          {[]byte("%PDF-1.7\n"), "", false},
+		"a WAVE in RIFF": {append([]byte("RIFF\x10\x00\x00\x00WAVEfmt "), make([]byte, 8)...), "", false},
+	} {
+		mime, ok := sniffedType(tc.data)
+		if ok != tc.ok || (ok && mime != tc.mime) {
+			t.Errorf("%s: got %q, %v", name, mime, ok)
+		}
+	}
+}
+
+// The decoder alone: bytes that start as a PNG, and are whole by their chunks, but whose header no decoder reads. Only the
+// decoder refuses them: the signature takes them for a PNG and the walk of the chunks finds nothing missing.
+func TestTheDecoderLayerRefusesOnItsOwn(t *testing.T) {
+	t.Parallel()
+	for name, data := range map[string][]byte{
+		"a PNG claiming no width":  pngClaiming(0, 7),
+		"a PNG claiming no height": pngClaiming(7, 0),
+	} {
+		if _, ok := sniffedType(data); !ok {
+			t.Fatalf("%s: the signature did not take it for a PNG: the test no longer shows the decoder alone", name)
+		}
+		if !wholeFile("image/png", data) {
+			t.Fatalf("%s: the chunks are not whole: the test no longer shows the decoder alone", name)
+		}
+		if _, _, ok := headerSize(data); ok {
+			t.Errorf("%s: the decoder read a size", name)
+		}
+		got := newStore(t).Stage(testBlock, data)
+		if got.Result != StatusRefused || got.Reason != ReasonMalformed || got.Id != "" {
+			t.Errorf("%s: the decoder did not refuse it: %+v", name, got)
+		}
+	}
+	if w, h, ok := headerSize(pngBytes(t)); !ok || w != 3 || h != 2 {
+		t.Errorf("an ordinary PNG: %d x %d, %v", w, h, ok)
+	}
+	svg := []byte(`<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><script>alert(1)</script></svg>`)
+	disguised := append([]byte("\x89PNG\r\n\x1a\n"), svg...)
+	if _, ok := sniffedType(disguised); !ok {
+		t.Fatal("the signature did not take a PNG's first bytes for a PNG")
+	}
+	if got := newStore(t).Stage(testBlock, disguised); got.Reason != ReasonMalformed {
+		t.Errorf("an SVG behind a PNG's signature: %+v", got)
+	}
+}
+
+// The end alone: a file the signature and the decoder of the header take, that stops short or runs on.
+func TestTheEndLayerRefusesOnItsOwn(t *testing.T) {
+	t.Parallel()
+	whole := pngBytes(t)
+	jpg := jpegBytes(t)
+	for name, tc := range map[string]struct {
+		mime string
+		data []byte
+	}{
+		"a PNG cut short":               {"image/png", whole[:len(whole)-9]},
+		"a PNG with garbage after IEND": {"image/png", append(append([]byte{}, whole...), []byte("trailing bytes")...)},
+		"a JPEG cut short":              {"image/jpeg", jpg[:len(jpg)-6]},
+	} {
+		if _, ok := sniffedType(tc.data); !ok {
+			t.Fatalf("%s: the signature refused it: the test no longer shows the end alone", name)
+		}
+		if _, _, ok := headerSize(tc.data); !ok {
+			t.Fatalf("%s: the decoder refused it: the test no longer shows the end alone", name)
+		}
+		if wholeFile(tc.mime, tc.data) {
+			t.Errorf("%s: the end was not found missing", name)
+		}
+		if got := newStore(t).Stage(testBlock, tc.data); got.Reason != ReasonMalformed {
+			t.Errorf("%s: %+v", name, got)
+		}
+	}
+	if !wholeFile("image/png", whole) || !wholeFile("image/jpeg", jpg) {
+		t.Error("a whole file was refused")
 	}
 }
 
@@ -353,6 +446,109 @@ func TestTheSweepDeletesOnlyWhatIsOld(t *testing.T) {
 	}
 	if _, err := os.Lstat(filepath.Dir(gonePath)); !os.IsNotExist(err) {
 		t.Error("the folder of a gone terminal is still there")
+	}
+}
+
+func TestTheCopiesOfAMessageThatLeftAreSweptSoonerThanADraftsCopies(t *testing.T) {
+	t.Parallel()
+	s := newStore(t)
+	left := s.Stage(testBlock, pngBytes(t))
+	draft := s.Stage(testBlock, jpegBytes(t))
+	s.MarkSent(testBlock, []string{left.Id, "not-an-id", "../" + draft.Id})
+	staged := s.now()
+	s.now = func() time.Time { return staged.Add(SentKeep - time.Minute) }
+	if removed := s.Sweep(); removed != 0 {
+		t.Fatalf("a copy of a message that left was swept after %v, before its time: %d", SentKeep-time.Minute, removed)
+	}
+	s.now = func() time.Time { return staged.Add(SentKeep + time.Minute) }
+	if removed := s.Sweep(); removed != 1 {
+		t.Fatalf("removed %d", removed)
+	}
+	if _, ok := s.PathOf(testBlock, left.Id); ok {
+		t.Error("the copy of the message that left is still there")
+	}
+	if _, ok := s.PathOf(testBlock, draft.Id); !ok {
+		t.Error("the copy of a draft was swept with the other one")
+	}
+}
+
+func TestADraftsCopyIsKeptADayAndMarkSentNeedsABlockOfOurs(t *testing.T) {
+	t.Parallel()
+	s := newStore(t)
+	draft := s.Stage(testBlock, jpegBytes(t))
+	s.MarkSent("../"+testBlock, []string{draft.Id})
+	staged := s.now()
+	s.now = func() time.Time { return staged.Add(SentKeep + time.Hour) }
+	if removed := s.Sweep(); removed != 0 {
+		t.Fatalf("a draft's copy was swept after %v: %d", SentKeep+time.Hour, removed)
+	}
+}
+
+func TestTheSweepRunsOnATimerAndStopsWhenToldTo(t *testing.T) {
+	t.Parallel()
+	s := newStore(t)
+	old := s.Stage(testBlock, pngBytes(t))
+	fresh := s.Stage(testBlock, jpegBytes(t))
+	oldPath, _ := s.PathOf(testBlock, old.Id)
+	longAgo := time.Now().Add(-SweepAge - time.Hour)
+	if err := os.Chtimes(oldPath, longAgo, longAgo); err != nil {
+		t.Fatal(err)
+	}
+	stop := make(chan struct{})
+	done := make(chan struct{})
+	t.Cleanup(func() {
+		select {
+		case <-stop:
+		default:
+			close(stop)
+		}
+		<-done
+	})
+	go func() {
+		defer close(done)
+		s.SweepLoop(stop, 5*time.Millisecond)
+	}()
+	deadline := time.Now().Add(time.Minute)
+	for {
+		if _, ok := s.PathOf(testBlock, old.Id); !ok {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the loop never swept the old copy")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if _, ok := s.PathOf(testBlock, fresh.Id); !ok {
+		t.Error("the loop swept a fresh copy")
+	}
+	close(stop)
+	<-done
+}
+
+func TestAFullTerminalWhoseCopiesAreSweepableMakesRoomAtOnce(t *testing.T) {
+	t.Parallel()
+	s := newStore(t)
+	data := pngBytes(t)
+	var ids []string
+	for i := 0; i < MaxPerBlock; i++ {
+		got := s.Stage(testBlock, data)
+		if got.Result != StatusStaged {
+			t.Fatalf("copy %d: %+v", i, got)
+		}
+		ids = append(ids, got.Id)
+	}
+	if got := s.Stage(testBlock, data); got.Reason != ReasonTooMany {
+		t.Fatalf("a full terminal took one more: %+v", got)
+	}
+	s.MarkSent(testBlock, ids)
+	staged := s.now()
+	s.now = func() time.Time { return staged.Add(SentKeep + time.Minute) }
+	got := s.Stage(testBlock, data)
+	if got.Result != StatusStaged {
+		t.Fatalf("copies of messages that left counted against the limit: %+v", got)
+	}
+	if _, ok := s.PathOf(testBlock, got.Id); !ok {
+		t.Fatal("the new copy is not there")
 	}
 }
 

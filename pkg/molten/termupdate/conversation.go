@@ -410,7 +410,7 @@ func (u *Updater) typeConversation(ctx context.Context, req ConversationRequest)
 	inPrompt := false
 	if len(paths) > 0 {
 		if r := u.typeImages(imageTyping{
-			blockId: blockId, name: name, paths: paths, key: key, stillClear: stillClear,
+			ctx: ctx, blockId: blockId, name: name, paths: paths, key: key, stillClear: stillClear,
 			wrap: base, agent: agent,
 		}); r != nil {
 			return *r
@@ -418,19 +418,27 @@ func (u *Updater) typeConversation(ctx context.Context, req ConversationRequest)
 		inPrompt = true
 		text = " " + text
 	}
+	// What the images left in the prompt, with a refusal of the text or of Enter after them, is not followed to its end by the
+	// watch either: the next message needs the writer's gesture, as after a refusal inside typeImages.
+	leave := func(r *ConversationResult) ConversationResult {
+		if inPrompt {
+			u.promptUnknown(blockId)
+		}
+		return *r
+	}
 	typedText := pasteStart + text + pasteEnd
 	if kind != KindMessage {
 		typedText = text
 	}
 	if strings.TrimSpace(text) != "" {
 		if r := key(inPrompt, typedText); r != nil {
-			return *r
+			return leave(r)
 		}
 	}
 	// Taken before the key: the agent's record of the message is dated by the key, not by the pause after it.
 	enterAt := u.env.Now().UnixMilli()
 	if r := key(true, "\r"); r != nil {
-		return *r
+		return leave(r)
 	}
 	rtn := sentResult(uimsg.Make("termupdate.line.sent", "agent", name), fmt.Sprintf("Sent to %s.", name))
 	rtn.Submitted = true

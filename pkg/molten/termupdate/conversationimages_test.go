@@ -51,9 +51,70 @@ func (fx *imageFixture) updater(tweak ...func(env *Env)) *Updater {
 			return path, ok
 		}
 		env.ImageMax = func(string) (int, bool) { return fx.highest, true }
-		env.Placeholders = Placeholders{Highest: fx.watch.highestPlaceholder, Watch: fx.watch.watchPlaceholders}
+		env.Placeholders = Placeholders{Floor: fx.watch.placeholderFloor, Watch: fx.watch.watchPlaceholders, Unknown: fx.watch.promptUnknown}
 	}
 	return convUpdater(fx.f, append([]func(env *Env){base}, tweak...)...)
+}
+
+// prime tells the watch the prompt was seen emptied, as it is once a message was sent or the developer pressed Enter.
+func (fx *imageFixture) prime() {
+	fx.watch.input("b1", []byte("\r"))
+}
+
+// live makes the state of the terminal's input the watch's own: it hears every key MoltenTerm types, as the terminal's input
+// path tells it, so that what the paste leaves in the prompt, and what is known of it, is what the watch followed.
+func (fx *imageFixture) live() func(env *Env) {
+	return func(env *Env) {
+		send := env.SendInput
+		env.SendInput = func(blockId string, data []byte) error {
+			err := send(blockId, data)
+			if err == nil {
+				fx.watch.input(blockId, data)
+			}
+			return err
+		}
+		env.InputState = fx.watch.state
+		env.ExpectOwn = fx.watch.expectOwn
+	}
+}
+
+// agentEchoes makes the agent show the path that is pasted, as it does when it keeps the path as text.
+func (fx *imageFixture) agentEchoes() func(env *Env) {
+	return func(env *Env) {
+		send := env.SendInput
+		env.SendInput = func(blockId string, data []byte) error {
+			err := send(blockId, data)
+			if err == nil && strings.HasPrefix(string(data), pasteStart+"/") {
+				fx.watch.output(blockId, []byte("> "+strings.TrimSuffix(strings.TrimPrefix(string(data), pasteStart), pasteEnd)))
+			}
+			return err
+		}
+	}
+}
+
+// agentDrawsAfter makes the agent draw each placeholder delay after its path was pasted, on the clock of the test (a look at
+// the screen moves it).
+func (fx *imageFixture) agentDrawsAfter(first int, delay time.Duration) func(env *Env) {
+	n := first
+	var due []time.Time
+	return func(env *Env) {
+		send, sleep, now := env.SendInput, env.Sleep, env.Now
+		env.SendInput = func(blockId string, data []byte) error {
+			err := send(blockId, data)
+			if err == nil && strings.HasPrefix(string(data), pasteStart+"/") {
+				due = append(due, now().Add(delay))
+			}
+			return err
+		}
+		env.Sleep = func(d time.Duration) {
+			sleep(d)
+			for len(due) > 0 && !now().Before(due[0]) {
+				due = due[1:]
+				fx.watch.output("b1", []byte(fmt.Sprintf("\x1b[2m[Image #%d]\x1b[0m ", n)))
+				n++
+			}
+		}
+	}
 }
 
 // agentDraws makes the agent draw a placeholder for each path that is pasted, numbered from first.
@@ -132,7 +193,8 @@ func TestAPathWithASpaceIsTypedEscaped(t *testing.T) {
 // comes back.
 func TestNoPlaceholderMeansNoEnterAndThePasteIsEmptied(t *testing.T) {
 	fx := makeImageFixture()
-	out := imageSend(fx.updater(), "Look at this", "img1")
+	fx.prime()
+	out := imageSend(fx.updater(fx.live(), fx.agentEchoes()), "Look at this", "img1")
 	if out.Result != InputRefused || out.Reason != InputReasonImageMissing || out.Submitted || out.Typed || out.MessageText == nil ||
 		out.MessageText.Code != "termupdate.conversation.image.missing" {
 		t.Fatalf("got %+v", out)
@@ -184,7 +246,8 @@ func TestOnePlaceholderIsNotEnoughForTwoImages(t *testing.T) {
 			return err
 		}
 	}
-	out := imageSend(fx.updater(once), "Look", "img1", "img2")
+	fx.prime()
+	out := imageSend(fx.updater(fx.live(), once), "Look", "img1", "img2")
 	if out.Reason != InputReasonImageMissing || strings.Contains(typedKeys(fx.f), "\r") {
 		t.Fatalf("got %+v, typed %q", out, typedKeys(fx.f))
 	}
@@ -271,7 +334,8 @@ func TestThePasteIsKeptWhenADialogMayBeThereAtTheTimeToEmptyIt(t *testing.T) {
 	var late, pasted atomic.Bool
 	var first atomic.Int64
 	// The dialog appears after the last look of the wait, at the moment its time is over, and before the key that empties.
-	out := imageSend(fx.updater(afterKey(pasteStart+"/", func() { pasted.Store(true) }), func(env *Env) {
+	fx.prime()
+	out := imageSend(fx.updater(fx.live(), fx.agentEchoes(), afterKey(pasteStart+"/", func() { pasted.Store(true) }), func(env *Env) {
 		now := env.Now
 		env.Now = func() time.Time {
 			at := now()

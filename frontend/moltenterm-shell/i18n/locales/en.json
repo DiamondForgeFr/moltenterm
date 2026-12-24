@@ -2316,8 +2316,11 @@
             "imageRemove": "Remove image {n}",
             "imageAlt": "Image {n} of the message",
             "imageStaging": "Preparing the image",
+            "imageWaiting": "The agent is taking the image",
+            "imageOpenPage": "Enlarge image {n}, the page {page}",
             "imageList": "Images of the message",
             "imageTitle": "Image {n} of the message",
+            "imageTitlePage": "Image {n} of the message: the page {page}",
             "imageSize": "{width} × {height}, {bytes}",
             "imageDrop": "Drop the images to add them",
             "imageTooMany": "No more images fit in one message: send this one first.",
@@ -13297,10 +13300,15 @@
                     "base": "MoltenTerm cannot tell yet which image {agent} will draw: send the message again in a moment. Nothing was typed.",
                     "missing": "{agent} did not take the image, so nothing was sent. MoltenTerm emptied the prompt again: your message and its images are still here.",
                     "missingkept": "{agent} did not take the image, so nothing was sent. What MoltenTerm pasted stays in {agent}'s prompt, because something else may be there: clear it in the terminal. Your message and its images are still here.",
+                    "missingleft": "{agent} did not take the image, so nothing was sent. MoltenTerm cannot tell what its paste left in {agent}'s prompt, so it pressed nothing: look at the terminal and clear the prompt there. Your message and its images are still here.",
+                    "slow": "{agent} did not take all the images in time, so nothing was sent. MoltenTerm emptied the prompt again: your message and its images are still here. Send fewer images at once, or smaller ones.",
+                    "slowkept": "{agent} did not take all the images in time, so nothing was sent. What MoltenTerm pasted stays in {agent}'s prompt, because something else may be there: clear it in the terminal. Your message and its images are still here.",
+                    "slowleft": "{agent} did not take all the images in time, so nothing was sent. MoltenTerm cannot tell what its paste left in {agent}'s prompt, so it pressed nothing: look at the terminal and clear the prompt there. Your message and its images are still here.",
                     "command": "{agent} takes an image in a message, not with a command: send the image in a message of its own. Nothing was typed."
                 },
                 "files": {
                     "outside": "This terminal's folder is outside the project: its files are not listed.",
+                    "noproject": "This terminal's folder is in no project and no repository: its files are not listed. Link a project to this workspace to list them.",
                     "search": "This terminal's folder could not be read: its files are not listed."
                 }
             },

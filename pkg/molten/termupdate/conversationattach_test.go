@@ -6,6 +6,8 @@ package termupdate
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -226,6 +228,94 @@ func TestTheFileListStaysInsideTheProjectTheFilePanelKeeps(t *testing.T) {
 	sibling := u.ConversationFiles(context.Background(), ConversationFilesRequest{BlockId: "b1", Project: "/work/agent-other"})
 	if sibling.Result != AttachRefused {
 		t.Fatalf("a folder whose name only starts like the project's was taken for inside: %+v", sibling)
+	}
+}
+
+func TestWithoutAProjectTheFileListIsBoundByTheRepositoryOfTheAgentsFolder(t *testing.T) {
+	called := false
+	useSearch(t, func(string, string, bool) ([]FileMatch, bool, error) {
+		called = true
+		return []FileMatch{{Name: "a.txt"}}, false, nil
+	})
+	var asked string
+	in := convUpdater(convTerm(), func(env *Env) {
+		env.Repository = func(folder string) string {
+			asked = folder
+			return "/work"
+		}
+	})
+	res := in.ConversationFiles(context.Background(), ConversationFilesRequest{BlockId: "b1"})
+	if res.Result != AttachOk || !called || asked != "/work/agent" {
+		t.Fatalf("a folder of a repository was not listed: %+v (repository asked about %q)", res, asked)
+	}
+
+	called = false
+	out := convUpdater(convTerm(), func(env *Env) {
+		env.Repository = func(string) string { return "/work/agent/deeper" }
+	}).ConversationFiles(context.Background(), ConversationFilesRequest{BlockId: "b1"})
+	if out.Result != AttachRefused || out.Reason != AttachReasonOutside || called {
+		t.Fatalf("a folder above the repository's root was listed: %+v", out)
+	}
+}
+
+func TestWithoutAProjectNorARepositoryNoFileIsListedAndTheReasonIsSaid(t *testing.T) {
+	called := false
+	useSearch(t, func(string, string, bool) ([]FileMatch, bool, error) {
+		called = true
+		return []FileMatch{{Name: "everything-in-the-home-folder"}}, false, nil
+	})
+	for name, repository := range map[string]func(string) string{
+		"no repository there":    func(string) string { return "" },
+		"no way to look for one": nil,
+	} {
+		res := convUpdater(convTerm(), func(env *Env) { env.Repository = repository }).
+			ConversationFiles(context.Background(), ConversationFilesRequest{BlockId: "b1", Query: "x"})
+		if res.Result != AttachRefused || res.Reason != AttachReasonNoProject || called || len(res.Files) != 0 {
+			t.Fatalf("%s: got %+v (searched %v)", name, res, called)
+		}
+		if res.MessageText == nil || res.MessageText.Code != "termupdate.conversation.files.noproject" {
+			t.Fatalf("%s: the refusal does not say why: %+v", name, res.MessageText)
+		}
+	}
+}
+
+func TestAProjectTheWindowNamesStillBoundsTheListWithoutLookingForARepository(t *testing.T) {
+	useSearch(t, func(string, string, bool) ([]FileMatch, bool, error) { return []FileMatch{{Name: "a.txt"}}, false, nil })
+	asked := false
+	res := convUpdater(convTerm(), func(env *Env) {
+		env.Repository = func(string) string {
+			asked = true
+			return ""
+		}
+	}).ConversationFiles(context.Background(), ConversationFilesRequest{BlockId: "b1", Project: "/work"})
+	if res.Result != AttachOk || asked {
+		t.Fatalf("got %+v; the repository was looked for: %v", res, asked)
+	}
+}
+
+func TestTheRepositoryOfAFolderIsTheClosestOneAndNeverTheHomeFolder(t *testing.T) {
+	base, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo := filepath.Join(base, "repo")
+	deep := filepath.Join(repo, "src", "deep")
+	loose := filepath.Join(base, "loose")
+	for _, dir := range []string{filepath.Join(repo, ".git"), deep, loose} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := projectRepository(deep); got != repo {
+		t.Fatalf("got %q, want %q", got, repo)
+	}
+	if got := projectRepository(loose); got != "" {
+		t.Fatalf("a folder with no repository found %q", got)
+	}
+	t.Setenv("HOME", repo)
+	t.Setenv("USERPROFILE", repo)
+	if got := projectRepository(deep); got != "" {
+		t.Fatalf("a repository that is the home folder bound the list: %q", got)
 	}
 }
 

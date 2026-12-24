@@ -160,6 +160,7 @@ func makeService() *service {
 		ReadTable:   proctree.Read,
 		ReadArgs:    attention.ReadProcessArgs,
 		Cwd:         proctree.Cwd,
+		Repository:  projectRepository,
 		AgentRun:    attention.AgentRun,
 		FindSession: companion.FindResumeSession,
 		SendInput: func(blockId string, data []byte) error {
@@ -195,7 +196,7 @@ func makeService() *service {
 		ConversationRest: companion.ConversationRest,
 		ImagePath:        s.images.PathOf,
 		ImageMax:         companion.ConversationImageMax,
-		Placeholders:     Placeholders{Highest: s.inputs.highestPlaceholder, Watch: s.inputs.watchPlaceholders},
+		Placeholders:     Placeholders{Floor: s.inputs.placeholderFloor, Watch: s.inputs.watchPlaceholders, Unknown: s.inputs.promptUnknown},
 		SessionCommands:  sessionCommands,
 		EffortLevels: func(agent string, model string) []string {
 			return agentcontinuity.EffortLevels(agentEnv(), agent, model)
@@ -413,7 +414,11 @@ func (s *service) handle(_ context.Context, command string, _ localroute.Caller,
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), runTimeout)
 		defer cancel()
-		return s.updater.typeConversation(ctx, req), nil
+		res := s.updater.typeConversation(ctx, req)
+		if res.Submitted && len(req.Images) > 0 {
+			s.images.MarkSent(req.BlockId, req.Images)
+		}
+		return res, nil
 	case ConversationImageStageCommand:
 		var req ConversationImageRequest
 		if err := utilfn.ReUnmarshal(&req, data); err != nil {
@@ -490,6 +495,7 @@ func Start() {
 			panichandler.PanicHandler("molten:termupdate:imagesweep", recover())
 		}()
 		s.images.Sweep()
+		s.images.SweepLoop(nil, convimage.SweepEvery)
 	}()
 	rpcClient := wshclient.GetBareRpcClient()
 	rpcClient.EventListener.On(wps.Event_BlockClose, func(event *wps.WaveEvent) {
