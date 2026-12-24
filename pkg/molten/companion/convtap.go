@@ -3,6 +3,8 @@
 
 package companion
 
+import "strings"
+
 // What an adapter tells the session's timeline besides what the companion reads (timeline.go). Each call does nothing
 // when no conversation view holds the session, so a transcript nobody reads as a conversation pays nothing for them.
 
@@ -87,9 +89,26 @@ func (s *Session) NoteCompact(at int64) {
 	}
 }
 
-// NoteUnknown: the record being parsed is one the adapter does not know; label says what it is, for the developer.
-func (s *Session) NoteUnknown(label string, at int64) {
+// NoteUnknown: the record being parsed is one the adapter does not know; kind and name say what it is (a record's type
+// and subtype, a block's type), for the developer. They are joined here, once a timeline wants them: a session nobody
+// reads as a conversation builds no string for a record it only counts.
+func (s *Session) NoteUnknown(kind string, name string, at int64) {
 	if s.tl != nil {
-		s.tl.unknown(label, at)
+		s.tl.unknown(strings.TrimSpace(kind+" "+name), at)
+	}
+}
+
+// NoteUserImages: the message being parsed holds count images; hasText tells whether it holds text too.
+func (s *Session) NoteUserImages(count int, hasText bool, at int64, viaQueue bool) {
+	if s.tl != nil {
+		s.tl.userImages(count, hasText, at, viaQueue)
+	}
+}
+
+// NoteAgentTurn: the record being parsed tells the agent something while it is not working (a background agent ended):
+// its work starts a turn of its own, which no message of the developer opens.
+func (s *Session) NoteAgentTurn(at int64) {
+	if s.tl != nil {
+		s.tl.agentTurn(at)
 	}
 }

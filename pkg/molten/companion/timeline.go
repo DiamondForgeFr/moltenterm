@@ -34,6 +34,9 @@ const (
 	ConvQueued = "queued"
 	// ConvUnknown: records the adapter does not know, shown as "Shown in the terminal". Consecutive ones make one item.
 	ConvUnknown = "unknown"
+	// ConvImage: the images a message of the developer holds, which the view does not draw yet: it says they are in the
+	// terminal. Count is how many.
+	ConvImage = "image"
 )
 
 // The families of a tool call, for its icon. must match frontend/moltenterm-shell/conversation/conversation-model.ts
@@ -76,9 +79,10 @@ const (
 type ConvToolCall struct {
 	Name   string `json:"name"`
 	Family string `json:"family"`
-	// Target: what the call works on, short: a file, a command's first line, a pattern, an address.
+	// Target: what the call works on, short: a file, a command's first line, a pattern, an address. The characters that
+	// hide what it says (bidirectional overrides, zero-width ones) are shown as marks, <U+202E> (termtext.RevealHidden).
 	Target string `json:"target,omitempty"`
-	// Input: the call's input as compact JSON, exact up to convInputBytes.
+	// Input: the call's input as compact JSON, exact up to convInputBytes, its hidden characters shown as marks as well.
 	Input    string `json:"input,omitempty"`
 	InputCut bool   `json:"inputcut,omitempty"`
 	// Result: the tool's output as plain text, its head and its tail when long; terminal escapes are stripped.
@@ -108,7 +112,7 @@ type ConvItem struct {
 	Id   string        `json:"id,omitempty"`
 	Text string        `json:"text,omitempty"`
 	Tool *ConvToolCall `json:"tool,omitempty"`
-	// Count: how many records an unknown item stands for.
+	// Count: how many records an unknown item stands for, how many images an image item holds.
 	Count int `json:"count,omitempty"`
 	// Cut: the text was cut to its cap.
 	Cut bool `json:"cut,omitempty"`
@@ -266,9 +270,24 @@ func (tl *Timeline) turnKey() string {
 func (tl *Timeline) openTurn(at int64) *convTurn {
 	turn := &convTurn{key: tl.turnKey(), start: at}
 	tl.turns = append(tl.turns, turn)
+	// An unknown record of the turn before is not joined by the first one of this.
+	tl.lastUnknown = nil
 	tl.touch(turn, nil)
 	tl.trim()
 	return turn
+}
+
+// agentTurn: a background agent ended and told the main agent, which goes back to work with no message of the developer.
+// When the turn before is over, what it does is a turn of its own: filed under the one that ended, its running calls
+// would read as finished. A notice that reaches an agent still at work belongs to the turn it works on.
+func (tl *Timeline) agentTurn(at int64) {
+	if tl.skip {
+		return
+	}
+	if cur := tl.current(); cur != nil && !cur.ended {
+		return
+	}
+	tl.openTurn(at)
 }
 
 // startTurn opens the turn of a message of the developer: the turn before it is over, ended or not (the agent's end of
@@ -403,13 +422,10 @@ func (tl *Timeline) userMessage(text string, at int64, viaQueue bool) {
 	if tl.skip || text == "" {
 		return
 	}
-	norm := normalizeConvText(text)
-	for _, q := range slices.Clone(tl.queued) {
-		if strings.Contains(norm, normalizeConvText(q.Text)) {
-			turn := q.turn
-			tl.drop(q)
-			tl.touch(turn, nil)
-		}
+	for _, q := range takenQueued(normalizeConvText(text), tl.queued) {
+		turn := q.turn
+		tl.drop(q)
+		tl.touch(turn, nil)
 	}
 	if !viaQueue {
 		tl.startTurn(at)
@@ -419,6 +435,56 @@ func (tl *Timeline) userMessage(text string, at int64, viaQueue bool) {
 		return
 	}
 	item.Text, item.Cut = cutConvText(text, convUserBytes)
+	tl.settle(item)
+}
+
+// takenQueued tells which queued messages a message is made of (norm: its words, one space between them). The CLI takes
+// the whole queued messages, one by one or several as one record, in the order they were typed: the message is exactly
+// those, one after the other. A message that only holds a queued text ("ok" in "ok then, go on") is another message,
+// and takes none.
+func takenQueued(norm string, queued []*ConvItem) []*ConvItem {
+	var walk func(rest string, from int) ([]*ConvItem, bool)
+	walk = func(rest string, from int) ([]*ConvItem, bool) {
+		if rest == "" {
+			return nil, true
+		}
+		for i := from; i < len(queued); i++ {
+			q := queued[i]
+			text := normalizeConvText(q.Text)
+			switch {
+			case text == "" || !strings.HasPrefix(rest, text):
+			case q.Cut:
+				// A message cut to its cap goes with the rest of the record: its end is not known.
+				return []*ConvItem{q}, true
+			case rest == text:
+				return []*ConvItem{q}, true
+			case strings.HasPrefix(rest, text+" "):
+				if more, ok := walk(rest[len(text)+1:], i+1); ok {
+					return append([]*ConvItem{q}, more...), true
+				}
+			}
+		}
+		return nil, false
+	}
+	taken, _ := walk(norm, 0)
+	return taken
+}
+
+// userImages notes the images a message of the developer holds, which the view does not draw yet: a quiet item says they
+// are in the terminal. A message of images alone (hasText false) opens its turn all the same: with no turn of its own,
+// the answer would join the one before.
+func (tl *Timeline) userImages(count int, hasText bool, at int64, viaQueue bool) {
+	if tl.skip || count <= 0 {
+		return
+	}
+	if !hasText && !viaQueue {
+		tl.startTurn(at)
+	}
+	item := tl.add(ConvImage, at)
+	if item == nil {
+		return
+	}
+	item.Count = count
 	tl.settle(item)
 }
 
@@ -473,9 +539,9 @@ func (tl *Timeline) toolCall(id string, name string, args string, at int64) {
 	if item == nil {
 		return
 	}
-	name = cutString(termtext.Plain(name), 200)
+	name = cutString(termtext.RevealHidden(termtext.Plain(name)), 200)
 	item.Id = cutString(id, 200)
-	item.Tool = &ConvToolCall{Name: name, Family: convFamily(name), Input: cutString(args, convInputBytes)}
+	item.Tool = &ConvToolCall{Name: name, Family: convFamily(name), Input: cutString(termtext.RevealHidden(args), convInputBytes)}
 	if id != "" {
 		tl.calls[item.Id] = item
 		tl.callOrder = append(tl.callOrder, item.Id)
@@ -494,7 +560,7 @@ func (tl *Timeline) toolInput(id string, input map[string]any) {
 	if item == nil || tl.skip {
 		return
 	}
-	item.Tool.Input, item.Tool.InputCut = cutConvText(compactJSON(input), convInputBytes)
+	item.Tool.Input, item.Tool.InputCut = cutConvText(termtext.RevealHidden(compactJSON(input)), convInputBytes)
 	item.Tool.Target = convTarget(item.Tool.Name, input)
 	tl.settle(item)
 }
@@ -539,7 +605,7 @@ func (tl *Timeline) fileEdit(path string, diff string) {
 	item.Tool.Added += added
 	item.Tool.Removed += removed
 	if item.Tool.Path == "" {
-		item.Tool.Path = cutString(termtext.Plain(path), MaxPathBytes)
+		item.Tool.Path = cutString(termtext.RevealHidden(termtext.Plain(path)), MaxPathBytes)
 	}
 	tl.settle(item)
 }
@@ -582,10 +648,36 @@ func (t *convTurn) size() int {
 	return size
 }
 
+// keepFrom is the first item an answer of budget bytes holds of the turn: the newest items that fit, the newest one
+// always.
+func (t *convTurn) keepFrom(budget int) int {
+	used, from := convOverhead, len(t.items)
+	for from > 0 {
+		used += t.items[from-1].bytes
+		if used > budget && from < len(t.items) {
+			break
+		}
+		from--
+	}
+	return from
+}
+
+// snapshot copies an item for an answer. The route encodes the answer after the locks are let go, while the transcript
+// goes on being read: a pointer to the timeline's own tool call would be read there as the next result changes it.
+func (item *ConvItem) snapshot() ConvItem {
+	out := *item
+	out.turn = nil
+	if item.Tool != nil {
+		tool := *item.Tool
+		out.Tool = &tool
+	}
+	return out
+}
+
 // Turns lists what changed since a revision, oldest first: a turn that changed carries its changed items and the keys
 // of all of them. keys lists the turns the window holds, so it drops the others: the newest turns that fit budget bytes
-// (the newest one always), the older ones being left to the terminal until the view pages them (cut). since 0 gives
-// everything.
+// (the newest one always, its oldest items cut when it alone is over), the older ones being left to the terminal until
+// the view pages them (cut). since 0 gives everything. The answer shares nothing with the timeline.
 func (tl *Timeline) Turns(since int64, budget int) (turns []ConvTurn, keys []string, cut bool) {
 	if since > tl.rev {
 		since = 0
@@ -600,17 +692,22 @@ func (tl *Timeline) Turns(since int64, budget int) (turns []ConvTurn, keys []str
 	}
 	cut = first > 0
 	keys = make([]string, 0, len(tl.turns)-first)
-	for _, turn := range tl.turns[first:] {
+	for i, turn := range tl.turns[first:] {
 		keys = append(keys, turn.key)
+		from := 0
+		if first+i == len(tl.turns)-1 {
+			from = turn.keepFrom(budget)
+			cut = cut || from > 0
+		}
 		if turn.rev <= since {
 			continue
 		}
-		out := ConvTurn{Key: turn.key, Rev: turn.rev, Start: turn.start, End: turn.end, Ended: turn.ended, Interrupted: turn.interrupted, Cut: turn.cut}
-		out.ItemKeys = make([]string, 0, len(turn.items))
-		for _, item := range turn.items {
+		out := ConvTurn{Key: turn.key, Rev: turn.rev, Start: turn.start, End: turn.end, Ended: turn.ended, Interrupted: turn.interrupted, Cut: turn.cut || from > 0}
+		out.ItemKeys = make([]string, 0, len(turn.items)-from)
+		for _, item := range turn.items[from:] {
 			out.ItemKeys = append(out.ItemKeys, item.Key)
 			if item.Rev > since {
-				out.Items = append(out.Items, *item)
+				out.Items = append(out.Items, item.snapshot())
 			}
 		}
 		turns = append(turns, out)
@@ -697,7 +794,7 @@ func convTarget(name string, input map[string]any) string {
 	for _, key := range keys {
 		if text, ok := input[key].(string); ok && strings.TrimSpace(text) != "" {
 			line, _, _ := strings.Cut(strings.TrimSpace(termtext.Plain(text)), "\n")
-			return cutRunes(line, convTargetRunes)
+			return cutRunes(termtext.RevealHidden(line), convTargetRunes)
 		}
 	}
 	return ""

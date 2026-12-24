@@ -5,6 +5,7 @@ package companion
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -23,6 +24,8 @@ type conversationFixture struct {
 	session string
 	path    string
 	pings   chan ConversationPing
+	// extra: the records the test appended.
+	extra int
 }
 
 func copyConversationFixture(t *testing.T, name string, dst string) {
@@ -194,6 +197,77 @@ func TestConversationTimelineStaysWhileAViewHoldsIt(t *testing.T) {
 	}
 	m.CloseConversation("b1", "two")
 	waitTimeline(t, m, f.path, false, false)
+}
+
+// viewPublished tells whether the companion's view of a block was published, the event any local terminal may follow.
+func (f *conversationFixture) viewPublished(blockId string) (CompanionView, bool) {
+	f.env.lock.Lock()
+	defer f.env.lock.Unlock()
+	v, found := f.env.views[blockId]
+	return v, found
+}
+
+func (f *conversationFixture) waitViewPublished(t *testing.T, blockId string) CompanionView {
+	t.Helper()
+	deadline := time.Now().Add(conversationWait)
+	for time.Now().Before(deadline) {
+		if v, found := f.viewPublished(blockId); found {
+			return v
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Fatalf("the companion's view of %s was never published", blockId)
+	return CompanionView{}
+}
+
+// appendRecords adds count assistant records to the session and waits for the conversation's ping after each: the loop
+// looked at the block (and at what it publishes) once more every time.
+func (f *conversationFixture) appendRecords(t *testing.T, rev *int64, count int) {
+	t.Helper()
+	for i := 0; i < count; i++ {
+		f.extra++
+		appendFile(t, f.session, fmt.Sprintf(`{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"another line"}]},"uuid":"extra-%d","sessionId":"c0000001-0000-0000-0000-000000000001","timestamp":"2026-12-01T10:02:00.000Z"}`+"\n", f.extra))
+		before := *rev
+		*rev = f.waitPing(t, func(p ConversationPing) bool { return p.Rev > before }).Rev
+	}
+}
+
+// A conversation view alone holds the block: the companion's view, which carries the session's path, is published to no
+// one, and any local terminal may follow that event. A companion that opens is told at once, the one that closes leaves
+// the block quiet again, and the next one is told again.
+func TestConversationAloneKeepsTheCompanionViewToItself(t *testing.T) {
+	f := makeConversationFixture(t, "claude-turns.jsonl")
+	m := f.m
+	v := waitConversation(t, m, "b1", "conv", 0, ready(2))
+	rev := v.Rev
+	// The loop looks at the block twice more: its first look would have published the view.
+	f.appendRecords(t, &rev, 2)
+	if _, found := f.viewPublished("b1"); found {
+		t.Fatal("a conversation view alone makes the companion's view public")
+	}
+
+	if _, err := m.Open("b1", "companion"); err != nil {
+		t.Fatal(err)
+	}
+	if shown := f.waitViewPublished(t, "b1"); shown.Session == nil || shown.Agent != "claude" {
+		t.Errorf("a companion that opens later is told at once: %+v", shown)
+	}
+
+	m.Close("b1", "companion")
+	f.appendRecords(t, &rev, 2)
+	f.env.lock.Lock()
+	delete(f.env.views, "b1")
+	f.env.lock.Unlock()
+	f.appendRecords(t, &rev, 2)
+	if _, found := f.viewPublished("b1"); found {
+		t.Error("a companion that closed leaves the block quiet again")
+	}
+
+	if _, err := m.Open("b1", "companion-2"); err != nil {
+		t.Fatal(err)
+	}
+	f.waitViewPublished(t, "b1")
+	m.Close("b1", "companion-2")
 }
 
 func TestConversationReasons(t *testing.T) {

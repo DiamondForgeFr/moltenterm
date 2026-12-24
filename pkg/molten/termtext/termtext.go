@@ -7,6 +7,7 @@
 package termtext
 
 import (
+	"fmt"
 	"strings"
 	"unicode/utf8"
 )
@@ -86,6 +87,70 @@ func Plain(text string) string {
 			continue
 		}
 		b.WriteRune(r)
+	}
+	return b.String()
+}
+
+// zwj joins the parts of an emoji sequence (a family, a person with a profession).
+const zwj = 0x200d
+
+// isHiddenRune is a character that draws nothing or changes how the text around it reads: the bidirectional marks and
+// overrides (a file name that reads "txt.exe" reversed), the zero-width spaces and joiners, the soft hyphen and the
+// invisible operators.
+func isHiddenRune(r rune) bool {
+	switch {
+	case r == 0x00ad, r == 0x061c, r == 0x180e:
+		return true
+	case r >= 0x200b && r <= 0x200f:
+		return true
+	case r >= 0x202a && r <= 0x202e:
+		return true
+	case r >= 0x2060 && r <= 0x2064:
+		return true
+	case r >= 0x2066 && r <= 0x2069:
+		return true
+	case r == 0xfeff:
+		return true
+	}
+	return false
+}
+
+// isPictograph tells the characters an emoji sequence is made of (the sequence's variation selector included).
+func isPictograph(r rune) bool {
+	return r >= 0x1f000 && r <= 0x1faff || r >= 0x2190 && r <= 0x21ff || r >= 0x2300 && r <= 0x23ff ||
+		r >= 0x2600 && r <= 0x27bf || r >= 0x2b00 && r <= 0x2bff || r == 0xfe0f
+}
+
+// RevealHidden shows the characters that hide what a text says as visible marks, <U+202E> for a right-to-left override:
+// the bidirectional controls, the zero-width spaces and joiners, the soft hyphen and the invisible operators. For text
+// the developer reads to decide something, such as the command or the file a tool call works on or a command to
+// approve, where a name that looks like another is a way to deceive. A joiner inside an emoji sequence is part of the
+// emoji and stays. Not for the text of a message, which is the author's own writing: ordinary text and emoji go through
+// untouched there.
+func RevealHidden(text string) string {
+	if !strings.ContainsFunc(text, isHiddenRune) {
+		return text
+	}
+	var b strings.Builder
+	b.Grow(len(text) + 16)
+	prev := rune(-1)
+	for i := 0; i < len(text); {
+		r, size := utf8.DecodeRuneInString(text[i:])
+		if r == utf8.RuneError && size == 1 {
+			b.WriteByte(text[i])
+			prev = -1
+			i++
+			continue
+		}
+		next, _ := utf8.DecodeRuneInString(text[i+size:])
+		switch {
+		case !isHiddenRune(r), r == zwj && isPictograph(prev) && isPictograph(next):
+			b.WriteRune(r)
+		default:
+			fmt.Fprintf(&b, "<U+%04X>", r)
+		}
+		prev = r
+		i += size
 	}
 	return b.String()
 }
