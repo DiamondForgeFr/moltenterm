@@ -29,7 +29,7 @@ import {
     scrollTopOf,
     sizesOf,
 } from "./conversation-kept";
-import { agentWorks, LiveStrip } from "./conversation-live";
+import { agentWorks, LiveStrip, turnSaysWorking } from "./conversation-live";
 import {
     ConversationRow,
     conversationRows,
@@ -382,6 +382,7 @@ export function ConversationView({
     const rows = useMemo(() => conversationRows(state, earlier), [state, earlier]);
     const lastTurn: ConvTurn = state.turns[state.turns.length - 1];
     const step = useMemo(() => currentStep(lastTurn, state.ended, works), [lastTurn, state.ended, works]);
+    const inTurn = useMemo(() => turnSaysWorking(lastTurn, state.ended, agent), [lastTurn, state.ended, agent]);
     const subagents = useMemo(() => visibleSubagents(state.subagents, lastTurn), [state.subagents, lastTurn]);
     const [reviewing, setReviewing] = useState<ConvTurn>(null);
     const [following, setFollowing] = useState(true);
@@ -449,6 +450,7 @@ export function ConversationView({
                             agent={agent}
                             subagents={subagents}
                             step={step}
+                            inTurn={inTurn}
                             scrolledUp={!following}
                             onEnd={() => toEnd.current()}
                         />

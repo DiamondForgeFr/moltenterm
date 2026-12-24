@@ -93,6 +93,19 @@ function said(kind: ConvItem["kind"], text: string, at: number): ConvItem {
     return { key: `j${itemSequence}`, rev: itemSequence, kind, text, at };
 }
 
+// A command that has not finished: the turn says what the agent does, so the state line under the list is the agent's own
+// (a turn that holds only text says "Working" itself, and the line leaves it there: conversation-working.test.tsx).
+function runningCall(at: number): ConvItem {
+    itemSequence += 1;
+    return {
+        key: `j${itemSequence}`,
+        rev: itemSequence,
+        kind: "tool",
+        at,
+        tool: { name: "Bash", family: "command", target: "npm test", done: false },
+    };
+}
+
 function conversation(...items: ConvItem[]): ConversationState {
     return { ...emptyConversation("ready"), rev: 5, turns: [{ key: "t1", rev: 1, start: 1, items }] };
 }
@@ -459,7 +472,10 @@ describe("one state line", () => {
         }
         return renderToStaticMarkup(
             <Provider store={globalStore}>
-                <ConversationHostView blockId={f.blockId} state={conversation(said("user", "Hello", 1))} />
+                <ConversationHostView
+                    blockId={f.blockId}
+                    state={conversation(said("user", "Hello", 1), runningCall(2))}
+                />
             </Provider>
         );
     }
