@@ -77,10 +77,12 @@ vi.mock("../../mission/line-map-store", () => ({
         state.remembered[dir] = days;
     },
 }));
+vi.mock("../../conversation/open-conversation", () => ({ openConversation: vi.fn() }));
 vi.mock("../../shortcuts/format", () => ({ formatShortcutById: (id: string) => (id === "companion" ? "⌘⇧J" : "") }));
 
 import { setTestMatrix } from "../../agent-info/agent-features-fixture";
 import { toggleCompanion } from "../../companion/companion-open";
+import { openConversation } from "../../conversation/open-conversation";
 import { activeScope, canReset, effectiveValue, resetItem, setItemValue } from "../panel-model";
 import { collectPanel } from "../panel-registry";
 import { PanelContext, PanelItem, PanelSection } from "../panel-types";
@@ -156,6 +158,27 @@ describe("MoltenTerm section (FR-SHELL-049-AC1, DS-SHELL-089, TC-SHELL-107)", ()
         expect(item.shortcut).toBe("⌘⇧J");
         item.run();
         expect(toggleCompanion).toHaveBeenCalledWith("b1");
+    });
+
+    // FR-CONV-002 (#3069): the conversation view is a preview, behind a setting, for Claude Code in a local terminal.
+    it("offers the conversation only with its preview setting on, for Claude Code in a local terminal", () => {
+        const claude = ctx("term", ["terminal", "agent", "agent:claude"]);
+        expect(find(MoltenProvider.sections(claude), "molten:conversation")).toBeNull();
+        state.settings = { "conversation:preview": false };
+        expect(find(MoltenProvider.sections(claude), "molten:conversation")).toBeNull();
+        state.settings = { "conversation:preview": true };
+        const item = find(MoltenProvider.sections(claude), "molten:conversation");
+        expect(item).toMatchObject({ type: "action", label: "Show as conversation (preview)" });
+        item.run();
+        expect(openConversation).toHaveBeenCalledWith("b1");
+        for (const caps of [
+            ["terminal"],
+            ["terminal", "agent", "agent:codex"],
+            ["terminal", "agent", "agent:claude", "remote"],
+            ["agent", "agent:claude"],
+        ]) {
+            expect(find(MoltenProvider.sections(ctx("term", caps)), "molten:conversation"), caps.join()).toBeNull();
+        }
     });
 
     it("opens a durable session's page that restarts the shell the other way, and hides it when unknown", () => {

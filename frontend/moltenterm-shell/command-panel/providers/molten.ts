@@ -15,8 +15,10 @@
 
 import { getBlockTermDurableAtom, globalStore } from "@/app/store/global";
 import { findCompanionBlock, toggleCompanion } from "../../companion/companion-open";
+import { openConversation } from "../../conversation/open-conversation";
 import { t } from "../../i18n/i18n";
 import { formatShortcutById } from "../../shortcuts/format";
+import { readSettings } from "../bindings";
 import { CommandProvider, PanelContext, PanelItem, PanelSection } from "../panel-types";
 import { CodingAgentProvider } from "./coding-agent";
 import { MoltenWidgetProviders } from "./molten-widgets";
@@ -72,10 +74,30 @@ export function companionItem(ctx: PanelContext, open: boolean): PanelItem {
     };
 }
 
+// The conversation view is a preview (FR-CONV-002, #3069): it shows only with the conversation:preview setting on, for
+// the Claude Code session of a local terminal, the one agent whose session it reads so far.
+export function conversationItem(ctx: PanelContext): PanelItem {
+    if (readSettings("conversation:preview") !== true) {
+        return null;
+    }
+    if (!ctx.capabilities.has("terminal") || !ctx.capabilities.has("agent:claude") || ctx.capabilities.has("remote")) {
+        return null;
+    }
+    return {
+        id: "molten:conversation",
+        type: "action",
+        label: t("cmdpanel.conversation.open"),
+        icon: "message",
+        keywords: ["conversation", "chat", "messages", "session", "transcript", "preview"],
+        run: () => openConversation(ctx.blockId),
+    };
+}
+
 export function moltenSections(ctx: PanelContext): PanelSection[] {
     const durable = globalStore.get(getBlockTermDurableAtom(ctx.blockId));
     const items = [
         companionItem(ctx, findCompanionBlock(ctx.blockId) != null),
+        conversationItem(ctx),
         durableSessionItem(ctx, durable),
     ].filter((i) => i != null);
     return [{ id: "molten", kind: "molten", title: "MoltenTerm", items }];
