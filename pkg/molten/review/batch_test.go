@@ -59,6 +59,8 @@ type hubPr struct {
 	fork bool
 	// localGate: its project's local CI posts local-check (#2949), on its first head and on the heads in localPosted.
 	localGate bool
+	// openThread: one of its review threads is still open (FR-REV-037).
+	openThread bool
 }
 
 type fakeHub struct {
@@ -261,6 +263,13 @@ func (h *fakeHub) run(ctx context.Context, dir string, args ...string) ([]byte, 
 	h.lock.Lock()
 	defer h.lock.Unlock()
 	if len(args) > 2 && args[0] == "api" && args[1] == "graphql" {
+		for _, arg := range args {
+			if number, ok := strings.CutPrefix(arg, "number="); ok {
+				if n, _ := strconv.Atoi(number); h.prs[n] != nil && h.prs[n].openThread {
+					return threadsAnswer(threadsOneOpen), nil
+				}
+			}
+		}
 		return threadsAnswer(""), nil
 	}
 	if len(args) == 4 && args[0] == "api" && strings.HasPrefix(args[1], "repos/"+testRepo+"/pulls/") && args[3] == ".rebaseable" {
@@ -882,6 +891,27 @@ func TestQueueFailingCheckStopsOnlyThatPr(t *testing.T) {
 	if merged == nil || merged.TitleText.Code != "notif.review.queue.mergedTitle" || merged.TitleText.Vars["time"] == "" {
 		t.Fatalf("each merge says when the PR was validated: %+v", merged)
 	}
+}
+
+// FR-REV-037: the queue merges through the plan and the click Validate uses, so a review thread still open holds that PR
+// alone, with its reason, and what the queue was to merge after it goes on. Nothing is merged on the open thread.
+func TestQueueReviewThreadHoldsOnlyThatPr(t *testing.T) {
+	t.Parallel()
+	f := newBatchFixture(t, func(prs map[int]*hubPr) { prs[2].openThread = true })
+	f.start(2, 1)
+	run := f.waitFor("#2 held and #1 merged", func(run BatchRun) bool {
+		return itemOf(run, 1).State == BatchItemMerged && itemOf(run, 2).State == BatchItemStopped
+	})
+	if two := itemOf(run, 2); two.Reason != BatchReasonMergeFailed || two.Code != CheckCodeThreadsOpen {
+		t.Fatalf("#2 says which condition holds it: %+v", two)
+	}
+	if got := f.hub.merged(); !slices.Equal(got, []int{1}) {
+		t.Fatalf("merged %v, want #1 alone", got)
+	}
+	if _, err := f.runner.Withdraw(QueueWithdrawRequest{Dir: f.dir, Base: "develop", Number: 2}); err != nil {
+		t.Fatal(err)
+	}
+	f.waitEnd()
 }
 
 // A failed PR whose checks are rerun green on the same head (a flaky job rerun by the agent, #896) merges without a new

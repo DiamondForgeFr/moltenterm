@@ -104,6 +104,10 @@ type fakeGh struct {
 	threadsErr   error
 	threadScript []string
 	threadReads  int
+	// threadArgs: the arguments of each read of the threads. repoRef: the repository as gh's --repo takes it, when it is
+	// not testRepo (HOST/OWNER/REPO on a GitHub Enterprise).
+	threadArgs [][]string
+	repoRef    string
 }
 
 // threadsAnswer is gh api graphql's answer to the read of a PR's review threads.
@@ -120,6 +124,7 @@ func (g *fakeGh) run(ctx context.Context, dir string, args ...string) ([]byte, e
 	if len(args) > 2 && args[0] == "api" && args[1] == "graphql" {
 		read := g.threadReads
 		g.threadReads++
+		g.threadArgs = append(g.threadArgs, args)
 		if g.threadsErr != nil {
 			return nil, g.threadsErr
 		}
@@ -150,7 +155,11 @@ func (g *fakeGh) run(ctx context.Context, dir string, args ...string) ([]byte, e
 		}
 		return []byte(g.repo), nil
 	}
-	if len(args) < 2 || args[len(args)-2] != "--repo" || args[len(args)-1] != testRepo {
+	repo := testRepo
+	if g.repoRef != "" {
+		repo = g.repoRef
+	}
+	if len(args) < 2 || args[len(args)-2] != "--repo" || args[len(args)-1] != repo {
 		return nil, fmt.Errorf("gh called without --repo: %v", args)
 	}
 	if args[0] == "pr" && args[1] == "view" {

@@ -6,6 +6,7 @@ package mission
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"path/filepath"
@@ -1116,6 +1117,16 @@ func authorComments(comments []ghReviewComment, author string) []string {
 	return rtn
 }
 
+// reviewQueryError is a reports query that failed, with what GitHub printed, which names the field it refused.
+type reviewQueryError struct {
+	msg  string
+	text string
+}
+
+func (e *reviewQueryError) Error() string {
+	return e.msg
+}
+
 func queryReviewNodes(ctx context.Context, run Runner, dir string, base []string, prs []ReviewPr, relations bool, parts bool) (map[string]*ghReviewNode, error) {
 	args := append([]string{"api", "graphql", "-f", "query=" + reviewReportsQuery(prs, relations, parts)}, base...)
 	out, err := run(ctx, dir, "gh", args...)
@@ -1127,11 +1138,35 @@ func queryReviewNodes(ctx context.Context, run Runner, dir string, base []string
 	// gh prints the data it got along with GraphQL errors (a ticket number that is not an issue): keep what came.
 	if jsonErr := json.Unmarshal(out, &answer); jsonErr != nil || answer.Data.Repository == nil {
 		if err != nil {
-			return nil, fmt.Errorf("%s", shortGhError(err))
+			return nil, &reviewQueryError{msg: shortGhError(err), text: string(out) + err.Error()}
 		}
-		return nil, fmt.Errorf("gh api graphql: unreadable answer")
+		return nil, &reviewQueryError{msg: "gh api graphql: unreadable answer"}
 	}
 	return answer.Data.Repository, nil
+}
+
+// unknownField: GitHub answered that the field does not exist on its type, which is how a GitHub without issue
+// relationships or sub-tickets (an older GitHub Enterprise) refuses a query. A rate limit, a timeout or a lost network
+// names no field, so it is never taken for a refusal.
+func unknownField(text string, fields ...string) bool {
+	if !strings.Contains(text, "doesn't exist") && !strings.Contains(text, "undefinedField") {
+		return false
+	}
+	for _, field := range fields {
+		if strings.Contains(text, field) {
+			return true
+		}
+	}
+	return false
+}
+
+// refusedFields says which of the optional parts of the reports query the failure names as unknown to GitHub.
+func refusedFields(err error) (relations bool, parts bool) {
+	var failed *reviewQueryError
+	if !errors.As(err, &failed) {
+		return false, false
+	}
+	return unknownField(failed.text, "blockedBy"), unknownField(failed.text, "subIssues", "issueType", "parent")
 }
 
 func readAllReviewFacts(ctx context.Context, run Runner, dir string, repoRef string, prs []ReviewPr) (reviewFacts, error) {
@@ -1139,19 +1174,20 @@ func readAllReviewFacts(ctx context.Context, run Runner, dir string, repoRef str
 	if !ok {
 		return reviewFacts{}, fmt.Errorf("no repository to read the test reports from")
 	}
-	partsRead := true
-	nodes, err := queryReviewNodes(ctx, run, dir, base, prs, true, true)
-	if err != nil {
-		// A GitHub without issue relationships (an older GitHub Enterprise) refuses the whole query: it is asked again
-		// without them, then without the sub-tickets too, and the panel shows the pull requests as it always did.
-		nodes, err = queryReviewNodes(ctx, run, dir, base, prs, false, true)
-	}
-	if err != nil {
-		partsRead = false
-		nodes, err = queryReviewNodes(ctx, run, dir, base, prs, false, false)
-	}
-	if err != nil {
-		return reviewFacts{}, err
+	relations, partsRead := true, true
+	nodes, err := queryReviewNodes(ctx, run, dir, base, prs, relations, partsRead)
+	for err != nil {
+		// A GitHub without issue relationships or sub-tickets (an older GitHub Enterprise) refuses the whole query for the
+		// field it does not know: it is asked again without that field, and the panel shows the pull requests as it
+		// always did. Any other failure ends the read at once: asking again would only cost more queries, and a failure
+		// that passes must not drop the sub-tickets of an answer that would have come.
+		noRelations, noParts := refusedFields(err)
+		noRelations, noParts = noRelations && relations, noParts && partsRead
+		if !noRelations && !noParts {
+			return reviewFacts{}, err
+		}
+		relations, partsRead = relations && !noRelations, partsRead && !noParts
+		nodes, err = queryReviewNodes(ctx, run, dir, base, prs, relations, partsRead)
 	}
 	reports := map[int]ReviewReport{}
 	tickets := map[int]reviewTicket{}
