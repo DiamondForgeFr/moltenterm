@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // What the timeline keeps for the steps of the view (FR-CONV-002, AC-2, AC-9): the agent's plan as snapshots, the edits
@@ -290,6 +291,45 @@ func TestConvSubagentsListsTheOnesAtWorkFirst(t *testing.T) {
 	}
 	if convSubagents(nil) != nil {
 		t.Error("no sub-agent, no list")
+	}
+}
+
+// A background agent found quiet (or settled by its own files) changes no record of the transcript, so no turn changes:
+// the strip of sub-agents still has to reach the window, which is told by the key the ping is published on.
+func TestConversationKeyMovesWhenASubagentChangesWithNoNewRecord(t *testing.T) {
+	f := makeConversationFixture(t, "claude-turns.jsonl")
+	waitConversation(t, f.m, "b1", "conv", 0, ready(2))
+	appendFile(t, f.session, `{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"toolu_sub","name":"Agent","input":{"description":"audit the parser","subagent_type":"reviewer","run_in_background":true}}]},"uuid":"sub1","sessionId":"c0000001-0000-0000-0000-000000000001","timestamp":"2026-12-01T10:01:10.000Z"}`+"\n")
+	waitConversation(t, f.m, "b1", "conv", 0, func(v ConversationView) bool {
+		return len(v.Subagents) > 0 && v.Subagents[0].State == SubagentRunning
+	})
+	w := f.m.watcher("b1")
+	// The loop may sweep the sub-agents too: whichever settles it, the key and what the window is told move together.
+	before, rev := w.conversationKey()
+	w.lock.Lock()
+	unlock := w.lockSession()
+	changed := w.session.QuietSubagents(time.Now().UnixMilli(), nil)
+	unlock()
+	w.lock.Unlock()
+	if !changed {
+		after, _ := w.conversationKey()
+		if after != before {
+			return
+		}
+		t.Fatal("the sub-agent was settled by the loop, and the key did not move")
+	}
+	after, afterRev := w.conversationKey()
+	if after == before {
+		t.Error("a sub-agent that went quiet changes what the window shows: the key must move, or no ping tells it")
+	}
+	if afterRev != rev {
+		t.Errorf("no record was read, so the timeline's revision stays: %d then %d", rev, afterRev)
+	}
+	got := waitConversation(t, f.m, "b1", "conv", afterRev, func(v ConversationView) bool {
+		return len(v.Subagents) > 0 && v.Subagents[0].State == SubagentQuiet
+	})
+	if len(got.Turns) != 0 {
+		t.Errorf("no turn changed, only the sub-agent: %+v", got.Turns)
 	}
 }
 

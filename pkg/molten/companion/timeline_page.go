@@ -8,6 +8,7 @@ import (
 	"io"
 	"strconv"
 	"strings"
+	"sync"
 )
 
 // Earlier turns of a long session (FR-CONV-002, AC-5). The timeline holds the newest turns only (convMaxTurns, the tail
@@ -16,11 +17,17 @@ import (
 // into a session of its own, with the adapter that reads the transcript, and the turns it holds are the answer. Nothing
 // stays in the wavesrv after it, so paging back through a session of any length costs the memory of one window.
 
-// The size of the window a page is read from, and how far it grows when a turn is longer than it. Variables, for tests.
+// The size of the window a page is read from, how far it grows when a turn is longer than it, and how far it grows for
+// the plan of a turn (a plan that began before the window is read back to its start, up to this). Variables, for tests.
 var (
 	pageWindowStart int64 = 4 * 1024 * 1024
 	pageWindowMax   int64 = 32 * 1024 * 1024
+	pageWindowPlan  int64 = 16 * 1024 * 1024
 )
+
+// pageReadLock lets one page be read at a time: a page parses up to pageWindowMax bytes and holds a few megabytes. It
+// is not imageScanLock, which a window's hovers over pictures wait on.
+var pageReadLock sync.Mutex
 
 // convPageTurns is how many turns a page holds at most, the newest first kept.
 const convPageTurns = 20
@@ -76,8 +83,8 @@ func (m *Manager) EarlierTurns(blockId string, viewId string, before string) (Co
 	if !hasSession || path == "" || adapter == nil || !conversationAgent(adapter.Id()) {
 		return ConversationEarlier{}, errNoSession()
 	}
-	imageScanLock.Lock()
-	defer imageScanLock.Unlock()
+	pageReadLock.Lock()
+	defer pageReadLock.Unlock()
 	page, err := readTurnsBefore(path, adapter, off)
 	if err != nil {
 		return ConversationEarlier{}, err
@@ -88,7 +95,8 @@ func (m *Manager) EarlierTurns(blockId string, viewId string, before string) (Co
 
 // readTurnsBefore reads the newest turns that end before the offset before of the transcript at path (the offset a turn
 // of the timeline begins at). A window of bytes before it is parsed; its first turn may have begun before the window
-// and is left to the next page, unless the window reaches the start of the file.
+// and is left to the next page, unless the window reaches the start of the file. The window doubles while it holds no
+// whole turn, and (up to pageWindowPlan) while a turn it holds has a plan that began before it.
 func readTurnsBefore(path string, adapter Adapter, before int64) (ConversationEarlier, error) {
 	f, err := openFollower(path)
 	if err != nil {
@@ -103,14 +111,20 @@ func readTurnsBefore(path string, adapter Adapter, before int64) (ConversationEa
 	}
 	for window := pageWindowStart; ; window *= 2 {
 		start := max(0, before-window)
-		page, err := readWindow(f, adapter, path, start, before)
+		page, planUnresolved, err := readWindow(f, adapter, path, start, before)
 		if err != nil {
 			return ConversationEarlier{}, err
 		}
-		if len(page.Turns) > 0 || start == 0 {
+		if start == 0 {
+			return page, nil
+		}
+		if len(page.Turns) > 0 && (!planUnresolved || window >= pageWindowPlan) {
 			return page, nil
 		}
 		if window >= pageWindowMax {
+			if len(page.Turns) > 0 {
+				return page, nil
+			}
 			return ConversationEarlier{Unreadable: true, Earlier: true}, nil
 		}
 	}
@@ -126,8 +140,9 @@ func atLineStart(f *follower, off int64) bool {
 	return n == 1 && b[0] == '\n'
 }
 
-// readWindow parses the lines that begin in [start, end) into a session of its own and returns the turns it holds.
-func readWindow(f *follower, adapter Adapter, path string, start int64, end int64) (ConversationEarlier, error) {
+// readWindow parses the lines that begin in [start, end) into a session of its own and returns the turns it holds, and
+// whether the plan of one of them needs what is before start.
+func readWindow(f *follower, adapter Adapter, path string, start int64, end int64) (ConversationEarlier, bool, error) {
 	s := newConversationSession(adapter, path, false, true)
 	f.offset, f.partial, f.skipping = start, nil, start > 0 && !atLineStart(f, start)
 	for f.offset < end {
@@ -141,7 +156,7 @@ func readWindow(f *follower, adapter Adapter, path string, start int64, end int6
 			f.feed(f.buf[:n], func(line []byte) { parseTranscriptLine(adapter, s, f, line) })
 		}
 		if err != nil && err != io.EOF {
-			return ConversationEarlier{}, err
+			return ConversationEarlier{}, false, err
 		}
 		if n == 0 {
 			break
@@ -149,21 +164,11 @@ func readWindow(f *follower, adapter Adapter, path string, start int64, end int6
 	}
 	tl := s.Timeline()
 	if tl == nil {
-		return ConversationEarlier{}, fmt.Errorf("no conversation")
+		return ConversationEarlier{}, false, fmt.Errorf("no conversation")
 	}
-	turns, _, cut := tl.Turns(0, convReplyBytes)
-	earlier := cut || tl.Earlier()
-	if start > 0 && len(turns) > 0 {
-		// Its first records are before the window: it is read whole by the page before this one.
-		turns = turns[1:]
-		earlier = true
-	}
-	if len(turns) > convPageTurns {
-		turns = turns[len(turns)-convPageTurns:]
-		earlier = true
-	}
+	turns, more := tl.Page(convPageTurns, convReplyBytes)
 	for i := range turns {
 		turns[i].Ended = true
 	}
-	return ConversationEarlier{Turns: turns, Earlier: earlier}, nil
+	return ConversationEarlier{Turns: turns, Earlier: more}, start > 0 && tl.PlanUnresolved(), nil
 }

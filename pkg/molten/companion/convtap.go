@@ -55,10 +55,17 @@ func (s *Session) NoteClear(at int64) {
 	}
 }
 
-// notePlan gives the timeline the agent's task list as it stands after a change.
-func (s *Session) notePlan() {
+// notePlan gives the timeline the agent's task list as it stands after a change; full: the record gave the whole list.
+func (s *Session) notePlan(full bool) {
 	if s.tl != nil {
-		s.tl.plan(s.todos, s.recordAt)
+		s.tl.plan(s.todos, s.recordAt, full)
+	}
+}
+
+// noteUnknownTask: the record changes a task this read never saw created, and gives no text for it.
+func (s *Session) noteUnknownTask() {
+	if s.tl != nil && !s.tl.skip {
+		s.tl.noteUnresolved()
 	}
 }
 
