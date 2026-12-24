@@ -353,6 +353,26 @@ describe("the steps of the agent's work (AC-2, AC-9)", () => {
         expect(html).toContain("+4");
     });
 
+    it("gives a done step of the plan the time it took, and none when two steps ended in the same instant", () => {
+        const turn = turnOf(
+            [
+                item("o0", "user", { text: "go" }),
+                item("p1", "plan", {
+                    at: 4000,
+                    plan: [
+                        { text: "First", status: "completed" },
+                        { text: "Second", status: "completed" },
+                        { text: "Third", status: "in_progress" },
+                    ],
+                }),
+            ],
+            { start: 1000 }
+        );
+        const html = draw(turn, { open: true });
+        expect(html.match(/mt-conv-time">3 s/g)).toHaveLength(1);
+        expect(html).not.toContain("0 s<");
+    });
+
     it("shows the first two of more than four steps to come, and folds the others under a line that counts them", () => {
         const todos: [string, string][] = [
             ["Now", "in_progress"],
