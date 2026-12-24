@@ -43,6 +43,7 @@ func convUpdater(f *inputTerm, tweak ...func(env *Env)) *Updater {
 	env.RequestInFlight = func(string) bool { return false }
 	env.RequestsFollowed = func() bool { return true }
 	env.Integration = func(string) (molten.AgentIntegrationReport, bool) { return holdingReport(), true }
+	env.Repository = func(string) string { return "/work" }
 	for _, fn := range tweak {
 		fn(&env)
 	}

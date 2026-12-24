@@ -380,8 +380,11 @@ type paneInput struct {
 	// other than MoltenTerm. Stopping the agent may put them back in its prompt (S4 of the review of #3088).
 	queued        int
 	queuedForeign bool
-	// imageMax: the highest "[Image #N]" the agent drew in this run (placeholders.go).
+	// imageMax: the highest "[Image #N]" the agent drew in this run, whatever it was (placeholders.go); own: the highest one
+	// counted as the answer to a paste of MoltenTerm's; drawn: the numbers seen drawn.
 	imageMax int
+	own      int
+	drawn    map[int]struct{}
 }
 
 // The kinds of menu a submitted line may open (menuOpening).
@@ -549,6 +552,8 @@ type inputWatch struct {
 	// so that the output path looks at no chunk for one when none waits.
 	holders map[string]*placeholderHolder
 	armed   atomic.Int32
+	// tails: per terminal, the end of what the agent drew that may be the start of a placeholder the next chunk finishes.
+	tails map[string][]byte
 }
 
 func makeInputWatch(runOf func(string) (molten.AgentRunInfo, bool), precise func(string) bool) *inputWatch {
@@ -566,6 +571,7 @@ func makeInputWatch(runOf func(string) (molten.AgentRunInfo, bool), precise func
 		now:      time.Now,
 		heard:    map[string]int64{},
 		holders:  map[string]*placeholderHolder{},
+		tails:    map[string][]byte{},
 	}
 	w.since = w.now().UnixMilli()
 	return w
@@ -758,6 +764,7 @@ func (w *inputWatch) forget(blockId string) {
 	w.lock.Lock()
 	defer w.lock.Unlock()
 	delete(w.panes, blockId)
+	delete(w.tails, blockId)
 	w.blind[blockId] = w.now().UnixMilli()
 }
 
