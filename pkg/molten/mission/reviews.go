@@ -11,6 +11,7 @@ import (
 	"log"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -65,6 +66,10 @@ const (
 
 	ReviewTicketFromClosing = "closing"
 	ReviewTicketFromBranch  = "branch"
+
+	// Whether a PR closes its ticket (ReviewPr.TicketCloses).
+	ReviewClosesTicket = "yes"
+	ReviewKeepsTicket  = "no"
 
 	ReviewTargetFromSaaSFoundry = ".saasfoundry.json workflow.prTargetBranch"
 	ReviewTargetFromTrunk       = "the trunk"
@@ -154,6 +159,10 @@ type ReviewPr struct {
 	TicketFrom  string `json:"ticketfrom,omitempty"`
 	TicketTitle string `json:"tickettitle,omitempty"`
 	TicketUrl   string `json:"ticketurl,omitempty"`
+	// TicketCloses (FR-REV-037): whether the PR closes its ticket, by GitHub's own link or by a closing keyword of its body
+	// (ReviewClosesTicket, ReviewKeepsTicket: "Part of #N" keeps it); empty when the PR has no ticket. The panel tells a
+	// part of a ticket from its whole delivery with it, and an empty value keeps the doubt.
+	TicketCloses string `json:"ticketcloses,omitempty"`
 	// GitHub's mergeable and mergeStateStatus as read, and what the review makes of them (ReviewMerge…).
 	Mergeable  string `json:"mergeable,omitempty"`
 	MergeState string `json:"mergestate,omitempty"`
@@ -498,6 +507,22 @@ func prTicket(res *ticketref.Resolver, refs []struct {
 	return 0, ""
 }
 
+// prClosesTicket says whether the PR closes its ticket: the issues it closes are read as the merge does (#3079), GitHub's
+// link first, then the closing keywords of its body, which a PR into the trunk of a release line has none of in the link.
+func prClosesTicket(ticket int, pr ghReviewPr, repo string) string {
+	if ticket <= 0 {
+		return ""
+	}
+	refs := make([]int, 0, len(pr.ClosingIssuesReferences))
+	for _, ref := range pr.ClosingIssuesReferences {
+		refs = append(refs, ref.Number)
+	}
+	if slices.Contains(ticketref.ClosingIssues(refs, pr.Body, repo), ticket) {
+		return ReviewClosesTicket
+	}
+	return ReviewKeepsTicket
+}
+
 // ReviewRollup is one entry of a PR's statusCheckRollup as gh returns it.
 type ReviewRollup = ghReviewRollup
 
@@ -571,6 +596,7 @@ func BuildReviews(snap Snapshot) ReviewsAnswer {
 			continue
 		}
 		row := makeReviewPr(pr, ticketRes)
+		row.TicketCloses = prClosesTicket(row.Ticket, pr, answer.Repo)
 		if row.Draft {
 			answer.Drafts = append(answer.Drafts, row)
 		} else {

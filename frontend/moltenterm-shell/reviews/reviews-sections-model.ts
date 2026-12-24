@@ -32,6 +32,7 @@ import {
     prOtherBranches,
     UpcomingAnswer,
     UpcomingBranch,
+    type PrDelivery,
 } from "./reviews-upcoming-model";
 import type { SecurityCardFacts } from "./security-card-model";
 
@@ -58,6 +59,9 @@ export type CardContext = {
     // The heads of the project's open pull requests (FR-REV-037): the branch of another open pull request is another
     // part of a ticket, never a retry of this card's.
     prBranches?: ReadonlySet<string>;
+    // Whether an open pull request is the whole delivery of its ticket (FR-REV-037, AC-5): a sub-agent on another branch
+    // of the ticket holds the pull request only then, or when its task names the pull request. Absent: not known.
+    delivery?: PrDelivery;
     // What the tickets with parts are read from (FR-REV-037, reviews-ticket-model.ts): every reader of the card states gets
     // it with the context, so a pull request is counted where its ticket's card lists it.
     tickets?: Omit<FamilyInput, "listed">;
@@ -70,7 +74,15 @@ export function familiesOf(prs: readonly ReviewPr[], ctx: CardContext): TicketFa
 
 // cardAgents: every agent of the PR's branch, and the merge queue's agent while the queue works on the PR (#1128).
 export function cardAgents(pr: ReviewPr, ctx: CardContext): AgentBarFacts[] {
-    const agents = branchAgents(ctx.upcoming, ctx.states, pr.branch, pr.ticket, pr.number, ctx.prBranches);
+    const agents = branchAgents(
+        ctx.upcoming,
+        ctx.states,
+        pr.branch,
+        pr.ticket,
+        pr.number,
+        ctx.prBranches,
+        ctx.delivery
+    );
     return withBatchAgent(agents, ctx.batchRun?.(pr.base), pr, ctx.states);
 }
 

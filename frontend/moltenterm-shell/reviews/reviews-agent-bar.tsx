@@ -49,6 +49,7 @@ import {
     taskAgentLive,
     taskStateText,
 } from "./reviews-task-model";
+import { wholeDelivery } from "./reviews-ticket-families";
 import { useUpcomingAnswer } from "./reviews-upcoming-client";
 import {
     AgentBarFacts,
@@ -155,6 +156,12 @@ export function makeCardContext(
     runs: Record<string, BatchRun>,
     answer?: ReviewsAnswer
 ): CardContext {
+    const listed = [...(answer?.ready ?? []), ...(answer?.drafts ?? [])];
+    const tickets = {
+        parts: answer?.ticketparts ?? [],
+        merged: answer?.merged ?? [],
+        read: answer?.partsread === true,
+    };
     return {
         upcoming: liveUpcoming(upcoming, now),
         states,
@@ -162,8 +169,9 @@ export function makeCardContext(
         boardText: (status: string) => boardStatusText(t, status),
         batchRun: (base: string) => runs[queueKey(dir, base)] ?? null,
         security: securityCardFacts(answer),
-        prBranches: new Set([...(answer?.ready ?? []), ...(answer?.drafts ?? [])].map((pr) => pr.branch)),
-        tickets: { parts: answer?.ticketparts ?? [], merged: answer?.merged ?? [], read: answer?.partsread === true },
+        prBranches: new Set(listed.map((pr) => pr.branch)),
+        delivery: wholeDelivery({ ...tickets, listed }),
+        tickets,
     };
 }
 
