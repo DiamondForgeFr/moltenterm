@@ -62,6 +62,13 @@ type imageRequest struct {
 	At      int64  `json:"at,omitempty"`
 }
 
+// conversationRequest: Since is the revision the window holds (0 for none).
+type conversationRequest struct {
+	BlockId string `json:"blockid"`
+	ViewId  string `json:"viewid"`
+	Since   int64  `json:"since,omitempty"`
+}
+
 type subagentDetailRequest struct {
 	BlockId string `json:"blockid"`
 	Id      string `json:"id"`
@@ -123,6 +130,19 @@ func (l *routeLink) handle(command string, caller localroute.Caller, data any) (
 			return nil, err
 		}
 		l.m.Close(req.BlockId, req.ViewId)
+		return nil, nil
+	case molten.ConversationCommand:
+		var req conversationRequest
+		if err := utilfn.ReUnmarshal(&req, data); err != nil {
+			return nil, err
+		}
+		return l.m.Conversation(req.BlockId, req.ViewId, req.Since)
+	case molten.ConversationCloseCommand:
+		var req conversationRequest
+		if err := utilfn.ReUnmarshal(&req, data); err != nil {
+			return nil, err
+		}
+		l.m.CloseConversation(req.BlockId, req.ViewId)
 		return nil, nil
 	case molten.CompanionPickCommand:
 		var req pickRequest
@@ -260,6 +280,11 @@ func publishView(view CompanionView) {
 	wps.Broker.Publish(wps.WaveEvent{Event: molten.CompanionEvent, Scopes: scopes, Data: view})
 }
 
+func publishConversation(ping ConversationPing) {
+	scopes := []string{waveobj.MakeORef(waveobj.OType_Block, ping.BlockId).String()}
+	wps.Broker.Publish(wps.WaveEvent{Event: molten.ConversationEvent, Scopes: scopes, Data: ping})
+}
+
 func publishUsage(info UsageInfo) {
 	var scopes []string
 	if info.BlockId != "" {
@@ -312,6 +337,7 @@ func Start() {
 	m.ticketLabels = GhIssueLabels
 	m.branchPRLookup = GhBranchPRs
 	m.publish = publishView
+	m.publishConversation = publishConversation
 	m.publishUsage = publishUsage
 	m.writeGauges = writeGaugesSetting
 	m.writeSetting = writeUsageSetting

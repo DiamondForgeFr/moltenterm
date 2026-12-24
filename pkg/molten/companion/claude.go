@@ -37,6 +37,8 @@ var claudeQuietTypes = map[string]bool{
 	"system": true, "summary": true, "file-history-snapshot": true, "file-history-delta": true,
 	"permission-mode": true, "mode": true, "last-prompt": true, "ai-title": true, "custom-title": true,
 	"pr-link": true, "frame-link": true, "queue-operation": true, "tag": true,
+	// Hooks' and shells' progress while a call runs: the call's result tells the rest.
+	"progress": true,
 }
 
 // An agent id names a file: letters, digits, dashes and underscores only.
@@ -302,6 +304,7 @@ func (a *ClaudeAdapter) Parse(rec map[string]any, s *Session) bool {
 	}
 	at := parseTime(str(rec, "timestamp"))
 	s.SetRecordTime(at)
+	s.NoteRecordId(str(rec, "uuid"))
 	if s.Id == "" {
 		s.Id = str(rec, "sessionId")
 	}
@@ -318,13 +321,16 @@ func (a *ClaudeAdapter) Parse(rec map[string]any, s *Session) bool {
 		a.parseAssistant(rec, s, at)
 		return true
 	case "attachment":
-		a.parseAttachment(obj(rec, "attachment"), s)
+		a.parseAttachment(obj(rec, "attachment"), s, at)
 		return true
 	case "queue-operation":
 		// A background agent's end is queued for the main agent: it may reach it as a queued command (an
 		// attachment) rather than as a message of the user, so the queue tells it first.
-		if str(rec, "operation") == "enqueue" {
-			a.parseNotifications(str(rec, "content"), s)
+		op := str(rec, "operation")
+		if op == "enqueue" && !a.parseNotifications(str(rec, "content"), s) {
+			s.NoteQueue(op, str(rec, "content"), at)
+		} else if op != "enqueue" {
+			s.NoteQueue(op, "", at)
 		}
 		return true
 	case "ai-title":
@@ -349,13 +355,25 @@ func (a *ClaudeAdapter) Parse(rec map[string]any, s *Session) bool {
 		}
 		return true
 	case "system":
-		if sub := str(rec, "subtype"); sub == "turn_duration" || sub == "stop_hook_summary" {
+		switch sub := str(rec, "subtype"); sub {
+		case "turn_duration", "stop_hook_summary":
 			s.NoteTurnEnd()
+		case "compact_boundary":
+			s.NoteCompact(at)
+		default:
+			s.NoteUnknown("system "+sub, at)
 		}
 		return true
 	}
 	if claudeQuietTypes[kind] {
 		return true
+	}
+	// Known to Parse (a record with a session id counts as known) is not known to the conversation: it shows what it
+	// cannot show.
+	if kind == "" {
+		s.NoteUnknown("record", at)
+	} else {
+		s.NoteUnknown(kind, at)
 	}
 	return kind != "" && str(rec, "sessionId") != ""
 }
@@ -373,6 +391,7 @@ func (a *ClaudeAdapter) parseUser(rec map[string]any, s *Session, at int64) {
 			s.StartTurn(at)
 			s.AddPrompt(titlePrompt(text), at)
 		}
+		a.noteMessage(rec, s, text, at, false)
 		return
 	}
 	prompt := false
@@ -387,6 +406,7 @@ func (a *ClaudeAdapter) parseUser(rec map[string]any, s *Session, at int64) {
 				callId = id
 			}
 			s.ResolveTool(id)
+			s.NoteToolResult(id, block["content"], boolean(block, "is_error"))
 			result := obj(rec, "toolUseResult")
 			s.SubagentResult(id, str(result, "status") == "async_launched", boolean(block, "is_error"), str(result, "resolvedModel"))
 			s.SetSubagentId(id, str(result, "agentId"))
@@ -405,6 +425,8 @@ func (a *ClaudeAdapter) parseUser(rec map[string]any, s *Session, at int64) {
 			}
 		case "image":
 			prompt = true
+		default:
+			s.NoteUnknown("user "+str(block, "type"), at)
 		}
 	}
 	if prompt && !isMeta && callId == "" {
@@ -412,6 +434,7 @@ func (a *ClaudeAdapter) parseUser(rec map[string]any, s *Session, at int64) {
 		if !boolean(rec, "isCompactSummary") {
 			s.AddPrompt(titlePrompt(strings.Join(texts, "\n")), at)
 		}
+		a.noteMessage(rec, s, strings.Join(texts, "\n"), at, false)
 	}
 	if result := obj(rec, "toolUseResult"); result != nil {
 		a.parseEdits(result, callId, s, at)
@@ -526,6 +549,7 @@ func (a *ClaudeAdapter) parseAssistant(rec map[string]any, s *Session, at int64)
 			name := str(block, "name")
 			input := obj(block, "input")
 			s.AddToolCall(str(block, "id"), name, argsJSON(input), at)
+			s.NoteToolInput(str(block, "id"), input)
 			s.NoteActivity(name, activityTarget(input), at)
 			if name == "Bash" {
 				s.NoteShellCommand(shellLine(input))
@@ -535,8 +559,40 @@ func (a *ClaudeAdapter) parseAssistant(rec map[string]any, s *Session, at int64)
 			}
 			claudeTaskCall(str(block, "id"), name, input, s)
 			a.parseSubagent(str(block, "id"), name, input, s, at)
+		case "thinking", "redacted_thinking":
+		default:
+			s.NoteUnknown("assistant "+str(block, "type"), at)
 		}
 	}
+}
+
+var claudeInterruptRegex = regexp.MustCompile(`^\[Request interrupted by user[^\]]*\]$`)
+
+// noteMessage shows a user record in the conversation: what the developer typed, without the CLI's own markup. The
+// records that hold none of it (the CLI's context for the agent, its commands' output, a compaction's summary, an
+// interruption) show as what they are, or not at all.
+func (a *ClaudeAdapter) noteMessage(rec map[string]any, s *Session, text string, at int64, viaQueue bool) {
+	if s.Timeline() == nil || boolean(rec, "isMeta") {
+		return
+	}
+	if boolean(rec, "isCompactSummary") {
+		s.NoteCompact(at)
+		return
+	}
+	if line := commandLine(text); line != "" {
+		s.NoteUserMessage(line, at, viaQueue)
+		return
+	}
+	if isCommandRecord(text) {
+		s.NoteUnknown("command output", at)
+		return
+	}
+	clean := strings.TrimSpace(cleanUserText(text))
+	if claudeInterruptRegex.MatchString(clean) {
+		s.NoteInterrupted(at)
+		return
+	}
+	s.NoteUserMessage(clean, at, viaQueue)
 }
 
 // parseSubagent follows the agents the main one starts: its Agent call (Task in older versions) names them; a
@@ -579,11 +635,11 @@ func (a *ClaudeAdapter) parseNotifications(text string, s *Session) bool {
 }
 
 // Task reminders repeat the task list as Claude Code sees it (claudetasks.go).
-func (a *ClaudeAdapter) parseAttachment(att map[string]any, s *Session) {
+func (a *ClaudeAdapter) parseAttachment(att map[string]any, s *Session, at int64) {
 	switch str(att, "type") {
 	case "queued_command":
-		if prompt, ok := att["prompt"].(string); ok {
-			a.parseNotifications(prompt, s)
+		if prompt, ok := att["prompt"].(string); ok && !a.parseNotifications(prompt, s) {
+			a.noteMessage(nil, s, prompt, at, true)
 		}
 	case "task_reminder", "todo_reminder":
 		claudeReadTaskList(arr(att, "content"), s)

@@ -38,6 +38,12 @@ const (
 	CompanionPlanCommand = "moltencompanionplan"
 	// What `molten agent hook` sends at SubagentStart and SubagentStop (#988).
 	CompanionSubagentCommand = "moltencompanionsubagent"
+	// The conversation view (FR-CONV-002): the window leases the block as a conversation and asks for the turns that
+	// changed since the revision it holds; the last lease is ended by the close. The event tells it, with no text of the
+	// session, that a look is due.
+	ConversationCommand      = "moltenconversation"
+	ConversationCloseCommand = "moltenconversationclose"
+	ConversationEvent        = "molten:conversation"
 
 	SubagentEventStart = "start"
 	SubagentEventStop  = "stop"

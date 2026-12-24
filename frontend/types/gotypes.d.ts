@@ -1629,6 +1629,7 @@ declare global {
         "boss:nevercome"?: boolean;
         "boss:proximity"?: string;
         "boss:tips"?: boolean;
+        "conversation:preview"?: boolean;
         "boss:usageshow"?: string[];
         "boss:usagehide"?: string[];
         "boss:brainstormsdir"?: string;

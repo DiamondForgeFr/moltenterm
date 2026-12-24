@@ -1,0 +1,4 @@
+{"type":"user","message":{"role":"user","content":"Run the long benchmark"},"uuid":"i1","sessionId":"c0000006-0000-0000-0000-000000000006","cwd":"/work/demo","version":"2.1.300","timestamp":"2026-12-01T15:00:00.000Z"}
+{"type":"assistant","message":{"id":"m1","role":"assistant","content":[{"type":"tool_use","id":"toolu_bench","name":"Bash","input":{"command":"go test -bench . ./..."}}]},"uuid":"ia1","sessionId":"c0000006-0000-0000-0000-000000000006","timestamp":"2026-12-01T15:00:01.000Z"}
+{"type":"user","message":{"role":"user","content":[{"type":"text","text":"[Request interrupted by user for tool use]"}]},"uuid":"i2","sessionId":"c0000006-0000-0000-0000-000000000006","timestamp":"2026-12-01T15:00:30.000Z"}
+{"type":"user","message":{"role":"user","content":"Use a shorter one instead"},"uuid":"i3","sessionId":"c0000006-0000-0000-0000-000000000006","timestamp":"2026-12-01T15:01:00.000Z"}

@@ -253,6 +253,8 @@ type Manager struct {
 	work *subagentwork.Registry
 	// transcripts: where the followed transcripts are shared with the checkpoint and Brokk's reader (transcript.go).
 	transcripts *transcriptHub
+	// publishConversation tells the windows that a conversation view holds that it changed (no text, conversation.go).
+	publishConversation func(ping ConversationPing)
 
 	// Injected: the agent states, the object store, the event bus, the settings and the clock; replaced in tests.
 	runOf          func(blockId string) (molten.AgentRunInfo, bool)
@@ -1127,6 +1129,10 @@ type watcher struct {
 	quietAt      time.Time
 	// factsAsked: a refresh asked to read the running sub-agents' own transcripts and to look tickets up (#601).
 	factsAsked bool
+	// A conversation view holds the block (conversation.go): the loop's own state.
+	convWanted    bool
+	convRetryAt   time.Time
+	convPublished string
 }
 
 func makeWatcher(m *Manager, blockId string) *watcher {
@@ -1191,6 +1197,7 @@ func (w *watcher) loop() {
 		if w.m.leaseExpired(w) {
 			return
 		}
+		w.convWanted = w.m.conversationHeld(w)
 		more := w.step()
 		w.publishIfChanged()
 		w.publishLimitsIfChanged()
@@ -1326,6 +1333,7 @@ func (w *watcher) step() bool {
 	if w.tr == nil {
 		return false
 	}
+	w.syncConversation()
 	more := w.read()
 	if !more {
 		w.settleSubagents()
@@ -1906,7 +1914,10 @@ func parseRecordLine(adapter Adapter, s *Session, line []byte) {
 		if !carries {
 			if m := resultIdRegex.FindSubmatch(line); m != nil {
 				s.ResolveTool(string(m[1]))
+				s.NoteToolTooLarge(string(m[1]))
 				s.SubagentResult(string(m[1]), bytes.Contains(line, asyncLaunchedMarker), false, "")
+			} else {
+				s.NoteUnknown("record too large", 0)
 			}
 			if bytes.Contains(line, taskNotificationMarker) {
 				ends, _ := taskNotifications(string(line))
@@ -1921,6 +1932,7 @@ func parseRecordLine(adapter Adapter, s *Session, line []byte) {
 	var rec map[string]any
 	if json.Unmarshal(line, &rec) != nil {
 		s.countLine(false, false)
+		s.NoteUnknown("record", 0)
 		if adapter.Id() == molten.AgentIdKimi {
 			s.MarkUnsupported()
 		}
@@ -1985,6 +1997,7 @@ func (w *watcher) viewKey() string {
 }
 
 func (w *watcher) publishIfChanged() {
+	w.publishConversationIfChanged()
 	if w.m.publish == nil {
 		return
 	}
