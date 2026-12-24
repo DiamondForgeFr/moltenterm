@@ -591,12 +591,14 @@ button.mt-conv-step-line:focus-visible {
     color: var(--mt-state-waiting);
 }
 
+/* The air under a detail is padding, not a margin: a margin at the end of a step collapses out of its box and the rail, which
+   is drawn over the step's box, would stop short of the next mark. */
 .mt-conv-detail {
     display: flex;
     flex-direction: column;
     gap: 10px;
-    margin: 0 0 12px 28px;
-    padding: 0;
+    margin: 0 0 0 28px;
+    padding: 0 0 12px;
 }
 
 /* A call and what it did: its line, then the command and what it printed, or the change and its diff. */
