@@ -1056,6 +1056,9 @@ func (m *Merger) run(ctx context.Context, plan MergePlan, record MergeRecord) {
 		if !ok {
 			return
 		}
+		if record, ok = m.recheckReview(ctx, plan, record); !ok {
+			return
+		}
 	}
 	m.signReview(ctx, plan, pr, state)
 	record.State = MergeMerging
@@ -1105,6 +1108,30 @@ func (m *Merger) run(ctx context.Context, plan MergePlan, record MergeRecord) {
 	record.CleanupRunning = true
 	record = m.end(k, record, MergeMerged, "", MergeCodeMerged, nil)
 	m.cleanup(plan, record, head)
+}
+
+// recheckReview reads the review decision and the review threads again once the wait for CI on the updated branch is
+// over: they were read before the update, and the wait lasts as long as the CI, so a thread opened or a change requested
+// meanwhile would be merged over. A condition lost, or one that cannot be read, refuses the merge as at the click.
+func (m *Merger) recheckReview(ctx context.Context, plan MergePlan, record MergeRecord) (MergeRecord, bool) {
+	k := PrKey{Repo: plan.Repo, Number: plan.Number}
+	var pr ghMergePr
+	err := m.retryGh(ctx, k, "read of the review", func() error {
+		var err error
+		if pr, err = m.viewPr(ctx, plan.Dir, k); err != nil {
+			return err
+		}
+		pr.threads, err = m.readThreads(ctx, plan.Dir, k)
+		return err
+	}, nil)
+	if err != nil {
+		return m.endGh(k, record, MergeCodeReread, err), false
+	}
+	if blocking := blockingOf(reviewChecks(pr)); blocking != nil {
+		record.Blocking = blocking
+		return m.end(k, record, MergeRefused, RefusedCheck, MergeCodeCheck, nil), false
+	}
+	return record, true
 }
 
 // lastReviewUrl: the newest review MoltenTerm published on GitHub for the PR.

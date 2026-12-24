@@ -144,8 +144,8 @@ func TestReadReviewFactsPartsUnreadable(t *testing.T) {
 	if err != nil {
 		t.Fatalf("the read goes on without the parts: %v", err)
 	}
-	if len(queries) != 3 {
-		t.Fatalf("relations, then parts, then neither: %d queries", len(queries))
+	if len(queries) != 2 || strings.Contains(queries[1], "subIssues") || !strings.Contains(queries[1], "blockedBy") {
+		t.Fatalf("only the field GitHub refused is left out of the second query: %d queries", len(queries))
 	}
 	if len(facts.parts) != 0 || facts.partsRead {
 		t.Fatalf("no parts were read, and the read says so: %+v %v", facts.parts, facts.partsRead)
@@ -155,6 +155,102 @@ func TestReadReviewFactsPartsUnreadable(t *testing.T) {
 	}
 	if facts.tickets[20].Title != "Fonts" {
 		t.Fatalf("the ticket's title still comes: %+v", facts.tickets)
+	}
+}
+
+const reviewPartsAnswerOldest = `{"data":{"repository":{
+	"p10":{"comments":{"nodes":[]},"reviewThreads":{"totalCount":0,"nodes":[]}},
+	"t20":{"title":"Fonts","comments":{"nodes":[]}}}}}`
+
+// An older GitHub Enterprise refuses the fields it does not know, one at a time or both together: each refusal leaves out
+// that field alone, and the read ends with what the GitHub answers.
+func TestReadReviewFactsLeavesOutOnlyTheFieldsRefused(t *testing.T) {
+	t.Parallel()
+	refused := func(fields ...string) string {
+		var messages []string
+		for _, field := range fields {
+			messages = append(messages, `{"message":"Field '`+field+`' doesn't exist on type 'Issue'"}`)
+		}
+		return `{"errors":[` + strings.Join(messages, ",") + `]}`
+	}
+	cases := []struct {
+		name    string
+		refuses func(query string) string
+		queries int
+		parts   bool
+	}{
+		{"both at once", func(q string) string {
+			if strings.Contains(q, "blockedBy") || strings.Contains(q, "subIssues") {
+				return refused("blockedBy", "subIssues")
+			}
+			return ""
+		}, 2, false},
+		{"relations, then the sub-tickets", func(q string) string {
+			switch {
+			case strings.Contains(q, "blockedBy"):
+				return refused("blockedBy")
+			case strings.Contains(q, "subIssues"):
+				return refused("subIssues")
+			}
+			return ""
+		}, 3, false},
+		{"the issue types alone", func(q string) string {
+			if strings.Contains(q, "issueType") {
+				return refused("issueType")
+			}
+			return ""
+		}, 2, false},
+		{"a GitHub that knows them all", func(q string) string { return "" }, 1, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var queries []string
+			run := func(ctx context.Context, dir string, name string, a ...string) ([]byte, error) {
+				query := ""
+				for _, arg := range a {
+					if q, ok := strings.CutPrefix(arg, "query="); ok {
+						query = q
+					}
+				}
+				queries = append(queries, query)
+				if refusal := tc.refuses(query); refusal != "" {
+					return []byte(refusal), errors.New("exit status 1")
+				}
+				return []byte(reviewPartsAnswerOldest), nil
+			}
+			facts, err := readAllReviewFacts(context.Background(), run, "/p", "acme/app", []ReviewPr{{Number: 10, Ticket: 20}})
+			if err != nil || len(queries) != tc.queries || facts.partsRead != tc.parts {
+				t.Fatalf("%d queries, parts read %v, error %v; want %d, %v", len(queries), facts.partsRead, err, tc.queries, tc.parts)
+			}
+		})
+	}
+}
+
+// A failure that names no unknown field (a rate limit, a timeout, a lost network) is not asked again with less: it ends
+// the read after one query, and what GitHub could have answered is not dropped for a failure that passes.
+func TestReadReviewFactsAsksOnceWhenTheFailureIsNotAnUnknownField(t *testing.T) {
+	t.Parallel()
+	failures := map[string][]byte{
+		"a rate limit":   []byte(`{"errors":[{"type":"RATE_LIMITED","message":"API rate limit exceeded for user ID 1."}]}`),
+		"a timeout":      nil,
+		"a lost network": []byte("dial tcp: lookup api.github.com: no such host"),
+		// The name of a field in a message that is not a refusal of it does not make it one.
+		"a message that names a field": []byte(`{"errors":[{"message":"Something went wrong while executing your query: subIssues timed out"}]}`),
+	}
+	for name, out := range failures {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			calls := 0
+			run := func(ctx context.Context, dir string, cmd string, a ...string) ([]byte, error) {
+				calls++
+				return out, errors.New("exit status 1")
+			}
+			_, err := readAllReviewFacts(context.Background(), run, "/p", "acme/app", []ReviewPr{{Number: 10, Ticket: 20}})
+			if err == nil || calls != 1 {
+				t.Fatalf("the failure ends the read after one query: %d calls, error %v", calls, err)
+			}
+		})
 	}
 }
 

@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -41,20 +42,34 @@ type mergeThreads struct {
 	unresolved int
 }
 
+// threadsArgs: gh's arguments to read the PR's review threads. PrKey.Repo is the repository as gh's --repo takes it,
+// OWNER/REPO on github.com and HOST/OWNER/REPO on a GitHub Enterprise, which gh api graphql names with --hostname.
+func threadsArgs(k PrKey) ([]string, bool) {
+	parts := strings.Split(k.Repo, "/")
+	if len(parts) < 2 || len(parts) > 3 || slices.Contains(parts, "") {
+		return nil, false
+	}
+	args := []string{"api", "graphql", "-f", "query=" + mergeThreadsQuery, "-f", "owner=" + parts[len(parts)-2],
+		"-f", "name=" + parts[len(parts)-1], "-F", "number=" + strconv.Itoa(k.Number)}
+	if len(parts) == 3 {
+		args = append(args, "--hostname", parts[0])
+	}
+	return args, true
+}
+
 // readThreads reads the PR's review threads through the developer's gh. A GitHub that does not answer is the caller's to
 // try again; any other failure, and an answer that does not show every thread, leave the threads unread.
 func (m *Merger) readThreads(ctx context.Context, dir string, k PrKey) (mergeThreads, error) {
 	if m.gh == nil {
 		return mergeThreads{}, nil
 	}
-	owner, name, ok := strings.Cut(k.Repo, "/")
-	if !ok || owner == "" || name == "" || strings.Contains(name, "/") {
+	args, ok := threadsArgs(k)
+	if !ok {
 		return mergeThreads{}, nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, ghCallTimeout)
 	defer cancel()
-	out, err := m.gh(ctx, dir, "api", "graphql", "-f", "query="+mergeThreadsQuery, "-f", "owner="+owner, "-f", "name="+name,
-		"-F", "number="+strconv.Itoa(k.Number))
+	out, err := m.gh(ctx, dir, args...)
 	if err != nil {
 		err = fmt.Errorf("%s", maskTokens(err.Error()))
 		if _, transient := ghTransient(err.Error()); transient {

@@ -247,3 +247,116 @@ func TestMergeOfAPartMovesNoTicketItDoesNotClose(t *testing.T) {
 		})
 	}
 }
+
+// The threads are read with the repository named as the other gh calls name it: OWNER/REPO, or HOST/OWNER/REPO on a
+// GitHub Enterprise, which gh api graphql takes as --hostname. Anything else is unread, never a guess.
+func TestThreadsAreReadOnAGithubEnterprise(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		repo string
+		args []string
+		read bool
+	}{
+		{"acme/app", []string{"owner=acme", "name=app"}, true},
+		{"ghe.example.com/acme/app", []string{"owner=acme", "name=app", "--hostname", "ghe.example.com"}, true},
+		{"acme", nil, false},
+		{"a/b/c/d", nil, false},
+		{"ghe.example.com//app", nil, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.repo, func(t *testing.T) {
+			t.Parallel()
+			gh := &fakeGh{threads: threadsOneOpen}
+			m, dir, _ := testMerger(t, gh)
+			threads, err := m.readThreads(context.Background(), dir, PrKey{Repo: tc.repo, Number: 7})
+			if err != nil || threads.read != tc.read || (tc.read && threads.unresolved != 1) {
+				t.Fatalf("threads of %s: %+v %v", tc.repo, threads, err)
+			}
+			if !tc.read {
+				if len(gh.threadArgs) != 0 {
+					t.Fatalf("a repository gh cannot name is not asked: %v", gh.threadArgs)
+				}
+				return
+			}
+			if len(gh.threadArgs) != 1 {
+				t.Fatalf("one read: %v", gh.threadArgs)
+			}
+			for _, want := range tc.args {
+				if !slices.Contains(gh.threadArgs[0], want) {
+					t.Errorf("the read lacks %q: %v", want, gh.threadArgs[0])
+				}
+			}
+			if hosted := slices.Contains(gh.threadArgs[0], "--hostname"); hosted != (len(tc.args) == 4) {
+				t.Errorf("--hostname only for an Enterprise: %v", gh.threadArgs[0])
+			}
+		})
+	}
+}
+
+// A branch update waits for the CI on the new head, as long as that takes. The review decision and the threads were read
+// before it, so they are read again when the wait is over: a thread opened or a change requested meanwhile is not merged
+// over, and neither is a read that no longer works. Only GitHub's update was written, never the merge.
+func TestMergeRereadsTheReviewAfterTheWaitForCi(t *testing.T) {
+	t.Parallel()
+	SetPostMerge(nil)
+	behind := cleanPr()
+	behind.MergeState = "BEHIND"
+	pending := cleanPr()
+	pending.Head = oidB
+	pending.MergeState = "BLOCKED"
+	pending.Checks = []map[string]string{{"name": "build", "status": "IN_PROGRESS"}}
+	green := cleanPr()
+	green.Head = oidB
+	changes := green
+	changes.ReviewDecision = "CHANGES_REQUESTED"
+	cases := []struct {
+		name     string
+		after    fakePr
+		script   []string
+		blocking string
+		code     string
+	}{
+		{"a thread opened during the wait", green, []string{threadsAllShut, threadsAllShut, threadsOneOpen}, CheckIdThreads, CheckCodeThreadsOpen},
+		{"the threads cannot be read after the wait", green, []string{threadsAllShut, threadsAllShut, `null`}, CheckIdThreads, CheckCodeThreadsUnread},
+		{"a change requested during the wait", changes, []string{threadsAllShut}, CheckIdReview, CheckCodeChanges},
+		{"nothing lost: it merges", green, []string{threadsAllShut}, "", ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			gh := &fakeGh{views: []fakePr{behind, behind, behind}, threadScript: tc.script}
+			gh.onCall = func(g *fakeGh, args []string) {
+				if args[1] == "update-branch" {
+					g.views = append(g.views[:g.viewed], behind, pending, tc.after)
+				}
+			}
+			m, dir, _ := testMerger(t, gh)
+			plan, err := m.Plan(context.Background(), planReq(dir))
+			if err != nil || !plan.CanMerge || !plan.Behind {
+				t.Fatalf("the plan starts clean and behind: %v %+v", err, plan)
+			}
+			if _, err := m.Merge(MergeRequest{PrKey: testKey, PlanId: plan.Id}); err != nil {
+				t.Fatal(err)
+			}
+			m.wait(testKey)
+			state, _ := m.store.Get(testKey)
+			merge := state.Merge
+			writes := gh.writes()
+			if tc.blocking == "" {
+				if merge == nil || merge.State != MergeMerged || len(writes) != 2 || writes[1][1] != "merge" {
+					t.Fatalf("merged after the update: %+v %v", merge, writes)
+				}
+				return
+			}
+			if merge == nil || merge.State != MergeRefused || merge.Refused != RefusedCheck || merge.Code != MergeCodeCheck {
+				t.Fatalf("refused on a check: %+v", merge)
+			}
+			if merge.Blocking == nil || merge.Blocking.Id != tc.blocking || merge.Blocking.Code != tc.code {
+				t.Fatalf("the refusal names %s %s: %+v", tc.blocking, tc.code, merge.Blocking)
+			}
+			if len(writes) != 1 || writes[0][1] != "update-branch" {
+				t.Errorf("only GitHub's update was written, never the merge: %v", writes)
+			}
+		})
+	}
+}
