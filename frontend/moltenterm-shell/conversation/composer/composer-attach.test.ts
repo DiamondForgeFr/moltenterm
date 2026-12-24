@@ -321,6 +321,21 @@ describe("a page of the browser panel", () => {
         await fx.model.capturePageFromGesture();
         await vi.waitFor(() => expect(fx.images()).toHaveLength(1));
         expect(fx.sent).toHaveLength(1);
+        expect(fx.images()[0].page).toBeUndefined();
+    });
+
+    it("keeps the name of the page it is the picture of, for the thumbnail, and sends wavesrv the bytes alone", async () => {
+        const fx = makeFixture({ capturePage: async () => ({ blob: png(), name: "Staging dashboard" }) });
+        await fx.model.capturePageFromGesture();
+        await vi.waitFor(() => expect(fx.images()).toHaveLength(1));
+        expect(fx.images()[0].page).toBe("Staging dashboard");
+        expect(fx.sent).toHaveLength(1);
+        expect(typeof fx.sent[0]).toBe("string");
+        expect(fx.sent[0]).not.toContain("Staging");
+        const taken = fx.model.takeImages();
+        expect(taken[0].page).toBe("Staging dashboard");
+        fx.model.restoreImages(taken);
+        expect(fx.images()[0].page).toBe("Staging dashboard");
     });
 
     it("says no page is open, or that it could not be captured, and keeps nothing", async () => {

@@ -21,6 +21,7 @@ import { fileConfineScope } from "../../file-confine/file-confine";
 import { onForgetKept } from "../conversation-kept";
 import { runKey } from "../look-model";
 import type { AttachDeps, PageCapture } from "./composer-attach";
+import { lastFocusedBrowser, watchBrowserFocus } from "./composer-browser-focus";
 import { ComposerDeps, ComposerFacts, ComposerModel, NoFacts, sameFacts } from "./composer-model";
 import {
     dropConversationImages,
@@ -57,8 +58,17 @@ function projectOf(blockId: string): string {
     return fileConfineScope(workspace, block?.meta?.connection, folder)?.root ?? "";
 }
 
-type CaptureView = { capturePage(): Promise<{ isEmpty(): boolean; toDataURL(): string }> };
+type CaptureView = {
+    capturePage(): Promise<{ isEmpty(): boolean; toDataURL(): string }>;
+    getTitle?: () => string;
+    getURL?: () => string;
+    getBoundingClientRect?: () => { width: number; height: number };
+    isConnected?: boolean;
+};
 type BrowserModel = { viewType?: string; blockId?: string; activeWebview?: () => CaptureView };
+type BrowserPage = { model: BrowserModel; view: CaptureView };
+
+const MaxPageName = 80;
 
 function browserModels(): BrowserModel[] {
     return getAllBlockComponentModels()
@@ -66,13 +76,54 @@ function browserModels(): BrowserModel[] {
         .filter((m) => m?.viewType === MoltentermBrowserView && typeof m.activeWebview === "function");
 }
 
-// The page of the browser panel the writer is looking at: the one that has the focus, else the first the window has. Found by what
-// the panel's model is, so that the field does not load the whole browser to ask. The picture is the page as the panel shows it,
-// taken from the webview the writer chose to capture, and goes to nobody but wavesrv, as an image of this message.
+// A panel the window lays out and shows: a folded one, or one of another tab, has no size.
+function shown(view: CaptureView): boolean {
+    if (view.isConnected === false) {
+        return false;
+    }
+    const rect = view.getBoundingClientRect?.();
+    return rect == null || (rect.width > 0 && rect.height > 0);
+}
+
+// The page the writer means: the browser panel that has the focus, else the one they looked at last, else the first the window
+// shows. A panel that is not shown is never taken: a folded or hidden page is not "the page" of anything.
+export function pickBrowserPage(models: BrowserModel[], focused: string, last: string): BrowserPage {
+    const pages = models
+        .map((model) => ({ model, view: model.activeWebview?.() }))
+        .filter((p) => p.view != null && shown(p.view));
+    return (
+        pages.find((p) => p.model.blockId === focused) ??
+        pages.find((p) => p.model.blockId === last) ??
+        pages[0] ??
+        null
+    );
+}
+
+// What names the page in a thumbnail: its title, else its host. Read from the panel for the writer's eyes only; it never
+// goes to wavesrv and is never logged.
+function pageName(view: CaptureView): string {
+    // A page that is not ready has no title yet, and an address that is not one has no host: the name is what is left.
+    let title = "";
+    let host = "";
+    try {
+        title = (view.getTitle?.() ?? "").trim();
+    } catch {
+        title = "";
+    }
+    try {
+        host = new URL(view.getURL?.() ?? "").host;
+    } catch {
+        host = "";
+    }
+    return (title || host).slice(0, MaxPageName);
+}
+
+// The page of the browser panel the writer was looking at (pickBrowserPage). Found by what the panel's model is, so that the field
+// does not load the whole browser to ask. The picture is the page as the panel shows it, taken from the webview the writer chose
+// to capture, and goes to nobody but wavesrv, as an image of this message.
 export async function captureBrowserPage(): Promise<PageCapture> {
-    const models = browserModels();
-    const focused = getFocusedBlockId();
-    const view = (models.find((m) => m.blockId === focused) ?? models[0])?.activeWebview();
+    const page = pickBrowserPage(browserModels(), getFocusedBlockId(), lastFocusedBrowser());
+    const view = page?.view;
     if (view == null) {
         return { reason: "nopage" };
     }
@@ -86,7 +137,10 @@ export async function captureBrowserPage(): Promise<PageCapture> {
         if (!url.startsWith("data:image/png;base64,") || comma < 0) {
             return { reason: "failed" };
         }
-        return { blob: new Blob([new Uint8Array(base64ToArray(url.slice(comma + 1)))], { type: "image/png" }) };
+        return {
+            blob: new Blob([new Uint8Array(base64ToArray(url.slice(comma + 1)))], { type: "image/png" }),
+            name: pageName(view),
+        };
     } catch (e) {
         console.error("conversation capture", e);
         return { reason: "failed" };
@@ -94,6 +148,8 @@ export async function captureBrowserPage(): Promise<PageCapture> {
 }
 
 function windowAttachDeps(blockId: string): AttachDeps {
+    // From the first field on, so that the panel the writer looked at before choosing "Capture a page" is known.
+    watchBrowserFocus((id) => browserModels().some((m) => m.blockId === id));
     return {
         stage: (data) => stageConversationImage(blockId, data),
         drop: (ids) => dropConversationImages(blockId, ids),

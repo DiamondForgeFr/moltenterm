@@ -755,6 +755,42 @@ const frames: Frame[] = [
             ]),
     },
     {
+        name: "image-sending",
+        state: atRest,
+        setup: (m, run) =>
+            globalStore.set(m.pendingAtom, [
+                { ...onItsWay(run, "sending", lookAt), images: [draftImage(1), draftImage(2)] },
+            ]),
+    },
+    {
+        name: "image-page",
+        state: withContext(atRest, 38),
+        model: "Opus 5.6",
+        setup: (m) => {
+            m.attach.restoreImages([{ ...draftImage(1), page: "Staging dashboard" }, draftImage(2)]);
+            m.edit(lookAt);
+            globalStore.set(m.attach.viewerAtom, draftImage(1).id);
+        },
+    },
+    {
+        name: "image-left",
+        state: withContext(atRest, 38),
+        model: "Opus 5.6",
+        setup: (m) => {
+            m.attach.restoreImages([draftImage(1), draftImage(2)]);
+            m.edit(lookAt);
+            globalStore.set(m.noticeAtom, {
+                id: 1,
+                reason: "imagemissing",
+                message:
+                    "Claude Code did not take the image, so nothing was sent. MoltenTerm cannot tell what its paste left in Claude Code's prompt, so it pressed nothing: look at the terminal and clear the prompt there. Your message and its images are still here.",
+                messagetext: { code: "termupdate.conversation.image.missingleft", vars: { agent: "Claude Code" } },
+                offer: "goto",
+                typed: true,
+            });
+        },
+    },
+    {
         name: "image-missed",
         state: withContext(atRest, 38),
         model: "Opus 5.6",
