@@ -11,7 +11,6 @@ import { memo } from "react";
 import { useT, useTCount } from "../i18n/i18n";
 import { useNow } from "../project/use-now";
 import { StatusDot } from "../suite/labels";
-import { DoneMark, StepBar, type StepBarStep } from "../suite/step-timeline";
 import { DominoLoader } from "../suite/suite";
 import { duration } from "../time-format";
 import { useFold } from "./conversation-env";
@@ -52,22 +51,6 @@ export function waitingOf(step: Step): "permission" | "answer" | null {
     return last.tool.family === "question" ? "answer" : null;
 }
 
-// The line of progress: a segment per step, done, in progress, waiting for the developer, or still to come.
-export function barOf(steps: Step[], open: boolean): StepBarStep[] {
-    return steps.map((step) => {
-        switch (step.status) {
-            case "done":
-                return { status: "completed" };
-            case "doing":
-                return { status: open && waitingOf(step) != null ? "waiting" : "in_progress" };
-            case "stopped":
-                return { status: "failed" };
-            default:
-                return { status: "pending" };
-        }
-    });
-}
-
 function StepTitle({ step }: { step: Step }) {
     const t = useT();
     if (step.title !== "") {
@@ -86,23 +69,28 @@ function StepTitle({ step }: { step: Step }) {
     );
 }
 
+// A ring on the rail: green once the step is done, grey while it is to come or was left.
+function Ring({ done, label }: { done: boolean; label: string }) {
+    return <span className="mt-conv-ring" data-done={done ? "" : undefined} role="img" aria-label={label} />;
+}
+
 function StepMark({ step, waiting }: { step: Step; waiting: boolean }) {
     const t = useT();
     switch (step.status) {
         case "done":
-            return <DoneMark label={t("conversation.step.done")} />;
+            return <Ring done label={t("conversation.step.done")} />;
         case "doing":
             return waiting ? (
                 <StatusDot state="waiting" label={t("conversation.step.waiting")} />
             ) : (
-                <DominoLoader label={t("conversation.step.doing")} />
+                <DominoLoader className="mt-dominos-icon" label={t("conversation.step.doing")} />
             );
         case "stopped":
             return <StatusDot state="blocked" label={t("conversation.step.stopped")} />;
         case "left":
-            return <StatusDot state="draft" label={t("conversation.step.left")} />;
+            return <Ring done={false} label={t("conversation.step.left")} />;
         default:
-            return <StatusDot state="draft" label={t("conversation.step.todo")} />;
+            return <Ring done={false} label={t("conversation.step.todo")} />;
     }
 }
 
@@ -136,7 +124,7 @@ export const StepView = memo(function StepView({
     const time =
         step.status === "doing" ? (
             <LiveTime since={step.start} />
-        ) : step.status === "done" && step.start != null && step.end != null && step.end >= step.start ? (
+        ) : step.status === "done" && step.start != null && step.end != null && step.end > step.start ? (
             <span className="mt-conv-time">{duration(step.end - step.start, "precise")}</span>
         ) : null;
     const line = (
@@ -162,7 +150,12 @@ export const StepView = memo(function StepView({
         </>
     );
     return (
-        <li className="mt-conv-step" data-status={step.status} data-testid="conversation-step">
+        <li
+            className="mt-conv-step"
+            data-status={step.status}
+            data-waiting={waiting != null ? "" : undefined}
+            data-testid="conversation-step"
+        >
             {expandable ? (
                 <button
                     type="button"
@@ -192,7 +185,6 @@ export const WorkView = memo(function WorkView({ block, open }: { block: WorkBlo
         block.total !== undefined
             ? t("conversation.steps.plan", { done: block.done, total: block.total })
             : tc("conversation.steps.count", block.steps.length);
-    const since = open ? block.steps.find((step) => step.start != null)?.start : undefined;
     return (
         <section className="mt-conv-work" data-testid="conversation-work" data-source={block.source}>
             <div className="mt-conv-work-head">
@@ -203,15 +195,9 @@ export const WorkView = memo(function WorkView({ block, open }: { block: WorkBlo
                     onClick={() => setListed(!listed)}
                     data-testid="conversation-work-toggle"
                 >
-                    {listed ? <ChevronDown aria-hidden /> : <ChevronRight aria-hidden />}
                     <span className="mt-conv-work-count">{head}</span>
+                    {listed ? <ChevronDown aria-hidden /> : <ChevronRight aria-hidden />}
                 </button>
-                <StepBar steps={barOf(block.steps, open)} className="mt-conv-bar" data-testid="conversation-bar" />
-                {open ? (
-                    <LiveTime since={since} />
-                ) : block.ms != null ? (
-                    <span className="mt-conv-time">{duration(block.ms, "precise")}</span>
-                ) : null}
             </div>
             {listed ? (
                 <ol className="mt-conv-steps" aria-label={t("conversation.steps.list")}>
@@ -220,17 +206,15 @@ export const WorkView = memo(function WorkView({ block, open }: { block: WorkBlo
                             <li key={`${step.key}:come`} className="mt-conv-come">
                                 <button
                                     type="button"
-                                    className="mt-conv-step-line"
+                                    className="mt-conv-work-toggle"
                                     aria-expanded={comeShown}
                                     onClick={() => setComeShown(!comeShown)}
                                     data-testid="conversation-come-toggle"
                                 >
-                                    <span className="mt-conv-step-mark">
-                                        {comeShown ? <ChevronDown aria-hidden /> : <ChevronRight aria-hidden />}
-                                    </span>
-                                    <span className="mt-conv-step-title">
+                                    <span className="mt-conv-work-count">
                                         {tc("conversation.steps.more", folded.length)}
                                     </span>
+                                    {comeShown ? <ChevronDown aria-hidden /> : <ChevronRight aria-hidden />}
                                 </button>
                                 {comeShown ? (
                                     <ol className="mt-conv-steps" aria-label={t("conversation.steps.list")}>
