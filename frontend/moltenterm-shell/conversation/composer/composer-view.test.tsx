@@ -136,6 +136,17 @@ describe("the messages on their way", () => {
         expect(html).not.toContain("composer-sent-goto");
     });
 
+    it("draws no waiting domino of its own while the conversation's state line draws one", () => {
+        const { model } = makeModel({ working: true, lineLoads: true });
+        globalStore.set(model.pendingAtom, [
+            { id: "m1", text: "hello", norm: "hello", phase: "waiting", sentAt: 1, run: Idle.run, kind: "" },
+        ]);
+        const html = draw(model);
+        expect(html).toContain('data-phase="waiting"');
+        expect(html).toContain("Sending…");
+        expect(html).not.toContain("df-domino-loader");
+    });
+
     it("says a message was not seen, with the way to the terminal, and gives the text back nowhere", () => {
         const { model } = makeModel();
         globalStore.set(model.pendingAtom, [
@@ -216,7 +227,8 @@ describe("the field gives way", () => {
         expect(html).toContain('data-testid="composer-shown"');
         expect(html).toContain('data-why="waiting"');
         expect(html).toContain("Shown in the terminal");
-        expect(html).toContain("Jules is asking for something. Answer it in the terminal.");
+        expect(html).toContain("Answer it in the terminal: the field comes back once you have.");
+        expect(html).not.toContain("Jules is asking");
         expect(html).toContain("Your text is kept.");
         expect(html).toContain('data-testid="composer-shown-goto"');
         expect(html).not.toContain("<textarea");
