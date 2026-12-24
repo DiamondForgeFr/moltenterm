@@ -196,7 +196,7 @@ export function ToolHeader({ item, open }: { item: ConvItem; open: boolean }) {
                 {state === "waiting" ? <Tag tone="warning">{t("conversation.tool.waiting")}</Tag> : null}
                 {state === "pending" ? (
                     <>
-                        <DominoLoader />
+                        <DominoLoader className="mt-dominos-icon" />
                         {t("conversation.tool.pending")}
                     </>
                 ) : null}

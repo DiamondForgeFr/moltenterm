@@ -398,8 +398,8 @@
     cursor: default;
 }
 
-/* What the agent did, as steps on one line of progress (AC-2): the count and the bar on one line, then every step with its
-   detail folded. */
+/* What the agent did, as steps on one line of progress (AC-2): the count that folds the list, then every step on a rail
+   (done, in progress, to come) with its detail folded. */
 .mt-conv-work {
     display: flex;
     flex-direction: column;
@@ -409,7 +409,6 @@
 .mt-conv-work-head {
     display: flex;
     align-items: center;
-    gap: 12px;
     min-height: 28px;
     color: var(--mt-text-3);
     font-size: var(--mt-text-12);
@@ -419,8 +418,8 @@
 .mt-conv-step-line {
     display: flex;
     align-items: center;
-    gap: 6px;
-    padding: 0 8px 0 4px;
+    gap: 10px;
+    padding: 0 8px 0 6px;
     border: 0;
     background: none;
     color: var(--mt-text-2);
@@ -432,8 +431,10 @@
 
 .mt-conv-work-toggle {
     min-height: 28px;
+    gap: 6px;
     flex: none;
     cursor: pointer;
+    font-size: var(--mt-text-13);
 }
 
 button.mt-conv-step-line {
@@ -462,24 +463,63 @@ button.mt-conv-step-line:focus-visible {
     font-weight: var(--mt-weight-medium);
 }
 
-.mt-conv-bar {
-    flex: 0 1 112px;
-    min-width: 40px;
-}
-
 .mt-conv-steps {
     list-style: none;
     margin: 0;
     padding: 0;
 }
 
-.mt-conv-steps .mt-conv-steps {
-    margin-left: 12px;
+/* The rail: a 2 px line through the marks, green over a done step, grey over the others. It stops short of each mark, so
+   that it needs no fill behind it, and runs from the first mark to the last. */
+.mt-conv-step {
+    --mt-conv-rail: var(--mt-line-2);
+    position: relative;
+}
+
+.mt-conv-step[data-status="done"] {
+    --mt-conv-rail: color-mix(in srgb, var(--mt-state-ready) 55%, transparent);
+}
+
+.mt-conv-step::before {
+    content: "";
+    position: absolute;
+    left: 11px;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    background: linear-gradient(to bottom, var(--mt-conv-rail) 0 11px, transparent 11px 23px, var(--mt-conv-rail) 23px);
+}
+
+.mt-conv-steps > .mt-conv-step:first-child::before {
+    top: 23px;
+    background: var(--mt-conv-rail);
+}
+
+.mt-conv-steps > .mt-conv-step:is(:last-child, :has(+ .mt-conv-come))::before {
+    bottom: auto;
+    height: 11px;
+    background: var(--mt-conv-rail);
+}
+
+.mt-conv-steps > .mt-conv-step:first-child:is(:last-child, :has(+ .mt-conv-come))::before {
+    display: none;
 }
 
 .mt-conv-step-line {
+    width: fit-content;
+    max-width: 100%;
+    min-height: 34px;
+}
+
+.mt-conv-step[data-status="doing"] > .mt-conv-step-line {
     width: 100%;
-    min-height: 32px;
+    background: color-mix(in srgb, var(--mt-state-running) 9%, transparent);
+    color: var(--mt-text-1);
+    font-weight: var(--mt-weight-medium);
+}
+
+.mt-conv-step[data-status="doing"][data-waiting] > .mt-conv-step-line {
+    background: color-mix(in srgb, var(--mt-state-waiting) 10%, transparent);
 }
 
 .mt-conv-step-mark {
@@ -487,25 +527,38 @@ button.mt-conv-step-line:focus-visible {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 18px;
+    width: 12px;
+    height: 12px;
+}
+
+.mt-conv-ring {
+    box-sizing: border-box;
+    width: 12px;
+    height: 12px;
+    border: 2px solid var(--mt-state-draft);
+    border-radius: 50%;
+}
+
+.mt-conv-ring[data-done] {
+    border-color: var(--mt-state-ready);
 }
 
 .mt-conv-step-title {
-    flex: 1 1 auto;
+    flex: 0 1 auto;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
 
+.mt-conv-step[data-status="doing"] .mt-conv-step-title {
+    flex: 1 1 auto;
+}
+
 .mt-conv-step-target {
     color: var(--mt-text-3);
     font-family: var(--font-mono, ui-monospace, Menlo, monospace);
     font-size: var(--mt-text-12);
-}
-
-.mt-conv-step[data-status="doing"] .mt-conv-step-title {
-    color: var(--mt-text-1);
 }
 
 .mt-conv-step[data-status="todo"] .mt-conv-step-title,
@@ -518,9 +571,13 @@ button.mt-conv-step-line:focus-visible {
     display: inline-flex;
     align-items: center;
     gap: 10px;
-    margin-left: auto;
     color: var(--mt-text-3);
     font-size: var(--mt-text-12);
+    font-weight: var(--mt-weight-regular);
+}
+
+.mt-conv-step[data-status="doing"] .mt-conv-step-meta {
+    margin-left: auto;
 }
 
 .mt-conv-time {
@@ -538,9 +595,8 @@ button.mt-conv-step-line:focus-visible {
     display: flex;
     flex-direction: column;
     gap: 10px;
-    margin: 2px 0 10px 13px;
-    padding: 4px 0 4px 18px;
-    border-left: 1px solid var(--mt-line-2);
+    margin: 0 0 12px 28px;
+    padding: 0;
 }
 
 /* A call and what it did: its line, then the command and what it printed, or the change and its diff. */
@@ -663,8 +719,14 @@ button.mt-conv-step-line:focus-visible {
     gap: 8px;
 }
 
-.mt-conv-answerbar .mt-conv-tool-diff {
-    margin-left: 4px;
+.mt-conv-review {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.mt-conv-review .mt-conv-tool-diff {
+    margin-left: 2px;
 }
 
 /* The agent works and nothing the turn holds says what it does: the place of its answer says so. */
@@ -715,6 +777,8 @@ button.mt-conv-step-line:focus-visible {
 }
 
 .mt-conv-pill {
+    display: inline-flex;
+    align-items: center;
     align-self: flex-start;
     max-width: 100%;
     gap: 6px;

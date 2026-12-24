@@ -128,8 +128,9 @@ function AnswerBar({ turn, blocks }: { turn: ConvTurn; blocks: Block[] }) {
             {changed ? (
                 <MoltenButton
                     type="button"
-                    variant="secondary"
+                    variant="ghost"
                     size="sm"
+                    className="mt-conv-review"
                     onClick={() => onReview(turn)}
                     data-testid="conversation-review"
                 >
@@ -150,7 +151,7 @@ function WorkingRow({ since }: { since?: number }) {
     const t = useT();
     return (
         <div className="mt-conv-working" data-testid="conversation-working">
-            <DominoLoader />
+            <DominoLoader className="mt-dominos-icon" />
             <span>{t("conversation.step.working")}</span>
             <LiveTime since={since} />
         </div>
@@ -203,7 +204,7 @@ export function EarlierLine({ mode, onMore }: { mode: "more" | "loading" | "term
         <div className="mt-conv-note" data-centered="" data-testid="conversation-earlier-more">
             {mode === "loading" ? (
                 <>
-                    <DominoLoader />
+                    <DominoLoader className="mt-dominos-icon" />
                     {t("conversation.earlierLoading")}
                 </>
             ) : (
