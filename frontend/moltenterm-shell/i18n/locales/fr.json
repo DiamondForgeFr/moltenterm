@@ -2269,6 +2269,27 @@
             "retry": "Réessayer",
             "dismiss": "Fermer ce message"
         },
+        "composer": {
+            "label": "Message à {name}",
+            "placeholder": "Demandez quelque chose à {name}",
+            "placeholderWorking": "Ajoutez une précision, {name} la lira",
+            "send": "Envoyer",
+            "sending": "Envoi…",
+            "stop": "Arrêter {name}",
+            "sentList": "Messages en cours d'envoi",
+            "unseen": "Pas vu dans la session : regardez dans le terminal.",
+            "goToTerminal": "Aller au terminal",
+            "close": "Fermer",
+            "typed": "Le texte est aussi dans l'invite de {name}, mais n'est pas envoyé. Un nouvel envoi le remplace.",
+            "clearAndSend": "Effacer l'invite du terminal et envoyer",
+            "unreachable": "MoltenTerm n'a pas pu joindre le terminal.",
+            "shownTitle": "Affiché dans le terminal",
+            "shownWaiting": "Répondez dans le terminal : le champ revient dès que c'est fait.",
+            "shownMenu": "{name} a ouvert un menu. Utilisez-le dans le terminal, puis revenez écrire.",
+            "shownOff": "Ce que vous écrivez ici n'arrive pas dans la session de {name}. Écrivez dans le terminal.",
+            "shownKept": "Votre texte est gardé.",
+            "back": "Écrire un message"
+        },
         "tool": {
             "read": "Lecture",
             "edit": "Modification",
@@ -13190,6 +13211,19 @@
                 "unknownprompt": "L'invite de {agent} contient peut-être un texte que MoltenTerm n'a pas vu : rien n'a été tapé.",
                 "typeddraft": "Tapé dans l'invite de {agent} sans Entrée : vous y avez peut-être un message non envoyé.",
                 "typed": "Tapé dans l'invite de {agent} : ajoutez ce qu'il faut faire et appuyez sur Entrée."
+            },
+            "conversation": {
+                "toolong": "Ce message dépasse {max} caractères : raccourcissez-le. Rien n'a été tapé.",
+                "notyet": "Écrire à {agent} depuis la conversation n'est pas encore possible : écrivez dans son terminal. Rien n'a été tapé.",
+                "slashstart": "Un message qui commence par / est lu par {agent} comme une commande : écrivez l'une de ses commandes seule sur une ligne, ou commencez le message par un mot. Rien n'a été tapé.",
+                "modestart": "Un message qui commence par ! # ou & n'est pas lu par {agent} comme un message : commencez-le par un mot. Rien n'a été tapé.",
+                "mentionend": "Un message qui se termine par une mention @ est complété par {agent} au lieu d'être envoyé : ajoutez un mot après elle. Rien n'a été tapé.",
+                "otherrun": "Ce n'est pas l'exécution de {agent} pour laquelle le message a été écrit : rien n'a été tapé.",
+                "working": "{agent} travaille et ne peut pas le prendre maintenant : envoyez-le quand il aura fini, ou arrêtez-le. Rien n'a été tapé.",
+                "requestpending": "{agent} demande peut-être une autorisation dans son terminal : répondez-y d'abord. Entrée n'a pas été pressée.",
+                "menuopen": "{agent} affiche un menu dans son terminal : fermez-le d'abord. Entrée n'a pas été pressée.",
+                "humandraft": "Un texte attend dans l'invite du terminal de {agent} : envoyez-le ou effacez-le là-bas. Rien n'a été tapé.",
+                "leftover": "Un message précédent de MoltenTerm est encore dans l'invite de {agent} : attendez que {agent} ait fini, puis envoyez à nouveau. Rien n'a été tapé."
             },
             "update": {
                 "programbusy": "Terminez ou arrêtez d'abord {program} : mettre à jour le terminal remplace son shell.",

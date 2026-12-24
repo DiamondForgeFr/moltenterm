@@ -325,7 +325,7 @@ func makeService(hooks Hooks) *service {
 		agentRun:    attention.AgentRun,
 	}
 	s.procs = readProcs
-	gateEnv := GateEnv{Publish: publishGate, Moved: s.agentMoved, RunOf: s.runOf, Approved: s.logHeldApproval}
+	gateEnv := GateEnv{Publish: publishGate, Moved: s.agentMoved, RunOf: s.runOf, AgentRun: s.agentRun, Approved: s.logHeldApproval}
 	if dataDir := wavebase.GetWaveDataDir(); dataDir != "" {
 		s.approvalLog = makeApprovalLog(dataDir)
 		always := makeAlwaysStore(dataDir)
@@ -537,6 +537,7 @@ var startOnce sync.Once
 func Start(hooks Hooks) {
 	startOnce.Do(func() {
 		s := makeService(hooks)
+		activeGate.Store(s.gate)
 		attention.OnShellMark(s.observeMark)
 		if _, err := localroute.Register(wshutil.DefaultRouter, (&routeLink{s: s}).route()); err != nil {
 			log.Printf("molten: keep-awake route not started: %v\n", err)

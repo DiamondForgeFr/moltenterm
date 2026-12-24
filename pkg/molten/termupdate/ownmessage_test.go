@@ -220,9 +220,14 @@ func TestOwnMessageRefusals(t *testing.T) {
 // watchedTerm wires the real input watch to the fake terminal: what is sent comes back as the terminal's input.
 func watchedTerm(t *testing.T) (*inputTerm, *inputWatch, *Updater, *molten.AgentRunInfo) {
 	f := claudeInputTerm()
-	run := f.run
-	run.Started = 1
-	w := makeInputWatch(func(string) (molten.AgentRunInfo, bool) { return run, true }, func(string) bool { return true })
+	f.run.Started = 1_700_000_000_000
+	f.run.HookedAt = f.run.Started + 5000
+	f.run.StateByHook = true
+	w := makeInputWatch(func(string) (molten.AgentRunInfo, bool) {
+		f.lock.Lock()
+		defer f.lock.Unlock()
+		return f.run, true
+	}, func(string) bool { return true })
 	env := f.env()
 	send := env.SendInput
 	env.SendInput = func(blockId string, data []byte) error {
@@ -235,7 +240,7 @@ func watchedTerm(t *testing.T) (*inputTerm, *inputWatch, *Updater, *molten.Agent
 	env.InputState = w.state
 	env.ExpectOwn = w.expectOwn
 	env.WatchOwn = w.watchOwn
-	return f, w, MakeUpdater(env), &run
+	return f, w, MakeUpdater(env), &f.run
 }
 
 // #2257, end to end with the input watch: an unknown prompt is left alone; the developer's clear empties it; a

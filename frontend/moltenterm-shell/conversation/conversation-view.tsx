@@ -17,6 +17,7 @@ import { useT } from "../i18n/i18n";
 import { serverText } from "../i18n/server-text";
 import { ConversationEnv, ConversationEnvContext } from "./conversation-env";
 import { makeFoldStore } from "./conversation-folds";
+import { heldScrollTop, Pin } from "./conversation-hold";
 import { ConversationImages } from "./conversation-images";
 import {
     anchorAt,
@@ -28,7 +29,7 @@ import {
     scrollTopOf,
     sizesOf,
 } from "./conversation-kept";
-import { agentWorks, LiveStrip } from "./conversation-live";
+import { agentWorks, LiveStrip, turnSaysWorking } from "./conversation-live";
 import {
     ConversationRow,
     conversationRows,
@@ -73,11 +74,7 @@ function estimateOf(row: ConversationRow): number {
 
 // The turn at the top of the view and how far its start is above the view's top: what stays still when turns are added
 // before it. Null when no turn is in reach.
-function turnAnchor(
-    rows: ConversationRow[],
-    measured: { start: number; end: number }[],
-    scrollTop: number
-): { key: string; offset: number } {
+function turnAnchor(rows: ConversationRow[], measured: { start: number; end: number }[], scrollTop: number): Pin {
     for (let i = Math.max(0, firstEndingAfter(measured, scrollTop)); i < rows.length && i < measured.length; i++) {
         if (rows[i].kind === "turn") {
             return { key: rows[i].key, offset: Math.round(scrollTop - measured[i].start) };
@@ -113,7 +110,8 @@ function ConversationList({
     const sizes = useRef(memory?.sizes ?? {});
     const rowsRef = useRef(rows);
     rowsRef.current = rows;
-    const reading = useRef<{ key: string; offset: number }>(null);
+    const reading = useRef<Pin>(null);
+    const pinned = useRef<Pin>(null);
     // Computed once: the list opens where it was left, so that its first frame is the right one.
     const startAt = useRef<number>(undefined);
     if (startAt.current === undefined) {
@@ -141,6 +139,9 @@ function ConversationList({
             return;
         }
         following.current = next;
+        if (next) {
+            pinned.current = null;
+        }
         onFollowing?.(next);
     };
     useLayoutEffect(() => {
@@ -151,7 +152,7 @@ function ConversationList({
         // The focus a switch gave the conversation waited for the list: it goes to it now, for the keys that scroll.
         const holder = el?.closest<HTMLElement>("[data-conv-focus]");
         if (el != null && holder != null && document.activeElement === holder) {
-            el.focus({ preventScroll: true });
+            (holder.querySelector<HTMLElement>("[data-conv-input]") ?? el).focus({ preventScroll: true });
         }
         onFollowing?.(following.current);
         if (toEnd != null) {
@@ -171,24 +172,72 @@ function ConversationList({
             el.scrollTop = el.scrollHeight;
         }
     }, [total, rows.length]);
+    // The list shrinks when what sits under it grows (the message field takes lines, a message on its way): a reader at the end
+    // stays at the end, and a reader who scrolled up keeps the place they were reading.
+    useLayoutEffect(() => {
+        const el = scrollRef.current;
+        if (el == null || typeof ResizeObserver === "undefined") {
+            return;
+        }
+        const watch = new ResizeObserver(() => {
+            if (following.current) {
+                el.scrollTop = el.scrollHeight;
+            }
+        });
+        watch.observe(el);
+        return () => watch.disconnect();
+    }, []);
     // Turns added before the first one the developer sees (earlier messages read, or turns that joined them): what they
-    // were reading stays where it is, and the new turns are above it.
+    // were reading stays where it is, and the new turns are above it. The new rows are drawn with an estimated height and
+    // measured once they are on screen, each measure moving what is below them: the turn is pinned, and put back where it was
+    // from its real place after every draw, until the developer scrolls.
     const firstTurn = rows.find((row) => row.kind === "turn")?.key;
     const wasFirst = useRef(firstTurn);
     useLayoutEffect(() => {
         const was = wasFirst.current;
         wasFirst.current = firstTurn;
-        const el = scrollRef.current;
-        const at = reading.current;
-        if (was == null || was === firstTurn || el == null || at == null || following.current) {
+        if (was == null || was === firstTurn || reading.current == null || following.current) {
             return;
         }
-        const index = rowsRef.current.findIndex((row) => row.key === at.key);
-        const measured = virtualizer.measurementsCache[index];
-        if (index >= 0 && measured != null) {
-            el.scrollTop = Math.max(0, measured.start + at.offset);
-        }
+        pinned.current = reading.current;
     }, [firstTurn]);
+    useLayoutEffect(() => {
+        const el = scrollRef.current;
+        const pin = pinned.current;
+        if (el == null || pin == null) {
+            return;
+        }
+        const index = rowsRef.current.findIndex((row) => row.key === pin.key);
+        if (index < 0) {
+            pinned.current = null;
+            return;
+        }
+        const node = el.querySelector<HTMLElement>(`[data-index="${index}"]`);
+        const column = node?.parentElement;
+        const start =
+            node != null && column != null
+                ? node.getBoundingClientRect().top - column.getBoundingClientRect().top
+                : virtualizer.measurementsCache[index]?.start;
+        if (start == null) {
+            return;
+        }
+        const held = heldScrollTop(pin, start, el.scrollTop);
+        if (held != null) {
+            el.scrollTop = held;
+        }
+    });
+    useLayoutEffect(() => {
+        const el = scrollRef.current;
+        if (el == null) {
+            return;
+        }
+        const release = () => {
+            pinned.current = null;
+        };
+        const byTheDeveloper = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
+        byTheDeveloper.forEach((name) => el.addEventListener(name, release, { passive: true }));
+        return () => byTheDeveloper.forEach((name) => el.removeEventListener(name, release));
+    }, []);
     useEffect(
         () => () => {
             const drawn = virtualizer.measurementsCache.flatMap((m) => {
@@ -300,6 +349,7 @@ export function ConversationView({
     onShowTerminal,
     onLoadEarlier,
     onStart,
+    toEndSignal = 0,
     className,
     memory,
     onAnchor,
@@ -322,6 +372,9 @@ export function ConversationView({
     // The message field exists and takes what a starting point says (conversation-draft.ts): without it, the empty
     // session offers none.
     onStart?: (text: string) => void;
+    // Changes when the developer sends a message from the field (conversation-draft.ts): the newest turn comes into view,
+    // where the answer will appear, even for one who scrolled up. Loading earlier turns never changes it.
+    toEndSignal?: number;
     className?: string;
 } & ListMemory) {
     const t = useT();
@@ -329,10 +382,19 @@ export function ConversationView({
     const rows = useMemo(() => conversationRows(state, earlier), [state, earlier]);
     const lastTurn: ConvTurn = state.turns[state.turns.length - 1];
     const step = useMemo(() => currentStep(lastTurn, state.ended, works), [lastTurn, state.ended, works]);
+    const inTurn = useMemo(() => turnSaysWorking(lastTurn, state.ended, agent), [lastTurn, state.ended, agent]);
     const subagents = useMemo(() => visibleSubagents(state.subagents, lastTurn), [state.subagents, lastTurn]);
     const [reviewing, setReviewing] = useState<ConvTurn>(null);
     const [following, setFollowing] = useState(true);
     const toEnd = useRef<() => void>(() => {});
+    const seenSignal = useRef(toEndSignal);
+    useEffect(() => {
+        if (toEndSignal === seenSignal.current) {
+            return;
+        }
+        seenSignal.current = toEndSignal;
+        toEnd.current();
+    }, [toEndSignal]);
     const onFoldsRef = useRef(onFolds);
     onFoldsRef.current = onFolds;
     const folds = useMemo(() => makeFoldStore(memory?.folds ?? {}, (next) => onFoldsRef.current?.(next)), []);
@@ -388,6 +450,7 @@ export function ConversationView({
                             agent={agent}
                             subagents={subagents}
                             step={step}
+                            inTurn={inTurn}
                             scrolledUp={!following}
                             onEnd={() => toEnd.current()}
                         />

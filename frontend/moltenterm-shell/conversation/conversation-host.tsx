@@ -10,7 +10,8 @@
 import { openLink } from "@/app/store/global";
 import { useCallback, useEffect, useMemo } from "react";
 import { useSharedAgent } from "../agent-state-reads";
-import { fillDraft, useDraftField } from "./conversation-draft";
+import { ConversationComposer } from "./composer/composer";
+import { fillDraft, useDraftField, useSentCount } from "./conversation-draft";
 import { keep, keptOf } from "./conversation-kept";
 import { ConversationState, EarlierHeld, NoEarlier } from "./conversation-model";
 import { ConversationView } from "./conversation-view";
@@ -37,6 +38,7 @@ export function ConversationHostView({
 }) {
     const agent = useSharedAgent(blockId);
     const hasField = useDraftField(blockId);
+    const sent = useSentCount(blockId);
     const memory = useMemo(() => {
         const kept = keptOf(blockId);
         return kept == null ? undefined : { anchor: kept.anchor, sizes: kept.sizes, folds: kept.folds };
@@ -44,20 +46,24 @@ export function ConversationHostView({
     const onStart = useCallback((text: string) => void fillDraft(blockId, text), [blockId]);
     const onShowTerminal = useCallback(() => void LookStore.getInstance().choose(blockId, "terminal"), [blockId]);
     return (
-        <ConversationView
-            state={state}
-            earlier={earlier}
-            agent={agent}
-            blockId={blockId}
-            onLink={openAddress}
-            onShowTerminal={onShowTerminal}
-            onLoadEarlier={onLoadEarlier}
-            onStart={hasField ? onStart : undefined}
-            memory={memory}
-            onAnchor={(anchor) => keep(blockId, { anchor })}
-            onSizes={(sizes) => keep(blockId, { sizes })}
-            onFolds={(folds) => keep(blockId, { folds })}
-        />
+        <>
+            <ConversationView
+                state={state}
+                earlier={earlier}
+                agent={agent}
+                blockId={blockId}
+                onLink={openAddress}
+                onShowTerminal={onShowTerminal}
+                onLoadEarlier={onLoadEarlier}
+                onStart={hasField ? onStart : undefined}
+                toEndSignal={sent}
+                memory={memory}
+                onAnchor={(anchor) => keep(blockId, { anchor })}
+                onSizes={(sizes) => keep(blockId, { sizes })}
+                onFolds={(folds) => keep(blockId, { folds })}
+            />
+            <ConversationComposer blockId={blockId} state={state} />
+        </>
     );
 }
 

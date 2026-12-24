@@ -1,0 +1,502 @@
+// Copyright 2026, DiamondForge
+// SPDX-License-Identifier: AGPL-3.0-only
+
+// The message field of a terminal's conversation (FR-CONV-003, #3070), as the window holds it: the text being written, the
+// messages on their way, the reason a message was refused, and what stands in the field's place when the agent asks for
+// something in its terminal. It lives in the window's memory, not in the view, so that a switch to the terminal and back, or
+// a view that unmounts, loses nothing.
+//
+// A message is typed into the agent's terminal by wavesrv behind its checks, and the window never decides it may be: a refusal
+// gives the text back with the reason. "Sent" is the session's word: the message shows as sent once its record is in the
+// conversation (composer-echo.ts). One that never shows is "not seen", and is never sent again by itself, since the first
+// time may only have been late: the writer looks in the terminal and decides.
+//
+// sendFromField, sendFromFieldAfterClearing and stopFromField are the only ways to send, and the guard test (composer-guard.test.ts) fails
+// when anything but a key or click handler of the field calls them: no effect, subscription or timer sends or stops.
+
+import { globalStore } from "@/app/store/jotaiStore";
+import { atom, Atom, PrimitiveAtom } from "jotai";
+import type { ServerText } from "../../i18n/server-text";
+import { noteSent } from "../conversation-draft";
+import { draftOf, keep, watchDraft } from "../conversation-kept";
+import type { ConversationState } from "../conversation-model";
+import { echoText, findEchoes } from "./composer-echo";
+import {
+    ConversationKind,
+    ConversationSendRequest,
+    ConversationSendResult,
+    MaxMessageChars,
+    StopResult,
+} from "./composer-types";
+
+// How long a message that was typed waits for its record before it is "not seen in the session". Generous: the agent writes
+// the record as it takes the message, a turn that runs long included, since a message typed while it works is held and
+// recorded at once.
+export const UnseenAfterMs = 20000;
+
+// Messages in a run that never showed in the session: after this many, the field stops offering to write, since what it types
+// does not reach the session, and says so.
+export const MissesToTurnOff = 3;
+
+const MaxClaimed = 200;
+
+// What the window knows of the terminal's agent.
+export type ComposerFacts = {
+    // The agent's id ("claude"), "" when none runs.
+    agent: string;
+    // What a sentence calls it: its first name, else the agent's name.
+    name: string;
+    // The main prompt works (a pane that works only through its sub-agents has an idle prompt).
+    working: boolean;
+    // The agent waits for an answer in its terminal: a question, a permission, a menu.
+    waiting: boolean;
+    // What identifies the agent's run, so that nothing known of one run is carried to another.
+    run: string;
+    // When the run started (the agent state's `started`), 0 when unknown. A message carries it, and wavesrv types it only into
+    // the run it was written for: another agent that took the terminal meanwhile gets nothing.
+    started?: number;
+    // The conversation's own state line draws the waiting domino (the agent works, in its prompt or in the background): the
+    // field draws none, so that the page never shows two (#3070, joined with the strip of #3069).
+    lineLoads?: boolean;
+};
+
+export const NoFacts: ComposerFacts = { agent: "", name: "", working: false, waiting: false, run: "" };
+
+export function sameFacts(a: ComposerFacts, b: ComposerFacts): boolean {
+    return (
+        a.agent === b.agent &&
+        a.name === b.name &&
+        a.working === b.working &&
+        a.waiting === b.waiting &&
+        a.run === b.run &&
+        (a.started ?? 0) === (b.started ?? 0) &&
+        (a.lineLoads ?? false) === (b.lineLoads ?? false)
+    );
+}
+
+// What the model needs of the window: the real ones in the app, plain ones in a test and in the preview server.
+export type ComposerDeps = {
+    facts: Atom<ComposerFacts>;
+    send: (req: ConversationSendRequest) => Promise<ConversationSendResult>;
+    interrupt: (agent: string) => Promise<StopResult>;
+    now: () => number;
+    // Runs run once after ms; the returned function cancels it.
+    after: (ms: number, run: () => void) => () => void;
+    gotoTerminal: () => void;
+};
+
+export type PendingPhase = "sending" | "waiting" | "unseen";
+
+// A message on its way. sending: wavesrv is typing it. waiting: Enter was pressed, the session does not show it yet.
+// unseen: it never showed (see UnseenAfterMs): it stays until it shows, or the writer closes it.
+export type PendingMessage = {
+    id: string;
+    text: string;
+    norm: string;
+    phase: PendingPhase;
+    // When wavesrv pressed Enter; 0 while sending.
+    sentAt: number;
+    run: string;
+    kind: ConversationKind;
+};
+
+export type NoticeOffer = "" | "clear" | "interrupt" | "goto";
+
+// Why a message or a stop was refused, in words, with what the writer may do about it.
+export type ComposerNotice = {
+    id: number;
+    reason: string;
+    message: string;
+    messagetext?: ServerText;
+    // A key of the window's own words, for what no server sentence says.
+    localKey?: string;
+    offer: NoticeOffer;
+    // The text was typed into the agent's prompt, where it waits, but not sent.
+    typed: boolean;
+    // The run the refusal was about. A refusal is shown only while that run is the terminal's agent: what it offers (to clear
+    // the prompt) was made for that run's prompt, never for another's.
+    run?: string;
+};
+
+// What stands in the field's place: the agent asks for something in its terminal (waiting), a command opened a menu there
+// (menu), or what is typed from here does not reach its session (off). "" when the field shows.
+export type ShownWhy = "" | "waiting" | "menu" | "off";
+
+export type ComposerControl = {
+    kind: "send" | "stop" | "none";
+    // A message or a stop is on its way: pressing again does nothing, and a double click on "send", which turns into "stop"
+    // once the text has left the field, never stops the agent.
+    disabled: boolean;
+};
+
+function offerOf(offer: string): NoticeOffer {
+    return offer === "clear" || offer === "interrupt" || offer === "goto" ? offer : "";
+}
+
+function charCount(text: string): number {
+    return Array.from(text).length;
+}
+
+export class ComposerModel {
+    blockId: string;
+    deps: ComposerDeps;
+    // The text being written is the window's kept draft (conversation-kept.ts) and nothing else: this atom only reads it, and
+    // is told when anyone writes it, the field, a starting point or a hand-off.
+    draftAtom: Atom<string>;
+    private draftVersion = atom(0) as PrimitiveAtom<number>;
+    private unwatch: () => void;
+    pendingAtom = atom([] as PendingMessage[]) as PrimitiveAtom<PendingMessage[]>;
+    noticeAtom = atom(null as ComposerNotice) as PrimitiveAtom<ComposerNotice>;
+    // The notice while it is still about the terminal's agent.
+    shownNoticeAtom: Atom<ComposerNotice>;
+    // A message is being typed (the call to wavesrv is out).
+    busyAtom = atom(false) as PrimitiveAtom<boolean>;
+    stoppingAtom = atom(false) as PrimitiveAtom<boolean>;
+    // The run a menu command was sent in: its menu is shown in the terminal until the writer comes back, or the run ends.
+    menuAtom = atom("") as PrimitiveAtom<string>;
+    // The run whose messages never showed in the session.
+    offAtom = atom("") as PrimitiveAtom<string>;
+    slotAtom: Atom<ShownWhy>;
+    controlAtom: Atom<ComposerControl>;
+    private sequence = 0;
+    private noticeSequence = 0;
+    private timers = new Map<string, () => void>();
+    private misses = new Map<string, number>();
+    // The items of the session that showed a message: none shows another.
+    private claimed = new Set<string>();
+    private lastState: ConversationState = null;
+    private disposed = false;
+
+    constructor(blockId: string, deps: ComposerDeps) {
+        this.blockId = blockId;
+        this.deps = deps;
+        this.draftAtom = atom((get) => {
+            get(this.draftVersion);
+            return draftOf(blockId);
+        });
+        this.unwatch = watchDraft(blockId, () => this.draftChanged());
+        this.shownNoticeAtom = atom((get) => {
+            const notice = get(this.noticeAtom);
+            if (notice == null || notice.run == null || notice.run === get(deps.facts).run) {
+                return notice;
+            }
+            return null;
+        });
+        this.slotAtom = atom((get) => {
+            const facts = get(deps.facts);
+            if (facts.waiting) {
+                return "waiting";
+            }
+            if (facts.run !== "" && get(this.menuAtom) === facts.run) {
+                return "menu";
+            }
+            if (facts.run !== "" && get(this.offAtom) === facts.run) {
+                return "off";
+            }
+            return "";
+        });
+        this.controlAtom = atom((get) => {
+            const busy = get(this.busyAtom) || get(this.stoppingAtom);
+            if (get(this.draftAtom).trim() !== "") {
+                return { kind: "send", disabled: busy };
+            }
+            if (get(this.busyAtom)) {
+                return { kind: "send", disabled: true };
+            }
+            if (get(deps.facts).working) {
+                return { kind: "stop", disabled: busy };
+            }
+            return { kind: "none", disabled: true };
+        });
+    }
+
+    private read<T>(a: Atom<T>): T {
+        return globalStore.get(a);
+    }
+
+    private write<T>(a: PrimitiveAtom<T>, value: T) {
+        if (!this.disposed) {
+            globalStore.set(a, value);
+        }
+    }
+
+    pending(): PendingMessage[] {
+        return this.read(this.pendingAtom);
+    }
+
+    private updatePending(id: string, patch: Partial<PendingMessage>) {
+        this.write(
+            this.pendingAtom,
+            this.pending().map((p) => (p.id === id ? { ...p, ...patch } : p))
+        );
+    }
+
+    private dropPending(ids: string[]) {
+        for (const id of ids) {
+            this.timers.get(id)?.();
+            this.timers.delete(id);
+        }
+        this.write(
+            this.pendingAtom,
+            this.pending().filter((p) => !ids.includes(p.id))
+        );
+    }
+
+    private writeDraft(text: string) {
+        if (this.disposed) {
+            return;
+        }
+        keep(this.blockId, { draft: text });
+    }
+
+    // The kept draft changed, by the field or from outside (a starting point, a hand-off): the field shows it, and what was
+    // said about the last try is no longer about the text in it.
+    private draftChanged() {
+        this.write(this.draftVersion, this.read(this.draftVersion) + 1);
+        if (this.read(this.noticeAtom) != null) {
+            this.write(this.noticeAtom, null);
+        }
+    }
+
+    // The writer edits the text: what was said about the last try is no longer about what is in the field.
+    edit(text: string) {
+        this.writeDraft(text);
+        if (this.read(this.noticeAtom) != null) {
+            this.write(this.noticeAtom, null);
+        }
+    }
+
+    private say(notice: Omit<ComposerNotice, "id">) {
+        this.noticeSequence++;
+        this.write(this.noticeAtom, { ...notice, id: this.noticeSequence });
+    }
+
+    dismissNotice() {
+        this.write(this.noticeAtom, null);
+    }
+
+    // The writer closes a message that was not seen: it was typed, and nothing says it is not in the session after all.
+    dismissPending(id: string) {
+        this.dropPending([id]);
+    }
+
+    leaveMenu() {
+        this.write(this.menuAtom, "");
+    }
+
+    goToTerminal() {
+        this.deps.gotoTerminal();
+    }
+
+    // Only a key or a click of the writer sends, and only what is in the field.
+    sendFromField() {
+        void this.submit(false);
+    }
+
+    // The writer chose "clear the terminal's prompt and send" for what is in the field.
+    sendFromFieldAfterClearing() {
+        void this.submit(true);
+    }
+
+    stopFromField() {
+        void this.interrupt();
+    }
+
+    private async submit(clear: boolean) {
+        if (this.read(this.busyAtom)) {
+            return;
+        }
+        const facts = this.read(this.deps.facts);
+        if (facts.agent === "" || this.read(this.slotAtom) !== "") {
+            return;
+        }
+        // "Clear and send" answers an offer that was made for this agent's prompt: once the agent is another, or the offer is gone,
+        // it sends nothing and the writer reads the field again.
+        if (clear && this.read(this.shownNoticeAtom)?.offer !== "clear") {
+            this.write(this.noticeAtom, null);
+            return;
+        }
+        const text = this.read(this.draftAtom).trim();
+        if (text === "") {
+            return;
+        }
+        if (charCount(text) > MaxMessageChars) {
+            this.say({
+                reason: "toolong",
+                message: `This message is longer than ${MaxMessageChars} characters: shorten it. Nothing was typed.`,
+                messagetext: { code: "termupdate.conversation.toolong", vars: { max: String(MaxMessageChars) } },
+                offer: "",
+                typed: false,
+                run: facts.run,
+            });
+            return;
+        }
+        this.sequence++;
+        const id = `m${this.sequence}`;
+        this.write(this.pendingAtom, [
+            ...this.pending(),
+            { id, text, norm: echoText(text), phase: "sending", sentAt: 0, run: facts.run, kind: "" },
+        ]);
+        this.writeDraft("");
+        this.write(this.noticeAtom, null);
+        this.write(this.busyAtom, true);
+        noteSent(this.blockId);
+        let result: ConversationSendResult = null;
+        try {
+            result = await this.deps.send({
+                blockid: this.blockId,
+                agent: facts.agent,
+                text,
+                runstarted: facts.started > 0 ? facts.started : undefined,
+                clearconfirmed: clear ? true : undefined,
+            });
+        } catch (e) {
+            console.error("conversation message", e);
+        }
+        this.write(this.busyAtom, false);
+        this.settle(id, text, result);
+    }
+
+    // The answer of wavesrv. A refusal typed nothing, or left the text in the prompt without Enter: the text goes back to the
+    // field. A call that failed, or an answer that does not say the key was pressed, may have typed it all: the message
+    // stays, to be looked for in the session, and nothing sends it again.
+    private settle(id: string, text: string, result: ConversationSendResult) {
+        const message = this.pending().find((p) => p.id === id);
+        if (message == null) {
+            return;
+        }
+        if (result != null && result.result !== "sent") {
+            this.dropPending([id]);
+            this.giveBack(text);
+            this.say({
+                reason: result.reason ?? "refused",
+                message: result.message ?? "",
+                messagetext: result.messagetext,
+                offer: offerOf(result.offer),
+                typed: result.typed === true,
+                run: message.run,
+            });
+            return;
+        }
+        if (result?.kind === "menu") {
+            this.dropPending([id]);
+            this.write(this.menuAtom, this.read(this.deps.facts).run);
+            return;
+        }
+        const sentAt = result?.sentat > 0 ? result.sentat : this.deps.now();
+        this.updatePending(id, { phase: "waiting", sentAt, kind: result?.kind ?? "" });
+        this.timers.set(
+            id,
+            this.deps.after(UnseenAfterMs, () => this.expire(id))
+        );
+        if (this.lastState != null) {
+            this.observe(this.lastState);
+        }
+    }
+
+    // The refused text comes back, before what the writer began meanwhile: nothing they wrote is lost.
+    private giveBack(text: string) {
+        const meanwhile = this.read(this.draftAtom);
+        this.writeDraft(meanwhile.trim() === "" ? text : `${text}\n${meanwhile}`);
+    }
+
+    private expire(id: string) {
+        this.timers.delete(id);
+        const p = this.pending().find((m) => m.id === id);
+        if (p == null || p.phase !== "waiting") {
+            return;
+        }
+        this.updatePending(id, { phase: "unseen" });
+        if (p.kind !== "") {
+            return;
+        }
+        const misses = (this.misses.get(p.run) ?? 0) + 1;
+        this.misses.set(p.run, misses);
+        if (misses >= MissesToTurnOff && p.run !== "") {
+            this.write(this.offAtom, p.run);
+        }
+    }
+
+    // The conversation changed: a message whose record is in it is sent, whether it was waiting or had been given up on.
+    observe(state: ConversationState) {
+        this.lastState = state;
+        const waiting = this.pending().filter((p) => p.phase !== "sending");
+        if (waiting.length === 0 || state?.status !== "ready") {
+            return;
+        }
+        const found = findEchoes(
+            waiting.map((p) => ({ id: p.id, norm: p.norm, sentAt: p.sentAt })),
+            state.turns,
+            this.claimed
+        );
+        if (found.size === 0) {
+            return;
+        }
+        for (const key of found.values()) {
+            this.claimed.add(key);
+        }
+        while (this.claimed.size > MaxClaimed) {
+            this.claimed.delete(this.claimed.values().next().value);
+        }
+        for (const p of waiting) {
+            if (!found.has(p.id)) {
+                continue;
+            }
+            this.misses.delete(p.run);
+            if (this.read(this.offAtom) === p.run) {
+                this.write(this.offAtom, "");
+            }
+        }
+        this.dropPending([...found.keys()]);
+    }
+
+    private async interrupt() {
+        if (this.read(this.busyAtom) || this.read(this.stoppingAtom)) {
+            return;
+        }
+        const facts = this.read(this.deps.facts);
+        if (facts.agent === "" || !facts.working) {
+            return;
+        }
+        this.write(this.stoppingAtom, true);
+        let result: StopResult = null;
+        try {
+            result = await this.deps.interrupt(facts.agent);
+        } catch (e) {
+            console.error("conversation stop", e);
+        }
+        this.write(this.stoppingAtom, false);
+        if (result?.result === "sent") {
+            this.write(this.noticeAtom, null);
+            return;
+        }
+        if (result == null) {
+            this.say({
+                reason: "unreachable",
+                message: "MoltenTerm could not reach the terminal.",
+                localKey: "conversation.composer.unreachable",
+                offer: "",
+                typed: false,
+                run: facts.run,
+            });
+            return;
+        }
+        this.say({
+            reason: result.reason ?? "refused",
+            message: result.message ?? "",
+            messagetext: result.messagetext,
+            offer: offerOf(result.offer),
+            typed: false,
+            run: facts.run,
+        });
+    }
+
+    dispose() {
+        this.disposed = true;
+        this.unwatch();
+        for (const cancel of this.timers.values()) {
+            cancel();
+        }
+        this.timers.clear();
+    }
+}

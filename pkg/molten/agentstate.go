@@ -498,4 +498,20 @@ type AgentRunInfo struct {
 	// SessionId: the id of the session the agent's own hooks reported last in this run ("" before its first report):
 	// what an autonomous mode must be set for (#2474).
 	SessionId string
+	// What the conversation view's message reads of how this run's states came (FR-CONV-003, #3070). HookedAt: when the
+	// main session's own hooks last reported in this record (a sub-agent's report is not one), 0 before the first: a pane
+	// that was hooked by an earlier run of the agent has none for this one. SessionStartAt: when the main session's start
+	// was reported. StateByHook: State is what a hook of the main session reported, not a guess from keys or output.
+	// StateAnswered: State is the idle that an Enter made out of a waiting state, so the agent may be working or ask
+	// again: it is not a state to type into. StartKnown: Started is the start of the run itself (the command or the
+	// process), not the moment a hook first reported. Answered: how many dialogs a person answered in the terminal and the
+	// agent's own hook confirmed afterwards, which ends one permission request in flight each (keepawake/flight.go).
+	// EndedAt: when the main session's hook last reported done or an error, 0 for none.
+	HookedAt       int64
+	SessionStartAt int64
+	StateByHook    bool
+	StateAnswered  bool
+	StartKnown     bool
+	Answered       int
+	EndedAt        int64
 }

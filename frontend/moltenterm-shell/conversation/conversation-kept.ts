@@ -50,6 +50,22 @@ export function keptOf(blockId: string): KeptConversation {
     return kept.get(blockId) ?? null;
 }
 
+const draftWatchers = new Map<string, Set<(draft: string) => void>>();
+
+// The message field reads the draft here and nowhere else (#3070): whoever writes it, the field, a starting point or a
+// hand-off, the watchers of that terminal's draft hear it.
+export function watchDraft(blockId: string, watcher: (draft: string) => void): () => void {
+    const watchers = draftWatchers.get(blockId) ?? new Set();
+    watchers.add(watcher);
+    draftWatchers.set(blockId, watchers);
+    return () => {
+        watchers.delete(watcher);
+        if (watchers.size === 0 && draftWatchers.get(blockId) === watchers) {
+            draftWatchers.delete(blockId);
+        }
+    };
+}
+
 export function keep(blockId: string, patch: Partial<KeptConversation>) {
     if (!blockId) {
         return;
@@ -63,10 +79,25 @@ export function keep(blockId: string, patch: Partial<KeptConversation>) {
         earlier: NoEarlier,
     };
     kept.set(blockId, { ...held, ...patch });
+    if (patch.draft != null && patch.draft !== held.draft) {
+        draftWatchers.get(blockId)?.forEach((watcher) => watcher(patch.draft));
+    }
+}
+
+export function draftOf(blockId: string): string {
+    return kept.get(blockId)?.draft ?? "";
+}
+
+const forgetters = new Set<(blockId: string) => void>();
+
+// What else the window holds for a terminal's conversation (the message field's model, #3070) goes with the memory.
+export function onForgetKept(handler: (blockId: string) => void) {
+    forgetters.add(handler);
 }
 
 export function forgetKept(blockId: string) {
     kept.delete(blockId);
+    forgetters.forEach((handler) => handler(blockId));
 }
 
 // A conversation worth keeping is one that was read: a reason or a first load says nothing the next look would not.

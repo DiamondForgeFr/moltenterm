@@ -95,6 +95,7 @@ func makeGateService(t *testing.T) *gateService {
 	}
 	g.s.gate.env.Moved = g.s.agentMoved
 	g.s.gate.env.RunOf = g.s.runOf
+	g.s.gate.env.AgentRun = g.s.agentRun
 	g.setBlock("block-1", BlockInfo{WorkspaceId: "ws-a"})
 	g.s.hooks.mark(molten.AgentIdClaude)
 	return g

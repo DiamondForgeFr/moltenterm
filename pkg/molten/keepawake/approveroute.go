@@ -56,6 +56,20 @@ func gitBranch(dir string) string {
 // and the hook awaits it: Gate.Open, Gate.Wait), and otherwise asked in the agent's own prompt. Everything but Brokk's
 // own session's wait is done within the store's time, however long the hook may be willing to wait.
 func (s *service) permission(ctx context.Context, req PermissionRequest) PermissionAnswer {
+	if req.BlockId == "" || req.ToolName == "" || s.gate == nil {
+		return s.answerPermission(ctx, req)
+	}
+	// The request is on the agent's screen from here unless an allow or a deny goes back (flight.go): an answer that
+	// only says it is held, or that says nothing, leaves the agent's own prompt to draw it.
+	req.Flight = s.gate.BeginRequest(req.BlockId)
+	answer := s.answerPermission(ctx, req)
+	if answer.Wait == "" && answer.Decision != "" {
+		s.gate.DecideRequest(req.BlockId, req.Flight)
+	}
+	return answer
+}
+
+func (s *service) answerPermission(ctx context.Context, req PermissionRequest) PermissionAnswer {
 	if req.BlockId == "" || req.ToolName == "" {
 		return PermissionAnswer{}
 	}

@@ -1,0 +1,693 @@
+// Copyright 2026, DiamondForge
+// SPDX-License-Identifier: AGPL-3.0-only
+
+// The message field of a terminal's conversation as the window holds it (FR-CONV-003, #3070): what leaves the field and
+// where it goes, what "sent" means, what a refusal gives back, and the three things that never happen: a message sent twice, a
+// message sent later on its own, and the agent stopped by a stray key. The model runs on plain atoms and a fake wavesrv whose
+// answers the test releases itself, and on a clock the test moves, so nothing here depends on how fast the machine is.
+
+import { globalStore } from "@/app/store/jotaiStore";
+import { atom, PrimitiveAtom } from "jotai";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { keptOf } from "../conversation-kept";
+import { ConversationState, ConvItem, emptyConversation } from "../conversation-model";
+import { ComposerDeps, ComposerFacts, ComposerModel, MissesToTurnOff, UnseenAfterMs } from "./composer-model";
+import { ConversationSendRequest, ConversationSendResult, MaxMessageChars, StopResult } from "./composer-types";
+
+const Idle: ComposerFacts = { agent: "claude", name: "Jules", working: false, waiting: false, run: "claude|1|1" };
+let sequence = 0;
+
+type Call = { req: ConversationSendRequest; answer: (r: ConversationSendResult | Error) => void };
+type Stop = { agent: string; answer: (r: StopResult | Error) => void };
+type Timer = { ms: number; run: () => void; cancelled: boolean };
+
+function makeFixture(initial: Partial<ComposerFacts> = {}) {
+    sequence += 1;
+    const blockId = `composer-block-${sequence}`;
+    const facts = atom({ ...Idle, ...initial }) as PrimitiveAtom<ComposerFacts>;
+    const calls: Call[] = [];
+    const stops: Stop[] = [];
+    const timers: Timer[] = [];
+    let clock = 100000;
+    let visits = 0;
+    const deps: ComposerDeps = {
+        facts,
+        send: (req) =>
+            new Promise((resolve, reject) => {
+                calls.push({ req, answer: (r) => (r instanceof Error ? reject(r) : resolve(r)) });
+            }),
+        interrupt: (agent) =>
+            new Promise((resolve, reject) => {
+                stops.push({ agent, answer: (r) => (r instanceof Error ? reject(r) : resolve(r)) });
+            }),
+        now: () => clock,
+        after: (ms, run) => {
+            const timer: Timer = { ms, run, cancelled: false };
+            timers.push(timer);
+            return () => {
+                timer.cancelled = true;
+            };
+        },
+        gotoTerminal: () => {
+            visits++;
+        },
+    };
+    const model = new ComposerModel(blockId, deps);
+    return {
+        model,
+        blockId,
+        calls,
+        stops,
+        timers,
+        visits: () => visits,
+        setFacts: (patch: Partial<ComposerFacts>) => globalStore.set(facts, { ...globalStore.get(facts), ...patch }),
+        advance: (ms: number) => {
+            clock += ms;
+        },
+        now: () => clock,
+        // The time passes: every timer that was not cancelled runs once.
+        expireAll: () => {
+            for (const timer of timers.splice(0)) {
+                if (!timer.cancelled) {
+                    timer.run();
+                }
+            }
+        },
+        draft: () => globalStore.get(model.draftAtom),
+        pending: () => globalStore.get(model.pendingAtom),
+        notice: () => globalStore.get(model.noticeAtom),
+        shownNotice: () => globalStore.get(model.shownNoticeAtom),
+        slot: () => globalStore.get(model.slotAtom),
+        control: () => globalStore.get(model.controlAtom),
+    };
+}
+
+// The fake wavesrv answers once the test lets the promise chain run.
+async function flush() {
+    for (let i = 0; i < 12; i++) {
+        await Promise.resolve();
+    }
+}
+
+const sentAt = (at: number): ConversationSendResult => ({
+    result: "sent",
+    message: "Sent to Claude Code.",
+    submitted: true,
+    sentat: at,
+});
+
+const refusal = (reason: string, extra: Partial<ConversationSendResult> = {}): ConversationSendResult => ({
+    result: "refused",
+    reason,
+    message: `Refused: ${reason}.`,
+    ...extra,
+});
+
+// A call that fails is logged by the model, which these tests provoke on purpose.
+beforeEach(() => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+});
+
+afterEach(() => {
+    vi.restoreAllMocks();
+});
+
+function conversation(...items: ConvItem[]): ConversationState {
+    return { ...emptyConversation("ready"), turns: [{ key: "t1", rev: 1, items }] };
+}
+
+let itemSequence = 0;
+function echo(kind: ConvItem["kind"], text: string, at: number): ConvItem {
+    itemSequence += 1;
+    return { key: `e${itemSequence}`, rev: itemSequence, kind, text, at };
+}
+
+describe("the text being written", () => {
+    it("is kept in the window's memory, so that a new field of the same terminal finds it", () => {
+        const f = makeFixture();
+        f.model.edit("Add a test for the cart");
+        expect(keptOf(f.blockId).draft).toBe("Add a test for the cart");
+        const again = new ComposerModel(f.blockId, f.model.deps);
+        expect(globalStore.get(again.draftAtom)).toBe("Add a test for the cart");
+    });
+
+    it("loses nothing while the agent asks for something in its terminal", () => {
+        const f = makeFixture();
+        f.model.edit("Add a test for the cart");
+        f.setFacts({ waiting: true });
+        expect(f.slot()).toBe("waiting");
+        expect(f.draft()).toBe("Add a test for the cart");
+        f.setFacts({ waiting: false });
+        expect(f.slot()).toBe("");
+        expect(f.draft()).toBe("Add a test for the cart");
+    });
+});
+
+describe("sending a message", () => {
+    it("takes the text out of the field and shows it as on its way, as wavesrv types it", async () => {
+        const f = makeFixture();
+        f.model.edit("  Add a test\nfor the cart  ");
+        f.model.sendFromField();
+        expect(f.calls).toHaveLength(1);
+        expect(f.calls[0].req).toEqual({
+            blockid: f.blockId,
+            agent: "claude",
+            text: "Add a test\nfor the cart",
+            clearconfirmed: undefined,
+        });
+        expect(f.draft()).toBe("");
+        expect(f.pending()).toHaveLength(1);
+        expect(f.pending()[0]).toMatchObject({ phase: "sending", text: "Add a test\nfor the cart" });
+        expect(f.control()).toEqual({ kind: "send", disabled: true });
+        f.calls[0].answer(sentAt(100500));
+        await flush();
+        expect(f.pending()[0]).toMatchObject({ phase: "waiting", sentAt: 100500 });
+        expect(f.control().disabled).toBe(true);
+    });
+
+    it("sends nothing for an empty text, a text of spaces, no agent or a field that gave way", () => {
+        const f = makeFixture();
+        f.model.sendFromField();
+        f.model.edit("   \n  ");
+        f.model.sendFromField();
+        expect(f.calls).toHaveLength(0);
+        f.model.edit("hello");
+        f.setFacts({ waiting: true });
+        f.model.sendFromField();
+        expect(f.calls).toHaveLength(0);
+        f.setFacts({ waiting: false, agent: "", run: "" });
+        f.model.sendFromField();
+        expect(f.calls).toHaveLength(0);
+    });
+
+    it("never starts a second message while one is being typed", async () => {
+        const f = makeFixture();
+        f.model.edit("one");
+        f.model.sendFromField();
+        f.model.edit("two");
+        f.model.sendFromField();
+        f.model.sendFromField();
+        expect(f.calls).toHaveLength(1);
+        expect(f.draft()).toBe("two");
+        f.calls[0].answer(sentAt(100500));
+        await flush();
+        f.model.sendFromField();
+        expect(f.calls).toHaveLength(2);
+    });
+
+    it("refuses a text over the limit at once, without a call, and keeps it", () => {
+        const f = makeFixture();
+        f.model.edit("x".repeat(MaxMessageChars + 1));
+        f.model.sendFromField();
+        expect(f.calls).toHaveLength(0);
+        expect(f.draft()).toHaveLength(MaxMessageChars + 1);
+        expect(f.notice()).toMatchObject({
+            reason: "toolong",
+            messagetext: { code: "termupdate.conversation.toolong", vars: { max: String(MaxMessageChars) } },
+        });
+        f.model.edit("x".repeat(MaxMessageChars));
+        f.model.sendFromField();
+        expect(f.calls).toHaveLength(1);
+    });
+
+    it("counts a character as one, whatever it weighs", () => {
+        const f = makeFixture();
+        f.model.edit("😀".repeat(MaxMessageChars));
+        f.model.sendFromField();
+        expect(f.calls).toHaveLength(1);
+    });
+});
+
+describe("a message is sent once the session shows it", () => {
+    async function sentMessage(text = "Add a test for the cart", at = 100500) {
+        const f = makeFixture();
+        f.model.edit(text);
+        f.model.sendFromField();
+        f.calls[0].answer(sentAt(at));
+        await flush();
+        return f;
+    }
+
+    it("shows no echo as not sent yet, and a message of the developer after the key as sent", async () => {
+        const f = await sentMessage();
+        f.model.observe(conversation(echo("user", "Earlier message", 90000)));
+        expect(f.pending()).toHaveLength(1);
+        const seen = conversation(echo("user", "Add a test for the cart", 100520));
+        f.model.observe(seen);
+        expect(f.pending()).toHaveLength(0);
+        expect(f.timers.every((t) => t.cancelled)).toBe(true);
+    });
+
+    it("takes the message the agent holds for its next turn as the sign that it was taken", async () => {
+        const f = await sentMessage("also the invoice");
+        f.model.observe(conversation(echo("queued", "also the invoice", 100510)));
+        expect(f.pending()).toHaveLength(0);
+    });
+
+    it("finds the echo that arrived before wavesrv answered", async () => {
+        const f = makeFixture();
+        f.model.edit("go on");
+        f.model.observe(conversation(echo("user", "go on", 100600)));
+        f.model.sendFromField();
+        f.model.observe(conversation(echo("user", "go on", 100600)));
+        expect(f.pending()).toHaveLength(1);
+        f.calls[0].answer(sentAt(100500));
+        await flush();
+        expect(f.pending()).toHaveLength(0);
+    });
+
+    it("says it was not seen once the time passed, keeps the text out of the field, and never sends it again", async () => {
+        const f = await sentMessage();
+        expect(f.timers.filter((t) => !t.cancelled).map((t) => t.ms)).toEqual([UnseenAfterMs]);
+        f.expireAll();
+        expect(f.pending()[0].phase).toBe("unseen");
+        expect(f.draft()).toBe("");
+        f.model.observe(conversation(echo("user", "Another message", 101000)));
+        f.model.observe(conversation(echo("user", "Another message", 101000)));
+        expect(f.calls).toHaveLength(1);
+    });
+
+    it("still shows as sent when its record arrives after it was given up on", async () => {
+        const f = await sentMessage();
+        f.expireAll();
+        f.model.observe(conversation(echo("user", "Add a test for the cart", 100600)));
+        expect(f.pending()).toHaveLength(0);
+    });
+
+    it("lets the writer close a message that was not seen", async () => {
+        const f = await sentMessage();
+        f.expireAll();
+        f.model.dismissPending(f.pending()[0].id);
+        expect(f.pending()).toHaveLength(0);
+    });
+
+    it("gives each of two identical messages its own record, and never one record to two", async () => {
+        const f = makeFixture();
+        f.model.edit("ok");
+        f.model.sendFromField();
+        f.calls[0].answer(sentAt(100500));
+        await flush();
+        f.model.edit("ok");
+        f.model.sendFromField();
+        f.calls[1].answer(sentAt(103000));
+        await flush();
+        const first = echo("user", "ok", 100520);
+        f.model.observe(conversation(first));
+        expect(f.pending()).toHaveLength(1);
+        f.model.observe(conversation(first));
+        expect(f.pending()).toHaveLength(1);
+        f.model.observe(conversation(first, echo("queued", "ok", 103010)));
+        expect(f.pending()).toHaveLength(0);
+    });
+
+    it("leaves a message it cannot date to the time: no echo, no guess", async () => {
+        const f = await sentMessage();
+        const undated: ConvItem = { key: "u1", rev: 1, kind: "user", text: "Add a test for the cart" };
+        f.model.observe(conversation(undated));
+        expect(f.pending()).toHaveLength(1);
+    });
+
+    it("uses the window's clock when wavesrv did not date the key", async () => {
+        const f = makeFixture();
+        f.model.edit("hello");
+        f.model.sendFromField();
+        f.calls[0].answer({ result: "sent", message: "Sent.", submitted: true });
+        await flush();
+        expect(f.pending()[0].sentAt).toBe(f.now());
+    });
+});
+
+describe("a refusal gives the text back, with the reason", () => {
+    it("before any key: the text returns to the field, with the reason in words", async () => {
+        const f = makeFixture();
+        f.model.edit("Add a test for the cart");
+        f.model.sendFromField();
+        f.calls[0].answer(
+            refusal("humandraft", {
+                offer: "goto",
+                messagetext: { code: "termupdate.conversation.humandraft", vars: { agent: "Claude Code" } },
+            })
+        );
+        await flush();
+        expect(f.pending()).toHaveLength(0);
+        expect(f.draft()).toBe("Add a test for the cart");
+        expect(f.notice()).toMatchObject({
+            reason: "humandraft",
+            offer: "goto",
+            typed: false,
+            messagetext: { code: "termupdate.conversation.humandraft" },
+        });
+        expect(f.timers).toHaveLength(0);
+    });
+
+    it("after the text, before Enter: the text returns, and the notice says it also waits in the prompt", async () => {
+        const f = makeFixture();
+        f.model.edit("Add a test for the cart");
+        f.model.sendFromField();
+        f.calls[0].answer(refusal("requestpending", { typed: true, offer: "goto" }));
+        await flush();
+        expect(f.draft()).toBe("Add a test for the cart");
+        expect(f.notice()).toMatchObject({ reason: "requestpending", typed: true, offer: "goto" });
+        expect(f.pending()).toHaveLength(0);
+    });
+
+    it("puts the refused text before what the writer began meanwhile", async () => {
+        const f = makeFixture();
+        f.model.edit("first");
+        f.model.sendFromField();
+        f.model.edit("second");
+        f.calls[0].answer(refusal("unsettled"));
+        await flush();
+        expect(f.draft()).toBe("first\nsecond");
+    });
+
+    it("forgets the notice as soon as the writer edits the text", async () => {
+        const f = makeFixture();
+        f.model.edit("hello");
+        f.model.sendFromField();
+        f.calls[0].answer(refusal("working", { offer: "interrupt" }));
+        await flush();
+        expect(f.notice()).not.toBeNull();
+        f.model.edit("hello again");
+        expect(f.notice()).toBeNull();
+    });
+
+    it("lets the writer close the notice", async () => {
+        const f = makeFixture();
+        f.model.edit("hello");
+        f.model.sendFromField();
+        f.calls[0].answer(refusal("working"));
+        await flush();
+        f.model.dismissNotice();
+        expect(f.notice()).toBeNull();
+        expect(f.draft()).toBe("hello");
+    });
+
+    it("sends again only for the writer's explicit gesture, with the same text and the confirmation", async () => {
+        const f = makeFixture();
+        f.model.edit("Add a test for the cart");
+        f.model.sendFromField();
+        f.calls[0].answer(refusal("unknownprompt", { offer: "clear" }));
+        await flush();
+        expect(f.notice()).toMatchObject({ offer: "clear" });
+        expect(f.calls).toHaveLength(1);
+        f.model.sendFromFieldAfterClearing();
+        expect(f.calls).toHaveLength(2);
+        expect(f.calls[1].req).toMatchObject({ text: "Add a test for the cart", clearconfirmed: true });
+        f.calls[1].answer(sentAt(100700));
+        await flush();
+        expect(f.pending()[0]).toMatchObject({ phase: "waiting", sentAt: 100700 });
+    });
+
+    it("never asks to clear the prompt by itself", async () => {
+        const f = makeFixture();
+        f.model.edit("hello");
+        f.model.sendFromField();
+        f.calls[0].answer(refusal("unknownprompt", { offer: "clear" }));
+        await flush();
+        f.model.sendFromField();
+        expect(f.calls[1].req.clearconfirmed).toBeUndefined();
+    });
+
+    // The review of #3088 (S2): the offer was made for one agent's prompt, at one moment.
+    it("sends the start of the run the message was written for, so that another run is never typed into", () => {
+        const f = makeFixture({ started: 1700000000000 });
+        f.model.edit("hello");
+        f.model.sendFromField();
+        expect(f.calls[0].req.runstarted).toBe(1700000000000);
+        const g = makeFixture();
+        g.model.edit("hello");
+        g.model.sendFromField();
+        expect(g.calls[0].req.runstarted).toBeUndefined();
+    });
+
+    it("drops the offer to clear when the agent of the terminal is another one, and sends nothing for it", async () => {
+        const f = makeFixture();
+        f.model.edit("hello");
+        f.model.sendFromField();
+        f.calls[0].answer(refusal("unknownprompt", { offer: "clear" }));
+        await flush();
+        expect(f.shownNotice()).toMatchObject({ offer: "clear" });
+        f.setFacts({ run: "claude|2|1", started: 2 });
+        expect(f.shownNotice()).toBeNull();
+        f.model.sendFromFieldAfterClearing();
+        expect(f.calls).toHaveLength(1);
+        expect(f.draft()).toBe("hello");
+        expect(f.notice()).toBeNull();
+    });
+
+    it("sends nothing to clear when no offer to clear is shown", () => {
+        const f = makeFixture();
+        f.model.edit("hello");
+        f.model.sendFromFieldAfterClearing();
+        expect(f.calls).toHaveLength(0);
+        expect(f.draft()).toBe("hello");
+    });
+
+    it("binds a refusal to the run its message was written for, even when the run changed while wavesrv answered", async () => {
+        const f = makeFixture();
+        f.model.edit("hello");
+        f.model.sendFromField();
+        f.setFacts({ run: "claude|2|1" });
+        f.calls[0].answer(refusal("unknownprompt", { offer: "clear" }));
+        await flush();
+        expect(f.notice()).toMatchObject({ offer: "clear", run: "claude|1|1" });
+        expect(f.shownNotice()).toBeNull();
+        f.model.sendFromFieldAfterClearing();
+        expect(f.calls).toHaveLength(1);
+    });
+
+    it("keeps the notice of a refusal while the agent is the same", async () => {
+        const f = makeFixture();
+        f.model.edit("hello");
+        f.model.sendFromField();
+        f.calls[0].answer(refusal("working", { offer: "interrupt" }));
+        await flush();
+        f.setFacts({ working: true });
+        expect(f.shownNotice()).toMatchObject({ reason: "working" });
+    });
+});
+
+describe("a call that failed leaves the message to be looked for, never sent again", () => {
+    it("keeps it on its way, out of the field, and makes no second call", async () => {
+        const f = makeFixture();
+        f.model.edit("Add a test for the cart");
+        f.model.sendFromField();
+        f.calls[0].answer(new Error("timeout"));
+        await flush();
+        expect(f.pending()).toHaveLength(1);
+        expect(f.pending()[0].phase).toBe("waiting");
+        expect(f.draft()).toBe("");
+        expect(f.notice()).toBeNull();
+        f.expireAll();
+        expect(f.pending()[0].phase).toBe("unseen");
+        expect(f.calls).toHaveLength(1);
+    });
+
+    it("shows it as sent if its record turns up", async () => {
+        const f = makeFixture();
+        f.model.edit("hello there");
+        f.model.sendFromField();
+        f.calls[0].answer(new Error("timeout"));
+        await flush();
+        f.model.observe(conversation(echo("user", "hello there", f.now() + 50)));
+        expect(f.pending()).toHaveLength(0);
+    });
+});
+
+describe("slash commands and menus", () => {
+    it("shows a command that opens a menu of the agent as shown in the terminal, and the field comes back on demand", async () => {
+        const f = makeFixture();
+        f.model.edit("/model");
+        f.model.sendFromField();
+        f.calls[0].answer({ ...sentAt(100500), kind: "menu" });
+        await flush();
+        expect(f.pending()).toHaveLength(0);
+        expect(f.slot()).toBe("menu");
+        expect(f.timers).toHaveLength(0);
+        f.model.edit("later");
+        f.model.sendFromField();
+        expect(f.calls).toHaveLength(1);
+        f.model.leaveMenu();
+        expect(f.slot()).toBe("");
+        expect(f.draft()).toBe("later");
+    });
+
+    it("forgets a menu with the run that opened it", async () => {
+        const f = makeFixture();
+        f.model.edit("/model");
+        f.model.sendFromField();
+        f.calls[0].answer({ ...sentAt(100500), kind: "menu" });
+        await flush();
+        f.setFacts({ run: "claude|2|1" });
+        expect(f.slot()).toBe("");
+    });
+
+    it("waits for the record of a slash command as for a message, without counting its absence against writing", async () => {
+        const f = makeFixture();
+        for (let i = 0; i < MissesToTurnOff + 1; i++) {
+            f.model.edit(`/review ${i}`);
+            f.model.sendFromField();
+            f.calls[i].answer({ ...sentAt(100500 + i), kind: "slash" });
+            await flush();
+            f.expireAll();
+        }
+        expect(f.pending().every((p) => p.phase === "unseen")).toBe(true);
+        expect(f.slot()).toBe("");
+    });
+});
+
+describe("writing is turned off for a run whose messages never show", () => {
+    async function unseenMessages(f: ReturnType<typeof makeFixture>, count: number) {
+        for (let i = 0; i < count; i++) {
+            f.model.edit(`message ${i}`);
+            f.model.sendFromField();
+            f.calls[f.calls.length - 1].answer(sentAt(100500 + i * 10));
+            await flush();
+            f.expireAll();
+        }
+    }
+
+    it("turns the field into a line that says so after a few messages that never showed", async () => {
+        const f = makeFixture();
+        await unseenMessages(f, MissesToTurnOff - 1);
+        expect(f.slot()).toBe("");
+        await unseenMessages(f, 1);
+        expect(f.slot()).toBe("off");
+        f.model.edit("one more");
+        f.model.sendFromField();
+        expect(f.calls).toHaveLength(MissesToTurnOff);
+        expect(f.draft()).toBe("one more");
+    });
+
+    it("is for that run only", async () => {
+        const f = makeFixture();
+        await unseenMessages(f, MissesToTurnOff);
+        expect(f.slot()).toBe("off");
+        f.setFacts({ run: "claude|2|1" });
+        expect(f.slot()).toBe("");
+    });
+
+    it("ends as soon as one of the messages shows after all", async () => {
+        const f = makeFixture();
+        await unseenMessages(f, MissesToTurnOff);
+        expect(f.slot()).toBe("off");
+        f.model.observe(conversation(echo("user", "message 1", 100600)));
+        expect(f.slot()).toBe("");
+    });
+
+    it("counts only the messages that never showed", async () => {
+        const f = makeFixture();
+        await unseenMessages(f, MissesToTurnOff - 1);
+        f.model.edit("shows");
+        f.model.sendFromField();
+        f.calls[f.calls.length - 1].answer(sentAt(105000));
+        await flush();
+        f.model.observe(conversation(echo("user", "shows", 105010)));
+        await unseenMessages(f, 1);
+        expect(f.slot()).toBe("");
+    });
+});
+
+describe("the round control", () => {
+    it("sends when there is a text, stops the agent while it works and the field is empty, and is idle otherwise", () => {
+        const f = makeFixture();
+        expect(f.control()).toEqual({ kind: "none", disabled: true });
+        f.model.edit("hello");
+        expect(f.control()).toEqual({ kind: "send", disabled: false });
+        f.model.edit("");
+        f.setFacts({ working: true });
+        expect(f.control()).toEqual({ kind: "stop", disabled: false });
+        f.model.edit("one more detail");
+        expect(f.control()).toEqual({ kind: "send", disabled: false });
+        f.model.edit("   ");
+        expect(f.control().kind).toBe("stop");
+    });
+
+    it("never turns a double click on send into a stop: it holds while the message is typed", async () => {
+        const f = makeFixture({ working: true });
+        f.model.edit("hello");
+        f.model.sendFromField();
+        expect(f.control()).toEqual({ kind: "send", disabled: true });
+        f.model.stopFromField();
+        expect(f.stops).toHaveLength(0);
+        f.calls[0].answer(sentAt(100500));
+        await flush();
+        expect(f.control()).toEqual({ kind: "stop", disabled: false });
+    });
+});
+
+describe("stopping the agent", () => {
+    it("interrupts the agent it shows, once, and says nothing when it worked", async () => {
+        const f = makeFixture({ working: true });
+        f.model.stopFromField();
+        f.model.stopFromField();
+        expect(f.stops).toHaveLength(1);
+        expect(f.stops[0].agent).toBe("claude");
+        expect(f.control()).toEqual({ kind: "stop", disabled: true });
+        f.stops[0].answer({ result: "sent", message: "Sent the interrupt key." });
+        await flush();
+        expect(f.notice()).toBeNull();
+        expect(f.control()).toEqual({ kind: "stop", disabled: false });
+    });
+
+    it("sends nothing to an agent that does not work, or none", () => {
+        const f = makeFixture();
+        f.model.stopFromField();
+        f.setFacts({ working: true, agent: "", run: "" });
+        f.model.stopFromField();
+        expect(f.stops).toHaveLength(0);
+    });
+
+    it("says why when wavesrv refuses, with the way to the terminal", async () => {
+        const f = makeFixture({ working: true });
+        f.model.stopFromField();
+        f.stops[0].answer({
+            result: "refused",
+            reason: "waiting",
+            offer: "goto",
+            message: "Claude Code is waiting.",
+            messagetext: { code: "termupdate.line.waiting", vars: { agent: "Claude Code" } },
+        });
+        await flush();
+        expect(f.notice()).toMatchObject({ reason: "waiting", offer: "goto", typed: false });
+    });
+
+    it("says when wavesrv cannot be reached", async () => {
+        const f = makeFixture({ working: true });
+        f.model.stopFromField();
+        f.stops[0].answer(new Error("closed"));
+        await flush();
+        expect(f.notice()).toMatchObject({ reason: "unreachable", localKey: "conversation.composer.unreachable" });
+    });
+
+    it("is never what Enter does: a send with nothing to send stops nothing", () => {
+        const f = makeFixture({ working: true });
+        f.model.sendFromField();
+        f.model.sendFromFieldAfterClearing();
+        expect(f.stops).toHaveLength(0);
+        expect(f.calls).toHaveLength(0);
+    });
+});
+
+describe("the way to the terminal", () => {
+    it("goes through the window's look", () => {
+        const f = makeFixture();
+        f.model.goToTerminal();
+        expect(f.visits()).toBe(1);
+    });
+});
+
+describe("a field that goes with its terminal", () => {
+    it("cancels what it waits for and writes nothing more", async () => {
+        const f = makeFixture();
+        f.model.edit("hello");
+        f.model.sendFromField();
+        f.calls[0].answer(sentAt(100500));
+        await flush();
+        f.model.dispose();
+        expect(f.timers.every((t) => t.cancelled)).toBe(true);
+        f.model.edit("after");
+        expect(keptOf(f.blockId)?.draft).not.toBe("after");
+    });
+});

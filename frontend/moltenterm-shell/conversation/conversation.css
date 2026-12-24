@@ -1,10 +1,10 @@
 /* Copyright 2026, DiamondForge */
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-/* The conversation of an agent's session (FR-CONV-002, #3069), after the validated mockup of #3067: one column of at most
-   720 px, centred, the developer's messages in a soft bubble on the right, the agent's text as plain reading type, and
-   what the agent did as flat rows. Colour is the theme's: veil and sink for what raises and lowers, the state tokens for
-   what happened. */
+/* The conversation of an agent's session (FR-CONV-002, #3069), after the validated mockup of #3067: one column
+   (--mt-conv-column between --mt-conv-gutter, tokens.css, the message field's too), centred, the developer's messages in a
+   soft bubble on the right, the agent's text as plain reading type, and what the agent did as flat rows. Colour is the
+   theme's: veil and sink for what raises and lowers, the state tokens for what happened. */
 
 .mt-conv {
     display: flex;
@@ -20,14 +20,14 @@
     min-height: 0;
     overflow-x: hidden;
     overflow-y: auto;
-    padding: 28px 20px 20px;
+    padding: 28px var(--mt-conv-gutter) 20px;
     overscroll-behavior: contain;
 }
 
 .mt-conv-col {
     position: relative;
     width: 100%;
-    max-width: 720px;
+    max-width: var(--mt-conv-column);
     margin: 0 auto;
 }
 
@@ -588,7 +588,55 @@ button.mt-conv-step-line:focus-visible {
 }
 
 .mt-conv-waiting {
+    flex: none;
+    margin-left: auto;
     color: var(--mt-state-waiting);
+    font-size: var(--mt-text-12);
+    font-weight: var(--mt-weight-regular);
+    white-space: nowrap;
+}
+
+.mt-conv-step[data-waiting] .mt-conv-step-meta {
+    margin-left: 0;
+}
+
+/* The title is what the developer reads, so it keeps its row. The words of what the step waits for are the long part of the line
+   (170 px in French, then the changed lines, the time and the chevron, about 100 px): a 200 px title, those and the mark, the
+   gaps and the padding come to 526 px. In a list narrower than that (580 px, with room for longer counts) the words go under the
+   title, and wrap there when the list is narrower still. Measured with the title and the status words of the preview: the
+   title is whole down to 340 px, and cut by an ellipsis only below. */
+.mt-conv-steps {
+    container: mt-conv-steps / inline-size;
+}
+
+@container mt-conv-steps (max-width: 580px) {
+    .mt-conv-step[data-waiting] > .mt-conv-step-line {
+        display: grid;
+        grid-template-columns: 12px minmax(0, 1fr) auto;
+        grid-template-rows: minmax(34px, auto) auto;
+        column-gap: 10px;
+        align-content: start;
+        padding-bottom: 8px;
+    }
+
+    .mt-conv-step[data-waiting] .mt-conv-step-mark {
+        grid-area: 1 / 1;
+    }
+
+    .mt-conv-step[data-waiting] .mt-conv-step-title {
+        grid-area: 1 / 2;
+    }
+
+    .mt-conv-step[data-waiting] .mt-conv-step-meta {
+        grid-area: 1 / 3;
+    }
+
+    .mt-conv-step[data-waiting] .mt-conv-waiting {
+        grid-area: 2 / 2 / 3 / 4;
+        justify-self: start;
+        margin: -8px 0 0;
+        white-space: normal;
+    }
 }
 
 /* The air under a detail is padding, not a margin: a margin at the end of a step collapses out of its box and the rail, which
@@ -754,10 +802,10 @@ button.mt-conv-step-line:focus-visible {
     flex-direction: column;
     gap: 2px;
     width: 100%;
-    max-width: 760px;
+    max-width: calc(var(--mt-conv-column) + 2 * var(--mt-conv-gutter));
     max-height: 40%;
     margin: 0 auto;
-    padding: 4px 20px 10px;
+    padding: 4px var(--mt-conv-gutter) 10px;
     overflow-y: auto;
 }
 
@@ -829,7 +877,7 @@ button.mt-conv-step-line:focus-visible {
     align-items: center;
     justify-content: center;
     gap: 8px;
-    padding: 24px 20px;
+    padding: 24px var(--mt-conv-gutter);
     text-align: center;
 }
 

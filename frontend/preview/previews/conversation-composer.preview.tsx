@@ -1,0 +1,462 @@
+// Copyright 2026, DiamondForge
+// SPDX-License-Identifier: AGPL-3.0-only
+
+// The whole conversation of a terminal with its message field (FR-CONV-003, #3070, joined with the steps of #3069) on invented
+// sessions: the real conversation host, with its list, the agent's state line under it and the real field under that, in the
+// states of the validated mockup of #3067: at rest, the agent at work with several steps and the stop control, a message
+// being sent, sent (its record in the conversation), refused with its reason, not seen in the session, a text with several
+// lines, and the line that stands in the field's place when the agent asks for something in its terminal. There is no
+// backend: the agent's state and the messages on their way are set by hand, and nothing is typed anywhere.
+// ?frame=<name> shows one frame alone, ?lang=fr the French, ?theme=light the light theme, ?width=N the width (360 for the
+// narrow one) and ?height=N the height.
+
+import { globalStore } from "@/app/store/jotaiStore";
+import { atom, Provider } from "jotai";
+import { useCallback, useState } from "react";
+import { AgentStateInfo } from "../../moltenterm-shell/agent-state-model";
+import { AgentStates } from "../../moltenterm-shell/agent-state-store";
+import {
+    ComposerDeps,
+    ComposerModel,
+    PendingMessage,
+} from "../../moltenterm-shell/conversation/composer/composer-model";
+import { composerOf, factsOf, setComposerDeps } from "../../moltenterm-shell/conversation/composer/composer-window";
+import { ConversationHostView } from "../../moltenterm-shell/conversation/conversation-host";
+import {
+    ConversationState,
+    ConvItem,
+    ConvToolCall,
+    ConvTurn,
+    EarlierHeld,
+    emptyConversation,
+    NoEarlier,
+} from "../../moltenterm-shell/conversation/conversation-model";
+import { I18nModel } from "../../moltenterm-shell/i18n/i18n";
+
+import "../../moltenterm-shell/molten-button.css";
+import "../../moltenterm-shell/moltenterm-shell.css";
+import "../../moltenterm-shell/suite/button.css";
+
+const query = new URLSearchParams(globalThis.location?.search);
+if (query.get("theme") === "light") {
+    globalThis.document?.documentElement.classList.add("mt-light", "df-light");
+}
+const language = query.get("lang");
+if (language) {
+    I18nModel.getInstance().setLanguageSetting(language);
+}
+const say = (en: string, fr: string) => (language === "fr" ? fr : en);
+const same = (text: string) => say(text, text);
+
+const Width = Number(query.get("width")) || 760;
+const Height = Number(query.get("height")) || 560;
+const Only = query.get("frame");
+
+// The frames start a minute ago, so the clocks of what is still going on read seconds, as they would at work.
+const T0 = Date.now() - 60_000;
+const sec = (n: number) => T0 + n * 1000;
+
+let nextKey = 0;
+function item(kind: ConvItem["kind"], extra: Partial<ConvItem> = {}): ConvItem {
+    nextKey += 1;
+    return { key: `o${nextKey * 100}`, rev: nextKey, kind, ...extra };
+}
+const user = (text: string, at: number) => item("user", { text, at: sec(at) });
+const said = (text: string, at: number) => item("text", { text, at: sec(at) });
+const tool = (at: number, call: Partial<ConvToolCall> & Pick<ConvToolCall, "name" | "family">) =>
+    item("tool", { at: sec(at), tool: { done: true, ...call } });
+const plan = (at: number, steps: [string, string][]) =>
+    item("plan", { at: sec(at), plan: steps.map(([text, status]) => ({ text, status })) });
+const turn = (items: ConvItem[], extra: Partial<ConvTurn> = {}): ConvTurn => ({
+    key: items[0].key,
+    rev: items[items.length - 1].rev,
+    start: sec(0),
+    items,
+    ...extra,
+});
+const ready = (turns: ConvTurn[]): ConversationState => ({
+    ...emptyConversation("ready"),
+    rev: 100,
+    session: { title: say("Fix the cart total", "Corriger le total du panier"), format: "claude" },
+    turns,
+});
+
+const question = () =>
+    user(
+        say(
+            "The cart total is wrong with a promo code. Can you fix it and add a test?",
+            "Le total du panier est faux avec un code promo. Tu peux corriger et ajouter un test ?"
+        ),
+        0
+    );
+const reply = () =>
+    said(
+        say(
+            "The total now applies the promo code last, so the cart, the payment and the invoice show the same amount. A test covers a promo code with free shipping.",
+            "Le total applique maintenant le code promo en dernier : le panier, le paiement et la facture affichent le même montant. Un test couvre un code promo avec livraison offerte."
+        ),
+        30
+    );
+
+const followUp = say(
+    "Also check that the invoice shows the same total.\nThen run the whole test suite.\n\nTell me what you find.",
+    "Vérifie aussi que la facture affiche le même total.\nPuis lance toute la suite de tests.\n\nDis-moi ce que tu trouves."
+);
+const shortFollowUp = say("Also check the invoice.", "Vérifie aussi la facture.");
+
+const atRest = ready([
+    turn(
+        [
+            question(),
+            said(
+                say("I'll start with how the total is computed.", "Je commence par voir comment le total est calculé."),
+                2
+            ),
+            tool(4, { name: "Read", family: "read", target: "src/cart/total.ts" }),
+            tool(20, { name: "Edit", family: "edit", target: "src/cart/total.ts", added: 2, removed: 3 }),
+            reply(),
+        ],
+        { ended: true, end: sec(31) }
+    ),
+]);
+
+const atWork = ready([
+    turn([
+        question(),
+        plan(2, [
+            ["Find where the total is computed", "completed"],
+            ["Apply the promo code after the shipping", "completed"],
+            ["Add a test for a promo code with free shipping", "in_progress"],
+            ["Check the invoice and the payment", "pending"],
+            ["Update the checkout page", "pending"],
+            ["Run the whole suite", "pending"],
+            ["Update the changelog", "pending"],
+            ["Open the pull request", "pending"],
+        ]),
+        tool(5, { name: "Read", family: "read", target: "src/cart/total.ts" }),
+        tool(9, { name: "Grep", family: "search", target: "applyPromo" }),
+        tool(21, { name: "Edit", family: "edit", target: "src/cart/total.ts", added: 2, removed: 3 }),
+        tool(34, { name: "Write", family: "edit", target: "src/cart/total.test.ts", added: 12 }),
+        tool(40, { name: "Bash", family: "command", target: "npm test -- cart", done: false }),
+    ]),
+]);
+
+const withSentMessage = ready([
+    turn([question(), reply()], { ended: true, end: sec(31) }),
+    turn([user(shortFollowUp, 44), said(say("Looking at the invoice now.", "Je regarde la facture."), 46)], {
+        start: sec(44),
+    }),
+]);
+
+const waitsForYou = ready([
+    turn([
+        question(),
+        said(say("The change is in. I'll run the tests.", "La modification est faite. Je lance les tests."), 4),
+        tool(6, { name: "Read", family: "read", target: "src/cart/total.ts" }),
+        tool(20, { name: "Edit", family: "edit", target: "src/cart/total.ts", added: 2, removed: 3 }),
+        tool(32, { name: "Bash", family: "command", target: "npm test -- cart", done: false, approval: true }),
+    ]),
+]);
+
+const earlierTurns: ConvTurn[] = [
+    turn(
+        [
+            user(say("Where is the shipping computed?", "Où est calculée la livraison ?"), -400),
+            said(
+                say("In `shippingFor`, in `src/cart/shipping.ts`.", "Dans `shippingFor`, dans `src/cart/shipping.ts`."),
+                -396
+            ),
+        ],
+        { ended: true, start: sec(-400), end: sec(-395) }
+    ),
+];
+const earlierHeld: EarlierHeld = { ...NoEarlier, turns: earlierTurns, more: true };
+
+// A long session whose earlier turns are read a page at a time, as the real host does: scrolling to its top reads three more.
+function pastTurn(n: number): ConvTurn {
+    const at = -1000 - n * 60;
+    return turn(
+        [
+            user(say(`Question ${n} about the cart`, `Question ${n} sur le panier`), at),
+            said(
+                say(
+                    `Answer ${n}: the total reads the same lines as the invoice, so nothing else changes.`,
+                    `Réponse ${n} : le total lit les mêmes lignes que la facture, rien d'autre ne change.`
+                ),
+                at + 5
+            ),
+        ],
+        { ended: true, start: sec(at), end: sec(at + 6) }
+    );
+}
+const longState = ready([...Array.from({ length: 12 }, (_, i) => pastTurn(20 - i)), ...atRest.turns]);
+const olderPool = Array.from({ length: 9 }, (_, i) => pastTurn(40 - i));
+const pagedEarlier = (pool: ConvTurn[], held: number): EarlierHeld => ({
+    ...NoEarlier,
+    turns: pool.slice(pool.length - Math.min(held, pool.length)),
+    more: held < pool.length,
+    terminal: held >= pool.length,
+});
+const longEarlier = (held: number): EarlierHeld => pagedEarlier(olderPool, held);
+
+// Turns of every size, whose height a list cannot guess: one line, paragraphs that wrap differently at each width, steps
+// and a code block. The earlier turns of the list are read a page at a time from a pool of them.
+const Sentences = [
+    "The total is computed in one place, `totalOf`, which adds the lines and then takes the shipping off.",
+    "The promo code was applied before the shipping, so a code that offers the shipping came out negative.",
+    "The invoice reads the same lines through `invoiceLines`, which is why it showed the right amount all along.",
+    "Nothing else in the cart reads the code, so the change stays in these two files.",
+    "A test now covers a code with free shipping, a code on an empty cart and two codes at once.",
+];
+const paragraph = (from: number, count: number) =>
+    Array.from({ length: count }, (_, i) => Sentences[(from + i) % Sentences.length]).join(" ");
+function variedTurn(n: number): ConvTurn {
+    const at = -3000 - n * 90;
+    const asked = user(
+        same(`Question ${n}${n % 3 === 1 ? ":\nwhere is it,\nand who reads it?" : " about the cart"}`),
+        at
+    );
+    const kind = n % 5;
+    const items =
+        kind === 0
+            ? [asked, said(same(`Answer ${n}: nothing changes.`), at + 4)]
+            : kind === 1
+              ? [asked, said(same(`${paragraph(n, 3)}\n\n${paragraph(n + 1, 2)}\n\n${paragraph(n + 2, 4)}`), at + 5)]
+              : kind === 2
+                ? [
+                      asked,
+                      plan(at + 2, [
+                          ["Find where it is computed", "completed"],
+                          ["Apply the change", "completed"],
+                          ["Add a test", "completed"],
+                          ["Run the suite", "completed"],
+                      ]),
+                      tool(at + 6, { name: "Read", family: "read", target: "src/cart/total.ts" }),
+                      tool(at + 9, { name: "Edit", family: "edit", target: "src/cart/total.ts", added: 4, removed: 1 }),
+                      said(same(paragraph(n, 2)), at + 20),
+                  ]
+                : kind === 3
+                  ? [
+                        asked,
+                        tool(at + 3, { name: "Grep", family: "search", target: "totalOf" }),
+                        said(same(paragraph(n, 5)), at + 8),
+                        tool(at + 12, {
+                            name: "Edit",
+                            family: "edit",
+                            target: "src/cart/total.ts",
+                            added: 6,
+                            removed: 2,
+                        }),
+                        said(same(paragraph(n + 3, 3)), at + 18),
+                    ]
+                  : [
+                        asked,
+                        said(
+                            same(
+                                `${paragraph(n, 1)}\n\n\`\`\`ts\nexport function totalOf(lines: Line[], code?: Promo) {\n    const sum = lines.reduce((acc, l) => acc + l.price * l.qty, 0);\n    return applyPromo(sum + shippingFor(lines), code);\n}\n\`\`\`\n\n- the cart reads it\n- the payment reads it\n- the invoice reads it`
+                            ),
+                            at + 6
+                        ),
+                    ];
+    return turn(items, { ended: true, start: sec(at), end: sec(at + 22) });
+}
+const variedPool = Array.from({ length: 12 }, (_, i) => variedTurn(60 - i));
+const variedState = ready([...Array.from({ length: 6 }, (_, i) => variedTurn(30 - i)), ...atRest.turns]);
+
+type AgentWord = "idle" | "working" | "waiting";
+
+const agentOf = (blockId: string, state: AgentWord, message?: string): AgentStateInfo => ({
+    blockid: blockId,
+    version: 1,
+    agent: "claude",
+    agentname: "Claude Code",
+    firstname: "Jules",
+    state,
+    since: sec(36),
+    started: sec(-120),
+    hooked: true,
+    message,
+});
+
+type Frame = {
+    name: string;
+    state: ConversationState;
+    agent?: AgentWord;
+    ask?: string;
+    earlier?: EarlierHeld;
+    // The earlier turns come three at a time, as the list asks for them, from this pool (the oldest last read first).
+    pageable?: boolean;
+    pool?: ConvTurn[];
+    setup?: (model: ComposerModel, run: string) => void;
+};
+
+const onItsWay = (run: string, phase: PendingMessage["phase"], text: string): PendingMessage => ({
+    id: `p-${phase}`,
+    text,
+    norm: text,
+    phase,
+    sentAt: phase === "sending" ? 0 : sec(44),
+    run,
+    kind: "",
+});
+
+const frames: Frame[] = [
+    { name: "rest", state: atRest },
+    { name: "rest-lines", state: atRest, setup: (m) => m.edit(followUp) },
+    {
+        name: "sending",
+        state: atRest,
+        setup: (m, run) => globalStore.set(m.pendingAtom, [onItsWay(run, "sending", followUp)]),
+    },
+    { name: "sent", state: withSentMessage, agent: "working" },
+    {
+        name: "refused",
+        state: atRest,
+        setup: (m) => {
+            m.edit(shortFollowUp);
+            globalStore.set(m.noticeAtom, {
+                id: 1,
+                reason: "humandraft",
+                message: "Text is waiting in Claude Code's terminal prompt: send or clear it there. Nothing was typed.",
+                messagetext: { code: "termupdate.conversation.humandraft", vars: { agent: "Claude Code" } },
+                offer: "goto",
+                typed: false,
+            });
+        },
+    },
+    {
+        name: "clear",
+        state: atRest,
+        setup: (m) => {
+            m.edit(shortFollowUp);
+            globalStore.set(m.noticeAtom, {
+                id: 1,
+                reason: "unknownprompt",
+                message: "Claude Code's prompt may hold text MoltenTerm did not see: nothing was typed.",
+                messagetext: { code: "termupdate.line.unknownprompt", vars: { agent: "Claude Code" } },
+                offer: "clear",
+                typed: false,
+            });
+        },
+    },
+    {
+        name: "unseen",
+        state: atRest,
+        setup: (m, run) => globalStore.set(m.pendingAtom, [onItsWay(run, "unseen", shortFollowUp)]),
+    },
+    { name: "working", state: atWork, agent: "working" },
+    {
+        name: "working-text",
+        state: atWork,
+        agent: "working",
+        setup: (m) => m.edit(say("Also add a case with two codes.", "Ajoute aussi un cas avec deux codes.")),
+    },
+    {
+        name: "working-sent",
+        state: atWork,
+        agent: "working",
+        setup: (m, run) =>
+            globalStore.set(m.pendingAtom, [
+                onItsWay(
+                    run,
+                    "waiting",
+                    say("Also add a case with two codes.", "Ajoute aussi un cas avec deux codes.")
+                ),
+            ]),
+    },
+    {
+        name: "waiting",
+        state: waitsForYou,
+        agent: "waiting",
+        ask: "Allow npm test -- cart?",
+        setup: (m) => m.edit(shortFollowUp),
+    },
+    {
+        name: "menu",
+        state: atRest,
+        setup: (m, run) => globalStore.set(m.menuAtom, run),
+    },
+    { name: "earlier", state: atRest, earlier: earlierHeld },
+    { name: "empty", state: ready([]) },
+    { name: "long", state: longState, earlier: longEarlier(3), pageable: true },
+    {
+        name: "varied",
+        state: variedState,
+        earlier: pagedEarlier(variedPool, 3),
+        pageable: true,
+        pool: variedPool,
+    },
+];
+
+const blockOf = (frame: Frame) => `preview-composer-${frame.name}`;
+const infoOf = (frame: Frame) => agentOf(blockOf(frame), frame.agent ?? "idle", frame.ask);
+
+const shown = frames.filter((frame) => !Only || Only === frame.name);
+
+// The agents of the frames, in the map the host reads: set before anything is drawn.
+globalStore.set(AgentStates.getInstance().dataAtom, {
+    states: Object.fromEntries(shown.map((frame) => [blockOf(frame), infoOf(frame)])),
+    versions: Object.fromEntries(shown.map((frame) => [blockOf(frame), 1])),
+});
+
+// Nothing is typed anywhere here: the calls never answer, and a click on a control does what the real one would ask of
+// the window, which has no terminal in this page.
+setComposerDeps(
+    (blockId): ComposerDeps => ({
+        facts: atom(factsOf(infoOf(frames.find((frame) => blockOf(frame) === blockId)))),
+        send: () => new Promise(() => {}),
+        interrupt: () => new Promise(() => {}),
+        now: () => Date.now(),
+        after: () => () => {},
+        gotoTerminal: () => {},
+    })
+);
+
+const seeded = new Set<string>();
+
+function HostOf({ frame, blockId }: { frame: Frame; blockId: string }) {
+    const [earlier, setEarlier] = useState(frame.earlier);
+    const onLoadEarlier = useCallback(() => {
+        setEarlier((held) => (held.more ? pagedEarlier(frame.pool ?? olderPool, held.turns.length + 3) : held));
+    }, [frame.pool]);
+    return (
+        <ConversationHostView
+            blockId={blockId}
+            state={frame.state}
+            earlier={earlier}
+            onLoadEarlier={frame.pageable ? onLoadEarlier : undefined}
+        />
+    );
+}
+
+function Frame({ frame }: { frame: Frame }) {
+    const blockId = blockOf(frame);
+    if (!seeded.has(blockId)) {
+        seeded.add(blockId);
+        frame.setup?.(composerOf(blockId), factsOf(infoOf(frame)).run);
+    }
+    return (
+        <div className="flex flex-col gap-1">
+            <div className="text-11 text-muted">{frame.name}</div>
+            <div
+                className="relative flex flex-col overflow-hidden rounded-6 border border-border bg-surface-1"
+                style={{ width: Width, height: Height }}
+                data-testid={`composer-frame-${frame.name}`}
+            >
+                <HostOf frame={frame} blockId={blockId} />
+            </div>
+        </div>
+    );
+}
+
+export function ConversationComposerPreview() {
+    return (
+        <Provider store={globalStore}>
+            <div className="flex flex-col gap-6 p-4" data-testid="conversation-composer-preview">
+                {shown.map((frame) => (
+                    <Frame key={frame.name} frame={frame} />
+                ))}
+            </div>
+        </Provider>
+    );
+}

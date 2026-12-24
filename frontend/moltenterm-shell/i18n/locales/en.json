@@ -2269,6 +2269,27 @@
             "retry": "Try again",
             "dismiss": "Close this message"
         },
+        "composer": {
+            "label": "Message to {name}",
+            "placeholder": "Ask {name} something",
+            "placeholderWorking": "Add a detail, {name} will read it",
+            "send": "Send",
+            "sending": "Sending…",
+            "stop": "Stop {name}",
+            "sentList": "Messages on their way",
+            "unseen": "Not seen in the session: look in the terminal.",
+            "goToTerminal": "Go to the terminal",
+            "close": "Close",
+            "typed": "The text is also in {name}'s prompt, but not sent. Sending again replaces it.",
+            "clearAndSend": "Clear the terminal's prompt and send",
+            "unreachable": "MoltenTerm could not reach the terminal.",
+            "shownTitle": "Shown in the terminal",
+            "shownWaiting": "Answer it in the terminal: the field comes back once you have.",
+            "shownMenu": "{name} opened a menu. Use it in the terminal, then come back to write.",
+            "shownOff": "What you write here does not reach {name}'s session. Write in the terminal.",
+            "shownKept": "Your text is kept.",
+            "back": "Write a message"
+        },
         "tool": {
             "read": "Read",
             "edit": "Edit",
@@ -13190,6 +13211,19 @@
                 "unsettled": "{agent}'s state is not known yet: nothing was typed.",
                 "unknownprompt": "{agent}'s prompt may hold text MoltenTerm did not see: nothing was typed.",
                 "typed": "Typed in {agent}'s prompt: add what to do and press Enter."
+            },
+            "conversation": {
+                "toolong": "This message is longer than {max} characters: shorten it. Nothing was typed.",
+                "notyet": "Writing to {agent} from the conversation is not available yet: write in its terminal. Nothing was typed.",
+                "slashstart": "A message that starts with / is read by {agent} as a command: write one of its commands alone on one line, or start the message with a word. Nothing was typed.",
+                "modestart": "A message that starts with ! # or & is not read by {agent} as a message: start it with a word. Nothing was typed.",
+                "mentionend": "A message that ends with an @ mention is completed by {agent} instead of sent: add a word after it. Nothing was typed.",
+                "otherrun": "This is not the run of {agent} the message was written for: nothing was typed.",
+                "working": "{agent} is working and cannot take this now: send it when it has finished, or stop it. Nothing was typed.",
+                "requestpending": "{agent} may be asking for permission in its terminal: answer it there first. Enter was not pressed.",
+                "menuopen": "{agent} shows a menu in its terminal: close it there first. Enter was not pressed.",
+                "humandraft": "Text is waiting in {agent}'s terminal prompt: send or clear it there. Nothing was typed.",
+                "leftover": "An earlier message of MoltenTerm is still in {agent}'s prompt: wait for {agent} to finish, then send again. Nothing was typed."
             },
             "update": {
                 "programbusy": "Finish or stop {program} first: updating the terminal replaces its shell.",

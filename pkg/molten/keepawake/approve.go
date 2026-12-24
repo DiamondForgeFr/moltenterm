@@ -58,6 +58,9 @@ type PermissionRequest struct {
 	FromBlock bool `json:"-"`
 	// Arrived: when wavesrv received the request, which the time a hold has counts from. Set by wavesrv.
 	Arrived time.Time `json:"-"`
+	// Flight: the number the request was given when it began to be followed as one that may be on the agent's screen
+	// (flight.go). Set by wavesrv.
+	Flight int64 `json:"-"`
 }
 
 // PermissionAnswer: Decision is PermissionAllow, PermissionDeny (Brokk's own session, #2257), or empty to leave the

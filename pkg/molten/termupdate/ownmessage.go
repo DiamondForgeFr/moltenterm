@@ -178,7 +178,7 @@ func (u *Updater) typeOwnMessage(ctx context.Context, blockId string, text strin
 		clear = true
 	}
 	send := func(steps ...string) AgentInputResult {
-		sent, err := u.sendSteps(blockId, st.agent, st.shell.Pid, steps, true)
+		sent, err := u.sendSteps(ctx, blockId, st.agent, st.shell.Pid, steps, true)
 		if err != nil {
 			return base(refusedNotTaken(err))
 		}
