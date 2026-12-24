@@ -250,7 +250,9 @@ ever faked in the page, which would make the activity model tell the page someth
   front), it is "not reached", with what the view said.
 - **Minimised needs `--foreground` and `--ax-minimise`.** In the background mode, a window brought back through the
   Accessibility API may make the instance active; without the permission, the state is "not driven".
-- **Hidden** is the program hidden (its menu's Hide). Its views say `minimized` (the window is not shown) or `hidden`:
+- **The v1.0.0 numbers** are in `baselines/v1.0.0-measured.md`, with their reports next to it (2026-12-24).
+- **Hidden** is the program hidden (its menu's Hide). macOS answers "no" to a request that does hide the window, so the
+  answer is not read: what the views say decides. Its views say `minimized` (the window is not shown) or `hidden`:
   both count as hidden.
 - **0 hidden views** cannot be asked of v1.0.0 (see `hiddenviews`), and the main process's own memory per window and its
   tab view cache (`window:maxtabcachesize`) cannot be read without the inspector: the renderers' processes are.

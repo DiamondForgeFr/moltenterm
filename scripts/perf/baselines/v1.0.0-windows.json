@@ -1,0 +1,900 @@
+{
+ "meta": {
+  "id": "v1.0.0-windows",
+  "commit": null,
+  "dirty": false,
+  "harnessCommit": "2976fff1",
+  "packaged": {
+   "executable": "/private/tmp/claude-501/s/542484314273/scratchpad/v1.0.0-app/MoltenTerm.app/Contents/MacOS/MoltenTerm",
+   "bundle": "/private/tmp/claude-501/s/542484314273/scratchpad/v1.0.0-app/MoltenTerm.app",
+   "version": "1.0.0"
+  },
+  "profile": "audit",
+  "scenarios": [
+   "windowstates"
+  ],
+  "background": false,
+  "startedAt": "2026-12-24T16:30:13.718Z",
+  "durationS": 455,
+  "machine": {
+   "platform": "darwin",
+   "arch": "arm64",
+   "cpu": "Apple M1 Max",
+   "cores": 10,
+   "memGB": 64,
+   "loadAvg": "5.11 5.28 6.09",
+   "ci": false
+  },
+  "electron": null,
+  "memoryMethod": "footprint",
+  "settings": {
+   "scenarios": [
+    "bundle",
+    "startup",
+    "session",
+    "leaks",
+    "load",
+    "mods",
+    "working",
+    "transcripts",
+    "hiddenviews",
+    "webviews",
+    "restart"
+   ],
+   "transcripts": {
+    "size": "full",
+    "settleS": 20,
+    "windowS": 600,
+    "askEveryS": 15,
+    "commitEveryS": 30,
+    "pprofS": 30
+   },
+   "hiddenViews": {
+    "counts": [
+     3,
+     2,
+     0
+    ],
+    "workspaces": 6,
+    "settleS": 60,
+    "gpuTerminals": 20,
+    "gpuHiddenWaitS": 15
+   },
+   "webviews": {
+    "discardMin": 1,
+    "shownSettleS": 10,
+    "frozenWaitS": 10,
+    "discardTimeoutS": 180,
+    "tickWindowS": 3
+   },
+   "restart": {
+    "size": "full",
+    "settleS": 30,
+    "exitTimeoutS": 30,
+    "liveTimeoutS": 120,
+    "askEveryS": 15,
+    "commitEveryS": 30
+   },
+   "windowStates": {
+    "states": [
+     "focused",
+     "unfocused",
+     "hidden",
+     "minimised"
+    ],
+    "workspaces": [
+     1,
+     6
+    ],
+    "settleS": 10,
+    "reachTimeoutS": 10
+   },
+   "coldRuns": 3,
+   "warmRuns": 5,
+   "settleS": 60,
+   "samples": 12,
+   "intervalS": 5,
+   "minimisedSettleS": 10,
+   "switchRounds": 2,
+   "deletes": 4,
+   "loops": 20,
+   "loadProcs": 12,
+   "loadTimeoutS": 30,
+   "modsSettleS": 30,
+   "workingSettleS": 30,
+   "modsMany": 10,
+   "modsWorkspaces": 6,
+   "traceS": 5
+  }
+ },
+ "metrics": {
+  "window.cpu1wsFocusedPct": {
+   "value": 11.27,
+   "stat": "median",
+   "n": 12,
+   "median": 11.27,
+   "p95": 12.95,
+   "min": 10.26,
+   "max": 13.81,
+   "spreadPct": 3.6,
+   "spreadAbs": 0.41,
+   "samples": [
+    10.27,
+    13.81,
+    12.25,
+    11.05,
+    10.26,
+    12.04,
+    10.27,
+    11.29,
+    11.46,
+    10.65,
+    11.65,
+    11.26
+   ]
+  },
+  "window.mem1wsFocusedMB": {
+   "value": 569.1,
+   "stat": "value",
+   "n": 1
+  },
+  "window.animations1wsFocused": {
+   "value": 4,
+   "stat": "value",
+   "n": 1
+  },
+  "window.frames1wsFocusedPerS": {
+   "value": 0,
+   "stat": "value",
+   "n": 1
+  },
+  "window.cpu1wsUnfocusedPct": {
+   "value": 11.27,
+   "stat": "median",
+   "n": 12,
+   "median": 11.27,
+   "p95": 12.45,
+   "min": 10.08,
+   "max": 12.46,
+   "spreadPct": 5.2,
+   "spreadAbs": 0.58,
+   "samples": [
+    10.69,
+    11.48,
+    11.08,
+    12.46,
+    10.08,
+    12.06,
+    10.27,
+    11.46,
+    12.45,
+    10.09,
+    11.45,
+    11.05
+   ]
+  },
+  "window.mem1wsUnfocusedMB": {
+   "value": 589.2,
+   "stat": "value",
+   "n": 1
+  },
+  "window.animations1wsUnfocused": {
+   "value": 4,
+   "stat": "value",
+   "n": 1
+  },
+  "window.frames1wsUnfocusedPerS": {
+   "value": 0,
+   "stat": "value",
+   "n": 1
+  },
+  "window.cpu6wsFocusedPct": {
+   "value": 11.85,
+   "stat": "median",
+   "n": 12,
+   "median": 11.85,
+   "p95": 13.58,
+   "min": 10.66,
+   "max": 14.23,
+   "spreadPct": 14,
+   "spreadAbs": 1.67,
+   "samples": [
+    14.23,
+    10.66,
+    12.84,
+    11.26,
+    12.62,
+    12.25,
+    11.07,
+    10.86,
+    12.84,
+    13.05,
+    11.46,
+    10.86
+   ]
+  },
+  "window.mem6wsFocusedMB": {
+   "value": 1275.4,
+   "stat": "value",
+   "n": 1
+  },
+  "window.animations6wsFocused": {
+   "value": 0,
+   "stat": "value",
+   "n": 1
+  },
+  "window.frames6wsFocusedPerS": {
+   "value": 0,
+   "stat": "value",
+   "n": 1
+  },
+  "window.cpu6wsUnfocusedPct": {
+   "value": 11.65,
+   "stat": "median",
+   "n": 12,
+   "median": 11.65,
+   "p95": 12.92,
+   "min": 9.48,
+   "max": 13.24,
+   "spreadPct": 0.9,
+   "spreadAbs": 0.1,
+   "samples": [
+    11.26,
+    9.48,
+    12.67,
+    11.26,
+    9.87,
+    13.24,
+    11.45,
+    12.04,
+    12.05,
+    12.45,
+    11.84,
+    11.45
+   ]
+  },
+  "window.mem6wsUnfocusedMB": {
+   "value": 1283.4,
+   "stat": "value",
+   "n": 1
+  },
+  "window.animations6wsUnfocused": {
+   "value": 0,
+   "stat": "value",
+   "n": 1
+  },
+  "window.frames6wsUnfocusedPerS": {
+   "value": 0,
+   "stat": "value",
+   "n": 1
+  }
+ },
+ "details": {
+  "idle": {
+   "1ws focused (window states)": {
+    "total": {
+     "value": 11.27,
+     "stat": "median",
+     "n": 12,
+     "median": 11.27,
+     "p95": 12.95,
+     "min": 10.26,
+     "max": 13.81,
+     "spreadPct": 3.6,
+     "spreadAbs": 0.41,
+     "samples": [
+      10.27,
+      13.81,
+      12.25,
+      11.05,
+      10.26,
+      12.04,
+      10.27,
+      11.29,
+      11.46,
+      10.65,
+      11.65,
+      11.26
+     ]
+    },
+    "processes": 9,
+    "perKind": {
+     "gpu": {
+      "n": 1,
+      "cpuMed": 7.01,
+      "cpuMean": 6.99,
+      "rssMB": 135.3
+     },
+     "main": {
+      "n": 1,
+      "cpuMed": 0.3,
+      "cpuMean": 0.3,
+      "rssMB": 226.2
+     },
+     "other": {
+      "n": 1,
+      "cpuMed": 0,
+      "cpuMean": 0,
+      "rssMB": 3.3
+     },
+     "renderer": {
+      "n": 3,
+      "cpuMed": 3.75,
+      "cpuMean": 3.82,
+      "rssMB": 572
+     },
+     "utility-network": {
+      "n": 1,
+      "cpuMed": 0,
+      "cpuMean": 0.03,
+      "rssMB": 55.4
+     },
+     "wavesrv": {
+      "n": 1,
+      "cpuMed": 0.2,
+      "cpuMean": 0.21,
+      "rssMB": 47
+     },
+     "wsh": {
+      "n": 1,
+      "cpuMed": 0,
+      "cpuMean": 0,
+      "rssMB": 29.6
+     }
+    },
+    "window": [
+     {
+      "focused": true,
+      "visible": true,
+      "minimized": false
+     }
+    ]
+   },
+   "1ws unfocused (window states)": {
+    "total": {
+     "value": 11.27,
+     "stat": "median",
+     "n": 12,
+     "median": 11.27,
+     "p95": 12.45,
+     "min": 10.08,
+     "max": 12.46,
+     "spreadPct": 5.2,
+     "spreadAbs": 0.58,
+     "samples": [
+      10.69,
+      11.48,
+      11.08,
+      12.46,
+      10.08,
+      12.06,
+      10.27,
+      11.46,
+      12.45,
+      10.09,
+      11.45,
+      11.05
+     ]
+    },
+    "processes": 10,
+    "perKind": {
+     "gpu": {
+      "n": 1,
+      "cpuMed": 7.12,
+      "cpuMean": 7.15,
+      "rssMB": 133
+     },
+     "main": {
+      "n": 1,
+      "cpuMed": 0.2,
+      "cpuMean": 0.28,
+      "rssMB": 230
+     },
+     "other": {
+      "n": 1,
+      "cpuMed": 0,
+      "cpuMean": 0,
+      "rssMB": 3.3
+     },
+     "renderer": {
+      "n": 3,
+      "cpuMed": 3.36,
+      "cpuMean": 3.54,
+      "rssMB": 575.7
+     },
+     "utility": {
+      "n": 1,
+      "cpuMed": 0,
+      "cpuMean": 0,
+      "rssMB": 63.8
+     },
+     "utility-network": {
+      "n": 1,
+      "cpuMed": 0,
+      "cpuMean": 0.03,
+      "rssMB": 55.7
+     },
+     "wavesrv": {
+      "n": 1,
+      "cpuMed": 0.2,
+      "cpuMean": 0.21,
+      "rssMB": 47.5
+     },
+     "wsh": {
+      "n": 1,
+      "cpuMed": 0,
+      "cpuMean": 0,
+      "rssMB": 29.6
+     }
+    },
+    "window": [
+     {
+      "focused": false,
+      "visible": true,
+      "minimized": false
+     }
+    ]
+   },
+   "6ws focused (window states)": {
+    "total": {
+     "value": 11.85,
+     "stat": "median",
+     "n": 12,
+     "median": 11.85,
+     "p95": 13.58,
+     "min": 10.66,
+     "max": 14.23,
+     "spreadPct": 14,
+     "spreadAbs": 1.67,
+     "samples": [
+      14.23,
+      10.66,
+      12.84,
+      11.26,
+      12.62,
+      12.25,
+      11.07,
+      10.86,
+      12.84,
+      13.05,
+      11.46,
+      10.86
+     ]
+    },
+    "processes": 21,
+    "perKind": {
+     "gpu": {
+      "n": 1,
+      "cpuMed": 7.8,
+      "cpuMean": 8.03,
+      "rssMB": 144.8
+     },
+     "main": {
+      "n": 1,
+      "cpuMed": 0.3,
+      "cpuMean": 0.3,
+      "rssMB": 243.5
+     },
+     "other": {
+      "n": 6,
+      "cpuMed": 0,
+      "cpuMean": 0,
+      "rssMB": 20
+     },
+     "renderer": {
+      "n": 5,
+      "cpuMed": 3.06,
+      "cpuMean": 3.39,
+      "rssMB": 1318.4
+     },
+     "utility-network": {
+      "n": 1,
+      "cpuMed": 0,
+      "cpuMean": 0.03,
+      "rssMB": 52.8
+     },
+     "wavesrv": {
+      "n": 1,
+      "cpuMed": 0.2,
+      "cpuMean": 0.25,
+      "rssMB": 51.4
+     },
+     "wsh": {
+      "n": 6,
+      "cpuMed": 0,
+      "cpuMean": 0,
+      "rssMB": 172.5
+     }
+    },
+    "window": [
+     {
+      "focused": true,
+      "visible": true,
+      "minimized": false
+     }
+    ]
+   },
+   "6ws unfocused (window states)": {
+    "total": {
+     "value": 11.65,
+     "stat": "median",
+     "n": 12,
+     "median": 11.65,
+     "p95": 12.92,
+     "min": 9.48,
+     "max": 13.24,
+     "spreadPct": 0.9,
+     "spreadAbs": 0.1,
+     "samples": [
+      11.26,
+      9.48,
+      12.67,
+      11.26,
+      9.87,
+      13.24,
+      11.45,
+      12.04,
+      12.05,
+      12.45,
+      11.84,
+      11.45
+     ]
+    },
+    "processes": 22,
+    "perKind": {
+     "gpu": {
+      "n": 1,
+      "cpuMed": 7.9,
+      "cpuMean": 7.98,
+      "rssMB": 145.5
+     },
+     "main": {
+      "n": 1,
+      "cpuMed": 0.2,
+      "cpuMean": 0.28,
+      "rssMB": 246.1
+     },
+     "other": {
+      "n": 6,
+      "cpuMed": 0,
+      "cpuMean": 0,
+      "rssMB": 20
+     },
+     "renderer": {
+      "n": 5,
+      "cpuMed": 2.96,
+      "cpuMean": 3.01,
+      "rssMB": 1320.5
+     },
+     "utility": {
+      "n": 1,
+      "cpuMed": 0,
+      "cpuMean": 0.02,
+      "rssMB": 63
+     },
+     "utility-network": {
+      "n": 1,
+      "cpuMed": 0,
+      "cpuMean": 0.03,
+      "rssMB": 53
+     },
+     "wavesrv": {
+      "n": 1,
+      "cpuMed": 0.2,
+      "cpuMean": 0.25,
+      "rssMB": 51.5
+     },
+     "wsh": {
+      "n": 6,
+      "cpuMed": 0,
+      "cpuMean": 0.02,
+      "rssMB": 173.5
+     }
+    },
+    "window": [
+     {
+      "focused": false,
+      "visible": true,
+      "minimized": false
+     }
+    ]
+   }
+  },
+  "windowStates": {
+   "background": false,
+   "states": {
+    "1ws focused": {
+     "state": "focused",
+     "how": "activate",
+     "driven": true,
+     "reason": null,
+     "reached": true,
+     "observed": {
+      "state": "active",
+      "visibility": "visible",
+      "focused": true
+     },
+     "held": true,
+     "memMB": 569.1,
+     "byKind": {
+      "main": 71,
+      "renderer": 220,
+      "utility-network": 8.1,
+      "gpu": 227,
+      "wavesrv": 24,
+      "wsh": 17,
+      "other": 2
+     },
+     "animations": 4,
+     "trace": {
+      "windowS": 5,
+      "events": 8980,
+      "timerFiresPerS": 1.8,
+      "animationFramesPerS": 0,
+      "topFunctionCalls": [
+       "4.3 ms performWorkUntilDeadline index-C076d9Zr.js:253365",
+       "3 ms dispatchEvent index-C076d9Zr.js:264494",
+       "1.2 ms wsConn.onmessage index-C076d9Zr.js:64972",
+       "1.2 ms (anonymous) index-C076d9Zr.js:19081",
+       "0.9 ms observerCallback index-C076d9Zr.js:68119",
+       "0.5 ms (anonymous) index-C076d9Zr.js:262196",
+       "0.2 ms (anonymous) index-C076d9Zr.js:65122",
+       "0.1 ms dispatchDiscreteEvent index-C076d9Zr.js:264474"
+      ]
+     },
+     "cpu": {
+      "value": 11.27,
+      "stat": "median",
+      "n": 12,
+      "median": 11.27,
+      "p95": 12.95,
+      "min": 10.26,
+      "max": 13.81,
+      "spreadPct": 3.6,
+      "spreadAbs": 0.41,
+      "samples": [
+       10.27,
+       13.81,
+       12.25,
+       11.05,
+       10.26,
+       12.04,
+       10.27,
+       11.29,
+       11.46,
+       10.65,
+       11.65,
+       11.26
+      ]
+     }
+    },
+    "1ws unfocused": {
+     "state": "unfocused",
+     "how": "activate-other",
+     "driven": true,
+     "reason": null,
+     "reached": true,
+     "observed": {
+      "state": "visible",
+      "visibility": "visible",
+      "focused": false
+     },
+     "held": true,
+     "memMB": 589.2,
+     "byKind": {
+      "main": 71,
+      "utility": 19,
+      "renderer": 221,
+      "utility-network": 8.2,
+      "gpu": 227,
+      "wavesrv": 24,
+      "wsh": 17,
+      "other": 2
+     },
+     "animations": 4,
+     "trace": {
+      "windowS": 5,
+      "events": 8497,
+      "timerFiresPerS": 1,
+      "animationFramesPerS": 0,
+      "topFunctionCalls": [
+       "6.3 ms performWorkUntilDeadline index-C076d9Zr.js:253365",
+       "2.7 ms dispatchEvent index-C076d9Zr.js:264494",
+       "1.6 ms observerCallback index-C076d9Zr.js:68119",
+       "1.3 ms (anonymous) index-C076d9Zr.js:262196",
+       "1.1 ms wsConn.onmessage index-C076d9Zr.js:64972",
+       "0.3 ms (anonymous) index-C076d9Zr.js:19081",
+       "0.2 ms dispatchDiscreteEvent index-C076d9Zr.js:264474",
+       "0.1 ms (anonymous) index-C076d9Zr.js:170468"
+      ]
+     },
+     "cpu": {
+      "value": 11.27,
+      "stat": "median",
+      "n": 12,
+      "median": 11.27,
+      "p95": 12.45,
+      "min": 10.08,
+      "max": 12.46,
+      "spreadPct": 5.2,
+      "spreadAbs": 0.58,
+      "samples": [
+       10.69,
+       11.48,
+       11.08,
+       12.46,
+       10.08,
+       12.06,
+       10.27,
+       11.46,
+       12.45,
+       10.09,
+       11.45,
+       11.05
+      ]
+     }
+    },
+    "1ws hidden": {
+     "state": "hidden",
+     "how": "hide",
+     "driven": false,
+     "reason": "the system refused to hide"
+    },
+    "1ws minimised": {
+     "state": "minimised",
+     "how": null,
+     "driven": false,
+     "reason": "minimising needs the Accessibility API (System Events): pass --ax-minimise, with this terminal allowed in System Settings, Privacy & Security, Accessibility (the system may also ask once to let it control System Events)"
+    },
+    "6ws focused": {
+     "state": "focused",
+     "how": "activate",
+     "driven": true,
+     "reason": null,
+     "reached": true,
+     "observed": {
+      "state": "active",
+      "visibility": "visible",
+      "focused": true
+     },
+     "held": true,
+     "memMB": 1275.4,
+     "byKind": {
+      "main": 81,
+      "renderer": 530,
+      "utility-network": 8.2,
+      "gpu": 516,
+      "wavesrv": 28,
+      "wsh": 100,
+      "other": 12.2
+     },
+     "animations": 0,
+     "trace": {
+      "windowS": 5,
+      "events": 8561,
+      "timerFiresPerS": 1.6,
+      "animationFramesPerS": 0,
+      "topFunctionCalls": [
+       "2.5 ms dispatchEvent index-C076d9Zr.js:264494",
+       "1.9 ms (anonymous) index-C076d9Zr.js:19081",
+       "1.4 ms (anonymous) index-C076d9Zr.js:262196",
+       "1 ms performWorkUntilDeadline index-C076d9Zr.js:253365",
+       "0.2 ms wsConn.onmessage index-C076d9Zr.js:64972",
+       "0.2 ms dispatchDiscreteEvent index-C076d9Zr.js:264474",
+       "0.1 ms (anonymous) index-C076d9Zr.js:65122",
+       "0.1 ms sendPing index-C076d9Zr.js:65073"
+      ]
+     },
+     "cpu": {
+      "value": 11.85,
+      "stat": "median",
+      "n": 12,
+      "median": 11.85,
+      "p95": 13.58,
+      "min": 10.66,
+      "max": 14.23,
+      "spreadPct": 14,
+      "spreadAbs": 1.67,
+      "samples": [
+       14.23,
+       10.66,
+       12.84,
+       11.26,
+       12.62,
+       12.25,
+       11.07,
+       10.86,
+       12.84,
+       13.05,
+       11.46,
+       10.86
+      ]
+     }
+    },
+    "6ws unfocused": {
+     "state": "unfocused",
+     "how": "activate-other",
+     "driven": true,
+     "reason": null,
+     "reached": true,
+     "observed": {
+      "state": "visible",
+      "visibility": "visible",
+      "focused": false
+     },
+     "held": true,
+     "memMB": 1283.4,
+     "byKind": {
+      "main": 82,
+      "utility": 19,
+      "renderer": 518,
+      "utility-network": 8.2,
+      "gpu": 516,
+      "wavesrv": 28,
+      "wsh": 100,
+      "other": 12.2
+     },
+     "animations": 0,
+     "trace": {
+      "windowS": 5,
+      "events": 8433,
+      "timerFiresPerS": 0.6,
+      "animationFramesPerS": 0,
+      "topFunctionCalls": [
+       "2.8 ms dispatchEvent index-C076d9Zr.js:264494",
+       "1.3 ms (anonymous) index-C076d9Zr.js:262196",
+       "0.2 ms dispatchDiscreteEvent index-C076d9Zr.js:264474",
+       "0.1 ms wsConn.onmessage index-C076d9Zr.js:64972",
+       "0.1 ms sendPing index-C076d9Zr.js:65073",
+       "0.1 ms (anonymous) index-C076d9Zr.js:170468",
+       "0 ms (anonymous) index-C076d9Zr.js:170469",
+       "0 ms (anonymous) index-C076d9Zr.js:65122"
+      ]
+     },
+     "cpu": {
+      "value": 11.65,
+      "stat": "median",
+      "n": 12,
+      "median": 11.65,
+      "p95": 12.92,
+      "min": 9.48,
+      "max": 13.24,
+      "spreadPct": 0.9,
+      "spreadAbs": 0.1,
+      "samples": [
+       11.26,
+       9.48,
+       12.67,
+       11.26,
+       9.87,
+       13.24,
+       11.45,
+       12.04,
+       12.05,
+       12.45,
+       11.84,
+       11.45
+      ]
+     }
+    },
+    "6ws hidden": {
+     "state": "hidden",
+     "how": "hide",
+     "driven": false,
+     "reason": "the system refused to hide"
+    },
+    "6ws minimised": {
+     "state": "minimised",
+     "how": null,
+     "driven": false,
+     "reason": "minimising needs the Accessibility API (System Events): pass --ax-minimise, with this terminal allowed in System Settings, Privacy & Security, Accessibility (the system may also ask once to let it control System Events)"
+    }
+   },
+   "workspaces": [
+    1,
+    6
+   ]
+  }
+ },
+ "errors": []
+}

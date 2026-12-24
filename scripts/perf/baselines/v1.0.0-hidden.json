@@ -1,0 +1,478 @@
+{
+ "meta": {
+  "id": "v1.0.0-hidden",
+  "commit": null,
+  "dirty": false,
+  "harnessCommit": "2976fff1",
+  "packaged": {
+   "executable": "/private/tmp/claude-501/s/542484314273/scratchpad/v1.0.0-app/MoltenTerm.app/Contents/MacOS/MoltenTerm",
+   "bundle": "/private/tmp/claude-501/s/542484314273/scratchpad/v1.0.0-app/MoltenTerm.app",
+   "version": "1.0.0"
+  },
+  "profile": "audit",
+  "scenarios": [
+   "windowstates"
+  ],
+  "background": false,
+  "startedAt": "2026-12-24T16:39:17.872Z",
+  "durationS": 299,
+  "machine": {
+   "platform": "darwin",
+   "arch": "arm64",
+   "cpu": "Apple M1 Max",
+   "cores": 10,
+   "memGB": 64,
+   "loadAvg": "8.01 5.86 5.79",
+   "ci": false
+  },
+  "electron": null,
+  "memoryMethod": "footprint",
+  "settings": {
+   "scenarios": [
+    "bundle",
+    "startup",
+    "session",
+    "leaks",
+    "load",
+    "mods",
+    "working",
+    "transcripts",
+    "hiddenviews",
+    "webviews",
+    "restart"
+   ],
+   "transcripts": {
+    "size": "full",
+    "settleS": 20,
+    "windowS": 600,
+    "askEveryS": 15,
+    "commitEveryS": 30,
+    "pprofS": 30
+   },
+   "hiddenViews": {
+    "counts": [
+     3,
+     2,
+     0
+    ],
+    "workspaces": 6,
+    "settleS": 60,
+    "gpuTerminals": 20,
+    "gpuHiddenWaitS": 15
+   },
+   "webviews": {
+    "discardMin": 1,
+    "shownSettleS": 10,
+    "frozenWaitS": 10,
+    "discardTimeoutS": 180,
+    "tickWindowS": 3
+   },
+   "restart": {
+    "size": "full",
+    "settleS": 30,
+    "exitTimeoutS": 30,
+    "liveTimeoutS": 120,
+    "askEveryS": 15,
+    "commitEveryS": 30
+   },
+   "windowStates": {
+    "states": [
+     "focused",
+     "unfocused",
+     "hidden",
+     "minimised"
+    ],
+    "workspaces": [
+     1,
+     6
+    ],
+    "settleS": 10,
+    "reachTimeoutS": 10
+   },
+   "coldRuns": 3,
+   "warmRuns": 5,
+   "settleS": 60,
+   "samples": 12,
+   "intervalS": 5,
+   "minimisedSettleS": 10,
+   "switchRounds": 2,
+   "deletes": 4,
+   "loops": 20,
+   "loadProcs": 12,
+   "loadTimeoutS": 30,
+   "modsSettleS": 30,
+   "workingSettleS": 30,
+   "modsMany": 10,
+   "modsWorkspaces": 6,
+   "traceS": 5
+  }
+ },
+ "metrics": {
+  "window.cpu1wsHiddenPct": {
+   "value": 0.4,
+   "stat": "median",
+   "n": 12,
+   "median": 0.4,
+   "p95": 0.68,
+   "min": 0.2,
+   "max": 0.79,
+   "spreadPct": 24.9,
+   "spreadAbs": 0.1,
+   "samples": [
+    0.79,
+    0.59,
+    0.2,
+    0.59,
+    0.4,
+    0.4,
+    0.4,
+    0.39,
+    0.59,
+    0.39,
+    0.39,
+    0.59
+   ]
+  },
+  "window.mem1wsHiddenMB": {
+   "value": 531,
+   "stat": "value",
+   "n": 1
+  },
+  "window.animations1wsHidden": {
+   "value": 5,
+   "stat": "value",
+   "n": 1
+  },
+  "window.frames1wsHiddenPerS": {
+   "value": 0,
+   "stat": "value",
+   "n": 1
+  },
+  "window.cpu6wsHiddenPct": {
+   "value": 0.49,
+   "stat": "median",
+   "n": 12,
+   "median": 0.49,
+   "p95": 1.5,
+   "min": 0.39,
+   "max": 2.37,
+   "spreadPct": 0,
+   "spreadAbs": 0,
+   "samples": [
+    0.79,
+    0.79,
+    0.4,
+    0.4,
+    0.59,
+    0.39,
+    0.39,
+    0.59,
+    0.39,
+    0.4,
+    0.59,
+    2.37
+   ]
+  },
+  "window.mem6wsHiddenMB": {
+   "value": 1240.3,
+   "stat": "value",
+   "n": 1
+  },
+  "window.animations6wsHidden": {
+   "value": 0,
+   "stat": "value",
+   "n": 1
+  },
+  "window.frames6wsHiddenPerS": {
+   "value": 0,
+   "stat": "value",
+   "n": 1
+  }
+ },
+ "details": {
+  "idle": {
+   "1ws hidden (window states)": {
+    "total": {
+     "value": 0.4,
+     "stat": "median",
+     "n": 12,
+     "median": 0.4,
+     "p95": 0.68,
+     "min": 0.2,
+     "max": 0.79,
+     "spreadPct": 24.9,
+     "spreadAbs": 0.1,
+     "samples": [
+      0.79,
+      0.59,
+      0.2,
+      0.59,
+      0.4,
+      0.4,
+      0.4,
+      0.39,
+      0.59,
+      0.39,
+      0.39,
+      0.59
+     ]
+    },
+    "processes": 9,
+    "perKind": {
+     "gpu": {
+      "n": 1,
+      "cpuMed": 0,
+      "cpuMean": 0.02,
+      "rssMB": 126.2
+     },
+     "main": {
+      "n": 1,
+      "cpuMed": 0.2,
+      "cpuMean": 0.15,
+      "rssMB": 221.5
+     },
+     "other": {
+      "n": 1,
+      "cpuMed": 0,
+      "cpuMean": 0,
+      "rssMB": 3.3
+     },
+     "renderer": {
+      "n": 3,
+      "cpuMed": 0,
+      "cpuMean": 0.08,
+      "rssMB": 559.3
+     },
+     "utility-network": {
+      "n": 1,
+      "cpuMed": 0,
+      "cpuMean": 0.03,
+      "rssMB": 55.3
+     },
+     "wavesrv": {
+      "n": 1,
+      "cpuMed": 0.2,
+      "cpuMean": 0.2,
+      "rssMB": 47.2
+     },
+     "wsh": {
+      "n": 1,
+      "cpuMed": 0,
+      "cpuMean": 0,
+      "rssMB": 29.9
+     }
+    },
+    "window": [
+     {
+      "focused": false,
+      "visible": false,
+      "minimized": true
+     }
+    ]
+   },
+   "6ws hidden (window states)": {
+    "total": {
+     "value": 0.49,
+     "stat": "median",
+     "n": 12,
+     "median": 0.49,
+     "p95": 1.5,
+     "min": 0.39,
+     "max": 2.37,
+     "spreadPct": 0,
+     "spreadAbs": 0,
+     "samples": [
+      0.79,
+      0.79,
+      0.4,
+      0.4,
+      0.59,
+      0.39,
+      0.39,
+      0.59,
+      0.39,
+      0.4,
+      0.59,
+      2.37
+     ]
+    },
+    "processes": 21,
+    "perKind": {
+     "gpu": {
+      "n": 1,
+      "cpuMed": 0,
+      "cpuMean": 0.03,
+      "rssMB": 139.5
+     },
+     "main": {
+      "n": 1,
+      "cpuMed": 0.2,
+      "cpuMean": 0.13,
+      "rssMB": 240.1
+     },
+     "other": {
+      "n": 6,
+      "cpuMed": 0,
+      "cpuMean": 0,
+      "rssMB": 20.1
+     },
+     "renderer": {
+      "n": 5,
+      "cpuMed": 0,
+      "cpuMean": 0.23,
+      "rssMB": 1292.5
+     },
+     "utility-network": {
+      "n": 1,
+      "cpuMed": 0,
+      "cpuMean": 0.02,
+      "rssMB": 52.8
+     },
+     "wavesrv": {
+      "n": 1,
+      "cpuMed": 0.2,
+      "cpuMean": 0.26,
+      "rssMB": 52
+     },
+     "wsh": {
+      "n": 6,
+      "cpuMed": 0,
+      "cpuMean": 0,
+      "rssMB": 176.3
+     }
+    },
+    "window": [
+     {
+      "focused": false,
+      "visible": false,
+      "minimized": true
+     }
+    ]
+   }
+  },
+  "windowStates": {
+   "background": false,
+   "states": {
+    "1ws hidden": {
+     "state": "hidden",
+     "how": "hide",
+     "driven": true,
+     "reason": null,
+     "reached": true,
+     "observed": {
+      "state": "minimized",
+      "visibility": "hidden",
+      "focused": false
+     },
+     "held": true,
+     "memMB": 531,
+     "byKind": {
+      "main": 68,
+      "renderer": 204,
+      "utility-network": 8,
+      "gpu": 207,
+      "wavesrv": 24,
+      "wsh": 18,
+      "other": 2
+     },
+     "animations": 5,
+     "trace": {
+      "windowS": 5,
+      "events": 134,
+      "timerFiresPerS": 0,
+      "animationFramesPerS": 0,
+      "topFunctionCalls": [
+       "1.7 ms wsConn.onmessage index-C076d9Zr.js:64972"
+      ]
+     },
+     "cpu": {
+      "value": 0.4,
+      "stat": "median",
+      "n": 12,
+      "median": 0.4,
+      "p95": 0.68,
+      "min": 0.2,
+      "max": 0.79,
+      "spreadPct": 24.9,
+      "spreadAbs": 0.1,
+      "samples": [
+       0.79,
+       0.59,
+       0.2,
+       0.59,
+       0.4,
+       0.4,
+       0.4,
+       0.39,
+       0.59,
+       0.39,
+       0.39,
+       0.59
+      ]
+     }
+    },
+    "6ws hidden": {
+     "state": "hidden",
+     "how": "hide",
+     "driven": true,
+     "reason": null,
+     "reached": true,
+     "observed": {
+      "state": "minimized",
+      "visibility": "hidden",
+      "focused": false
+     },
+     "held": true,
+     "memMB": 1240.3,
+     "byKind": {
+      "main": 80,
+      "renderer": 525,
+      "utility-network": 8.2,
+      "gpu": 484,
+      "wavesrv": 28,
+      "wsh": 103,
+      "other": 12.1
+     },
+     "animations": 0,
+     "trace": {
+      "windowS": 5,
+      "events": 104,
+      "timerFiresPerS": 0,
+      "animationFramesPerS": 0,
+      "topFunctionCalls": []
+     },
+     "cpu": {
+      "value": 0.49,
+      "stat": "median",
+      "n": 12,
+      "median": 0.49,
+      "p95": 1.5,
+      "min": 0.39,
+      "max": 2.37,
+      "spreadPct": 0,
+      "spreadAbs": 0,
+      "samples": [
+       0.79,
+       0.79,
+       0.4,
+       0.4,
+       0.59,
+       0.39,
+       0.39,
+       0.59,
+       0.39,
+       0.4,
+       0.59,
+       2.37
+      ]
+     }
+    }
+   },
+   "workspaces": [
+    1,
+    6
+   ]
+  }
+ },
+ "errors": []
+}
