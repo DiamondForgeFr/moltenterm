@@ -61,10 +61,10 @@ func (s *service) permission(ctx context.Context, req PermissionRequest) Permiss
 	}
 	// The request is on the agent's screen from here unless an allow or a deny goes back (flight.go): an answer that
 	// only says it is held, or that says nothing, leaves the agent's own prompt to draw it.
-	s.gate.BeginRequest(req.BlockId)
+	req.Flight = s.gate.BeginRequest(req.BlockId)
 	answer := s.answerPermission(ctx, req)
 	if answer.Wait == "" && answer.Decision != "" {
-		s.gate.DecideRequest(req.BlockId)
+		s.gate.DecideRequest(req.BlockId, req.Flight)
 	}
 	return answer
 }

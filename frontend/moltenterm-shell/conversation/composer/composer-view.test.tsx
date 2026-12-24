@@ -253,7 +253,8 @@ describe("in French", () => {
         const idle = makeModel({ working: true });
         const html = draw(idle.model);
         expect(html).toContain('aria-label="Message à Jules"');
-        expect(html).toContain('placeholder="Ajoute une précision, Jules la lira"');
+        expect(html).toContain('placeholder="Ajoutez une précision, Jules la lira"');
+        expect(draw(makeModel().model)).toContain('placeholder="Demandez quelque chose à Jules"');
         expect(html).toContain('aria-label="Arrêter Jules"');
         const waiting = draw(makeModel({ waiting: true }).model);
         expect(waiting).toContain("Affiché dans le terminal");

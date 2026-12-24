@@ -16,7 +16,10 @@ export type ConversationSendRequest = {
     blockid: string;
     agent?: string;
     text: string;
-    // The writer chose "clear the terminal's prompt and send" for this message.
+    // When the agent's run started, as the window knows it (AgentStateInfo.started): wavesrv types the text only into that run.
+    runstarted?: number;
+    // The writer chose "clear the terminal's prompt and send" for this message. wavesrv never clears a human's text, whatever
+    // this says.
     clearconfirmed?: boolean;
 };
 

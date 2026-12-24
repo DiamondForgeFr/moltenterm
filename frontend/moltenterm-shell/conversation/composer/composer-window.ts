@@ -23,6 +23,7 @@ export function factsOf(info: AgentStateInfo): ComposerFacts {
         working: agentPromptState(info) === "working",
         waiting: info.state === "waiting",
         run: runKey({ agent: info.agent, started: info.started, hooked: info.hooked }),
+        started: info.started ?? 0,
     };
 }
 

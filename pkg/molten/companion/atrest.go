@@ -3,27 +3,139 @@
 
 package companion
 
-// ConversationAtRest tells whether the transcript of the agent running in a block shows it at its prompt: its last turn
-// ended and no call waits for its result (a permission question is a pending call). The conversation view's message reads
-// it for a run whose hooks report no states (FR-CONV-003, #3070): without hooks, the transcript is the only sign that the
-// agent is not in the middle of something. False whenever the transcript is not known for certain (a guessed link counts
-// for nothing, LinkedSession), cannot be read, or shows anything open.
-func ConversationAtRest(blockId string) bool {
+import (
+	"os"
+	"sync"
+)
+
+// What a transcript shows of the agent running in a block, for the conversation view's message (FR-CONV-003, #3070).
+const (
+	// RestAtRest: the last turn ended and no call waits for its result.
+	RestAtRest = "atrest"
+	// RestPending: a call waits for its result (a permission question is one).
+	RestPending = "pending"
+	// RestTurn: no call waits, but the last turn's end is not recorded (an agent that writes none looks like this when it
+	// rests, so only a run without hooks takes it for work).
+	RestTurn = "turn"
+	// RestNone: the transcript is the pane's for certain and the agent has not written it yet (Claude Code runs
+	// SessionStart before it writes the first record): it shows no call.
+	RestNone = "none"
+	// RestUnknown: the transcript is not known for certain (a guessed link counts for nothing, LinkedSession), cannot be
+	// read, or is too long to be read to its end here.
+	RestUnknown = "unknown"
+
+	// restMaxRounds bounds the reads of one look: a transcript read from its tail may need more than one poll to reach its
+	// end, and one that needs more than this is not looked at.
+	restMaxRounds = 6
+	// restCacheMax bounds the transcripts whose last look is kept.
+	restCacheMax = 64
+)
+
+// ConversationRest tells what the transcript of the agent running in a block shows: it is the only sign, for a run whose
+// hooks report no states, that the agent is not in the middle of something, and a veto for a run whose hooks do (a call
+// that waits for its result is a dialog that may be open). The answer is read to the end of the transcript, never from a
+// part of it.
+func ConversationRest(blockId string) string {
 	agent, path, ok := LinkedSession(blockId)
 	if !ok || path == "" {
-		return false
+		return RestUnknown
 	}
-	r, err := OpenSessionReader(agent, path)
-	if err != nil {
-		return false
-	}
-	defer r.Close()
-	if _, err := r.Poll(); err != nil {
-		return false
-	}
-	return readerAtRest(r)
+	return restOf(agent, path)
 }
 
-func readerAtRest(r *SessionReader) bool {
-	return r.PendingCalls() == 0 && !r.TurnOpen()
+type restKey struct {
+	size  int64
+	mtime int64
+}
+
+type restEntry struct {
+	key  restKey
+	rest string
+}
+
+// restCache keeps the last look at each transcript by its size and modification time, so that the several looks one message
+// makes (before each key) read the file once while it does not change.
+var restCache = struct {
+	lock    sync.Mutex
+	entries map[string]restEntry
+}{entries: map[string]restEntry{}}
+
+func cachedRest(path string, key restKey) (string, bool) {
+	restCache.lock.Lock()
+	defer restCache.lock.Unlock()
+	e, ok := restCache.entries[path]
+	if !ok || e.key != key {
+		return "", false
+	}
+	return e.rest, true
+}
+
+func keepRest(path string, key restKey, rest string) {
+	restCache.lock.Lock()
+	defer restCache.lock.Unlock()
+	if len(restCache.entries) >= restCacheMax {
+		restCache.entries = map[string]restEntry{}
+	}
+	restCache.entries[path] = restEntry{key: key, rest: rest}
+}
+
+func restOf(agent string, path string) string {
+	adapter := AdapterFor(agent)
+	if adapter == nil {
+		return RestUnknown
+	}
+	return restOfAdapter(adapter, path)
+}
+
+func restOfAdapter(adapter Adapter, path string) string {
+	resolved, pending, err := ValidateReportedSessionPath(adapter, path)
+	if err != nil {
+		return RestUnknown
+	}
+	if pending {
+		return RestNone
+	}
+	// Taken before the read: a file that grows meanwhile has another key next time, and is read again.
+	info, err := os.Stat(resolved)
+	if err != nil {
+		return RestUnknown
+	}
+	key := restKey{size: info.Size(), mtime: info.ModTime().UnixNano()}
+	if rest, ok := cachedRest(resolved, key); ok {
+		return rest
+	}
+	r, err := OpenAdapterSessionReader(adapter, resolved)
+	if err != nil {
+		return RestUnknown
+	}
+	defer r.Close()
+	rest := readRest(r)
+	if rest != RestUnknown {
+		keepRest(resolved, key, rest)
+	}
+	return rest
+}
+
+// readRest reads the transcript to its end, the whole of what a poll leaves unread included.
+func readRest(r *SessionReader) string {
+	for i := 0; i < restMaxRounds; i++ {
+		res := r.handle.sync(readerMaxChunks)
+		if res.err != nil {
+			return RestUnknown
+		}
+		if !res.more {
+			return restOfReader(r)
+		}
+	}
+	return RestUnknown
+}
+
+func restOfReader(r *SessionReader) string {
+	switch {
+	case r.PendingCalls() > 0:
+		return RestPending
+	case r.TurnOpen():
+		return RestTurn
+	}
+	return RestAtRest
 }

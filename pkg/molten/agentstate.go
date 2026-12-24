@@ -511,7 +511,24 @@ type AgentRunInfo struct {
 	// SignedOut: the run's state is an error its agent's own hook named a refused sign-in (AgentStateRequest.SignedOut).
 	// It goes with that state: any other state clears it.
 	SignedOut bool
-	// HookedAt: when a hook, or Codex's notify program, last reported in this run, in Unix milliseconds (0: never). A
-	// terminal's states stay precise from one run to the next, this does not (#3152).
-	HookedAt int64
+	// NotifiedAt: when a turn-end notice (Codex's notify program) last came in this run, in Unix milliseconds (0: never).
+	// It is no hook of the session's, so HookedAt does not count it; a Codex that only notifies is past the questions it
+	// asks as it starts all the same (#3152).
+	NotifiedAt int64
+	// What the conversation view's message reads of how this run's states came (FR-CONV-003, #3070). HookedAt: when the
+	// main session's own hooks last reported in this record (a sub-agent's report is not one), 0 before the first: a pane
+	// that was hooked by an earlier run of the agent has none for this one. SessionStartAt: when the main session's start
+	// was reported. StateByHook: State is what a hook of the main session reported, not a guess from keys or output.
+	// StateAnswered: State is the idle that an Enter made out of a waiting state, so the agent may be working or ask
+	// again: it is not a state to type into. StartKnown: Started is the start of the run itself (the command or the
+	// process), not the moment a hook first reported. Answered: how many dialogs a person answered in the terminal and the
+	// agent's own hook confirmed afterwards, which ends one permission request in flight each (keepawake/flight.go).
+	// EndedAt: when the main session's hook last reported done or an error, 0 for none.
+	HookedAt       int64
+	SessionStartAt int64
+	StateByHook    bool
+	StateAnswered  bool
+	StartKnown     bool
+	Answered       int
+	EndedAt        int64
 }

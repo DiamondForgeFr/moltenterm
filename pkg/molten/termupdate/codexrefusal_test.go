@@ -273,6 +273,14 @@ func TestTheQuestionsOfAStartingCodexAreNeverAccepted(t *testing.T) {
 	if out := q.ask(agentcontinuity.ActionNew, false); out.Result != InputSent || q.gone {
 		t.Errorf("its own hook: %+v", out)
 	}
+	// A Codex with no hook reports its turn's end through its notify program: it is past its questions too.
+	for _, late := range []int64{-1, 1} {
+		q = startedCodex(t, nil, nil)
+		q.run.HookedAt, q.run.NotifiedAt = 0, q.run.PidStartMs+late
+		if out := q.ask(agentcontinuity.ActionNew, false); (out.Result == InputSent) != (late > 0) || q.gone {
+			t.Errorf("a notice %d ms after the start: %+v", late, out)
+		}
+	}
 	// A Codex that ran before the watch is past its questions: an Enter seen since still proves its prompt empty.
 	q = makeQuitTerm(t, molten.AgentIdCodex)
 	q.run.Pid, q.run.PidStartMs = 200, 1
