@@ -28,15 +28,21 @@ export function echoText(text: string): string {
     return typed.split(/\s+/).filter(Boolean).join(" ");
 }
 
+// The agent writes each image of a message into its record as "[Image #N]" (and names it in the item's images): the words of
+// the record are the message's own once those are taken out (#3070, AC-7).
+const Placeholder = /\[Image #\d+\]/g;
+
 export type EchoWanted = {
     id: string;
     // echoText of the message.
     norm: string;
     // When wavesrv pressed Enter, Unix milliseconds.
     sentAt: number;
+    // How many images the message held: a record that shows it holds images too, and one that does not is another message.
+    images?: number;
 };
 
-type Candidate = { key: string; at: number; norm: string; cut: boolean };
+type Candidate = { key: string; at: number; norm: string; cut: boolean; images: boolean };
 
 function candidatesOf(turns: ConvTurn[], since: number, claimed: ReadonlySet<string>): Candidate[] {
     const found: Candidate[] = [];
@@ -52,9 +58,11 @@ function candidatesOf(turns: ConvTurn[], since: number, claimed: ReadonlySet<str
             if ((item.kind !== "user" && item.kind !== "queued") || item.at == null || claimed.has(item.key)) {
                 continue;
             }
-            const norm = echoText(item.text);
-            if (norm !== "") {
-                found.push({ key: item.key, at: item.at, norm, cut: item.cut === true });
+            const text = item.text ?? "";
+            const images = (item.images?.length ?? 0) > 0 || /\[Image #\d+\]/.test(text);
+            const norm = echoText(text.replace(Placeholder, " "));
+            if (norm !== "" || images) {
+                found.push({ key: item.key, at: item.at, norm, cut: item.cut === true, images });
             }
         }
         if (reachedOlder) {
@@ -65,8 +73,13 @@ function candidatesOf(turns: ConvTurn[], since: number, claimed: ReadonlySet<str
 }
 
 function sameWords(candidate: Candidate, wanted: EchoWanted): boolean {
+    if ((wanted.images ?? 0) > 0 && !candidate.images) {
+        return false;
+    }
+    // Both sides lose their placeholders: a message whose own words read like one is compared as the record is.
+    const norm = echoText(wanted.norm.replace(Placeholder, " "));
     // The timeline shortens a very long message to its cap: what it kept is the start of what was sent.
-    return candidate.cut ? wanted.norm.startsWith(candidate.norm) : candidate.norm === wanted.norm;
+    return candidate.cut ? norm.startsWith(candidate.norm) : candidate.norm === norm;
 }
 
 // The item that shows each message, by the message's id: a message of the developer or a queued one, with the same words,

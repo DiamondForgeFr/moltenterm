@@ -11,7 +11,9 @@ import { atom, PrimitiveAtom, Provider } from "jotai";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it } from "vitest";
 import { I18nModel } from "../../i18n/i18n";
-import { emptyConversation } from "../conversation-model";
+import { ConversationState, emptyConversation } from "../conversation-model";
+import type { PickerState } from "./composer-attach";
+import { PickerRows } from "./composer-lists";
 import { ComposerDeps, ComposerFacts, ComposerModel, NoFacts, NoGate } from "./composer-model";
 import { ComposerView } from "./composer-view";
 
@@ -259,7 +261,249 @@ describe("the field gives way", () => {
     });
 });
 
+function drawWith(model: ComposerModel, state: ConversationState): string {
+    return renderToStaticMarkup(
+        <Provider store={globalStore}>
+            <ComposerView model={model} state={state} />
+        </Provider>
+    );
+}
+
+const Shown = (patch: Partial<ConversationState> = {}): ConversationState => ({
+    ...emptyConversation("ready"),
+    ...patch,
+});
+
+function thumbnails(model: ComposerModel, count: number) {
+    model.attach.restoreImages(
+        Array.from({ length: count }, (_, i) => ({
+            id: `img${i + 1}`,
+            mime: "image/png",
+            bytes: 2048,
+            width: 4,
+            height: 3,
+            url: `blob:invented-${i + 1}`,
+        }))
+    );
+}
+
+describe("the foot of the field: the plus, the model and the context (AC-7, AC-10)", () => {
+    it("draws the plus that adds to the message, and the hidden choice of image files", () => {
+        const { model } = makeModel();
+        const html = draw(model);
+        expect(html).toContain('data-testid="composer-add"');
+        expect(html).toContain('aria-label="Add to the message"');
+        expect(html).toContain('aria-haspopup="menu"');
+        expect(html).toContain('data-testid="composer-image-input"');
+        expect(html).toContain('accept="image/*"');
+        expect(html).toContain("multiple");
+        expect(html).not.toContain('role="menu"');
+    });
+
+    it("draws no model and no context when the agent gave neither: nothing is guessed", () => {
+        const { model } = makeModel();
+        const html = draw(model);
+        expect(html).not.toContain('data-testid="composer-model"');
+        expect(html).not.toContain('data-testid="composer-context"');
+    });
+
+    it("draws the model the agent says it runs, as a control that opens the terminal, never as a menu of its own", () => {
+        const { model } = makeModel({ model: "Opus 5.6" });
+        const html = draw(model);
+        expect(html).toContain('data-testid="composer-model"');
+        expect(html).toContain(">Opus 5.6<");
+        expect(html).toContain("Model: Opus 5.6. Opens the terminal, where you change it.");
+        expect(html).toContain('data-tip="Opus 5.6: change it in the terminal"');
+        expect(html).not.toContain('aria-haspopup="listbox"');
+    });
+
+    it("falls back on the model the session names, and draws none when neither does", () => {
+        const { model } = makeModel();
+        const html = drawWith(model, Shown({ session: { model: "claude-opus-5-6" } }));
+        expect(html).toContain(">claude-opus-5-6<");
+        expect(drawWith(makeModel().model, Shown({ session: {} }))).not.toContain("composer-model");
+    });
+
+    it("draws the share of the context the agent says the session uses, in a tone that warns as it fills", () => {
+        const { model } = makeModel();
+        const tone = (percent: number) =>
+            /data-testid="composer-context"[^>]*/.exec(drawWith(model, Shown({ context: { percent } })))?.[0] ?? "";
+        expect(drawWith(model, Shown({ context: { percent: 38 } }))).toContain(">38 %<");
+        expect(drawWith(model, Shown({ context: { percent: 38 } }))).toContain("Context used: 38 %");
+        const html = (percent: number) => drawWith(model, Shown({ context: { percent } }));
+        expect(html(38)).toContain('data-tone="neutral"');
+        expect(html(80)).toContain('data-tone="warning"');
+        expect(html(95)).toContain('data-tone="danger"');
+        expect(tone(38)).toContain('data-percent="38"');
+    });
+
+    it("draws no gauge without a share, or with one that is no share", () => {
+        const { model } = makeModel();
+        expect(drawWith(model, Shown())).not.toContain("composer-context");
+        expect(drawWith(model, Shown({ context: { percent: -1 } }))).not.toContain("composer-context");
+        expect(drawWith(model, Shown({ context: { percent: 120 } }))).not.toContain("composer-context");
+    });
+});
+
+describe("the images of the message (AC-7)", () => {
+    it("draws a thumbnail for each image, enlarged by a click and taken out by its own control, numbered", () => {
+        const { model } = makeModel();
+        thumbnails(model, 2);
+        const html = draw(model);
+        expect(html).toContain('data-testid="composer-images"');
+        expect(html.match(/data-testid="composer-image-open"/g)).toHaveLength(2);
+        expect(html).toContain('aria-label="Enlarge image 1"');
+        expect(html).toContain('aria-label="Remove image 2"');
+        expect(html).toContain('src="blob:invented-1"');
+        expect(html.indexOf('data-testid="composer-images"')).toBeLessThan(
+            html.indexOf('data-testid="composer-field"')
+        );
+    });
+
+    it("draws no row of images for a message with none", () => {
+        expect(draw(makeModel().model)).not.toContain("composer-images");
+    });
+
+    it("draws a tile with the domino for an image that is still being kept", () => {
+        const { model } = makeModel();
+        globalStore.set(model.attach.stagingAtom, [{ key: "s1" }]);
+        const html = draw(model);
+        expect(html).toContain('data-testid="composer-image-staging"');
+        expect(html).toContain("df-domino-loader");
+        expect(html).toContain("Preparing the image");
+    });
+
+    it("lets an image alone be sent, and holds the send while one is being kept", () => {
+        const { model } = makeModel();
+        thumbnails(model, 1);
+        expect(draw(model)).not.toContain("data-hidden");
+        globalStore.set(model.attach.stagingAtom, [{ key: "s1" }]);
+        expect(draw(model)).toMatch(/data-testid="composer-send"/);
+        expect(globalStore.get(model.controlAtom)).toEqual({ kind: "send", disabled: true });
+    });
+
+    it("shows the images of a message on its way with it, and no empty bubble for a message of images alone", () => {
+        const { model } = makeModel();
+        thumbnails(model, 1);
+        const images = model.attach.takeImages();
+        globalStore.set(model.pendingAtom, [
+            { id: "m1", text: "", norm: "", phase: "waiting", sentAt: 1, run: Idle.run, kind: "", images },
+        ]);
+        const html = draw(model);
+        expect(html).toContain('data-testid="composer-sent-images"');
+        expect(html).toContain('alt="Image 1 of the message"');
+        expect(html).not.toContain("mt-composer-sent-text");
+    });
+
+    it("draws the drop hint nowhere until a file is dragged over, and no native title or machine name anywhere", () => {
+        const { model } = makeModel({ model: "Opus 5.6" });
+        thumbnails(model, 1);
+        const html = drawWith(model, Shown({ context: { percent: 50 } }));
+        expect(html).not.toContain("composer-drop");
+        expect(html).not.toMatch(/ title=/);
+        expect(html).not.toMatch(/\b(Mac|macOS|Finder|Windows|Linux)\b/);
+    });
+});
+
+describe("the lists of files and commands (AC-9)", () => {
+    const render = (picker: PickerState) =>
+        renderToStaticMarkup(
+            <Provider store={globalStore}>
+                <PickerRows picker={picker} listId="list1" onChoose={() => {}} onPoint={() => {}} />
+            </Provider>
+        );
+    const base: PickerState = {
+        kind: "files",
+        token: { kind: "files", from: 0, to: 1, query: "" },
+        status: "ready",
+        files: [],
+        commands: [],
+        truncated: false,
+        index: 0,
+    };
+
+    it("draws the files with their folder in a lighter tone, the folder's slash kept, and the highlighted one marked", () => {
+        const html = render({
+            ...base,
+            files: [{ path: "src/app.ts" }, { path: "src/lib/", isdir: true }],
+            index: 1,
+        });
+        expect(html.match(/role="option"/g)).toHaveLength(2);
+        expect(html).toContain('id="list1-1"');
+        expect(html).toMatch(/id="list1-1"[^>]*aria-selected="true"/);
+        expect(html).toMatch(/id="list1-0"[^>]*aria-selected="false"/);
+        expect(html).toContain(
+            '<span class="mt-composer-option-dir">src/</span><span class="mt-composer-option-name">app.ts</span>'
+        );
+        expect(html).toContain('<span class="mt-composer-option-name">lib/</span>');
+    });
+
+    it("shows a file the agent cannot take in a mention disabled, with the reason, and a link with its own", () => {
+        const html = render({
+            ...base,
+            files: [
+                { path: "my file.txt", reason: "name" },
+                { path: "shortcut", reason: "link" },
+            ],
+        });
+        expect(html.match(/aria-disabled="true"/g)).toHaveLength(2);
+        expect(html).toContain("Its name has characters the agent cannot take in a mention.");
+        expect(html).toContain("A link: it is not followed out of the project.");
+    });
+
+    it("says more files match when wavesrv cut the list", () => {
+        expect(render({ ...base, files: [{ path: "a" }], truncated: true })).toContain("type more of the name");
+        expect(render({ ...base, files: [{ path: "a" }] })).not.toContain("composer-list-more");
+    });
+
+    it("says it is being read with the domino, says nothing matches, and says why a list was refused", () => {
+        expect(render({ ...base, status: "loading" })).toContain("df-domino-loader");
+        expect(render({ ...base, token: { ...base.token, query: "zz" } })).toContain("Nothing matches what you typed.");
+        const refused = render({
+            ...base,
+            status: "refused",
+            problem: { message: "That folder is outside the project." },
+        });
+        expect(refused).toContain("That folder is outside the project.");
+        expect(render({ ...base, status: "refused" })).toContain("The list could not be read.");
+    });
+
+    it("draws the commands with their name, the menu tag, the scope and the description", () => {
+        const html = render({
+            ...base,
+            kind: "slash",
+            token: { kind: "slash", from: 0, to: 1, query: "" },
+            commands: [
+                { name: "/model", source: "builtin", opens: "menu" },
+                { name: "/deploy", source: "command", scope: "project", description: "Ship the build" },
+                { name: "/design:critique", source: "skill", plugin: "design", description: "Critique a design" },
+                { name: "/notes", source: "command", scope: "user" },
+            ],
+        });
+        expect(html.match(/role="option"/g)).toHaveLength(4);
+        expect(html).toContain(">/model<");
+        expect(html).toContain(">Menu<");
+        expect(html).toContain(">Project<");
+        expect(html).toContain(">Yours<");
+        expect(html).toContain(">design<");
+        expect(html).toContain("Ship the build");
+    });
+});
+
 describe("in French", () => {
+    it("words the plus, the model, the context and the lists", async () => {
+        I18nModel.getInstance().setLanguageSetting("fr");
+        await I18nModel.getInstance().whenReady();
+        const { model } = makeModel({ model: "Opus 5.6" });
+        thumbnails(model, 1);
+        const html = drawWith(model, Shown({ context: { percent: 38 } }));
+        expect(html).toContain('aria-label="Ajouter au message"');
+        expect(html).toContain('aria-label="Agrandir l&#x27;image 1"');
+        expect(html).toContain("Modèle\u00a0: Opus 5.6.");
+        expect(html).toContain("Contexte utilisé\u00a0: 38\u00a0%");
+        expect(html).toContain(">38\u00a0%<");
+    });
+
     it("words the field, the control and the line that stands in its place", async () => {
         I18nModel.getInstance().setLanguageSetting("fr");
         await I18nModel.getInstance().whenReady();

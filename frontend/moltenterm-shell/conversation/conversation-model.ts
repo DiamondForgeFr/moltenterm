@@ -119,6 +119,10 @@ export type ConversationSession = {
     past?: boolean;
 };
 
+// must match ConversationContext in pkg/molten/companion/contextuse.go: the share of the context window the agent says the
+// session uses, whole percent. Absent when the agent did not say: the view draws no gauge then (FR-CONV-003, AC-10).
+export type ConversationContext = { percent: number };
+
 // must match ConversationView in pkg/molten/companion/conversation.go
 export type ConversationView = {
     blockid: string;
@@ -132,6 +136,7 @@ export type ConversationView = {
     keys?: string[];
     earlier?: boolean;
     subagents?: ConvSubagent[];
+    context?: ConversationContext;
 };
 
 // must match ConversationEarlier in pkg/molten/companion/timeline_page.go: the turns before the oldest one the window
@@ -154,6 +159,7 @@ export type ConversationState = {
     turns: ConvTurn[];
     earlier: boolean;
     subagents: ConvSubagent[];
+    context?: ConversationContext;
 };
 
 export function emptyConversation(status: ConversationStatus = "loading"): ConversationState {
@@ -218,7 +224,8 @@ function unchanged(state: ConversationState, view: ConversationView): boolean {
         state.ended === (view.ended === true) &&
         state.earlier === (view.earlier === true) &&
         sameSession(state.session, view.session) &&
-        sameSubagents(state.subagents, view.subagents ?? [])
+        sameSubagents(state.subagents, view.subagents ?? []) &&
+        state.context?.percent === view.context?.percent
     );
 }
 
@@ -293,6 +300,7 @@ export function foldConversation(state: ConversationState, view: ConversationVie
             turns,
             earlier: view.earlier === true,
             subagents: sameSubagents(state.subagents, view.subagents ?? []) ? state.subagents : (view.subagents ?? []),
+            context: view.context,
         },
         reset: false,
     };

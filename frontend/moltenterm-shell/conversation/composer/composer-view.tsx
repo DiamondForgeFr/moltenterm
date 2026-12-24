@@ -9,7 +9,7 @@
 
 import { useAtomValue } from "jotai";
 import { ArrowUp, Square, X } from "lucide-react";
-import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
+import { lazy, Suspense, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { answerable, PermitRequest } from "../../companion/companion-permit-model";
 import { useTick } from "../../companion/companion-tick";
 import { useT } from "../../i18n/i18n";
@@ -19,14 +19,26 @@ import { Callout } from "../../suite/labels";
 import { DominoLoader } from "../../suite/suite";
 import { holdDraftField } from "../conversation-draft";
 import type { ConversationState } from "../conversation-model";
+import { AddMenu } from "./composer-add";
 import { cardInSlot, questionsShownWhole } from "./composer-ask";
+import { ContextChip, ModelChip } from "./composer-chips";
 import { useKeyClock } from "./composer-fresh";
 import { FocusHandoff } from "./composer-handoff";
+import { EnlargedImage, ImageStrip } from "./composer-images";
 import { keyIntent } from "./composer-keys";
+import { optionId } from "./composer-list-id";
 import { ComposerModel, ComposerNotice, PendingMessage, ShownLine, ShownWhy } from "./composer-model";
 import { PermissionSlot } from "./composer-permission";
 import { QuestionCard } from "./composer-question";
 import "./composer.css";
+
+const PickerList = lazy(() => import("./composer-lists").then((m) => ({ default: m.PickerList })));
+
+// What a paste or a drop brings: the files it holds, nothing it only names. A dropped link or a pasted address is text, which the
+// field keeps as it is, and is never fetched.
+function filesOf(data: DataTransfer): File[] {
+    return Array.from(data?.files ?? []);
+}
 
 type Say = (key: string, vars?: Record<string, string>) => string;
 
@@ -50,7 +62,19 @@ function Sent({
     const unseen = message.phase === "unseen";
     return (
         <div className="mt-composer-sent" data-testid="composer-sent" data-phase={message.phase}>
-            <div className="mt-composer-sent-text">{message.text}</div>
+            {message.images?.length > 0 ? (
+                <div className="mt-composer-sent-images" data-testid="composer-sent-images">
+                    {message.images.map((image, i) => (
+                        <img
+                            key={image.id}
+                            src={image.url}
+                            alt={t("conversation.composer.imageAlt", { n: i + 1 })}
+                            draggable={false}
+                        />
+                    ))}
+                </div>
+            ) : null}
+            {message.text !== "" ? <div className="mt-composer-sent-text">{message.text}</div> : null}
             <div className="mt-composer-sent-note" role="status">
                 {unseen || quiet ? null : <DominoLoader />}
                 <span>{t(unseen ? "conversation.composer.unseen" : "conversation.composer.sending")}</span>
@@ -270,9 +294,17 @@ export function ComposerView({ model, state }: { model: ComposerModel; state: Co
     const notice = useAtomValue(model.shownNoticeAtom);
     const slot = useAtomValue(model.slotAtom);
     const control = useAtomValue(model.controlAtom);
+    const images = useAtomValue(model.attach.imagesAtom);
+    const staging = useAtomValue(model.attach.stagingAtom);
+    const viewing = useAtomValue(model.attach.viewerAtom);
+    const picker = useAtomValue(model.attach.pickerAtom);
+    const caret = useAtomValue(model.attach.caretAtom);
     const request = useAtomValue(model.deps.request);
     const now = useTick(request?.state === "held");
     const hasAgent = facts.agent !== "";
+    const listId = useId();
+    const [box, setBox] = useState<HTMLDivElement>(null);
+    const [dragging, setDragging] = useState(false);
     useKeyClock();
     const card = useRef<HTMLDivElement>(null);
     // The field had the keyboard when it left the screen: the card that takes its place takes the keyboard, on its own element and
@@ -283,14 +315,19 @@ export function ComposerView({ model, state }: { model: ComposerModel; state: Co
     }
     // The ref is stable and returns its cleanup: React runs it before the field is taken out of the page, when the field still
     // is, or is not, the element that has the keyboard.
-    const fieldRef = useCallback((el: HTMLTextAreaElement) => {
-        field.current = el;
-        handoff.current.fieldShown();
-        return () => {
-            handoff.current.fieldLeft(el != null && el === el.ownerDocument.activeElement);
-            field.current = null;
-        };
-    }, []);
+    const fieldRef = useCallback(
+        (el: HTMLTextAreaElement) => {
+            field.current = el;
+            handoff.current.fieldShown();
+            return () => {
+                handoff.current.fieldLeft(el != null && el === el.ownerDocument.activeElement);
+                field.current = null;
+                // A list left open would come back with the field, for a word the writer is no longer in.
+                model.attach.closePicker();
+            };
+        },
+        [model]
+    );
     const cardShown = cardInSlot(slot, request, now);
     useLayoutEffect(() => {
         if (handoff.current.cardTakes(cardShown)) {
@@ -319,6 +356,16 @@ export function ComposerView({ model, state }: { model: ComposerModel; state: Co
         caretToEnd.current = "";
         el.setSelectionRange(el.value.length, el.value.length);
     }, [draft]);
+    // The text a choice of a list wrote is already in the field: the caret goes after it, where the writer keeps typing.
+    useLayoutEffect(() => {
+        const el = field.current;
+        if (caret == null || el == null || el.value !== caret.text) {
+            return;
+        }
+        el.focus();
+        el.setSelectionRange(caret.pos, caret.pos);
+        model.attach.clearCaret();
+    }, [caret, draft, model]);
     useEffect(() => {
         if (!showsField) {
             return;
@@ -340,8 +387,82 @@ export function ComposerView({ model, state }: { model: ComposerModel; state: Co
         return null;
     }
     const name = facts.name;
-    const onChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => model.edit(e.target.value);
+    const onChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
+        model.edit(e.target.value);
+        model.attach.followCaretFromGesture(e.target.value, e.target.selectionStart);
+    };
+    const onSelect = (e: React.SyntheticEvent<HTMLTextAreaElement>) =>
+        model.attach.followCaretFromGesture(e.currentTarget.value, e.currentTarget.selectionStart);
+    const onBlur = () => model.attach.closePicker();
+    const onPaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+        const files = filesOf(e.clipboardData);
+        // A paste that holds text too is a paste of text: a copied cell or a copied page comes with a picture of itself.
+        if (files.length === 0 || e.clipboardData.getData("text/plain") !== "") {
+            return;
+        }
+        e.preventDefault();
+        model.attach.addImagesFromGesture(files);
+    };
+    const onDragOver = (e: React.DragEvent<HTMLDivElement>) => {
+        if (!Array.from(e.dataTransfer?.types ?? []).includes("Files")) {
+            return;
+        }
+        e.preventDefault();
+        setDragging(true);
+    };
+    const onDragLeave = (e: React.DragEvent<HTMLDivElement>) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+            setDragging(false);
+        }
+    };
+    const onDrop = (e: React.DragEvent<HTMLDivElement>) => {
+        setDragging(false);
+        const files = filesOf(e.dataTransfer);
+        if (files.length === 0) {
+            return;
+        }
+        e.preventDefault();
+        model.attach.addImagesFromGesture(files);
+    };
+    const onChooseOption = (index: number) => {
+        model.attach.chooseFromPicker(index);
+        field.current?.focus();
+    };
+    const onPointOption = (index: number) => model.attach.pointPicker(index);
+    const onFocusField = () => field.current?.focus();
+    const onModelClick = () => model.goToTerminal();
+    const onOpenImage = (id: string) => model.attach.openViewer(id);
+    const onRemoveImage = (id: string) => model.attach.removeImage(id);
+    const onCloseViewer = () => model.attach.closeViewer();
+    // The lists keep the arrows, Enter, Tab and Escape while one is open; with none, the keys are the field's own.
+    const listKey = (e: React.KeyboardEvent<HTMLTextAreaElement>): boolean => {
+        if (picker == null || e.nativeEvent.isComposing) {
+            return false;
+        }
+        const plain = !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey;
+        if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+            e.preventDefault();
+            model.attach.movePicker(e.key === "ArrowDown" ? 1 : -1);
+            return true;
+        }
+        if (e.key === "Escape") {
+            e.preventDefault();
+            e.stopPropagation();
+            model.attach.dismissPicker();
+            return true;
+        }
+        const takes = e.key === "Enter" ? model.attach.pickerTakesEnter() : model.attach.pickerTakesTab();
+        if (plain && (e.key === "Enter" || e.key === "Tab") && takes) {
+            e.preventDefault();
+            model.attach.chooseFromPicker();
+            return true;
+        }
+        return false;
+    };
     const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+        if (listKey(e)) {
+            return;
+        }
         const intent = keyIntent({
             key: e.key,
             shiftKey: e.shiftKey,
@@ -415,13 +536,25 @@ export function ComposerView({ model, state }: { model: ComposerModel; state: Co
                         onBack={onBackClick}
                     />
                 ) : (
-                    <div className="mt-composer-box">
+                    <div
+                        ref={setBox}
+                        className="mt-composer-box"
+                        data-dragging={dragging ? "" : undefined}
+                        onDragOver={onDragOver}
+                        onDragLeave={onDragLeave}
+                        onDrop={onDrop}
+                        data-testid="composer-box"
+                    >
+                        <ImageStrip images={images} staging={staging} onOpen={onOpenImage} onRemove={onRemoveImage} />
                         <textarea
                             ref={fieldRef}
                             className="mt-composer-field"
                             rows={1}
                             value={draft}
                             onChange={onChange}
+                            onSelect={onSelect}
+                            onBlur={onBlur}
+                            onPaste={onPaste}
                             onKeyDown={onKeyDown}
                             placeholder={t(
                                 facts.working
@@ -430,10 +563,23 @@ export function ComposerView({ model, state }: { model: ComposerModel; state: Co
                                 { name }
                             )}
                             aria-label={t("conversation.composer.label", { name })}
+                            aria-autocomplete={picker != null ? "list" : undefined}
+                            aria-controls={picker != null ? listId : undefined}
+                            aria-activedescendant={
+                                picker != null && picker.status === "ready" ? optionId(listId, picker.index) : undefined
+                            }
                             data-conv-input=""
                             data-testid="composer-field"
                         />
+                        {dragging ? (
+                            <div className="mt-composer-drop" aria-hidden data-testid="composer-drop">
+                                {t("conversation.composer.imageDrop")}
+                            </div>
+                        ) : null}
                         <div className="mt-composer-tools">
+                            <AddMenu model={model} focusField={onFocusField} />
+                            <ModelChip model={facts.model || state?.session?.model || ""} onClick={onModelClick} />
+                            {state?.context != null ? <ContextChip percent={state.context.percent} /> : null}
                             <span className="mt-composer-spacer" />
                             {control.kind === "stop" ? (
                                 <MoltenButton
@@ -464,8 +610,26 @@ export function ComposerView({ model, state }: { model: ComposerModel; state: Co
                                 </MoltenButton>
                             )}
                         </div>
+                        {picker != null && box != null ? (
+                            <Suspense fallback={null}>
+                                <PickerList
+                                    picker={picker}
+                                    anchor={box}
+                                    listId={listId}
+                                    onChoose={onChooseOption}
+                                    onPoint={onPointOption}
+                                />
+                            </Suspense>
+                        ) : null}
                     </div>
                 )}
+                {viewing !== "" ? (
+                    <EnlargedImage
+                        image={images.find((i) => i.id === viewing)}
+                        n={images.findIndex((i) => i.id === viewing) + 1}
+                        onClose={onCloseViewer}
+                    />
+                ) : null}
             </div>
         </div>
     );
