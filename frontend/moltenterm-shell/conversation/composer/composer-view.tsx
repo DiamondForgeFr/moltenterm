@@ -65,12 +65,21 @@ function Sent({
             {message.images?.length > 0 ? (
                 <div className="mt-composer-sent-images" data-testid="composer-sent-images">
                     {message.images.map((image, i) => (
-                        <img
+                        <span
                             key={image.id}
-                            src={image.url}
-                            alt={t("conversation.composer.imageAlt", { n: i + 1 })}
-                            draggable={false}
-                        />
+                            className="mt-composer-sent-image"
+                            data-waiting={message.phase === "sending" ? "" : undefined}
+                            data-testid="composer-sent-image"
+                        >
+                            <img
+                                src={image.url}
+                                alt={t("conversation.composer.imageAlt", { n: i + 1 })}
+                                draggable={false}
+                            />
+                            {message.phase === "sending" ? (
+                                <DominoLoader label={t("conversation.composer.imageWaiting")} />
+                            ) : null}
+                        </span>
                     ))}
                 </div>
             ) : null}

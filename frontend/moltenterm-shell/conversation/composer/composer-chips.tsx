@@ -8,7 +8,6 @@
 import { ChevronDown } from "lucide-react";
 import { useT } from "../../i18n/i18n";
 import { MoltenButton } from "../../suite/button";
-import { Tag } from "../../suite/labels";
 
 // From this share on the gauge warns, then alarms: the agent compacts or forgets what it was told.
 export const ContextWarnPercent = 75;
@@ -43,7 +42,7 @@ export function ModelChip({ model, onClick }: { model: string; onClick: () => vo
     );
 }
 
-// A ring that fills with the share, and its figure.
+// A ring that fills with the share, and its figure: bare text with its ring, no frame (the tone is the colour of both).
 export function ContextChip({ percent }: { percent: number }) {
     const t = useT();
     if (percent == null || !(percent >= 0 && percent <= 100)) {
@@ -51,9 +50,9 @@ export function ContextChip({ percent }: { percent: number }) {
     }
     const tone = contextTone(percent);
     return (
-        <Tag
-            tone={tone}
+        <span
             className="mt-composer-context"
+            data-tone={tone}
             role="img"
             aria-label={t("conversation.composer.contextLabel", { percent })}
             data-tip={t("conversation.composer.contextUsed", { percent })}
@@ -72,6 +71,6 @@ export function ContextChip({ percent }: { percent: number }) {
                 />
             </svg>
             {t("conversation.composer.contextFigure", { percent })}
-        </Tag>
+        </span>
     );
 }

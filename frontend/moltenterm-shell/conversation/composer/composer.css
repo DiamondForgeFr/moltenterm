@@ -252,6 +252,24 @@
     gap: 8px;
 }
 
+.mt-composer-sent-image {
+    position: relative;
+    display: inline-flex;
+    max-width: 100%;
+}
+
+/* The agent takes the images one after another, each within a wait that grows with its size: the thumbnail says it is still on its way. */
+.mt-composer-sent-image[data-waiting] img {
+    opacity: 0.55;
+}
+
+.mt-composer-sent-image > [role="status"] {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+}
+
 .mt-composer-sent-images img {
     display: block;
     height: 96px;
@@ -284,8 +302,23 @@
 }
 
 .mt-composer-context {
+    display: inline-flex;
     flex: none;
+    align-items: center;
     gap: 4px;
+    color: var(--mt-text-2);
+    font-size: var(--mt-text-12);
+    font-weight: var(--mt-weight-medium);
+    line-height: 1;
+    white-space: nowrap;
+}
+
+.mt-composer-context[data-tone="warning"] {
+    color: var(--mt-state-warning);
+}
+
+.mt-composer-context[data-tone="danger"] {
+    color: var(--mt-state-blocked-text);
 }
 
 .mt-composer-ring {

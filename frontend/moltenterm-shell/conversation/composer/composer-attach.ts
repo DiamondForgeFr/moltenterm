@@ -43,12 +43,14 @@ export type DraftImage = {
     width?: number;
     height?: number;
     url: string;
+    // The page it is the picture of, for an image the writer captured: said in the thumbnail, never sent anywhere.
+    page?: string;
 };
 
 // An image whose copy is being made.
 export type StagingImage = { key: string };
 
-export type PageCapture = { blob: Blob } | { reason: "nopage" | "failed" };
+export type PageCapture = { blob: Blob; name?: string } | { reason: "nopage" | "failed" };
 
 export type AttachDeps = {
     stage: (data: string) => Promise<StageResult>;
@@ -210,7 +212,7 @@ export class AttachModel {
             console.error("conversation capture", e);
         }
         if (got != null && "blob" in got) {
-            this.queueImage(got.blob);
+            this.queueImage(got.blob, got.name);
             return;
         }
         const none = got != null && "reason" in got && got.reason === "nopage";
@@ -221,14 +223,14 @@ export class AttachModel {
         });
     }
 
-    private queueImage(file: Blob) {
+    private queueImage(file: Blob, name?: string) {
         this.sequence++;
         const key = `s${this.sequence}`;
         this.write(this.stagingAtom, [...this.read(this.stagingAtom), { key }]);
-        this.chain = this.chain.then(() => this.keepImage(key, file));
+        this.chain = this.chain.then(() => this.keepImage(key, file, name));
     }
 
-    private async keepImage(key: string, file: Blob) {
+    private async keepImage(key: string, file: Blob, name?: string) {
         let bytes: ArrayBuffer = null;
         let result: StageResult = null;
         try {
@@ -259,6 +261,7 @@ export class AttachModel {
                 width: result.width,
                 height: result.height,
                 url,
+                ...(name ? { page: name } : {}),
             },
         ]);
     }

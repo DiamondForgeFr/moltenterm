@@ -395,6 +395,48 @@ describe("the images of the message (AC-7)", () => {
         expect(html).not.toContain("mt-composer-sent-text");
     });
 
+    it("shows that the images of a message still being typed are on their way, and only then", () => {
+        const { model } = makeModel();
+        thumbnails(model, 2);
+        const images = model.attach.takeImages();
+        const base = { id: "m1", text: "Look", norm: "look", sentAt: 0, run: Idle.run, kind: "" as const, images };
+        globalStore.set(model.pendingAtom, [{ ...base, phase: "sending" as const }]);
+        const sending = draw(model);
+        expect(sending.match(/data-testid="composer-sent-image"/g)).toHaveLength(2);
+        expect(sending.match(/data-waiting=""/g)).toHaveLength(2);
+        expect(sending.match(/class="df-domino-loader"[^>]*aria-label="The agent is taking the image"/g)).toHaveLength(
+            2
+        );
+        globalStore.set(model.pendingAtom, [{ ...base, phase: "waiting" as const, sentAt: 1 }]);
+        const waiting = draw(model);
+        expect(waiting).toContain('data-testid="composer-sent-image"');
+        expect(waiting).not.toContain("data-waiting");
+        expect(waiting).not.toContain("The agent is taking the image");
+    });
+
+    it("names the page an image is the picture of, in its thumbnail's label and tip, and says nothing for another image", () => {
+        const { model } = makeModel();
+        thumbnails(model, 2);
+        const [first, second] = model.attach.images();
+        globalStore.set(model.attach.imagesAtom, [{ ...first, page: "Staging dashboard" }, second]);
+        const html = draw(model);
+        expect(html).toContain('aria-label="Enlarge image 1, the page Staging dashboard"');
+        expect(html).toContain('data-tip="Enlarge image 1, the page Staging dashboard"');
+        expect(html).toContain('aria-label="Enlarge image 2"');
+    });
+
+    it("draws the share of the context as bare text with its ring, never in a frame", () => {
+        const { model } = makeModel();
+        for (const percent of [38, 80, 95]) {
+            const html = drawWith(model, Shown({ context: { percent } }));
+            const chip = /<span[^>]*data-testid="composer-context"[^>]*>/.exec(html)?.[0] ?? "";
+            expect(chip).not.toBe("");
+            expect(chip).not.toContain("df-tag");
+            expect(html).not.toContain("df-tag");
+            expect(chip).toContain('class="mt-composer-context"');
+        }
+    });
+
     it("draws the drop hint nowhere until a file is dragged over, and no native title or machine name anywhere", () => {
         const { model } = makeModel({ model: "Opus 5.6" });
         thumbnails(model, 1);

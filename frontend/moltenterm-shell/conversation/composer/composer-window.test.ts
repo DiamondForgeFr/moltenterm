@@ -12,11 +12,13 @@ import { AgentStateInfo } from "../../agent-state-model";
 import { MoltentermBrowserView } from "../../browser/browser-model";
 import { fileConfineScope } from "../../file-confine/file-confine";
 import { forgetKept, keep, keptOf } from "../conversation-kept";
+import { lastFocusedBrowser } from "./composer-browser-focus";
 import { ComposerDeps, NoFacts, NoGate, sameFacts } from "./composer-model";
 import {
     composerOf,
     factsOf,
     forgetComposer,
+    pickBrowserPage,
     resetComposers,
     setComposerDeps,
     windowComposerDeps,
@@ -28,6 +30,7 @@ import {
     stageConversationImage,
 } from "./composer-wire";
 
+vi.mock("./composer-browser-focus", () => ({ lastFocusedBrowser: vi.fn(() => ""), watchBrowserFocus: vi.fn() }));
 vi.mock("./composer-wire", () => ({
     sendConversationMessage: vi.fn(),
     interruptAgent: vi.fn(),
@@ -153,6 +156,7 @@ describe("the calls the field makes for images, files and commands", () => {
         vi.mocked(listConversationCommands).mockReset();
         vi.mocked(getAllBlockComponentModels).mockReset().mockReturnValue([]);
         vi.mocked(getFocusedBlockId).mockReset().mockReturnValue("");
+        vi.mocked(lastFocusedBrowser).mockReset().mockReturnValue("");
     });
 
     it("name the terminal of the field, and no other", () => {
@@ -204,11 +208,105 @@ describe("the calls the field makes for images, files and commands", () => {
         }
     });
 
-    it("take the first browser panel when none has the focus", async () => {
-        const first = vi.fn(async () => ({ isEmpty: () => false, toDataURL: () => dataUrl }));
-        vi.mocked(getAllBlockComponentModels).mockReturnValue([browser(MoltentermBrowserView, first)]);
+    // A panel that shows a page: its capture, its title and its address, and the size it is laid out at.
+    const page = (
+        blockId: string,
+        extra: { title?: string; url?: string; size?: { width: number; height: number }; isConnected?: boolean } = {}
+    ) => {
+        const capture = vi.fn(async () => ({ isEmpty: () => false, toDataURL: () => dataUrl }));
+        const model = {
+            viewModel: {
+                viewType: MoltentermBrowserView,
+                blockId,
+                activeWebview: () => ({
+                    capturePage: capture,
+                    getTitle: () => extra.title ?? "",
+                    getURL: () => extra.url ?? "",
+                    getBoundingClientRect: () => extra.size ?? { width: 640, height: 480 },
+                    isConnected: extra.isConnected ?? true,
+                }),
+            },
+        } as never;
+        return { capture, model };
+    };
+
+    it("take the panel the writer looked at last when the focus is on the terminal, not the first one", async () => {
+        const first = page("web1");
+        const last = page("web2");
+        const third = page("web3");
+        vi.mocked(getAllBlockComponentModels).mockReturnValue([first.model, last.model, third.model]);
+        vi.mocked(getFocusedBlockId).mockReturnValue("term1");
+        vi.mocked(lastFocusedBrowser).mockReturnValue("web2");
         const got = await windowComposerDeps("b7").attach.capturePage();
         expect("blob" in got).toBe(true);
+        expect(last.capture).toHaveBeenCalledTimes(1);
+        expect(first.capture).not.toHaveBeenCalled();
+        expect(third.capture).not.toHaveBeenCalled();
+    });
+
+    it("take the focused panel over the one looked at last, and the first one shown when none was looked at", async () => {
+        const first = page("web1");
+        const second = page("web2");
+        vi.mocked(getAllBlockComponentModels).mockReturnValue([first.model, second.model]);
+        vi.mocked(getFocusedBlockId).mockReturnValue("web2");
+        vi.mocked(lastFocusedBrowser).mockReturnValue("web1");
+        await windowComposerDeps("b7").attach.capturePage();
+        expect(second.capture).toHaveBeenCalledTimes(1);
+        expect(first.capture).not.toHaveBeenCalled();
+        vi.mocked(getFocusedBlockId).mockReturnValue("term1");
+        vi.mocked(lastFocusedBrowser).mockReturnValue("");
+        await windowComposerDeps("b7").attach.capturePage();
+        expect(first.capture).toHaveBeenCalledTimes(1);
+    });
+
+    it("never take a panel that is not shown, whatever its place in the focus record", async () => {
+        const folded = page("web1", { size: { width: 0, height: 0 } });
+        const away = page("web2", { isConnected: false });
+        const shown = page("web3");
+        vi.mocked(getAllBlockComponentModels).mockReturnValue([folded.model, away.model, shown.model]);
+        vi.mocked(getFocusedBlockId).mockReturnValue("web1");
+        vi.mocked(lastFocusedBrowser).mockReturnValue("web2");
+        const got = await windowComposerDeps("b7").attach.capturePage();
+        expect("blob" in got).toBe(true);
+        expect(shown.capture).toHaveBeenCalledTimes(1);
+        expect(folded.capture).not.toHaveBeenCalled();
+        expect(away.capture).not.toHaveBeenCalled();
+        vi.mocked(getAllBlockComponentModels).mockReturnValue([folded.model, away.model]);
+        expect(await windowComposerDeps("b7").attach.capturePage()).toEqual({ reason: "nopage" });
+    });
+
+    it("name the page it took by its title, else by its host, and by nothing when the panel says neither", async () => {
+        const name = async (extra: Parameters<typeof page>[1]) => {
+            vi.mocked(getAllBlockComponentModels).mockReturnValue([page("web1", extra).model]);
+            const got = await windowComposerDeps("b7").attach.capturePage();
+            return "name" in got ? got.name : "no blob";
+        };
+        expect(await name({ title: "  Staging dashboard ", url: "https://staging.example.test/a?b=c" })).toBe(
+            "Staging dashboard"
+        );
+        expect(await name({ title: "", url: "https://staging.example.test/a?b=c" })).toBe("staging.example.test");
+        expect(await name({ title: "", url: "not an address" })).toBe("");
+        expect(await name({ title: "x".repeat(200) })).toHaveLength(80);
+    });
+
+    it("still capture a panel whose title cannot be read yet, and name it by its host", async () => {
+        const notReady = {
+            viewModel: {
+                viewType: MoltentermBrowserView,
+                blockId: "web1",
+                activeWebview: () => ({
+                    capturePage: async () => ({ isEmpty: () => false, toDataURL: () => dataUrl }),
+                    getTitle: () => {
+                        throw new Error("the page is not ready");
+                    },
+                    getURL: () => "https://staging.example.test/",
+                }),
+            },
+        } as never;
+        vi.mocked(getAllBlockComponentModels).mockReturnValue([notReady]);
+        const got = await windowComposerDeps("b7").attach.capturePage();
+        expect("name" in got ? got.name : "no blob").toBe("staging.example.test");
+        expect(pickBrowserPage([], "web1", "web1")).toBeNull();
     });
 
     it("say it failed for an empty picture, a picture that is not a PNG, or a page that throws", async () => {
