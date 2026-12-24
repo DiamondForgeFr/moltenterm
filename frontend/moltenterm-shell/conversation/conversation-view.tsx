@@ -14,6 +14,7 @@ import {
     CircleSlash,
     FileText,
     Globe,
+    Image as ImageIcon,
     Pencil,
     Search,
     SquareTerminal,
@@ -152,6 +153,15 @@ export const ConversationRowView = memo(function ConversationRowView({
                     {(item.count ?? 1) > 1
                         ? t("conversation.unknownMany", { count: item.count })
                         : t("conversation.unknown")}
+                </div>
+            );
+        case "image":
+            return (
+                <div className="mt-conv-note" data-testid="conversation-image">
+                    <ImageIcon aria-hidden />
+                    {(item.count ?? 1) > 1
+                        ? t("conversation.imageMany", { count: item.count })
+                        : t("conversation.image")}
                 </div>
             );
         case "interrupted":
