@@ -210,8 +210,16 @@ type agentRecord struct {
 	// sessionId: the id of the main session the run's own hooks last reported (sessionlink.go), which
 	// names the session that runs now (#2474); a new record starts without.
 	sessionId string
-	// hookedAt: when the run last reported (AgentRunInfo.HookedAt); a new record starts without.
-	hookedAt int64
+	// notifiedAt: when a turn-end notice last came (AgentRunInfo.NotifiedAt); a new record starts without.
+	notifiedAt int64
+	// What the conversation view's message reads of how the states came (AgentRunInfo, #3070): a new record starts
+	// without any. hookedAt, sessionStartAt, endedAt: when the main session's own hooks last reported, started and
+	// ended a turn. byHook: the state is a hook's report. answered: the state is the idle an Enter made out of a waiting
+	// state. answerPending: a key that answers a dialog was typed while the agent waited, and no hook of the main session
+	// has reported since; answerCount: the answers a hook confirmed.
+	hookedAt, sessionStartAt, endedAt int64
+	byHook, answered, answerPending   bool
+	answerCount                       int
 }
 
 type noticeMark struct {
@@ -372,6 +380,7 @@ func (a *agentStates) setStateLocked(blockId string, rec *agentRecord, state str
 		rec.fromActivity = false
 		rec.waitTranscript, rec.waitOffset, rec.cancelUntil, rec.waitTyped, rec.waitDisarmed, rec.waitSince, rec.waitBack = "", 0, 0, 0, false, 0, false
 		rec.cancelledPath, rec.cancelledEnd, rec.cancelledAt, rec.interruptedAt = "", 0, 0, 0
+		rec.byHook, rec.answered = false, false
 	}
 	rec.state = state
 	rec.message = message
@@ -512,6 +521,9 @@ func (a *agentStates) input(blockId string, data []byte) {
 	defer a.lock.Unlock()
 	a.typedLocked(blockId, now)
 	a.armCancelReadLocked(blockId, now, data)
+	if rec := a.records[blockId]; rec != nil && rec.running && rec.state == molten.AgentStateWaiting && answersDialog(data) {
+		rec.answerPending = true
+	}
 	if isInterruptKey(data) {
 		a.interruptedLocked(blockId, now)
 		return
@@ -524,9 +536,27 @@ func (a *agentStates) input(blockId string, data []byte) {
 		return
 	}
 	switch rec.state {
-	case molten.AgentStateWaiting, molten.AgentStateDone:
+	case molten.AgentStateWaiting:
+		// The idle that stands for an answer is not a rest: the agent goes on, or asks the next question, and no hook said so.
+		if a.setStateLocked(blockId, rec, molten.AgentStateIdle, "") {
+			rec.answered = true
+		}
+	case molten.AgentStateDone:
 		a.setStateLocked(blockId, rec, molten.AgentStateIdle, "")
 	}
+}
+
+// answersDialog tells whether input typed while the agent waits may answer the dialog it shows: Enter, a digit or a
+// letter that picks an option, Escape. Anything else (an arrow, a pasted word) only moves in it.
+func answersDialog(data []byte) bool {
+	if bytes.ContainsAny(data, "\r\n") {
+		return true
+	}
+	if len(data) != 1 {
+		return false
+	}
+	c := data[0]
+	return c == 0x1b || (c >= '1' && c <= '9') || c == 'y' || c == 'Y' || c == 'n' || c == 'N'
 }
 
 // seen clears a done agent the user has looked at (#784): green means finished and not seen yet. Only the version the
@@ -623,6 +653,8 @@ func (a *agentStates) applyReportLocked(req molten.AgentStateRequest, rec *agent
 		rec.source = sourceHook
 		rec.pid, rec.pidStart = 0, 0
 		rec.sessionId = ""
+		rec.hookedAt, rec.sessionStartAt, rec.endedAt, rec.answerCount, rec.notifiedAt = 0, 0, 0, 0, 0
+		rec.byHook, rec.answered, rec.answerPending = false, false, false
 		rec.settings = molten.AgentSettings{}
 		rec.subagents = nil
 		rec.endedTurns = nil
@@ -646,8 +678,9 @@ func (a *agentStates) applyReportLocked(req molten.AgentStateRequest, rec *agent
 		}
 	}
 	a.providerLocked(req, rec)
-	rec.hookedAt = a.now().UnixMilli()
-	if !req.TurnEnd {
+	if req.TurnEnd {
+		rec.notifiedAt = a.now().UnixMilli()
+	} else {
 		a.hookedLocked(req.BlockId, rec.agent)
 		if req.State == molten.AgentStateDone && req.Subagent == "" {
 			a.paneLocked(req.BlockId).hookedDone = true
@@ -667,6 +700,7 @@ func (a *agentStates) applyReportLocked(req molten.AgentStateRequest, rec *agent
 		return nil, "", nil
 	}
 	rec.fromActivity = false
+	a.noteHookLocked(rec, req)
 	if req.Start || subagentsTurnEnd(req.State) {
 		a.forgetSubagentsLocked(req.BlockId, rec)
 	}
@@ -701,6 +735,9 @@ func (a *agentStates) applyReportLocked(req molten.AgentStateRequest, rec *agent
 	a.setStateLocked(req.BlockId, rec, req.State, message)
 	rec.signedOut = req.State == molten.AgentStateError && req.SignedOut
 	a.waitedLocked(rec, req, waitSize, entered)
+	if !req.TurnEnd {
+		rec.byHook, rec.answered = true, false
+	}
 	if (previous == req.State && !released) || (req.State != molten.AgentStateWaiting && req.State != molten.AgentStateDone) {
 		return nil, "", nil
 	}
@@ -715,6 +752,28 @@ func (a *agentStates) applyReportLocked(req molten.AgentStateRequest, rec *agent
 		return &AttentionSignal{Title: name + " is waiting for you", Message: message, TitleCode: molten.NotificationTitleAgentWaiting, TitleName: name}, "warning", nil
 	}
 	return &AttentionSignal{Title: name + " is done", Message: message, TitleCode: molten.NotificationTitleAgentDone, TitleName: name}, "success", nil
+}
+
+// noteHookLocked keeps what the conversation view's message reads of a main session's hook report (AgentRunInfo): when it
+// came, whether it started the session or ended a turn, and whether it confirms an answer a person typed in the dialog the
+// agent was waiting on. A turn-end notice is not a hook of the pane.
+func (a *agentStates) noteHookLocked(rec *agentRecord, req molten.AgentStateRequest) {
+	if req.TurnEnd {
+		return
+	}
+	now := a.now().UnixMilli()
+	rec.hookedAt = now
+	if req.Start {
+		rec.sessionStartAt = now
+		return
+	}
+	if req.State == molten.AgentStateDone || req.State == molten.AgentStateError {
+		rec.endedAt = now
+	}
+	if rec.answerPending && req.State != molten.AgentStateWaiting {
+		rec.answerPending = false
+		rec.answerCount++
+	}
 }
 
 // allowNotice tells whether a notification for the block may be raised now: not when the other source (a hook, or
@@ -1130,7 +1189,14 @@ func (a *agentStates) runOf(blockId string) (molten.AgentRunInfo, bool) {
 
 func (a *agentStates) runInfo(blockId string, rec *agentRecord) molten.AgentRunInfo {
 	subagents, _ := a.subagentWorkOf(blockId, rec)
-	return molten.AgentRunInfo{BlockId: blockId, Agent: rec.agent, Started: rec.started, Running: rec.running, State: rec.state, StateSince: rec.since, Pid: rec.pid, PidStartMs: rec.pidStart, Settings: rec.settings, FirstName: rec.firstName, Subagents: subagents, SessionId: rec.sessionId, SignedOut: rec.signedOut, HookedAt: rec.hookedAt}
+	return molten.AgentRunInfo{
+		BlockId: blockId, Agent: rec.agent, Started: rec.started, Running: rec.running, State: rec.state, StateSince: rec.since,
+		Pid: rec.pid, PidStartMs: rec.pidStart, Settings: rec.settings, FirstName: rec.firstName, Subagents: subagents, SessionId: rec.sessionId,
+		SignedOut: rec.signedOut,
+		HookedAt:  rec.hookedAt, SessionStartAt: rec.sessionStartAt, StateByHook: rec.byHook, StateAnswered: rec.answered,
+		StartKnown: rec.source != sourceHook, Answered: rec.answerCount, EndedAt: rec.endedAt,
+		NotifiedAt: rec.notifiedAt,
+	}
 }
 
 // workChanged republishes a terminal's agent when what its sub-agents work on changed (#2502): the registry tells it

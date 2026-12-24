@@ -6,6 +6,7 @@ package companion
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -41,29 +42,130 @@ func TestReaderAtRestNeedsNoPendingCallAndAClosedTurn(t *testing.T) {
 		`{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"toolu_9","name":"Bash","input":{"command":"ls"}}]},"sessionId":"`+atRestSession+`","timestamp":"2026-10-04T10:05:01.000Z"}`,
 	)
 	r.Poll()
-	if readerAtRest(r) {
-		t.Fatal("a call waits for its result and the agent is at rest")
+	if got := restOfReader(r); got != RestPending {
+		t.Fatalf("a call waits for its result and the look is %q", got)
 	}
 	appendRecords(t, path,
 		`{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_9","content":"a.txt"}]},"sessionId":"`+atRestSession+`","timestamp":"2026-10-04T10:05:02.000Z"}`,
 		`{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"One file."}]},"sessionId":"`+atRestSession+`","timestamp":"2026-10-04T10:05:03.000Z"}`,
 	)
 	r.Poll()
-	if readerAtRest(r) {
-		t.Fatal("the turn has not ended and the agent is at rest")
+	if got := restOfReader(r); got != RestTurn {
+		t.Fatalf("the turn has not ended and the look is %q", got)
 	}
 	appendRecords(t, path,
 		`{"type":"system","subtype":"turn_duration","durationMs":2000,"sessionId":"`+atRestSession+`","timestamp":"2026-10-04T10:05:04.000Z"}`,
 	)
 	r.Poll()
-	if !readerAtRest(r) {
-		t.Fatal("the turn ended with nothing pending and the agent is not at rest")
+	if got := restOfReader(r); got != RestAtRest {
+		t.Fatalf("the turn ended with nothing pending and the look is %q", got)
 	}
 }
 
 // Nothing is claimed for a block the companion does not know.
-func TestConversationAtRestIsFalseForAnUnknownBlock(t *testing.T) {
-	if ConversationAtRest("no-such-block") {
-		t.Fatal("a block without a session is at rest")
+func TestConversationRestIsUnknownForAnUnknownBlock(t *testing.T) {
+	if got := ConversationRest("no-such-block"); got != RestUnknown {
+		t.Fatalf("a block without a session is %q", got)
+	}
+}
+
+// A session the hook reported before the agent wrote it shows no call, which is not the same as a session nobody knows.
+func TestRestOfASessionNotWrittenYetIsNone(t *testing.T) {
+	root := t.TempDir()
+	adapter := MakeClaudeAdapter([]string{root})
+	folder := filepath.Join(root, "-work-demo")
+	if err := os.MkdirAll(folder, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(folder, atRestSession+".jsonl")
+	if got := restOfAdapter(adapter, path); got != RestNone {
+		t.Fatalf("a session not written yet is %q", got)
+	}
+	if got := restOfAdapter(adapter, filepath.Join(t.TempDir(), "elsewhere", atRestSession+".jsonl")); got != RestUnknown {
+		t.Fatalf("a path outside the session folder is %q", got)
+	}
+}
+
+// A transcript too long for one poll is read to its end: a call that waits for its result in the part one poll leaves unread
+// is still a call that waits.
+func TestRestReadsALongTranscriptToItsEnd(t *testing.T) {
+	root := t.TempDir()
+	adapter := MakeClaudeAdapter([]string{root})
+	// The fixture ends on a call that waits for its result: it is closed first, so that the start of the transcript is at
+	// rest and only its end tells otherwise.
+	closing := []string{
+		`{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_4","content":"done"}]},"sessionId":"` + atRestSession + `","timestamp":"2026-10-04T10:02:00.000Z"}`,
+		`{"type":"system","subtype":"turn_duration","durationMs":2000,"sessionId":"` + atRestSession + `","timestamp":"2026-10-04T10:02:01.000Z"}`,
+	}
+	short := filepath.Join(root, "-work-demo", atRestSession+".jsonl")
+	copyFixture(t, "claude-session.jsonl", short)
+	appendRecords(t, short, closing...)
+	if got := restOfAdapter(adapter, short); got != RestAtRest {
+		t.Fatalf("the start of the transcript is at rest and the look is %q", got)
+	}
+
+	path := filepath.Join(root, "-work-demo", "66666666-2222-3333-4444-555555555555.jsonl")
+	copyFixture(t, "claude-session.jsonl", path)
+	appendRecords(t, path, closing...)
+	padding := `{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"` + strings.Repeat("x", 1000) +
+		`"}]},"sessionId":"` + atRestSession + `","timestamp":"2026-10-04T10:05:00.000Z"}` + "\n"
+	// More than one poll reads (readerMaxChunks chunks): a look that stops after one never reaches the call.
+	lines := (2*readerMaxChunks*tailChunkMax)/len(padding) + 2000
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.WriteString(strings.Repeat(padding, lines)); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	appendRecords(t, path,
+		`{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"toolu_9","name":"Bash","input":{"command":"ls"}}]},"sessionId":"`+atRestSession+`","timestamp":"2026-10-04T10:05:01.000Z"}`,
+	)
+	if got := restOfAdapter(adapter, path); got != RestPending {
+		t.Fatalf("a call waits at the end of a long transcript and the look is %q", got)
+	}
+}
+
+// The look is read again when the transcript changed, and not when it did not: the several looks of one message read the file
+// once.
+func TestRestIsReadAgainOnlyWhenTheTranscriptChanged(t *testing.T) {
+	root := t.TempDir()
+	adapter := MakeClaudeAdapter([]string{root})
+	path := filepath.Join(root, "-work-demo", atRestSession+".jsonl")
+	copyFixture(t, "claude-session.jsonl", path)
+	appendRecords(t, path,
+		`{"type":"user","message":{"role":"user","content":"List the files"},"sessionId":"`+atRestSession+`","timestamp":"2026-10-04T10:05:00.000Z"}`,
+		`{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"toolu_9","name":"Bash","input":{"command":"ls"}}]},"sessionId":"`+atRestSession+`","timestamp":"2026-10-04T10:05:01.000Z"}`,
+	)
+	if got := restOfAdapter(adapter, path); got != RestPending {
+		t.Fatalf("a call waits for its result and the look is %q", got)
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := restKey{size: info.Size(), mtime: info.ModTime().UnixNano()}
+	resolved, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rest, ok := cachedRest(resolved, key); !ok || rest != RestPending {
+		t.Fatalf("the look of an unchanged transcript is not kept: %q %v", rest, ok)
+	}
+	// Planted: the transcript is not read while its size and time are the cached ones.
+	keepRest(resolved, key, RestAtRest)
+	if got := restOfAdapter(adapter, path); got != RestAtRest {
+		t.Fatalf("an unchanged transcript was read again: %q", got)
+	}
+	keepRest(resolved, key, RestPending)
+	appendRecords(t, path,
+		`{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_9","content":"a.txt"}]},"sessionId":"`+atRestSession+`","timestamp":"2026-10-04T10:05:02.000Z"}`,
+		`{"type":"system","subtype":"turn_duration","durationMs":2000,"sessionId":"`+atRestSession+`","timestamp":"2026-10-04T10:05:04.000Z"}`,
+	)
+	if got := restOfAdapter(adapter, path); got != RestAtRest {
+		t.Fatalf("the transcript changed and the look is still %q", got)
 	}
 }

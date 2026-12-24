@@ -12,6 +12,12 @@ import type { ConvTurn } from "../conversation-model";
 // item that served a message is never given to another (claimed).
 export const EchoSlackMs = 500;
 
+// The agent records a message as it takes it, so the record that shows a message is dated within moments of the key. A record
+// of the same words dated much later is not that message: it is another one, typed by someone else in the terminal, and it
+// must not stand for a message that never landed (the review of #3088). What the records cannot tell apart: a person who
+// types the same words in the terminal within this window of a message that never landed.
+export const EchoWindowMs = 30000;
+
 // What a message says to the session: the characters wavesrv types (no control character but the line feed, which the
 // paste keeps), and its words with one space between them, as the timeline compares them.
 export function echoText(text: string): string {
@@ -79,7 +85,13 @@ export function findEchoes(
     const candidates = candidatesOf(turns, since, claimed);
     const taken = new Set<string>();
     for (const w of [...wanted].sort((a, b) => a.sentAt - b.sentAt)) {
-        const hit = candidates.find((c) => !taken.has(c.key) && c.at >= w.sentAt - EchoSlackMs && sameWords(c, w));
+        const hit = candidates.find(
+            (c) =>
+                !taken.has(c.key) &&
+                c.at >= w.sentAt - EchoSlackMs &&
+                c.at <= w.sentAt + EchoWindowMs &&
+                sameWords(c, w)
+        );
         if (hit != null) {
             taken.add(hit.key);
             answer.set(w.id, hit.key);
