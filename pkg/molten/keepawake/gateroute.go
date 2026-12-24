@@ -188,19 +188,21 @@ func (s *service) logHeldApproval(held GateRequest) {
 
 // watch notes that a window shows the terminal's companion, and says what the terminal's agent session can do.
 func (s *service) watch(ctx context.Context, blockId string) GateWatchResult {
-	return s.watchFor(ctx, blockId, false)
+	return s.watchFor(ctx, blockId, "")
 }
 
-// watchFor is watch for a conversation view too (questions): it answers what the companion does and the agent's
-// questions, so its word is both leases.
-func (s *service) watchFor(ctx context.Context, blockId string, questions bool) GateWatchResult {
+// watchFor is watch for a conversation view too (viewId): the view answers what the companion does and the agent's
+// questions, so its word is both, under the id that tells it from another view of the terminal. A view id that is none
+// gives nothing.
+func (s *service) watchFor(ctx context.Context, blockId string, viewId string) GateWatchResult {
 	result := GateWatchResult{BlockId: blockId}
 	if blockId == "" {
 		return result
 	}
-	s.gate.Watch(blockId)
-	if questions {
-		s.gate.WatchQuestions(blockId)
+	if viewId == "" {
+		s.gate.Watch(blockId)
+	} else if !s.gate.WatchView(blockId, viewId) {
+		return result
 	}
 	info, found := s.locateBlock(ctx, blockId)
 	run, running := s.agentRun(blockId)
@@ -258,14 +260,17 @@ type gateLink struct {
 
 // route lets in MoltenTerm's windows and Electron main only: the developer's own click answers a request or sets a
 // mode, and no program, agent or page in a terminal can (#2474). The hook that brings the request uses the keep-awake
-// route's own command, from a local terminal. The answer and the watch are the windows' alone (FR-CONV-003, #3070): the
-// conversation view answers the agent's questions with them, and only a window shows a developer the question.
+// route's own command, from a local terminal. The answer, the watch and the leave are the windows' alone (FR-CONV-003,
+// #3070): the conversation view answers the agent's questions with them, and only a window shows a developer the question
+// (and only a window can say it no longer does).
 func (l *gateLink) route() localroute.Route {
 	return localroute.Route{
 		Id: GateRoute,
 		Policy: localroute.Policy{
-			Default:  localroute.AllowUi,
-			Commands: map[string]string{GateAnswerCommand: localroute.AllowWindow, GateWatchCommand: localroute.AllowWindow},
+			Default: localroute.AllowUi,
+			Commands: map[string]string{
+				GateAnswerCommand: localroute.AllowWindow, GateWatchCommand: localroute.AllowWindow, GateLeaveCommand: localroute.AllowWindow,
+			},
 		},
 		Handler: func(ctx context.Context, command string, _ localroute.Caller, data any) (any, error) {
 			return l.handle(ctx, command, data)
@@ -275,8 +280,15 @@ func (l *gateLink) route() localroute.Route {
 
 type gateWatchRequest struct {
 	BlockId string `json:"blockid"`
-	// Questions: the window is a conversation view, which answers the agent's questions.
-	Questions bool `json:"questions,omitempty"`
+	// ViewId: the window's conversation view, which answers the agent's questions, by an id of its own (a window may show
+	// the same terminal in more than one view, and two windows do). Empty: the companion.
+	ViewId string `json:"viewid,omitempty"`
+}
+
+// GateLeaveRequest is a conversation view's word that it no longer shows a terminal.
+type GateLeaveRequest struct {
+	BlockId string `json:"blockid"`
+	ViewId  string `json:"viewid"`
 }
 
 func (l *gateLink) handle(ctx context.Context, command string, data any) (any, error) {
@@ -302,7 +314,13 @@ func (l *gateLink) handle(ctx context.Context, command string, data any) (any, e
 		if err := utilfn.ReUnmarshal(&req, data); err != nil {
 			return nil, err
 		}
-		return l.s.watchFor(ctx, req.BlockId, req.Questions), nil
+		return l.s.watchFor(ctx, req.BlockId, req.ViewId), nil
+	case GateLeaveCommand:
+		var req GateLeaveRequest
+		if err := utilfn.ReUnmarshal(&req, data); err != nil {
+			return nil, err
+		}
+		return l.s.gate.Leave(req.BlockId, req.ViewId), nil
 	}
 	return nil, fmt.Errorf("unknown permission gate command %q", command)
 }

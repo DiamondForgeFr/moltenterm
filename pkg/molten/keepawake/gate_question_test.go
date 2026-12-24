@@ -22,6 +22,12 @@ import (
 // there with picks the gate checks against the questions it read itself, and handed back to the terminal in every other
 // case. These tests run the whole path of the hook: the first call, the hold, the window's answer, the hook's second call.
 
+// testView and otherView are two conversation views of one terminal, as two windows (or two views of one) tell them apart.
+const (
+	testView  = "view-11111111"
+	otherView = "view-22222222"
+)
+
 func choice(label string) map[string]any {
 	return map[string]any{"label": label, "description": "about " + label}
 }
@@ -42,7 +48,7 @@ func askRequest(input map[string]any) PermissionRequest {
 // heldQuestion asks the question with a conversation view in view and waits for it to be shown held.
 func (g *gateService) heldQuestion(input map[string]any) (<-chan PermissionAnswer, GateRequest) {
 	g.t.Helper()
-	g.s.watchFor(context.Background(), "block-1", true)
+	g.s.watchFor(context.Background(), "block-1", testView)
 	out := g.permissionAsync(askRequest(input))
 	var shown GateRequest
 	g.until("the question to be held", func() bool {
@@ -162,6 +168,40 @@ func TestAnAnswerIsBuiltFromTheQuestionsTheGateHolds(t *testing.T) {
 	answers, _ := a.Input["answers"].(map[string]any)
 	if answers["Which promo codes count?"] != "Only above 50 euros [2J" || answers["What else should change?"] != "The payment page" {
 		t.Fatalf("answers %+v", a.Input)
+	}
+}
+
+// The tool finds the developer's answer under the question's text exactly as the agent sent it, and a choice taken is the label
+// exactly as sent: the window shows both trimmed and never holds the exact text, so a text with white space at its ends is
+// still answered under its own key.
+func TestAnAnswerIsKeyedByTheQuestionsExactTextAndTakesTheExactLabel(t *testing.T) {
+	g := makeGateService(t)
+	input := map[string]any{"questions": []any{
+		map[string]any{"question": "  Which promo codes count?\n", "header": "Scope", "options": []any{choice(" All of them "), choice("Only the new ones")}},
+		map[string]any{"question": "What else should change? ", "options": []any{choice("The invoice\t"), choice("The emails")}, "multiSelect": true},
+	}}
+	out, shown := g.heldQuestion(input)
+	data, _ := json.Marshal(shown)
+	if strings.Contains(string(data), `Which promo codes count?\n`) || strings.Contains(string(data), `"  Which`) || strings.Contains(string(data), `\t`) {
+		t.Fatalf("the window is sent the exact texts: %s", data)
+	}
+	if len(shown.Questions) != 2 || shown.Questions[0].Question != "Which promo codes count?" || shown.Questions[0].Options[0].Label != "All of them" {
+		t.Fatalf("the window is shown %+v", shown.Questions)
+	}
+	if got := g.s.gate.Answer(answerPicks(shown.Id, agentquestion.Pick{Choices: []int{0}}, agentquestion.Pick{Choices: []int{0, 1}})); got.Status != GateAnswered {
+		t.Fatalf("answer %+v", got)
+	}
+	a := recvAnswer(t, out)
+	answers, _ := a.Input["answers"].(map[string]any)
+	if len(answers) != 2 || answers["  Which promo codes count?\n"] != " All of them " || answers["What else should change? "] != "The invoice\t, The emails" {
+		t.Fatalf("answers %q", a.Input["answers"])
+	}
+	asked, _ := a.Input["questions"].([]any)
+	for _, raw := range asked {
+		text := raw.(map[string]any)["question"].(string)
+		if _, has := answers[text]; !has {
+			t.Fatalf("the tool finds no answer under %q", text)
+		}
 	}
 }
 
@@ -333,7 +373,7 @@ func TestAQuestionIsNotHeldWithoutAConversationView(t *testing.T) {
 // The lease is the conversation view's own, and it lapses: a window that stopped saying it looks holds nothing.
 func TestAQuestionNeedsTheConversationViewsOwnLiveLease(t *testing.T) {
 	g := makeGateService(t)
-	g.s.watchFor(context.Background(), "block-1", true)
+	g.s.watchFor(context.Background(), "block-1", testView)
 	g.advance(WatchLease + time.Second)
 	g.s.watch(context.Background(), "block-1")
 	if g.s.gate.WatchingQuestions("block-1") {
@@ -342,7 +382,7 @@ func TestAQuestionNeedsTheConversationViewsOwnLiveLease(t *testing.T) {
 	if a := recvAnswer(t, g.permissionAsync(askRequest(questionInput()))); a.Decision != "" || a.Wait != "" || len(g.timers) != 0 {
 		t.Fatalf("a question was held for a window that stopped looking: %+v", a)
 	}
-	g.s.watchFor(context.Background(), "block-1", true)
+	g.s.watchFor(context.Background(), "block-1", testView)
 	if !g.s.gate.WatchingQuestions("block-1") || !g.s.gate.Watching("block-1") {
 		t.Fatal("a conversation view's word is not both leases")
 	}
@@ -350,7 +390,7 @@ func TestAQuestionNeedsTheConversationViewsOwnLiveLease(t *testing.T) {
 
 func TestAQuestionIsNotHeldWithoutTheBudgetTheTerminalOrTheAgent(t *testing.T) {
 	g := makeGateService(t)
-	g.s.watchFor(context.Background(), "block-1", true)
+	g.s.watchFor(context.Background(), "block-1", testView)
 	answered := func(name string, req PermissionRequest) {
 		t.Helper()
 		if a := recvAnswer(t, g.permissionAsync(req)); a.Decision != "" || a.Wait != "" {
@@ -402,7 +442,7 @@ func TestAQuestionTheViewCannotShowInFullGoesToTheTerminalWithItsReason(t *testi
 		"no input":            nil,
 	} {
 		g := makeGateService(t)
-		g.s.watchFor(context.Background(), "block-1", true)
+		g.s.watchFor(context.Background(), "block-1", testView)
 		a := recvAnswer(t, g.permissionAsync(askRequest(input)))
 		if a.Decision != "" || a.Wait != "" {
 			t.Errorf("%s: answered or held %+v", name, a)
@@ -466,7 +506,7 @@ func TestNoModeAndNoCoffeeAnswersAQuestion(t *testing.T) {
 		t.Fatalf("the coffee's record of the question: %+v", approvals)
 	}
 	// A coffee does not stop the conversation view from answering for itself.
-	coffee.s.watchFor(context.Background(), "block-1", true)
+	coffee.s.watchFor(context.Background(), "block-1", testView)
 	out = coffee.permissionAsync(askRequest(questionInput()))
 	var held GateRequest
 	coffee.until("the question to be held", func() bool {
@@ -500,7 +540,7 @@ func TestAQuestionInFlightFollowsEveryWayOut(t *testing.T) {
 	})
 	t.Run("the hook gives up", func(t *testing.T) {
 		g := makeGateService(t)
-		g.s.watchFor(context.Background(), "block-1", true)
+		g.s.watchFor(context.Background(), "block-1", testView)
 		answer := g.s.permission(context.Background(), askRequest(questionInput()))
 		if answer.Wait == "" {
 			t.Fatalf("the question was not held: %+v", answer)
@@ -567,8 +607,8 @@ func TestQuestionsAndAnswersAreNeverLogged(t *testing.T) {
 	}
 }
 
-// Only a window answers or watches (FR-CONV-003, #3070): not Electron main, not a terminal, not a forged caller.
-func TestTheAnswerAndTheWatchAreTheWindowsAlone(t *testing.T) {
+// Only a window answers, watches or leaves (FR-CONV-003, #3070): not Electron main, not a terminal, not a forged caller.
+func TestTheAnswerTheWatchAndTheLeaveAreTheWindowsAlone(t *testing.T) {
 	e := routetest.Make(t)
 	g := makeGateService(t)
 	link, err := localroute.MakeLink(e.Router, (&gateLink{s: g.s}).route())
@@ -580,13 +620,14 @@ func TestTheAnswerAndTheWatchAreTheWindowsAlone(t *testing.T) {
 		"id": shown.Id, "blockid": "block-1", "decision": GateAnswerQuestions,
 		"picks": []any{map[string]any{"choices": []any{1}}, map[string]any{"choices": []any{0, 2}}},
 	}
-	watch := map[string]any{"blockid": "block-1", "questions": true}
+	watch := map[string]any{"blockid": "block-1", "viewid": testView}
+	leave := map[string]any{"blockid": "block-1", "viewid": testView}
 	refused := append([]routetest.From{e.Terminal(), e.Electron()}, e.Forged()...)
-	for command, data := range map[string]any{GateAnswerCommand: answer, GateWatchCommand: watch} {
+	for command, data := range map[string]any{GateAnswerCommand: answer, GateWatchCommand: watch, GateLeaveCommand: leave} {
 		routetest.MustRefuse(t, link, refused, command, data)
 	}
-	if len(requestsOf(g.s.gate, "block-1")) != 1 {
-		t.Fatal("a refused caller answered a question")
+	if len(requestsOf(g.s.gate, "block-1")) != 1 || !g.s.gate.WatchingQuestions("block-1") {
+		t.Fatal("a refused caller answered a question, or dropped the view's claim")
 	}
 	g.advance(WatchLease + time.Second)
 	if g.s.gate.WatchingQuestions("block-1") {
@@ -598,6 +639,9 @@ func TestTheAnswerAndTheWatchAreTheWindowsAlone(t *testing.T) {
 	out, errStr := routetest.Ask(t, link, e.Window(), GateAnswerCommand, answer)
 	if errStr != "" || out.(map[string]any)["status"] != GateAnswered {
 		t.Fatalf("the window's answer: %v %q", out, errStr)
+	}
+	if out, errStr := routetest.Ask(t, link, e.Window(), GateLeaveCommand, leave); errStr != "" || out.(map[string]any)["status"] != GateLeft || g.s.gate.WatchingQuestions("block-1") {
+		t.Fatalf("the window's leave: %v %q", out, errStr)
 	}
 	// What the window may still read, Electron main may too.
 	if _, errStr := routetest.Ask(t, link, e.Electron(), GateStateCommand, nil); errStr != "" {

@@ -97,6 +97,14 @@ func (s *Session) NoteToolResult(id string, content any, isError bool) {
 	}
 }
 
+// NoteToolAnswers gives a call of the question tool the developer's answers its result record holds, keyed by the exact text
+// of each question.
+func (s *Session) NoteToolAnswers(id string, answers map[string]any) {
+	if s.tl != nil && answers != nil {
+		s.tl.toolAnswers(id, answers)
+	}
+}
+
 // NoteToolTooLarge ends a call whose result record was too large to be read.
 func (s *Session) NoteToolTooLarge(id string) {
 	if s.tl != nil {
