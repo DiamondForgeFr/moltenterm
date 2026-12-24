@@ -20,8 +20,9 @@ import (
 //   - settings.json (user), then the project's settings.json and settings.local.json (claudeProjectSettings):
 //     enabledPlugins and the approvals.
 //   - plugins/installed_plugins.json: each plugin's install folder, whose .mcp.json, .claude-plugin/plugin.json
-//     mcpServers and skills/ the plugin brings.
-//   - skills/ of the configuration folder (personal) and .claude/skills of the project.
+//     mcpServers, skills/ and commands/ the plugin brings.
+//   - skills/ and commands/ of the configuration folder (personal) and .claude/skills and .claude/commands of the
+//     project (and of each parent up to the repository's root, as the skills are).
 
 const (
 	claudePluginsFile   = "installed_plugins.json"
@@ -190,6 +191,10 @@ func ReadClaude(env Env, cwd string) Toolkit {
 	for _, dir := range projectDirs(skillEnv, cwd) {
 		tk.Skills = append(tk.Skills, readSkills(filepath.Join(dir, ".claude", "skills"), ScopeProject, "")...)
 	}
+	tk.Commands = append(tk.Commands, readCommands(filepath.Join(configDir, "commands"), ScopeUser, "")...)
+	for _, dir := range projectDirs(skillEnv, cwd) {
+		tk.Commands = append(tk.Commands, readCommands(filepath.Join(dir, ".claude", "commands"), ScopeProject, "")...)
+	}
 
 	installed, _ := decodeJson[claudeInstalled](filepath.Join(configDir, "plugins", claudePluginsFile))
 	for key, installs := range installed.Plugins {
@@ -210,6 +215,7 @@ func ReadClaude(env Env, cwd string) Toolkit {
 			tk.Servers = append(tk.Servers, McpServer{Name: srvName, Transport: s.transport(), Scope: ScopePlugin, Plugin: name, State: stateOf(srvName, "")})
 		}
 		tk.Skills = append(tk.Skills, readSkills(filepath.Join(install.InstallPath, "skills"), ScopePlugin, name)...)
+		tk.Commands = append(tk.Commands, readCommands(filepath.Join(install.InstallPath, "commands"), ScopePlugin, name)...)
 	}
 	return finish(tk)
 }

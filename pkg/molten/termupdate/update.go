@@ -112,6 +112,16 @@ type Env struct {
 	// ConversationRest: what the transcript of the terminal's agent shows (companion.ConversationRest): at rest, open (a
 	// call waits for its result, or a turn is open), none yet, or not known; nil: not known.
 	ConversationRest func(blockId string) string
+	// ImagePath is the path of the private copy of an image of a message (convimage.Store.PathOf), and whether it is
+	// there; ImageMax the highest "[Image #N]" number the session's transcript holds (companion.ConversationImageMax), and
+	// whether the transcript could be read; Placeholders what the input watch saw of them. nil ImagePath: a message with
+	// images types nothing.
+	ImagePath    func(blockId string, id string) (string, bool)
+	ImageMax     func(blockId string) (int, bool)
+	Placeholders Placeholders
+	// SessionCommands: the commands and skills the agent's session has, read for the folder it runs in (never typed from
+	// the window's word); nil: only the commands the view knows (inlineCommands, menuCommands).
+	SessionCommands func(agent string, cwd string) []SlashCommand
 	// EffortLevels: the effort levels an agent takes for a model, in its order (#549); EffortKeysRemapped: the user
 	// moved the agent's effort keys; ClearEffort: forget a run's effort until its agent reports it again.
 	EffortLevels       func(agent string, model string) []string

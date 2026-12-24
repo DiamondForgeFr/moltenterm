@@ -16,12 +16,14 @@ import (
 	"github.com/wavetermdev/waveterm/pkg/molten/agentcontinuity"
 	"github.com/wavetermdev/waveterm/pkg/molten/attention"
 	"github.com/wavetermdev/waveterm/pkg/molten/companion"
+	"github.com/wavetermdev/waveterm/pkg/molten/convimage"
 	"github.com/wavetermdev/waveterm/pkg/molten/keepawake"
 	"github.com/wavetermdev/waveterm/pkg/molten/localroute"
 	"github.com/wavetermdev/waveterm/pkg/molten/proctree"
 	"github.com/wavetermdev/waveterm/pkg/panichandler"
 	"github.com/wavetermdev/waveterm/pkg/util/shellutil"
 	"github.com/wavetermdev/waveterm/pkg/util/utilfn"
+	"github.com/wavetermdev/waveterm/pkg/wavebase"
 	"github.com/wavetermdev/waveterm/pkg/waveobj"
 	"github.com/wavetermdev/waveterm/pkg/wps"
 	"github.com/wavetermdev/waveterm/pkg/wshrpc/wshclient"
@@ -120,6 +122,8 @@ type service struct {
 	prompts *promptWatchers
 	reports chan genReport
 	poke    chan struct{}
+	// images keeps the copies of the images of the messages written in the conversation views.
+	images *convimage.Store
 
 	lock    sync.Mutex
 	last    []OutdatedTerminal
@@ -149,6 +153,7 @@ func makeService() *service {
 		reports: make(chan genReport, reportsQueueSize),
 		poke:    make(chan struct{}, 1),
 		inputs:  makeInputWatch(attention.AgentRun, attention.AgentStatesPrecise),
+		images:  convimage.MakeStore(wavebase.GetWaveCachesDir()),
 	}
 	s.updater = MakeUpdater(Env{
 		LoadJob:     loadJob,
@@ -188,6 +193,10 @@ func makeService() *service {
 		RequestsFollowed: keepawake.RequestsFollowed,
 		Integration:      attention.AgentIntegration,
 		ConversationRest: companion.ConversationRest,
+		ImagePath:        s.images.PathOf,
+		ImageMax:         companion.ConversationImageMax,
+		Placeholders:     Placeholders{Highest: s.inputs.highestPlaceholder, Watch: s.inputs.watchPlaceholders},
+		SessionCommands:  sessionCommands,
 		EffortLevels: func(agent string, model string) []string {
 			return agentcontinuity.EffortLevels(agentEnv(), agent, model)
 		},
@@ -405,6 +414,43 @@ func (s *service) handle(_ context.Context, command string, _ localroute.Caller,
 		ctx, cancel := context.WithTimeout(context.Background(), runTimeout)
 		defer cancel()
 		return s.updater.typeConversation(ctx, req), nil
+	case ConversationImageStageCommand:
+		var req ConversationImageRequest
+		if err := utilfn.ReUnmarshal(&req, data); err != nil {
+			return nil, err
+		}
+		return s.images.Stage(req.BlockId, req.Data), nil
+	case ConversationImageDropCommand:
+		var req ConversationImageRequest
+		if err := utilfn.ReUnmarshal(&req, data); err != nil {
+			return nil, err
+		}
+		for _, id := range req.Ids {
+			s.images.Drop(req.BlockId, id)
+		}
+		return nil, nil
+	case ConversationFilesCommand:
+		var req ConversationFilesRequest
+		if err := utilfn.ReUnmarshal(&req, data); err != nil {
+			return nil, err
+		}
+		if req.BlockId == "" {
+			return nil, fmt.Errorf("no terminal given")
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), storeTimeout)
+		defer cancel()
+		return s.updater.ConversationFiles(ctx, req), nil
+	case ConversationSlashCommand:
+		var req ConversationSlashRequest
+		if err := utilfn.ReUnmarshal(&req, data); err != nil {
+			return nil, err
+		}
+		if req.BlockId == "" {
+			return nil, fmt.Errorf("no terminal given")
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), storeTimeout)
+		defer cancel()
+		return s.updater.ConversationSlash(ctx, req), nil
 	case AgentRestartCommand:
 		var req AgentRestartRequest
 		if err := utilfn.ReUnmarshal(&req, data); err != nil {
@@ -439,10 +485,21 @@ func Start() {
 	}
 	go s.recordLoop()
 	go s.publishLoop()
+	go func() {
+		defer func() {
+			panichandler.PanicHandler("molten:termupdate:imagesweep", recover())
+		}()
+		s.images.Sweep()
+	}()
 	rpcClient := wshclient.GetBareRpcClient()
+	rpcClient.EventListener.On(wps.Event_BlockClose, func(event *wps.WaveEvent) {
+		if blockId, ok := event.Data.(string); ok && blockId != "" {
+			s.images.DropBlock(blockId)
+		}
+	})
 	rpcClient.EventListener.On(molten.AgentStateEvent, func(*wps.WaveEvent) { s.trigger() })
 	rpcClient.EventListener.On(wps.Event_BlockJobStatus, func(*wps.WaveEvent) { s.trigger() })
-	for _, event := range []string{molten.AgentStateEvent, wps.Event_BlockJobStatus} {
+	for _, event := range []string{molten.AgentStateEvent, wps.Event_BlockJobStatus, wps.Event_BlockClose} {
 		wshclient.EventSubCommand(rpcClient, wps.SubscriptionRequest{Event: event, AllScopes: true}, nil)
 	}
 }

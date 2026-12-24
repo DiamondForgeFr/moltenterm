@@ -92,6 +92,8 @@ type ConversationRequest struct {
 	RunStarted int64  `json:"runstarted,omitempty"`
 	// ClearConfirmed: the writer chose "clear the terminal's prompt and send" for this message.
 	ClearConfirmed bool `json:"clearconfirmed,omitempty"`
+	// Images: the ids wavesrv gave the images of the draft (convimage); never a path, which wavesrv builds itself.
+	Images []string `json:"images,omitempty"`
 }
 
 // ConversationResult is the answer to a ConversationRequest. Submitted: Enter was pressed; the message counts as sent
@@ -189,7 +191,7 @@ func convRefusal(r AgentInputResult, typed bool) ConversationResult {
 func (u *Updater) typeConversation(ctx context.Context, req ConversationRequest) ConversationResult {
 	blockId := req.BlockId
 	text := cleanMessage(req.Text)
-	if text == "" {
+	if text == "" && len(req.Images) == 0 {
 		return convRefusal(refused(InputReasonUnknownAction, uimsg.Make("termupdate.line.none"), "There is no line to type: nothing was typed."), false)
 	}
 	if utf8.RuneCountInString(text) > MaxConversationText {
@@ -198,6 +200,10 @@ func (u *Updater) typeConversation(ctx context.Context, req ConversationRequest)
 	}
 	if u.env.RequestInFlight == nil {
 		return convRefusal(refusedCannotType(), false)
+	}
+	paths, refusal := u.imageRefusal(blockId, req.Images)
+	if refusal != nil {
+		return convRefusal(*refusal, false)
 	}
 	if !u.begin(blockId) {
 		return convRefusal(refusedBusy(), false)
@@ -225,22 +231,30 @@ func (u *Updater) typeConversation(ctx context.Context, req ConversationRequest)
 		return convRefusal(base(refused(InputReasonNotYet, uimsg.Make("termupdate.conversation.notyet", "agent", name),
 			fmt.Sprintf("Writing to %s from the conversation is not available yet: write in its terminal. Nothing was typed.", name))), false)
 	}
-	if strings.ContainsRune(modeStartChars, rune(text[0])) {
-		return convRefusal(base(refused(InputReasonModeStart, uimsg.Make("termupdate.conversation.modestart", "agent", name),
-			fmt.Sprintf("A message that starts with ! # or & is not read by %s as a message: start it with a word. Nothing was typed.", name))), false)
+	if text != "" && strings.ContainsRune(modeStartChars, rune(text[0])) {
+		spaced, allowed := modeStartText(text, ModeStartWithSpace)
+		if !allowed {
+			return convRefusal(base(refused(InputReasonModeStart, uimsg.Make("termupdate.conversation.modestart", "agent", name),
+				fmt.Sprintf("A message that starts with ! # or & is not read by %s as a message: start it with a word. Nothing was typed.", name))), false)
+		}
+		text = spaced
 	}
 	kind := KindMessage
 	if strings.HasPrefix(text, "/") {
-		if strings.Contains(text, "\n") || !slashName.MatchString(text) || !knownCommand(agent, strings.Fields(text)[0]) {
+		if !u.commandStart(st, agent, text) {
 			return convRefusal(base(refused(InputReasonSlashStart, uimsg.Make("termupdate.conversation.slashstart", "agent", name),
 				fmt.Sprintf("A message that starts with / is read by %s as a command: write one of its commands alone on one line, or start the message with a word. Nothing was typed.", name))), false)
+		}
+		if len(paths) > 0 {
+			return convRefusal(base(refused(InputReasonImageCommand, uimsg.Make("termupdate.conversation.image.command", "agent", name),
+				fmt.Sprintf("An image goes with a message, not with a command of %s: send the command alone. Nothing was typed.", name))), false)
 		}
 		kind = KindSlash
 		if menuOpening(agent, text) != "" {
 			kind = KindMenu
 		}
 	}
-	if endsWithMention(text) {
+	if text != "" && endsWithMention(text) {
 		return convRefusal(base(refused(InputReasonMentionEnd, uimsg.Make("termupdate.conversation.mentionend", "agent", name),
 			fmt.Sprintf("A message that ends with an @ mention is completed by %s instead of sent: add a word after it. Nothing was typed.", name))), false)
 	}
@@ -248,9 +262,10 @@ func (u *Updater) typeConversation(ctx context.Context, req ConversationRequest)
 	if strings.HasSuffix(text, `\`) {
 		text += " "
 	}
-	// Only a message is queued by the agent while it works; a command typed then would run at once or be taken for text.
+	// Only a message is queued by the agent while it works; a command typed then would run at once or be taken for text. An
+	// image is never typed then: its placeholder is awaited with the agent at rest, so that nothing else draws one meanwhile.
 	queues := func() bool {
-		return kind == KindMessage && queuingAgents[agent] && u.holdsApprovals(blockId, agent)
+		return kind == KindMessage && len(paths) == 0 && queuingAgents[agent] && u.holdsApprovals(blockId, agent)
 	}
 
 	// gate reads checks 1 to 6 again; typed: the text is already in the prompt, which a refusal never empties.
@@ -351,23 +366,28 @@ func (u *Updater) typeConversation(ctx context.Context, req ConversationRequest)
 		}
 		clear = true
 	}
-	// key types one key, after every check is read once more, right before it (sendCheckedSteps). typed: the message is in
-	// the prompt already. A human's text that comes in meanwhile stops every key, the one that empties the prompt included.
+	// stillClear reads every check once more, and that no human's text came into the prompt: nil when a key may be pressed.
+	// typed: the message, or its images, are in the prompt already.
+	stillClear := func(typed bool) *ConversationResult {
+		if late := gate(typed); late != nil {
+			return late
+		}
+		if u.inputState(blockId).Foreign {
+			r := refused(InputReasonHumanDraft, uimsg.Make("termupdate.conversation.humandraft", "agent", name),
+				fmt.Sprintf("Text was typed in %s's terminal while the message was on its way: nothing more was pressed.", name))
+			r.Offer = OfferGoto
+			res := convRefusal(base(r), typed)
+			return &res
+		}
+		return nil
+	}
+	// key types one key, after every check is read once more, right before it (sendCheckedSteps). A human's text that comes
+	// in meanwhile stops every key, the one that empties the prompt included.
 	key := func(typed bool, data string) *ConversationResult {
 		var late *ConversationResult
 		before := func() bool {
-			if late = gate(typed); late != nil {
-				return false
-			}
-			if u.inputState(blockId).Foreign {
-				r := refused(InputReasonHumanDraft, uimsg.Make("termupdate.conversation.humandraft", "agent", name),
-					fmt.Sprintf("Text was typed in %s's terminal while the message was on its way: nothing more was pressed.", name))
-				r.Offer = OfferGoto
-				res := convRefusal(base(r), typed)
-				late = &res
-				return false
-			}
-			return true
+			late = stillClear(typed)
+			return late == nil
 		}
 		sent, err := u.sendCheckedSteps(ctx, blockId, st.agent, st.shell.Pid, []string{data}, true, before)
 		switch {
@@ -387,12 +407,25 @@ func (u *Updater) typeConversation(ctx context.Context, req ConversationRequest)
 			return *r
 		}
 	}
+	inPrompt := false
+	if len(paths) > 0 {
+		if r := u.typeImages(imageTyping{
+			blockId: blockId, name: name, paths: paths, key: key, stillClear: stillClear,
+			wrap: base, agent: agent,
+		}); r != nil {
+			return *r
+		}
+		inPrompt = true
+		text = " " + text
+	}
 	typedText := pasteStart + text + pasteEnd
 	if kind != KindMessage {
 		typedText = text
 	}
-	if r := key(false, typedText); r != nil {
-		return *r
+	if strings.TrimSpace(text) != "" {
+		if r := key(inPrompt, typedText); r != nil {
+			return *r
+		}
 	}
 	// Taken before the key: the agent's record of the message is dated by the key, not by the pause after it.
 	enterAt := u.env.Now().UnixMilli()
