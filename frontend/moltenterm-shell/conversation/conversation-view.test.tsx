@@ -343,7 +343,10 @@ describe("the steps of the agent's work (AC-2, AC-9)", () => {
         expect(html).toContain("Read the code");
         expect(html).toContain("Rename");
         expect(html).toContain("Add a test");
-        expect(html.match(/df-step-seg/g)).toHaveLength(3);
+        // One step on the rail for each task: a done ring, the loader of the one in progress, a ring still to come.
+        expect(html.match(/data-testid="conversation-step"/g)).toHaveLength(3);
+        expect(html.match(/mt-conv-ring" data-done=""/g)).toHaveLength(1);
+        expect(html.match(/mt-conv-ring"( role)/g)).toHaveLength(1);
         expect(html).toContain('data-status="doing"');
         expect(html).toContain('data-status="todo"');
         expect(html).toContain("df-domino-loader");

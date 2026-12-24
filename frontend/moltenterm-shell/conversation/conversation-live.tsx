@@ -43,7 +43,7 @@ function sayOf(agent: AgentStateInfo): Say {
 
 function Mark({ mark, label }: { mark: Say["mark"]; label: string }) {
     if (mark === "loader") {
-        return <DominoLoader label={label} />;
+        return <DominoLoader className="mt-dominos-icon" label={label} />;
     }
     if (mark === "done") {
         return <DoneMark label={label} />;

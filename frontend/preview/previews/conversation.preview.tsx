@@ -13,6 +13,7 @@ import { AgentStateInfo } from "../../moltenterm-shell/agent-state-model";
 import { CompanionImage } from "../../moltenterm-shell/companion/companion-tips-model";
 import { Folds, ScrollMemory } from "../../moltenterm-shell/conversation/conversation-kept";
 import {
+    conversationRows,
     ConversationState,
     ConvItem,
     ConvSubagent,
@@ -45,8 +46,9 @@ const Width = Number(query.get("width")) || 1180;
 const Height = Number(query.get("height")) || 640;
 const Only = query.get("frame");
 
-// Fixed times, so the durations of the frames are the same on every load.
-const T0 = 1_760_000_000_000;
+// The frames start a minute ago, so the clocks of what is still going on read seconds, as they would at work; the
+// durations between records are fixed.
+const T0 = Date.now() - 60_000;
 const sec = (n: number) => T0 + n * 1000;
 
 let nextKey = 0;
@@ -271,6 +273,9 @@ const finished: ConversationState = ready(
     { earlier: true }
 );
 
+// The first turn of the session above, on its own: a finished answer with its changes to review.
+const answered: ConversationState = ready([finished.turns[0]]);
+
 // A message with pictures: two that open, one that cannot be read.
 const withImages: ConversationState = ready([
     turn(
@@ -428,6 +433,12 @@ function unfoldedStep(state: ConversationState, which: "first" | "last" | "all")
     return { anchor: { following: true }, sizes: {}, folds };
 }
 
+// The list opens on its first turn instead of its end, so the developer is "scrolled up": the control that goes back to the
+// end, with the step the agent is on, takes the place of the state line.
+function firstTurnKey(state: ConversationState, earlier: EarlierHeld): string {
+    return conversationRows(state, earlier).find((row) => row.kind === "turn").key;
+}
+
 type FrameSpec = {
     name: string;
     state: ConversationState;
@@ -444,10 +455,18 @@ const frames: FrameSpec[] = [
     { name: "narration", state: fromNarration, agent: agentOf("working") },
     { name: "unfolded", state: fromNarration, agent: agentOf("working"), memory: unfoldedStep(fromNarration, "all") },
     { name: "permission", state: waitsForYou, agent: agentOf("waiting", { message: "Allow npm test -- cart?" }) },
-    { name: "done", state: finished, agent: agentOf("idle"), terminal: true },
+    { name: "done", state: answered, agent: agentOf("idle"), terminal: true },
+    { name: "turns", state: finished, agent: agentOf("idle"), terminal: true },
     { name: "images", state: withImages, agent: agentOf("idle"), images: true },
     { name: "subagents", state: withSubagents, agent: agentOf("working"), earlier: earlierHeld },
     { name: "earlier", state: finished, agent: agentOf("idle"), earlier: earlierEnd, terminal: true },
+    {
+        name: "scrolled",
+        state: withSubagents,
+        agent: agentOf("working"),
+        earlier: earlierHeld,
+        memory: { anchor: { following: false, key: firstTurnKey(withSubagents, earlierHeld), offset: 0 }, sizes: {} },
+    },
     { name: "queued", state: withQueue, agent: agentOf("working") },
     { name: "compacted", state: compacted, agent: agentOf("working") },
     {
