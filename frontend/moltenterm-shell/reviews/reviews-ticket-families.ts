@@ -9,6 +9,7 @@
 
 import type { ReviewMergedPr } from "./reviews-merged-model";
 import type { ReviewPr, ReviewTicketParts } from "./reviews-model";
+import type { PrDelivery, UpcomingCarry } from "./reviews-upcoming-model";
 
 // The Epic is a grouper, not a ticket delivered in parts: its Stories keep their own cards. Same rule as the Go side's
 // IsEpicType (pkg/molten/mission/reviews_parts.go): the issue type's name says it.
@@ -166,11 +167,14 @@ export function groupedPrNumbers(families: readonly TicketFamily[]): Set<number>
 }
 
 // wholeDelivery (FR-REV-037, AC-5): whether an open pull request is the whole delivery of its ticket, the one the ticket
-// has (open or merged lately, no sub-ticket) and the one that closes it. Only then is a sub-agent on another branch of the
-// ticket a retry of that pull request; in any other ticket it is on another part. false: another part; undefined: not
-// known (the pull request is not listed, has no ticket, or its closing is not known), which keeps the sub-agent's hold.
-export function wholeDelivery(input: FamilyInput): (pr: number) => boolean | undefined {
-    return (number) => {
+// has (open or merged lately, no sub-ticket) and the one that closes it. In any other ticket a sub-agent on another branch
+// of the ticket may be starting another part, and git says which it is (carries: what wavesrv read of the sub-agent's
+// branch, for the head the pull request has now): a branch that carries the pull request's commits is a retry of it or
+// work built on it, and holds it whatever the ticket's shape. false only when the pull request is not the whole delivery
+// and git says the branch carries none of its commits (another part started from the trunk); undefined: not known (the
+// pull request is not listed, has no ticket, its closing is not known, or git could not say), which keeps the hold.
+export function wholeDelivery(input: FamilyInput, carries?: readonly UpcomingCarry[]): PrDelivery {
+    const whole = (number: number): boolean | undefined => {
         const pr = input.listed.find((p) => p.number === number);
         if (pr == null || !(pr.ticket > 0)) {
             return undefined;
@@ -183,5 +187,14 @@ export function wholeDelivery(input: FamilyInput): (pr: number) => boolean | und
             return false;
         }
         return pr.ticketcloses == null ? undefined : pr.ticketcloses === "yes";
+    };
+    return (number, sibling) => {
+        const delivery = whole(number);
+        if (delivery !== false || !sibling) {
+            return delivery;
+        }
+        const head = input.listed.find((p) => p.number === number)?.headoid;
+        const fact = (carries ?? []).find((c) => c.pr === number && c.branch === sibling && !!head && c.head === head);
+        return fact == null ? undefined : fact.carries ? true : false;
     };
 }

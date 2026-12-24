@@ -109,6 +109,11 @@ export type UpcomingPrBranch = {
 // must match UpcomingStarter in pkg/molten/mission/upcoming_starters.go
 export type UpcomingStarter = { branch: string; worktree: string; blockid: string };
 
+// must match UpcomingCarry in pkg/molten/mission/upcoming_carries.go (FR-REV-037, AC-5): what git says about the branch of
+// a sub-agent at work, for an open pull request of its ticket: whether the branch carries the pull request's work, read for
+// the pull request's head `head`. No entry for a pair git could not answer for.
+export type UpcomingCarry = { pr: number; head: string; branch: string; carries: boolean };
+
 // must match UpcomingAnswer in pkg/molten/mission/upcoming.go
 export type UpcomingAnswer = {
     dir: string;
@@ -118,6 +123,7 @@ export type UpcomingAnswer = {
     drafts?: UpcomingDraft[];
     leftovers?: UpcomingLeftover[];
     prbranches?: UpcomingPrBranch[];
+    carries?: UpcomingCarry[];
     // #2572: the linked worktrees whose work a still running agent terminal started.
     starters?: UpcomingStarter[];
     // Whether the project's workflow has a Human Testing column (#1172); unset when it declares no statuses.
@@ -351,7 +357,8 @@ const SubagentRunningRank = 5;
 // several parts has several pull requests; a sub-agent in the worktree of another open pull request's branch works on
 // that one, which is another part, so it is no sibling of this card (prBranches: the heads of the open pull requests).
 // Nor is one on a branch with no pull request yet, unless it is known to work for this one: its task names the pull
-// request or its branch, or this pull request is the whole delivery of its ticket (delivery, FR-REV-037 AC-5).
+// request or its branch, or this pull request is the whole delivery of its ticket, or git says the sub-agent's branch
+// carries the pull request's commits (delivery, FR-REV-037 AC-5, workedForPr).
 export function branchAgents(
     upcoming: UpcomingAnswer,
     states: AgentStatesData,
@@ -472,22 +479,27 @@ function ticketSiblings(
     );
 }
 
-// PrDelivery (FR-REV-037): whether an open pull request, by its number, is the whole delivery of its ticket (the one pull
-// request the ticket has, and it closes it), false when it is one part of its ticket, undefined when that is not known.
-export type PrDelivery = (pr: number) => boolean | undefined;
+// PrDelivery (FR-REV-037): whether the work of a sub-agent on another branch of a pull request's ticket is not this pull
+// request's. false only when both are known: the pull request is one part of its ticket, not its whole delivery (it is not
+// the only pull request the ticket has, or it does not close it), and git says the sub-agent's branch (sibling) carries
+// none of the pull request's commits. true or undefined (not known) keeps the sub-agent's hold. Without a sibling branch,
+// the delivery alone answers.
+export type PrDelivery = (pr: number, sibling?: string) => boolean | undefined;
 
 // workedForPr (FR-REV-037, AC-5): a sub-agent on another branch of the pull request's ticket, with no pull request of its
 // own, works for this pull request when something says so: its task names the pull request or its branch. Without such
-// a sign it is the ticket's work, which is this pull request's only when the pull request is the whole of the ticket's
-// delivery: in a ticket of several pull requests or parts, or on a pull request that does not close its ticket ("Part
-// of #N"), the same agent is more likely starting another part, and holds nothing. A delivery not known keeps the hold.
+// a sign it is the ticket's work, which is this pull request's when the pull request is the whole of the ticket's
+// delivery, or when its branch carries the pull request's commits (a retry, or work built on it): a pull request with
+// corrections coming is not ready to merge. In a ticket of several parts, or on a pull request that does not close its
+// ticket ("Part of #N"), a branch that carries none of them is another part started from the trunk, and holds nothing.
+// Nothing known about it keeps the hold.
 function workedForPr(
     a: BranchAgent,
     branch: string,
     own: { ticket: number; pr: number },
     delivery?: PrDelivery
 ): boolean {
-    return namesPr(a.description, branch, own.pr) || delivery?.(own.pr) !== false;
+    return namesPr(a.description, branch, own.pr) || delivery?.(own.pr, a.branch) !== false;
 }
 
 // siblingSubagent (#2634): a sub-agent placed in a worktree on another branch of the PR's ticket, in any state. Its

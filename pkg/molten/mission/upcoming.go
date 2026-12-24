@@ -149,6 +149,9 @@ type UpcomingAnswer struct {
 	PrBranches []UpcomingPrBranch `json:"prbranches,omitempty"`
 	// Starters: the linked worktrees whose work an agent terminal still running started (#2572).
 	Starters []UpcomingStarter `json:"starters,omitempty"`
+	// Carries: for each open PR and each branch of a sub-agent at work that may work for it, whether git says the branch
+	// carries the PR's work (FR-REV-037, upcoming_carries.go). A pair git could not answer for is not listed.
+	Carries []UpcomingCarry `json:"carries,omitempty"`
 	// HumanTesting: whether the project's workflow has a Human Testing column (UpcomingHumanTestingYes, …No), ""
 	// when it declares none (#1172).
 	HumanTesting string      `json:"humantesting,omitempty"`
@@ -221,6 +224,8 @@ type upcomingState struct {
 	// The commits each candidate has ahead of the target, by the two commits (aheadKey): the last answer's, so a branch
 	// nobody touched costs no git call (#2844).
 	ahead map[string]int
+	// Whether a sub-agent's branch carries an open PR's work, by the commits it was read for (carryOf, upcoming_carries.go).
+	carries map[string]bool
 	// The pull requests looked up by head for the candidates the snapshot names no closed one for, by branch and tip
 	// (#2962, upcoming_prlookup.go).
 	prLookups map[string]prLookup
@@ -471,6 +476,7 @@ func (u *Upcoming) compute(dir string, places []AgentPlace) UpcomingAnswer {
 	answer.TicketsError = ticketErr
 	answer.Branches = ApplyUpcomingTickets(branches, tickets)
 	answer.Drafts = ApplyDraftTickets(drafts, tickets)
+	answer.Carries = u.carriesOf(g, state, snap, ticketRes, answer.Agents, shas)
 	return answer
 }
 

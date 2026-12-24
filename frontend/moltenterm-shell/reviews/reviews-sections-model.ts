@@ -59,8 +59,9 @@ export type CardContext = {
     // The heads of the project's open pull requests (FR-REV-037): the branch of another open pull request is another
     // part of a ticket, never a retry of this card's.
     prBranches?: ReadonlySet<string>;
-    // Whether an open pull request is the whole delivery of its ticket (FR-REV-037, AC-5): a sub-agent on another branch
-    // of the ticket holds the pull request only then, or when its task names the pull request. Absent: not known.
+    // Whether a sub-agent on another branch of an open pull request's ticket is not at work for it (FR-REV-037, AC-5): the
+    // pull request is not the whole delivery of its ticket and git says that branch carries none of its commits. Else the
+    // sub-agent holds it, as does one whose task names the pull request. Absent: not known.
     delivery?: PrDelivery;
     // What the tickets with parts are read from (FR-REV-037, reviews-ticket-model.ts): every reader of the card states gets
     // it with the context, so a pull request is counted where its ticket's card lists it.
