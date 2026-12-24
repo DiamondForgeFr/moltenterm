@@ -198,6 +198,9 @@ type convTurn struct {
 	interrupted bool
 	cut         bool
 	items       []*ConvItem
+	// partial: the transcript was read from the middle of this turn, so its message and its first records are not
+	// here. The window does not hold it: a page of earlier turns reads it whole.
+	partial bool
 }
 
 var convRevCounter atomic.Int64
@@ -233,6 +236,14 @@ type Timeline struct {
 	idOrder   []string
 	// lastUnknown: the last item added when it is an unknown record, which the next unknown one joins.
 	lastUnknown *ConvItem
+
+	// planPrev is the task list as the last plan call left it, and planTouched the tasks (planIds) this turn created or
+	// changed against it: a turn's plan holds those only, so a task left open or done by an earlier turn is not in it.
+	planPrev    []Todo
+	planTouched []string
+	// unresolved: the first turn where the plan could not be told from what was read (a list with nothing before it, or a
+	// change of a task this read never saw created). A page of earlier turns reads further back for it.
+	unresolved *convTurn
 }
 
 func makeTimeline() *Timeline {
@@ -333,6 +344,7 @@ func (tl *Timeline) openTurn(at int64) *convTurn {
 	tl.turns = append(tl.turns, turn)
 	// An unknown record of the turn before is not joined by the first one of this.
 	tl.lastUnknown = nil
+	tl.planTouched = nil
 	tl.touch(turn, nil)
 	tl.trim()
 	return turn
@@ -404,6 +416,7 @@ func (tl *Timeline) add(kind string, at int64) *ConvItem {
 	turn := tl.current()
 	if turn == nil {
 		turn = tl.openTurn(at)
+		turn.partial = tl.firstOff > 0
 	}
 	item := &ConvItem{Key: tl.itemKey(), Kind: kind, At: at, turn: turn}
 	turn.items = append(turn.items, item)
@@ -704,18 +717,49 @@ func (tl *Timeline) clear(at int64) {
 	tl.endTurn(at)
 }
 
-// plan keeps the agent's task list as it stands at this record. A list that did not change since the last snapshot is
-// kept once, so a turn that rewrites its list on every call holds a snapshot per change.
-func (tl *Timeline) plan(todos []Todo, at int64) {
-	if tl.skip || len(todos) == 0 {
+// plan keeps the agent's plan as this record leaves it, as the tasks the turn created or changed: the list the agent
+// holds carries tasks over from earlier turns, and a turn that listed them again would show other steps read from a
+// transcript's tail or from a page than read whole. A task is the turn's once it is new, or its status differs, against
+// the list the record before left (a task is told by its text, so a task that is only renamed is a new one). full: the
+// record gave the whole list (TodoWrite, a task list read back) rather than one task. A list that did not change since
+// the last snapshot is kept once, so a turn that rewrites its list on every call holds a snapshot per change.
+func (tl *Timeline) plan(todos []Todo, at int64, full bool) {
+	if tl.skip {
 		return
 	}
 	if len(todos) > MaxTodos {
 		todos = todos[:MaxTodos]
 	}
-	snapshot := make([]Todo, len(todos))
+	all := make([]Todo, len(todos))
 	for i, todo := range todos {
-		snapshot[i] = Todo{Text: cutString(termtext.RevealHidden(termtext.Plain(todo.Text)), convPlanText), Status: todo.Status, At: todo.At}
+		all[i] = Todo{Text: cutString(termtext.RevealHidden(termtext.Plain(todo.Text)), convPlanText), Status: todo.Status, At: todo.At}
+	}
+	prev := tl.planPrev
+	tl.planPrev = all
+	if len(all) == 0 {
+		return
+	}
+	if full && len(prev) == 0 {
+		tl.noteUnresolved()
+	}
+	ids := planIds(all)
+	before := map[string]string{}
+	for i, id := range planIds(prev) {
+		before[id] = prev[i].Status
+	}
+	for i, id := range ids {
+		if status, had := before[id]; (!had || status != all[i].Status) && !slices.Contains(tl.planTouched, id) {
+			tl.planTouched = append(tl.planTouched, id)
+		}
+	}
+	var snapshot []Todo
+	for i, id := range ids {
+		if slices.Contains(tl.planTouched, id) {
+			snapshot = append(snapshot, all[i])
+		}
+	}
+	if len(snapshot) == 0 {
+		return
 	}
 	last, count := tl.lastPlan()
 	if last != nil && samePlan(last.Plan, snapshot) {
@@ -734,6 +778,34 @@ func (tl *Timeline) plan(todos []Todo, at int64) {
 	}
 	item.Plan = snapshot
 	tl.settle(item)
+}
+
+// planIds tells the tasks of a list apart by their text, the n-th task of the same text getting its own.
+func planIds(todos []Todo) []string {
+	seen := map[string]int{}
+	ids := make([]string, len(todos))
+	for i, todo := range todos {
+		n := seen[todo.Text]
+		seen[todo.Text] = n + 1
+		ids[i] = todo.Text
+		if n > 0 {
+			ids[i] = fmt.Sprintf("%s\x00%d", todo.Text, n)
+		}
+	}
+	return ids
+}
+
+// noteUnresolved: the plan of the turn being read could not be told from what this read holds. A turn the read began in
+// the middle of is not counted: a page leaves it out.
+func (tl *Timeline) noteUnresolved() {
+	if cur := tl.current(); tl.unresolved == nil && cur != nil && !cur.partial {
+		tl.unresolved = cur
+	}
+}
+
+// PlanUnresolved tells whether a turn this read holds whole has a plan that needs what comes before the read.
+func (tl *Timeline) PlanUnresolved() bool {
+	return tl.unresolved != nil && slices.Contains(tl.turns, tl.unresolved)
 }
 
 // lastPlan is the latest plan snapshot of the current turn, and how many the turn holds.
@@ -817,24 +889,52 @@ func (item *ConvItem) snapshot() ConvItem {
 // of all of them. keys lists the turns the window holds, so it drops the others: the newest turns that fit budget bytes
 // (the newest one always, its oldest items cut when it alone is over), the older ones being left to the terminal until
 // the view pages them (cut). since 0 gives everything. The answer shares nothing with the timeline.
+//
+// A turn the transcript was read from the middle of is not one of them while a later turn exists (Earlier says there
+// is more before): the page before the oldest turn the window holds reads it whole, and its records shown here without
+// their message would be shown twice and in two shapes.
 func (tl *Timeline) Turns(since int64, budget int) (turns []ConvTurn, keys []string, cut bool) {
 	if since > tl.rev {
 		since = 0
 	}
-	first, used := len(tl.turns), 0
+	list := tl.turns
+	if len(list) > 1 && list[0].partial {
+		list = list[1:]
+	}
+	return turnsOf(list, since, budget)
+}
+
+// Page lists the turns of a transcript read on its own, oldest first, for the window that pages back: the turn the
+// read began in the middle of is left out (the page before this one reads it whole), then the newest maxTurns, then the
+// newest that fit budget bytes. The newest turn is always there, its oldest items cut (and said to be) when it alone is
+// over the budget. more: turns were left out, or exist before the read.
+func (tl *Timeline) Page(maxTurns int, budget int) (turns []ConvTurn, more bool) {
+	list := tl.turns
+	if len(list) > 0 && list[0].partial {
+		list, more = list[1:], true
+	}
+	if len(list) > maxTurns {
+		list, more = list[len(list)-maxTurns:], true
+	}
+	turns, _, cut := turnsOf(list, 0, budget)
+	return turns, more || cut || tl.Earlier()
+}
+
+func turnsOf(list []*convTurn, since int64, budget int) (turns []ConvTurn, keys []string, cut bool) {
+	first, used := len(list), 0
 	for first > 0 {
-		used += tl.turns[first-1].size()
-		if used > budget && first < len(tl.turns) {
+		used += list[first-1].size()
+		if used > budget && first < len(list) {
 			break
 		}
 		first--
 	}
 	cut = first > 0
-	keys = make([]string, 0, len(tl.turns)-first)
-	for i, turn := range tl.turns[first:] {
+	keys = make([]string, 0, len(list)-first)
+	for i, turn := range list[first:] {
 		keys = append(keys, turn.key)
 		from := 0
-		if first+i == len(tl.turns)-1 {
+		if first+i == len(list)-1 {
 			from = turn.keepFrom(budget)
 			cut = cut || from > 0
 		}

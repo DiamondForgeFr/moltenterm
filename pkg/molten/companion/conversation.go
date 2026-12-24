@@ -196,7 +196,9 @@ func (w *watcher) syncConversation() {
 	}
 }
 
-// conversationKey changes with what a conversation view shows: the watcher's state and the timeline's revision.
+// conversationKey changes with what a conversation view shows: the watcher's state, the timeline's revision and what the
+// strip of sub-agents holds. A sub-agent ends, is found quiet or starts waiting with no record in the transcript, so no
+// turn changes: the session's version and the lead work's revision are the ones that move then.
 func (w *watcher) conversationKey() (string, int64) {
 	if !w.convWanted {
 		return "", 0
@@ -204,13 +206,14 @@ func (w *watcher) conversationKey() (string, int64) {
 	w.lock.Lock()
 	defer w.lock.Unlock()
 	defer w.lockSession()()
-	rev := int64(0)
+	rev, sv := int64(0), int64(0)
 	if w.session != nil {
+		sv = w.session.Version
 		if tl := w.session.Timeline(); tl != nil {
 			rev = tl.Rev()
 		}
 	}
-	return fmt.Sprintf("%d/%d", w.version, rev), rev
+	return fmt.Sprintf("%d/%d/%d/%d", w.version, rev, sv, w.m.registry().Revision(w.blockId)), rev
 }
 
 func (w *watcher) publishConversationIfChanged() {

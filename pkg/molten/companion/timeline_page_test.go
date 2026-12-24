@@ -181,6 +181,166 @@ func TestEarlierTurnsSayWhenATurnIsTooLong(t *testing.T) {
 	}
 }
 
+// Two turns in a row that together are over the reply budget still make a page: the budget keeps the newest turns that
+// fit, and the newest one always. Walking back a transcript of such turns reaches the first one.
+func TestEarlierTurnsBigTurnsInARowStillMakePages(t *testing.T) {
+	lowerPageWindows(t, 64*1024, 256*1024)
+	old := convReplyBytes
+	convReplyBytes = 40 * 1024
+	t.Cleanup(func() { convReplyBytes = old })
+	path, offsets := writeLongTranscript(t, t.TempDir(), 40, 25000, -1)
+	a := MakeClaudeAdapter([]string{"/nowhere"})
+
+	before := offsets[30]
+	var seen []string
+	for pages := 0; ; pages++ {
+		page, err := readTurnsBefore(path, a, before)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if page.Unreadable || len(page.Turns) == 0 {
+			t.Fatalf("page %d: two turns over the budget make no page: %+v", pages, page)
+		}
+		var keys []string
+		for _, turn := range page.Turns {
+			keys = append(keys, turn.Key)
+		}
+		seen = append(keys, seen...)
+		if !page.Earlier {
+			break
+		}
+		off, _ := turnOffset(page.Turns[0].Key)
+		before = off
+		if pages > 60 {
+			t.Fatal("the pages never reach the start")
+		}
+	}
+	if len(seen) != 30 {
+		t.Fatalf("%d turns, want 30", len(seen))
+	}
+	for i, key := range seen {
+		if key != keyOf(offsets[i]) {
+			t.Fatalf("turn %d is %s, want %s", i, key, keyOf(offsets[i]))
+		}
+	}
+}
+
+// A turn that alone is over the budget is returned, its oldest items left out and the turn said to be cut.
+func TestEarlierTurnsATurnOverTheBudgetIsCutAndSaysSo(t *testing.T) {
+	lowerPageWindows(t, 64*1024, 256*1024)
+	old := convReplyBytes
+	convReplyBytes = 8 * 1024
+	t.Cleanup(func() { convReplyBytes = old })
+	path, offsets := writeLongTranscript(t, t.TempDir(), 10, 20000, -1)
+	page, err := readTurnsBefore(path, MakeClaudeAdapter([]string{"/nowhere"}), offsets[5])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(page.Turns) != 1 || !page.Earlier {
+		t.Fatalf("the newest turn, and more before it: %+v", page)
+	}
+	turn := page.Turns[0]
+	if turn.Key != keyOf(offsets[4]) || !turn.Cut || len(turn.Items) == 0 || len(turn.ItemKeys) != len(turn.Items) {
+		t.Errorf("the turn is returned cut, saying so: %+v", turn)
+	}
+}
+
+// A transcript read from a point inside a turn (the tail of a long one) starts with records whose message is before the
+// read. The window does not hold that turn: the first page reads it whole, so every turn is there once, whole, in order.
+func TestReadFromTheMiddleOfATurnEveryTurnIsThereOnceAndWhole(t *testing.T) {
+	lowerPageWindows(t, 3*1024, 1024*1024)
+	path, offsets := writeLongTranscript(t, t.TempDir(), 30, 300, -1)
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The line after the question of turn 10: its answer.
+	mid := offsets[10]
+	for data[mid] != '\n' {
+		mid++
+	}
+	mid++
+	a := MakeClaudeAdapter([]string{"/nowhere"})
+	s := newConversationSession(a, path, false, true)
+	f := openTestFollower(t, path)
+	f.offset = mid
+	pollConversation(t, a, s, f)
+
+	live := allTurns(t, s)
+	_, keys, _ := s.Timeline().Turns(0, convReplyBytes)
+	if len(live) != 19 || live[0].Key != keyOf(offsets[11]) || len(keys) != 19 || keys[0] != keyOf(offsets[11]) {
+		t.Fatalf("the window holds the turns after the one it began in, not that one: %d turns from %s, keys %v", len(live), live[0].Key, keys[:min(len(keys), 2)])
+	}
+	if !s.Timeline().Earlier() {
+		t.Error("the turn left out is before the first one held")
+	}
+
+	var earlier []ConvTurn
+	before, _ := turnOffset(live[0].Key)
+	for pages := 0; ; pages++ {
+		page, err := readTurnsBefore(path, a, before)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if page.Unreadable || len(page.Turns) == 0 || pages > 30 {
+			t.Fatalf("page %d: %+v", pages, page)
+		}
+		earlier = append(append([]ConvTurn{}, page.Turns...), earlier...)
+		if !page.Earlier {
+			break
+		}
+		before, _ = turnOffset(page.Turns[0].Key)
+	}
+	all := append(earlier, live...)
+	if len(all) != 30 {
+		t.Fatalf("%d turns across the pages and the window, want 30", len(all))
+	}
+	for i, turn := range all {
+		if turn.Key != keyOf(offsets[i]) {
+			t.Fatalf("turn %d is %s, want %s: once, in order", i, turn.Key, keyOf(offsets[i]))
+		}
+		wantShape(t, []ConvTurn{turn},
+			fmt.Sprintf("1 user question %d", i),
+			fmt.Sprintf("1 text answer %d %s", i, strings.Repeat("w", 300)),
+		)
+	}
+}
+
+// A turn so long that the read begins and ends in it is all there is to show: the window holds it, and drops it for the
+// turn after it, which is the one that tells where it began.
+func TestReadFromTheMiddleOfTheOnlyTurnShowsItUntilTheNextOne(t *testing.T) {
+	path, offsets := writeLongTranscript(t, t.TempDir(), 3, 100, -1)
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mid := offsets[0]
+	for data[mid] != '\n' {
+		mid++
+	}
+	mid++
+	cut := offsets[1]
+	if err := os.WriteFile(path, data[:cut], 0o600); err != nil {
+		t.Fatal(err)
+	}
+	a := MakeClaudeAdapter([]string{"/nowhere"})
+	s := newConversationSession(a, path, false, true)
+	f := openTestFollower(t, path)
+	f.offset = mid
+	pollConversation(t, a, s, f)
+	if turns := allTurns(t, s); len(turns) != 1 || len(turns[0].Items) == 0 {
+		t.Fatalf("the turn in progress is shown, whatever it began with: %+v", turns)
+	}
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	pollConversation(t, a, s, f)
+	turns := allTurns(t, s)
+	if len(turns) != 2 || turns[0].Key != keyOf(offsets[1]) {
+		t.Errorf("once another turn begins, the partial one is left to the page before: %d turns from %s", len(turns), turns[0].Key)
+	}
+}
+
 func TestEarlierTurnsRefuseWhatIsNotATurn(t *testing.T) {
 	path, offsets := writeLongTranscript(t, t.TempDir(), 5, 100, -1)
 	a := MakeClaudeAdapter([]string{"/nowhere"})

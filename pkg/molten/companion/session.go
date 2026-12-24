@@ -505,7 +505,7 @@ func (s *Session) SetTodos(todos []Todo) {
 	}
 	s.todos = todos
 	s.todosAt = s.recordAt
-	s.notePlan()
+	s.notePlan(true)
 	s.touch()
 }
 
@@ -532,12 +532,15 @@ func (s *Session) UpsertTodo(key string, text string, status string) {
 		if i >= 0 {
 			s.todos = append(s.todos[:i:i], s.todos[i+1:]...)
 			s.todosAt = s.recordAt
-			s.notePlan()
+			s.notePlan(false)
 			s.touch()
 		}
 		return
 	}
 	if i < 0 {
+		if text == "" {
+			s.noteUnknownTask()
+		}
 		if text == "" || len(s.todos) >= MaxTodos {
 			return
 		}
@@ -551,7 +554,7 @@ func (s *Session) UpsertTodo(key string, text string, status string) {
 		s.todos[i].Status = normaliseTodoStatus(status)
 	}
 	s.todosAt = s.recordAt
-	s.notePlan()
+	s.notePlan(false)
 	s.touch()
 }
 

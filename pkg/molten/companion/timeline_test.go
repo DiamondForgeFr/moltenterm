@@ -161,7 +161,7 @@ func TestTimelineNotesCostNothingWithoutAConversation(t *testing.T) {
 	allocs := testing.AllocsPerRun(100, func() {
 		s.NoteUnknown(kind, name, 1)
 		s.NoteClear(1)
-		s.notePlan()
+		s.notePlan(true)
 		s.NoteAgentTurn(1)
 	})
 	if allocs != 0 {
