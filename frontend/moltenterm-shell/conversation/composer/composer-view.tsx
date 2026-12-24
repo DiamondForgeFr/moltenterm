@@ -9,12 +9,13 @@
 
 import { useAtomValue } from "jotai";
 import { ArrowUp, Square, X } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { useT } from "../../i18n/i18n";
 import { serverText } from "../../i18n/server-text";
 import { MoltenButton } from "../../suite/button";
 import { Callout } from "../../suite/labels";
 import { DominoLoader } from "../../suite/suite";
+import { holdDraftField } from "../conversation-draft";
 import type { ConversationState } from "../conversation-model";
 import { keyIntent } from "./composer-keys";
 import { ComposerModel, ComposerNotice, PendingMessage, ShownWhy } from "./composer-model";
@@ -28,10 +29,13 @@ function noticeText(t: Say, notice: ComposerNotice): string {
 
 function Sent({
     message,
+    quiet,
     onGoToTerminal,
     onClose,
 }: {
     message: PendingMessage;
+    // The state line of the conversation draws the waiting domino already: this note says where the message is, no more.
+    quiet: boolean;
     onGoToTerminal: () => void;
     onClose: () => void;
 }) {
@@ -41,7 +45,7 @@ function Sent({
         <div className="mt-composer-sent" data-testid="composer-sent" data-phase={message.phase}>
             <div className="mt-composer-sent-text">{message.text}</div>
             <div className="mt-composer-sent-note" role="status">
-                {unseen ? null : <DominoLoader />}
+                {unseen || quiet ? null : <DominoLoader />}
                 <span>{t(unseen ? "conversation.composer.unseen" : "conversation.composer.sending")}</span>
                 {unseen ? (
                     <span className="mt-composer-sent-actions">
@@ -224,6 +228,35 @@ export function ComposerView({ model, state }: { model: ComposerModel; state: Co
     useEffect(() => {
         model.observe(state);
     }, [model, state]);
+    const showsField = facts.agent !== "" && slot === "";
+    // The seam of the starting points and the hand-offs (conversation-draft.ts): held while the field is on screen. The text
+    // is already in the kept draft the field reads; this puts the writer in the field, at the end of it.
+    const caretToEnd = useRef("");
+    useLayoutEffect(() => {
+        const el = field.current;
+        if (el == null || caretToEnd.current === "" || el.value !== caretToEnd.current) {
+            return;
+        }
+        caretToEnd.current = "";
+        el.setSelectionRange(el.value.length, el.value.length);
+    }, [draft]);
+    useEffect(() => {
+        if (!showsField) {
+            return;
+        }
+        return holdDraftField(model.blockId, (text) => {
+            const el = field.current;
+            if (el == null) {
+                return;
+            }
+            el.focus();
+            if (el.value === text) {
+                el.setSelectionRange(text.length, text.length);
+                return;
+            }
+            caretToEnd.current = text;
+        });
+    }, [model, showsField]);
     if (facts.agent === "") {
         return null;
     }
@@ -266,6 +299,7 @@ export function ComposerView({ model, state }: { model: ComposerModel; state: Co
                             <Sent
                                 key={message.id}
                                 message={message}
+                                quiet={facts.lineLoads === true}
                                 onGoToTerminal={onGoToTerminalClick}
                                 onClose={() => model.dismissPending(message.id)}
                             />

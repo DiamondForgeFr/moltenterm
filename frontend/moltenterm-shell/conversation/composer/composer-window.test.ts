@@ -9,7 +9,7 @@ import { atom } from "jotai";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AgentStateInfo } from "../../agent-state-model";
 import { forgetKept, keep, keptOf } from "../conversation-kept";
-import { ComposerDeps, NoFacts } from "./composer-model";
+import { ComposerDeps, NoFacts, sameFacts } from "./composer-model";
 import {
     composerOf,
     factsOf,
@@ -55,6 +55,22 @@ describe("the facts the field reads of the agent", () => {
         expect(factsOf(claude).working).toBe(false);
         expect(factsOf({ ...claude, state: "working" }).working).toBe(true);
         expect(factsOf({ ...claude, state: "working", background: true }).working).toBe(false);
+    });
+
+    it("say the conversation's state line draws its loader while the agent works, in its prompt or in the background", () => {
+        expect(factsOf(claude).lineLoads).toBe(false);
+        expect(factsOf({ ...claude, state: "working" }).lineLoads).toBe(true);
+        expect(factsOf({ ...claude, state: "working", background: true })).toMatchObject({
+            working: false,
+            lineLoads: true,
+        });
+        expect(factsOf({ ...claude, state: "waiting" }).lineLoads).toBe(false);
+    });
+
+    it("are the same facts only while the loader of the state line is the same too", () => {
+        const idle = factsOf(claude);
+        expect(sameFacts(idle, factsOf({ ...claude }))).toBe(true);
+        expect(sameFacts(idle, factsOf({ ...claude, state: "working", background: true }))).toBe(false);
     });
 
     it("say it waits for an answer", () => {

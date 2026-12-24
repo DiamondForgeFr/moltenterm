@@ -2284,7 +2284,7 @@
             "clearAndSend": "Clear the terminal's prompt and send",
             "unreachable": "MoltenTerm could not reach the terminal.",
             "shownTitle": "Shown in the terminal",
-            "shownWaiting": "{name} is asking for something. Answer it in the terminal.",
+            "shownWaiting": "Answer it in the terminal: the field comes back once you have.",
             "shownMenu": "{name} opened a menu. Use it in the terminal, then come back to write.",
             "shownOff": "What you write here does not reach {name}'s session. Write in the terminal.",
             "shownKept": "Your text is kept.",

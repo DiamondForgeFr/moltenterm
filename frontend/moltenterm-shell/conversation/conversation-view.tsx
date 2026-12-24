@@ -171,6 +171,21 @@ function ConversationList({
             el.scrollTop = el.scrollHeight;
         }
     }, [total, rows.length]);
+    // The list shrinks when what sits under it grows (the message field takes lines, a message on its way): a reader at the end
+    // stays at the end, and a reader who scrolled up keeps the place they were reading.
+    useLayoutEffect(() => {
+        const el = scrollRef.current;
+        if (el == null || typeof ResizeObserver === "undefined") {
+            return;
+        }
+        const watch = new ResizeObserver(() => {
+            if (following.current) {
+                el.scrollTop = el.scrollHeight;
+            }
+        });
+        watch.observe(el);
+        return () => watch.disconnect();
+    }, []);
     // Turns added before the first one the developer sees (earlier messages read, or turns that joined them): what they
     // were reading stays where it is, and the new turns are above it.
     const firstTurn = rows.find((row) => row.kind === "turn")?.key;
@@ -300,6 +315,7 @@ export function ConversationView({
     onShowTerminal,
     onLoadEarlier,
     onStart,
+    toEndSignal = 0,
     className,
     memory,
     onAnchor,
@@ -322,6 +338,9 @@ export function ConversationView({
     // The message field exists and takes what a starting point says (conversation-draft.ts): without it, the empty
     // session offers none.
     onStart?: (text: string) => void;
+    // Changes when the developer sends a message from the field (conversation-draft.ts): the newest turn comes into view,
+    // where the answer will appear, even for one who scrolled up. Loading earlier turns never changes it.
+    toEndSignal?: number;
     className?: string;
 } & ListMemory) {
     const t = useT();
@@ -333,6 +352,14 @@ export function ConversationView({
     const [reviewing, setReviewing] = useState<ConvTurn>(null);
     const [following, setFollowing] = useState(true);
     const toEnd = useRef<() => void>(() => {});
+    const seenSignal = useRef(toEndSignal);
+    useEffect(() => {
+        if (toEndSignal === seenSignal.current) {
+            return;
+        }
+        seenSignal.current = toEndSignal;
+        toEnd.current();
+    }, [toEndSignal]);
     const onFoldsRef = useRef(onFolds);
     onFoldsRef.current = onFolds;
     const folds = useMemo(() => makeFoldStore(memory?.folds ?? {}, (next) => onFoldsRef.current?.(next)), []);

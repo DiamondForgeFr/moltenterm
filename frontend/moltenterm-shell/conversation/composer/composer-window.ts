@@ -24,6 +24,7 @@ export function factsOf(info: AgentStateInfo): ComposerFacts {
         waiting: info.state === "waiting",
         run: runKey({ agent: info.agent, started: info.started, hooked: info.hooked }),
         started: info.started ?? 0,
+        lineLoads: info.state === "working",
     };
 }
 

@@ -169,3 +169,62 @@ func TestRestIsReadAgainOnlyWhenTheTranscriptChanged(t *testing.T) {
 		t.Fatalf("the transcript changed and the look is still %q", got)
 	}
 }
+
+// Step 3 pages a transcript from its tail: one that is longer than tailFullReadMax is read from its last bytes, so its first turn
+// is cut and holds results of calls the read never saw. The look still tells a call that waits, a turn that goes on and a
+// prompt at rest from its end, whatever the start of the read.
+func TestRestOfATranscriptReadFromItsTailWithAPartialFirstTurn(t *testing.T) {
+	root := t.TempDir()
+	adapter := MakeClaudeAdapter([]string{root})
+	path := filepath.Join(root, "-work-demo", atRestSession+".jsonl")
+	copyFixture(t, "claude-session.jsonl", path)
+	appendRecords(t, path,
+		`{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_4","content":"done"}]},"sessionId":"`+atRestSession+`","timestamp":"2026-10-04T10:02:00.000Z"}`,
+	)
+	// A result whose call is before the read, then a long answer: the first records of the read are the end of a turn that
+	// began before it.
+	orphan := `{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_before","content":"ok"}]},"sessionId":"` + atRestSession + `","timestamp":"2026-10-04T10:03:00.000Z"}` + "\n"
+	answer := `{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"` + strings.Repeat("x", 256*1024) +
+		`"}]},"sessionId":"` + atRestSession + `","timestamp":"2026-10-04T10:03:01.000Z"}` + "\n"
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for written := 0; written <= tailFullReadMax+tailStartBytes/2; written += len(orphan) + len(answer) {
+		if _, err := f.WriteString(orphan + answer); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	appendRecords(t, path,
+		`{"type":"system","subtype":"turn_duration","durationMs":2000,"sessionId":"`+atRestSession+`","timestamp":"2026-10-04T10:04:00.000Z"}`,
+	)
+	if info, err := os.Stat(path); err != nil || info.Size() <= tailFullReadMax {
+		t.Fatalf("the transcript must be longer than a full read to be read from its tail: %v", err)
+	}
+	if got := restOfAdapter(adapter, path); got != RestAtRest {
+		t.Fatalf("a turn ended at the end of a transcript read from its tail and the look is %q", got)
+	}
+	appendRecords(t, path,
+		`{"type":"user","message":{"role":"user","content":"Go on"},"sessionId":"`+atRestSession+`","timestamp":"2026-10-04T10:05:00.000Z"}`,
+		`{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"Looking."}]},"sessionId":"`+atRestSession+`","timestamp":"2026-10-04T10:05:01.000Z"}`,
+	)
+	if got := restOfAdapter(adapter, path); got != RestTurn {
+		t.Fatalf("a turn goes on and the look is %q", got)
+	}
+	appendRecords(t, path,
+		`{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"toolu_tail","name":"Bash","input":{"command":"ls"}}]},"sessionId":"`+atRestSession+`","timestamp":"2026-10-04T10:05:02.000Z"}`,
+	)
+	if got := restOfAdapter(adapter, path); got != RestPending {
+		t.Fatalf("a call waits for its result and the look is %q", got)
+	}
+	appendRecords(t, path,
+		`{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_tail","content":"a.txt"}]},"sessionId":"`+atRestSession+`","timestamp":"2026-10-04T10:05:03.000Z"}`,
+		`{"type":"system","subtype":"turn_duration","durationMs":2000,"sessionId":"`+atRestSession+`","timestamp":"2026-10-04T10:05:04.000Z"}`,
+	)
+	if got := restOfAdapter(adapter, path); got != RestAtRest {
+		t.Fatalf("the turn ended again and the look is %q", got)
+	}
+}

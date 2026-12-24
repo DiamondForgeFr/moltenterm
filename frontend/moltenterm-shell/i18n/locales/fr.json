@@ -2284,7 +2284,7 @@
             "clearAndSend": "Effacer l'invite du terminal et envoyer",
             "unreachable": "MoltenTerm n'a pas pu joindre le terminal.",
             "shownTitle": "Affiché dans le terminal",
-            "shownWaiting": "{name} attend quelque chose. Répondez dans le terminal.",
+            "shownWaiting": "Répondez dans le terminal : le champ revient dès que c'est fait.",
             "shownMenu": "{name} a ouvert un menu. Utilisez-le dans le terminal, puis revenez écrire.",
             "shownOff": "Ce que vous écrivez ici n'arrive pas dans la session de {name}. Écrivez dans le terminal.",
             "shownKept": "Votre texte est gardé.",
