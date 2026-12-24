@@ -705,7 +705,7 @@ describe("the state of the agent (AC-3, AC-10)", () => {
     });
 
     it("sits under the list of a conversation, whose last turn goes on only while the agent works", () => {
-        const state = ready([turnOf([item("o0", "user", { text: "go" })])]);
+        const state = ready([turnOf([item("o0", "user", { text: "go" }), bash("o1", { done: false })])]);
         const html = renderToStaticMarkup(
             <ConversationView state={state} agent={agent({ state: "working", since: 1000 })} />
         );
