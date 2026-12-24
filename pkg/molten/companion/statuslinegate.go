@@ -34,6 +34,7 @@ func (m *Manager) HandleStatusLine(req molten.AgentStatusLineRequest) (molten.Ag
 	if m.setSettings != nil {
 		m.setSettings(req.BlockId, molten.AgentIdClaude, molten.AgentSettings{Model: req.Model, ModelName: req.ModelName, Effort: req.Effort, Provider: molten.CleanProviderHost(req.Provider)})
 	}
+	m.noteContext(req)
 	// A session behind another provider (FR-AGC-008) has no Anthropic plan: its windows, if any, are not the plan's.
 	if req.Provider != "" || !usage.GaugesOn(m.currentSettings(), "claude") {
 		return molten.AgentStatusLineResponse{Kept: false}, nil
