@@ -20,11 +20,14 @@ func TestRouteAnswersWindowsOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	req := map[string]any{"blockid": "block-other", "action": "mode", "confirmed": true}
-	for _, command := range []string{ListCommand, CheckCommand, RunCommand, AgentInputInfoCommand, AgentInputCommand, AgentRestartCommand} {
+	for _, command := range []string{ListCommand, CheckCommand, RunCommand, AgentInputInfoCommand, AgentInputCommand, AgentRestartCommand, ConversationSendCommand} {
 		routetest.MustRefuse(t, link, e.NonWindows(), command, req)
 	}
 	ownBlock := map[string]any{"blockid": routetest.TerminalBlock, "confirmed": true}
 	routetest.MustRefuse(t, link, []routetest.From{e.Terminal()}, AgentInputCommand, ownBlock)
+	// FR-CONV-003 (#3070): no agent, terminal or page sends a message the conversation view would, not even into its own
+	// terminal: only a window's key or click does.
+	routetest.MustRefuse(t, link, []routetest.From{e.Terminal()}, ConversationSendCommand, map[string]any{"blockid": routetest.TerminalBlock, "text": "hello"})
 	if _, errStr := routetest.Ask(t, link, e.Window(), ListCommand, nil); errStr != "" {
 		t.Fatalf("the window's list: %s", errStr)
 	}

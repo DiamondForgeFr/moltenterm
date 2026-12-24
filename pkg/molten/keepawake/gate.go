@@ -269,6 +269,8 @@ type Gate struct {
 	leases map[string]time.Time
 	// seen: the run last seen alive in a terminal, to tell its end from MoltenTerm not knowing it yet after a restart.
 	seen map[string]RunRef
+	// flights: the permission requests of each terminal that may be on its agent's screen (flight.go, #3070).
+	flights map[string]*flight
 
 	saveLock sync.Mutex
 	saveSeq  int64
@@ -292,7 +294,7 @@ func MakeGate(env GateEnv) *Gate {
 	}
 	g := &Gate{
 		env: env, pending: map[string]*gateEntry{}, parked: map[string]*gateEntry{}, modes: map[string]*gateMode{},
-		leases: map[string]time.Time{}, seen: map[string]RunRef{},
+		leases: map[string]time.Time{}, seen: map[string]RunRef{}, flights: map[string]*flight{},
 	}
 	if env.LoadAlways != nil {
 		g.loadAlways(env.LoadAlways())
@@ -436,6 +438,14 @@ func (g *Gate) Open(h HoldRequest) string {
 // went back to the agent's prompt (on the developer's word, at its deadline, with the agent going on, replaced) or when
 // the hook gives up (ctx). A request that is not there is answered empty.
 func (g *Gate) Wait(ctx context.Context, id string, blockId string) PermissionAnswer {
+	answer := g.wait(ctx, id, blockId)
+	if answer.Decision != "" {
+		g.DecideRequest(blockId)
+	}
+	return answer
+}
+
+func (g *Gate) wait(ctx context.Context, id string, blockId string) PermissionAnswer {
 	e := g.entryToWait(id, blockId)
 	if e == nil {
 		return PermissionAnswer{}
@@ -615,6 +625,7 @@ func (g *Gate) answer(a GateAnswer) GateResult {
 func (g *Gate) Settle() {
 	g.settleRequests()
 	g.settleModes()
+	g.settleFlights()
 }
 
 func (g *Gate) settleRequests() {
@@ -712,6 +723,7 @@ func (g *Gate) ForgetBlock(blockId string) {
 	}
 	delete(g.leases, blockId)
 	delete(g.seen, blockId)
+	delete(g.flights, blockId)
 	persist := false
 	for key, m := range g.modes {
 		if m.view.BlockId == blockId {
