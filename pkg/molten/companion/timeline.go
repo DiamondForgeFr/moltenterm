@@ -81,6 +81,10 @@ const (
 	// convPlanText cuts a step of a plan snapshot, and convMaxPlans caps the snapshots one turn holds.
 	convPlanText = 240
 	convMaxPlans = 64
+	// convMaxAsked is how many questions of one call the view draws, and the runes it keeps of a question and of an answer.
+	convMaxAsked           = 4
+	convAskedQuestionRunes = 480
+	convAnswerRunes        = 2000
 	// convOverhead is what an item costs besides its text.
 	convOverhead = 160
 )
@@ -123,6 +127,15 @@ type ConvSubagent struct {
 	ParentId string `json:"parentid,omitempty"`
 }
 
+// ConvAsked is one question of the agent's question tool and what the transcript says became of it (FR-CONV-003, AC-12). must
+// match frontend/moltenterm-shell/conversation/conversation-model.ts
+type ConvAsked struct {
+	Question string `json:"question"`
+	// Answer: what the developer answered, as the result's own record gives it; Answered says there is one.
+	Answer   string `json:"answer,omitempty"`
+	Answered bool   `json:"answered,omitempty"`
+}
+
 // ConvToolCall is one tool call. must match frontend/moltenterm-shell/conversation/conversation-model.ts
 type ConvToolCall struct {
 	Name   string `json:"name"`
@@ -151,6 +164,12 @@ type ConvToolCall struct {
 	Approval bool `json:"approval,omitempty"`
 	// Done: the result was recorded.
 	Done bool `json:"done,omitempty"`
+	// Asked: the questions of a call of the question tool, with their answers once the result records them. The window
+	// draws them from here, so they are the same in any window and after the view was closed.
+	Asked []ConvAsked `json:"asked,omitempty"`
+
+	// askedKeys: the exact texts of the questions, which the result's answers are keyed by (Asked holds them shown).
+	askedKeys []string
 }
 
 // ConvItem is one entry of a turn. Its Key is stable: "o" and the byte offset of its record in the transcript (which
@@ -463,6 +482,9 @@ func (tl *Timeline) settle(item *ConvItem) {
 	}
 	if item.Tool != nil {
 		size += len(item.Tool.Input) + len(item.Tool.Result) + len(item.Tool.Target) + len(item.Tool.Path)
+		for _, asked := range item.Tool.Asked {
+			size += len(asked.Question) + len(asked.Answer) + 16
+		}
 		for _, edit := range item.Tool.Edits {
 			size += len(edit.Diff) + len(edit.Path) + 48
 		}
@@ -630,7 +652,101 @@ func (tl *Timeline) toolInput(id string, input map[string]any) {
 	}
 	item.Tool.Input, item.Tool.InputCut = cutConvText(termtext.RevealHidden(compactJSON(input)), convInputBytes)
 	item.Tool.Target = convTarget(item.Tool.Name, input)
+	if item.Tool.Family == ConvFamilyAsk {
+		item.Tool.Asked, item.Tool.askedKeys = convAskedOf(input)
+	}
 	tl.settle(item)
+}
+
+// convAskedOf reads the questions of a call of the question tool: each one shown (its hidden characters as marks, on one
+// line) and its exact text, which the result keys the answers by. A question with no text is not one.
+func convAskedOf(input map[string]any) ([]ConvAsked, []string) {
+	var asked []ConvAsked
+	var keys []string
+	for _, raw := range arr(input, "questions") {
+		key := str(asObj(raw), "question")
+		if strings.TrimSpace(key) == "" || len(asked) >= convMaxAsked {
+			continue
+		}
+		shown := oneLine(termtext.RevealHidden(termtext.Plain(key)))
+		asked = append(asked, ConvAsked{Question: cutRunes(shown, convAskedQuestionRunes)})
+		keys = append(keys, key)
+	}
+	return asked, keys
+}
+
+// convAnswerText is an answer as the view shows it: one line, its hidden characters as marks, cut to its cap.
+func convAnswerText(answer string) string {
+	return cutRunes(oneLine(termtext.RevealHidden(termtext.Plain(answer))), convAnswerRunes)
+}
+
+// toolAnswers gives a call of the question tool the answers its result record holds (toolUseResult.answers), each read
+// by the exact text of its question: no other match is made, so an answer is never given to a question it was not for.
+// The record is the truth: a question it lists no answer for stays unanswered.
+func (tl *Timeline) toolAnswers(id string, answers map[string]any) {
+	item := tl.calls[id]
+	if item == nil || tl.skip || len(item.Tool.askedKeys) == 0 {
+		return
+	}
+	answerCall(item.Tool, answers)
+	tl.settle(item)
+}
+
+// answerCall sets the answer of each question of a call from answers, keyed by the questions' exact texts. The slice is
+// replaced, never changed in place: a snapshot of the call may share the old one.
+func answerCall(call *ConvToolCall, answers map[string]any) {
+	asked := slices.Clone(call.Asked)
+	for i, key := range call.askedKeys {
+		answer, ok := answers[key].(string)
+		asked[i].Answer, asked[i].Answered = "", false
+		if ok && strings.TrimSpace(answer) != "" {
+			asked[i].Answer, asked[i].Answered = convAnswerText(answer), true
+		}
+	}
+	call.Asked = asked
+}
+
+const (
+	convAnsweredPrefix = "User has answered your questions: "
+	convAnsweredSuffix = ". You can now continue with the user's answers in mind."
+)
+
+// convAnswersFromText reads the answers out of the words of a result that the question tool gave in the form
+// `User has answered your questions: "<question>"="<answer>", ...`, when the record has no structured answers. Only the
+// questions the call asked are looked for, by their exact text; an answer ends where the next question's mark begins.
+func convAnswersFromText(keys []string, text string) map[string]any {
+	body, ok := strings.CutPrefix(text, convAnsweredPrefix)
+	if !ok {
+		return nil
+	}
+	body = strings.TrimSuffix(strings.TrimSpace(body), strings.TrimSpace(convAnsweredSuffix))
+	body = strings.TrimSuffix(body, ".")
+	type found struct {
+		key        string
+		start, end int
+	}
+	var marks []found
+	for _, key := range keys {
+		mark := `"` + key + `"="`
+		at := strings.Index(body, mark)
+		if at >= 0 {
+			marks = append(marks, found{key, at, at + len(mark)})
+		}
+	}
+	slices.SortFunc(marks, func(a, b found) int { return a.start - b.start })
+	answers := map[string]any{}
+	for i, mark := range marks {
+		end := len(body)
+		if i+1 < len(marks) {
+			end = marks[i+1].start
+		}
+		if end < mark.end {
+			continue
+		}
+		answer := strings.TrimSuffix(strings.TrimSuffix(body[mark.end:end], " "), ",")
+		answers[mark.key] = strings.TrimSuffix(answer, `"`)
+	}
+	return answers
 }
 
 func (tl *Timeline) approval(id string) {
@@ -650,6 +766,11 @@ func (tl *Timeline) toolResult(id string, content any, isError bool) {
 	tl.callId = id
 	item.Tool.Done, item.Tool.Approval, item.Tool.Error = true, false, isError
 	item.Tool.Result, item.Tool.ResultCut = headTail(termtext.Plain(convResultText(content)), convResultHead, convResultTail)
+	if len(item.Tool.askedKeys) > 0 && !isError {
+		if answers := convAnswersFromText(item.Tool.askedKeys, convResultText(content)); len(answers) > 0 {
+			answerCall(item.Tool, answers)
+		}
+	}
 	tl.settle(item)
 }
 
@@ -883,6 +1004,7 @@ func (item *ConvItem) snapshot() ConvItem {
 	if item.Tool != nil {
 		tool := *item.Tool
 		tool.Edits = slices.Clone(item.Tool.Edits)
+		tool.Asked = slices.Clone(item.Tool.Asked)
 		out.Tool = &tool
 	}
 	return out
