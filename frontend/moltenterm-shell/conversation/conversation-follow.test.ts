@@ -25,6 +25,16 @@ function makeFixture() {
     const pings: (() => void)[] = [];
     const renewals: { ms: number; run: () => void; stopped: boolean }[] = [];
     const log: string[] = [];
+    // Whether the view shows, and who is told when it comes back.
+    let showing = true;
+    const comebacks: (() => void)[] = [];
+    const show = (next: boolean) => {
+        const was = showing;
+        showing = next;
+        if (next && !was) {
+            comebacks.forEach((handler) => handler());
+        }
+    };
     const deps: ConversationDeps = {
         call: (command, data) =>
             new Promise((resolve, reject) => {
@@ -42,9 +52,14 @@ function makeFixture() {
                 log.push("renewal stopped");
             };
         },
+        shown: () => showing,
+        onShown: (handler) => {
+            comebacks.push(handler);
+            return () => log.push("comeback stopped");
+        },
     };
     const stop = followConversation({ blockId: "b1", viewId: "v1", deps, onState: (s) => states.push(s) });
-    return { calls, states, pings, renewals, log, stop };
+    return { calls, states, pings, renewals, log, stop, show };
 }
 
 // The calls are settled on microtasks: let the ones that are due run before looking.
@@ -118,6 +133,31 @@ describe("following a conversation", () => {
         await settled();
         expect(f.states[1].turns[0].items.map((i) => i.key)).toEqual(["o0", "o40"]);
         expect(f.states[1].rev).toBe(8);
+        f.stop();
+    });
+
+    it("asks nothing while the view is hidden, which would renew its lease, and asks once when it shows again", async () => {
+        const f = makeFixture();
+        f.calls[0].answer(answer(5, [turn("o0", 5, [item("o0", 5)])], ["o0"]));
+        await settled();
+        f.show(false);
+        // The agent works on: events come, and the renewal fires late. None of them asks.
+        f.pings[0]();
+        f.pings[0]();
+        f.renewals[0].run();
+        f.pings[0]();
+        await settled();
+        expect(f.calls).toHaveLength(1);
+        // It shows again: one question, from the revision it holds.
+        f.show(true);
+        expect(f.calls).toHaveLength(2);
+        expect(f.calls[1].data).toEqual({ blockid: "b1", viewid: "v1", since: 5 });
+        f.calls[1].answer(answer(9, [turn("o0", 9, [item("o40", 9)], ["o0", "o40"])], ["o0"]));
+        await settled();
+        expect(f.states.at(-1).turns[0].items.map((i) => i.key)).toEqual(["o0", "o40"]);
+        // And it follows again as before.
+        f.pings[0]();
+        expect(f.calls).toHaveLength(3);
         f.stop();
     });
 
@@ -208,7 +248,7 @@ describe("following a conversation", () => {
     it("closes the lease and lets go of the event and the renewal when it ends, and shows nothing after", async () => {
         const f = makeFixture();
         f.stop();
-        expect(f.log.sort()).toEqual(["renewal stopped", "unsubscribed"]);
+        expect(f.log.sort()).toEqual(["comeback stopped", "renewal stopped", "unsubscribed"]);
         expect(f.calls.map((c) => c.command)).toEqual([ConversationCommand, ConversationCloseCommand]);
         expect(f.calls[1].data).toEqual({ blockid: "b1", viewid: "v1" });
         // An answer that arrives late, an event or a renewal that fires late: nothing is shown, nothing is asked.

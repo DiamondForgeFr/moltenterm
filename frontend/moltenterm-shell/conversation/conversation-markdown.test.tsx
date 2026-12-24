@@ -52,6 +52,38 @@ describe("the agent's Markdown, read safely", () => {
         expect(html).not.toContain("mt-conv-md-href");
     });
 
+    it("shows the address that opens when the text only looks like it: a look-alike letter in the host", () => {
+        // The parser turns the Cyrillic a into the host xn--exmple-4nf.invalid, which is not example.invalid.
+        const lookAlike = "http://ex\u0430mple.invalid/login";
+        for (const text of [`Open ${lookAlike} now`, `Open [${lookAlike}](${lookAlike}) now`]) {
+            const html = md(text);
+            expect(html, text).toContain('href="http://xn--exmple-4nf.invalid/login"');
+            expect(html, text).toContain('<span class="mt-conv-md-href"> (http://xn--exmple-4nf.invalid/login)</span>');
+        }
+        // With nothing to open it, the address shows as the parser reads it too: the letter is its escape, not an a.
+        const quiet = renderToStaticMarkup(<ConversationMarkdown text={`[${lookAlike}](${lookAlike})`} />);
+        expect(quiet).not.toContain("<a ");
+        expect(quiet).toContain("(http://ex%D0%B0mple.invalid/login)");
+    });
+
+    it("shows the address that opens when the parser rewrites a text that is pure ASCII: a number as a host, a default port", () => {
+        for (const [text, opens] of [
+            ["Open http://0x7f.1/x now", "http://127.0.0.1/x"],
+            ["Open [http://2130706433/x](http://2130706433/x) now", "http://127.0.0.1/x"],
+            ["Open [http://example.invalid:80/a](http://example.invalid:80/a) now", "http://example.invalid/a"],
+        ]) {
+            const html = md(text);
+            expect(html, text).toContain(`href="${opens}"`);
+            expect(html, text).toContain(`<span class="mt-conv-md-href"> (${opens})</span>`);
+        }
+    });
+
+    it("says nothing more of a bare host that only gained the slash the parser adds", () => {
+        const html = md("Read [https://example.invalid](https://example.invalid) and https://example.invalid/a/b");
+        expect(html).not.toContain("mt-conv-md-href");
+        expect(html).toContain('href="https://example.invalid/"');
+    });
+
     it("shows any other address as text, never as a click target", () => {
         for (const href of [
             "javascript:alert(1)",
