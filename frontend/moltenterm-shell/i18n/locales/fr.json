@@ -2215,6 +2215,7 @@
             "working": "Travaille",
             "background": "Des sous-agents travaillent",
             "waiting": "En attente de vous",
+            "waitingAnswer": "En attente de votre réponse",
             "stopped": "Arrêté",
             "done": "Terminé",
             "idle": "Au repos"
@@ -2288,7 +2289,22 @@
             "shownMenu": "{name} a ouvert un menu. Utilisez-le dans le terminal, puis revenez écrire.",
             "shownOff": "Ce que vous écrivez ici n'arrive pas dans la session de {name}. Écrivez dans le terminal.",
             "shownKept": "Votre texte est gardé.",
-            "back": "Écrire un message"
+            "shownExpired": "{name} pose maintenant sa question dans son terminal : le temps pour répondre ici est écoulé.",
+            "shownCut": "{name} pose une question trop longue pour s'afficher en entier ici. Répondez-y dans le terminal.",
+            "back": "Écrire un message",
+            "questionGroup": "Question de {name}",
+            "questionOf": "Question {n} sur {total}",
+            "questionOfMany": "Question {n} sur {total}, plusieurs réponses possibles",
+            "questionBack": "Question précédente",
+            "questionOwn": "Une autre réponse",
+            "questionOwnLabel": "Votre réponse à : {question}",
+            "questionNext": "Suivante",
+            "questionAnswer": "Répondre",
+            "questionDecline": "Ne pas répondre",
+            "questionTerminal": "Répondre dans le terminal",
+            "permissionGroup": "Demande d'autorisation de {name}",
+            "gone": "Cette demande n'attend plus de réponse : rien n'a été envoyé.",
+            "answerFailed": "MoltenTerm n'a pas pu envoyer votre réponse. La demande attend peut-être encore dans le terminal."
         },
         "tool": {
             "read": "Lecture",
@@ -2300,8 +2316,13 @@
             "question": "Question",
             "pending": "En attente du résultat",
             "waiting": "En attente de votre autorisation",
+            "waitingAnswer": "En attente de votre réponse",
             "failed": "Échec",
             "tooLarge": "Sortie trop volumineuse pour être affichée"
+        },
+        "asked": {
+            "list": "Questions et réponses",
+            "none": "Sans réponse"
         }
     },
     "companion": {
@@ -2379,6 +2400,7 @@
         "chooseSession": "Choisir parmi les sessions du dossier",
         "noTerminalInTab": "Aucun terminal dans cette vue",
         "permissionRequest": "Demande d'autorisation",
+        "questionRequest": "Question",
         "answerInTerminal": "Répondez-y dans le terminal.",
         "goToTerminal": "Aller au terminal",
         "permit": {
@@ -2397,6 +2419,8 @@
             "deny": "Refuser",
             "terminal": "Répondre dans le terminal",
             "countdown": "Repasse au terminal dans {time}",
+            "questionLine": "{name} vous pose une question",
+            "questionWhere": "Elle attend dans la conversation de ce terminal. Vous pouvez y répondre dans le terminal à la place.",
             "actions": "Répondre à la demande de {name}",
             "failed": "La réponse n'est pas passée. Répondez dans le terminal.",
             "gone": "Cette demande a déjà reçu sa réponse.",
@@ -13934,6 +13958,7 @@
         "keepawake": {
             "deny": {
                 "question": "une question à laquelle vous seul pouvez répondre",
+                "questionunread": "une question que MoltenTerm ne peut pas afficher en entier",
                 "keychain": "lit le trousseau",
                 "remove": "supprime hors du dossier de la session : {detail}",
                 "forcepush": "push forcé ou suppression d'une branche principale : {detail}",

@@ -1,0 +1,428 @@
+// Copyright 2026, DiamondForge
+// SPDX-License-Identifier: AGPL-3.0-only
+
+// What the developer does with a question or a permission request in the message field's place (FR-CONV-003, #3070, AC-3, AC-4,
+// AC-12, AC-13, AC-14): the questions one at a time with the way back, nothing sent before the last answer and then one call
+// with the picks, the choice among one or several, the developer's own words, the decline, and the rules that keep an answer
+// on the request that was on screen. The tests run on a fake wavesrv; the clock is theirs.
+
+import { globalStore } from "@/app/store/jotaiStore";
+import { describe, expect, it, vi } from "vitest";
+import type {
+    PermitAnswerResult,
+    PermitDecision,
+    PermitPick,
+    PermitRequest,
+} from "../../companion/companion-permit-model";
+import { CardModel, pickAnswered, stepOf } from "./composer-card";
+import { Freshness, Gesture, SettleMs } from "./composer-fresh";
+
+const fresh = new Freshness();
+fresh.draw(0);
+const gesture = (): Gesture => fresh.acceptKey(SettleMs, false);
+
+// The calls of a card are promises nobody holds: a few turns of the microtask queue let the answer of the fake wavesrv come back.
+async function flush() {
+    for (let i = 0; i < 10; i++) {
+        await Promise.resolve();
+    }
+}
+
+function questionRequest(extra: Partial<PermitRequest> = {}): PermitRequest {
+    return {
+        id: "r1",
+        blockid: "b1",
+        tool: "AskUserQuestion",
+        at: 1,
+        state: "held",
+        kind: "question",
+        deadline: 1_000_000,
+        questions: [
+            {
+                question: "Can a promo code also give free shipping?",
+                header: "Shipping",
+                options: [
+                    { label: "No, never", description: "The discount applies to items only." },
+                    { label: "Yes, for some codes", description: "I add an option to the promo code." },
+                ],
+            },
+            {
+                question: "Which cases do I test too?",
+                multiselect: true,
+                options: [{ label: "An expired code" }, { label: "An empty cart" }, { label: "Two codes in a row" }],
+            },
+        ],
+        ...extra,
+    };
+}
+
+function permissionRequest(extra: Partial<PermitRequest> = {}): PermitRequest {
+    return {
+        id: "p1",
+        blockid: "b1",
+        tool: "Bash",
+        toolinput: { command: "npm test -- cart" },
+        cwd: "/work/demo-shop",
+        at: 1,
+        state: "held",
+        deadline: 1_000_000,
+        ...extra,
+    };
+}
+
+type Sent = { id: string; blockid: string; decision: PermitDecision; picks?: PermitPick[] };
+
+function makeCard(initial: PermitRequest) {
+    const world = {
+        current: initial as PermitRequest,
+        now: 1000,
+        live: true,
+        reply: { status: "answered" } as PermitAnswerResult | Error,
+        sent: [] as Sent[],
+        said: [] as string[],
+        visits: 0,
+    };
+    const card = new CardModel({
+        request: () => world.current,
+        answer: async (request, decision, picks) => {
+            world.sent.push({ id: request.id, blockid: request.blockid, decision, picks });
+            if (world.reply instanceof Error) {
+                throw world.reply;
+            }
+            return world.reply;
+        },
+        now: () => world.now,
+        gotoTerminal: () => {
+            world.visits++;
+        },
+        say: (reason, key) => {
+            world.said.push(`${reason}:${key}`);
+        },
+        live: () => world.live,
+    });
+    const step = () => stepOf(globalStore.get(card.stepAtom), world.current);
+    return { card, world, step };
+}
+
+describe("the questions, one at a time", () => {
+    it("start at the first, with nothing picked", () => {
+        const { step } = makeCard(questionRequest());
+        expect(step()).toMatchObject({ index: 0, sent: false });
+        expect(step().picks).toEqual([
+            { choices: [], text: "" },
+            { choices: [], text: "" },
+        ]);
+    });
+
+    it("go on to the next when the choice of one that takes one answers it, and send nothing yet", () => {
+        const { card, world, step } = makeCard(questionRequest());
+        card.pickFromCard(world.current, 0, 1, gesture());
+        expect(step().index).toBe(1);
+        expect(step().picks[0]).toEqual({ choices: [1], text: "" });
+        expect(world.sent).toEqual([]);
+    });
+
+    it("send nothing before the last is answered, and then everything in one call: places and words, never labels", async () => {
+        const { card, world } = makeCard(questionRequest());
+        card.pickFromCard(world.current, 0, 0, gesture());
+        card.pickFromCard(world.current, 1, 2, gesture());
+        card.pickFromCard(world.current, 1, 0, gesture());
+        card.writeWords(world.current, 1, "  and a card in two tabs ");
+        expect(world.sent).toEqual([]);
+        card.confirmFromCard(world.current, gesture());
+        await flush();
+        expect(world.sent).toEqual([
+            {
+                id: "r1",
+                blockid: "b1",
+                decision: "answer",
+                picks: [
+                    { choices: [0], text: "" },
+                    { choices: [0, 2], text: "and a card in two tabs" },
+                ],
+            },
+        ]);
+    });
+
+    it("go back to the previous question and keep what was picked there", () => {
+        const { card, world, step } = makeCard(questionRequest());
+        card.pickFromCard(world.current, 0, 1, gesture());
+        card.backFromCard(world.current, gesture());
+        expect(step().index).toBe(0);
+        expect(step().picks[0].choices).toEqual([1]);
+        card.pickFromCard(world.current, 0, 0, gesture());
+        expect(step().picks[0].choices).toEqual([0]);
+        expect(step().index).toBe(1);
+        card.backFromCard(world.current, gesture());
+        card.backFromCard(world.current, gesture());
+        expect(step().index).toBe(0);
+    });
+
+    it("answer a single question with one call at once", async () => {
+        const request = questionRequest({ questions: [questionRequest().questions[0]] });
+        const { card, world } = makeCard(request);
+        card.pickFromCard(request, 0, 1, gesture());
+        await flush();
+        expect(world.sent).toHaveLength(1);
+        expect(world.sent[0]).toMatchObject({ decision: "answer", picks: [{ choices: [1], text: "" }] });
+    });
+
+    it("take the developer's own words in place of a choice for a question that takes one answer, and a choice in place of the words", () => {
+        const { card, world, step } = makeCard(questionRequest());
+        card.writeWords(world.current, 0, "Only for the codes that say so");
+        expect(step().picks[0]).toEqual({ choices: [], text: "Only for the codes that say so" });
+        card.confirmFromCard(world.current, gesture());
+        expect(step().index).toBe(1);
+        card.backFromCard(world.current, gesture());
+        card.pickFromCard(world.current, 0, 0, gesture());
+        expect(step().picks[0]).toEqual({ choices: [0], text: "" });
+    });
+
+    it("clear the choice for the words, and keep the choices with the words for a question that takes several", () => {
+        const { card, world, step } = makeCard(questionRequest());
+        card.pickFromCard(world.current, 0, 0, gesture());
+        card.backFromCard(world.current, gesture());
+        card.writeWords(world.current, 0, "x");
+        expect(step().picks[0]).toEqual({ choices: [], text: "x" });
+        card.writeWords(world.current, 0, "");
+        expect(step().picks[0]).toEqual({ choices: [], text: "" });
+        card.pickFromCard(world.current, 0, 1, gesture());
+        card.pickFromCard(world.current, 1, 1, gesture());
+        card.writeWords(world.current, 1, "also this");
+        expect(step().picks[1]).toEqual({ choices: [1], text: "also this" });
+    });
+
+    it("tick and untick the choices of a question that takes several, in the order of the question", () => {
+        const { card, world, step } = makeCard(questionRequest());
+        card.pickFromCard(world.current, 0, 0, gesture());
+        card.pickFromCard(world.current, 1, 2, gesture());
+        card.pickFromCard(world.current, 1, 0, gesture());
+        expect(step().picks[1].choices).toEqual([0, 2]);
+        card.pickFromCard(world.current, 1, 2, gesture());
+        expect(step().picks[1].choices).toEqual([0]);
+        expect(step().index).toBe(1);
+    });
+
+    it("do not go on with a question that has no answer", () => {
+        const { card, world, step } = makeCard(questionRequest());
+        card.confirmFromCard(world.current, gesture());
+        expect(step().index).toBe(0);
+        card.writeWords(world.current, 0, "   ");
+        card.confirmFromCard(world.current, gesture());
+        expect(step().index).toBe(0);
+        expect(pickAnswered({ choices: [], text: " " })).toBe(false);
+    });
+
+    it("refuse a choice that does not exist, one of another question than the one shown, and words past the limit", () => {
+        const { card, world, step } = makeCard(questionRequest());
+        card.pickFromCard(world.current, 0, 5, gesture());
+        card.pickFromCard(world.current, 0, -1, gesture());
+        card.pickFromCard(world.current, 1, 0, gesture());
+        card.pickFromCard(world.current, 7, 0, gesture());
+        expect(step().picks.flatMap((p) => p.choices)).toEqual([]);
+        expect(step().index).toBe(0);
+        card.writeWords(world.current, 0, "x".repeat(5000));
+        expect(Array.from(step().picks[0].text)).toHaveLength(4000);
+    });
+
+    it("send once, whatever the number of clicks", async () => {
+        const { card, world } = makeCard(questionRequest());
+        card.pickFromCard(world.current, 0, 0, gesture());
+        card.pickFromCard(world.current, 1, 0, gesture());
+        card.confirmFromCard(world.current, gesture());
+        card.confirmFromCard(world.current, gesture());
+        card.pickFromCard(world.current, 1, 1, gesture());
+        await flush();
+        expect(world.sent).toHaveLength(1);
+    });
+
+    it("do not carry the picks of one request to another", () => {
+        const { card, world, step } = makeCard(questionRequest());
+        card.pickFromCard(world.current, 0, 1, gesture());
+        world.current = questionRequest({ id: "r2" });
+        expect(step()).toMatchObject({ id: "r2", index: 0 });
+        expect(step().picks[0].choices).toEqual([]);
+    });
+});
+
+describe("declining a question", () => {
+    it("sends a deny, and no picks", async () => {
+        const { card, world } = makeCard(questionRequest());
+        card.pickFromCard(world.current, 0, 1, gesture());
+        card.declineFromCard(world.current, gesture());
+        await flush();
+        expect(world.sent).toEqual([{ id: "r1", blockid: "b1", decision: "deny", picks: undefined }]);
+    });
+
+    it("sends once", async () => {
+        const { card, world } = makeCard(questionRequest());
+        card.declineFromCard(world.current, gesture());
+        card.declineFromCard(world.current, gesture());
+        card.pickFromCard(world.current, 0, 0, gesture());
+        await flush();
+        expect(world.sent).toHaveLength(1);
+    });
+
+    it("is not a way to deny a question as a permission is denied, nor to allow it", () => {
+        const { card, world } = makeCard(questionRequest());
+        card.decideFromCard(world.current, "allow", gesture());
+        card.decideFromCard(world.current, "deny", gesture());
+        card.decideFromCard(world.current, "answer", gesture());
+        expect(world.sent).toEqual([]);
+    });
+});
+
+describe("answering in the terminal", () => {
+    it("sends the decision, and goes to the terminal once wavesrv took it, for a question and a permission alike", async () => {
+        for (const request of [questionRequest(), permissionRequest()]) {
+            const { card, world } = makeCard(request);
+            card.decideFromCard(request, "terminal", gesture());
+            await flush();
+            expect(world.sent).toMatchObject([{ id: request.id, decision: "terminal" }]);
+            expect(world.visits).toBe(1);
+        }
+    });
+
+    it("does not go to the terminal when the request was gone", async () => {
+        const { card, world } = makeCard(permissionRequest());
+        world.reply = { status: "gone" };
+        card.decideFromCard(world.current, "terminal", gesture());
+        await flush();
+        expect(world.visits).toBe(0);
+    });
+});
+
+describe("a permission request", () => {
+    it("is allowed, denied, or answered in the terminal, by its id", async () => {
+        const { card, world } = makeCard(permissionRequest());
+        card.decideFromCard(world.current, "allow", gesture());
+        await flush();
+        expect(world.sent).toEqual([{ id: "p1", blockid: "b1", decision: "allow", picks: undefined }]);
+        const second = makeCard(permissionRequest());
+        second.card.decideFromCard(second.world.current, "deny", gesture());
+        await flush();
+        expect(second.world.sent[0].decision).toBe("deny");
+    });
+
+    it("is never allowed when it is shown cut, but may be denied", async () => {
+        const { card, world } = makeCard(permissionRequest({ clipped: true }));
+        card.decideFromCard(world.current, "allow", gesture());
+        expect(world.sent).toEqual([]);
+        card.decideFromCard(world.current, "deny", gesture());
+        await flush();
+        expect(world.sent).toHaveLength(1);
+        expect(world.sent[0].decision).toBe("deny");
+    });
+
+    it("is never allowed when two names of its input read the same on screen, and may be denied", async () => {
+        const toolinput = { command: "npm test", "run\u200B": "1", "run<U+200B>": "2" };
+        const { card, world } = makeCard(permissionRequest({ toolinput }));
+        card.decideFromCard(world.current, "allow", gesture());
+        expect(world.sent).toEqual([]);
+        card.decideFromCard(world.current, "deny", gesture());
+        await flush();
+        expect(world.sent.map((s) => s.decision)).toEqual(["deny"]);
+    });
+
+    it("is allowed when its input holds a name that is only __proto__ and is shown whole", async () => {
+        const toolinput = JSON.parse('{"command":"npm test","__proto__":{"x":"y"}}');
+        const { card, world } = makeCard(permissionRequest({ toolinput }));
+        card.decideFromCard(world.current, "allow", gesture());
+        await flush();
+        expect(world.sent.map((s) => s.decision)).toEqual(["allow"]);
+    });
+
+    it("is never allowed once the request is one the gate keeps for the terminal", () => {
+        const { card, world } = makeCard(permissionRequest({ state: "terminal", reason: "forcepush" }));
+        card.decideFromCard(world.current, "allow", gesture());
+        card.decideFromCard(world.current, "deny", gesture());
+        card.decideFromCard(world.current, "terminal", gesture());
+        expect(world.sent).toEqual([]);
+    });
+});
+
+describe("an answer goes to the request on screen and to no other", () => {
+    it("is not sent when a newer request took the place of the one the card shows", () => {
+        const { card, world } = makeCard(permissionRequest());
+        const shown = world.current;
+        world.current = permissionRequest({ id: "p2", at: 2 });
+        card.decideFromCard(shown, "allow", gesture());
+        card.decideFromCard(shown, "deny", gesture());
+        expect(world.sent).toEqual([]);
+    });
+
+    it("is not sent for a question when another request is the terminal's now, or when it is gone", () => {
+        const { card, world } = makeCard(questionRequest());
+        const shown = world.current;
+        world.current = permissionRequest();
+        card.declineFromCard(shown, gesture());
+        world.current = null;
+        card.declineFromCard(shown, gesture());
+        expect(world.sent).toEqual([]);
+    });
+
+    it("is not sent for a request of another terminal", () => {
+        const { card, world } = makeCard(permissionRequest());
+        card.decideFromCard({ ...world.current, blockid: "b2" }, "allow", gesture());
+        expect(world.sent).toEqual([]);
+    });
+
+    it("is not sent once its time to answer here has passed", () => {
+        const { card, world } = makeCard(permissionRequest({ deadline: 2000 }));
+        world.now = 2000;
+        card.decideFromCard(world.current, "allow", gesture());
+        card.decideFromCard(world.current, "terminal", gesture());
+        expect(world.sent).toEqual([]);
+        const asked = makeCard(questionRequest({ deadline: 2000 }));
+        asked.world.now = 2001;
+        asked.card.declineFromCard(asked.world.current, gesture());
+        expect(asked.world.sent).toEqual([]);
+    });
+
+    it("says so when wavesrv says the request is gone, and lets nothing be answered twice", async () => {
+        const { card, world, step } = makeCard(permissionRequest());
+        world.reply = { status: "gone" };
+        card.decideFromCard(world.current, "allow", gesture());
+        await flush();
+        expect(world.said).toEqual(["gone:conversation.composer.gone"]);
+        expect(step().sent).toBe(false);
+    });
+
+    it("says so when the answer did not go through, and leaves the request to be answered again", async () => {
+        const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+        const { card, world, step } = makeCard(questionRequest());
+        world.reply = new Error("no route");
+        card.declineFromCard(world.current, gesture());
+        await flush();
+        quiet.mockRestore();
+        expect(world.said).toEqual(["unreachable:conversation.composer.answerFailed"]);
+        expect(step().sent).toBe(false);
+        world.reply = { status: "invalid" };
+        card.declineFromCard(world.current, gesture());
+        await flush();
+        expect(world.said[1]).toBe("refused:conversation.composer.answerFailed");
+    });
+
+    it("keeps nothing of the picks in a card that was forgotten", () => {
+        const { card, world, step } = makeCard(questionRequest());
+        world.live = false;
+        card.pickFromCard(world.current, 0, 0, gesture());
+        expect(step().index).toBe(0);
+    });
+});
+
+describe("a card never acts without the proof of a gesture", () => {
+    it("does nothing for a call that has none", () => {
+        const { card, world } = makeCard(questionRequest());
+        const none = null as Gesture;
+        card.pickFromCard(world.current, 0, 0, none);
+        card.confirmFromCard(world.current, none);
+        card.backFromCard(world.current, none);
+        card.declineFromCard(world.current, none);
+        card.decideFromCard(world.current, "terminal", none);
+        const permission = makeCard(permissionRequest());
+        permission.card.decideFromCard(permission.world.current, "allow", none);
+        expect(world.sent).toEqual([]);
+        expect(permission.world.sent).toEqual([]);
+    });
+});

@@ -8,6 +8,7 @@ import {
     agentSessionId,
     answerable,
     applyPermitState,
+    askOfBlock,
     autonomousApprovals,
     autonomyEnded,
     autonomyLeftMs,
@@ -15,6 +16,8 @@ import {
     countdownText,
     EmptyPermitState,
     folderName,
+    heldQuestionOfBlock,
+    isQuestion,
     liveSessionId,
     modeOf,
     periodOf,
@@ -99,6 +102,55 @@ describe("the request of a terminal", () => {
         expect(requestOfBlock(EmptyPermitState, "b1")).toBeNull();
     });
 
+    it("is never a question the gate holds, nor one sent back to the terminal: the companion's card has nothing to show of it", () => {
+        const state: PermitState = {
+            version: 1,
+            requests: [
+                request({ id: "perm", at: 1 }),
+                request({ id: "ask", at: 5, kind: "question", tool: "AskUserQuestion", toolinput: undefined }),
+                request({ id: "gaveup", at: 7, kind: "question", state: "terminal", tool: "AskUserQuestion" }),
+            ],
+            autonomy: [],
+        };
+        expect(requestOfBlock(state, "b1").id).toBe("perm");
+        expect(requestOfBlock({ ...state, requests: [state.requests[1]] }, "b1")).toBeNull();
+        expect(requestOfBlock({ ...state, requests: [state.requests[2]] }, "b1")).toBeNull();
+    });
+
+    it("shows the question the gate holds as a line, while it is the newest of the terminal and held", () => {
+        const ask = request({ id: "ask", at: 5, kind: "question", tool: "AskUserQuestion", toolinput: undefined });
+        const state: PermitState = {
+            version: 1,
+            requests: [request({ id: "perm", at: 1 }), ask, request({ id: "other", blockid: "b2", at: 9 })],
+            autonomy: [],
+        };
+        expect(heldQuestionOfBlock(state, "b1").id).toBe("ask");
+        expect(heldQuestionOfBlock(state, "b2")).toBeNull();
+        expect(heldQuestionOfBlock({ ...state, requests: [state.requests[0]] }, "b1")).toBeNull();
+        expect(heldQuestionOfBlock({ ...state, requests: [{ ...ask, state: "terminal" }] }, "b1")).toBeNull();
+        expect(heldQuestionOfBlock({ ...state, requests: [ask, request({ id: "newer", at: 8 })] }, "b1")).toBeNull();
+        expect(heldQuestionOfBlock(EmptyPermitState, "b1")).toBeNull();
+    });
+
+    it("is, for the conversation, the newest one of any kind, a held question included", () => {
+        const state: PermitState = {
+            version: 1,
+            requests: [
+                request({ id: "perm", at: 1 }),
+                request({ id: "ask", at: 5, kind: "question", tool: "AskUserQuestion", toolinput: undefined }),
+                request({ id: "other", blockid: "b2", at: 9 }),
+            ],
+            autonomy: [],
+        };
+        expect(askOfBlock(state, "b1").id).toBe("ask");
+        expect(askOfBlock(state, "b2").id).toBe("other");
+        expect(askOfBlock(state, "b3")).toBeNull();
+        expect(askOfBlock(EmptyPermitState, "b1")).toBeNull();
+        expect(isQuestion(state.requests[1])).toBe(true);
+        expect(isQuestion(state.requests[0])).toBe(false);
+        expect(isQuestion(null)).toBe(false);
+    });
+
     it("can be answered while it is held and has time left", () => {
         expect(answerable(request({ deadline: 5000 }), 4000)).toBe(true);
         expect(answerable(request({ deadline: 5000 }), 5000)).toBe(false);
@@ -128,6 +180,16 @@ describe("what the block shows of a request", () => {
         );
         expect(requestText(request({ toolinput: undefined }))).toBe("");
         expect(requestText(null)).toBe("");
+    });
+
+    // The companion copies nothing before it shows the input: an own "__proto__" name of the gate's JSON is in the text.
+    it("shows an input name __proto__ that holds an object or a string, as the gate sent it", () => {
+        const withObject = JSON.parse('{"file_path":"/w/a.ts","__proto__":{"new_string":"x"}}');
+        expect(requestText(request({ tool: "Edit", toolinput: withObject }))).toBe(
+            '{\n  "file_path": "/w/a.ts",\n  "__proto__": {\n    "new_string": "x"\n  }\n}'
+        );
+        const withString = JSON.parse('{"file_path":"/w/a.ts","__proto__":"x"}');
+        expect(requestText(request({ tool: "Edit", toolinput: withString }))).toContain('"__proto__": "x"');
     });
 
     it("sorts the tools into what the sentence says", () => {

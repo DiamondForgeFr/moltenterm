@@ -164,6 +164,27 @@ export class TabActivity {
         return this.scheduler.every(policy, run, label);
     }
 
+    // Whether anybody can see this view now: it is on screen in a window that is not minimised or hidden.
+    shown(): boolean {
+        this.start();
+        return isShowing(this.state());
+    }
+
+    // Tells run, once for each change, that this view is seen again (true) or no longer (false); for what must say at once that
+    // it is gone, which a job that only pauses cannot.
+    onShownChange(run: (shown: boolean) => void): () => void {
+        this.start();
+        let last = this.shown();
+        return globalStore.sub(this.stateAtom, () => {
+            const next = isShowing(this.state());
+            if (next === last) {
+                return;
+            }
+            last = next;
+            run(next);
+        });
+    }
+
     private applyState() {
         const state = globalStore.get(this.stateAtom);
         this.scheduler.setState(state);

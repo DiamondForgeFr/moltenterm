@@ -67,7 +67,8 @@ type permissionHookDecision struct {
 	Behavior           string `json:"behavior"`
 	UpdatedPermissions []any  `json:"updatedPermissions,omitempty"`
 	Message            string `json:"message,omitempty"`
-	// UpdatedInput: the tool's input with the developer's answers to a question of Brokk's agent (#2382).
+	// UpdatedInput: the tool's input with the developer's answers to a question of Brokk's agent (#2382) or of the
+	// conversation view (#3070).
 	UpdatedInput map[string]any `json:"updatedInput,omitempty"`
 }
 

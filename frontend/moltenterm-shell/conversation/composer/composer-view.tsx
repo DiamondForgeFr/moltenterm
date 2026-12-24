@@ -9,7 +9,9 @@
 
 import { useAtomValue } from "jotai";
 import { ArrowUp, Square, X } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
+import { answerable, PermitRequest } from "../../companion/companion-permit-model";
+import { useTick } from "../../companion/companion-tick";
 import { useT } from "../../i18n/i18n";
 import { serverText } from "../../i18n/server-text";
 import { MoltenButton } from "../../suite/button";
@@ -17,8 +19,13 @@ import { Callout } from "../../suite/labels";
 import { DominoLoader } from "../../suite/suite";
 import { holdDraftField } from "../conversation-draft";
 import type { ConversationState } from "../conversation-model";
+import { cardInSlot, questionsShownWhole } from "./composer-ask";
+import { useKeyClock } from "./composer-fresh";
+import { FocusHandoff } from "./composer-handoff";
 import { keyIntent } from "./composer-keys";
-import { ComposerModel, ComposerNotice, PendingMessage, ShownWhy } from "./composer-model";
+import { ComposerModel, ComposerNotice, PendingMessage, ShownLine, ShownWhy } from "./composer-model";
+import { PermissionSlot } from "./composer-permission";
+import { QuestionCard } from "./composer-question";
 import "./composer.css";
 
 type Say = (key: string, vars?: Record<string, string>) => string;
@@ -159,10 +166,12 @@ function Notice({
     );
 }
 
-const ShownKeys: Record<Exclude<ShownWhy, "">, string> = {
+const ShownKeys: Record<ShownLine, string> = {
     waiting: "conversation.composer.shownWaiting",
     menu: "conversation.composer.shownMenu",
     off: "conversation.composer.shownOff",
+    expired: "conversation.composer.shownExpired",
+    cut: "conversation.composer.shownCut",
 };
 
 // In the field's place: what the agent shows in its terminal, with the way there. The text being written stays.
@@ -173,11 +182,11 @@ function Shown({
     onGoToTerminal,
     onBack,
 }: {
-    why: Exclude<ShownWhy, "">;
+    why: ShownLine;
     name: string;
     kept: boolean;
     onGoToTerminal: () => void;
-    onBack: () => void;
+    onBack?: () => void;
 }) {
     const t = useT();
     return (
@@ -206,7 +215,7 @@ function Shown({
                 >
                     {t("conversation.composer.goToTerminal")}
                 </MoltenButton>
-                {why !== "waiting" ? (
+                {why === "menu" || why === "off" ? (
                     <MoltenButton type="button" variant="ghost" size="sm" onClick={onBack} data-testid="composer-back">
                         {t("conversation.composer.back")}
                     </MoltenButton>
@@ -214,6 +223,42 @@ function Shown({
             </span>
         </Callout>
     );
+}
+
+// In the field's place while the gate holds a request of the agent: its card, or the line that says the time to answer here has
+// passed, or that the question is too long to be answered here.
+function Ask({
+    model,
+    slot,
+    request,
+    name,
+    kept,
+    now,
+    cardRef,
+    onGoToTerminal,
+}: {
+    model: ComposerModel;
+    slot: ShownWhy;
+    request: PermitRequest;
+    name: string;
+    kept: boolean;
+    now: number;
+    cardRef: React.RefObject<HTMLDivElement>;
+    onGoToTerminal: () => void;
+}) {
+    if (request == null) {
+        return null;
+    }
+    if (request.state === "held" && !answerable(request, now)) {
+        return <Shown why="expired" name={name} kept={kept} onGoToTerminal={onGoToTerminal} />;
+    }
+    if (slot !== "question") {
+        return <PermissionSlot model={model} request={request} name={name} now={now} cardRef={cardRef} />;
+    }
+    if (!questionsShownWhole(request.questions)) {
+        return <Shown why="cut" name={name} kept={kept} onGoToTerminal={onGoToTerminal} />;
+    }
+    return <QuestionCard model={model} request={request} name={name} now={now} cardRef={cardRef} />;
 }
 
 export function ComposerView({ model, state }: { model: ComposerModel; state: ConversationState }) {
@@ -225,9 +270,43 @@ export function ComposerView({ model, state }: { model: ComposerModel; state: Co
     const notice = useAtomValue(model.shownNoticeAtom);
     const slot = useAtomValue(model.slotAtom);
     const control = useAtomValue(model.controlAtom);
+    const request = useAtomValue(model.deps.request);
+    const now = useTick(request?.state === "held");
+    const hasAgent = facts.agent !== "";
+    useKeyClock();
+    const card = useRef<HTMLDivElement>(null);
+    // The field had the keyboard when it left the screen: the card that takes its place takes the keyboard, on its own element and
+    // never on a choice or a button; a field that did not have it leaves the card to a click or a Tab (composer-handoff.ts).
+    const handoff = useRef<FocusHandoff>(null);
+    if (handoff.current == null) {
+        handoff.current = new FocusHandoff();
+    }
+    // The ref is stable and returns its cleanup: React runs it before the field is taken out of the page, when the field still
+    // is, or is not, the element that has the keyboard.
+    const fieldRef = useCallback((el: HTMLTextAreaElement) => {
+        field.current = el;
+        handoff.current.fieldShown();
+        return () => {
+            handoff.current.fieldLeft(el != null && el === el.ownerDocument.activeElement);
+            field.current = null;
+        };
+    }, []);
+    const cardShown = cardInSlot(slot, request, now);
+    useLayoutEffect(() => {
+        if (handoff.current.cardTakes(cardShown)) {
+            card.current?.focus();
+        }
+    }, [cardShown, slot]);
     useEffect(() => {
         model.observe(state);
     }, [model, state]);
+    // The gate holds the terminal's requests and the agent's questions for a window only while it says it shows them.
+    useEffect(() => {
+        if (!hasAgent) {
+            return;
+        }
+        return model.startWatching();
+    }, [model, hasAgent]);
     const showsField = facts.agent !== "" && slot === "";
     // The seam of the starting points and the hand-offs (conversation-draft.ts): held while the field is on screen. The text
     // is already in the kept draft the field reads; this puts the writer in the field, at the end of it.
@@ -316,7 +395,18 @@ export function ComposerView({ model, state }: { model: ComposerModel; state: Co
                         onClose={onCloseNoticeClick}
                     />
                 ) : null}
-                {slot !== "" ? (
+                {slot === "question" || slot === "permission" ? (
+                    <Ask
+                        model={model}
+                        slot={slot}
+                        request={request}
+                        name={name}
+                        kept={draft.trim() !== ""}
+                        now={now}
+                        cardRef={card}
+                        onGoToTerminal={onGoToTerminalClick}
+                    />
+                ) : slot !== "" ? (
                     <Shown
                         why={slot}
                         name={name}
@@ -327,7 +417,7 @@ export function ComposerView({ model, state }: { model: ComposerModel; state: Co
                 ) : (
                     <div className="mt-composer-box">
                         <textarea
-                            ref={field}
+                            ref={fieldRef}
                             className="mt-composer-field"
                             rows={1}
                             value={draft}

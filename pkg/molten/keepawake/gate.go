@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
+	"github.com/wavetermdev/waveterm/pkg/molten/agentquestion"
 	"github.com/wavetermdev/waveterm/pkg/molten/uimsg"
 	"github.com/wavetermdev/waveterm/pkg/panichandler"
 )
@@ -33,6 +34,17 @@ import (
 //     agent's own prompt answers those at once, as before.
 //   - A request is opened in one call, which answers at once, and awaited in a second the hook makes only when the first
 //     said the request is held: a slow wavesrv costs a prompt that is not held no more than the short budget it always had.
+//   - A question of the agent (AskUserQuestion, FR-CONV-003, #3070) is held only for a conversation view, which says so in
+//     its watch (Gate.WatchView) and answers it with the picks of each question, never with a label: the gate reads the
+//     question itself (pkg/molten/agentquestion), keeps what it read, checks the picks against it and builds the answers. A
+//     question it cannot read in full is never held. No mode and no allow ever answers a question; declining it is a deny
+//     that says so. The agent's dialog stays in the terminal and takes the question back whenever the gate lets it go.
+//   - A request is held for a developer who can see it. Each view that shows a terminal has a claim on it, of its own and
+//     told apart by the id it gives (the companion's has none): a held question is given back to the agent's own prompt as
+//     soon as the last conversation view of its terminal says it leaves (Gate.Leave) or its claim lapses (a window that
+//     died says nothing: its claim is ViewLease long, renewed every few seconds), and a held permission as soon as no claim
+//     is left, the companion's included. One view leaving never drops another's claim. Giving a request back is no decision:
+//     the request stays in flight, since the agent's dialog is on its screen.
 //   - An autonomous mode belongs to one terminal, one agent session id and one run of the agent (its process). It is never
 //     inherited by a new session nor by a new run of the same session (`claude --continue`, `--resume`, `--session-id`);
 //     a period ends by itself; "always" is the only one kept across a restart of MoltenTerm, in a file of the data folder,
@@ -47,19 +59,28 @@ const (
 	GateAnswerCommand = "agentpermitanswer"
 	GateModeCommand   = "agentpermitmode"
 	GateWatchCommand  = "agentpermitwatch"
+	// GateLeaveCommand: a conversation view says it no longer shows the terminal (GateLeaveRequest).
+	GateLeaveCommand = "agentpermitleave"
 
 	// The developer's decisions on a held request.
 	GateAllow    = "allow"
 	GateDeny     = "deny"
 	GateTerminal = "terminal"
+	// GateAnswerQuestions: the answers to a held question (GateAnswer.Picks). A question takes this, a deny (declining it)
+	// or the terminal, never an allow.
+	GateAnswerQuestions = "answer"
 
 	GateAnswered = "answered"
 	GateGone     = "gone"
 	GateInvalid  = "invalid"
+	GateLeft     = "left"
 
 	// What a request is for the windows: held for the developer's answer, or only to be answered in the terminal.
 	RequestHeld     = "held"
 	RequestTerminal = "terminal"
+
+	// RequestKindQuestion: the request is the agent's question to the developer (GateRequest.Kind).
+	RequestKindQuestion = "question"
 
 	// The modes of a session; a session with none asks (the default).
 	ModeAsk    = "ask"
@@ -79,6 +100,11 @@ const (
 	GateGrace = molten.CompanionPermissionGrace
 	// WatchLease: how long a window's word that it shows a terminal's companion holds; the window renews it.
 	WatchLease = 30 * time.Second
+	// ViewLease: how long a conversation view's word that it shows a terminal holds. The view renews it every four seconds
+	// (PermitViewWatchEveryMs) and says when it leaves, so what is left of a window that died without a word is this lease
+	// and no more: three renewals, which lets one be missed and a call take the four seconds that remain.
+	ViewLease     = 12 * time.Second
+	maxViewClaims = 8
 
 	// A request kept only to be answered in the terminal goes after this, if the agent never reported moving on.
 	terminalKeep = 10 * time.Minute
@@ -102,6 +128,8 @@ const (
 	runStartTolerance = 1000
 
 	gateDenyMessage = "The developer denied this in MoltenTerm."
+	// What the agent reads when the developer declines a question: not a refusal of the work, a question left unanswered.
+	gateDeclineMessage = "The developer declined to answer this question in MoltenTerm."
 )
 
 // RunRef is a run of an agent in a terminal: its process, and when it started to tell a reused pid apart.
@@ -146,6 +174,10 @@ type GateRequest struct {
 	// Reason: why the request stays with the developer (the deny list's), State RequestTerminal.
 	Reason     string      `json:"reason,omitempty"`
 	ReasonText *uimsg.Text `json:"reasontext,omitempty"`
+	// Kind is RequestKindQuestion for a held question of the agent, empty for a permission. A held question carries what it
+	// asks in Questions, read in full by agentquestion, and no ToolInput: the window never answers from a copy of the input.
+	Kind      string                   `json:"kind,omitempty"`
+	Questions []agentquestion.Question `json:"questions,omitempty"`
 }
 
 // Autonomy is a session whose requests are approved without asking, for the run it was set in.
@@ -174,11 +206,13 @@ type GateState struct {
 	Autonomy []Autonomy    `json:"autonomy"`
 }
 
-// GateAnswer is a window's click on a held request.
+// GateAnswer is a window's click on a held request. Picks answers a held question (GateAnswerQuestions), one for each of
+// its questions, in their order.
 type GateAnswer struct {
-	Id       string `json:"id"`
-	BlockId  string `json:"blockid"`
-	Decision string `json:"decision"`
+	Id       string               `json:"id"`
+	BlockId  string               `json:"blockid"`
+	Decision string               `json:"decision"`
+	Picks    []agentquestion.Pick `json:"picks,omitempty"`
 }
 
 type GateResult struct {
@@ -240,10 +274,19 @@ type GateEnv struct {
 
 type gateDecision struct {
 	decision string
+	// answers: the answers of a question, built by the gate from the picks (GateAnswerQuestions).
+	answers map[string]string
 }
 
 type gateEntry struct {
 	view GateRequest
+	// input, questions: what a held question was asked, as the agent sent it and as the gate read it. Answers are built
+	// from these, never from what a window shows or sends back.
+	input     map[string]any
+	questions []agentquestion.Question
+	// run: the run of the agent that asked, when MoltenTerm could tell it from another. A window's answer counts only
+	// while that run is the one in the terminal.
+	run RunRef
 	// answer receives the developer's decision of a held request; finished is closed when the request left the list,
 	// answered or not; stop ends its deadline's timer.
 	answer   chan gateDecision
@@ -254,6 +297,19 @@ type gateEntry struct {
 	parkedAt time.Time
 	// flight: the number the request was given at the hook's first call (flight.go), 0 for one that had none.
 	flight int64
+}
+
+// companionHolder is the companion's holder of a terminal's claims: its windows cannot be told apart, and no view id can be
+// this (viewIdPattern).
+const companionHolder = "\x00companion"
+
+var viewIdPattern = regexp.MustCompile(`^[A-Za-z0-9._-]{8,64}$`)
+
+// claim is one holder's word that it shows a terminal, until.
+type claim struct {
+	until time.Time
+	// view: a conversation view's claim, the one that answers the agent's questions.
+	view bool
 }
 
 type gateMode struct {
@@ -271,7 +327,9 @@ type Gate struct {
 	// parked: held requests that left the list, until their hook awaited them or parkKeep passed.
 	parked map[string]*gateEntry
 	modes  map[string]*gateMode
-	leases map[string]time.Time
+	// claims: who shows each terminal, by terminal then by holder: the companion's own (companionHolder) and each
+	// conversation view's, by the id it gave. Only a conversation view answers the agent's questions.
+	claims map[string]map[string]claim
 	// seen: the run last seen alive in a terminal, to tell its end from MoltenTerm not knowing it yet after a restart.
 	seen map[string]RunRef
 	// flights: the permission requests of each terminal that may be on its agent's screen (flight.go, #3070); flightSeq
@@ -301,7 +359,7 @@ func MakeGate(env GateEnv) *Gate {
 	}
 	g := &Gate{
 		env: env, pending: map[string]*gateEntry{}, parked: map[string]*gateEntry{}, modes: map[string]*gateMode{},
-		leases: map[string]time.Time{}, seen: map[string]RunRef{}, flights: map[string]*flight{},
+		claims: map[string]map[string]claim{}, seen: map[string]RunRef{}, flights: map[string]*flight{},
 	}
 	if env.LoadAlways != nil {
 		g.loadAlways(env.LoadAlways())
@@ -354,7 +412,9 @@ func (g *Gate) State() GateState {
 		if e.view.State == RequestTerminal && now.Sub(time.UnixMilli(e.view.At)) > terminalKeep {
 			continue
 		}
-		state.Requests = append(state.Requests, e.view)
+		view := e.view
+		view.Questions = agentquestion.Copy(view.Questions)
+		state.Requests = append(state.Requests, view)
 	}
 	sort.Slice(state.Requests, func(i, j int) bool {
 		a, b := state.Requests[i], state.Requests[j]
@@ -390,55 +450,208 @@ func (g *Gate) Watch(blockId string) {
 	}
 	g.lock.Lock()
 	defer g.lock.Unlock()
-	now := g.env.Now()
-	for id, until := range g.leases {
-		if !until.After(now) {
-			delete(g.leases, id)
+	g.renewClaimLocked(blockId, companionHolder, claim{until: g.env.Now().Add(WatchLease)})
+}
+
+// WatchView notes that the conversation view of that id shows the terminal, for the view lease's time: only then is a
+// question of its agent held, because only a conversation view answers one, and its permission requests are held for it
+// as for the companion. False when the id is none or the terminal has too many views.
+func (g *Gate) WatchView(blockId string, viewId string) bool {
+	if blockId == "" || !viewIdPattern.MatchString(viewId) {
+		return false
+	}
+	g.lock.Lock()
+	defer g.lock.Unlock()
+	if _, known := g.claims[blockId][viewId]; !known && len(g.claims[blockId]) >= maxViewClaims {
+		g.pruneClaimsLocked(blockId)
+		if len(g.claims[blockId]) >= maxViewClaims {
+			return false
 		}
 	}
-	g.leases[blockId] = now.Add(WatchLease)
+	g.renewClaimLocked(blockId, viewId, claim{until: g.env.Now().Add(ViewLease), view: true})
+	return true
+}
+
+func (g *Gate) renewClaimLocked(blockId string, holder string, c claim) {
+	now := g.env.Now()
+	for block := range g.claims {
+		g.pruneClaimsAtLocked(block, now)
+	}
+	if g.claims[blockId] == nil {
+		g.claims[blockId] = map[string]claim{}
+	}
+	g.claims[blockId][holder] = c
+}
+
+func (g *Gate) pruneClaimsLocked(blockId string) {
+	g.pruneClaimsAtLocked(blockId, g.env.Now())
+}
+
+func (g *Gate) pruneClaimsAtLocked(blockId string, now time.Time) {
+	for holder, c := range g.claims[blockId] {
+		if !c.until.After(now) {
+			delete(g.claims[blockId], holder)
+		}
+	}
+	if len(g.claims[blockId]) == 0 {
+		delete(g.claims, blockId)
+	}
+}
+
+// claimLeftLocked is how long some claim still holds what the request is shown for: any claim holds a permission, only a
+// conversation view's holds a question. Zero when none does.
+func (g *Gate) claimLeftLocked(e *gateEntry, now time.Time) time.Duration {
+	question := e.view.Kind == RequestKindQuestion
+	var left time.Duration
+	for _, c := range g.claims[e.view.BlockId] {
+		if (question && !c.view) || !c.until.After(now) {
+			continue
+		}
+		left = max(left, c.until.Sub(now))
+	}
+	return left
+}
+
+func (g *Gate) claimLeft(e *gateEntry) time.Duration {
+	g.lock.Lock()
+	defer g.lock.Unlock()
+	return g.claimLeftLocked(e, g.env.Now())
+}
+
+// Leave notes that the conversation view of that id no longer shows the terminal (it switched to the terminal, its tab or
+// workspace left the screen, its block or window closed): its claim is dropped, and what no claim holds any more goes back
+// to the agent's own prompt. Another view's claim is never dropped by this one's leaving.
+func (g *Gate) Leave(blockId string, viewId string) GateResult {
+	if blockId == "" || !viewIdPattern.MatchString(viewId) {
+		return GateResult{Status: GateInvalid}
+	}
+	g.lock.Lock()
+	if c, ok := g.claims[blockId][viewId]; ok && c.view {
+		delete(g.claims[blockId], viewId)
+	}
+	released := g.releaseUnclaimedLocked(blockId)
+	g.lock.Unlock()
+	if released {
+		g.changed()
+	}
+	return GateResult{Status: GateLeft}
+}
+
+// releaseUnclaimedLocked gives back to the agent's own prompt the terminal's held requests that no claim holds. The hook
+// that awaits one is answered with nothing, so that the request is not decided here: it stays in flight.
+func (g *Gate) releaseUnclaimedLocked(blockId string) bool {
+	now := g.env.Now()
+	g.pruneClaimsAtLocked(blockId, now)
+	released := false
+	for id, e := range g.pending {
+		if e.view.BlockId != blockId || e.view.State != RequestHeld || g.claimLeftLocked(e, now) > 0 {
+			continue
+		}
+		delete(g.pending, id)
+		g.takeLocked(e)
+		released = true
+	}
+	return released
 }
 
 func (g *Gate) Watching(blockId string) bool {
 	g.lock.Lock()
 	defer g.lock.Unlock()
-	until, ok := g.leases[blockId]
-	return ok && until.After(g.env.Now())
+	now := g.env.Now()
+	for _, c := range g.claims[blockId] {
+		if c.until.After(now) {
+			return true
+		}
+	}
+	return false
 }
 
-// HoldRequest is a request to keep for the developer's answer, at most Hold.
+func (g *Gate) WatchingQuestions(blockId string) bool {
+	g.lock.Lock()
+	defer g.lock.Unlock()
+	now := g.env.Now()
+	for _, c := range g.claims[blockId] {
+		if c.view && c.until.After(now) {
+			return true
+		}
+	}
+	return false
+}
+
+// HoldRequest is a request to keep for the developer's answer, at most Hold. Questions, read by agentquestion from
+// Req.ToolInput, make it the agent's question: it is held to be answered, never allowed.
 type HoldRequest struct {
-	Req  PermissionRequest
-	Hold time.Duration
+	Req       PermissionRequest
+	Hold      time.Duration
+	Questions []agentquestion.Question
 }
 
 // Open keeps the request for the developer's answer, at most Hold from now, and says at once that it does: the hook
-// awaits it with Wait. It returns "" when there is no time to be answered (Hold under minHold).
+// awaits it with Wait. It returns "" when there is no time to be answered (Hold under minHold) and when no claim holds
+// what the request is shown for (a window shows the terminal: Watch and WatchView), then the agent's own prompt asks it.
+// The claim is looked at in the same lock as the request is kept: a view that leaves between the caller's own look
+// (Watching, WatchingQuestions) and this call must not leave a request that nobody is left to give back.
 func (g *Gate) Open(h HoldRequest) string {
 	if h.Hold < minHold {
 		return ""
 	}
 	now := g.env.Now()
 	e := g.makeEntry(h.Req, RequestHeld, "")
+	if len(h.Questions) > 0 {
+		e.view.Kind, e.view.ToolInput, e.view.Clipped = RequestKindQuestion, nil, false
+		e.questions, e.input = agentquestion.Copy(h.Questions), h.Req.ToolInput
+		e.view.Questions = agentquestion.Copy(h.Questions)
+	}
+	if g.env.RunOf != nil {
+		if run, ok := g.env.RunOf(h.Req.BlockId); ok {
+			e.run = run
+		}
+	}
 	e.view.Deadline = now.Add(h.Hold).UnixMilli()
 	e.answer, e.finished = make(chan gateDecision, 1), make(chan struct{})
 	timer, stop := g.env.Timer(h.Hold)
 	e.stop = stop
-	g.add(e)
+	left, kept := g.addClaimed(e)
+	if !kept {
+		stop()
+		return ""
+	}
+	lapse, stopLapse := g.env.Timer(left)
 	go func() {
 		defer func() {
 			panichandler.PanicHandler("molten:keepawake:gatedeadline", recover())
 		}()
-		select {
-		case <-timer:
-			if g.dropIfPending(e) {
-				g.changed()
+		defer func() { stopLapse() }()
+		for {
+			select {
+			case <-timer:
+				if g.dropIfPending(e) {
+					g.changed()
+				}
+				return
+			case <-lapse:
+				if g.releaseUnclaimed(e.view.BlockId) {
+					g.changed()
+				}
+				left := g.claimLeft(e)
+				if left <= 0 {
+					return
+				}
+				lapse, stopLapse = g.env.Timer(left)
+			case <-e.finished:
+				return
 			}
-		case <-e.finished:
 		}
 	}()
 	g.changed()
 	return e.view.Id
+}
+
+// releaseUnclaimed is releaseUnclaimedLocked for a caller outside the lock.
+func (g *Gate) releaseUnclaimed(blockId string) bool {
+	g.lock.Lock()
+	defer g.lock.Unlock()
+	return g.releaseUnclaimedLocked(blockId)
 }
 
 // Wait waits for the request opened under that id in that terminal: the developer's answer, or an empty answer when it
@@ -461,7 +674,7 @@ func (g *Gate) wait(ctx context.Context, id string, blockId string) (PermissionA
 	defer g.forgetParked(e)
 	select {
 	case d := <-e.answer:
-		return answerOfDecision(d), e.flight
+		return answerOfDecision(e, d), e.flight
 	case <-e.finished:
 	case <-ctx.Done():
 		if g.dropIfPending(e) {
@@ -472,7 +685,7 @@ func (g *Gate) wait(ctx context.Context, id string, blockId string) (PermissionA
 	// Taken a moment before: an answer sent then is honoured, a release is not an answer.
 	select {
 	case d := <-e.answer:
-		return answerOfDecision(d), e.flight
+		return answerOfDecision(e, d), e.flight
 	default:
 		return PermissionAnswer{}, e.flight
 	}
@@ -509,7 +722,16 @@ func (g *Gate) forgetParked(e *gateEntry) {
 	delete(g.parked, e.view.Id)
 }
 
-func answerOfDecision(d gateDecision) PermissionAnswer {
+// answerOfDecision is what the hook prints for the developer's decision. A question is allowed only with its answers, which
+// the hook gives the agent as the tool's own updated input; any other decision on a question is a decline, and an allow
+// never reaches one (answer, setMode), so this is the last of three places that refuse it.
+func answerOfDecision(e *gateEntry, d gateDecision) PermissionAnswer {
+	if e.view.Kind == RequestKindQuestion {
+		if d.decision == GateAnswerQuestions && len(d.answers) > 0 {
+			return PermissionAnswer{Decision: PermissionAllow, Input: agentquestion.UpdatedInput(e.input, d.answers)}
+		}
+		return PermissionAnswer{Decision: PermissionDeny, Message: gateDeclineMessage}
+	}
 	if d.decision == GateAllow {
 		return PermissionAnswer{Decision: PermissionAllow}
 	}
@@ -536,6 +758,23 @@ func (g *Gate) makeEntry(req PermissionRequest, state string, reason string) *ga
 func (g *Gate) add(e *gateEntry) {
 	g.lock.Lock()
 	defer g.lock.Unlock()
+	g.addLocked(e)
+}
+
+// addClaimed is add for a request that a claim holds: it keeps the entry, and says how long the claim still holds it, only
+// when some claim does, looked at in the same lock. Otherwise nothing is kept, and the older request of the terminal stays.
+func (g *Gate) addClaimed(e *gateEntry) (time.Duration, bool) {
+	g.lock.Lock()
+	defer g.lock.Unlock()
+	left := g.claimLeftLocked(e, g.env.Now())
+	if left <= 0 {
+		return 0, false
+	}
+	g.addLocked(e)
+	return left, true
+}
+
+func (g *Gate) addLocked(e *gateEntry) {
 	now := g.env.Now()
 	for id, p := range g.parked {
 		if now.Sub(p.parkedAt) > parkKeep {
@@ -597,31 +836,54 @@ func (g *Gate) dropIfPending(e *gateEntry) bool {
 }
 
 // Answer gives the developer's decision to the request held under that id in that terminal; anything else is gone. An
-// Allow is refused for a request whose input is shown cut: what cannot be read in full is answered in the terminal.
+// Allow is refused for a request whose input is shown cut: what cannot be read in full is answered in the terminal. A
+// question takes its answers (GateAnswerQuestions), a deny (declining it) or the terminal, never an allow; the answers
+// are checked against the questions the gate holds, and a permission takes no answers.
 func (g *Gate) Answer(a GateAnswer) GateResult {
-	if a.Decision != GateAllow && a.Decision != GateDeny && a.Decision != GateTerminal {
+	if a.Decision != GateAllow && a.Decision != GateDeny && a.Decision != GateTerminal && a.Decision != GateAnswerQuestions {
 		return GateResult{Status: GateInvalid}
 	}
-	result := g.answer(a)
+	var current RunRef
+	running := false
+	if g.env.RunOf != nil {
+		current, running = g.env.RunOf(a.BlockId)
+	}
+	result := g.answer(a, current, running)
 	if result.Status == GateAnswered {
 		g.changed()
 	}
 	return result
 }
 
-func (g *Gate) answer(a GateAnswer) GateResult {
+func (g *Gate) answer(a GateAnswer, current RunRef, running bool) GateResult {
 	g.lock.Lock()
 	defer g.lock.Unlock()
 	e := g.pending[a.Id]
 	if e == nil || a.Id == "" || e.view.BlockId != a.BlockId || e.view.State != RequestHeld || e.taken {
 		return GateResult{Status: GateGone}
 	}
+	// A run that MoltenTerm told apart when it asked must still be the one in the terminal: another run's dialog is not
+	// the one the developer saw, and the settle that drops its requests may not have come yet.
+	if e.run.Known() && (!running || !SameRun(e.run, current)) {
+		return GateResult{Status: GateGone}
+	}
 	if a.Decision == GateAllow && e.view.Clipped {
 		return GateResult{Status: GateInvalid}
 	}
+	question := e.view.Kind == RequestKindQuestion
+	if (question && a.Decision == GateAllow) || (!question && a.Decision == GateAnswerQuestions) {
+		return GateResult{Status: GateInvalid}
+	}
+	var answers map[string]string
+	if a.Decision == GateAnswerQuestions {
+		var ok bool
+		if answers, ok = agentquestion.AnswersOf(e.questions, a.Picks); !ok {
+			return GateResult{Status: GateInvalid}
+		}
+	}
 	delete(g.pending, a.Id)
 	if a.Decision != GateTerminal {
-		e.answer <- gateDecision{decision: a.Decision}
+		e.answer <- gateDecision{decision: a.Decision, answers: answers}
 	}
 	g.takeLocked(e)
 	return GateResult{Status: GateAnswered}
@@ -718,7 +980,7 @@ func (g *Gate) settleModes() {
 	}
 }
 
-// ForgetBlock lets go of everything of a closed terminal: its requests, its lease and its sessions' modes.
+// ForgetBlock lets go of everything of a closed terminal: its requests, its claims and its sessions' modes.
 func (g *Gate) ForgetBlock(blockId string) {
 	g.lock.Lock()
 	touched := false
@@ -729,7 +991,7 @@ func (g *Gate) ForgetBlock(blockId string) {
 			touched = true
 		}
 	}
-	delete(g.leases, blockId)
+	delete(g.claims, blockId)
 	delete(g.seen, blockId)
 	delete(g.flights, blockId)
 	persist := false
@@ -823,7 +1085,7 @@ func (g *Gate) setMode(key string, m *gateMode) []*gateEntry {
 	g.seen[m.view.BlockId] = m.view.run()
 	var answered []*gateEntry
 	for id, e := range g.pending {
-		if e.view.State != RequestHeld || e.view.Clipped || e.view.BlockId != m.view.BlockId || !strings.EqualFold(e.view.SessionId, m.view.SessionId) {
+		if e.view.State != RequestHeld || e.view.Kind == RequestKindQuestion || e.view.Clipped || e.view.BlockId != m.view.BlockId || !strings.EqualFold(e.view.SessionId, m.view.SessionId) {
 			continue
 		}
 		delete(g.pending, id)

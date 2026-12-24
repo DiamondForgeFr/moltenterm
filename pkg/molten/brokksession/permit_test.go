@@ -5,8 +5,10 @@ package brokksession
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -459,6 +461,33 @@ func TestAQuestionOfHisAgentIsReadWithItsChoices(t *testing.T) {
 		if _, ok := MapPermission(keepawake.PermissionRequest{ToolName: "AskUserQuestion", ToolInput: input}); ok {
 			t.Errorf("%s was read as sure", name)
 		}
+	}
+}
+
+// #3070: his window shows the questions and the labels trimmed, and what goes back to his agent is keyed by the question's text
+// as the agent sent it, with the label as the agent sent it for a choice taken: the same answers the conversation view gives.
+func TestAQuestionIsAnsweredUnderTheAgentsOwnTextsWhateverTheWindowShows(t *testing.T) {
+	t.Parallel()
+	f := &fakePermits{}
+	b := f.broker()
+	padded := " Where are the projects?\n"
+	input := questionInput(choiceQuestion(padded, false, " Documents ", "Elsewhere"), choiceQuestion("Which ones? ", true, "All ", "Active, old"))
+	req := keepawake.PermissionRequest{BlockId: "brokk-1", FromBlock: true, Agent: "claude", ToolName: "AskUserQuestion", ToolInput: input}
+	done, p := ask(t, b, context.Background(), req)
+	if p == nil || p.Kind != PermitKindQuestion || p.Questions[0].Question != "Where are the projects?" || p.Questions[0].Options[0].Label != "Documents" {
+		t.Fatalf("kept %+v", p)
+	}
+	if shown, _ := json.Marshal(p); strings.Contains(string(shown), `"question":" Where`) || strings.Contains(string(shown), `"label":" Documents`) || strings.Contains(string(shown), `Which ones? "`) {
+		t.Fatalf("his window is sent the exact texts: %s", shown)
+	}
+	answers := map[string]string{"Where are the projects?": "Documents", "Which ones?": "All, Active, old, and more"}
+	if got := b.Answer(PermitRequest{Id: p.Id, BlockId: "brokk-1", Decision: PermitAnswer, Answers: answers}); got.Status != PermitAnswered {
+		t.Fatalf("answered %+v", got)
+	}
+	got := waitAsked(t, done)
+	sent, _ := got.answer.Input["answers"].(map[string]any)
+	if len(sent) != 2 || sent[padded] != " Documents " || sent["Which ones? "] != "All , Active, old, and more" {
+		t.Fatalf("answers %q", got.answer.Input["answers"])
 	}
 }
 

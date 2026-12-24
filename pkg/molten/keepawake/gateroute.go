@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
+	"github.com/wavetermdev/waveterm/pkg/molten/agentquestion"
 	"github.com/wavetermdev/waveterm/pkg/molten/localroute"
 	"github.com/wavetermdev/waveterm/pkg/molten/proctree"
 	"github.com/wavetermdev/waveterm/pkg/molten/uimsg"
@@ -56,7 +57,16 @@ func gateAgent(agent string) bool {
 // for how long: the hook awaits it with a second call (PermissionWaitCommand), so that a request that is not held never
 // costs more than the short time a hook always had. The time already spent since the request arrived counts in the hold.
 func (s *service) hold(req PermissionRequest) PermissionAnswer {
-	if req.HoldMs <= 0 || !req.FromBlock || !gateAgent(req.Agent) || !s.gate.Watching(req.BlockId) {
+	if !s.gate.Watching(req.BlockId) {
+		return PermissionAnswer{}
+	}
+	return s.holdFor(req, nil)
+}
+
+// holdFor is hold once a window watches the terminal: the same conditions on the request and on the run's hook, for a
+// permission (no questions) and for the agent's question (its questions, read in full).
+func (s *service) holdFor(req PermissionRequest, questions []agentquestion.Question) PermissionAnswer {
+	if req.HoldMs <= 0 || !req.FromBlock || !gateAgent(req.Agent) {
 		return PermissionAnswer{}
 	}
 	report, ok := s.integration(req.BlockId)
@@ -64,11 +74,27 @@ func (s *service) hold(req PermissionRequest) PermissionAnswer {
 		return PermissionAnswer{}
 	}
 	hold := min(time.Duration(req.HoldMs)*time.Millisecond, GateGrace) - s.clock().Sub(req.Arrived)
-	id := s.gate.Open(HoldRequest{Req: req, Hold: hold})
+	id := s.gate.Open(HoldRequest{Req: req, Hold: hold, Questions: questions})
 	if id == "" {
 		return PermissionAnswer{}
 	}
 	return PermissionAnswer{Wait: id, WaitMs: hold.Milliseconds()}
+}
+
+// questionOf is the way the gate treats the agent's question (FR-CONV-003, #3070): not a question, or no conversation view
+// shows the terminal (the question is the deny list's, for the terminal, as it always was); a question it cannot read in
+// full (never held: the terminal asks it, with the reason); or a question it holds for the conversation view, whose answer
+// says so and which the hook awaits. A coffee or an autonomous session never answers it: nothing here approves.
+func (s *service) questionOf(req PermissionRequest) (held PermissionAnswer, unread bool, handled bool) {
+	if req.ToolName != agentquestion.Tool || req.Agent != molten.AgentIdClaude || !s.gate.WatchingQuestions(req.BlockId) {
+		return PermissionAnswer{}, false, false
+	}
+	questions, ok := agentquestion.Read(req.ToolInput)
+	if !ok {
+		return PermissionAnswer{}, true, false
+	}
+	held = s.holdFor(req, questions)
+	return held, false, held.Wait != ""
 }
 
 // runRefOf is the run of the agent a terminal's record describes, false when it is not running or its process is not
@@ -162,11 +188,22 @@ func (s *service) logHeldApproval(held GateRequest) {
 
 // watch notes that a window shows the terminal's companion, and says what the terminal's agent session can do.
 func (s *service) watch(ctx context.Context, blockId string) GateWatchResult {
+	return s.watchFor(ctx, blockId, "")
+}
+
+// watchFor is watch for a conversation view too (viewId): the view answers what the companion does and the agent's
+// questions, so its word is both, under the id that tells it from another view of the terminal. A view id that is none
+// gives nothing.
+func (s *service) watchFor(ctx context.Context, blockId string, viewId string) GateWatchResult {
 	result := GateWatchResult{BlockId: blockId}
 	if blockId == "" {
 		return result
 	}
-	s.gate.Watch(blockId)
+	if viewId == "" {
+		s.gate.Watch(blockId)
+	} else if !s.gate.WatchView(blockId, viewId) {
+		return result
+	}
 	info, found := s.locateBlock(ctx, blockId)
 	run, running := s.agentRun(blockId)
 	if !found || !running {
@@ -223,11 +260,18 @@ type gateLink struct {
 
 // route lets in MoltenTerm's windows and Electron main only: the developer's own click answers a request or sets a
 // mode, and no program, agent or page in a terminal can (#2474). The hook that brings the request uses the keep-awake
-// route's own command, from a local terminal.
+// route's own command, from a local terminal. The answer, the watch and the leave are the windows' alone (FR-CONV-003,
+// #3070): the conversation view answers the agent's questions with them, and only a window shows a developer the question
+// (and only a window can say it no longer does).
 func (l *gateLink) route() localroute.Route {
 	return localroute.Route{
-		Id:     GateRoute,
-		Policy: localroute.Policy{Default: localroute.AllowUi},
+		Id: GateRoute,
+		Policy: localroute.Policy{
+			Default: localroute.AllowUi,
+			Commands: map[string]string{
+				GateAnswerCommand: localroute.AllowWindow, GateWatchCommand: localroute.AllowWindow, GateLeaveCommand: localroute.AllowWindow,
+			},
+		},
 		Handler: func(ctx context.Context, command string, _ localroute.Caller, data any) (any, error) {
 			return l.handle(ctx, command, data)
 		},
@@ -236,6 +280,15 @@ func (l *gateLink) route() localroute.Route {
 
 type gateWatchRequest struct {
 	BlockId string `json:"blockid"`
+	// ViewId: the window's conversation view, which answers the agent's questions, by an id of its own (a window may show
+	// the same terminal in more than one view, and two windows do). Empty: the companion.
+	ViewId string `json:"viewid,omitempty"`
+}
+
+// GateLeaveRequest is a conversation view's word that it no longer shows a terminal.
+type GateLeaveRequest struct {
+	BlockId string `json:"blockid"`
+	ViewId  string `json:"viewid"`
 }
 
 func (l *gateLink) handle(ctx context.Context, command string, data any) (any, error) {
@@ -261,7 +314,13 @@ func (l *gateLink) handle(ctx context.Context, command string, data any) (any, e
 		if err := utilfn.ReUnmarshal(&req, data); err != nil {
 			return nil, err
 		}
-		return l.s.watch(ctx, req.BlockId), nil
+		return l.s.watchFor(ctx, req.BlockId, req.ViewId), nil
+	case GateLeaveCommand:
+		var req GateLeaveRequest
+		if err := utilfn.ReUnmarshal(&req, data); err != nil {
+			return nil, err
+		}
+		return l.s.gate.Leave(req.BlockId, req.ViewId), nil
 	}
 	return nil, fmt.Errorf("unknown permission gate command %q", command)
 }

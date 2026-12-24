@@ -178,6 +178,7 @@ func TestGateAllowIsRefusedForAClippedRequest(t *testing.T) {
 	req := holdRequest("block-1", "ls")
 	req.ToolInput = map[string]any{"content": strings.Repeat("x", maxShownText+1)}
 	req.ToolName = "Write"
+	g.Watch("block-1")
 	id := g.Open(HoldRequest{Req: req, Hold: 2 * time.Minute})
 	if id == "" {
 		t.Fatal("the request was not held")
@@ -276,6 +277,7 @@ func TestGateExpiryFiringEarlyWaitsForTheRest(t *testing.T) {
 func TestGateOpenThenWaitGivesTheDevelopersAnswer(t *testing.T) {
 	f := makeGateFixture(t)
 	g := f.gate()
+	g.Watch("block-1")
 	id := g.Open(HoldRequest{Req: holdRequest("block-1", "go test ./..."), Hold: 2 * time.Minute})
 	if id == "" {
 		t.Fatal("the request was not opened")
@@ -295,6 +297,7 @@ func TestGateOpenThenWaitGivesTheDevelopersAnswer(t *testing.T) {
 func TestGateAnswerBeforeTheHookWaitsIsKept(t *testing.T) {
 	f := makeGateFixture(t)
 	g := f.gate()
+	g.Watch("block-1")
 	id := g.Open(HoldRequest{Req: holdRequest("block-1", "rm -rf build"), Hold: 2 * time.Minute})
 	g.Answer(GateAnswer{Id: id, BlockId: "block-1", Decision: GateDeny})
 	if a := g.Wait(context.Background(), "nope", "block-1"); a.Decision != "" {
@@ -315,6 +318,8 @@ func TestGateAnswerBeforeTheHookWaitsIsKept(t *testing.T) {
 func TestGateWaitAfterTheDeadlineAnswersNothing(t *testing.T) {
 	f := makeGateFixture(t)
 	g := f.gate()
+	g.Watch("block-1")
+	g.Watch("block-2")
 	id := g.Open(HoldRequest{Req: holdRequest("block-1", "ls"), Hold: 2 * time.Minute})
 	f.fire(0)
 	f.until("the request to go", func() bool { return len(requestsOf(g, "block-1")) == 0 })
@@ -331,6 +336,7 @@ func TestGateWaitAfterTheDeadlineAnswersNothing(t *testing.T) {
 func TestGateOpenNeedsTimeToBeAnswered(t *testing.T) {
 	f := makeGateFixture(t)
 	g := f.gate()
+	g.Watch("block-1")
 	if id := g.Open(HoldRequest{Req: holdRequest("block-1", "ls"), Hold: minHold - time.Millisecond}); id != "" {
 		t.Fatalf("a request with no time was opened as %q", id)
 	}

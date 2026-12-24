@@ -2215,6 +2215,7 @@
             "working": "Working",
             "background": "Sub-agents are working",
             "waiting": "Waiting for you",
+            "waitingAnswer": "Waiting for your answer",
             "stopped": "Stopped",
             "done": "Done",
             "idle": "Idle"
@@ -2288,7 +2289,22 @@
             "shownMenu": "{name} opened a menu. Use it in the terminal, then come back to write.",
             "shownOff": "What you write here does not reach {name}'s session. Write in the terminal.",
             "shownKept": "Your text is kept.",
-            "back": "Write a message"
+            "shownExpired": "{name} asks in its terminal now: the time to answer here has passed.",
+            "shownCut": "{name} asks a question that is too long to show in full here. Answer it in the terminal.",
+            "back": "Write a message",
+            "questionGroup": "Question from {name}",
+            "questionOf": "Question {n} of {total}",
+            "questionOfMany": "Question {n} of {total}, several answers possible",
+            "questionBack": "Previous question",
+            "questionOwn": "Another answer",
+            "questionOwnLabel": "Your own answer to: {question}",
+            "questionNext": "Next",
+            "questionAnswer": "Answer",
+            "questionDecline": "Don't answer",
+            "questionTerminal": "Answer in the terminal",
+            "permissionGroup": "Permission request from {name}",
+            "gone": "That request is no longer waiting for an answer, so nothing was sent.",
+            "answerFailed": "MoltenTerm could not send your answer. The request may still be waiting in the terminal."
         },
         "tool": {
             "read": "Read",
@@ -2300,8 +2316,13 @@
             "question": "Question",
             "pending": "Waiting for the result",
             "waiting": "Waiting for your permission",
+            "waitingAnswer": "Waiting for your answer",
             "failed": "Failed",
             "tooLarge": "Output too large to show"
+        },
+        "asked": {
+            "list": "Questions and answers",
+            "none": "Not answered"
         }
     },
     "companion": {
@@ -2379,6 +2400,7 @@
         "chooseSession": "Choose from the folder's sessions",
         "noTerminalInTab": "No terminal in this view",
         "permissionRequest": "Permission request",
+        "questionRequest": "Question",
         "answerInTerminal": "Answer it in the terminal.",
         "goToTerminal": "Go to the terminal",
         "permit": {
@@ -2397,6 +2419,8 @@
             "deny": "Deny",
             "terminal": "Answer in the terminal",
             "countdown": "Goes back to the terminal in {time}",
+            "questionLine": "{name} asks you a question",
+            "questionWhere": "It waits in this terminal's conversation. You can answer it in the terminal instead.",
             "actions": "Answer the request of {name}",
             "failed": "The answer did not go through. Answer it in the terminal.",
             "gone": "This request was answered already.",
@@ -13934,6 +13958,7 @@
         "keepawake": {
             "deny": {
                 "question": "a question only you can answer",
+                "questionunread": "a question MoltenTerm cannot show in full",
                 "keychain": "reads the keychain",
                 "remove": "deletes outside the session's folder: {detail}",
                 "forcepush": "force push or deletion of a main branch: {detail}",

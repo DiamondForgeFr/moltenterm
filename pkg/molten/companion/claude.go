@@ -410,6 +410,9 @@ func (a *ClaudeAdapter) parseUser(rec map[string]any, s *Session, at int64) {
 			s.ResolveTool(id)
 			s.NoteToolResult(id, block["content"], boolean(block, "is_error"))
 			result := obj(rec, "toolUseResult")
+			if !boolean(block, "is_error") {
+				s.NoteToolAnswers(id, obj(result, "answers"))
+			}
 			s.SubagentResult(id, str(result, "status") == "async_launched", boolean(block, "is_error"), str(result, "resolvedModel"))
 			s.SetSubagentId(id, str(result, "agentId"))
 			a.parseResume(result, s, at)

@@ -1,0 +1,205 @@
+/* Copyright 2026, DiamondForge */
+/* SPDX-License-Identifier: AGPL-3.0-only */
+
+/* The agent's question in the message field's place (FR-CONV-003, #3070), after the validated mockup of #3067. The card is
+   the field's own frame (.mt-composer-box, composer.css): what is inside is flat, rows divided by hairlines, so no box in a box.
+   Colour is the theme's. */
+
+.mt-ask {
+    display: flex;
+    flex-direction: column;
+    padding: 14px 16px 12px;
+}
+
+.mt-ask:focus-visible {
+    outline: 2px solid var(--mt-focus);
+    outline-offset: 2px;
+}
+
+.mt-ask-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+    margin-bottom: 2px;
+    color: var(--mt-text-3);
+    font-size: var(--mt-text-12);
+    line-height: 1.4;
+}
+
+.mt-ask-title {
+    margin: 0 0 10px;
+    color: var(--mt-text-1);
+    font-size: var(--mt-text-15);
+    font-weight: var(--mt-weight-semibold);
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+    text-wrap: balance;
+    white-space: pre-wrap;
+}
+
+/* Long lists scroll in the card, never cut: a question that is not whole on screen is not answered there. */
+.mt-ask-rows {
+    display: flex;
+    flex-direction: column;
+    max-height: 40vh;
+    overflow-y: auto;
+}
+
+.mt-ask-row {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    width: 100%;
+    padding: 10px 8px;
+    border: 0;
+    border-top: 1px solid var(--mt-line-1);
+    background: none;
+    color: var(--mt-text-1);
+    font: inherit;
+    font-size: var(--mt-text-13);
+    text-align: left;
+}
+
+.mt-ask-row:hover:not(:disabled, .mt-ask-own) {
+    background: color-mix(in srgb, var(--mt-veil) 6%, transparent);
+}
+
+.mt-ask-row:focus-visible {
+    outline: 2px solid var(--mt-focus);
+    outline-offset: -2px;
+}
+
+.mt-ask-row:disabled {
+    cursor: default;
+}
+
+.mt-ask-num {
+    flex: none;
+    min-width: 1ch;
+    color: var(--mt-text-3);
+    font-family: var(--font-mono, monospace);
+    font-size: var(--mt-text-12);
+}
+
+.mt-ask-check {
+    display: grid;
+    flex: none;
+    place-items: center;
+    align-self: center;
+    width: 16px;
+    height: 16px;
+    border: 1px solid var(--mt-text-3);
+    border-radius: var(--mt-radius-control);
+    color: var(--mt-surface-2);
+}
+
+.mt-ask-check[data-checked] {
+    border-color: var(--mt-text-1);
+    background: var(--mt-text-1);
+}
+
+.mt-ask-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+}
+
+.mt-ask-desc {
+    color: var(--mt-text-3);
+    font-size: var(--mt-text-12);
+}
+
+.mt-ask-own {
+    align-items: center;
+    padding-block: 4px;
+}
+
+.mt-ask-own:focus-within {
+    background: color-mix(in srgb, var(--mt-veil) 6%, transparent);
+}
+
+/* The words start where the labels of the choices start: the number's width and gap are the rows' own, a question that takes
+   several choices has the width of its tick box before the labels (the gap stands for it), and the field has no padding of its
+   own, so its text is at the row's edge and not 12 px in. */
+.mt-ask-words.df-input {
+    flex: 1;
+    min-width: 0;
+    height: 34px;
+    padding-inline: 0;
+    border: 0;
+    background: none;
+    box-shadow: none;
+    font-size: var(--mt-text-13);
+}
+
+.mt-ask-check-gap {
+    flex: none;
+    width: 16px;
+    height: 16px;
+}
+
+.mt-ask-foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    margin-top: 12px;
+}
+
+.mt-ask-actions,
+.mt-ask-links {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.mt-ask-links {
+    margin-left: auto;
+}
+
+.mt-ask-left {
+    color: var(--mt-text-3);
+    font-size: var(--mt-text-11);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+/* A request that is not a question: the companion's card (companion-permit.css) inside the field's frame. */
+.mt-ask-permission {
+    display: flex;
+    flex-direction: column;
+    padding: 14px 16px 12px;
+}
+
+.mt-ask-permission:focus-visible {
+    outline: 2px solid var(--mt-focus);
+    outline-offset: 2px;
+}
+
+/* The sentence of the request is the card's title here, as a question's text is the title of its card; in the Companion's block
+   (companion-dashboard.css) it keeps its own look. */
+.mt-ask-permission .mt-cdash-perm-line {
+    color: var(--mt-text-1);
+    font-size: var(--mt-text-15);
+    font-weight: var(--mt-weight-semibold);
+    line-height: 1.4;
+}
+
+/* The control that copies the request's text sits in the corner of its box, and the text keeps clear of it. */
+.mt-ask-code {
+    position: relative;
+}
+
+.mt-ask-code > .mt-cdash-perm-args {
+    padding-right: 44px;
+}
+
+.mt-ask-code-copy {
+    position: absolute;
+    top: 4px;
+    right: 6px;
+}

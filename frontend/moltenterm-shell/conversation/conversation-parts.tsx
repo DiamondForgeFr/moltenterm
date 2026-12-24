@@ -178,6 +178,8 @@ export function ToolHeader({ item, open }: { item: ConvItem; open: boolean }) {
         return null;
     }
     const state = toolState(call, open);
+    // A question the developer declined ended in error without failing: the lines of the step say it was not answered.
+    const asks = call.family === "question";
     const Icon = FamilyIcons[call.family] ?? Wrench;
     const label = call.family === "other" ? call.name : t(`conversation.tool.${call.family}`);
     return (
@@ -192,8 +194,12 @@ export function ToolHeader({ item, open }: { item: ConvItem; open: boolean }) {
             <Added added={call.added} removed={call.removed} />
             <span className="mt-conv-tool-state">
                 {call.toolarge ? <Tag>{t("conversation.tool.tooLarge")}</Tag> : null}
-                {state === "failed" ? <Tag tone="danger">{t("conversation.tool.failed")}</Tag> : null}
-                {state === "waiting" ? <Tag tone="warning">{t("conversation.tool.waiting")}</Tag> : null}
+                {state === "failed" && !asks ? <Tag tone="danger">{t("conversation.tool.failed")}</Tag> : null}
+                {state === "waiting" ? (
+                    <Tag tone="warning">
+                        {t(asks ? "conversation.tool.waitingAnswer" : "conversation.tool.waiting")}
+                    </Tag>
+                ) : null}
                 {state === "pending" ? (
                     <>
                         <DominoLoader className="mt-dominos-icon" />
