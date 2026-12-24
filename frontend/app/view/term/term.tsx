@@ -21,7 +21,7 @@ import clsx from "clsx";
 import debug from "debug";
 import * as jotai from "jotai";
 import * as React from "react";
-import { ConversationLayer } from "../../../moltenterm-shell/conversation/conversation-layer"; // MOLTENTERM-PATCH (#3068)
+import { TermStage } from "../../../moltenterm-shell/conversation/conversation-layer"; // MOLTENTERM-PATCH (#3068)
 import { useLook } from "../../../moltenterm-shell/conversation/look-switch"; // MOLTENTERM-PATCH (#3068)
 import { CssTreeLoadedAtom } from "../../../moltenterm-shell/lazy/css-tree-lazy"; // MOLTENTERM-PATCH (#2846)
 import { AgentOriginBanner, OriginMetaKey } from "../../../moltenterm-shell/reviews/agent-origin"; // MOLTENTERM-PATCH (#758)
@@ -216,6 +216,12 @@ const TerminalView = ({ blockId, model }: ViewComponentProps<TermViewModel>) => 
         regex: false,
     });
     const searchIsOpen = jotai.useAtomValue<boolean>(searchProps.isOpen);
+    // MOLTENTERM-PATCH (#3068): the find bar searches the terminal, which the conversation hides: it closes with it
+    React.useEffect(() => {
+        if (conversationInFront) {
+            globalStore.set(searchProps.isOpen, false);
+        }
+    }, [conversationInFront]);
     const caseSensitive = useAtomValueSafe<boolean>(searchProps.caseSensitive);
     const wholeWord = useAtomValueSafe<boolean>(searchProps.wholeWord);
     const regex = useAtomValueSafe<boolean>(searchProps.regex);
@@ -408,19 +414,9 @@ const TerminalView = ({ blockId, model }: ViewComponentProps<TermViewModel>) => 
             <AgentSlotBanner blockId={blockId} meta={blockData?.meta} />
             <TermToolbarVDomNode key="vdom-toolbar" blockId={blockId} model={model} />
             <TermVDomNode key="vdom" blockId={blockId} model={model} />
-            {/* MOLTENTERM-PATCH (#3068): the conversation is drawn over the terminal, in one stage with it. The terminal
-                keeps its size (never display: none, which the resize observer would measure as zero and send to the
-                shell), and is hidden and inert while the conversation is in front, so no key or click reaches it. */}
-            <div key="term-stage" className="term-stage">
-                <div
-                    key="connect-elem"
-                    className="term-connectelem"
-                    ref={connectElemRef}
-                    data-covered={conversationInFront ? "" : undefined}
-                    inert={conversationInFront}
-                />
-                <ConversationLayer blockId={blockId} />
-            </div>
+            {/* MOLTENTERM-PATCH (#3068): the conversation is drawn over the terminal, in one stage with it (the terminal
+                keeps its size, and is hidden and inert while the conversation is in front). */}
+            <TermStage key="term-stage" blockId={blockId} covered={conversationInFront} connectRef={connectElemRef} />
             <NullErrorBoundary debugName="TermLinkTooltip">
                 <TermLinkTooltip termWrap={termWrapInst} />
             </NullErrorBoundary>

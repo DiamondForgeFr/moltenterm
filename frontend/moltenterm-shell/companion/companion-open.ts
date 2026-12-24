@@ -14,6 +14,7 @@ import { getLayoutModelForStaticTab } from "@/layout/index";
 import { fireAndForget } from "@/util/util";
 import { openFileInPreview } from "../term-copy/term-copy";
 import { CompanionTargetMetaKey, MoltentermCompanionView } from "./companion-model";
+import { forgetSessionPicker } from "./companion-pick-request";
 
 export const CompanionKey = "Cmd:Shift:j";
 
@@ -46,9 +47,14 @@ function focusBlock(blockId: string) {
     }
 }
 
-export async function toggleCompanion(terminalBlockId: string): Promise<void> {
+// ownRequest: the opening is the one a request to pick the session asked for (companion-pick-request.ts), which any other
+// opening forgets.
+export async function toggleCompanion(terminalBlockId: string, ownRequest = false): Promise<void> {
     if (!terminalBlockId) {
         return;
+    }
+    if (!ownRequest) {
+        forgetSessionPicker();
     }
     const existing = findCompanionBlock(terminalBlockId);
     if (existing) {

@@ -10,7 +10,7 @@ import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { I18nModel } from "../i18n/i18n";
-import { ConversationLayerView } from "./conversation-layer";
+import { ConversationLayerView, dismissLook, TermStageView } from "./conversation-layer";
 import { LookReason } from "./look-model";
 
 vi.mock("@/app/store/global", () => ({
@@ -56,6 +56,7 @@ function draw(extra: Partial<React.ComponentProps<typeof ConversationLayerView>>
             onRefuse={() => {}}
             onChoose={() => {}}
             onRetry={() => {}}
+            onDismiss={() => {}}
             {...extra}
         />
     );
@@ -98,6 +99,30 @@ describe("the line that says why the terminal is shown", () => {
         expect(html).not.toContain("conversation-host");
     });
 
+    it("can be closed, by a control that has a name, whatever the way out it offers", () => {
+        for (const reason of [
+            searching,
+            { message: "x", messagetext: { code: "conversation.remote" }, choose: false, retry: false },
+        ]) {
+            const html = draw({ banner: reason });
+            expect(html).toMatch(/<button[^>]*aria-label="Close this message"[^>]*data-testid="look-dismiss"/);
+        }
+    });
+
+    it("closes the line, and gives the keyboard back to the terminal only to a developer who closed it with the keyboard", () => {
+        const store = { dismissBanner: vi.fn() };
+        const giveBack = vi.fn();
+        const inLine = { closest: (selector: string) => (selector === ".mt-look-banner" ? {} : null) };
+        const elsewhere = { closest: () => null };
+        dismissLook("b1", store, elsewhere as unknown as Element, giveBack);
+        dismissLook("b1", store, null, giveBack);
+        expect(store.dismissBanner).toHaveBeenCalledTimes(2);
+        expect(giveBack).not.toHaveBeenCalled();
+        dismissLook("b1", store, inLine as unknown as Element, giveBack);
+        expect(store.dismissBanner).toHaveBeenCalledTimes(3);
+        expect(giveBack).toHaveBeenCalledWith("b1");
+    });
+
     it("offers no way out that does not exist: none to choose for a remote terminal, none to retry", () => {
         const html = draw({
             banner: {
@@ -125,6 +150,7 @@ describe("the line that says why the terminal is shown", () => {
         expect(html).toContain("Le terminal reste affiché.");
         expect(html).toContain("Choisir la session");
         expect(html).toContain("Réessayer");
+        expect(html).toContain('aria-label="Fermer ce message"');
     });
 });
 
@@ -166,18 +192,60 @@ describe("the stage the terminal and the conversation share", () => {
     });
 });
 
+// What the terminal's view draws for the cover, rendered: the terminal's element is the one element in both looks, and the
+// conversation covering it changes only what hides it and takes the keys from it. That its box then keeps its size is what
+// the preview server measures (frontend/preview, scene terminal-look), since a box has no size without a browser.
+describe("the stage the terminal's view draws", () => {
+    const terminalElement = (html: string) => html.match(/<div class="term-connectelem[^>]*>/g) ?? [];
+    const stage = (covered: boolean) =>
+        renderToStaticMarkup(
+            <TermStageView covered={covered} terminal={<span data-testid="xterm-host" />}>
+                {covered ? <div data-testid="conversation-layer" /> : null}
+            </TermStageView>
+        );
+
+    it("keeps the terminal's element, with its content, in both looks", () => {
+        for (const covered of [false, true]) {
+            const html = stage(covered);
+            expect(terminalElement(html), String(covered)).toHaveLength(1);
+            expect(html).toContain('data-testid="xterm-host"');
+        }
+    });
+
+    it("hides the covered terminal by an attribute of the stylesheet's and makes it inert, and does nothing else to it", () => {
+        const front = terminalElement(stage(false))[0];
+        const covered = terminalElement(stage(true))[0];
+        expect(front).not.toContain("data-covered");
+        expect(front).not.toContain("inert");
+        expect(covered).toContain('data-covered=""');
+        expect(covered).toContain('inert=""');
+        // Nothing else differs: no inline style, no hidden attribute, no class that could change its box.
+        const plain = (tag: string) => tag.replace(' data-covered=""', "").replace(' inert=""', "");
+        expect(plain(covered)).toBe(plain(front));
+        expect(covered).not.toMatch(/style=|hidden|display/);
+    });
+
+    it("lays the conversation in the same stage, after the terminal, and nothing in the uncovered one", () => {
+        const html = stage(true);
+        expect(html.startsWith('<div class="term-stage">')).toBe(true);
+        expect(html.indexOf("term-connectelem")).toBeLessThan(html.indexOf("conversation-layer"));
+        expect(stage(false)).not.toContain("conversation-layer");
+    });
+});
+
+describe("the line over the terminal", () => {
+    it("leaves the keyboard where it is on a click, which the preview server proves in a browser", () => {
+        const source = readFileSync(new URL("./look-banner.tsx", import.meta.url), "utf8");
+        expect(source).toMatch(/className="mt-look-banner-actions" onMouseDown=\{\(e\) => e\.preventDefault\(\)\}/);
+    });
+});
+
 describe("the terminal's view", () => {
     const termSource = readFileSync(new URL("../../app/view/term/term.tsx", import.meta.url), "utf8");
 
-    it("covers the terminal with the conversation without unmounting it, and makes it inert while covered", () => {
-        expect(termSource).toContain('className="term-stage"');
-        expect(termSource).toContain("data-covered={conversationInFront");
-        expect(termSource).toContain("inert={conversationInFront}");
-        expect(termSource).toContain("<ConversationLayer blockId={blockId} />");
-        // The terminal's element is rendered in both looks: it is never behind a condition.
-        const element = termSource.indexOf('className="term-connectelem"');
-        const before = termSource.slice(Math.max(0, element - 400), element);
-        expect(before).not.toMatch(/conversationInFront\s*[?&]/);
+    it("hands the cover to the stage with the look in front", () => {
+        expect(termSource).toContain("<TermStage ");
+        expect(termSource).toContain("covered={conversationInFront}");
     });
 
     it("keeps the terminal's own menu, which has Paste, away from the conversation", () => {
