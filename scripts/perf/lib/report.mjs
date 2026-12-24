@@ -231,6 +231,9 @@ export function renderMarkdown(report, evaluation) {
       `${m.machine.memGB} GB · load average ${m.machine.loadAvg} · Electron ${m.electron ?? "?"} · memory: ${m.memoryMethod ?? "?"}`
   );
   out.push("");
+  if (m.notBaseline) {
+    out.push(`**Not a baseline (#2857):** ${m.notBaseline}.`, "");
+  }
   const reasons = [...evaluation.failures, ...(evaluation.errors ?? []).map((e) => `scenario ${e.scenario} failed`)];
   const verdict = evaluation.pass ? "PASS" : `FAIL (${reasons.join(", ")})`;
   out.push(
@@ -417,7 +420,11 @@ export function renderMarkdown(report, evaluation) {
     out.push(
       ...detailTable(
         ["State", "Page", "Total", "Timer runs / frames a second", "Webviews"],
-        [row("shown", w.shown), row(`hidden ${w.frozen?.afterS ?? "?"} s`, w.frozen), row("after the discard", w.discarded)]
+        [
+          row("shown", w.shown),
+          row(`hidden ${w.frozen?.afterS ?? "?"} s`, w.frozen),
+          row("after the discard", w.discarded),
+        ]
       )
     );
     out.push(
@@ -441,7 +448,13 @@ export function renderMarkdown(report, evaluation) {
         Object.entries(d.windowStates.states ?? {}).map(([k, r]) => [
           k,
           r.how ?? "—",
-          r.driven ? (r.reached ? (r.held === false ? "lost while sampled" : "yes") : `no (${r.observed?.state ?? "?"})`) : "not driven",
+          r.driven
+            ? r.reached
+              ? r.held === false
+                ? "lost while sampled"
+                : "yes"
+              : `no (${r.observed?.state ?? "?"})`
+            : "not driven",
           fmt(r.cpu?.value, "%"),
           fmt(r.memMB, "MB"),
           fmt(r.animations),

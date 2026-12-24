@@ -16,6 +16,17 @@ budgets in `budgets.json` and with a stored baseline (FR-PERF-006, NFR-PERF-001 
 Arguments after `--` go to `perf.mjs run`, for example `task perf -- --scenarios startup,session --out /tmp/before`.
 Without building first: `node scripts/perf/perf.mjs run --profile full`.
 
+**Run it with the session unlocked, the screen on and nobody at the keyboard** (#2857). With the session locked or
+the display asleep, macOS reports every window as hidden, the app rests its views and nothing on screen can be
+measured. So on macOS `run` reads both before it launches anything (the console's lock from `ioreg`, the display's sleep
+from CoreGraphics, neither needs a permission) and exits 1 at once with the reason; it reads them again before each
+scenario that opens a window, and stops there when the session got locked, keeping the finished scenarios in the
+report, which is then marked `meta.notBaseline` and refused by `perf.mjs baseline`, `--force` or not. A scenario that
+fails with "no tab view on screen" on a locked session gives the lock as its reason. For the time of the run,
+`caffeinate -d -i -w <harness pid>` keeps the display awake and ends with the harness, Ctrl-C and a kill included; it
+never unlocks anything. A state that cannot be read is said in one line and the run goes on; elsewhere than macOS and
+on CI nothing is checked, and the `bundle` scenario alone, which opens no window, runs on a locked session.
+
 | Option             | Meaning                                                                                                    |
 | ------------------ | ---------------------------------------------------------------------------------------------------------- |
 | `--profile`        | `full` (default), `quick`, `ci` or `audit` (the packaged baseline, see "The packaged baseline" below)     |
