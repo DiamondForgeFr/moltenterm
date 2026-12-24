@@ -51,6 +51,9 @@ export type ComposerFacts = {
     waiting: boolean;
     // What identifies the agent's run, so that nothing known of one run is carried to another.
     run: string;
+    // When the run started (the agent state's `started`), 0 when unknown. A message carries it, and wavesrv types it only into
+    // the run it was written for: another agent that took the terminal meanwhile gets nothing.
+    started?: number;
 };
 
 export const NoFacts: ComposerFacts = { agent: "", name: "", working: false, waiting: false, run: "" };
@@ -61,7 +64,8 @@ export function sameFacts(a: ComposerFacts, b: ComposerFacts): boolean {
         a.name === b.name &&
         a.working === b.working &&
         a.waiting === b.waiting &&
-        a.run === b.run
+        a.run === b.run &&
+        (a.started ?? 0) === (b.started ?? 0)
     );
 }
 
@@ -104,6 +108,9 @@ export type ComposerNotice = {
     offer: NoticeOffer;
     // The text was typed into the agent's prompt, where it waits, but not sent.
     typed: boolean;
+    // The run the refusal was about. A refusal is shown only while that run is the terminal's agent: what it offers (to clear
+    // the prompt) was made for that run's prompt, never for another's.
+    run?: string;
 };
 
 // What stands in the field's place: the agent asks for something in its terminal (waiting), a command opened a menu there
@@ -131,6 +138,8 @@ export class ComposerModel {
     draftAtom: PrimitiveAtom<string>;
     pendingAtom = atom([] as PendingMessage[]) as PrimitiveAtom<PendingMessage[]>;
     noticeAtom = atom(null as ComposerNotice) as PrimitiveAtom<ComposerNotice>;
+    // The notice while it is still about the terminal's agent.
+    shownNoticeAtom: Atom<ComposerNotice>;
     // A message is being typed (the call to wavesrv is out).
     busyAtom = atom(false) as PrimitiveAtom<boolean>;
     stoppingAtom = atom(false) as PrimitiveAtom<boolean>;
@@ -153,6 +162,13 @@ export class ComposerModel {
         this.blockId = blockId;
         this.deps = deps;
         this.draftAtom = atom(keptOf(blockId)?.draft ?? "") as PrimitiveAtom<string>;
+        this.shownNoticeAtom = atom((get) => {
+            const notice = get(this.noticeAtom);
+            if (notice == null || notice.run == null || notice.run === get(deps.facts).run) {
+                return notice;
+            }
+            return null;
+        });
         this.slotAtom = atom((get) => {
             const facts = get(deps.facts);
             if (facts.waiting) {
@@ -272,6 +288,12 @@ export class ComposerModel {
         if (facts.agent === "" || this.read(this.slotAtom) !== "") {
             return;
         }
+        // "Clear and send" answers an offer that was made for this agent's prompt: once the agent is another, or the offer is gone,
+        // it sends nothing and the writer reads the field again.
+        if (clear && this.read(this.shownNoticeAtom)?.offer !== "clear") {
+            this.write(this.noticeAtom, null);
+            return;
+        }
         const text = this.read(this.draftAtom).trim();
         if (text === "") {
             return;
@@ -283,6 +305,7 @@ export class ComposerModel {
                 messagetext: { code: "termupdate.conversation.toolong", vars: { max: String(MaxMessageChars) } },
                 offer: "",
                 typed: false,
+                run: facts.run,
             });
             return;
         }
@@ -301,6 +324,7 @@ export class ComposerModel {
                 blockid: this.blockId,
                 agent: facts.agent,
                 text,
+                runstarted: facts.started > 0 ? facts.started : undefined,
                 clearconfirmed: clear ? true : undefined,
             });
         } catch (e) {
@@ -314,7 +338,8 @@ export class ComposerModel {
     // field. A call that failed, or an answer that does not say the key was pressed, may have typed it all: the message
     // stays, to be looked for in the session, and nothing sends it again.
     private settle(id: string, text: string, result: ConversationSendResult) {
-        if (!this.pending().some((p) => p.id === id)) {
+        const message = this.pending().find((p) => p.id === id);
+        if (message == null) {
             return;
         }
         if (result != null && result.result !== "sent") {
@@ -326,6 +351,7 @@ export class ComposerModel {
                 messagetext: result.messagetext,
                 offer: offerOf(result.offer),
                 typed: result.typed === true,
+                run: message.run,
             });
             return;
         }
@@ -428,6 +454,7 @@ export class ComposerModel {
                 localKey: "conversation.composer.unreachable",
                 offer: "",
                 typed: false,
+                run: facts.run,
             });
             return;
         }
@@ -437,6 +464,7 @@ export class ComposerModel {
             messagetext: result.messagetext,
             offer: offerOf(result.offer),
             typed: false,
+            run: facts.run,
         });
     }
 

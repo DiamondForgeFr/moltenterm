@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
+	"github.com/wavetermdev/waveterm/pkg/molten/companion"
 	"github.com/wavetermdev/waveterm/pkg/molten/proctree"
 )
 
@@ -25,17 +26,22 @@ func holdingReport() molten.AgentIntegrationReport {
 	}
 }
 
-// convTerm is a Claude Code terminal whose hooks report its states and whose prompt the watch saw emptied.
+// convTerm is a Claude Code terminal whose hooks report its states (this run's own, a moment after it started) and whose
+// prompt the watch saw emptied.
 func convTerm() *inputTerm {
 	f := claudeInputTerm()
 	f.now = time.Unix(1_800_000_000, 0)
 	f.state = AgentInputState{Known: true, Precise: true}
+	f.run.Started = 1_700_000_000_000
+	f.run.HookedAt = f.run.Started + 5000
+	f.run.StateByHook = true
 	return f
 }
 
 func convUpdater(f *inputTerm, tweak ...func(env *Env)) *Updater {
 	env := f.env()
 	env.RequestInFlight = func(string) bool { return false }
+	env.RequestsFollowed = func() bool { return true }
 	env.Integration = func(string) (molten.AgentIntegrationReport, bool) { return holdingReport(), true }
 	for _, fn := range tweak {
 		fn(&env)
@@ -45,6 +51,11 @@ func convUpdater(f *inputTerm, tweak ...func(env *Env)) *Updater {
 
 func convSend(u *Updater, text string) ConversationResult {
 	return u.typeConversation(context.Background(), ConversationRequest{BlockId: "b1", Agent: "claude", Text: text})
+}
+
+// restOf is a transcript that shows the given look (companion.Rest*).
+func restOf(rest string) func(string) string {
+	return func(string) string { return rest }
 }
 
 func typedKeys(f *inputTerm) string {
@@ -113,10 +124,20 @@ func TestConversationSlashCommandIsTypedAsACommand(t *testing.T) {
 		{"/clear", KindSlash},
 		{"/model opus", KindSlash},
 		{"/mcp reconnect molten-browser", KindSlash},
-		{"/project:review the diff", KindSlash},
 		{"/model", KindMenu},
 		{"/RESUME", KindMenu},
 		{"/permissions", KindMenu},
+		{"/export", KindMenu},
+		{"/tasks", KindMenu},
+		{"/sandbox", KindMenu},
+		{"/privacy-settings", KindMenu},
+		{"/feedback", KindMenu},
+		{"/add-dir", KindMenu},
+		{"/ide", KindMenu},
+		{"/statusline", KindMenu},
+		{"/usage", KindMenu},
+		{"/context", KindSlash},
+		{"/vim", KindSlash},
 	} {
 		f := convTerm()
 		out := convSend(convUpdater(f), tc.text)
@@ -126,13 +147,36 @@ func TestConversationSlashCommandIsTypedAsACommand(t *testing.T) {
 	}
 }
 
-// A message that starts with a slash but is not a command alone on a line would be read as one: nothing is typed.
+// A message that starts with a slash but is not one of the agent's commands alone on a line would be read as one, or Enter
+// would complete a prefix of one instead of submitting it (S3 of the review of #3088): nothing is typed.
 func TestConversationRefusesATextThatStartsWithASlash(t *testing.T) {
-	for _, text := range []string{"/Users/me/app/main.go is broken", "/model\nand then rewrite it", "/ alone", "//comment", "/9lives"} {
+	for _, text := range []string{
+		"/Users/me/app/main.go is broken", "/model\nand then rewrite it", "/ alone", "//comment", "/9lives",
+		"/mod", "/compactx now", "/project:review the diff", "/sf-workflow status",
+	} {
 		f := convTerm()
 		out := convSend(convUpdater(f), text)
 		if out.Result != InputRefused || out.Reason != InputReasonSlashStart || typedKeys(f) != "" {
 			t.Errorf("%q: got %+v, typed %q", text, out, typedKeys(f))
+		}
+	}
+}
+
+// S3 of the review of #3088: Enter after a backslash adds a line instead of submitting, so a message that ends with one gets a
+// space after it. A mention in the middle of a message is no hindrance, and a character that only starts a word is none.
+func TestConversationSubmitsTextThatEnterWouldNotSubmit(t *testing.T) {
+	for _, tc := range []struct{ text, typed string }{
+		{`copy it to C:\`, `copy it to C:\ `},
+		{"first line \\\n", "first line \\ "},
+		{"look at @src/app.ts please", "look at @src/app.ts please"},
+		{"mail me at a@b.c", "mail me at a@b.c"},
+		{"what is #123 about", "what is #123 about"},
+		{"is 5 > 3 && 2 < 4", "is 5 > 3 && 2 < 4"},
+	} {
+		f := convTerm()
+		out := convSend(convUpdater(f), tc.text)
+		if out.Result != InputSent || typedKeys(f) != pasteStart+tc.typed+pasteEnd+"|\r" {
+			t.Errorf("%q: got %+v, typed %q", tc.text, out, typedKeys(f))
 		}
 	}
 }
@@ -188,8 +232,26 @@ func TestConversationRefusals(t *testing.T) {
 		}, reason: InputReasonWorking, offer: OfferInterrupt},
 		{name: "no state and no transcript", setup: func(f *inputTerm) { f.state.Precise = false }, reason: InputReasonUnsettled},
 		{name: "a transcript that is not at rest", setup: func(f *inputTerm) { f.state.Precise = false },
-			tweak:  func(env *Env) { env.ConversationAtRest = func(string) bool { return false } },
+			tweak:  func(env *Env) { env.ConversationRest = restOf(companion.RestTurn) },
 			reason: InputReasonUnsettled},
+		// M1 of the review of #3088: a call that waits for its result is a dialog that may be open, whatever the hooks say.
+		{name: "the hooks say idle and the transcript shows a call waiting", tweak: func(env *Env) { env.ConversationRest = restOf(companion.RestPending) },
+			reason: InputReasonUnsettled},
+		// M1: an idle that an Enter made is the agent's own words about nothing.
+		{name: "an idle that a key made", setup: func(f *inputTerm) { f.run.StateAnswered, f.run.StateByHook = true, false },
+			reason: InputReasonUnsettled},
+		{name: "the hooks of this run never reported", setup: func(f *inputTerm) { f.run.HookedAt = 0 }, reason: InputReasonUnsettled},
+		{name: "working, the permission requests are not followed", setup: func(f *inputTerm) { f.run.State = molten.AgentStateWorking },
+			tweak:  func(env *Env) { env.RequestsFollowed = func() bool { return false } },
+			reason: InputReasonWorking, offer: OfferInterrupt},
+		{name: "working, no gate to follow them", setup: func(f *inputTerm) { f.run.State = molten.AgentStateWorking },
+			tweak:  func(env *Env) { env.RequestsFollowed = nil },
+			reason: InputReasonWorking, offer: OfferInterrupt},
+		{name: "a message that starts with !", text: "!rm -rf build", reason: InputReasonModeStart},
+		{name: "a message that starts with #", text: "# remember this", reason: InputReasonModeStart},
+		{name: "a message that starts with &", text: "& fix it in the cloud", reason: InputReasonModeStart},
+		{name: "a message that ends with a mention", text: "look at @src/app", reason: InputReasonMentionEnd},
+		{name: "a lone mention", text: "@", reason: InputReasonMentionEnd},
 		{name: "a permission request in flight", tweak: func(env *Env) { env.RequestInFlight = func(string) bool { return true } },
 			reason: InputReasonRequestPending, offer: OfferGoto},
 		{name: "a menu is open", setup: func(f *inputTerm) { f.state.Menu = true }, reason: InputReasonMenuOpen, offer: OfferGoto},
@@ -245,9 +307,40 @@ func TestConversationNamesTheAgentItShowed(t *testing.T) {
 func TestConversationWithoutHooksNeedsTheTranscriptAtRest(t *testing.T) {
 	f := convTerm()
 	f.state.Precise = false
-	out := convSend(convUpdater(f, func(env *Env) { env.ConversationAtRest = func(string) bool { return true } }), "hello")
+	out := convSend(convUpdater(f, func(env *Env) { env.ConversationRest = restOf(companion.RestAtRest) }), "hello")
 	if out.Result != InputSent || typedKeys(f) != pasteStart+"hello"+pasteEnd+"|\r" {
 		t.Fatalf("got %+v, typed %q", out, typedKeys(f))
+	}
+}
+
+// S1 of the review of #3088: a pane that an earlier run hooked says nothing of a new run. Its hooks must have reported since
+// the run began, or the transcript is the only sign there is.
+func TestConversationANewRunDoesNotInheritThePanesPreciseState(t *testing.T) {
+	f := convTerm()
+	f.run.HookedAt = 0
+	out := convSend(convUpdater(f), "hello")
+	if out.Result != InputRefused || out.Reason != InputReasonUnsettled || typedKeys(f) != "" {
+		t.Fatalf("the pane is hooked, the run is not: %+v, typed %q", out, typedKeys(f))
+	}
+	g := convTerm()
+	g.run.HookedAt = 0
+	out = convSend(convUpdater(g, func(env *Env) { env.ConversationRest = restOf(companion.RestAtRest) }), "hello")
+	if out.Result != InputSent {
+		t.Fatalf("a transcript at rest is a sign of its own: %+v", out)
+	}
+}
+
+// M1: the idle that an Enter made after an answer is not the agent moving on. The transcript must then show it at rest.
+func TestConversationAnIdleThatAKeyMadeNeedsTheTranscript(t *testing.T) {
+	f := convTerm()
+	f.run.StateAnswered, f.run.StateByHook = true, false
+	if out := convSend(convUpdater(f), "hello"); out.Reason != InputReasonUnsettled || typedKeys(f) != "" {
+		t.Fatalf("got %+v, typed %q", out, typedKeys(f))
+	}
+	g := convTerm()
+	g.run.StateAnswered, g.run.StateByHook = true, false
+	if out := convSend(convUpdater(g, func(env *Env) { env.ConversationRest = restOf(companion.RestAtRest) }), "hello"); out.Result != InputSent {
+		t.Fatalf("the transcript shows it at rest: %+v", out)
 	}
 }
 
@@ -290,8 +383,9 @@ func TestConversationClearsWhatMoltenTermLeft(t *testing.T) {
 	}
 }
 
-// A human's text is never sent, cleared or changed but by the explicit gesture, which empties it and sends the message only.
-func TestConversationNeverTouchesAHumansTextWithoutTheGesture(t *testing.T) {
+// A human's text is never sent, cleared or changed, and the gesture does not change that (S2 of the review of #3088): the
+// offer to clear was made for a prompt that held none, and what is there now was typed after it.
+func TestConversationNeverTouchesAHumansText(t *testing.T) {
 	f := convTerm()
 	f.state.Draft, f.state.Foreign = true, true
 	for _, text := range []string{"hello", "/compact"} {
@@ -299,14 +393,66 @@ func TestConversationNeverTouchesAHumansTextWithoutTheGesture(t *testing.T) {
 			t.Fatalf("%q over a human's text: %+v, typed %q", text, out, typedKeys(f))
 		}
 	}
-	emptied := afterKey(keyClearInput, func() {
-		f.lock.Lock()
-		defer f.lock.Unlock()
-		f.state.Draft, f.state.Foreign = false, false
+	out := convUpdater(f).typeConversation(context.Background(), ConversationRequest{BlockId: "b1", Text: "hello", ClearConfirmed: true})
+	if out.Result != InputRefused || out.Reason != InputReasonHumanDraft || out.Offer != OfferGoto || typedKeys(f) != "" {
+		t.Fatalf("the gesture over a human's text: %+v, typed %q", out, typedKeys(f))
+	}
+	// Refused before any key, by the first look, and not only stopped by the one before the clear key.
+	if !strings.Contains(out.Message, "Nothing was typed") {
+		t.Fatalf("the gesture got as far as a key: %q", out.Message)
+	}
+}
+
+// S2, end to end with the watch: the writer was offered "clear and send" for a prompt the watch had not followed, a human
+// typed, and the writer chose it: the human's words stay.
+func TestConversationTheGestureNeverErasesWhatAHumanTypedAfterTheOffer(t *testing.T) {
+	f, w, u, _ := watchedTerm(t)
+	u.env.RequestInFlight = func(string) bool { return false }
+	u.env.Integration = func(string) (molten.AgentIntegrationReport, bool) { return holdingReport(), true }
+	offer := convSend(u, "hello")
+	if offer.Reason != InputReasonUnknownPrompt || offer.Offer != OfferClear || typedKeys(f) != "" {
+		t.Fatalf("the offer: %+v, typed %q", offer, typedKeys(f))
+	}
+	w.input("b1", []byte("my own note"))
+	out := u.typeConversation(context.Background(), ConversationRequest{BlockId: "b1", Text: "hello", ClearConfirmed: true})
+	if out.Result != InputRefused || out.Reason != InputReasonHumanDraft || typedKeys(f) != "" {
+		t.Fatalf("the gesture after the human typed: %+v, typed %q", out, typedKeys(f))
+	}
+}
+
+// S2: a human who types between the writer's click and the clear key stops that key too: the clear is read again like the
+// others.
+func TestConversationAHumanWhoTypesBeforeTheClearKeyStopsIt(t *testing.T) {
+	f := convTerm()
+	f.state.Known = false
+	var calls atomic.Int32
+	u := convUpdater(f, func(env *Env) {
+		state := env.InputState
+		env.InputState = func(blockId string) AgentInputState {
+			in := state(blockId)
+			if calls.Add(1) >= 3 {
+				in.Draft, in.Foreign = true, true
+			}
+			return in
+		}
 	})
-	out := convUpdater(f, emptied).typeConversation(context.Background(), ConversationRequest{BlockId: "b1", Text: "hello", ClearConfirmed: true})
-	if out.Result != InputSent || typedKeys(f) != keyClearInput+"|"+pasteStart+"hello"+pasteEnd+"|\r" {
-		t.Fatalf("the gesture: %+v, typed %q", out, typedKeys(f))
+	out := u.typeConversation(context.Background(), ConversationRequest{BlockId: "b1", Text: "hello", ClearConfirmed: true})
+	if out.Result != InputRefused || out.Reason != InputReasonHumanDraft || typedKeys(f) != "" {
+		t.Fatalf("got %+v, typed %q", out, typedKeys(f))
+	}
+}
+
+// The message the writer composed is bound to the run it was written for: another run in the terminal gets nothing.
+func TestConversationOtherRunGetsNothing(t *testing.T) {
+	f := convTerm()
+	req := ConversationRequest{BlockId: "b1", Text: "hello", RunStarted: f.run.Started + 1}
+	out := convUpdater(f).typeConversation(context.Background(), req)
+	if out.Result != InputRefused || out.Reason != InputReasonOtherRun || typedKeys(f) != "" {
+		t.Fatalf("got %+v, typed %q", out, typedKeys(f))
+	}
+	req.RunStarted = f.run.Started
+	if out = convUpdater(f).typeConversation(context.Background(), req); out.Result != InputSent {
+		t.Fatalf("the run it was written for: %+v", out)
 	}
 }
 
@@ -522,7 +668,8 @@ func TestConversationWaitsForAMenuToClose(t *testing.T) {
 	}
 }
 
-func TestInputWatchFollowsTheMenusOfTheHumansToo(t *testing.T) {
+// A picker of one level is left by the key that closes it, whoever typed its command.
+func TestInputWatchFollowsTheSingleLevelMenusOfTheHumansToo(t *testing.T) {
 	_, w, _, _ := watchedTerm(t)
 	type step struct {
 		keys string
@@ -537,16 +684,14 @@ func TestInputWatchFollowsTheMenusOfTheHumansToo(t *testing.T) {
 		{"/model opus", false},
 		{"\r", false},
 		{"/mcp reconnect molten-browser\r", false},
-		{"/status\r", true},
+		{"/theme\r", true},
 		{"\x03", false},
-		{"/stat", false},
-		{"us\r", true},
-		{"\x1b", false},
 		{"/res\x7f\x7f\x7fresume\r", true},
 		{"\x1b", false},
 		{"say /model\r", false},
 		{"\x1b[200~/model\x1b[201~\r", true},
 		{"\x1b", false},
+		{"/compact\r", false},
 	} {
 		w.input("b1", []byte(s.keys))
 		if got := w.state("b1").Menu; got != s.menu {
@@ -557,7 +702,7 @@ func TestInputWatchFollowsTheMenusOfTheHumansToo(t *testing.T) {
 
 func TestLineTrackerIsBounded(t *testing.T) {
 	var tr lineTracker
-	submitted, _ := tr.feed([]byte(strings.Repeat("a", 10*maxTrackedLine) + "\r"))
+	submitted, _, _ := tr.feed([]byte(strings.Repeat("a", 10*maxTrackedLine)+"\r"), time.Time{})
 	if len(submitted) != 1 || len(submitted[0]) != maxTrackedLine {
 		t.Fatalf("submitted %d lines, the first of %d bytes", len(submitted), len(submitted[0]))
 	}

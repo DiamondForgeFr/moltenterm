@@ -6,7 +6,7 @@
 
 import { describe, expect, it } from "vitest";
 import type { ConvItem, ConvTurn } from "../conversation-model";
-import { EchoSlackMs, echoText, findEchoes } from "./composer-echo";
+import { EchoSlackMs, EchoWindowMs, echoText, findEchoes } from "./composer-echo";
 
 let counter = 0;
 function item(kind: ConvItem["kind"], text: string, at: number, extra: Partial<ConvItem> = {}): ConvItem {
@@ -62,6 +62,15 @@ describe("findEchoes", () => {
         expect(findEchoes([wanted("m1", "go", 10000)], [turn(record)]).get("m1")).toBe(record.key);
         const late = item("user", "go", 10000 - EchoSlackMs - 1);
         expect(findEchoes([wanted("m1", "go", 10000)], [turn(late)]).size).toBe(0);
+    });
+
+    // The review of #3088: the agent records a message as it takes it. The same short words typed by a person long after must
+    // not stand for a message that never landed.
+    it("does not take a record of the same words dated long after the key for the message", () => {
+        const late = item("user", "yes", 10000 + EchoWindowMs + 1);
+        expect(findEchoes([wanted("m1", "yes", 10000)], [turn(late)]).size).toBe(0);
+        const inTime = item("user", "yes", 10000 + EchoWindowMs);
+        expect(findEchoes([wanted("m1", "yes", 10000)], [turn(inTime)]).get("m1")).toBe(inTime.key);
     });
 
     it("never takes the agent's own text or a tool call for the message", () => {

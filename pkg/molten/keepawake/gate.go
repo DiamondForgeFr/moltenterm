@@ -227,6 +227,9 @@ type GateEnv struct {
 	// RunOf tells the run of the agent in a terminal now; false when none runs there or MoltenTerm cannot tell it from
 	// another (its process is not known).
 	RunOf func(blockId string) (RunRef, bool)
+	// AgentRun tells what the terminal's agent record says (the run, its answers and its turn ends), for the requests that
+	// may be on its screen (flight.go); nil: nothing but RunOf is known of the agent.
+	AgentRun func(blockId string) (molten.AgentRunInfo, bool)
 	// LoadAlways and SaveAlways keep the "always" sessions across a restart; nil keeps them in memory only. SaveAlways
 	// is called outside the gate's lock, in the order of the changes.
 	LoadAlways func() []Autonomy
@@ -249,6 +252,8 @@ type gateEntry struct {
 	// taken: the request left the gate's list (answered, released, replaced or dropped).
 	taken    bool
 	parkedAt time.Time
+	// flight: the number the request was given at the hook's first call (flight.go), 0 for one that had none.
+	flight int64
 }
 
 type gateMode struct {
@@ -269,8 +274,10 @@ type Gate struct {
 	leases map[string]time.Time
 	// seen: the run last seen alive in a terminal, to tell its end from MoltenTerm not knowing it yet after a restart.
 	seen map[string]RunRef
-	// flights: the permission requests of each terminal that may be on its agent's screen (flight.go, #3070).
-	flights map[string]*flight
+	// flights: the permission requests of each terminal that may be on its agent's screen (flight.go, #3070); flightSeq
+	// numbers them.
+	flights   map[string]*flight
+	flightSeq int64
 
 	saveLock sync.Mutex
 	saveSeq  int64
@@ -438,35 +445,36 @@ func (g *Gate) Open(h HoldRequest) string {
 // went back to the agent's prompt (on the developer's word, at its deadline, with the agent going on, replaced) or when
 // the hook gives up (ctx). A request that is not there is answered empty.
 func (g *Gate) Wait(ctx context.Context, id string, blockId string) PermissionAnswer {
-	answer := g.wait(ctx, id, blockId)
+	answer, flight := g.wait(ctx, id, blockId)
 	if answer.Decision != "" {
-		g.DecideRequest(blockId)
+		g.DecideRequest(blockId, flight)
 	}
 	return answer
 }
 
-func (g *Gate) wait(ctx context.Context, id string, blockId string) PermissionAnswer {
+// wait is Wait's answer and the number of the request it answers (flight.go).
+func (g *Gate) wait(ctx context.Context, id string, blockId string) (PermissionAnswer, int64) {
 	e := g.entryToWait(id, blockId)
 	if e == nil {
-		return PermissionAnswer{}
+		return PermissionAnswer{}, 0
 	}
 	defer g.forgetParked(e)
 	select {
 	case d := <-e.answer:
-		return answerOfDecision(d)
+		return answerOfDecision(d), e.flight
 	case <-e.finished:
 	case <-ctx.Done():
 		if g.dropIfPending(e) {
 			g.changed()
-			return PermissionAnswer{}
+			return PermissionAnswer{}, e.flight
 		}
 	}
 	// Taken a moment before: an answer sent then is honoured, a release is not an answer.
 	select {
 	case d := <-e.answer:
-		return answerOfDecision(d)
+		return answerOfDecision(d), e.flight
 	default:
-		return PermissionAnswer{}
+		return PermissionAnswer{}, e.flight
 	}
 }
 
@@ -520,7 +528,7 @@ func (g *Gate) makeEntry(req PermissionRequest, state string, reason string) *ga
 		Id: g.env.NewId(), BlockId: req.BlockId, SessionId: req.SessionId, Agent: req.Agent, Tool: req.ToolName,
 		ToolInput: input, Clipped: clipped, Cwd: req.Cwd, At: g.env.Now().UnixMilli(), State: state,
 		Reason: reason, ReasonText: DenyReasonText(reason),
-	}}
+	}, flight: req.Flight}
 }
 
 // add keeps the entry in place of an older one of the same terminal: an agent asks one thing at a time, so an older

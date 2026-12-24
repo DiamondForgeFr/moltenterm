@@ -7,10 +7,12 @@ import (
 	"context"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
+	"github.com/wavetermdev/waveterm/pkg/molten/companion"
 	"github.com/wavetermdev/waveterm/pkg/molten/uimsg"
 )
 
@@ -20,19 +22,26 @@ import (
 //
 // Each check is read again right before each key (the clear, the text, Enter), since a minute of the agent's life is a long
 // time next to the 300 ms between two of them:
-//  1. the agent is the terminal's foreground program and no full-screen program runs under it;
-//  2. the agent's state is known: its hooks report it, or its transcript shows it at rest;
+//  1. the agent is the terminal's foreground program and no full-screen program runs under it, and it is the run the
+//     message was written for;
+//  2. the agent's state is known: its own hooks report it (this run's, and not an idle that a key made), or its transcript
+//     shows it at rest; and a transcript that shows a call waiting for its result is a dialog that may be open, whatever
+//     the hooks say, unless the agent works and queues;
 //  3. it does not wait for an answer (a question, a permission, a menu owns the screen);
-//  4. it does not work, unless it queues typed messages and its permission hook is active, so that a request it makes
-//     meanwhile is seen (the message is then queued by the agent, never sent later by MoltenTerm);
+//  4. it does not work, unless it queues typed messages and its permission hook is active and followed, so that a request
+//     it makes meanwhile is seen (the message is then queued by the agent, never sent later by MoltenTerm);
 //  5. the prompt holds no text of a human: it is never sent, never cleared and never changed, but by the writer's explicit
-//     "clear the terminal's prompt and send" (ClearConfirmed);
-//  6. no permission request may be on the agent's screen (keepawake.RequestInFlight: from the hook's first call until the
-//     agent is seen going on after it), and no menu is open.
+//     "clear the terminal's prompt and send" (ClearConfirmed), and not even then once a human typed since;
+//  6. no permission request may be on the agent's screen (keepawake.RequestInFlight: from the hook's first call until a
+//     person's answer in the terminal is confirmed by the agent's hook, or its turn ends), and no menu is open.
 //
 // A check that fails after the text was typed leaves the text in the prompt: MoltenTerm never empties it then, since the
 // key that empties a prompt (Ctrl+C) would cancel a dialog that appeared meanwhile, or interrupt a turn. The next try
 // empties it first, when every check is met.
+//
+// What the agent's own input reads differently from a message is refused before anything is typed: a text that starts with
+// a character that changes the prompt's mode, a slash that is not an exact command of the agent, a text whose end Enter
+// would not submit (a backslash, an @ mention being completed).
 
 const (
 	// must match frontend/moltenterm-shell/conversation/composer/composer-wire.ts
@@ -50,9 +59,17 @@ const (
 	// InputReasonLeftover: a text MoltenTerm typed earlier is still in the prompt while the agent works, where it must
 	// not be emptied.
 	InputReasonLeftover = "leftover"
-	// InputReasonSlashStart: the text starts with a slash but is not a command written alone on one line, so the agent
-	// would read a command where the writer meant a message.
+	// InputReasonSlashStart: the text starts with a slash but is not a command of the agent written alone on one line, so
+	// the agent would read a command where the writer meant a message, or complete a prefix instead of submitting it.
 	InputReasonSlashStart = "slashstart"
+	// InputReasonModeStart: the text starts with a character that changes the agent's prompt (! runs a shell command, # adds
+	// a note to its memory, & sends the task elsewhere), so the agent would not read it as a message.
+	InputReasonModeStart = "modestart"
+	// InputReasonMentionEnd: the text ends with an @ mention, which the agent completes from its list of files when Enter
+	// is pressed, instead of submitting the message.
+	InputReasonMentionEnd = "mentionend"
+	// InputReasonOtherRun: the agent in the terminal is not the run the message was written for.
+	InputReasonOtherRun = "otherrun"
 	// InputReasonNotYet: the agent is one the conversation view cannot write to yet.
 	InputReasonNotYet = "notyet"
 
@@ -65,11 +82,14 @@ const (
 	KindMenu    = "menu"
 )
 
-// ConversationRequest is a message written in a conversation view. Agent: the agent the view showed.
+// ConversationRequest is a message written in a conversation view. Agent: the agent the view showed. RunStarted: the start
+// of the run the message was written for (AgentRunInfo.Started), 0 when the window knows none: a run that is not that one
+// gets nothing.
 type ConversationRequest struct {
-	BlockId string `json:"blockid"`
-	Agent   string `json:"agent,omitempty"`
-	Text    string `json:"text"`
+	BlockId    string `json:"blockid"`
+	Agent      string `json:"agent,omitempty"`
+	Text       string `json:"text"`
+	RunStarted int64  `json:"runstarted,omitempty"`
 	// ClearConfirmed: the writer chose "clear the terminal's prompt and send" for this message.
 	ClearConfirmed bool `json:"clearconfirmed,omitempty"`
 }
@@ -85,15 +105,28 @@ type ConversationResult struct {
 	Typed  bool   `json:"typed,omitempty"`
 }
 
-// The screens a slash command opens in Claude Code, which the view never drives: the field gives way to the terminal. A
-// command that takes arguments (/model opus, /mcp reconnect x) opens none. This list comes from the agent's documentation
-// and was never run against a real session (experiment E5 of #3070 does it). The watch follows a menu through this list
-// alone, so the menu of a command missing from it is not seen: that is the risk E5 closes.
+// The commands of Claude Code that the view knows, which come from the agent's documentation and were never run against a
+// real session (experiment E5 of #3070 does it). A command that is not here is not typed (a prefix that Enter completes
+// would open a menu the view does not follow), and one that is, alone on its line, is a menu until the prompt is seen back,
+// unless it is listed as one that returns straight to the prompt. The watch follows the menus through these lists alone, so
+// the menu of a command missing from them is not seen: that is the risk E5 closes.
+var inlineCommands = map[string][]string{
+	molten.AgentIdClaude: {
+		"/clear", "/compact", "/cost", "/init", "/context", "/review", "/security-review", "/pr-comments", "/release-notes", "/vim",
+	},
+}
+
 var menuCommands = map[string][]string{
 	molten.AgentIdClaude: {
 		"/model", "/resume", "/config", "/permissions", "/mcp", "/agents", "/hooks", "/memory", "/status", "/theme",
 		"/login", "/help", "/doctor", "/rewind", "/output-style", "/plugin",
+		"/export", "/tasks", "/sandbox", "/privacy-settings", "/feedback", "/add-dir", "/ide", "/statusline", "/usage",
 	},
+}
+
+// singleLevelMenus: the pickers that the key which closes them leaves; every other menu has levels (menuDeep).
+var singleLevelMenus = map[string][]string{
+	molten.AgentIdClaude: {"/theme", "/resume", "/output-style", "/help", "/doctor", "/model", "/usage"},
 }
 
 // An agent the conversation view writes to, and whether it queues the messages typed while it works (what Claude Code's
@@ -102,16 +135,41 @@ var conversationAgents = map[string]bool{molten.AgentIdClaude: true}
 var queuingAgents = map[string]bool{molten.AgentIdClaude: true}
 
 var slashName = regexp.MustCompile(`^/[A-Za-z][A-Za-z0-9_:.-]*(\s|$)`)
+var commandAlone = regexp.MustCompile(`^/[a-z][a-z0-9_:.-]*$`)
 
-// opensMenu tells whether line, as typed and submitted, is a command that opens one of the agent's menus.
-func opensMenu(agent string, line string) bool {
-	line = strings.ToLower(strings.TrimSpace(line))
-	for _, command := range menuCommands[agent] {
-		if line == command {
-			return true
-		}
+// modeStartChars: the characters that change what the agent's prompt reads when they begin the text.
+const modeStartChars = "!#&"
+
+// knownCommand tells whether word is a command of the agent that the view knows.
+func knownCommand(agent string, word string) bool {
+	word = strings.ToLower(word)
+	return slices.Contains(inlineCommands[agent], word) || slices.Contains(menuCommands[agent], word)
+}
+
+// menuOpening tells what menu line, as typed and submitted, opens: "" for none (a message, a command with arguments, one
+// that returns straight to the prompt, any command of an agent whose menus are not followed), else menuSingle, menuDeep, or
+// menuUnknown for a command alone on its line that is not known (S5 of the review of #3088).
+func menuOpening(agent string, line string) string {
+	if len(menuCommands[agent]) == 0 {
+		return ""
 	}
-	return false
+	line = strings.ToLower(strings.TrimSpace(line))
+	if !commandAlone.MatchString(line) || slices.Contains(inlineCommands[agent], line) {
+		return ""
+	}
+	switch {
+	case slices.Contains(singleLevelMenus[agent], line):
+		return menuSingle
+	case slices.Contains(menuCommands[agent], line):
+		return menuDeep
+	}
+	return menuUnknown
+}
+
+// endsWithMention tells whether the last word of text begins with @: the agent shows its files for it, and Enter chooses one.
+func endsWithMention(text string) bool {
+	words := strings.Fields(text)
+	return len(words) > 0 && strings.HasPrefix(words[len(words)-1], "@")
 }
 
 // TypeConversationMessage types a message written in a conversation view into the agent's terminal and presses Enter, or
@@ -167,16 +225,28 @@ func (u *Updater) typeConversation(ctx context.Context, req ConversationRequest)
 		return convRefusal(base(refused(InputReasonNotYet, uimsg.Make("termupdate.conversation.notyet", "agent", name),
 			fmt.Sprintf("Writing to %s from the conversation is not available yet: write in its terminal. Nothing was typed.", name))), false)
 	}
+	if strings.ContainsRune(modeStartChars, rune(text[0])) {
+		return convRefusal(base(refused(InputReasonModeStart, uimsg.Make("termupdate.conversation.modestart", "agent", name),
+			fmt.Sprintf("A message that starts with ! # or & is not read by %s as a message: start it with a word. Nothing was typed.", name))), false)
+	}
 	kind := KindMessage
 	if strings.HasPrefix(text, "/") {
-		if strings.Contains(text, "\n") || !slashName.MatchString(text) {
+		if strings.Contains(text, "\n") || !slashName.MatchString(text) || !knownCommand(agent, strings.Fields(text)[0]) {
 			return convRefusal(base(refused(InputReasonSlashStart, uimsg.Make("termupdate.conversation.slashstart", "agent", name),
-				fmt.Sprintf("A message that starts with / is read by %s as a command: write the command alone on one line, or start the message with a word. Nothing was typed.", name))), false)
+				fmt.Sprintf("A message that starts with / is read by %s as a command: write one of its commands alone on one line, or start the message with a word. Nothing was typed.", name))), false)
 		}
 		kind = KindSlash
-		if opensMenu(agent, text) {
+		if menuOpening(agent, text) != "" {
 			kind = KindMenu
 		}
+	}
+	if endsWithMention(text) {
+		return convRefusal(base(refused(InputReasonMentionEnd, uimsg.Make("termupdate.conversation.mentionend", "agent", name),
+			fmt.Sprintf("A message that ends with an @ mention is completed by %s instead of sent: add a word after it. Nothing was typed.", name))), false)
+	}
+	// Enter after a backslash adds a line instead of submitting: a space after it makes it a character like any other.
+	if strings.HasSuffix(text, `\`) {
+		text += " "
 	}
 	// Only a message is queued by the agent while it works; a command typed then would run at once or be taken for text.
 	queues := func() bool {
@@ -193,12 +263,19 @@ func (u *Updater) typeConversation(ctx context.Context, req ConversationRequest)
 			return refuse(refusedBlocked(blocker, name))
 		}
 		in := u.inputState(blockId)
-		if run, ok := u.env.AgentRun(blockId); ok && run.Running {
+		run, found := u.env.AgentRun(blockId)
+		running := found && run.Running
+		if running && req.RunStarted != 0 && run.Started != req.RunStarted {
+			return refuse(refused(InputReasonOtherRun, uimsg.Make("termupdate.conversation.otherrun", "agent", name),
+				fmt.Sprintf("This is not the run of %s the message was written for: nothing was typed.", name)))
+		}
+		precise := hooksTellTheState(in, run, running)
+		if running {
 			switch run.State {
 			case molten.AgentStateWaiting:
 				return refuse(refusedWaiting(name))
 			case molten.AgentStateWorking:
-				if !in.Precise || !queues() {
+				if !precise || !queues() {
 					r := refused(InputReasonWorking, uimsg.Make("termupdate.conversation.working", "agent", name),
 						fmt.Sprintf("%s is working and cannot take this now: send it when it has finished, or stop it. Nothing was typed.", name))
 					r.Offer = OfferInterrupt
@@ -206,9 +283,15 @@ func (u *Updater) typeConversation(ctx context.Context, req ConversationRequest)
 				}
 			}
 		}
-		if !in.Precise && (u.env.ConversationAtRest == nil || !u.env.ConversationAtRest(blockId)) {
-			return refuse(refused(InputReasonUnsettled, uimsg.Make("termupdate.line.unsettled", "agent", name),
-				fmt.Sprintf("%s's state is not known yet: nothing was typed.", name)))
+		// Outside the queue path the agent is said to rest, so no call may wait for its result in its transcript: that is a
+		// dialog on its screen, whatever the hooks said (M1 of the review of #3088). Without hooks of this run's own, the
+		// transcript is the only sign there is.
+		if !(running && run.State == molten.AgentStateWorking) {
+			rest := u.rest(blockId)
+			if rest == companion.RestPending || (!precise && rest != companion.RestAtRest) {
+				return refuse(refused(InputReasonUnsettled, uimsg.Make("termupdate.line.unsettled", "agent", name),
+					fmt.Sprintf("%s's state is not known yet: nothing was typed.", name)))
+			}
 		}
 		if u.env.RequestInFlight(blockId) {
 			r := refused(InputReasonRequestPending, uimsg.Make("termupdate.conversation.requestpending", "agent", name),
@@ -229,8 +312,17 @@ func (u *Updater) typeConversation(ctx context.Context, req ConversationRequest)
 	}
 	working := u.agentWorking(blockId)
 	in := u.inputState(blockId)
+	humanDraft := func(r AgentInputResult) ConversationResult {
+		r.Offer = OfferGoto
+		return convRefusal(base(r), false)
+	}
 	clear := false
 	switch {
+	case in.Foreign:
+		// Not even the writer's gesture clears a human's text: the offer was made for a prompt that held none, and what
+		// is there now was typed after it.
+		return humanDraft(refused(InputReasonHumanDraft, uimsg.Make("termupdate.conversation.humandraft", "agent", name),
+			fmt.Sprintf("Text is waiting in %s's terminal prompt: send or clear it there. Nothing was typed.", name)))
 	case req.ClearConfirmed:
 		if working {
 			r := refused(InputReasonWorking, uimsg.Make("termupdate.conversation.working", "agent", name),
@@ -239,13 +331,11 @@ func (u *Updater) typeConversation(ctx context.Context, req ConversationRequest)
 			return convRefusal(base(r), false)
 		}
 		// A prompt the watch knows is empty has nothing to clear: Ctrl+C on an empty prompt would arm the agent's exit.
-		clear = in.Draft || !in.Known
-	case in.Foreign:
-		r := refused(InputReasonHumanDraft, uimsg.Make("termupdate.conversation.humandraft", "agent", name),
-			fmt.Sprintf("Text is waiting in %s's terminal prompt: send or clear it there. Nothing was typed.", name))
-		r.Offer = OfferGoto
-		return convRefusal(base(r), false)
+		clear = in.Draft || (!in.Known && !u.freshRun(blockId, in))
 	case !in.Known:
+		if u.freshRun(blockId, in) {
+			break
+		}
 		r := refused(InputReasonUnknownPrompt, uimsg.Make("termupdate.line.unknownprompt", "agent", name),
 			fmt.Sprintf("%s's prompt may hold text MoltenTerm did not see: nothing was typed.", name))
 		if !working {
@@ -262,15 +352,14 @@ func (u *Updater) typeConversation(ctx context.Context, req ConversationRequest)
 		clear = true
 	}
 	// key types one key, after every check is read once more, right before it (sendCheckedSteps). typed: the message is in
-	// the prompt already. foreignOk: the key empties the prompt, so the text of a human the writer chose to lose is no
-	// reason to stop; any other key must not land on it.
-	key := func(typed bool, foreignOk bool, data string) *ConversationResult {
+	// the prompt already. A human's text that comes in meanwhile stops every key, the one that empties the prompt included.
+	key := func(typed bool, data string) *ConversationResult {
 		var late *ConversationResult
 		before := func() bool {
 			if late = gate(typed); late != nil {
 				return false
 			}
-			if !foreignOk && u.inputState(blockId).Foreign {
+			if u.inputState(blockId).Foreign {
 				r := refused(InputReasonHumanDraft, uimsg.Make("termupdate.conversation.humandraft", "agent", name),
 					fmt.Sprintf("Text was typed in %s's terminal while the message was on its way: nothing more was pressed.", name))
 				r.Offer = OfferGoto
@@ -280,7 +369,7 @@ func (u *Updater) typeConversation(ctx context.Context, req ConversationRequest)
 			}
 			return true
 		}
-		sent, err := u.sendCheckedSteps(blockId, st.agent, st.shell.Pid, []string{data}, true, before)
+		sent, err := u.sendCheckedSteps(ctx, blockId, st.agent, st.shell.Pid, []string{data}, true, before)
 		switch {
 		case late != nil:
 			return late
@@ -294,7 +383,7 @@ func (u *Updater) typeConversation(ctx context.Context, req ConversationRequest)
 		return nil
 	}
 	if clear {
-		if r := key(false, true, clearInputKey(agent)); r != nil {
+		if r := key(false, clearInputKey(agent)); r != nil {
 			return *r
 		}
 	}
@@ -302,17 +391,55 @@ func (u *Updater) typeConversation(ctx context.Context, req ConversationRequest)
 	if kind != KindMessage {
 		typedText = text
 	}
-	if r := key(false, false, typedText); r != nil {
+	if r := key(false, typedText); r != nil {
 		return *r
 	}
 	// Taken before the key: the agent's record of the message is dated by the key, not by the pause after it.
 	enterAt := u.env.Now().UnixMilli()
-	if r := key(true, false, "\r"); r != nil {
+	if r := key(true, "\r"); r != nil {
 		return *r
 	}
 	rtn := sentResult(uimsg.Make("termupdate.line.sent", "agent", name), fmt.Sprintf("Sent to %s.", name))
 	rtn.Submitted = true
 	return ConversationResult{AgentInputResult: base(rtn), Kind: kind, SentAt: enterAt}
+}
+
+// hooksTellTheState tells whether the agent's own hooks tell its state in this run: the pane's hooks report, this run's own
+// main session reported (a pane that an earlier run of the agent hooked says nothing of this one, S1 of the review of #3088),
+// and the state is not the idle that a key made when someone answered a dialog (M1).
+func hooksTellTheState(in AgentInputState, run molten.AgentRunInfo, running bool) bool {
+	return in.Precise && running && run.HookedAt > 0 && !run.StateAnswered
+}
+
+// rest tells what the transcript of the terminal's agent shows (companion.ConversationRest).
+func (u *Updater) rest(blockId string) string {
+	if u.env.ConversationRest == nil {
+		return companion.RestUnknown
+	}
+	return u.env.ConversationRest(blockId)
+}
+
+// freshRun tells whether the prompt of a run that has just started may be taken as empty without the watch ever having seen
+// it emptied: it is the first message of a fresh run (S1/fresh of the review of #3088). Every condition must hold; the first
+// that does not keeps the writer's gesture:
+//  1. the run began while this wavesrv heard the terminals' input, and its start is its own (the watch, in.Fresh);
+//  2. its own main session's start was reported;
+//  3. nothing was typed in the terminal since (the watch, in.Fresh);
+//  4. its state is idle, and a hook of this run reported it;
+//  5. the transcript shows no call waiting: at rest, or not written yet.
+func (u *Updater) freshRun(blockId string, in AgentInputState) bool {
+	run, found := u.env.AgentRun(blockId)
+	if !found || !run.Running || !in.Fresh || !hooksTellTheState(in, run, true) {
+		return false
+	}
+	if run.SessionStartAt <= 0 || run.SessionStartAt < run.Started {
+		return false
+	}
+	if run.State != molten.AgentStateIdle || !run.StateByHook {
+		return false
+	}
+	rest := u.rest(blockId)
+	return rest == companion.RestAtRest || rest == companion.RestNone
 }
 
 // agentWorking tells whether the agent's hooks say it works.
@@ -321,10 +448,11 @@ func (u *Updater) agentWorking(blockId string) bool {
 	return ok && run.Running && run.State == molten.AgentStateWorking
 }
 
-// holdsApprovals tells whether the run's permission hook is active, so that a request it makes while a message is typed is
-// seen (check 4). Without the report, the hook is not known to run.
+// holdsApprovals tells whether the run's permission hook is active and the requests it makes are followed, so that a request
+// it makes while a message is typed is seen (check 4). Without the report, the hook is not known to run; without the gate,
+// no request is seen at all.
 func (u *Updater) holdsApprovals(blockId string, agent string) bool {
-	if u.env.Integration == nil {
+	if u.env.Integration == nil || u.env.RequestsFollowed == nil || !u.env.RequestsFollowed() {
 		return false
 	}
 	report, ok := u.env.Integration(blockId)

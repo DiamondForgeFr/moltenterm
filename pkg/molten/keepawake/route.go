@@ -325,7 +325,7 @@ func makeService(hooks Hooks) *service {
 		agentRun:    attention.AgentRun,
 	}
 	s.procs = readProcs
-	gateEnv := GateEnv{Publish: publishGate, Moved: s.agentMoved, RunOf: s.runOf, Approved: s.logHeldApproval}
+	gateEnv := GateEnv{Publish: publishGate, Moved: s.agentMoved, RunOf: s.runOf, AgentRun: s.agentRun, Approved: s.logHeldApproval}
 	if dataDir := wavebase.GetWaveDataDir(); dataDir != "" {
 		s.approvalLog = makeApprovalLog(dataDir)
 		always := makeAlwaysStore(dataDir)

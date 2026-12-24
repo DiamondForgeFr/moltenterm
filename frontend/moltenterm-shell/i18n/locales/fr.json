@@ -2271,8 +2271,8 @@
         },
         "composer": {
             "label": "Message à {name}",
-            "placeholder": "Demande quelque chose à {name}",
-            "placeholderWorking": "Ajoute une précision, {name} la lira",
+            "placeholder": "Demandez quelque chose à {name}",
+            "placeholderWorking": "Ajoutez une précision, {name} la lira",
             "send": "Envoyer",
             "sending": "Envoi…",
             "stop": "Arrêter {name}",
@@ -13215,7 +13215,10 @@
             "conversation": {
                 "toolong": "Ce message dépasse {max} caractères : raccourcissez-le. Rien n'a été tapé.",
                 "notyet": "Écrire à {agent} depuis la conversation n'est pas encore possible : écrivez dans son terminal. Rien n'a été tapé.",
-                "slashstart": "Un message qui commence par / est lu par {agent} comme une commande : écrivez la commande seule sur une ligne, ou commencez le message par un mot. Rien n'a été tapé.",
+                "slashstart": "Un message qui commence par / est lu par {agent} comme une commande : écrivez l'une de ses commandes seule sur une ligne, ou commencez le message par un mot. Rien n'a été tapé.",
+                "modestart": "Un message qui commence par ! # ou & n'est pas lu par {agent} comme un message : commencez-le par un mot. Rien n'a été tapé.",
+                "mentionend": "Un message qui se termine par une mention @ est complété par {agent} au lieu d'être envoyé : ajoutez un mot après elle. Rien n'a été tapé.",
+                "otherrun": "Ce n'est pas l'exécution de {agent} pour laquelle le message a été écrit : rien n'a été tapé.",
                 "working": "{agent} travaille et ne peut pas le prendre maintenant : envoyez-le quand il aura fini, ou arrêtez-le. Rien n'a été tapé.",
                 "requestpending": "{agent} demande peut-être une autorisation dans son terminal : répondez-y d'abord. Entrée n'a pas été pressée.",
                 "menuopen": "{agent} affiche un menu dans son terminal : fermez-le d'abord. Entrée n'a pas été pressée.",

@@ -67,6 +67,11 @@ describe("the facts the field reads of the agent", () => {
         expect(factsOf({ ...claude, started: 8 }).run).not.toBe(first);
         expect(factsOf({ ...claude, state: "working" }).run).toBe(first);
     });
+
+    it("carry the start of the run, which a message names so that another run is never typed into", () => {
+        expect(factsOf(claude).started).toBe(7);
+        expect(factsOf({ ...claude, started: undefined }).started).toBe(0);
+    });
 });
 
 describe("the windows' own dependencies", () => {

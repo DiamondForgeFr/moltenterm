@@ -218,7 +218,7 @@ export function ComposerView({ model, state }: { model: ComposerModel; state: Co
     const facts = useAtomValue(model.deps.facts);
     const draft = useAtomValue(model.draftAtom);
     const pending = useAtomValue(model.pendingAtom);
-    const notice = useAtomValue(model.noticeAtom);
+    const notice = useAtomValue(model.shownNoticeAtom);
     const slot = useAtomValue(model.slotAtom);
     const control = useAtomValue(model.controlAtom);
     useEffect(() => {

@@ -138,9 +138,14 @@ type AgentInputState struct {
 	Own     bool
 	Known   bool
 	Precise bool
-	// Menu: a command that opens one of the agent's menus was submitted, and no key that closes it was seen since: the
-	// next key may land on a menu entry, not on the prompt (conversation.go).
+	// Menu: a command that opens one of the agent's menus was submitted, and the prompt was not seen back since (a key that
+	// closes it, and for a menu with levels the agent's footer drawn again or its hook reporting), or the last footer the
+	// agent drew is a menu's: the next key may land on a menu entry, not on the prompt (conversation.go).
 	Menu bool
+	// Fresh: the run began while the watch heard the terminals, with a start of its own, and nothing was typed in the terminal
+	// since: its prompt is empty if the agent says its session started and rests (conversation.go, "the first message of a
+	// fresh run").
+	Fresh bool
 }
 
 // AgentInputInfo is what the panel shows before a command: the mode and whether a draft may be cleared.
@@ -433,20 +438,22 @@ func (u *Updater) unreadable(blockId string, out *Outcome) AgentInputResult {
 // program; false: it is not, and nothing was typed. Shared by StopAgent and moltenagentinput, so both keep the same
 // guarantee. Claude Code takes text followed at once by Enter for a paste: each step goes on its own.
 func (u *Updater) sendToForegroundAgent(blockId string, agent molten.AgentProcess, shellPid int32, steps []string) (bool, error) {
-	return u.sendSteps(blockId, agent, shellPid, steps, false)
+	// A stop or a hand-off is never cut in the middle: the keys that were typed would stay in the prompt.
+	return u.sendSteps(context.Background(), blockId, agent, shellPid, steps, false)
 }
 
 // sendSteps is sendToForegroundAgent; own: the bytes are MoltenTerm's own text in its own session (#2257), told to the
 // input watch so that a leftover of them may be cleared. Only that path is own: anything else MoltenTerm types (a
 // hand-off, a share line) is never cleared.
-func (u *Updater) sendSteps(blockId string, agent molten.AgentProcess, shellPid int32, steps []string, own bool) (bool, error) {
-	return u.sendCheckedSteps(blockId, agent, shellPid, steps, own, nil)
+func (u *Updater) sendSteps(ctx context.Context, blockId string, agent molten.AgentProcess, shellPid int32, steps []string, own bool) (bool, error) {
+	return u.sendCheckedSteps(ctx, blockId, agent, shellPid, steps, own, nil)
 }
 
 // sendCheckedSteps is sendSteps with a last look: before is asked right before each key, once everything that can take
 // time (the foreground look, the attach) is done, and a false stops the steps there, with nothing of that key sent. The
-// conversation's checks run in it, so none is older than the key it guards by more than a call.
-func (u *Updater) sendCheckedSteps(blockId string, agent molten.AgentProcess, shellPid int32, steps []string, own bool, before func() bool) (bool, error) {
+// conversation's checks run in it, so none is older than the key it guards by more than a call. A context that ended
+// stops the steps between two keys: the caller is gone, and no one is left to read what a later key would have done.
+func (u *Updater) sendCheckedSteps(ctx context.Context, blockId string, agent molten.AgentProcess, shellPid int32, steps []string, own bool, before func() bool) (bool, error) {
 	if u.foregroundBlocker(agent, shellPid) != "" {
 		return false, nil
 	}
@@ -458,6 +465,9 @@ func (u *Updater) sendCheckedSteps(blockId string, agent molten.AgentProcess, sh
 		return false, nil
 	}
 	for _, step := range steps {
+		if err := ctx.Err(); err != nil {
+			return true, err
+		}
 		if before != nil && !before() {
 			return false, nil
 		}

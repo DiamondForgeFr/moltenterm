@@ -103,12 +103,15 @@ type Env struct {
 	// RequestInFlight tells whether a permission request of the terminal's agent may be on its screen (the conversation
 	// view's check 6, keepawake.RequestInFlight); nil: the conversation view types nothing.
 	RequestInFlight func(blockId string) bool
+	// RequestsFollowed tells whether permission requests are followed at all (keepawake.RequestsFollowed): a message typed
+	// while the agent works needs it. nil: they are not.
+	RequestsFollowed func() bool
 	// Integration is the agent hookup report of a terminal's run: whether its permission hook is active (check 4 of the
 	// conversation view). nil: it is not known to be.
 	Integration func(blockId string) (molten.AgentIntegrationReport, bool)
-	// ConversationAtRest: the transcript of a run whose hooks report no states shows it at its prompt (companion.
-	// ConversationAtRest); nil: it does not.
-	ConversationAtRest func(blockId string) bool
+	// ConversationRest: what the transcript of the terminal's agent shows (companion.ConversationRest): at rest, open (a
+	// call waits for its result, or a turn is open), none yet, or not known; nil: not known.
+	ConversationRest func(blockId string) string
 	// EffortLevels: the effort levels an agent takes for a model, in its order (#549); EffortKeysRemapped: the user
 	// moved the agent's effort keys; ClearEffort: forget a run's effort until its agent reports it again.
 	EffortLevels       func(agent string, model string) []string

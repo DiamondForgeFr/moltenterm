@@ -76,6 +76,7 @@ function makeFixture(initial: Partial<ComposerFacts> = {}) {
         draft: () => globalStore.get(model.draftAtom),
         pending: () => globalStore.get(model.pendingAtom),
         notice: () => globalStore.get(model.noticeAtom),
+        shownNotice: () => globalStore.get(model.shownNoticeAtom),
         slot: () => globalStore.get(model.slotAtom),
         control: () => globalStore.get(model.controlAtom),
     };
@@ -406,6 +407,64 @@ describe("a refusal gives the text back, with the reason", () => {
         await flush();
         f.model.sendFromField();
         expect(f.calls[1].req.clearconfirmed).toBeUndefined();
+    });
+
+    // The review of #3088 (S2): the offer was made for one agent's prompt, at one moment.
+    it("sends the start of the run the message was written for, so that another run is never typed into", () => {
+        const f = makeFixture({ started: 1700000000000 });
+        f.model.edit("hello");
+        f.model.sendFromField();
+        expect(f.calls[0].req.runstarted).toBe(1700000000000);
+        const g = makeFixture();
+        g.model.edit("hello");
+        g.model.sendFromField();
+        expect(g.calls[0].req.runstarted).toBeUndefined();
+    });
+
+    it("drops the offer to clear when the agent of the terminal is another one, and sends nothing for it", async () => {
+        const f = makeFixture();
+        f.model.edit("hello");
+        f.model.sendFromField();
+        f.calls[0].answer(refusal("unknownprompt", { offer: "clear" }));
+        await flush();
+        expect(f.shownNotice()).toMatchObject({ offer: "clear" });
+        f.setFacts({ run: "claude|2|1", started: 2 });
+        expect(f.shownNotice()).toBeNull();
+        f.model.sendFromFieldAfterClearing();
+        expect(f.calls).toHaveLength(1);
+        expect(f.draft()).toBe("hello");
+        expect(f.notice()).toBeNull();
+    });
+
+    it("sends nothing to clear when no offer to clear is shown", () => {
+        const f = makeFixture();
+        f.model.edit("hello");
+        f.model.sendFromFieldAfterClearing();
+        expect(f.calls).toHaveLength(0);
+        expect(f.draft()).toBe("hello");
+    });
+
+    it("binds a refusal to the run its message was written for, even when the run changed while wavesrv answered", async () => {
+        const f = makeFixture();
+        f.model.edit("hello");
+        f.model.sendFromField();
+        f.setFacts({ run: "claude|2|1" });
+        f.calls[0].answer(refusal("unknownprompt", { offer: "clear" }));
+        await flush();
+        expect(f.notice()).toMatchObject({ offer: "clear", run: "claude|1|1" });
+        expect(f.shownNotice()).toBeNull();
+        f.model.sendFromFieldAfterClearing();
+        expect(f.calls).toHaveLength(1);
+    });
+
+    it("keeps the notice of a refusal while the agent is the same", async () => {
+        const f = makeFixture();
+        f.model.edit("hello");
+        f.model.sendFromField();
+        f.calls[0].answer(refusal("working", { offer: "interrupt" }));
+        await flush();
+        f.setFacts({ working: true });
+        expect(f.shownNotice()).toMatchObject({ reason: "working" });
     });
 });
 

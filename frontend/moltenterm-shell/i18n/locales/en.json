@@ -13215,7 +13215,10 @@
             "conversation": {
                 "toolong": "This message is longer than {max} characters: shorten it. Nothing was typed.",
                 "notyet": "Writing to {agent} from the conversation is not available yet: write in its terminal. Nothing was typed.",
-                "slashstart": "A message that starts with / is read by {agent} as a command: write the command alone on one line, or start the message with a word. Nothing was typed.",
+                "slashstart": "A message that starts with / is read by {agent} as a command: write one of its commands alone on one line, or start the message with a word. Nothing was typed.",
+                "modestart": "A message that starts with ! # or & is not read by {agent} as a message: start it with a word. Nothing was typed.",
+                "mentionend": "A message that ends with an @ mention is completed by {agent} instead of sent: add a word after it. Nothing was typed.",
+                "otherrun": "This is not the run of {agent} the message was written for: nothing was typed.",
                 "working": "{agent} is working and cannot take this now: send it when it has finished, or stop it. Nothing was typed.",
                 "requestpending": "{agent} may be asking for permission in its terminal: answer it there first. Enter was not pressed.",
                 "menuopen": "{agent} shows a menu in its terminal: close it there first. Enter was not pressed.",
