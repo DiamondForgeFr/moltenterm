@@ -2,21 +2,29 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 // What the conversation view draws (FR-CONV-002, #3069), from the states of a session: a reason where there is no
-// conversation, never an empty list, and each row as the developer reads it, in both languages. The tests run in a plain
-// Node environment, so the virtualised list draws its frame here and its rows are drawn one by one, as the list does.
+// conversation, never an empty list, and each turn as the developer reads it (steps, answer, copy, images, state), in both
+// languages. The tests run in a plain Node environment, so the virtualised list draws its frame here and its turns are drawn
+// one by one, as the list does; what the developer unfolded is given to the turn through the folds' store.
 
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it } from "vitest";
+import type { AgentStateInfo } from "../agent-state-model";
 import { I18nModel } from "../i18n/i18n";
+import { ConversationEnv, ConversationEnvContext } from "./conversation-env";
+import { makeFoldStore } from "./conversation-folds";
+import { MessageImages, ThumbView } from "./conversation-images";
+import { LiveStrip } from "./conversation-live";
 import {
-    conversationRows,
     ConversationState,
     ConvItem,
+    ConvSubagent,
     ConvToolCall,
     ConvTurn,
     emptyConversation,
 } from "./conversation-model";
-import { ConversationRowView, ConversationView } from "./conversation-view";
+import { planTurn, WorkBlock } from "./conversation-steps";
+import { TurnView } from "./conversation-turn";
+import { ConversationView } from "./conversation-view";
 
 afterEach(async () => {
     I18nModel.getInstance().setLanguageSetting("en");
@@ -40,12 +48,79 @@ const ready = (turns: ConvTurn[], extra: Partial<ConversationState> = {}): Conve
     turns,
     ...extra,
 });
+const turnOf = (items: ConvItem[], extra: Partial<ConvTurn> = {}): ConvTurn => ({
+    key: "o0",
+    rev: 1,
+    start: 1000,
+    items,
+    ...extra,
+});
 
-function rows(state: ConversationState): string {
-    return conversationRows(state)
-        .map((row) => renderToStaticMarkup(<ConversationRowView kind={row.kind} item={row.item} tool={row.tool} />))
-        .join("\n");
+// A turn drawn the way the list draws it. folds: what the developer already unfolded or folded.
+function draw(
+    turn: ConvTurn,
+    options: { open?: boolean; folds?: Record<string, boolean>; env?: Partial<ConversationEnv> } = {}
+): string {
+    const env: ConversationEnv = { folds: makeFoldStore(options.folds ?? {}), ...options.env };
+    return renderToStaticMarkup(
+        <ConversationEnvContext.Provider value={env}>
+            <TurnView turn={turn} open={options.open === true} />
+        </ConversationEnvContext.Provider>
+    );
 }
+
+// The key under which a turn's work folds, as the list gives it.
+function workKey(turn: ConvTurn, open = false): string {
+    const block = planTurn(turn, open).blocks.find((b): b is WorkBlock => b.kind === "work");
+    return block.key;
+}
+
+const bash = (key: string, extra: Partial<ConvToolCall> = {}) =>
+    item(key, "tool", { tool: call({ done: true, ...extra }) });
+
+const worked = (extra: Partial<ConvTurn> = {}) =>
+    turnOf(
+        [
+            item("o0", "user", { text: "Rename the greeting" }),
+            item("o1", "text", { text: "I read the file first. Then I change it.", at: 2000 }),
+            item("o2", "tool", {
+                at: 3000,
+                tool: call({ name: "Read", family: "read", target: "src/secret-name.go", done: true }),
+            }),
+            item("o3", "text", { text: "Now the edit.", at: 4000 }),
+            item("o4", "tool", {
+                at: 5000,
+                tool: call({
+                    name: "Edit",
+                    family: "edit",
+                    target: "src/secret-name.go",
+                    added: 3,
+                    removed: 1,
+                    done: true,
+                    edits: [
+                        {
+                            path: "src/secret-name.go",
+                            kind: "update",
+                            added: 3,
+                            removed: 1,
+                            diff: "@@ -1,2 +1,4 @@\n package main\n-func greet() {}\n+func hello() {}\n+\n+var _ = hello\n",
+                        },
+                    ],
+                }),
+            }),
+            item("o5", "tool", {
+                at: 6000,
+                tool: call({
+                    target: "go test ./...",
+                    input: '{"command":"go test ./...","description":"Run the tests"}',
+                    result: "ok  example/pkg 0.2s",
+                    done: true,
+                }),
+            }),
+            item("o6", "text", { text: "Renamed it. **All tests pass.**", at: 9000 }),
+        ],
+        { ended: true, end: 9500, ...extra }
+    );
 
 describe("the states the view stands in", () => {
     it("reads the session while wavesrv has not looked yet", () => {
@@ -87,13 +162,31 @@ describe("the states the view stands in", () => {
         expect(html).toContain('data-testid="conversation-empty"');
         expect(html).toContain("No message yet");
         expect(html).not.toContain("conversation-list");
+        expect(html).not.toContain("conversation-starts");
         const stopped = renderToStaticMarkup(<ConversationView state={ready([], { ended: true })} />);
         expect(stopped).toContain("No message yet");
     });
 
+    it("offers a few starting points to an empty session, only where a message field takes them", async () => {
+        const html = renderToStaticMarkup(<ConversationView state={ready([])} onStart={() => {}} />);
+        expect(html).toContain('data-testid="conversation-starts"');
+        expect(html).not.toContain('data-testid="conversation-empty"');
+        expect(html.match(/data-testid="conversation-start-/g)).toHaveLength(4);
+        expect(html).toContain("Nothing is sent until you send it.");
+        await inFrench();
+        const french = renderToStaticMarkup(<ConversationView state={ready([])} onStart={() => {}} />);
+        expect(french).toContain("Commencer par un message");
+        expect(french).toContain("Rien n&#x27;est envoyé");
+        // A session that has messages offers none.
+        const full = renderToStaticMarkup(
+            <ConversationView state={ready([turnOf([item("o0", "user", { text: "hi" })])])} onStart={() => {}} />
+        );
+        expect(full).not.toContain("conversation-starts");
+    });
+
     it("draws the list of a conversation as a log, with no control in it", () => {
         const html = renderToStaticMarkup(
-            <ConversationView state={ready([{ key: "o0", rev: 1, items: [item("o0", "user", { text: "hello" })] }])} />
+            <ConversationView state={ready([turnOf([item("o0", "user", { text: "hello" })])])} />
         );
         expect(html).toContain('data-testid="conversation-list"');
         expect(html).toContain('role="log"');
@@ -102,34 +195,18 @@ describe("the states the view stands in", () => {
     });
 });
 
-describe("the rows", () => {
-    it("draws the developer's message as the text they wrote, never as markup", () => {
-        const html = rows(
-            ready([
-                {
-                    key: "o0",
-                    rev: 1,
-                    items: [item("o0", "user", { text: "Fix <b>the</b> cart\n  and `keep` **this**" })],
-                },
-            ])
-        );
+describe("the messages", () => {
+    it("draws the developer's message as the text they wrote, never as markup, with a way to copy it", () => {
+        const html = draw(turnOf([item("o0", "user", { text: "Fix <b>the</b> cart\n  and `keep` **this**" })]));
         expect(html).toContain('aria-label="Your message"');
         expect(html).toContain("Fix &lt;b&gt;the&lt;/b&gt; cart\n  and `keep` **this**");
         expect(html).not.toContain("<b>");
+        expect(html).toContain('aria-label="Copy this message"');
     });
 
     it("notes a message that was cut, and a message the agent has not taken yet", () => {
-        const html = rows(
-            ready([
-                {
-                    key: "o0",
-                    rev: 1,
-                    items: [
-                        item("o0", "user", { text: "long", cut: true }),
-                        item("o9", "queued", { text: "and then" }),
-                    ],
-                },
-            ])
+        const html = draw(
+            turnOf([item("o0", "user", { text: "long", cut: true }), item("o9", "queued", { text: "and then" })])
         );
         expect(html).toContain("Shortened here. The whole text is in the terminal.");
         expect(html).toContain('aria-label="Your message, waiting for the agent"');
@@ -137,169 +214,421 @@ describe("the rows", () => {
         expect(html).toContain("data-queued");
     });
 
-    it("draws the agent's text as Markdown", () => {
-        const html = rows(
-            ready([{ key: "o0", rev: 1, items: [item("o1", "text", { text: "It is **done**: see `a.go`." })] }])
-        );
+    it("draws the agent's text as Markdown, as the answer once the work is over, with a way to copy it", () => {
+        const html = draw(turnOf([item("o1", "text", { text: "It is **done**: see `a.go`." })], { ended: true }));
         expect(html).toContain('aria-label="The agent&#x27;s reply"');
         expect(html).toContain("<strong>done</strong>");
         expect(html).toContain("<code>a.go</code>");
+        expect(html).toContain('data-testid="conversation-answer"');
+        expect(html).toContain('aria-label="Copy this text"');
+        expect(html).toContain('aria-label="Copy the answer"');
+    });
+});
+
+describe("the images of a message (AC-6)", () => {
+    it("draws a picture at its place, never the placeholder or a link", () => {
+        const found = { mime: "image/png", data: "AAAA" };
+        const html = renderToStaticMarkup(<ThumbView n={2} found={found} />);
+        expect(html).toContain('<img src="data:image/png;base64,AAAA"');
+        expect(html).toContain('aria-label="Show image 2 full size"');
+        expect(html).toContain('alt="Image 2"');
+        expect(html).not.toContain("[Image");
+        expect(html).not.toContain("<a ");
     });
 
-    it("draws a call as a flat row with its family, its target and what it changed", () => {
-        const html = rows(
-            ready([
-                {
-                    key: "o0",
-                    rev: 1,
-                    ended: true,
-                    items: [
-                        item("o1", "tool", {
-                            tool: call({
-                                name: "Edit",
-                                family: "edit",
-                                target: "src/cart.go",
-                                added: 12,
-                                removed: 3,
-                                done: true,
-                            }),
-                        }),
-                        item("o2", "tool", {
-                            tool: call({ name: "Bash", family: "command", target: "go test ./...", done: true }),
-                        }),
-                        item("o3", "tool", { tool: call({ name: "TodoWrite", family: "other", done: true }) }),
-                    ],
-                },
+    it("says an image is being read, and says when it cannot be read", () => {
+        expect(renderToStaticMarkup(<ThumbView n={1} found={undefined} />)).toContain("df-domino-loader");
+        const gone = renderToStaticMarkup(<ThumbView n={1} found={null} />);
+        expect(gone).toContain("Image 1 could not be read");
+        expect(gone).not.toContain("<img");
+    });
+
+    it("never asks for an image with no usable number, and says it cannot be read", () => {
+        const html = renderToStaticMarkup(<MessageImages images={[{ n: 0 }, { n: -3 }]} at={10} />);
+        expect(html.match(/could not be read/g)).toHaveLength(2);
+        expect(html).not.toContain("<img");
+    });
+
+    it("draws the images of a message above its text, and a message of images alone has no empty bubble", () => {
+        const html = draw(
+            turnOf([
+                item("o0", "user", { text: "", images: [{ n: 1, at: 5 }] }),
+                item("o1", "user", { text: "see", images: [{ n: 2 }] }),
             ])
         );
-        expect(html).toContain('data-family="edit"');
-        expect(html).toMatch(/mt-conv-tool-name">Edit</);
-        expect(html).toContain("src/cart.go");
-        expect(html).toContain('mt-conv-tool-added">+12');
-        expect(html).toContain('mt-conv-tool-removed">−3');
-        expect(html).toMatch(/mt-conv-tool-name">Run</);
+        expect(html.match(/data-testid="conversation-images"/g)).toHaveLength(2);
+        expect(html.match(/mt-conv-me-text/g)).toHaveLength(1);
+        expect(html).not.toContain("[Image");
+        expect(html).not.toContain("shown in the terminal");
+    });
+});
+
+describe("the steps of the agent's work (AC-2, AC-9)", () => {
+    it("lists every step with its time and lines, the detail folded, and the whole list in one line that counts them", () => {
+        const html = draw(worked());
+        expect(html).toContain('data-testid="conversation-work"');
+        expect(html).toContain("2 steps");
+        expect(html).toContain("I read the file first");
+        expect(html).toContain("Now the edit");
+        expect(html.match(/data-testid="conversation-step"/g)).toHaveLength(2);
+        expect(html).toContain('data-testid="conversation-step-lines"');
+        expect(html).toContain("+3");
+        expect(html).toContain("−1");
+        // A step that ended says how long it took.
+        expect(html).toContain('mt-conv-time">2 s');
+        expect(html).toContain("<ol");
+        // The detail is folded: nothing of the calls shows, and the whole list stays unfolded.
+        expect(html).not.toContain("conversation-step-detail");
+        expect(html).not.toContain("src/secret-name.go");
+        expect(html).not.toContain("go test");
+        expect(html).toContain('aria-expanded="false"');
+        expect(html).toContain('aria-expanded="true"');
+    });
+
+    it("unfolds a step to what the agent said, the files it read, the diffs and the commands with their results", () => {
+        const turn = worked();
+        const key = workKey(turn);
+        const html = draw(turn, { folds: { [`${key}/step:o3`]: true } });
+        expect(html).toContain('data-testid="conversation-step-detail"');
+        expect(html).toContain("Now the edit.");
+        expect(html).toContain("src/secret-name.go");
+        expect(html).toContain('data-testid="conversation-diff"');
+        expect(html).toContain('data-kind="add"');
+        expect(html).toContain('data-kind="del"');
+        expect(html).toContain("func hello() {}");
+        expect(html).toContain('aria-label="Copy the new code"');
+        expect(html).toContain('data-testid="conversation-command"');
         expect(html).toContain("go test ./...");
-        // A tool that has no family of its own says its own name.
-        expect(html).toMatch(/mt-conv-tool-name">TodoWrite</);
-        expect(html).not.toContain("Waiting for the result");
+        expect(html).toContain("ok  example/pkg 0.2s");
+        expect(html).toContain('aria-label="Copy the command"');
+        // The other step stays folded.
+        expect(html.match(/data-testid="conversation-step-detail"/g)).toHaveLength(1);
     });
 
-    it("says what a call waits for only while the transcript says it does", () => {
-        const open = (
-            extra: Partial<ConvToolCall>,
-            state: Partial<ConversationState> = {},
-            turn: Partial<ConvTurn> = {}
-        ) => rows(ready([{ key: "o0", rev: 1, items: [item("o1", "tool", { tool: call(extra) })], ...turn }], state));
-        expect(open({})).toContain("Waiting for the result");
-        expect(open({ approval: true })).toContain("Waiting for your permission");
-        expect(open({ error: true, done: true })).toContain("Failed");
-        expect(open({ toolarge: true, done: true })).toContain("Output too large to show");
-        // No evidence the call still runs: the agent stopped, or the turn went on.
-        expect(open({}, { ended: true })).not.toContain("Waiting for the result");
-        expect(open({}, {}, { ended: true })).not.toContain("Waiting for the result");
-        expect(open({ approval: true }, { ended: true })).not.toContain("Waiting for your permission");
+    it("folds the whole list into its one line, which keeps counting the steps", () => {
+        const turn = worked();
+        const html = draw(turn, { folds: { [`${workKey(turn)}:list`]: false } });
+        expect(html).toContain("2 steps");
+        expect(html).not.toContain('data-testid="conversation-step"');
+        expect(html).toContain('aria-expanded="false"');
     });
 
-    it("shows what the view cannot read as shown in the terminal, with how many records it stands for", () => {
-        const html = rows(
-            ready([
+    it("leaves a long diff's marks out of the text and draws them instead", () => {
+        const turn = worked();
+        const html = draw(turn, { folds: { [`${workKey(turn)}/step:o3`]: true } });
+        const lines = [...html.matchAll(/mt-conv-diff-line" data-kind="(\w+)">([^<]*)</g)].map((m) => [m[1], m[2]]);
+        expect(lines).toEqual([
+            ["hunk", "@@ -1,2 +1,4 @@"],
+            ["ctx", "package main"],
+            ["del", "func greet() {}"],
+            ["add", "func hello() {}"],
+            ["add", " "],
+            ["add", "var _ = hello"],
+        ]);
+    });
+
+    it("makes a step of each task of the agent's plan, in its words, with the count of what is done", () => {
+        const plan = (at: number, ...todos: [string, string][]) =>
+            item(`p${at}`, "plan", { at, plan: todos.map(([text, status]) => ({ text, status })) });
+        const turn = turnOf(
+            [
+                item("o0", "user", { text: "go" }),
+                plan(2000, ["Read the code", "completed"], ["Rename", "in_progress"], ["Add a test", "pending"]),
+                item("o2", "tool", { at: 2500, tool: call({ name: "Edit", family: "edit", done: true, added: 4 }) }),
+            ],
+            {}
+        );
+        const html = draw(turn, { open: true });
+        expect(html).toContain("1 of 3 steps done");
+        expect(html).toContain("Read the code");
+        expect(html).toContain("Rename");
+        expect(html).toContain("Add a test");
+        expect(html.match(/df-step-seg/g)).toHaveLength(3);
+        expect(html).toContain('data-status="doing"');
+        expect(html).toContain('data-status="todo"');
+        expect(html).toContain("df-domino-loader");
+        expect(html).toContain("+4");
+    });
+
+    it("shows the first two of more than four steps to come, and folds the others under a line that counts them", () => {
+        const todos: [string, string][] = [
+            ["Now", "in_progress"],
+            ...["a", "b", "c", "d", "e"].map((x): [string, string] => [`Later ${x}`, "pending"]),
+        ];
+        const turn = turnOf([
+            item("o0", "user", { text: "go" }),
+            item("p1", "plan", { at: 2000, plan: todos.map(([text, status]) => ({ text, status })) }),
+        ]);
+        const html = draw(turn, { open: true });
+        expect(html).toContain("Later a");
+        expect(html).toContain("Later b");
+        expect(html).not.toContain("Later c");
+        expect(html).toContain("3 more steps to come");
+        expect(html).toContain('data-testid="conversation-come-toggle"');
+        const key = workKey(turn, true);
+        const opened = draw(turn, { open: true, folds: { [`${key}:come`]: true } });
+        expect(opened).toContain("Later c");
+        expect(opened).toContain("Later e");
+    });
+
+    it("keeps no step to come and no total when the steps are read from what the agent says", () => {
+        const html = draw(worked());
+        expect(html).not.toContain('data-status="todo"');
+        expect(html).not.toContain(" of 2 steps");
+    });
+
+    it("puts the step in progress where the answer will be written, with a loader and its time", () => {
+        const turn = turnOf(
+            [
+                item("o0", "user", { text: "go" }),
+                item("o1", "text", { text: "Reading first.", at: 2000 }),
+                item("o2", "tool", { at: 3000, tool: call({ name: "Read", family: "read", done: true }) }),
+                item("o3", "text", { text: "Now I change the code.", at: 4000 }),
+                item("o4", "tool", { at: 5000, tool: call({ name: "Edit", family: "edit" }) }),
+            ],
+            {}
+        );
+        const html = draw(turn, { open: true });
+        expect(html).toContain('data-status="doing"');
+        expect(html).toContain("df-domino-loader");
+        expect(html).toContain("Now I change the code");
+        expect(html).not.toContain('data-testid="conversation-answer"');
+        expect(html).not.toContain("conversation-answerbar");
+    });
+
+    it("says what a step in progress waits for", () => {
+        const waiting = (extra: Partial<ConvToolCall>) =>
+            draw(
+                turnOf([
+                    item("o0", "user", { text: "go" }),
+                    item("o1", "text", { text: "Deleting.", at: 2000 }),
+                    item("o2", "tool", { at: 3000, tool: call(extra) }),
+                ]),
+                { open: true }
+            );
+        expect(waiting({ approval: true })).toContain("Waiting for your permission");
+        expect(waiting({ name: "AskUserQuestion", family: "question" })).toContain("Waiting for your answer");
+        expect(waiting({})).not.toContain("Waiting for your");
+    });
+
+    it("says the agent works when nothing in the turn says what it does", () => {
+        const html = draw(turnOf([item("o0", "user", { text: "go" })]), { open: true });
+        expect(html).toContain('data-testid="conversation-working"');
+        expect(draw(turnOf([item("o0", "user", { text: "go" })], { ended: true }))).not.toContain(
+            "conversation-working"
+        );
+    });
+
+    it("stops the step the agent was on when its turn was interrupted", () => {
+        const html = draw(
+            turnOf(
+                [
+                    item("o0", "user", { text: "go" }),
+                    item("o1", "text", { text: "Testing." }),
+                    bash("o2", { done: false }),
+                ],
                 {
-                    key: "o0",
-                    rev: 1,
-                    items: [
-                        item("o1", "unknown", { text: "system future", count: 1 }),
-                        item("o2", "unknown", { text: "record", count: 3 }),
-                    ],
-                },
+                    ended: true,
+                    interrupted: true,
+                }
+            )
+        );
+        expect(html).toContain('data-status="stopped"');
+        expect(html).toContain("Interrupted");
+    });
+});
+
+describe("the answer, and what it changed (AC-7)", () => {
+    it("has one control for the changes with the lines added and removed, and no list of files", () => {
+        const review = (turn: ConvTurn) => draw(turn, { env: { onReview: () => {} } });
+        const html = review(worked());
+        expect(html).toContain('data-testid="conversation-review"');
+        expect(html).toContain("Review the changes");
+        expect(html).toMatch(/conversation-review[\s\S]*\+3[\s\S]*−1/);
+        expect(html).not.toContain("src/secret-name.go");
+        // No change, no control; and none while the agent works.
+        expect(
+            review(
+                turnOf([item("o0", "user", { text: "hi" }), item("o1", "text", { text: "Hello." })], { ended: true })
+            )
+        ).not.toContain("conversation-review");
+        expect(draw(worked(), { open: true, env: { onReview: () => {} } })).not.toContain("conversation-review");
+        // Without a place to open them, the control is not drawn.
+        expect(draw(worked())).not.toContain("conversation-review");
+    });
+
+    it("keeps no tool that is a plan's own machinery in the steps", () => {
+        const turn = turnOf(
+            [
+                item("o0", "user", { text: "go" }),
+                item("p1", "plan", { at: 2000, plan: [{ text: "Only step", status: "in_progress" }] }),
+                item("o2", "tool", { at: 2100, tool: call({ name: "TodoWrite", family: "other", done: true }) }),
+            ],
+            {}
+        );
+        const key = workKey(turn, true);
+        const html = draw(turn, { open: true, folds: { [`${key}/plan:0`]: true } });
+        expect(html).not.toContain("TodoWrite");
+    });
+});
+
+describe("what the view leaves to the terminal (AC-4)", () => {
+    it("shows what it cannot read as shown in the terminal, with how many records it stands for", () => {
+        const html = draw(
+            turnOf([
+                item("o1", "unknown", { text: "system future", count: 1 }),
+                item("o2", "unknown", { text: "record", count: 3 }),
             ])
         );
         expect(html).toContain("Shown in the terminal");
         expect(html).toContain("Shown in the terminal (3)");
         expect(html).not.toContain("system future");
+        expect(html).not.toContain("conversation-show-terminal");
     });
 
-    it("says an image is shown in the terminal until the view draws it, for a turn that opens with one", () => {
-        const html = rows(
-            ready([
-                {
-                    key: "o0",
-                    rev: 1,
-                    items: [item("o1", "image", { count: 1 }), item("o2", "image", { count: 2 })],
-                },
-            ])
-        );
-        expect(html).toContain("An image is shown in the terminal");
-        expect(html).toContain("2 images are shown in the terminal");
-        expect(html.match(/data-testid="conversation-image"/g)).toHaveLength(2);
-        expect(html).not.toContain("<img");
+    it("gives the control that goes to the terminal where the view has one", () => {
+        const html = draw(turnOf([item("o1", "unknown", { count: 1 })]), { env: { onShowTerminal: () => {} } });
+        expect(html).toContain('data-testid="conversation-show-terminal"');
+        expect(html).toContain("Go to the terminal");
     });
 
-    it("draws a compaction, an interruption, earlier messages and the end of the agent", () => {
-        const html = rows(
-            ready([{ key: "o0", rev: 1, interrupted: true, items: [item("o1", "compact")] }], {
-                earlier: true,
-                ended: true,
-            })
-        );
+    it("draws a compaction and a clear as dividers, and the end of the agent and earlier messages as lines", () => {
+        const html = draw(turnOf([item("o1", "compact"), item("o2", "clear")]));
         expect(html).toContain("Conversation compacted here");
-        expect(html).toContain('role="separator"');
-        expect(html).toContain("Interrupted");
-        expect(html).toContain("Earlier messages are shown in the terminal.");
-        expect(html).toContain("The agent has stopped. This is its last session.");
+        expect(html).toContain("Conversation cleared here");
+        expect(html.match(/role="separator"/g)).toHaveLength(2);
+    });
+});
+
+describe("the state of the agent (AC-3, AC-10)", () => {
+    const agent = (extra: Partial<AgentStateInfo>): AgentStateInfo => ({ blockid: "b1", version: 1, ...extra });
+    const strip = (info: AgentStateInfo, extra: { subs?: ConvSubagent[]; up?: boolean; step?: string } = {}) =>
+        renderToStaticMarkup(
+            <LiveStrip
+                agent={info}
+                subagents={extra.subs}
+                step={extra.step}
+                scrolledUp={extra.up === true}
+                onEnd={() => {}}
+            />
+        );
+
+    it("says it works and for how long, waits for the developer, is idle, or is stopped", () => {
+        expect(strip(agent({ state: "working", since: 1000 }))).toMatch(/Working<[\s\S]*mt-conv-time/);
+        expect(strip(agent({ state: "working", background: true, since: 1000 }))).toContain("Sub-agents are working");
+        const waiting = strip(agent({ state: "waiting", message: "Allow rm -rf build?" }));
+        expect(waiting).toContain("Waiting for you");
+        expect(waiting).toContain("Allow rm -rf build?");
+        expect(strip(agent({ state: "idle" }))).toContain("Idle");
+        expect(strip(agent({ state: "done" }))).toContain("Done");
+        const stopped = strip(agent({ state: "error", message: "Usage limit reached. Resets at 18:00." }));
+        expect(stopped).toContain("Stopped");
+        expect(stopped).toContain("Usage limit reached. Resets at 18:00.");
     });
 
+    it("draws nothing when the agent's state is not known and no sub-agent runs", () => {
+        expect(strip(agent({}))).toBe("");
+        expect(renderToStaticMarkup(<LiveStrip scrolledUp={false} onEnd={() => {}} />)).toBe("");
+    });
+
+    it("lists the sub-agents one line each with their state", () => {
+        const subs: ConvSubagent[] = [
+            { id: "s1", description: "Review the diff", state: "running", started: 1000 },
+            { id: "s2", description: "Run the suite", state: "running", waiting: true, started: 1000 },
+            { id: "s3", description: "Search the logs", state: "done", started: 1000, ended: 43000 },
+            { id: "s4", kind: "general-purpose", state: "failed" },
+        ];
+        const html = strip(agent({ state: "working", since: 1000 }), { subs });
+        expect(html.match(/data-testid="conversation-subagent"/g)).toHaveLength(4);
+        expect(html).toContain("Review the diff");
+        expect(html).toContain("Waiting for its background work");
+        expect(html).toContain("Search the logs");
+        expect(html).toContain("42 s");
+        expect(html).toContain("general-purpose");
+        expect(html).toContain("Failed");
+    });
+
+    it("keeps the state in view as a control that goes back to the end, with the step, once scrolled up", () => {
+        const html = strip(agent({ state: "working", since: 1000 }), { up: true, step: "Now I change the code" });
+        expect(html).toContain('data-testid="conversation-pill"');
+        expect(html).toContain('aria-label="Back to the end"');
+        expect(html).toContain("Now I change the code");
+        expect(html).toContain("Working");
+        expect(html).not.toContain('data-testid="conversation-state"');
+        const there = strip(agent({ state: "working", since: 1000 }), { step: "Now I change the code" });
+        expect(there).not.toContain("conversation-pill");
+        expect(there).not.toContain("Now I change the code");
+    });
+
+    it("sits under the list of a conversation, whose last turn goes on only while the agent works", () => {
+        const state = ready([turnOf([item("o0", "user", { text: "go" })])]);
+        const html = renderToStaticMarkup(
+            <ConversationView state={state} agent={agent({ state: "working", since: 1000 })} />
+        );
+        expect(html).toContain('data-testid="conversation-strip"');
+        // A stopped agent leaves no strip to a session that has ended.
+        const ended = renderToStaticMarkup(
+            <ConversationView state={{ ...state, ended: true }} agent={agent({ state: "idle" })} />
+        );
+        expect(ended).not.toContain("conversation-strip");
+    });
+});
+
+describe("the languages", () => {
     it("speaks French, with no key left bare", async () => {
         await inFrench();
-        const html = rows(
-            ready(
-                [
-                    {
-                        key: "o0",
-                        rev: 1,
-                        interrupted: true,
-                        items: [
-                            item("o1", "user", { text: "Salut", cut: true }),
-                            item("o2", "queued", { text: "Ensuite" }),
-                            item("o3", "tool", {
-                                tool: call({ family: "read", target: "a.go", error: true, done: true }),
-                            }),
-                            item("o4", "tool", { tool: call({ family: "search", approval: true }) }),
-                            item("o5", "tool", { tool: call({ family: "web", toolarge: true, done: true }) }),
-                            item("o6", "tool", { tool: call({ family: "agent" }) }),
-                            item("o7", "unknown", { count: 2 }),
-                            item("o8", "compact"),
-                            item("o9", "image", { count: 1 }),
-                            item("o10", "image", { count: 3 }),
-                        ],
-                    },
-                ],
-                { earlier: true }
-            )
+        const turn = worked();
+        const key = workKey(turn);
+        const html = draw(turn, {
+            folds: { [`${key}/step:o1`]: true, [`${key}/step:o3`]: true },
+            env: { onReview: () => {} },
+        });
+        const more = draw(
+            turnOf([
+                item("p1", "plan", {
+                    at: 2000,
+                    plan: ["Now", "a", "b", "c", "d", "e"].map((text, i) => ({
+                        text,
+                        status: i === 0 ? "in_progress" : "pending",
+                    })),
+                }),
+                item("o2", "unknown", { count: 2 }),
+                item("o3", "clear"),
+                item("o4", "compact"),
+            ]),
+            { open: true, env: { onShowTerminal: () => {} } }
         );
-        const stopped = rows(
-            ready([{ key: "o0", rev: 1, items: [item("o1", "user", { text: "Salut" })] }], { ended: true })
+        const strip = renderToStaticMarkup(
+            <LiveStrip
+                agent={{ blockid: "b", version: 1, state: "waiting", since: 1 }}
+                subagents={[{ id: "s", description: "Revue", state: "running", waiting: true }]}
+                step="Étape"
+                scrolledUp
+                onEnd={() => {}}
+            />
         );
+        const images = renderToStaticMarkup(<ThumbView n={1} found={null} />);
         for (const text of [
-            "Votre message",
-            "Raccourci ici.",
-            "En attente de l&#x27;agent",
+            "2 étapes",
+            "Copier ce message",
+            "Copier le nouveau code",
+            "Copier la commande",
+            "Copier la réponse",
+            "Examiner les modifications",
+            "Commande",
+            "Modification",
             "Lecture",
-            "Échec",
-            "Recherche",
-            "Web",
-            "En attente de votre autorisation",
-            "Sortie trop volumineuse pour être affichée",
-            "En attente du résultat",
-            "Affiché dans le terminal (2)",
-            "Une image s&#x27;affiche dans le terminal",
-            "3 images s&#x27;affichent dans le terminal",
+            "3 étapes à venir de plus",
+            "Aller au terminal",
+            "Conversation effacée ici",
             "Conversation compactée ici",
-            "Interrompu",
-            "Les messages plus anciens s&#x27;affichent dans le terminal.",
+            "En attente de vous",
+            "Attend ses tâches en arrière-plan",
+            "Revenir à la fin",
+            "L&#x27;image 1 n&#x27;a pas pu être lue",
         ]) {
-            expect(html, text).toContain(text);
+            expect(html + more + strip + images, text).toContain(text);
         }
-        expect(stopped).toContain("L&#x27;agent s&#x27;est arrêté.");
-        expect(html + stopped).not.toMatch(/conversation\.[a-zA-Z.]+/);
+        expect(html + more + strip + images).not.toMatch(/conversation\.[a-zA-Z.]+/);
     });
 });

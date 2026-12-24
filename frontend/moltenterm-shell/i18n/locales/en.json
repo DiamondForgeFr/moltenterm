@@ -2158,8 +2158,95 @@
         "queued": "Waiting for the agent",
         "unknown": "Shown in the terminal",
         "unknownMany": "Shown in the terminal ({count})",
-        "image": "An image is shown in the terminal",
-        "imageMany": "{count} images are shown in the terminal",
+        "earlierMore": "Show earlier messages",
+        "earlierLoading": "Reading earlier messages…",
+        "clear": "Conversation cleared here",
+        "goTerminal": "Go to the terminal",
+        "backToEnd": "Back to the end",
+        "copy": {
+            "message": "Copy this message",
+            "text": "Copy this text",
+            "command": "Copy the command",
+            "code": "Copy the new code",
+            "answer": "Copy the answer",
+            "done": "Copied",
+            "hidden": {
+                "one": "Copied, 1 hidden character shown as a mark",
+                "other": "Copied, {count} hidden characters shown as marks"
+            }
+        },
+        "image": {
+            "alt": "Image {n}",
+            "open": "Show image {n} full size",
+            "loading": "Reading image {n}…",
+            "gone": "Image {n} could not be read"
+        },
+        "edit": {
+            "added": "New file",
+            "deleted": "Deleted"
+        },
+        "steps": {
+            "list": "Steps",
+            "plan": "{done} of {total} steps done",
+            "count": {
+                "one": "{count} step",
+                "other": "{count} steps"
+            },
+            "more": {
+                "one": "{count} more step to come",
+                "other": "{count} more steps to come"
+            }
+        },
+        "step": {
+            "done": "Done",
+            "doing": "In progress",
+            "todo": "To come",
+            "left": "Not done",
+            "stopped": "Stopped",
+            "waiting": "Waiting for you",
+            "waitingPermission": "Waiting for your permission",
+            "waitingAnswer": "Waiting for your answer",
+            "working": "Working"
+        },
+        "state": {
+            "working": "Working",
+            "background": "Sub-agents are working",
+            "waiting": "Waiting for you",
+            "stopped": "Stopped",
+            "done": "Done",
+            "idle": "Idle"
+        },
+        "subagent": {
+            "list": "Sub-agents",
+            "unnamed": "Sub-agent",
+            "running": "Working",
+            "waiting": "Waiting for its background work",
+            "done": "Done",
+            "failed": "Failed",
+            "stopped": "Stopped",
+            "quiet": "Quiet"
+        },
+        "changes": {
+            "review": "Review the changes",
+            "title": "Changes of this answer",
+            "summary": {
+                "one": "{count} file changed, +{added} −{removed}",
+                "other": "{count} files changed, +{added} −{removed}"
+            },
+            "files": {
+                "one": "1 changed file",
+                "other": "{count} changed files"
+            },
+            "none": "The changes of this answer are not detailed here. They are in the terminal."
+        },
+        "starts": {
+            "title": "Start with a message",
+            "hint": "Choosing one fills the message field. Nothing is sent until you send it.",
+            "explain": "Explain how this project is organised",
+            "plan": "Find what needs fixing and propose a plan",
+            "review": "Review the changes I have made so far",
+            "tests": "Write tests for the code I changed last"
+        },
         "userMessage": "Your message",
         "queuedMessage": "Your message, waiting for the agent",
         "agentMessage": "The agent's reply",

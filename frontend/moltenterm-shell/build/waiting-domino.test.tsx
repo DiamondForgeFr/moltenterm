@@ -61,6 +61,8 @@ export const BusyLabelAllowed: Record<string, string> = {
         "the caption of the wait over a switch picture: waitingScript draws the page's own large dominoes (df-dominos) with it",
     // Components whose shared part draws the loader.
     "frontend/moltenterm-shell/browser/browser-error-page.tsx": "EmptyState's busy action draws the dominoes",
+    "frontend/moltenterm-shell/conversation/conversation-view.tsx":
+        "the reading state of the session is an EmptyState with loading, which draws the card dominoes",
     "frontend/moltenterm-shell/lazy/monaco-lazy.tsx": "LazyViewLoading is the loading state",
     "frontend/app/view/preview/preview-model.tsx": "the header Pill with busy draws the dominoes",
     // #1712 owns the agent install cards (first launch and Library › Agents).

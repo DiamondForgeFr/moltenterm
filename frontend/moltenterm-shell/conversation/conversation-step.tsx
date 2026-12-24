@@ -1,0 +1,251 @@
+// Copyright 2026, DiamondForge
+// SPDX-License-Identifier: AGPL-3.0-only
+
+// What the agent did between the developer's message and its answer, as steps (FR-CONV-002, #3069, AC-2, AC-9, AC-10): one
+// line of progress, every step listed with its time and the lines it changed and its detail folded; the detail unfolds to
+// what the agent said, the files it read, the diffs and the commands with their results. The whole list folds into one
+// line that counts the steps. A step in progress carries the loader and its time, or what it waits for.
+
+import { ChevronDown, ChevronRight } from "lucide-react";
+import { memo } from "react";
+import { useT, useTCount } from "../i18n/i18n";
+import { useNow } from "../project/use-now";
+import { StatusDot } from "../suite/labels";
+import { DoneMark, StepBar, type StepBarStep } from "../suite/step-timeline";
+import { DominoLoader } from "../suite/suite";
+import { duration } from "../time-format";
+import { useFold } from "./conversation-env";
+import { ConvItem } from "./conversation-model";
+import { AgentText, ToolDetail } from "./conversation-parts";
+import { splitToCome, Step, WorkBlock } from "./conversation-steps";
+
+// How long a step in progress has gone, ticking while the view shows.
+export function LiveTime({ since }: { since?: number }) {
+    const now = useNow(since != null);
+    if (since == null) {
+        return null;
+    }
+    return <span className="mt-conv-time">{duration(Math.max(0, now - since), "precise")}</span>;
+}
+
+function LineCounts({ added, removed }: { added: number; removed: number }) {
+    if (added <= 0 && removed <= 0) {
+        return null;
+    }
+    return (
+        <span className="mt-conv-tool-diff" data-testid="conversation-step-lines">
+            {added > 0 ? <span className="mt-conv-tool-added">+{added}</span> : null}
+            {removed > 0 ? <span className="mt-conv-tool-removed">−{removed}</span> : null}
+        </span>
+    );
+}
+
+// What a step in progress waits for, as its own last call says: the developer's permission or their answer.
+export function waitingOf(step: Step): "permission" | "answer" | null {
+    const last = step.items[step.items.length - 1];
+    if (last?.kind !== "tool" || last.tool == null || last.tool.done || last.tool.error) {
+        return null;
+    }
+    if (last.tool.approval) {
+        return "permission";
+    }
+    return last.tool.family === "question" ? "answer" : null;
+}
+
+// The line of progress: a segment per step, done, in progress, waiting for the developer, or still to come.
+export function barOf(steps: Step[], open: boolean): StepBarStep[] {
+    return steps.map((step) => {
+        switch (step.status) {
+            case "done":
+                return { status: "completed" };
+            case "doing":
+                return { status: open && waitingOf(step) != null ? "waiting" : "in_progress" };
+            case "stopped":
+                return { status: "failed" };
+            default:
+                return { status: "pending" };
+        }
+    });
+}
+
+function StepTitle({ step }: { step: Step }) {
+    const t = useT();
+    if (step.title !== "") {
+        return <span className="mt-conv-step-title">{step.title}</span>;
+    }
+    const call = step.titleTool?.tool;
+    if (call == null) {
+        return <span className="mt-conv-step-title" />;
+    }
+    const label = call.family === "other" ? call.name : t(`conversation.tool.${call.family}`);
+    return (
+        <span className="mt-conv-step-title">
+            {label}
+            {call.target ? <span className="mt-conv-step-target"> {call.target}</span> : null}
+        </span>
+    );
+}
+
+function StepMark({ step, waiting }: { step: Step; waiting: boolean }) {
+    const t = useT();
+    switch (step.status) {
+        case "done":
+            return <DoneMark label={t("conversation.step.done")} />;
+        case "doing":
+            return waiting ? (
+                <StatusDot state="waiting" label={t("conversation.step.waiting")} />
+            ) : (
+                <DominoLoader label={t("conversation.step.doing")} />
+            );
+        case "stopped":
+            return <StatusDot state="blocked" label={t("conversation.step.stopped")} />;
+        case "left":
+            return <StatusDot state="draft" label={t("conversation.step.left")} />;
+        default:
+            return <StatusDot state="draft" label={t("conversation.step.todo")} />;
+    }
+}
+
+function StepDetail({ items, open }: { items: ConvItem[]; open: boolean }) {
+    return (
+        <div className="mt-conv-detail" data-testid="conversation-step-detail">
+            {items.map((item) =>
+                item.kind === "text" ? (
+                    <AgentText key={item.key} item={item} />
+                ) : (
+                    <ToolDetail key={item.key} item={item} open={open} />
+                )
+            )}
+        </div>
+    );
+}
+
+export const StepView = memo(function StepView({
+    step,
+    blockKey,
+    open,
+}: {
+    step: Step;
+    blockKey: string;
+    open: boolean;
+}) {
+    const t = useT();
+    const [shown, setShown] = useFold(`${blockKey}/${step.key}`, false);
+    const expandable = step.items.length > 0;
+    const waiting = open && step.status === "doing" ? waitingOf(step) : null;
+    const time =
+        step.status === "doing" ? (
+            <LiveTime since={step.start} />
+        ) : step.status === "done" && step.start != null && step.end != null && step.end >= step.start ? (
+            <span className="mt-conv-time">{duration(step.end - step.start, "precise")}</span>
+        ) : null;
+    const line = (
+        <>
+            <span className="mt-conv-step-mark">
+                <StepMark step={step} waiting={waiting != null} />
+            </span>
+            <StepTitle step={step} />
+            <span className="mt-conv-step-meta">
+                {waiting != null ? (
+                    <span className="mt-conv-waiting" data-testid="conversation-step-waiting">
+                        {t(
+                            waiting === "permission"
+                                ? "conversation.step.waitingPermission"
+                                : "conversation.step.waitingAnswer"
+                        )}
+                    </span>
+                ) : null}
+                <LineCounts added={step.added} removed={step.removed} />
+                {time}
+                {expandable ? shown ? <ChevronDown aria-hidden /> : <ChevronRight aria-hidden /> : null}
+            </span>
+        </>
+    );
+    return (
+        <li className="mt-conv-step" data-status={step.status} data-testid="conversation-step">
+            {expandable ? (
+                <button
+                    type="button"
+                    className="mt-conv-step-line"
+                    aria-expanded={shown}
+                    onClick={() => setShown(!shown)}
+                    data-testid="conversation-step-toggle"
+                >
+                    {line}
+                </button>
+            ) : (
+                <div className="mt-conv-step-line">{line}</div>
+            )}
+            {expandable && shown ? <StepDetail items={step.items} open={open} /> : null}
+        </li>
+    );
+});
+
+export const WorkView = memo(function WorkView({ block, open }: { block: WorkBlock; open: boolean }) {
+    const t = useT();
+    const tc = useTCount();
+    const [listed, setListed] = useFold(`${block.key}:list`, true);
+    const [comeShown, setComeShown] = useFold(`${block.key}:come`, false);
+    const { folded } = splitToCome(block.steps);
+    const first = folded[0];
+    const head =
+        block.total !== undefined
+            ? t("conversation.steps.plan", { done: block.done, total: block.total })
+            : tc("conversation.steps.count", block.steps.length);
+    const since = open ? block.steps.find((step) => step.start != null)?.start : undefined;
+    return (
+        <section className="mt-conv-work" data-testid="conversation-work" data-source={block.source}>
+            <div className="mt-conv-work-head">
+                <button
+                    type="button"
+                    className="mt-conv-work-toggle"
+                    aria-expanded={listed}
+                    onClick={() => setListed(!listed)}
+                    data-testid="conversation-work-toggle"
+                >
+                    {listed ? <ChevronDown aria-hidden /> : <ChevronRight aria-hidden />}
+                    <span className="mt-conv-work-count">{head}</span>
+                </button>
+                <StepBar steps={barOf(block.steps, open)} className="mt-conv-bar" data-testid="conversation-bar" />
+                {open ? (
+                    <LiveTime since={since} />
+                ) : block.ms != null ? (
+                    <span className="mt-conv-time">{duration(block.ms, "precise")}</span>
+                ) : null}
+            </div>
+            {listed ? (
+                <ol className="mt-conv-steps" aria-label={t("conversation.steps.list")}>
+                    {block.steps.map((step) =>
+                        step === first ? (
+                            <li key={`${step.key}:come`} className="mt-conv-come">
+                                <button
+                                    type="button"
+                                    className="mt-conv-step-line"
+                                    aria-expanded={comeShown}
+                                    onClick={() => setComeShown(!comeShown)}
+                                    data-testid="conversation-come-toggle"
+                                >
+                                    <span className="mt-conv-step-mark">
+                                        {comeShown ? <ChevronDown aria-hidden /> : <ChevronRight aria-hidden />}
+                                    </span>
+                                    <span className="mt-conv-step-title">
+                                        {tc("conversation.steps.more", folded.length)}
+                                    </span>
+                                </button>
+                                {comeShown ? (
+                                    <ol className="mt-conv-steps" aria-label={t("conversation.steps.list")}>
+                                        {folded.map((late) => (
+                                            <StepView key={late.key} step={late} blockKey={block.key} open={open} />
+                                        ))}
+                                    </ol>
+                                ) : null}
+                            </li>
+                        ) : folded.includes(step) ? null : (
+                            <StepView key={step.key} step={step} blockKey={block.key} open={open} />
+                        )
+                    )}
+                </ol>
+            ) : null}
+        </section>
+    );
+});

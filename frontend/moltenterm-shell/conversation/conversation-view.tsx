@@ -1,200 +1,59 @@
 // Copyright 2026, DiamondForge
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// The conversation of an agent's session (FR-CONV-002, #3069): what the developer said, what the agent answered and what
-// it did, from the session's transcript, read-only. A reason stands where no conversation can be shown, and the view is
-// never an empty list. The list is virtualised, follows what arrives while the developer is at its end, and leaves them
-// where they are once they scrolled up. Nothing here sends, answers or types into the terminal.
+// The conversation of an agent's session (FR-CONV-002, #3069): what the developer said, what the agent did as steps and
+// what it answered, from the session's transcript, read-only. A reason stands where no conversation can be shown, and the
+// view is never an empty list. The list is virtualised by turn, follows what arrives while the developer is at its end, and
+// leaves them where they are once they scrolled up; the state of the agent stays in view under it. Nothing here sends,
+// answers or types into the terminal.
 
 import { cn } from "@/util/util";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import {
-    Bot,
-    CircleHelp,
-    CircleSlash,
-    FileText,
-    Globe,
-    Image as ImageIcon,
-    Pencil,
-    Search,
-    SquareTerminal,
-    Wrench,
-    type LucideIcon,
-} from "lucide-react";
-import { memo, useEffect, useLayoutEffect, useRef } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { AgentStateInfo } from "../agent-state-model";
+import type { ImageLoader } from "../companion/companion-tips";
 import { EmptyState } from "../empty-state";
 import { useT } from "../i18n/i18n";
 import { serverText } from "../i18n/server-text";
-import { Tag } from "../suite/labels";
-import { DominoLoader } from "../suite/suite";
+import { ConversationEnv, ConversationEnvContext } from "./conversation-env";
+import { makeFoldStore } from "./conversation-folds";
+import { ConversationImages } from "./conversation-images";
 import {
     anchorAt,
     firstEndingAfter,
+    Folds,
     placeRows,
     ScrollAnchor,
     ScrollMemory,
     scrollTopOf,
     sizesOf,
 } from "./conversation-kept";
-import { ConversationMarkdown } from "./conversation-markdown";
+import { agentWorks, LiveStrip } from "./conversation-live";
 import {
     ConversationRow,
-    ConversationRowKind,
     conversationRows,
     ConversationState,
-    ConvFamily,
-    ConvItem,
+    ConvTurn,
+    EarlierHeld,
     isNearEnd,
-    ToolState,
+    NoEarlier,
 } from "./conversation-model";
+import { StartingPoints } from "./conversation-starts";
+import { planTurn } from "./conversation-steps";
+import { EarlierLine, EndedLine, TurnView } from "./conversation-turn";
 import "./conversation.css";
 
-const EstimatedRowPx = 72;
-const OverscanRows = 8;
+const ConversationChanges = lazy(() =>
+    import("./conversation-changes").then((m) => ({ default: m.ConversationChanges }))
+);
 
-const FamilyIcons: Record<ConvFamily, LucideIcon> = {
-    read: FileText,
-    edit: Pencil,
-    command: SquareTerminal,
-    search: Search,
-    web: Globe,
-    agent: Bot,
-    question: CircleHelp,
-    other: Wrench,
-};
+const EstimatedTurnPx = 160;
+const EstimatedLinePx = 40;
+const OverscanRows = 4;
+// The list reads the page before its first turn once the developer is this close to its top.
+const TopLoadPx = 24;
 
 type OnLink = (url: string) => void;
-
-function CutNote() {
-    const t = useT();
-    return <div className="mt-conv-cut">{t("conversation.cut")}</div>;
-}
-
-function ToolRow({ item, state }: { item: ConvItem; state: ToolState }) {
-    const t = useT();
-    const call = item.tool;
-    if (call == null) {
-        return null;
-    }
-    const Icon = FamilyIcons[call.family] ?? Wrench;
-    const label = call.family === "other" ? call.name : t(`conversation.tool.${call.family}`);
-    const hasDiff = (call.added ?? 0) > 0 || (call.removed ?? 0) > 0;
-    return (
-        <div className="mt-conv-tool" data-family={call.family} data-state={state} data-testid="conversation-tool">
-            <Icon className="mt-conv-tool-icon" aria-hidden />
-            <span className="mt-conv-tool-name">{label}</span>
-            {call.target ? (
-                <span className="mt-conv-tool-target" data-tip={call.target}>
-                    {call.target}
-                </span>
-            ) : null}
-            {hasDiff ? (
-                <span className="mt-conv-tool-diff">
-                    {call.added > 0 ? <span className="mt-conv-tool-added">+{call.added}</span> : null}
-                    {call.removed > 0 ? <span className="mt-conv-tool-removed">−{call.removed}</span> : null}
-                </span>
-            ) : null}
-            <span className="mt-conv-tool-state">
-                {call.toolarge ? <Tag>{t("conversation.tool.tooLarge")}</Tag> : null}
-                {state === "failed" ? <Tag tone="danger">{t("conversation.tool.failed")}</Tag> : null}
-                {state === "waiting" ? <Tag tone="warning">{t("conversation.tool.waiting")}</Tag> : null}
-                {state === "pending" ? (
-                    <>
-                        <DominoLoader />
-                        {t("conversation.tool.pending")}
-                    </>
-                ) : null}
-            </span>
-        </div>
-    );
-}
-
-export const ConversationRowView = memo(function ConversationRowView({
-    kind,
-    item,
-    tool,
-    onLink,
-}: {
-    kind: ConversationRowKind;
-    item?: ConvItem;
-    tool?: ToolState;
-    onLink?: OnLink;
-}) {
-    const t = useT();
-    switch (kind) {
-        case "user":
-            return (
-                <div className="mt-conv-me" role="article" aria-label={t("conversation.userMessage")}>
-                    <div className="mt-conv-me-text" data-testid="conversation-user">
-                        {item.text}
-                    </div>
-                    {item.cut ? <CutNote /> : null}
-                </div>
-            );
-        case "queued":
-            return (
-                <div className="mt-conv-me" data-queued="" role="article" aria-label={t("conversation.queuedMessage")}>
-                    <div className="mt-conv-me-text" data-testid="conversation-queued">
-                        {item.text}
-                    </div>
-                    <Tag pattern="dashed">{t("conversation.queued")}</Tag>
-                </div>
-            );
-        case "text":
-            return (
-                <div className="mt-conv-ai" role="article" aria-label={t("conversation.agentMessage")}>
-                    <ConversationMarkdown text={item.text} onLink={onLink} />
-                    {item.cut ? <CutNote /> : null}
-                </div>
-            );
-        case "tool":
-            return <ToolRow item={item} state={tool} />;
-        case "compact":
-            return (
-                <div className="mt-conv-compact" role="separator" data-testid="conversation-compact">
-                    {t("conversation.compact")}
-                </div>
-            );
-        case "unknown":
-            return (
-                <div className="mt-conv-note" data-testid="conversation-unknown">
-                    <SquareTerminal aria-hidden />
-                    {(item.count ?? 1) > 1
-                        ? t("conversation.unknownMany", { count: item.count })
-                        : t("conversation.unknown")}
-                </div>
-            );
-        case "image":
-            return (
-                <div className="mt-conv-note" data-testid="conversation-image">
-                    <ImageIcon aria-hidden />
-                    {(item.count ?? 1) > 1
-                        ? t("conversation.imageMany", { count: item.count })
-                        : t("conversation.image")}
-                </div>
-            );
-        case "interrupted":
-            return (
-                <div className="mt-conv-note" data-testid="conversation-interrupted">
-                    <CircleSlash aria-hidden />
-                    {t("conversation.interrupted")}
-                </div>
-            );
-        case "earlier":
-            return (
-                <div className="mt-conv-note" data-centered="" data-testid="conversation-earlier">
-                    {t("conversation.earlier")}
-                </div>
-            );
-        case "ended":
-            return (
-                <div className="mt-conv-note" data-centered="" data-testid="conversation-ended">
-                    {t("conversation.ended")}
-                </div>
-            );
-    }
-    return null;
-});
 
 export type ListMemory = {
     // Where the list starts: the place the developer was at when it was last drawn.
@@ -203,15 +62,48 @@ export type ListMemory = {
     onAnchor?: (anchor: ScrollAnchor) => void;
     // Called once the list goes away, with the height of every row it drew.
     onSizes?: (sizes: Record<string, number>) => void;
+    // Called as the developer folds or unfolds something.
+    onFolds?: (folds: Folds) => void;
 };
+
+function estimateOf(row: ConversationRow): number {
+    return row.kind === "turn" ? EstimatedTurnPx : EstimatedLinePx;
+}
+
+// The turn at the top of the view and how far its start is above the view's top: what stays still when turns are added
+// before it. Null when no turn is in reach.
+function turnAnchor(
+    rows: ConversationRow[],
+    measured: { start: number; end: number }[],
+    scrollTop: number
+): { key: string; offset: number } {
+    for (let i = Math.max(0, firstEndingAfter(measured, scrollTop)); i < rows.length && i < measured.length; i++) {
+        if (rows[i].kind === "turn") {
+            return { key: rows[i].key, offset: Math.round(scrollTop - measured[i].start) };
+        }
+    }
+    return null;
+}
 
 function ConversationList({
     rows,
-    onLink,
+    works,
     memory,
     onAnchor,
     onSizes,
-}: { rows: ConversationRow[]; onLink?: OnLink } & ListMemory) {
+    onLoadEarlier,
+    onFollowing,
+    toEnd,
+}: {
+    rows: ConversationRow[];
+    // The agent works: the last turn is still being written. Without it, a turn the transcript did not close is over.
+    works: boolean;
+    onLoadEarlier?: () => void;
+    // Called when the developer leaves the end of the list or comes back to it.
+    onFollowing?: (following: boolean) => void;
+    // Filled with what scrolls to the end.
+    toEnd?: { current: () => void };
+} & Omit<ListMemory, "onFolds">) {
     const t = useT();
     const scrollRef = useRef<HTMLDivElement>(null);
     // True while the developer is at the end of the list: what arrives then scrolls into view. Once they scroll up it
@@ -220,13 +112,14 @@ function ConversationList({
     const sizes = useRef(memory?.sizes ?? {});
     const rowsRef = useRef(rows);
     rowsRef.current = rows;
+    const reading = useRef<{ key: string; offset: number }>(null);
     // Computed once: the list opens where it was left, so that its first frame is the right one.
     const startAt = useRef<number>(undefined);
     if (startAt.current === undefined) {
         const placed = placeRows(
             rows.map((row) => row.key),
             sizes.current,
-            EstimatedRowPx
+            EstimatedTurnPx
         );
         startAt.current = scrollTopOf(memory?.anchor, placed);
         if (startAt.current != null) {
@@ -236,12 +129,19 @@ function ConversationList({
     const virtualizer = useVirtualizer({
         count: rows.length,
         getScrollElement: () => scrollRef.current,
-        estimateSize: (index) => sizes.current[rows[index].key] ?? EstimatedRowPx,
+        estimateSize: (index) => sizes.current[rows[index].key] ?? estimateOf(rows[index]),
         overscan: OverscanRows,
         getItemKey: (index) => rows[index].key,
         initialOffset: startAt.current ?? 0,
     });
     const total = virtualizer.getTotalSize();
+    const setFollowing = (next: boolean) => {
+        if (following.current === next) {
+            return;
+        }
+        following.current = next;
+        onFollowing?.(next);
+    };
     useLayoutEffect(() => {
         const el = scrollRef.current;
         if (el != null && startAt.current != null) {
@@ -252,6 +152,17 @@ function ConversationList({
         if (el != null && holder != null && document.activeElement === holder) {
             el.focus({ preventScroll: true });
         }
+        onFollowing?.(following.current);
+        if (toEnd != null) {
+            toEnd.current = () => {
+                const list = scrollRef.current;
+                if (list == null) {
+                    return;
+                }
+                setFollowing(true);
+                list.scrollTop = list.scrollHeight;
+            };
+        }
     }, []);
     useLayoutEffect(() => {
         const el = scrollRef.current;
@@ -259,6 +170,24 @@ function ConversationList({
             el.scrollTop = el.scrollHeight;
         }
     }, [total, rows.length]);
+    // Turns added before the first one the developer sees (earlier messages read, or turns that joined them): what they
+    // were reading stays where it is, and the new turns are above it.
+    const firstTurn = rows.find((row) => row.kind === "turn")?.key;
+    const wasFirst = useRef(firstTurn);
+    useLayoutEffect(() => {
+        const was = wasFirst.current;
+        wasFirst.current = firstTurn;
+        const el = scrollRef.current;
+        const at = reading.current;
+        if (was == null || was === firstTurn || el == null || at == null || following.current) {
+            return;
+        }
+        const index = rowsRef.current.findIndex((row) => row.key === at.key);
+        const measured = virtualizer.measurementsCache[index];
+        if (index >= 0 && measured != null) {
+            el.scrollTop = Math.max(0, measured.start + at.offset);
+        }
+    }, [firstTurn]);
     useEffect(
         () => () => {
             const drawn = virtualizer.measurementsCache.flatMap((m) => {
@@ -274,11 +203,16 @@ function ConversationList({
         if (el == null) {
             return;
         }
-        following.current = isNearEnd(el.scrollHeight, el.scrollTop, el.clientHeight);
+        setFollowing(isNearEnd(el.scrollHeight, el.scrollTop, el.clientHeight));
+        const measured = virtualizer.measurementsCache;
+        reading.current = turnAnchor(rowsRef.current, measured, el.scrollTop);
+        const first = rowsRef.current[0];
+        if (first?.kind === "earlier" && first.earlier === "more" && el.scrollTop <= TopLoadPx) {
+            onLoadEarlier?.();
+        }
         if (onAnchor == null) {
             return;
         }
-        const measured = virtualizer.measurementsCache;
         const top = measured[firstEndingAfter(measured, el.scrollTop)];
         const row = top == null ? null : rowsRef.current[top.index];
         onAnchor(
@@ -289,6 +223,12 @@ function ConversationList({
             )
         );
     };
+    // Unfolding is reading: what the developer opens stays where it is, and what arrives does not scroll it away.
+    const onClickCapture = (e: React.MouseEvent) => {
+        if ((e.target as HTMLElement).closest?.("[aria-expanded]") != null) {
+            setFollowing(false);
+        }
+    };
     return (
         <div
             ref={scrollRef}
@@ -298,6 +238,7 @@ function ConversationList({
             aria-label={t("conversation.list")}
             aria-live="off"
             onScroll={onScroll}
+            onClickCapture={onClickCapture}
             data-testid="conversation-list"
         >
             <div className="mt-conv-col" style={{ height: total }}>
@@ -318,7 +259,13 @@ function ConversationList({
                                 transform: `translateY(${virtual.start}px)`,
                             }}
                         >
-                            <ConversationRowView kind={row.kind} item={row.item} tool={row.tool} onLink={onLink} />
+                            {row.kind === "turn" ? (
+                                <TurnView turn={row.turn} open={row.open === true && works} />
+                            ) : row.kind === "earlier" ? (
+                                <EarlierLine mode={row.earlier} onMore={onLoadEarlier} />
+                            ) : (
+                                <EndedLine />
+                            )}
                         </div>
                     );
                 })}
@@ -327,21 +274,69 @@ function ConversationList({
     );
 }
 
+// The title of the step the agent is on, for the control that goes back to the end.
+function currentStep(state: ConversationState, works: boolean): string {
+    const last: ConvTurn = state.turns[state.turns.length - 1];
+    if (last == null || last.ended || state.ended || !works) {
+        return "";
+    }
+    for (const block of [...planTurn(last, true).blocks].reverse()) {
+        if (block.kind !== "work") {
+            continue;
+        }
+        const step = block.steps.find((s) => s.status === "doing");
+        return step?.title ?? "";
+    }
+    return "";
+}
+
 export function ConversationView({
     state,
+    earlier = NoEarlier,
+    agent,
+    blockId,
+    loadImage,
     onLink,
+    onShowTerminal,
+    onLoadEarlier,
+    onStart,
     className,
     memory,
     onAnchor,
     onSizes,
+    onFolds,
 }: {
     state: ConversationState;
+    // The turns read before the ones wavesrv keeps (conversation-earlier.ts).
+    earlier?: EarlierHeld;
+    // The state of the agent the session belongs to: what the strip under the list says, and whether the last turn goes on.
+    agent?: AgentStateInfo;
+    // The terminal whose session holds the images, and the way they are read (wavesrv's by default).
+    blockId?: string;
+    loadImage?: ImageLoader;
     // Opens an http or https address of the agent's text. Without it, no link is a click target.
     onLink?: OnLink;
+    // Puts the terminal in front. Without it, what the view leaves to the terminal has no control that goes there.
+    onShowTerminal?: () => void;
+    onLoadEarlier?: () => void;
+    // The message field exists and takes what a starting point says (conversation-draft.ts): without it, the empty
+    // session offers none.
+    onStart?: (text: string) => void;
     className?: string;
 } & ListMemory) {
     const t = useT();
-    const rows = conversationRows(state);
+    const works = agentWorks(agent);
+    const rows = useMemo(() => conversationRows(state, earlier), [state, earlier]);
+    const [reviewing, setReviewing] = useState<ConvTurn>(null);
+    const [following, setFollowing] = useState(true);
+    const toEnd = useRef<() => void>(() => {});
+    const onFoldsRef = useRef(onFolds);
+    onFoldsRef.current = onFolds;
+    const folds = useMemo(() => makeFoldStore(memory?.folds ?? {}, (next) => onFoldsRef.current?.(next)), []);
+    const env = useMemo<ConversationEnv>(
+        () => ({ folds, onLink, onShowTerminal, onReview: setReviewing }),
+        [folds, onLink, onShowTerminal]
+    );
     let body: React.ReactNode;
     if (state.status === "loading") {
         body = <EmptyState loading icon="message" title={t("conversation.loading")} testId="conversation-loading" />;
@@ -354,6 +349,8 @@ export function ConversationView({
                 testId="conversation-reason"
             />
         );
+    } else if (rows.length === 0 && onStart != null) {
+        body = <StartingPoints onPick={onStart} />;
     } else if (rows.length === 0) {
         body = (
             <EmptyState
@@ -364,11 +361,41 @@ export function ConversationView({
             />
         );
     } else {
-        body = <ConversationList rows={rows} onLink={onLink} memory={memory} onAnchor={onAnchor} onSizes={onSizes} />;
+        body = (
+            <ConversationList
+                rows={rows}
+                works={works}
+                memory={memory}
+                onAnchor={onAnchor}
+                onSizes={onSizes}
+                onLoadEarlier={onLoadEarlier}
+                onFollowing={setFollowing}
+                toEnd={toEnd}
+            />
+        );
     }
+    const showsList = state.status === "ready" && rows.length > 0;
     return (
-        <div className={cn("mt-conv", className)} data-testid="conversation" data-status={state.status}>
-            {body}
-        </div>
+        <ConversationEnvContext.Provider value={env}>
+            <ConversationImages blockId={blockId} loadImage={loadImage}>
+                <div className={cn("mt-conv", className)} data-testid="conversation" data-status={state.status}>
+                    {body}
+                    {showsList && !state.ended ? (
+                        <LiveStrip
+                            agent={agent}
+                            subagents={state.subagents}
+                            step={currentStep(state, works)}
+                            scrolledUp={!following}
+                            onEnd={() => toEnd.current()}
+                        />
+                    ) : null}
+                </div>
+                {reviewing != null ? (
+                    <Suspense fallback={null}>
+                        <ConversationChanges turn={reviewing} onClose={() => setReviewing(null)} />
+                    </Suspense>
+                ) : null}
+            </ConversationImages>
+        </ConversationEnvContext.Provider>
     );
 }
