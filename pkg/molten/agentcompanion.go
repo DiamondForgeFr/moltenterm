@@ -44,6 +44,9 @@ const (
 	ConversationCommand      = "moltenconversation"
 	ConversationCloseCommand = "moltenconversationclose"
 	ConversationEvent        = "molten:conversation"
+	// The turns before the oldest one the window holds (AC-5): the conversation of a long session is paged back from its
+	// end, a window of the transcript at a time, and nothing of the page stays in wavesrv.
+	ConversationEarlierCommand = "moltenconversationearlier"
 	// Whether a terminal can show its agent's conversation in its own place (FR-CONV-001): the window asks when the
 	// block's agent changes, and the answer carries no text of the session.
 	ConversationAvailableCommand = "moltenconversationavailable"
