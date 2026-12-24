@@ -15,12 +15,23 @@ import { StatusDot, StatusDotState } from "../suite/labels";
 import { DoneMark } from "../suite/step-timeline";
 import { DominoLoader } from "../suite/suite";
 import { duration } from "../time-format";
-import { ConvSubagent } from "./conversation-model";
+import { ConvSubagent, ConvTurn } from "./conversation-model";
 import { LiveTime } from "./conversation-step";
+import { plannedTurn } from "./conversation-steps";
 
 // The agent's prompt takes a message when it is idle, done or stopped; it works or waits for the developer otherwise.
 export function agentWorks(agent: AgentStateInfo): boolean {
     return agent == null || agent.state === "working" || agent.state === "waiting";
+}
+
+// The turn on screen says the agent works itself, in the place its answer will be written (conversation-turn.tsx, a turn that
+// goes on and holds nothing that says what the agent does), so the strip under the list does not say it a second time. The
+// background work is another thing (its own words), and a turn that is not the last one never says it.
+export function turnSaysWorking(last: ConvTurn, ended: boolean, agent: AgentStateInfo): boolean {
+    if (last == null || last.ended || ended || agent?.state !== "working" || agent.background) {
+        return false;
+    }
+    return plannedTurn(last, true).idle;
 }
 
 type Say = { mark: "loader" | "done" | StatusDotState; key: string; timed: boolean; detail: string };
@@ -90,6 +101,7 @@ export function LiveStrip({
     agent,
     subagents,
     step,
+    inTurn = false,
     scrolledUp,
     onEnd,
 }: {
@@ -97,15 +109,19 @@ export function LiveStrip({
     subagents?: ConvSubagent[];
     // The step the agent is on, said on the control that goes back to the end.
     step?: string;
+    // The turn on screen says the agent works (turnSaysWorking): the line is left to it while the end of the list is in view.
+    // Scrolled up, that line is out of view and the control that goes back to the end says it.
+    inTurn?: boolean;
     scrolledUp: boolean;
     onEnd: () => void;
 }) {
     const t = useT();
     const subs = subagents ?? [];
-    if (agent?.state == null && subs.length === 0) {
+    const said = inTurn && !scrolledUp;
+    if ((agent?.state == null || said) && subs.length === 0) {
         return null;
     }
-    const say = agent?.state == null ? null : sayOf(agent);
+    const say = agent?.state == null || said ? null : sayOf(agent);
     const content =
         say == null ? null : (
             <>
