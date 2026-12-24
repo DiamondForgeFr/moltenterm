@@ -202,8 +202,15 @@ const Readers = readdirSync(ShellRoot, { recursive: true, encoding: "utf8" })
     .filter((file) => readFileSync(join(ShellRoot, file), "utf8").includes("--mt-radius-bubble"));
 
 describe("the bubble's radius is the one exception to the two radii", () => {
+    // composer.css: the message on its way is a speech bubble like the conversation's own, and the message field's box has the
+    // 14 px of the validated mockup of #3067 (#3070).
     it("is defined in tokens.css and read by the speech bubbles' stylesheets alone", () => {
-        expect([...Readers].sort()).toEqual(["boss/brokk-bubble.css", "conversation/conversation.css", "tokens.css"]);
+        expect([...Readers].sort()).toEqual([
+            "boss/brokk-bubble.css",
+            "conversation/composer/composer.css",
+            "conversation/conversation.css",
+            "tokens.css",
+        ]);
         const tokens = readFileSync(join(ShellRoot, "tokens.css"), "utf8");
         expect(tokens).toMatch(/--mt-radius-bubble:\s*14px;/);
     });
