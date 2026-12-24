@@ -901,6 +901,10 @@
                 "label": "AI accounts",
                 "description": "The accounts of your coding agents, one folder each. Workspaces and contexts pick which one terminals use."
             },
+            "conversation:preview": {
+                "label": "Conversation view (preview)",
+                "description": "A preview while it is built: show an agent's session as a conversation, from the command panel. Read-only."
+            },
             "companion:ticketsummaries": {
                 "label": "Explain each ticket in one sentence",
                 "description": "The Tasks block's tickets, in your language. Uses your agent (a small model), at most 24 times a day.",
@@ -2129,6 +2133,40 @@
                 "ask": "Write MoltenTerm's hooks for this version anyway?",
                 "confirm": "Confirm and write"
             }
+        }
+    },
+    "conversation": {
+        "title": "Conversation",
+        "subtitle": "A read-only preview of this session. Write and answer in the terminal.",
+        "close": "Close",
+        "loading": "Reading the session…",
+        "reasonTitle": "No conversation to show",
+        "noMessageTitle": "No message yet",
+        "noMessageHint": "The conversation shows here once the session has its first message.",
+        "earlier": "Earlier messages are shown in the terminal.",
+        "ended": "The agent has stopped. This is its last session.",
+        "cut": "Shortened here. The whole text is in the terminal.",
+        "interrupted": "Interrupted",
+        "compact": "Conversation compacted here",
+        "queued": "Waiting for the agent",
+        "unknown": "Shown in the terminal",
+        "unknownMany": "Shown in the terminal ({count})",
+        "userMessage": "Your message",
+        "queuedMessage": "Your message, waiting for the agent",
+        "agentMessage": "The agent's reply",
+        "list": "Conversation",
+        "tool": {
+            "read": "Read",
+            "edit": "Edit",
+            "command": "Run",
+            "search": "Search",
+            "web": "Web",
+            "agent": "Agent",
+            "question": "Question",
+            "pending": "Waiting for the result",
+            "waiting": "Waiting for your permission",
+            "failed": "Failed",
+            "tooLarge": "Output too large to show"
         }
     },
     "companion": {
@@ -4201,6 +4239,9 @@
             "restartStandard": "Restart as a standard session",
             "restartDurable": "Restart as a durable session",
             "restartDetail": "ends what runs in it"
+        },
+        "conversation": {
+            "open": "Show as conversation (preview)"
         },
         "companion": {
             "close": "Close the companion",
@@ -13664,6 +13705,15 @@
             "answergone": "This answer is no longer kept.",
             "nofilechange": "This file was not changed in the session.",
             "noimage": "This image is not in the session's transcript."
+        },
+        "conversation": {
+            "noagent": "No agent runs in this terminal.",
+            "agent": "The conversation view is not available for {agent} yet.",
+            "remote": "The conversation view is not available for a remote terminal.",
+            "searching": "MoltenTerm has not found this agent's session yet.",
+            "guessed": "MoltenTerm is not sure which session this terminal runs. Choose it in the companion.",
+            "unsupported": "This version of the agent writes a session MoltenTerm cannot read ({format}).",
+            "error": "This terminal could not be read."
         },
         "integration": {
             "name": {

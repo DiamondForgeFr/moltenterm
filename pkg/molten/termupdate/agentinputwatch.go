@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
+	"github.com/wavetermdev/waveterm/pkg/molten/termtext"
 )
 
 // What moltenagentinput knows of a terminal's agent besides its process and state (DS-SHELL-087):
@@ -34,39 +35,10 @@ var claudeModeMarks = []struct {
 // Cheap first test on the raw output: most chunks carry none of the marks.
 var claudeModeHints = [][]byte{[]byte(" on"), []byte("shortcuts")}
 
-// stripEscapes drops terminal escape sequences (CSI, OSC, two-byte escapes), keeping the text.
+// stripEscapes drops terminal escape sequences (CSI, OSC, two-byte escapes), keeping the text; the conversation view
+// strips a tool's output with the same helper.
 func stripEscapes(data []byte) []byte {
-	rtn := make([]byte, 0, len(data))
-	for i := 0; i < len(data); i++ {
-		c := data[i]
-		if c != 0x1b {
-			rtn = append(rtn, c)
-			continue
-		}
-		if i+1 >= len(data) {
-			break
-		}
-		switch data[i+1] {
-		case '[':
-			j := i + 2
-			for j < len(data) && (data[j] < 0x40 || data[j] > 0x7e) {
-				j++
-			}
-			i = j
-		case ']':
-			j := i + 2
-			for j < len(data) && data[j] != 0x07 && !(data[j] == 0x1b && j+1 < len(data) && data[j+1] == '\\') {
-				j++
-			}
-			if j < len(data) && data[j] == 0x1b {
-				j++
-			}
-			i = j
-		default:
-			i++
-		}
-	}
-	return rtn
+	return termtext.StripEscapes(data)
 }
 
 // ParseClaudeMode finds the permission mode a chunk of Claude Code's output draws last, "" for none.
