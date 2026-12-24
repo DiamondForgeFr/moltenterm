@@ -2288,7 +2288,22 @@
             "shownMenu": "{name} opened a menu. Use it in the terminal, then come back to write.",
             "shownOff": "What you write here does not reach {name}'s session. Write in the terminal.",
             "shownKept": "Your text is kept.",
-            "back": "Write a message"
+            "shownExpired": "{name} asks in its terminal now: the time to answer here has passed.",
+            "shownCut": "{name} asks a question that is too long to show in full here. Answer it in the terminal.",
+            "back": "Write a message",
+            "questionGroup": "Question from {name}",
+            "questionOf": "Question {n} of {total}",
+            "questionOfMany": "Question {n} of {total}, several answers possible",
+            "questionBack": "Previous question",
+            "questionOwn": "Another answer",
+            "questionOwnLabel": "Your own answer to: {question}",
+            "questionNext": "Next",
+            "questionAnswer": "Answer",
+            "questionDecline": "Don't answer",
+            "questionTerminal": "Answer in the terminal",
+            "permissionGroup": "Permission request from {name}",
+            "gone": "That request is no longer waiting for an answer, so nothing was sent.",
+            "answerFailed": "MoltenTerm could not send your answer. The request may still be waiting in the terminal."
         },
         "tool": {
             "read": "Read",

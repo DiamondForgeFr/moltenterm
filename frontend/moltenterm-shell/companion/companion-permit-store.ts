@@ -10,7 +10,7 @@ import { globalStore } from "@/app/store/jotaiStore";
 import { waveEventSubscribeSingle } from "@/app/store/wps";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
 import { atom, PrimitiveAtom, useAtomValue } from "jotai";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { KeepAwakeRefresh } from "../keepawake-refresh";
 import { TabActivity, whileShown } from "../tab-activity";
 import {
@@ -24,6 +24,7 @@ import {
     PermitModeCommand,
     PermitModeResult,
     PermitPeriod,
+    PermitPick,
     PermitRoute,
     PermitState,
     PermitStateCommand,
@@ -111,11 +112,18 @@ export class PermitModel {
 
     // The developer's click on a held request. A request that is gone (answered in the terminal, past its delay) is
     // reported as such, never as an answer.
-    async answer(request: { id: string; blockid: string }, decision: PermitDecision): Promise<PermitAnswerResult> {
+    // picks: the answers to a held question (decision "answer"); wavesrv builds the agent's answers from them and the
+    // questions it holds, never from a copy of the window's.
+    async answer(
+        request: { id: string; blockid: string },
+        decision: PermitDecision,
+        picks?: PermitPick[]
+    ): Promise<PermitAnswerResult> {
         const result = await this.call<PermitAnswerResult>(PermitAnswerCommand, {
             id: request.id,
             blockid: request.blockid,
             decision,
+            picks: decision === "answer" ? picks : undefined,
         });
         this.refresh();
         return result;
@@ -139,9 +147,14 @@ export class PermitModel {
     }
 
     // Says that this window shows the terminal's companion (wavesrv holds its requests only then) and reads what the
-    // terminal's agent session can do.
-    async watch(blockId: string): Promise<PermitWatch> {
-        const result = await this.call<PermitWatch>(PermitWatchCommand, { blockid: blockId }, StateTimeoutMs);
+    // terminal's agent session can do. questions: the window shows the terminal's conversation too, which answers the
+    // agent's questions: only then does wavesrv hold one.
+    async watch(blockId: string, questions = false): Promise<PermitWatch> {
+        const result = await this.call<PermitWatch>(
+            PermitWatchCommand,
+            questions ? { blockid: blockId, questions: true } : { blockid: blockId },
+            StateTimeoutMs
+        );
         const current = globalStore.get(this.watchesAtom);
         if (result != null && JSON.stringify(current[blockId]) !== JSON.stringify(result)) {
             globalStore.set(this.watchesAtom, { ...current, [blockId]: result });
@@ -165,10 +178,11 @@ type Scheduler = Pick<TabActivity, "every">;
 export function startPermitWatch(
     model: PermitModel,
     blockId: string,
-    activity: Scheduler = TabActivity.getInstance()
+    activity: Scheduler = TabActivity.getInstance(),
+    questions = false
 ): () => void {
     const tell = () => {
-        model.watch(blockId).catch((e) => console.log("permission gate: watch failed", e));
+        model.watch(blockId, questions).catch((e) => console.log("permission gate: watch failed", e));
     };
     tell();
     return activity.every(whileShown(PermitWatchEveryMs), tell, "permit-watch");
@@ -181,15 +195,4 @@ export function usePermitWatch(blockId: string): PermitWatch {
     return watches[blockId] ?? NoWatch;
 }
 
-// A clock for what counts down on screen: ticks while `active` and the view shows, once a second.
-export function useTick(active: boolean, everyMs = 1000): number {
-    const [now, setNow] = useState(() => Date.now());
-    useEffect(() => {
-        if (!active) {
-            return;
-        }
-        setNow(Date.now());
-        return TabActivity.getInstance().every(whileShown(everyMs), () => setNow(Date.now()), "permit-tick");
-    }, [active, everyMs]);
-    return now;
-}
+export { useTick } from "./companion-tick";

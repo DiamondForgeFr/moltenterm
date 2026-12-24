@@ -2288,7 +2288,22 @@
             "shownMenu": "{name} a ouvert un menu. Utilisez-le dans le terminal, puis revenez écrire.",
             "shownOff": "Ce que vous écrivez ici n'arrive pas dans la session de {name}. Écrivez dans le terminal.",
             "shownKept": "Votre texte est gardé.",
-            "back": "Écrire un message"
+            "shownExpired": "{name} pose maintenant sa question dans son terminal : le temps pour répondre ici est écoulé.",
+            "shownCut": "{name} pose une question trop longue pour s'afficher en entier ici. Répondez-y dans le terminal.",
+            "back": "Écrire un message",
+            "questionGroup": "Question de {name}",
+            "questionOf": "Question {n} sur {total}",
+            "questionOfMany": "Question {n} sur {total}, plusieurs réponses possibles",
+            "questionBack": "Question précédente",
+            "questionOwn": "Une autre réponse",
+            "questionOwnLabel": "Votre réponse à : {question}",
+            "questionNext": "Suivante",
+            "questionAnswer": "Répondre",
+            "questionDecline": "Ne pas répondre",
+            "questionTerminal": "Répondre dans le terminal",
+            "permissionGroup": "Demande d'autorisation de {name}",
+            "gone": "Cette demande n'attend plus de réponse : rien n'a été envoyé.",
+            "answerFailed": "MoltenTerm n'a pas pu envoyer votre réponse. La demande attend peut-être encore dans le terminal."
         },
         "tool": {
             "read": "Lecture",

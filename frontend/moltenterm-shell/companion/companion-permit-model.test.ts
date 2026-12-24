@@ -8,6 +8,7 @@ import {
     agentSessionId,
     answerable,
     applyPermitState,
+    askOfBlock,
     autonomousApprovals,
     autonomyEnded,
     autonomyLeftMs,
@@ -15,6 +16,7 @@ import {
     countdownText,
     EmptyPermitState,
     folderName,
+    isQuestion,
     liveSessionId,
     modeOf,
     periodOf,
@@ -97,6 +99,40 @@ describe("the request of a terminal", () => {
         expect(requestOfBlock(state, "b2").id).toBe("other");
         expect(requestOfBlock(state, "b3")).toBeNull();
         expect(requestOfBlock(EmptyPermitState, "b1")).toBeNull();
+    });
+
+    it("is never a question the gate holds, nor one sent back to the terminal: the companion's card has nothing to show of it", () => {
+        const state: PermitState = {
+            version: 1,
+            requests: [
+                request({ id: "perm", at: 1 }),
+                request({ id: "ask", at: 5, kind: "question", tool: "AskUserQuestion", toolinput: undefined }),
+                request({ id: "gaveup", at: 7, kind: "question", state: "terminal", tool: "AskUserQuestion" }),
+            ],
+            autonomy: [],
+        };
+        expect(requestOfBlock(state, "b1").id).toBe("perm");
+        expect(requestOfBlock({ ...state, requests: [state.requests[1]] }, "b1")).toBeNull();
+        expect(requestOfBlock({ ...state, requests: [state.requests[2]] }, "b1")).toBeNull();
+    });
+
+    it("is, for the conversation, the newest one of any kind, a held question included", () => {
+        const state: PermitState = {
+            version: 1,
+            requests: [
+                request({ id: "perm", at: 1 }),
+                request({ id: "ask", at: 5, kind: "question", tool: "AskUserQuestion", toolinput: undefined }),
+                request({ id: "other", blockid: "b2", at: 9 }),
+            ],
+            autonomy: [],
+        };
+        expect(askOfBlock(state, "b1").id).toBe("ask");
+        expect(askOfBlock(state, "b2").id).toBe("other");
+        expect(askOfBlock(state, "b3")).toBeNull();
+        expect(askOfBlock(EmptyPermitState, "b1")).toBeNull();
+        expect(isQuestion(state.requests[1])).toBe(true);
+        expect(isQuestion(state.requests[0])).toBe(false);
+        expect(isQuestion(null)).toBe(false);
     });
 
     it("can be answered while it is held and has time left", () => {

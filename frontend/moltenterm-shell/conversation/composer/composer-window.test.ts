@@ -9,7 +9,7 @@ import { atom } from "jotai";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AgentStateInfo } from "../../agent-state-model";
 import { forgetKept, keep, keptOf } from "../conversation-kept";
-import { ComposerDeps, NoFacts, sameFacts } from "./composer-model";
+import { ComposerDeps, NoFacts, NoGate, sameFacts } from "./composer-model";
 import {
     composerOf,
     factsOf,
@@ -101,6 +101,7 @@ describe("the windows' own dependencies", () => {
 
 describe("the model of each terminal", () => {
     const fake = (): ComposerDeps => ({
+        ...NoGate,
         facts: atom(NoFacts),
         send: vi.fn(),
         interrupt: vi.fn(),

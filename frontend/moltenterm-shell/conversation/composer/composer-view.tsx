@@ -10,6 +10,8 @@
 import { useAtomValue } from "jotai";
 import { ArrowUp, Square, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef } from "react";
+import { answerable, PermitRequest } from "../../companion/companion-permit-model";
+import { useTick } from "../../companion/companion-tick";
 import { useT } from "../../i18n/i18n";
 import { serverText } from "../../i18n/server-text";
 import { MoltenButton } from "../../suite/button";
@@ -17,8 +19,11 @@ import { Callout } from "../../suite/labels";
 import { DominoLoader } from "../../suite/suite";
 import { holdDraftField } from "../conversation-draft";
 import type { ConversationState } from "../conversation-model";
+import { questionsShownWhole } from "./composer-ask";
 import { keyIntent } from "./composer-keys";
-import { ComposerModel, ComposerNotice, PendingMessage, ShownWhy } from "./composer-model";
+import { ComposerModel, ComposerNotice, PendingMessage, ShownLine, ShownWhy } from "./composer-model";
+import { PermissionSlot } from "./composer-permission";
+import { QuestionCard } from "./composer-question";
 import "./composer.css";
 
 type Say = (key: string, vars?: Record<string, string>) => string;
@@ -159,10 +164,12 @@ function Notice({
     );
 }
 
-const ShownKeys: Record<Exclude<ShownWhy, "">, string> = {
+const ShownKeys: Record<ShownLine, string> = {
     waiting: "conversation.composer.shownWaiting",
     menu: "conversation.composer.shownMenu",
     off: "conversation.composer.shownOff",
+    expired: "conversation.composer.shownExpired",
+    cut: "conversation.composer.shownCut",
 };
 
 // In the field's place: what the agent shows in its terminal, with the way there. The text being written stays.
@@ -173,11 +180,11 @@ function Shown({
     onGoToTerminal,
     onBack,
 }: {
-    why: Exclude<ShownWhy, "">;
+    why: ShownLine;
     name: string;
     kept: boolean;
     onGoToTerminal: () => void;
-    onBack: () => void;
+    onBack?: () => void;
 }) {
     const t = useT();
     return (
@@ -206,7 +213,7 @@ function Shown({
                 >
                     {t("conversation.composer.goToTerminal")}
                 </MoltenButton>
-                {why !== "waiting" ? (
+                {why === "menu" || why === "off" ? (
                     <MoltenButton type="button" variant="ghost" size="sm" onClick={onBack} data-testid="composer-back">
                         {t("conversation.composer.back")}
                     </MoltenButton>
@@ -214,6 +221,40 @@ function Shown({
             </span>
         </Callout>
     );
+}
+
+// In the field's place while the gate holds a request of the agent: its card, or the line that says the time to answer here has
+// passed, or that the question is too long to be answered here.
+function Ask({
+    model,
+    slot,
+    request,
+    name,
+    kept,
+    now,
+    onGoToTerminal,
+}: {
+    model: ComposerModel;
+    slot: ShownWhy;
+    request: PermitRequest;
+    name: string;
+    kept: boolean;
+    now: number;
+    onGoToTerminal: () => void;
+}) {
+    if (request == null) {
+        return null;
+    }
+    if (request.state === "held" && !answerable(request, now)) {
+        return <Shown why="expired" name={name} kept={kept} onGoToTerminal={onGoToTerminal} />;
+    }
+    if (slot !== "question") {
+        return <PermissionSlot model={model} request={request} name={name} now={now} />;
+    }
+    if (!questionsShownWhole(request.questions)) {
+        return <Shown why="cut" name={name} kept={kept} onGoToTerminal={onGoToTerminal} />;
+    }
+    return <QuestionCard model={model} request={request} name={name} now={now} />;
 }
 
 export function ComposerView({ model, state }: { model: ComposerModel; state: ConversationState }) {
@@ -225,9 +266,19 @@ export function ComposerView({ model, state }: { model: ComposerModel; state: Co
     const notice = useAtomValue(model.shownNoticeAtom);
     const slot = useAtomValue(model.slotAtom);
     const control = useAtomValue(model.controlAtom);
+    const request = useAtomValue(model.deps.request);
+    const now = useTick(request?.state === "held");
+    const hasAgent = facts.agent !== "";
     useEffect(() => {
         model.observe(state);
     }, [model, state]);
+    // The gate holds the terminal's requests and the agent's questions for a window only while it says it shows them.
+    useEffect(() => {
+        if (!hasAgent) {
+            return;
+        }
+        return model.startWatching();
+    }, [model, hasAgent]);
     const showsField = facts.agent !== "" && slot === "";
     // The seam of the starting points and the hand-offs (conversation-draft.ts): held while the field is on screen. The text
     // is already in the kept draft the field reads; this puts the writer in the field, at the end of it.
@@ -316,7 +367,17 @@ export function ComposerView({ model, state }: { model: ComposerModel; state: Co
                         onClose={onCloseNoticeClick}
                     />
                 ) : null}
-                {slot !== "" ? (
+                {slot === "question" || slot === "permission" ? (
+                    <Ask
+                        model={model}
+                        slot={slot}
+                        request={request}
+                        name={name}
+                        kept={draft.trim() !== ""}
+                        now={now}
+                        onGoToTerminal={onGoToTerminalClick}
+                    />
+                ) : slot !== "" ? (
                     <Shown
                         why={slot}
                         name={name}
