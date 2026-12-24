@@ -11,6 +11,7 @@ import { atom, PrimitiveAtom } from "jotai";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { keptOf } from "../conversation-kept";
 import { ConversationState, ConvItem, emptyConversation } from "../conversation-model";
+import { AttachDeps } from "./composer-attach";
 import { ComposerDeps, ComposerFacts, ComposerModel, MissesToTurnOff, NoGate, UnseenAfterMs } from "./composer-model";
 import { ConversationSendRequest, ConversationSendResult, MaxMessageChars, StopResult } from "./composer-types";
 
@@ -21,7 +22,7 @@ type Call = { req: ConversationSendRequest; answer: (r: ConversationSendResult |
 type Stop = { agent: string; answer: (r: StopResult | Error) => void };
 type Timer = { ms: number; run: () => void; cancelled: boolean };
 
-function makeFixture(initial: Partial<ComposerFacts> = {}) {
+function makeFixture(initial: Partial<ComposerFacts> = {}, attach?: AttachDeps) {
     sequence += 1;
     const blockId = `composer-block-${sequence}`;
     const facts = atom({ ...Idle, ...initial }) as PrimitiveAtom<ComposerFacts>;
@@ -52,6 +53,7 @@ function makeFixture(initial: Partial<ComposerFacts> = {}) {
             visits++;
         },
         ...NoGate,
+        attach,
     };
     const model = new ComposerModel(blockId, deps);
     return {
@@ -690,5 +692,176 @@ describe("a field that goes with its terminal", () => {
         expect(f.timers.every((t) => t.cancelled)).toBe(true);
         f.model.edit("after");
         expect(keptOf(f.blockId)?.draft).not.toBe("after");
+    });
+});
+
+// A fake wavesrv for the images: it keeps a copy per image and says which ones were dropped.
+function imageDeps() {
+    let count = 0;
+    const dropped: string[] = [];
+    const attach: AttachDeps = {
+        stage: async () => {
+            count += 1;
+            return { result: "staged", id: `img${count}`, mime: "image/png", bytes: 8, width: 2, height: 2 };
+        },
+        drop: async (ids) => {
+            dropped.push(...ids);
+        },
+        listFiles: async () => ({ result: "ok", files: [] }),
+        listCommands: async () => ({ result: "ok", commands: [] }),
+        capturePage: async () => ({ reason: "nopage" }),
+    };
+    return { attach, dropped };
+}
+
+const pngBlob = () => new Blob([new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10])], { type: "image/png" });
+
+async function withImages(count = 1, initial: Partial<ComposerFacts> = {}) {
+    const images = imageDeps();
+    const f = makeFixture(initial, images.attach);
+    f.model.attach.addImagesFromGesture(Array.from({ length: count }, pngBlob));
+    await vi.waitFor(() => expect(globalStore.get(f.model.attach.imagesAtom)).toHaveLength(count));
+    return { ...f, dropped: images.dropped, images: () => globalStore.get(f.model.attach.imagesAtom) };
+}
+
+describe("a message with images (AC-7)", () => {
+    it("can be sent with images alone: the round control sends, and wavesrv gets the ids and no path", async () => {
+        const f = await withImages(2);
+        expect(f.control()).toEqual({ kind: "send", disabled: false });
+        f.model.sendFromField();
+        expect(f.calls).toHaveLength(1);
+        expect(f.calls[0].req).toMatchObject({
+            blockid: f.blockId,
+            agent: "claude",
+            text: "",
+            images: ["img1", "img2"],
+        });
+        expect(f.images()).toEqual([]);
+        expect(f.pending()[0].images?.map((i) => i.id)).toEqual(["img1", "img2"]);
+        expect(f.dropped).toEqual([]);
+    });
+
+    it("is sent with its words and its images together", async () => {
+        const f = await withImages();
+        f.model.edit("what is wrong here?");
+        f.model.sendFromField();
+        expect(f.calls[0].req).toMatchObject({ text: "what is wrong here?", images: ["img1"] });
+        expect(f.draft()).toBe("");
+    });
+
+    it("sends no ids when it holds no image", () => {
+        const f = makeFixture();
+        f.model.edit("hello");
+        f.model.sendFromField();
+        expect(f.calls[0].req.images).toBeUndefined();
+    });
+
+    it("waits for an image that is still being kept: nothing is sent without it", async () => {
+        let release: (r: { result: "staged"; id: string; mime: string }) => void;
+        const images = imageDeps();
+        const slow: AttachDeps = {
+            ...images.attach,
+            stage: () => new Promise((resolve) => (release = resolve)),
+        };
+        const f = makeFixture({}, slow);
+        f.model.edit("look at this");
+        f.model.attach.addImagesFromGesture([pngBlob()]);
+        expect(f.control()).toEqual({ kind: "send", disabled: true });
+        f.model.sendFromField();
+        expect(f.calls).toHaveLength(0);
+        await vi.waitFor(() => expect(release).toBeDefined());
+        release({ result: "staged", id: "late1", mime: "image/png" });
+        await vi.waitFor(() => expect(globalStore.get(f.model.attach.imagesAtom)).toHaveLength(1));
+        f.model.sendFromField();
+        expect(f.calls[0].req).toMatchObject({ text: "look at this", images: ["late1"] });
+    });
+
+    it("gives the images back with the text when wavesrv refuses the message, and drops no copy", async () => {
+        const f = await withImages(2);
+        f.model.edit("describe these");
+        f.model.sendFromField();
+        f.calls[0].answer(refusal("working"));
+        await flush();
+        expect(f.draft()).toBe("describe these");
+        expect(f.images().map((i) => i.id)).toEqual(["img1", "img2"]);
+        expect(f.pending()).toHaveLength(0);
+        expect(f.dropped).toEqual([]);
+    });
+
+    it("puts the images given back before the ones added meanwhile", async () => {
+        const f = await withImages();
+        f.model.sendFromField();
+        f.model.attach.addImagesFromGesture([pngBlob()]);
+        await vi.waitFor(() => expect(f.images()).toHaveLength(1));
+        f.calls[0].answer(refusal("working"));
+        await flush();
+        expect(f.images().map((i) => i.id)).toEqual(["img1", "img2"]);
+    });
+
+    it("drops the copies once the session shows the message, with the placeholders the agent wrote in it", async () => {
+        const f = await withImages(2);
+        f.model.edit("describe these");
+        f.model.sendFromField();
+        f.calls[0].answer(sentAt(100500));
+        await flush();
+        f.model.observe(conversation(echo("user", "[Image #1] [Image #2] describe these", 100520)));
+        expect(f.pending()).toHaveLength(0);
+        expect(f.dropped.sort()).toEqual(["img1", "img2"]);
+    });
+
+    it("finds a message of images alone by its placeholders, and not a message of the same words with no image", async () => {
+        const f = await withImages();
+        f.model.sendFromField();
+        f.calls[0].answer(sentAt(100500));
+        await flush();
+        f.model.observe(conversation(echo("user", "", 100520)));
+        expect(f.pending()).toHaveLength(1);
+        f.model.observe(conversation(echo("user", "[Image #3]", 100530)));
+        expect(f.pending()).toHaveLength(0);
+        expect(f.dropped).toEqual(["img1"]);
+    });
+
+    it("does not take a message with no image for the one that holds them", async () => {
+        const f = await withImages();
+        f.model.edit("describe this");
+        f.model.sendFromField();
+        f.calls[0].answer(sentAt(100500));
+        await flush();
+        f.model.observe(conversation(echo("user", "describe this", 100520)));
+        expect(f.pending()).toHaveLength(1);
+        expect(f.dropped).toEqual([]);
+    });
+
+    it("drops the copies of a message the writer closes after it was not seen", async () => {
+        const f = await withImages();
+        f.model.sendFromField();
+        f.calls[0].answer(sentAt(100500));
+        await flush();
+        f.advance(UnseenAfterMs + 1);
+        f.expireAll();
+        expect(f.pending()[0].phase).toBe("unseen");
+        f.model.dismissPending(f.pending()[0].id);
+        expect(f.pending()).toHaveLength(0);
+        expect(f.dropped).toEqual(["img1"]);
+    });
+
+    it("keeps the images through a question or a permission request of the agent", async () => {
+        const f = await withImages(2);
+        f.setFacts({ waiting: true });
+        expect(f.slot()).toBe("waiting");
+        expect(f.images()).toHaveLength(2);
+        f.setFacts({ waiting: false });
+        expect(f.slot()).toBe("");
+        expect(f.images().map((i) => i.id)).toEqual(["img1", "img2"]);
+        expect(f.dropped).toEqual([]);
+    });
+
+    it("drops every copy it holds, in the draft and on their way, when the terminal goes", async () => {
+        const f = await withImages(2);
+        f.model.sendFromField();
+        f.model.attach.addImagesFromGesture([pngBlob()]);
+        await vi.waitFor(() => expect(f.images()).toHaveLength(1));
+        f.model.dispose();
+        expect(f.dropped.sort()).toEqual(["img1", "img2", "img3"]);
     });
 });

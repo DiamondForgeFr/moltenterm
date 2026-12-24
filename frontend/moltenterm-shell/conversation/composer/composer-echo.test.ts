@@ -127,3 +127,53 @@ describe("findEchoes", () => {
         expect(findEchoes([wanted("m1", "ok", 1)], [turn(blank)]).size).toBe(0);
     });
 });
+
+// A message with images (AC-7, #3070): the agent writes "[Image #N]" into the record of each one, and the item names them.
+describe("findEchoes with images", () => {
+    const withImages = (id: string, text: string, sentAt: number, images: number) => ({
+        ...wanted(id, text, sentAt),
+        images,
+    });
+
+    it("takes the placeholders out of the words of a record before it compares them", () => {
+        const record = item("user", "[Image #1] [Image #2] describe  these", 5000);
+        expect(findEchoes([withImages("m1", "describe these", 4900, 2)], [turn(record)]).get("m1")).toBe(record.key);
+    });
+
+    it("takes a record whose placeholder sits in the middle of the words, or that the item names its images in", () => {
+        const middle = item("user", "compare [Image #1] with the logo", 5000);
+        expect(findEchoes([withImages("m1", "compare with the logo", 4900, 1)], [turn(middle)]).get("m1")).toBe(
+            middle.key
+        );
+        const named = item("user", "compare with the logo", 6000, { images: [{ n: 1 }] });
+        expect(findEchoes([withImages("m2", "compare with the logo", 5900, 1)], [turn(named)]).get("m2")).toBe(
+            named.key
+        );
+    });
+
+    it("finds a message of images alone by the placeholders alone", () => {
+        const record = item("user", "[Image #1]", 5000);
+        expect(findEchoes([withImages("m1", "", 4900, 1)], [turn(record)]).get("m1")).toBe(record.key);
+    });
+
+    it("does not take a record with no image for a message that held images, even with the same words", () => {
+        const plain = item("user", "describe these", 5000);
+        expect(findEchoes([withImages("m1", "describe these", 4900, 2)], [turn(plain)]).size).toBe(0);
+    });
+
+    it("does not take a message of images alone for an empty record, or for a record of words", () => {
+        const empty = item("user", "", 5000);
+        const words = item("user", "something else", 5100);
+        expect(findEchoes([withImages("m1", "", 4900, 1)], [turn(empty, words)]).size).toBe(0);
+    });
+
+    it("keeps taking a record with images for a message that had none, by its words", () => {
+        const record = item("user", "[Image #1] describe these", 5000);
+        expect(findEchoes([wanted("m1", "describe these", 4900)], [turn(record)]).get("m1")).toBe(record.key);
+    });
+
+    it("compares a message whose own words read like a placeholder as the record is compared", () => {
+        const typed = item("user", "not an [Image #1] really", 5000);
+        expect(findEchoes([wanted("m1", "not an [Image #1] really", 4900)], [turn(typed)]).get("m1")).toBe(typed.key);
+    });
+});

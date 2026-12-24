@@ -5,7 +5,12 @@
 // agent (FR-CONV-003, AC-6, AC-14, #3070): the model's sendFromField, sendFromFieldAfterClearing and stopFromField, and the card's
 // pickFromCard, confirmFromCard, backFromCard, declineFromCard and decideFromCard, are called from the handlers of the views of the
 // field's place and from nowhere else, so that no effect, subscription, timer, promise or event of the session can type into a
-// terminal, press a key in an agent, approve a command or answer a question. The guard reads every source of the window: a call
+// terminal, press a key in an agent, approve a command or answer a question. The same holds for what the field adds to a message
+// (AC-7 to AC-9): addImagesFromGesture (a paste, a drop, a chosen file), capturePageFromGesture, openFilesFromGesture and
+// followCaretFromGesture (the keys and the caret of the writer) are the only entries that keep an image, take a picture of a page
+// or read the project's files and the agent's commands for a list; they are called from handlers of the views alone, and the
+// calls to wavesrv they lead to are made by the model through the window's deps, and by nothing else. The guard reads every
+// source of the window: a call
 // outside the views fails, so does a call in them that is not directly in a handler (a function named on..., or an inline
 // function that is the value of an event attribute), and so does a handler that is called instead of handed to an element, or
 // used anywhere but as an attribute's value. The cards of a question and of a permission take the keyboard only when the
@@ -27,12 +32,27 @@ const Guarded = new Set([
     "backFromCard",
     "declineFromCard",
     "decideFromCard",
+    "addImagesFromGesture",
+    "capturePageFromGesture",
+    "openFilesFromGesture",
+    "followCaretFromGesture",
 ]);
 const ViewFile = "composer-view.tsx";
-const ViewFiles = new Set([ViewFile, "composer-question.tsx", "composer-permission.tsx"]);
+const ViewFiles = new Set([ViewFile, "composer-question.tsx", "composer-permission.tsx", "composer-add.tsx"]);
 // The cards: what is drawn in the field's place for a request of the agent.
 const CardFiles = new Set(["composer-question.tsx", "composer-permission.tsx"]);
-const EventAttributes = new Set(["onClick", "onKeyDown", "onKeyUp", "onKeyPress", "onSubmit", "onPointerDown"]);
+const EventAttributes = new Set([
+    "onClick",
+    "onKeyDown",
+    "onKeyUp",
+    "onKeyPress",
+    "onSubmit",
+    "onPointerDown",
+    "onPaste",
+    "onDrop",
+    "onChange",
+    "onSelect",
+]);
 const HandlerName = /^on[A-Z]/;
 const SourceFile = /\.[cm]?[jt]sx?$/;
 const TestFile = /\.(test|spec)\.[cm]?[jt]sx?$/;
@@ -185,14 +205,42 @@ export function answerCallsOf(file: string, source: string): string[] {
     return found;
 }
 
+// The commands that carry an image's bytes, drop a copy, or list the agent's folder and its commands are called through the
+// window's deps by the model and by nothing else: the wire functions only from the window's own file, and the deps only from the
+// model of the attachments, which its gestures lead to.
+const WireCall =
+    /\b(stageConversationImage|dropConversationImages|listConversationFiles|listConversationCommands)\s*\(/;
+const WireFiles = new Set(["composer-wire.ts", "composer-window.ts"]);
+export function wireCallsOf(files: Record<string, string>): string[] {
+    return Object.entries(files)
+        .filter(([file, source]) => !WireFiles.has(basename(file)) && WireCall.test(source))
+        .map(([file]) => file);
+}
+
+const DepsCall = /\.\s*(stage|listFiles|listCommands|capturePage)\s*\(/;
+const DepsFile = "composer-attach.ts";
+export function depsCallsOf(files: Record<string, string>): string[] {
+    return Object.entries(files)
+        .filter(([file, source]) => basename(file) !== DepsFile && DepsCall.test(source))
+        .map(([file]) => file);
+}
+
 const Violations: string[] = [];
 const ViewsScanned = new Set<string>();
 const Sources: Record<string, string> = {};
+const WireSources: Record<string, string> = {};
+const DepsSources: Record<string, string> = {};
 let Scanned = 0;
 for (const file of sourcesOf(join(Root, "frontend"))) {
     const source = readFileSync(file, "utf8");
     if (/\bGesture\b/.test(source)) {
         Sources[relative(Root, file)] = source;
+    }
+    if (WireCall.test(source) || basename(file) === "composer-wire.ts") {
+        WireSources[relative(Root, file)] = source;
+    }
+    if (file.includes(`${join("moltenterm-shell", "conversation")}`) && !file.endsWith("composer-window.ts")) {
+        DepsSources[relative(Root, file)] = source;
     }
     if (!MayCall.test(source)) {
         continue;
@@ -223,6 +271,17 @@ describe("what sends a message, stops the agent or answers the agent", () => {
 
     it("has the companion's permission card answer from a click on its control and nowhere else", () => {
         expect(CardAnswers).toEqual([]);
+    });
+
+    it("has the calls to wavesrv for the images, the files and the commands made by the window's own file alone", () => {
+        expect(Object.keys(WireSources).some((f) => f.endsWith("composer-wire.ts"))).toBe(true);
+        expect(Object.keys(WireSources).some((f) => f.endsWith("composer-window.ts"))).toBe(true);
+        expect(wireCallsOf(WireSources)).toEqual([]);
+    });
+
+    it("has the model of the attachments alone call the window's deps that stage, list or capture", () => {
+        expect(Object.keys(DepsSources).some((f) => f.endsWith(DepsFile))).toBe(true);
+        expect(depsCallsOf(DepsSources)).toEqual([]);
     });
 });
 
@@ -332,6 +391,71 @@ describe("the guard itself", () => {
                 `function V({ el }) { useEffect(() => { el.focus(); }, []); return null; }`
             )
         ).toEqual([]);
+    });
+
+    it("accepts the entries that keep an image or read a list in a paste, a drop, a change, a selection or a click", () => {
+        expect(
+            view(`
+                function V({ model }) {
+                    const onPaste = (e) => { model.attach.addImagesFromGesture(files(e)); };
+                    const onChange = (e) => { model.attach.followCaretFromGesture(e.target.value, 3); };
+                    return <div onDrop={(e) => model.attach.addImagesFromGesture(files(e))}
+                        onClick={() => model.attach.openFilesFromGesture()}>
+                        <textarea onPaste={onPaste} onChange={onChange} onSelect={() => model.attach.followCaretFromGesture("", 0)} />
+                        <button onClick={() => { void model.attach.capturePageFromGesture(); }} />
+                    </div>;
+                }`)
+        ).toEqual([]);
+    });
+
+    it("refuses an image kept, a page captured or a list read from an effect, a timer or a promise", () => {
+        expect(
+            view(`
+                function V({ model, files }) {
+                    useEffect(() => { model.attach.addImagesFromGesture(files); }, [files]);
+                    useEffect(() => { void model.attach.capturePageFromGesture(); }, []);
+                    const onPaste = () => { setTimeout(() => model.attach.openFilesFromGesture(), 10); };
+                    const onDrop = () => { fetch("x").then(() => model.attach.followCaretFromGesture("@", 1)); };
+                    return <div onPaste={onPaste} onDrop={onDrop} />;
+                }`)
+        ).toHaveLength(4);
+    });
+
+    it("refuses those entries from any other file, and from a function that is not a handler", () => {
+        expect(
+            violationsOf("x/other.tsx", `function f(m, files) { m.attach.addImagesFromGesture(files); }`)
+        ).toHaveLength(1);
+        expect(violationsOf("x/composer-attach.ts", `function f(m) { m.openFilesFromGesture(); }`)).toHaveLength(1);
+        expect(
+            view(`
+                function V({ model }) {
+                    const later = () => model.attach.capturePageFromGesture();
+                    return <div onClick={later} />;
+                }`)
+        ).toHaveLength(1);
+    });
+
+    it("finds a call to the wire functions of the images and lists from anywhere but the window's file", () => {
+        expect(
+            wireCallsOf({
+                "a/composer-window.ts": "const x = stageConversationImage(b, d);",
+                "a/composer-wire.ts": "export async function listConversationFiles(b, q, p) {}",
+                "a/composer-view.tsx": "const r = await listConversationCommands(blockId);",
+                "a/other.ts": "dropConversationImages(b, ids)",
+                "a/quiet.ts": "const unrelated = 1;",
+            })
+        ).toEqual(["a/composer-view.tsx", "a/other.ts"]);
+    });
+
+    it("finds a call to the deps that stage, list or capture from anywhere but the model of the attachments", () => {
+        expect(
+            depsCallsOf({
+                "a/composer-attach.ts": "await this.host.deps.stage(data);",
+                "a/composer-model.ts": "const r = await this.deps.attach.listFiles(q);",
+                "a/composer-view.tsx": "await deps.capturePage();",
+                "a/quiet.ts": "const unrelated = 1;",
+            })
+        ).toEqual(["a/composer-model.ts", "a/composer-view.tsx"]);
     });
 
     it("finds a proof of a gesture made anywhere but where it is judged", () => {
