@@ -71,6 +71,9 @@ export type ReviewPr = {
     updatedat: string;
     ticket?: number;
     ticketfrom?: "closing" | "branch";
+    // Whether the PR closes its ticket, by GitHub's link or a closing keyword of its body ("Part of #N" keeps it open);
+    // absent: not known, which keeps the doubt (FR-REV-037).
+    ticketcloses?: "yes" | "no";
     tickettitle?: string;
     ticketurl?: string;
     mergeable?: string;

@@ -165,6 +165,27 @@ export function groupedPrNumbers(families: readonly TicketFamily[]): Set<number>
     return new Set(families.flatMap((f) => f.members.map((m) => m.open?.number).filter((n) => n != null)));
 }
 
+// wholeDelivery (FR-REV-037, AC-5): whether an open pull request is the whole delivery of its ticket, the one the ticket
+// has (open or merged lately, no sub-ticket) and the one that closes it. Only then is a sub-agent on another branch of the
+// ticket a retry of that pull request; in any other ticket it is on another part. false: another part; undefined: not
+// known (the pull request is not listed, has no ticket, or its closing is not known), which keeps the sub-agent's hold.
+export function wholeDelivery(input: FamilyInput): (pr: number) => boolean | undefined {
+    return (number) => {
+        const pr = input.listed.find((p) => p.number === number);
+        if (pr == null || !(pr.ticket > 0)) {
+            return undefined;
+        }
+        const others =
+            input.listed.filter((p) => p.ticket === pr.ticket && p.number !== number).length +
+            input.merged.filter((m) => m.ticket === pr.ticket).length;
+        const withParts = input.read && input.parts.some((e) => e.number === pr.ticket && e.parts.length > 0);
+        if (others > 0 || withParts) {
+            return false;
+        }
+        return pr.ticketcloses == null ? undefined : pr.ticketcloses === "yes";
+    };
+}
+
 // The tickets a card with parts stands for: its own number and its sub-tickets', so that their branches are not listed
 // again as upcoming work (Upcoming holds only the tickets that have not started).
 export function groupedTickets(families: readonly TicketFamily[]): Set<number> {
