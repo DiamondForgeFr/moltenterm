@@ -217,9 +217,9 @@ export const ToolDetail = memo(function ToolDetail({ item, open }: { item: ConvI
     // What is drawn is what a copy puts on the clipboard: a hidden character is a mark in both.
     const text = command == null ? "" : copyText(command.text, true).text;
     const hasOutput = call.result != null && call.result !== "";
-    // The line of the call says a short command whole: with no output either, there is nothing more for a block to say, and
-    // the line carries the copy control.
-    const lineIsEnough = command != null && !hasOutput && !call.resultcut && lineSaysCommand(call, command);
+    // The line of the call says a short command whole: a block would only say it again, so the line carries the copy
+    // control and the result, when there is one, is the only block under it.
+    const lineIsEnough = command != null && lineSaysCommand(call, command);
     const copy =
         text !== "" ? (
             <div className="mt-conv-tools">
