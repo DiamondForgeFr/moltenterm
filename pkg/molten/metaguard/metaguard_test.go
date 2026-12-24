@@ -154,6 +154,30 @@ func TestOtherObjectWrites(t *testing.T) {
 	mustRefuse(t, "a remote caller on the terminal's block", metaguard.CheckWrite(metaguard.Caller{}, ownBlock, waveobj.MetaMapType{molten.WorktreeMetaKey: "/w"}))
 }
 
+// FR-CONV-001 (#3068): the look of a terminal (Terminal or Conversation) is the window's alone. An agent that could set
+// it would open its own conversation over the terminal, or put the terminal back in front of what it asks.
+func TestTheLookOfATerminalIsTheWindowsAlone(t *testing.T) {
+	ownBlock := waveobj.MakeORef(waveobj.OType_Block, routetest.TerminalBlock)
+	otherBlock := waveobj.MakeORef(waveobj.OType_Block, "block-other")
+	for _, look := range []any{"conversation", "terminal", nil} {
+		meta := waveobj.MetaMapType{molten.ConversationLookMetaKey: look}
+		withOthers := waveobj.MetaMapType{molten.ConversationLookMetaKey: look, "term:mode": "vdom", molten.WorktreeMetaKey: "/w"}
+		for _, u := range untrusted() {
+			for _, oref := range []waveobj.ORef{ownBlock, otherBlock} {
+				mustRefuse(t, u.name+" sets the look "+oref.String(), metaguard.CheckWrite(u.c, oref, meta))
+				mustRefuse(t, u.name+" sets the look beside allowed keys "+oref.String(), metaguard.CheckWrite(u.c, oref, withOthers))
+				mustRefuse(t, u.name+" sets the look, target known "+oref.String(), metaguard.CheckWriteOn(u.c, oref, meta, waveobj.MetaMapType{"view": "term"}))
+			}
+		}
+		window := metaguard.Caller{Trusted: true}
+		for _, oref := range []waveobj.ORef{ownBlock, otherBlock} {
+			if err := metaguard.CheckWrite(window, oref, meta); err != nil {
+				t.Errorf("the window was refused the look %v on %s: %v", look, oref, err)
+			}
+		}
+	}
+}
+
 func TestWorkspaceReads(t *testing.T) {
 	own := waveobj.MakeORef(waveobj.OType_Workspace, ownWs)
 	other := waveobj.MakeORef(waveobj.OType_Workspace, otherWs)

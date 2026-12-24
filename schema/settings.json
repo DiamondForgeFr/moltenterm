@@ -2074,14 +2074,35 @@
         },
         "conversation:preview": {
           "type": "boolean",
-          "description": "A preview while it is built: the command panel shows an agent's session as a read-only conversation that follows it live. Off when unset",
+          "description": "A preview while it is built: a terminal that runs Claude Code gets a Terminal and Conversation switch in its header, and Conversation shows the agent's session as a read-only conversation that follows it live. Off when unset",
           "x-moltenterm": {
             "section": "agents",
             "group": "Companion",
             "label": "Conversation view (preview)",
-            "description": "A preview while it is built: show an agent's session as a conversation, from the command panel. Read-only.",
+            "description": "A preview while it is built: a Terminal and Conversation switch for terminals of agents it reads. Read-only.",
             "control": "toggle",
             "order": 191
+          }
+        },
+        "agent:conversation": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Agents (claude) whose terminal opens as a conversation instead of the terminal, while conversation:preview is on. A terminal keeps the look it was last given; the others open as the terminal",
+          "x-moltenterm": {
+            "section": "agents",
+            "group": "Companion",
+            "label": "Agents that open as a conversation (preview)",
+            "description": "Their terminals open as a conversation, with the view above on. A terminal keeps the look it was last given.",
+            "control": "multi",
+            "options": [
+              {
+                "value": "claude",
+                "label": "Claude Code"
+              }
+            ],
+            "order": 192
           }
         },
         "boss:usageshow": {

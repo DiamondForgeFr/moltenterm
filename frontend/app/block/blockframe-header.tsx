@@ -32,6 +32,7 @@ import {
     withoutHeaderPills,
 } from "../../moltenterm-shell/header/panel-header";
 import { AgentLinksHeaderButton } from "../../moltenterm-shell/agent-links/agent-links-button"; // MOLTENTERM-PATCH (#1050, #3022)
+import { LookSwitch } from "../../moltenterm-shell/conversation/look-switch"; // MOLTENTERM-PATCH (#3068)
 import { HeaderCloseButton } from "../../moltenterm-shell/header/header-close-button"; // MOLTENTERM-PATCH (#705)
 import { foldHeader, moreMenuEntries, useHeaderFoldLevel } from "../../moltenterm-shell/header/header-fold"; // MOLTENTERM-PATCH (#1586)
 import { useT } from "../../moltenterm-shell/i18n/i18n"; // MOLTENTERM-PATCH (#623)
@@ -129,6 +130,12 @@ const HeaderEndIcons = React.memo(({ viewModel, nodeModel, blockId, termHeader }
     const foldLevel = useHeaderFoldLevel(endIconsRef);
 
     const endIconsElem: React.ReactElement[] = [];
+
+    // MOLTENTERM-PATCH (#3068): the switch of a terminal that runs an agent whose session MoltenTerm reads, Terminal or
+    // Conversation. First in the row, in the same place in both looks; it draws nothing for any other panel.
+    if (viewModel?.viewType === "term") {
+        endIconsElem.push(<LookSwitch key="mt-look" blockId={blockId} />);
+    }
 
     // MOLTENTERM-PATCH (#1439, #1586): a narrow header folds the view's own buttons (and the opt-in split buttons) into
     // one "⋯" before anything else; the menu lists them under the same titles

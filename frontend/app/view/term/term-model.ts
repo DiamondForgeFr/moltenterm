@@ -42,6 +42,7 @@ import { AgentStates } from "../../../moltenterm-shell/agent-state-store"; // MO
 import { terminalIcon } from "../../../moltenterm-shell/ai-icon"; // MOLTENTERM-PATCH (#1257)
 import { openInBrowserPanel } from "../../../moltenterm-shell/browser/browser-routing"; // MOLTENTERM-PATCH (#132, #140)
 import { terminalBodyMenuTail } from "../../../moltenterm-shell/command-panel/block-menus"; // MOLTENTERM-PATCH (#401)
+import { conversationInFront, focusConversation } from "../../../moltenterm-shell/conversation/look-focus"; // MOLTENTERM-PATCH (#3068)
 import { I18nModel, t } from "../../../moltenterm-shell/i18n/i18n"; // MOLTENTERM-PATCH (#623)
 import { acceleratorById } from "../../../moltenterm-shell/shortcuts/format";
 import { splitMenuItems } from "../../../moltenterm-shell/split/split-menu"; // MOLTENTERM-PATCH (#370)
@@ -510,7 +511,8 @@ export class TermViewModel implements ViewModel {
     multiInputHandler(data: string) {
         const tvms = getAllBasicTermModels();
         for (const tvm of tvms) {
-            if (tvm != this) {
+            // MOLTENTERM-PATCH (#3068): the developer cannot see what is typed in a terminal the conversation covers
+            if (tvm != this && !conversationInFront(tvm.blockId)) {
                 tvm.sendDataToController(data);
             }
         }
@@ -611,6 +613,10 @@ export class TermViewModel implements ViewModel {
     giveFocus(): boolean {
         if (this.searchAtoms && globalStore.get(this.searchAtoms.isOpen)) {
             console.log("search is open, not giving focus");
+            return true;
+        }
+        // MOLTENTERM-PATCH (#3068): with the conversation in front, the focus goes to it, never to the terminal under it
+        if (focusConversation(this.blockId)) {
             return true;
         }
         const termMode = globalStore.get(this.termMode);

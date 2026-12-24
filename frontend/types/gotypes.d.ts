@@ -1538,6 +1538,7 @@ declare global {
         "boss:proximity"?: string;
         "boss:tips"?: boolean;
         "conversation:preview"?: boolean;
+        "agent:conversation"?: string[];
         "boss:usageshow"?: string[];
         "boss:usagehide"?: string[];
         "boss:brainstormsdir"?: string;

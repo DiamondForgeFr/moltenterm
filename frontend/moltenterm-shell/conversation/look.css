@@ -1,0 +1,68 @@
+/* Copyright 2026, DiamondForge */
+/* SPDX-License-Identifier: AGPL-3.0-only */
+
+/* The look of a terminal that runs an agent (FR-CONV-001, #3068). The terminal and the conversation share one stage: the
+   conversation is drawn over the terminal, which keeps its size, so that switching never makes the shell hear a new
+   size. The terminal under the conversation is hidden with visibility, never display: none (the size would be measured
+   as zero), and is inert, so no key or click reaches it. */
+
+.view-term > .term-stage {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    flex-grow: 1;
+    min-height: 0;
+    min-width: 0;
+}
+
+.view-term.term-mode-vdom > .term-stage {
+    display: none;
+}
+
+/* content-visibility: hidden stops the drawing only. xterm draws on every frame while its element is merely
+   visibility: hidden (measured in #3068: draw calls go on at the frame rate), and stops when the browser says its screen
+   does not intersect the page. The element keeps its box, so the resize observer and the fit hear nothing; output is
+   still parsed into the buffer, and xterm repaints in full when the terminal is shown again. */
+.term-stage > .term-connectelem[data-covered] {
+    visibility: hidden;
+    content-visibility: hidden;
+}
+
+.mt-conv-layer {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    outline: none;
+}
+
+.mt-look-banner {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    right: 8px;
+    z-index: 2;
+}
+
+.mt-look-banner .df-callout-body {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 12px;
+}
+
+.mt-look-banner-actions {
+    display: inline-flex;
+    gap: 4px;
+    margin-left: auto;
+}
+
+.mt-look-switch {
+    display: flex;
+    flex: none;
+    align-items: center;
+    margin-right: 6px;
+}

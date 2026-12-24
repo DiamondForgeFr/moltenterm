@@ -40,6 +40,8 @@ import { stepPanel } from "../../moltenterm-shell/shortcuts/panel-step"; // MOLT
 import { openNewPrivatePage } from "../../moltenterm-shell/browser/private-page-open"; // MOLTENTERM-PATCH (#2727)
 import { registerWindowKeys } from "../../moltenterm-shell/shortcuts/window-keys"; // MOLTENTERM-PATCH (#1759)
 import { keyboardFocusInTerminalOrEditor } from "../../moltenterm-shell/shortcuts/window-keys-focus"; // MOLTENTERM-PATCH (#1759)
+import { conversationInFront } from "../../moltenterm-shell/conversation/look-focus"; // MOLTENTERM-PATCH (#3068)
+import { dispatchKeyToBlock, registerConversationKeys } from "../../moltenterm-shell/conversation/look-keys"; // MOLTENTERM-PATCH (#3068)
 import { registerSidebarKeys } from "../../moltenterm-shell/sidebar/sidebar-keys"; // MOLTENTERM-PATCH (#1183)
 import { openTopFieldFromKey, registerTopFieldKeys } from "../../moltenterm-shell/sidebar/top-field-store"; // MOLTENTERM-PATCH (#1187, #1759)
 import {
@@ -494,15 +496,9 @@ function appHandleKeyDown(waveEvent: WaveKeyboardEvent): boolean {
         const layoutModel = getLayoutModelForStaticTab();
         const focusedNode = globalStore.get(layoutModel.focusedNode);
         const blockId = focusedNode?.data?.blockId;
-        if (blockId != null && shouldDispatchToBlock(waveEvent)) {
-            const bcm = getBlockComponentModel(blockId);
-            const viewModel = bcm?.viewModel;
-            if (viewModel?.keyDownHandler) {
-                const handledByBlock = viewModel.keyDownHandler(waveEvent);
-                if (handledByBlock) {
-                    return true;
-                }
-            }
+        // MOLTENTERM-PATCH (#3068): a terminal under its conversation takes no key (dispatchKeyToBlock)
+        if (blockId != null && shouldDispatchToBlock(waveEvent) && dispatchKeyToBlock(blockId, waveEvent)) {
+            return true;
         }
     }
     return false;
@@ -819,6 +815,10 @@ function registerGlobalKeys() {
         });
     }
     function activateSearch(event: WaveKeyboardEvent): boolean {
+        // MOLTENTERM-PATCH (#3068): the find bar of a terminal searches what the conversation hides
+        if (conversationInFront(getFocusedBlockInStaticTab())) {
+            return false;
+        }
         const bcm = getBlockComponentModel(getFocusedBlockInStaticTab());
         // Ctrl+f is reserved in most shells
         if (event.control && bcm.viewModel.viewType == "term") {
@@ -873,6 +873,8 @@ function registerGlobalKeys() {
     registerCarpetKeys(globalKeyMap);
     // MOLTENTERM-PATCH (#825): equalize the tab's panel widths
     registerEqualizeKeys(globalKeyMap);
+    // MOLTENTERM-PATCH (#3068): Cmd+Shift+Y (Ctrl+Shift+Y elsewhere) switches a terminal between Terminal and Conversation
+    registerConversationKeys(globalKeyMap);
     // MOLTENTERM-PATCH (#1183): Cmd+S hides or shows the workspace sidebar
     registerSidebarKeys(globalKeyMap);
     registerNewViewKeys(globalKeyMap); // MOLTENTERM-PATCH (#1232)

@@ -14,12 +14,13 @@ import {
     ConversationView,
     ConvItem,
     ConvTurn,
+    emptyConversation,
 } from "./conversation-model";
 
 type Call = { command: string; data: any; answer: (view: ConversationView) => void; fail: (e: unknown) => void };
 
 // The wavesrv side of a test: every call waits for the test to answer it, so the order of what happens is the test's.
-function makeFixture() {
+function makeFixture(initial?: ConversationState) {
     const calls: Call[] = [];
     const states: ConversationState[] = [];
     const pings: (() => void)[] = [];
@@ -58,7 +59,7 @@ function makeFixture() {
             return () => log.push("comeback stopped");
         },
     };
-    const stop = followConversation({ blockId: "b1", viewId: "v1", deps, onState: (s) => states.push(s) });
+    const stop = followConversation({ blockId: "b1", viewId: "v1", deps, onState: (s) => states.push(s), initial });
     return { calls, states, pings, renewals, log, stop, show };
 }
 
@@ -268,5 +269,50 @@ describe("following a conversation", () => {
         f.calls[0].fail(new Error("the connection closed"));
         await settled();
         expect(f.states).toHaveLength(0);
+    });
+});
+
+// FR-CONV-001 (#3068): a view that is back after the terminal was shown as itself holds what it held, and asks for what
+// changed since, not for the whole session again.
+describe("following a conversation the window kept", () => {
+    const kept = (): ConversationState => ({
+        ...emptyConversation("ready"),
+        rev: 5,
+        turns: [turn("o0", 5, [item("o0", 5)])],
+    });
+
+    it("asks from the revision it holds, and folds the delta into what it held", async () => {
+        const f = makeFixture(kept());
+        expect(f.calls).toHaveLength(1);
+        expect(f.calls[0].data).toEqual({ blockid: "b1", viewid: "v1", since: 5 });
+        f.calls[0].answer(answer(8, [turn("o0", 8, [item("o40", 8)], ["o0", "o40"])], ["o0"]));
+        await settled();
+        expect(f.states).toHaveLength(1);
+        expect(f.states[0].rev).toBe(8);
+        expect(f.states[0].turns[0].items.map((i) => i.key)).toEqual(["o0", "o40"]);
+        f.stop();
+    });
+
+    it("draws nothing again when nothing happened while the terminal was in front", async () => {
+        const f = makeFixture(kept());
+        f.calls[0].answer(answer(5, [], ["o0"]));
+        await settled();
+        expect(f.states).toHaveLength(0);
+        f.stop();
+    });
+
+    it("asks again from the start, once, when the answer lists a turn the window never received", async () => {
+        const f = makeFixture(kept());
+        f.calls[0].answer(answer(2, [], ["o0", "o9"]));
+        await settled();
+        expect(f.calls).toHaveLength(2);
+        expect(f.calls[1].data.since).toBe(0);
+        f.stop();
+    });
+
+    it("starts from nothing when what the window kept was never read", async () => {
+        const f = makeFixture({ ...emptyConversation("reason"), rev: 7 });
+        expect(f.calls[0].data.since).toBe(0);
+        f.stop();
     });
 });

@@ -153,7 +153,7 @@ func (w *watcher) syncConversation() {
 		}
 		return
 	}
-	if held || w.adapter == nil || w.adapter.Id() != molten.AgentIdClaude || w.m.now().Before(w.convRetryAt) {
+	if held || w.adapter == nil || !conversationAgent(w.adapter.Id()) || w.m.now().Before(w.convRetryAt) {
 		return
 	}
 	if err := h.holdTimeline(); err != nil {
@@ -204,6 +204,12 @@ func (w *watcher) conversation(since int64) ConversationView {
 		v.Status = ConvStatusLoading
 		return v
 	}
+	if w.status == StatusLoading && w.path == "" && w.hasRun && w.messageText == nil && conversationAgent(w.agent) {
+		// The loop found the agent's run and has not yet looked for its session: "not found" is not the answer yet, and a
+		// view that took it for one would put the terminal back for a moment that is over by its next question.
+		v.Status = ConvStatusLoading
+		return v
+	}
 	if text, message := w.conversationReason(); text != nil {
 		v.Status, v.MessageText, v.Message = ConvStatusReason, text, message
 		return v
@@ -228,7 +234,7 @@ func (w *watcher) conversation(since int64) ConversationView {
 // conversationReason tells why the block has no conversation to show, nil when it has one. The caller holds the lock.
 func (w *watcher) conversationReason() (*uimsg.Text, string) {
 	switch {
-	case w.agent != "" && w.agent != molten.AgentIdClaude:
+	case w.agent != "" && !conversationAgent(w.agent):
 		return uimsg.Make("conversation.agent", "agent", molten.AgentDisplayName(w.agent)), "The conversation view is not available for this agent yet."
 	case w.status == StatusRemote:
 		return uimsg.Make("conversation.remote"), "The conversation view is not available for a remote terminal."

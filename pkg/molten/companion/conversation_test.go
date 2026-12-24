@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
+	"github.com/wavetermdev/waveterm/pkg/molten/uimsg"
 )
 
 // A bound for the waits of these tests: it only ends a failing run, whatever the load of the machine.
@@ -332,6 +333,67 @@ func TestConversationReasonOfAnUnreadableSession(t *testing.T) {
 	w.status = StatusLive
 	if text, _ := w.conversationReason(); text != nil {
 		t.Errorf("a readable session has a conversation: %+v", text)
+	}
+}
+
+// A session not found is only an answer once the loop looked for it: a view that is told "searching" before that puts the
+// terminal back for a moment that is over by its next question.
+func TestConversationIsLoadingBeforeTheFirstSearchForTheSession(t *testing.T) {
+	before := &watcher{hasRun: true, agent: "claude", status: StatusLoading}
+	if v := before.conversation(0); v.Status != ConvStatusLoading || v.MessageText != nil {
+		t.Errorf("before the first search the answer is loading: %+v", v)
+	}
+	searched := &watcher{hasRun: true, agent: "claude", status: StatusSearching}
+	if v := searched.conversation(0); v.Status != ConvStatusReason || v.MessageText == nil || v.MessageText.Code != "conversation.searching" {
+		t.Errorf("after it the session is not found: %+v", v)
+	}
+	waiting := &watcher{hasRun: true, agent: "claude", status: StatusSearching, messageText: uimsg.Make("companion.newsession"), message: "A new session started."}
+	if v := waiting.conversation(0); v.Status != ConvStatusReason || v.MessageText.Code != "companion.newsession" {
+		t.Errorf("a session the agent has not written yet keeps its own words: %+v", v)
+	}
+	other := &watcher{hasRun: true, agent: "codex", status: StatusLoading}
+	if v := other.conversation(0); v.Status != ConvStatusReason || v.MessageText.Code != "conversation.agent" {
+		t.Errorf("an agent whose session is not read has its reason at once: %+v", v)
+	}
+}
+
+// A new run of the agent in a terminal starts from "loading", not from the answer of the run before it: a view that asks
+// while the loop has not searched for the new run's session yet is not told that it was not found. The loop reads the
+// terminal's folder between the run being known and the search, and that is where the test asks.
+func TestANewRunDoesNotInheritTheStatusOfTheRunBefore(t *testing.T) {
+	root := t.TempDir()
+	env := &fakeEnv{
+		runs:  map[string]molten.AgentRunInfo{"b1": {BlockId: "b1", Agent: "claude", Started: 1000, Running: true}},
+		cwds:  map[string]string{"b1": t.TempDir()},
+		views: map[string]CompanionView{},
+	}
+	m := makeTestManager(env, root)
+	w := makeWatcher(m, "b1")
+	var asked []ConversationView
+	base := m.blockInfo
+	m.blockInfo = func(blockId string) (blockInfo, error) {
+		asked = append(asked, w.conversation(0))
+		return base(blockId)
+	}
+
+	w.step()
+	if v := w.conversation(0); v.Status != ConvStatusReason || v.MessageText == nil || v.MessageText.Code != "conversation.searching" {
+		t.Fatalf("a run whose folder holds no session is searched for: %+v", v)
+	}
+
+	env.lock.Lock()
+	env.runs["b1"] = molten.AgentRunInfo{BlockId: "b1", Agent: "claude", Started: 2000, Running: true}
+	env.lock.Unlock()
+	asked = nil
+	w.step()
+	if len(asked) == 0 {
+		t.Fatal("the loop reads the terminal for a new run")
+	}
+	if v := asked[0]; v.Status != ConvStatusLoading || v.MessageText != nil {
+		t.Errorf("the new run has not been searched for yet: %+v", v)
+	}
+	if v := w.conversation(0); v.Status != ConvStatusReason || v.MessageText == nil || v.MessageText.Code != "conversation.searching" {
+		t.Errorf("once it was searched for, the answer is the search's: %+v", v)
 	}
 }
 

@@ -1110,7 +1110,14 @@
             },
             "conversation:preview": {
                 "label": "Vue conversation (aperçu)",
-                "description": "Un aperçu pendant sa construction : afficher la session d'un agent comme une conversation, depuis le panneau de commandes. En lecture seule."
+                "description": "Un aperçu pendant sa construction : un interrupteur Terminal et Conversation sur les terminaux des agents lus. Lecture seule."
+            },
+            "agent:conversation": {
+                "label": "Agents qui s'ouvrent en conversation (aperçu)",
+                "description": "Leurs terminaux s'ouvrent en conversation, la vue ci-dessus activée. Un terminal garde l'apparence qu'on lui a donnée en dernier.",
+                "options": {
+                    "claude": "Claude Code"
+                }
             },
             "companion:ticketsummaries": {
                 "label": "Expliquer chaque ticket en une phrase",
@@ -2157,6 +2164,17 @@
         "queuedMessage": "Votre message, en attente de l'agent",
         "agentMessage": "La réponse de l'agent",
         "list": "Conversation",
+        "look": {
+            "label": "Afficher ce terminal en",
+            "terminal": "Terminal",
+            "conversation": "Conversation",
+            "terminalTip": "Afficher le terminal ({shortcut})",
+            "conversationTip": "Afficher la conversation ({shortcut})",
+            "fallback": "Le terminal reste affiché. {reason}",
+            "choose": "Choisir la session",
+            "retry": "Réessayer",
+            "dismiss": "Fermer ce message"
+        },
         "tool": {
             "read": "Lecture",
             "edit": "Modification",
@@ -3127,7 +3145,9 @@
             "new-view-favorite": "Nouvelle vue avec le favori 1 à 4",
             "new-view-favorite-other": "Nouvelle vue avec le favori 1 à 4",
             "keep-view": "Épingler la vue dans cet espace de travail, ou la désépingler",
-            "keep-view-other": "Épingler la vue dans cet espace de travail, ou la désépingler"
+            "keep-view-other": "Épingler la vue dans cet espace de travail, ou la désépingler",
+            "conversation-toggle": "Afficher le terminal ou la conversation",
+            "conversation-toggle-other": "Afficher le terminal ou la conversation"
         }
     },
     "tips": {
@@ -4243,7 +4263,8 @@
             "restartDetail": "arrête ce qui y tourne"
         },
         "conversation": {
-            "open": "Afficher comme une conversation (aperçu)"
+            "open": "Afficher comme une conversation (aperçu)",
+            "close": "Afficher le terminal"
         },
         "companion": {
             "close": "Fermer le compagnon",

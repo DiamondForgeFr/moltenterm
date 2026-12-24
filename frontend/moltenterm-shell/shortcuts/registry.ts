@@ -660,6 +660,26 @@ export const Shortcuts: Shortcut[] = [
         keys: "Cmd:Shift:j",
         keywords: ["companion"],
     },
+    // #3068: the switch of a terminal that runs an agent MoltenTerm reads, Terminal or Conversation. "y" is free in both
+    // families (the conversation is the thing you read; "c" and "v" are copy and paste).
+    {
+        id: "conversation-toggle",
+        label: "Show the terminal or the conversation",
+        category: "Agents",
+        scope: "global",
+        keys: "Cmd:Shift:y",
+        keywords: ["conversation", "terminal", "chat", "switch", "look", "session"],
+        macOnly: true,
+    },
+    {
+        id: "conversation-toggle-other",
+        label: "Show the terminal or the conversation",
+        category: "Agents",
+        scope: "global",
+        keys: "Ctrl:Shift:y",
+        keywords: ["conversation", "terminal", "chat", "switch", "look", "session"],
+        notMac: true,
+    },
     // Palette and menus
     { id: "palette", label: "Command palette", category: "Palette and menus", scope: "global", keys: "Cmd:Shift:k" },
     {

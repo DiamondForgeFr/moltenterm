@@ -333,6 +333,37 @@ describe("keep the view (#1652)", () => {
     });
 });
 
+describe("the terminal's look switch (#3068)", () => {
+    const toggle = new Set(["conversation-toggle", "conversation-toggle-other"]);
+
+    it("takes ⌘⇧Y on macOS and Ctrl+Shift+Y elsewhere, which nothing else uses, and shows in the sheet", () => {
+        const keys = ["Cmd:Shift:y", "Ctrl:Shift:y"].map(normalizeKeys);
+        const others = Shortcuts.filter((s) => !toggle.has(s.id))
+            .flatMap(shortcutBindings)
+            .map(normalizeKeys);
+        expect(others.filter((k) => keys.includes(k))).toEqual([]);
+        expect(
+            keyModelBindings()
+                .map(normalizeKeys)
+                .filter((k) => keys.includes(k))
+        ).toEqual([]);
+        const mac = platformShortcuts(true).map((s) => s.id);
+        const other = platformShortcuts(false).map((s) => s.id);
+        expect(mac).toContain("conversation-toggle");
+        expect(mac).not.toContain("conversation-toggle-other");
+        expect(other).toContain("conversation-toggle-other");
+        expect(other).not.toContain("conversation-toggle");
+        expect(formatShortcutById("conversation-toggle", true)).toBe("⇧⌘Y");
+        expect(formatShortcutById("conversation-toggle-other", false)).toBe("Ctrl+Shift+Y");
+    });
+
+    it("is registered by the look module, through the registry, so the sheet and the key cannot disagree", () => {
+        const source = fs.readFileSync(path.resolve(__dirname, "../conversation/look-keys.ts"), "utf8");
+        expect(source).toContain("findShortcut(conversationToggleShortcutId())");
+        expect(KeyModelSource).toContain("registerConversationKeys(globalKeyMap)");
+    });
+});
+
 // The physical keys a binding takes on one platform: Wave's Cmd is Command on macOS and Alt elsewhere, Option is Alt
 // on macOS and Meta elsewhere; a digit by its code or by its key is the same key.
 function physicalKeys(binding: string, mac: boolean): string[] {
