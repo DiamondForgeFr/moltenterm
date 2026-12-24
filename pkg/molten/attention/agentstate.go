@@ -181,9 +181,12 @@ type agentRecord struct {
 	// without any. hookedAt, sessionStartAt, endedAt: when the main session's own hooks last reported, started and
 	// ended a turn. byHook: the state is a hook's report. answered: the state is the idle an Enter made out of a waiting
 	// state. answerPending: a key that answers a dialog was typed while the agent waited, and no hook of the main session
-	// has reported since; answerCount: the answers a hook confirmed.
+	// has reported since; answerCount: the answers a hook confirmed. answerChar: the pending answer is one lone character,
+	// which anything typed after it takes back. waitText: something that is neither Enter nor Escape was typed in this wait,
+	// so a lone character no longer counts: it may be text of a field the dialog holds.
 	hookedAt, sessionStartAt, endedAt int64
 	byHook, answered, answerPending   bool
+	answerChar, waitText              bool
 	answerCount                       int
 }
 
@@ -475,8 +478,8 @@ func (a *agentStates) input(blockId string, data []byte) {
 	a.lock.Lock()
 	defer a.lock.Unlock()
 	a.typedLocked(blockId, now)
-	if rec := a.records[blockId]; rec != nil && rec.running && rec.state == molten.AgentStateWaiting && answersDialog(data) {
-		rec.answerPending = true
+	if rec := a.records[blockId]; rec != nil && rec.running && rec.state == molten.AgentStateWaiting {
+		typedInWaitLocked(rec, data)
 	}
 	if isInterruptKey(data) {
 		a.interruptedLocked(blockId, now)
@@ -500,17 +503,40 @@ func (a *agentStates) input(blockId string, data []byte) {
 	}
 }
 
-// answersDialog tells whether input typed while the agent waits may answer the dialog it shows: Enter, a digit or a
-// letter that picks an option, Escape. Anything else (an arrow, a pasted word) only moves in it.
-func answersDialog(data []byte) bool {
-	if bytes.ContainsAny(data, "\r\n") {
-		return true
+// typedInWaitLocked reads what a person types while the agent waits for an answer. Enter and a lone Escape answer the
+// dialog. A lone digit, y or n answers only while nothing else is typed after it before a hook reports: a dialog may hold
+// a text field (the words to tell the agent instead, a free answer), where such a character is text and the dialog stays
+// open, and a hook of a parallel tool must not take it for an answer. So any further input takes a lone character back,
+// and a character typed after other input is never counted: an arrow or Tab may have moved to a field as well as a word may
+// have been typed. What is not sure keeps the request in flight (a character that did answer after an arrow is not counted,
+// which only refuses a message longer).
+func typedInWaitLocked(rec *agentRecord, data []byte) {
+	switch {
+	case answersByKey(data):
+		rec.answerPending, rec.answerChar, rec.waitText = true, false, false
+	case rec.answerChar:
+		rec.answerPending, rec.answerChar, rec.waitText = false, false, true
+	case isAnswerCharacter(data) && !rec.waitText:
+		if !rec.answerPending {
+			rec.answerPending, rec.answerChar = true, true
+		}
+	default:
+		rec.waitText = true
 	}
+}
+
+// answersByKey: Enter (alone or ending a paste) or a lone Escape.
+func answersByKey(data []byte) bool {
+	return bytes.ContainsAny(data, "\r\n") || (len(data) == 1 && data[0] == 0x1b)
+}
+
+// isAnswerCharacter: a lone digit or letter that picks an option of a dialog.
+func isAnswerCharacter(data []byte) bool {
 	if len(data) != 1 {
 		return false
 	}
 	c := data[0]
-	return c == 0x1b || (c >= '1' && c <= '9') || c == 'y' || c == 'Y' || c == 'n' || c == 'N'
+	return (c >= '1' && c <= '9') || c == 'y' || c == 'Y' || c == 'n' || c == 'N'
 }
 
 // seen clears a done agent the user has looked at (#784): green means finished and not seen yet. Only the version the
@@ -579,6 +605,7 @@ func (a *agentStates) report(req molten.AgentStateRequest) (*AttentionSignal, st
 		rec.sessionId = ""
 		rec.hookedAt, rec.sessionStartAt, rec.endedAt, rec.answerCount = 0, 0, 0, 0
 		rec.byHook, rec.answered, rec.answerPending = false, false, false
+		rec.answerChar, rec.waitText = false, false
 		rec.settings = molten.AgentSettings{}
 		rec.subagents = nil
 		rec.endedTurns = nil
@@ -661,13 +688,15 @@ func (a *agentStates) noteHookLocked(rec *agentRecord, req molten.AgentStateRequ
 	rec.hookedAt = now
 	if req.Start {
 		rec.sessionStartAt = now
+		rec.waitText = false
 		return
 	}
 	if req.State == molten.AgentStateDone || req.State == molten.AgentStateError {
 		rec.endedAt = now
+		rec.waitText = false
 	}
 	if rec.answerPending && req.State != molten.AgentStateWaiting {
-		rec.answerPending = false
+		rec.answerPending, rec.answerChar = false, false
 		rec.answerCount++
 	}
 }

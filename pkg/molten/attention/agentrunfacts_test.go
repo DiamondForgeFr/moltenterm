@@ -165,6 +165,78 @@ func TestRunInfoCountsEachAnswerOnce(t *testing.T) {
 	}
 }
 
+// A dialog may hold a text field (the words to tell the agent instead, a free answer): a lone digit, y or n is an answer only
+// while nothing else is typed, and a hook of a parallel tool that reports meanwhile must not take it for one. Enter and Escape
+// stay answers. What is not sure is not counted, so the request stays in flight.
+func TestRunInfoALoneCharacterIsAnAnswerOnlyWhileNothingElseIsTyped(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		keys     []string
+		answered int
+	}{
+		{"a lone digit", []string{"2"}, 1},
+		{"a lone y", []string{"y"}, 1},
+		{"a lone n", []string{"n"}, 1},
+		{"a character then more text, key by key", []string{"n", "o"}, 0},
+		{"a character then a word pasted", []string{"3", "hello"}, 0},
+		{"a character then an arrow", []string{"1", "\x1b[B"}, 0},
+		{"a character then Tab", []string{"1", "\t"}, 0},
+		{"two characters", []string{"1", "2"}, 0},
+		{"a word pasted then a character", []string{"hello", "y"}, 0},
+		{"text typed key by key then a character", []string{"h", "e", "n"}, 0},
+		{"an arrow then a digit", []string{"\x1b[B", "2"}, 0},
+		{"Tab then a digit", []string{"\t", "1"}, 0},
+		{"a character then Enter", []string{"n", "\r"}, 1},
+		{"text then Enter", []string{"n", "o", "\r"}, 1},
+		{"text then Escape", []string{"hello", "\x1b"}, 1},
+		{"Enter then text", []string{"\r", "x"}, 1},
+		{"Enter then a character", []string{"\r", "y"}, 1},
+		{"a character, more text, then Enter", []string{"y", "e", "\r"}, 1},
+	} {
+		h := makeAgentHarness()
+		h.hook(t, molten.AgentStateRequest{State: molten.AgentStateWaiting})
+		for _, k := range tc.keys {
+			h.keys(k)
+		}
+		h.hook(t, molten.AgentStateRequest{State: molten.AgentStateWorking})
+		if run := h.run(t, "b1"); run.Answered != tc.answered {
+			t.Errorf("%s: %d answers confirmed, want %d: %+v", tc.name, run.Answered, tc.answered, run)
+		}
+	}
+}
+
+// The text of a wait stays text until the wait is answered or the turn ends: a hook that reports the agent working while the
+// dialog may still be open starts no new wait, and a turn's end does.
+func TestRunInfoTheTextOfAWaitIsForgottenWhenItIsAnsweredOrTheTurnEnds(t *testing.T) {
+	h := makeAgentHarness()
+	h.hook(t, molten.AgentStateRequest{State: molten.AgentStateWaiting})
+	h.keys("hello")
+	h.hook(t, molten.AgentStateRequest{State: molten.AgentStateWorking})
+	h.hook(t, molten.AgentStateRequest{State: molten.AgentStateWaiting})
+	h.keys("1")
+	h.hook(t, molten.AgentStateRequest{State: molten.AgentStateWorking})
+	if run := h.run(t, "b1"); run.Answered != 0 {
+		t.Fatalf("a hook that says working does not make the wait a new one: %+v", run)
+	}
+	h.hook(t, molten.AgentStateRequest{State: molten.AgentStateDone})
+	h.hook(t, molten.AgentStateRequest{State: molten.AgentStateWaiting})
+	h.keys("1")
+	h.hook(t, molten.AgentStateRequest{State: molten.AgentStateWorking})
+	if run := h.run(t, "b1"); run.Answered != 1 {
+		t.Fatalf("a digit after the turn ended is an answer again: %+v", run)
+	}
+	h.hook(t, molten.AgentStateRequest{State: molten.AgentStateWaiting})
+	h.keys("hello")
+	h.keys("\r")
+	h.hook(t, molten.AgentStateRequest{State: molten.AgentStateWorking})
+	h.hook(t, molten.AgentStateRequest{State: molten.AgentStateWaiting})
+	h.keys("2")
+	h.hook(t, molten.AgentStateRequest{State: molten.AgentStateWorking})
+	if run := h.run(t, "b1"); run.Answered != 3 {
+		t.Fatalf("an Enter forgets the text of its wait: %+v", run)
+	}
+}
+
 // A new agent in the same pane starts every fact over.
 func TestRunInfoAnotherAgentStartsEveryFactOver(t *testing.T) {
 	h := makeAgentHarness()
