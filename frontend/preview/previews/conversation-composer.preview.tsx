@@ -46,6 +46,7 @@ if (language) {
     I18nModel.getInstance().setLanguageSetting(language);
 }
 const say = (en: string, fr: string) => (language === "fr" ? fr : en);
+const same = (text: string) => say(text, text);
 
 const Width = Number(query.get("width")) || 760;
 const Height = Number(query.get("height")) || 560;
@@ -190,12 +191,77 @@ function pastTurn(n: number): ConvTurn {
 }
 const longState = ready([...Array.from({ length: 12 }, (_, i) => pastTurn(20 - i)), ...atRest.turns]);
 const olderPool = Array.from({ length: 9 }, (_, i) => pastTurn(40 - i));
-const longEarlier = (held: number): EarlierHeld => ({
+const pagedEarlier = (pool: ConvTurn[], held: number): EarlierHeld => ({
     ...NoEarlier,
-    turns: olderPool.slice(olderPool.length - Math.min(held, olderPool.length)),
-    more: held < olderPool.length,
-    terminal: held >= olderPool.length,
+    turns: pool.slice(pool.length - Math.min(held, pool.length)),
+    more: held < pool.length,
+    terminal: held >= pool.length,
 });
+const longEarlier = (held: number): EarlierHeld => pagedEarlier(olderPool, held);
+
+// Turns of every size, whose height a list cannot guess: one line, paragraphs that wrap differently at each width, steps
+// and a code block. The earlier turns of the list are read a page at a time from a pool of them.
+const Sentences = [
+    "The total is computed in one place, `totalOf`, which adds the lines and then takes the shipping off.",
+    "The promo code was applied before the shipping, so a code that offers the shipping came out negative.",
+    "The invoice reads the same lines through `invoiceLines`, which is why it showed the right amount all along.",
+    "Nothing else in the cart reads the code, so the change stays in these two files.",
+    "A test now covers a code with free shipping, a code on an empty cart and two codes at once.",
+];
+const paragraph = (from: number, count: number) =>
+    Array.from({ length: count }, (_, i) => Sentences[(from + i) % Sentences.length]).join(" ");
+function variedTurn(n: number): ConvTurn {
+    const at = -3000 - n * 90;
+    const asked = user(
+        same(`Question ${n}${n % 3 === 1 ? ":\nwhere is it,\nand who reads it?" : " about the cart"}`),
+        at
+    );
+    const kind = n % 5;
+    const items =
+        kind === 0
+            ? [asked, said(same(`Answer ${n}: nothing changes.`), at + 4)]
+            : kind === 1
+              ? [asked, said(same(`${paragraph(n, 3)}\n\n${paragraph(n + 1, 2)}\n\n${paragraph(n + 2, 4)}`), at + 5)]
+              : kind === 2
+                ? [
+                      asked,
+                      plan(at + 2, [
+                          ["Find where it is computed", "completed"],
+                          ["Apply the change", "completed"],
+                          ["Add a test", "completed"],
+                          ["Run the suite", "completed"],
+                      ]),
+                      tool(at + 6, { name: "Read", family: "read", target: "src/cart/total.ts" }),
+                      tool(at + 9, { name: "Edit", family: "edit", target: "src/cart/total.ts", added: 4, removed: 1 }),
+                      said(same(paragraph(n, 2)), at + 20),
+                  ]
+                : kind === 3
+                  ? [
+                        asked,
+                        tool(at + 3, { name: "Grep", family: "search", target: "totalOf" }),
+                        said(same(paragraph(n, 5)), at + 8),
+                        tool(at + 12, {
+                            name: "Edit",
+                            family: "edit",
+                            target: "src/cart/total.ts",
+                            added: 6,
+                            removed: 2,
+                        }),
+                        said(same(paragraph(n + 3, 3)), at + 18),
+                    ]
+                  : [
+                        asked,
+                        said(
+                            same(
+                                `${paragraph(n, 1)}\n\n\`\`\`ts\nexport function totalOf(lines: Line[], code?: Promo) {\n    const sum = lines.reduce((acc, l) => acc + l.price * l.qty, 0);\n    return applyPromo(sum + shippingFor(lines), code);\n}\n\`\`\`\n\n- the cart reads it\n- the payment reads it\n- the invoice reads it`
+                            ),
+                            at + 6
+                        ),
+                    ];
+    return turn(items, { ended: true, start: sec(at), end: sec(at + 22) });
+}
+const variedPool = Array.from({ length: 12 }, (_, i) => variedTurn(60 - i));
+const variedState = ready([...Array.from({ length: 6 }, (_, i) => variedTurn(30 - i)), ...atRest.turns]);
 
 type AgentWord = "idle" | "working" | "waiting";
 
@@ -218,8 +284,9 @@ type Frame = {
     agent?: AgentWord;
     ask?: string;
     earlier?: EarlierHeld;
-    // The earlier turns come three at a time, as the list asks for them.
+    // The earlier turns come three at a time, as the list asks for them, from this pool (the oldest last read first).
     pageable?: boolean;
+    pool?: ConvTurn[];
     setup?: (model: ComposerModel, run: string) => void;
 };
 
@@ -312,6 +379,13 @@ const frames: Frame[] = [
     { name: "earlier", state: atRest, earlier: earlierHeld },
     { name: "empty", state: ready([]) },
     { name: "long", state: longState, earlier: longEarlier(3), pageable: true },
+    {
+        name: "varied",
+        state: variedState,
+        earlier: pagedEarlier(variedPool, 3),
+        pageable: true,
+        pool: variedPool,
+    },
 ];
 
 const blockOf = (frame: Frame) => `preview-composer-${frame.name}`;
@@ -343,8 +417,8 @@ const seeded = new Set<string>();
 function HostOf({ frame, blockId }: { frame: Frame; blockId: string }) {
     const [earlier, setEarlier] = useState(frame.earlier);
     const onLoadEarlier = useCallback(() => {
-        setEarlier((held) => (held.more ? longEarlier(held.turns.length + 3) : held));
-    }, []);
+        setEarlier((held) => (held.more ? pagedEarlier(frame.pool ?? olderPool, held.turns.length + 3) : held));
+    }, [frame.pool]);
     return (
         <ConversationHostView
             blockId={blockId}

@@ -17,6 +17,7 @@ import { useT } from "../i18n/i18n";
 import { serverText } from "../i18n/server-text";
 import { ConversationEnv, ConversationEnvContext } from "./conversation-env";
 import { makeFoldStore } from "./conversation-folds";
+import { heldScrollTop, Pin } from "./conversation-hold";
 import { ConversationImages } from "./conversation-images";
 import {
     anchorAt,
@@ -73,11 +74,7 @@ function estimateOf(row: ConversationRow): number {
 
 // The turn at the top of the view and how far its start is above the view's top: what stays still when turns are added
 // before it. Null when no turn is in reach.
-function turnAnchor(
-    rows: ConversationRow[],
-    measured: { start: number; end: number }[],
-    scrollTop: number
-): { key: string; offset: number } {
+function turnAnchor(rows: ConversationRow[], measured: { start: number; end: number }[], scrollTop: number): Pin {
     for (let i = Math.max(0, firstEndingAfter(measured, scrollTop)); i < rows.length && i < measured.length; i++) {
         if (rows[i].kind === "turn") {
             return { key: rows[i].key, offset: Math.round(scrollTop - measured[i].start) };
@@ -113,7 +110,8 @@ function ConversationList({
     const sizes = useRef(memory?.sizes ?? {});
     const rowsRef = useRef(rows);
     rowsRef.current = rows;
-    const reading = useRef<{ key: string; offset: number }>(null);
+    const reading = useRef<Pin>(null);
+    const pinned = useRef<Pin>(null);
     // Computed once: the list opens where it was left, so that its first frame is the right one.
     const startAt = useRef<number>(undefined);
     if (startAt.current === undefined) {
@@ -141,6 +139,9 @@ function ConversationList({
             return;
         }
         following.current = next;
+        if (next) {
+            pinned.current = null;
+        }
         onFollowing?.(next);
     };
     useLayoutEffect(() => {
@@ -187,23 +188,56 @@ function ConversationList({
         return () => watch.disconnect();
     }, []);
     // Turns added before the first one the developer sees (earlier messages read, or turns that joined them): what they
-    // were reading stays where it is, and the new turns are above it.
+    // were reading stays where it is, and the new turns are above it. The new rows are drawn with an estimated height and
+    // measured once they are on screen, each measure moving what is below them: the turn is pinned, and put back where it was
+    // from its real place after every draw, until the developer scrolls.
     const firstTurn = rows.find((row) => row.kind === "turn")?.key;
     const wasFirst = useRef(firstTurn);
     useLayoutEffect(() => {
         const was = wasFirst.current;
         wasFirst.current = firstTurn;
-        const el = scrollRef.current;
-        const at = reading.current;
-        if (was == null || was === firstTurn || el == null || at == null || following.current) {
+        if (was == null || was === firstTurn || reading.current == null || following.current) {
             return;
         }
-        const index = rowsRef.current.findIndex((row) => row.key === at.key);
-        const measured = virtualizer.measurementsCache[index];
-        if (index >= 0 && measured != null) {
-            el.scrollTop = Math.max(0, measured.start + at.offset);
-        }
+        pinned.current = reading.current;
     }, [firstTurn]);
+    useLayoutEffect(() => {
+        const el = scrollRef.current;
+        const pin = pinned.current;
+        if (el == null || pin == null) {
+            return;
+        }
+        const index = rowsRef.current.findIndex((row) => row.key === pin.key);
+        if (index < 0) {
+            pinned.current = null;
+            return;
+        }
+        const node = el.querySelector<HTMLElement>(`[data-index="${index}"]`);
+        const column = node?.parentElement;
+        const start =
+            node != null && column != null
+                ? node.getBoundingClientRect().top - column.getBoundingClientRect().top
+                : virtualizer.measurementsCache[index]?.start;
+        if (start == null) {
+            return;
+        }
+        const held = heldScrollTop(pin, start, el.scrollTop);
+        if (held != null) {
+            el.scrollTop = held;
+        }
+    });
+    useLayoutEffect(() => {
+        const el = scrollRef.current;
+        if (el == null) {
+            return;
+        }
+        const release = () => {
+            pinned.current = null;
+        };
+        const byTheDeveloper = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
+        byTheDeveloper.forEach((name) => el.addEventListener(name, release, { passive: true }));
+        return () => byTheDeveloper.forEach((name) => el.removeEventListener(name, release));
+    }, []);
     useEffect(
         () => () => {
             const drawn = virtualizer.measurementsCache.flatMap((m) => {
