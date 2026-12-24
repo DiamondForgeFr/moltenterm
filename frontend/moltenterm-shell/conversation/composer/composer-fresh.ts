@@ -28,6 +28,11 @@ function gestureBy(by: Gesture["by"]): Gesture {
     return { by } as unknown as Gesture;
 }
 
+// A modifier alone is not typing: Shift is pressed a moment before a digit on a keyboard whose number row needs it (French
+// AZERTY), and counting it would refuse every such digit, every time. Every other key counts, the ones that write, Backspace, the
+// arrows, Enter and the rest.
+const ModifierKeys = new Set(["Shift", "Control", "Alt", "AltGraph", "Meta", "CapsLock"]);
+
 // When the keyboard was last used, in the clock of the events: a number or Escape answers a card only after the keyboard rested,
 // and a key typed into the field a moment before the card took its place is a key of the keyboard too (so the clock is the
 // window's, not the card's: it was running before the card existed). Each key down is told to it (useKeyClock); it keeps the
@@ -36,7 +41,10 @@ export class KeyClock {
     private last = Number.NEGATIVE_INFINITY;
     private before = Number.NEGATIVE_INFINITY;
 
-    keyDown(at: number) {
+    keyDown(at: number, key: string) {
+        if (ModifierKeys.has(key)) {
+            return;
+        }
         if (at > this.last) {
             this.before = this.last;
             this.last = at;
@@ -56,7 +64,7 @@ export const Keyboard = new KeyClock();
 // keep one from it.
 export function useKeyClock(clock: KeyClock = Keyboard) {
     useEffect(() => {
-        const onKey = (e: KeyboardEvent) => clock.keyDown(e.timeStamp);
+        const onKey = (e: KeyboardEvent) => clock.keyDown(e.timeStamp, e.key);
         document.addEventListener("keydown", onKey, true);
         return () => document.removeEventListener("keydown", onKey, true);
     }, [clock]);
@@ -110,7 +118,8 @@ export class Freshness {
 
     // A key the card takes from its own focus (the number of a choice, Escape): besides the settled card, the keyboard rested
     // for SettleMs before the key, so a developer who was typing when the card took the field's place never answers it with the
-    // digit or the Escape that was meant for what they wrote. Every key keeps pushing it back, the ones that do nothing here too.
+    // digit or the Escape that was meant for what they wrote. Every key keeps pushing it back, the ones that do nothing here too,
+    // except a modifier alone (KeyClock).
     acceptShortcut(at: number, repeat: boolean): Gesture {
         return !repeat && this.settled(at) && this.clock.quietFor(at) >= SettleMs ? gestureBy("key") : null;
     }

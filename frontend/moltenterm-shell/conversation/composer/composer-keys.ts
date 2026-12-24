@@ -5,6 +5,8 @@
 
 export type KeyFacts = {
     key: string;
+    // The physical key (KeyboardEvent.code): the same on every layout, where `key` is what the layout makes of it.
+    code?: string;
     shiftKey?: boolean;
     altKey?: boolean;
     ctrlKey?: boolean;
@@ -19,6 +21,19 @@ export type KeyFacts = {
 const ComposingKeyCode = 229;
 
 export type KeyIntent = "send" | "none";
+
+// The number a key of the number row stands for, 1 to 9, or null. Without Shift the physical key says it (Digit1 to Digit9): a
+// French AZERTY keyboard writes "&", "é" or '"' there, and its digits need Shift, so the key's own text would refuse the row as
+// it is typed. With Shift held the text is read instead, which gives a digit on AZERTY and a symbol ("!", "@") on QWERTY, where
+// Shift+1 is not the choice 1. The keypad (Numpad1 to Numpad9) is read by its text only: with NumLock off it is Home, End and
+// the arrows, which choose nothing.
+function digitOf(e: KeyFacts): number | null {
+    const row = e.shiftKey === true ? null : /^Digit([1-9])$/.exec(e.code ?? "");
+    if (row != null) {
+        return Number(row[1]);
+    }
+    return /^[1-9]$/.test(e.key) ? Number(e.key) : null;
+}
 
 // What a key does in the card of a question: Escape declines it, and the number of a choice picks it, or goes to the row for
 // the developer's own words, unless the key is typed in that row, where a digit is a digit. A key that belongs to an input
@@ -39,10 +54,11 @@ export function cardKeyIntent(e: KeyFacts & { inWords: boolean }): CardKeyIntent
     if (e.key === "Escape") {
         return { kind: "decline" };
     }
-    if (e.inWords || !/^[1-9]$/.test(e.key)) {
+    const digit = e.inWords ? null : digitOf(e);
+    if (digit == null) {
         return { kind: "none" };
     }
-    return { kind: "place", place: Number(e.key) - 1 };
+    return { kind: "place", place: digit - 1 };
 }
 
 // Enter in the row for the developer's own words ends the answer, as Enter in the message field sends: a line break is
