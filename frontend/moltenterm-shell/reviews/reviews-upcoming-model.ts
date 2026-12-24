@@ -15,7 +15,7 @@ import type { ServerText } from "../i18n/server-text";
 import { duration, when } from "../time-format";
 import type { LeftoverOwner } from "./reviews-leftover-owner-model";
 import type { ReviewsAnswer } from "./reviews-model";
-import { groupedTickets, ticketFamilies } from "./reviews-ticket-families";
+import { ticketFamilies } from "./reviews-ticket-families";
 
 // must match the names in pkg/molten/mission/upcoming.go
 export const UpcomingCommand = "moltenmissionupcoming";
@@ -199,7 +199,15 @@ export type AgentBarFacts = {
 
 // The upcoming rows: a branch whose PR the Reviews list now shows leaves at once, without waiting for wavesrv; so does
 // any branch of a ticket the list shows a PR for (#1172: one card per ticket, the PR's).
-export function upcomingRows(upcoming: UpcomingAnswer, reviews: ReviewsAnswer): UpcomingBranch[] {
+// FR-REV-037: a branch of a sub-ticket of a ticket the list shows as one card with parts leaves too, but only when that
+// card's part row stands for its work, an agent at work on it. Any other branch of the ticket's parts or of the ticket
+// itself, one that stopped without a pull request included, keeps its row and its Resume, as it did before the ticket was
+// shown as parts. states: the agents' states, which tell an agent at work from one that waits or passes through.
+export function upcomingRows(
+    upcoming: UpcomingAnswer,
+    reviews: ReviewsAnswer,
+    states?: AgentStatesData
+): UpcomingBranch[] {
     if (upcoming?.branches == null) {
         return [];
     }
@@ -212,18 +220,57 @@ export function upcomingRows(upcoming: UpcomingAnswer, reviews: ReviewsAnswer): 
             tickets.add(pr.ticket);
         }
     }
-    // FR-REV-037: a sub-ticket of a ticket the list shows as one card with parts has its row there (an agent at work on it
-    // is a running part), so its branch is no upcoming work: Upcoming holds only the tickets that have not started.
     const families = ticketFamilies({
         listed,
         merged: reviews?.merged ?? [],
         parts: reviews?.ticketparts ?? [],
         read: reviews?.partsread === true,
     });
-    for (const n of groupedTickets(families)) {
-        tickets.add(n);
+    const standsFor = new Set<string>();
+    for (const family of families) {
+        for (const member of family.members) {
+            if (member.kind !== "task" || member.open != null || member.merged != null || member.closed) {
+                continue;
+            }
+            const at = ticketAgent(upcoming, states, member.number, withPr);
+            if (at != null) {
+                standsFor.add(at.branch);
+            }
+        }
     }
-    return upcoming.branches.filter((b) => !withPr.has(b.branch) && !(b.ticket > 0 && tickets.has(b.ticket)));
+    return upcoming.branches.filter(
+        (b) => !withPr.has(b.branch) && !(b.ticket > 0 && tickets.has(b.ticket)) && !standsFor.has(b.branch)
+    );
+}
+
+// atWork (FR-REV-037): the agent works on its branch now. One that waits for the developer, went quiet or finished, only
+// passes through, is busy elsewhere or is at work only through what its ended turn left running is not: its branch keeps
+// its row in Upcoming, where the developer answers it.
+export function atWork(agent: AgentBarFacts): boolean {
+    return agent != null && !agent.leftover && (agent.state === "working" || agent.state === "background");
+}
+
+// ticketAgent: the agent at work on a branch of the ticket that has no pull request, with that branch. The part row of a
+// sub-ticket says it, and its branch is then no upcoming work (upcomingRows); prBranches: the heads of the open pull
+// requests, the branches the part rows of pull requests stand for.
+export function ticketAgent(
+    upcoming: UpcomingAnswer,
+    states: AgentStatesData,
+    ticket: number,
+    prBranches?: ReadonlySet<string>
+): { agent: AgentBarFacts; branch: string } {
+    for (const b of upcoming?.branches ?? []) {
+        if (b.ticket !== ticket) {
+            continue;
+        }
+        const agent = branchAgents(upcoming, states, b.branch, ticket, 0, prBranches).find(
+            (a) => !a.superseded && atWork(a)
+        );
+        if (agent != null) {
+            return { agent, branch: b.branch };
+        }
+    }
+    return null;
 }
 
 // prOtherBranches (#1172): the other branches of a PR's ticket, listed on its card: those wavesrv placed on the PR,

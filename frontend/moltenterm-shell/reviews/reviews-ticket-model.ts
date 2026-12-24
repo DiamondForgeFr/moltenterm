@@ -12,9 +12,9 @@ import { duration } from "../time-format";
 import type { CardState, CardTurn } from "./reviews-card-model";
 import type { ReviewPr } from "./reviews-model";
 import type { FamilyMember, TicketFamily } from "./reviews-ticket-families";
-import { branchAgents, type AgentBarFacts, type UpcomingAnswer } from "./reviews-upcoming-model";
+import { ticketAgent, type AgentBarFacts, type UpcomingAnswer } from "./reviews-upcoming-model";
 
-export { groupedPrNumbers, groupedTickets, ticketFamilies } from "./reviews-ticket-families";
+export { groupedPrNumbers, ticketFamilies } from "./reviews-ticket-families";
 
 export type PartState = "merged" | "ready" | "running" | "missing" | "todo";
 
@@ -115,19 +115,10 @@ export type PartsContext = {
     prBranches?: ReadonlySet<string>;
 };
 
-function agentOfTicket(ctx: PartsContext, ticket: number): AgentBarFacts {
-    for (const b of ctx.upcoming?.branches ?? []) {
-        if (b.ticket !== ticket) {
-            continue;
-        }
-        const agent = branchAgents(ctx.upcoming, ctx.states, b.branch, ticket, 0, ctx.prBranches).find(
-            (a) => !a.superseded
-        );
-        if (agent != null) {
-            return agent;
-        }
-    }
-    return null;
+// A sub-ticket with no pull request yet is started when a branch of it exists: pushed work an agent stopped on has its
+// row in Upcoming, with Resume, and the part says so instead of "To do".
+function startedTicket(ctx: PartsContext, ticket: number): boolean {
+    return (ctx.upcoming?.branches ?? []).some((b) => b.ticket === ticket);
 }
 
 function partOf(member: FamilyMember, cards: Record<number, CardState>, ctx: PartsContext): TicketPart {
@@ -155,7 +146,7 @@ function partOf(member: FamilyMember, cards: Record<number, CardState>, ctx: Par
             text: phrase(member.merged != null ? "reviews.part.merged" : "reviews.part.closed"),
         };
     }
-    const agent = agentOfTicket(ctx, member.number);
+    const agent = ticketAgent(ctx.upcoming, ctx.states, member.number, ctx.prBranches)?.agent;
     if (agent != null) {
         const since = agent.kind === "background" ? 0 : agent.since;
         const name = phrase("reviews.card.name", { name: agent.name });
@@ -168,6 +159,9 @@ function partOf(member: FamilyMember, cards: Record<number, CardState>, ctx: Par
                     ? phrase("reviews.card.status.agentSince", { name, elapsed: duration(ctx.now - since, "coarse") })
                     : phrase("reviews.card.status.agent", { name }),
         };
+    }
+    if (startedTicket(ctx, member.number)) {
+        return { ...base, state: "missing", text: phrase("reviews.part.started") };
     }
     return { ...base, state: "todo", text: phrase("reviews.part.todo") };
 }
