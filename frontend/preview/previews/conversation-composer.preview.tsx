@@ -8,8 +8,9 @@
 // lines, and the line that stands in the field's place when the agent asks for something in its terminal. The agent's
 // questions and permission requests (step 5a) take the field's place: one question, two with the way back, several
 // choices, the developer's own words, a permission request, one shown cut, one sent back to the terminal and one that came
-// too late. There is no backend: the agent's state, the gate's request and the messages on their way are set by hand, and
-// nothing is typed anywhere.
+// too late; and, once answered, the question and its answer in the conversation at their place in the turn (one, two, and one
+// declined), read from the call's own result. There is no backend: the agent's state, the gate's request and the messages on
+// their way are set by hand, and nothing is typed anywhere.
 // ?frame=<name> shows one frame alone, ?lang=fr the French, ?theme=light the light theme, ?width=N the width (360 for the
 // narrow one) and ?height=N the height.
 
@@ -28,6 +29,7 @@ import { composerOf, factsOf, setComposerDeps } from "../../moltenterm-shell/con
 import { ConversationHostView } from "../../moltenterm-shell/conversation/conversation-host";
 import {
     ConversationState,
+    ConvAsked,
     ConvItem,
     ConvToolCall,
     ConvTurn,
@@ -178,6 +180,40 @@ const asksYou = (target: string, input?: string) =>
 
 const askTarget = say("Can a promo code also give free shipping?", "Un code promo peut-il aussi offrir la livraison ?");
 const askedQuestion = asksYou(askTarget);
+
+// A question the developer answered, as the transcript records it: the call's own result holds the questions and the answers,
+// and they are drawn at their place in the turn, between what the agent did before and what it said after.
+const afterAsking = (target: string, asked: ConvAsked[], error = false) =>
+    ready([
+        turn([
+            question(),
+            said(
+                say("I need to know one thing before I go on.", "J'ai besoin d'un renseignement avant de continuer."),
+                4
+            ),
+            tool(6, { name: "Read", family: "read", target: "src/cart/total.ts" }),
+            tool(30, { name: "AskUserQuestion", family: "question", target, asked, error: error || undefined }),
+            said(
+                error
+                    ? say("Understood, I'll go on without it.", "Compris, je continue sans cette réponse.")
+                    : say("Thanks, I go on with that.", "Merci, je continue avec cela."),
+                34
+            ),
+            tool(38, { name: "Edit", family: "edit", target: "src/cart/total.ts", added: 2, removed: 3 }),
+        ]),
+    ]);
+const answeredLines = (): ConvAsked[] => [
+    { question: askTarget, answer: say("Yes, for some codes", "Oui, pour certains codes"), answered: true },
+];
+const answeredTwoLines = (): ConvAsked[] => [
+    ...answeredLines(),
+    {
+        question: say("Which cases do I test too?", "Quels cas dois-je aussi tester ?"),
+        answer: say("An expired code, Two codes in a row", "Un code expiré, Deux codes à la suite"),
+        answered: true,
+    },
+];
+const declinedLines = (): ConvAsked[] => [{ question: askTarget }];
 const askedPermission = waitsForYou;
 
 const InAnHour = 3_600_000;
@@ -534,17 +570,9 @@ const frames: Frame[] = [
         ask: askTarget,
         request: (b) => askedOf(b, [shipping()], { deadline: Date.now() - 5000 }),
     },
-    {
-        name: "answered",
-        state: asksYou(
-            askTarget,
-            say(
-                `"${shipping().question}" = "${shipping().options[0].label}"`,
-                `« ${shipping().question} » = « ${shipping().options[0].label} »`
-            )
-        ),
-        agent: "working",
-    },
+    { name: "answered", state: afterAsking(askTarget, answeredLines()), agent: "working" },
+    { name: "answered-two", state: afterAsking(askTarget, answeredTwoLines()), agent: "working" },
+    { name: "declined", state: afterAsking(askTarget, declinedLines(), true), agent: "working" },
     {
         name: "permission",
         state: askedPermission,

@@ -2215,6 +2215,7 @@
             "working": "Working",
             "background": "Sub-agents are working",
             "waiting": "Waiting for you",
+            "waitingAnswer": "Waiting for your answer",
             "stopped": "Stopped",
             "done": "Done",
             "idle": "Idle"
@@ -2315,8 +2316,13 @@
             "question": "Question",
             "pending": "Waiting for the result",
             "waiting": "Waiting for your permission",
+            "waitingAnswer": "Waiting for your answer",
             "failed": "Failed",
             "tooLarge": "Output too large to show"
+        },
+        "asked": {
+            "list": "Questions and answers",
+            "none": "Not answered"
         }
     },
     "companion": {
@@ -2394,6 +2400,7 @@
         "chooseSession": "Choose from the folder's sessions",
         "noTerminalInTab": "No terminal in this view",
         "permissionRequest": "Permission request",
+        "questionRequest": "Question",
         "answerInTerminal": "Answer it in the terminal.",
         "goToTerminal": "Go to the terminal",
         "permit": {
@@ -2412,6 +2419,8 @@
             "deny": "Deny",
             "terminal": "Answer in the terminal",
             "countdown": "Goes back to the terminal in {time}",
+            "questionLine": "{name} asks you a question",
+            "questionWhere": "It waits in this terminal's conversation. You can answer it in the terminal instead.",
             "actions": "Answer the request of {name}",
             "failed": "The answer did not go through. Answer it in the terminal.",
             "gone": "This request was answered already.",

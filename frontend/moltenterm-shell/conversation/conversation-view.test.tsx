@@ -14,7 +14,7 @@ import { I18nModel } from "../i18n/i18n";
 import { ConversationEnv, ConversationEnvContext } from "./conversation-env";
 import { makeFoldStore } from "./conversation-folds";
 import { MessageImages, ThumbView } from "./conversation-images";
-import { LiveStrip } from "./conversation-live";
+import { LiveStrip, questionWaiting } from "./conversation-live";
 import {
     ConversationState,
     ConvItem,
@@ -23,6 +23,7 @@ import {
     ConvTurn,
     emptyConversation,
 } from "./conversation-model";
+import { ToolHeader } from "./conversation-parts";
 import { planTurn, WorkBlock } from "./conversation-steps";
 import { EarlierLine, TurnView } from "./conversation-turn";
 import { ConversationView } from "./conversation-view";
@@ -513,6 +514,136 @@ describe("the steps of the agent's work (AC-2, AC-9)", () => {
         expect(waiting({})).not.toContain("Waiting for your");
     });
 
+    it("says a question waits for the developer's answer, never for their permission, in the step and in the call's line", () => {
+        const waiting = (extra: Partial<ConvToolCall>) =>
+            draw(
+                turnOf([
+                    item("o0", "user", { text: "go" }),
+                    item("o1", "text", { text: "Asking.", at: 2000 }),
+                    item("o2", "tool", { at: 3000, tool: call(extra) }),
+                ]),
+                { open: true }
+            );
+        const question = { name: "AskUserQuestion", family: "question" as const, approval: true };
+        const html = waiting(question);
+        expect(html).toContain('data-testid="conversation-step-waiting"');
+        expect(html).toContain("Waiting for your answer");
+        expect(html).not.toContain("Waiting for your permission");
+        expect(waiting({ ...question, approval: false })).toContain("Waiting for your answer");
+        expect(waiting({ name: "Bash", family: "command", approval: true })).not.toContain("Waiting for your answer");
+        const header = renderToStaticMarkup(<ToolHeader item={item("o2", "tool", { tool: call(question) })} open />);
+        expect(header).toContain("Waiting for your answer");
+        expect(header).not.toContain("Waiting for your permission");
+        const bash = renderToStaticMarkup(
+            <ToolHeader item={item("o2", "tool", { tool: call({ approval: true }) })} open />
+        );
+        expect(bash).toContain("Waiting for your permission");
+    });
+
+    it("keeps each question and its answer in the step where it was asked, from the transcript's own record", () => {
+        const asked = (extra: Partial<ConvToolCall>) =>
+            draw(
+                turnOf([
+                    item("o0", "user", { text: "Fix the total" }),
+                    item("o1", "text", { text: "I need two answers.", at: 2000 }),
+                    item("o2", "tool", {
+                        at: 3000,
+                        tool: call({ name: "AskUserQuestion", family: "question", done: true, ...extra }),
+                    }),
+                    item("o3", "text", { text: "Done.", at: 9000 }),
+                ])
+            );
+        const answered = asked({
+            asked: [
+                { question: "Can a promo code offer delivery?", answer: "No, never", answered: true },
+                { question: "Which cases do I test?", answer: "An expired code, Two codes in a row", answered: true },
+            ],
+        });
+        expect(answered.match(/data-testid="conversation-asked-line"/g)).toHaveLength(2);
+        expect(answered).toContain('aria-label="Questions and answers"');
+        expect(answered).toMatch(
+            /Can a promo code offer delivery\?<\/span> <strong[^>]*data-testid="conversation-asked-answer"[^>]*>No, never<\/strong>/
+        );
+        expect(answered).toContain("An expired code, Two codes in a row</strong>");
+        // The step is folded, and the lines are still there.
+        expect(answered).not.toContain('data-testid="conversation-step-detail"');
+        const declined = asked({
+            error: true,
+            asked: [{ question: "Can a promo code offer delivery?" }, { question: "Which cases do I test?" }],
+        });
+        expect(declined.match(/data-testid="conversation-asked-none"/g)).toHaveLength(2);
+        expect(declined).toContain("Not answered");
+        expect(declined).not.toContain("<strong");
+        expect(declined).not.toContain("Failed");
+        const partly = asked({
+            asked: [{ question: "First?", answer: "Yes", answered: true }, { question: "Second?" }],
+        });
+        expect(partly.match(/data-testid="conversation-asked-none"/g)).toHaveLength(1);
+    });
+
+    it("draws the lines of a call that ended with no answer recorded as its questions alone, never as declined", () => {
+        const html = draw(
+            turnOf([
+                item("o0", "user", { text: "go" }),
+                item("o1", "text", { text: "Asking.", at: 2000 }),
+                item("o2", "tool", {
+                    at: 3000,
+                    tool: call({
+                        name: "AskUserQuestion",
+                        family: "question",
+                        done: true,
+                        asked: [{ question: "Which?" }],
+                    }),
+                }),
+                item("o3", "text", { text: "Done.", at: 9000 }),
+            ])
+        );
+        expect(html).toContain("Which?");
+        expect(html).not.toContain("Not answered");
+    });
+
+    it("draws no line while the question waits, nor for a call that is not a question", () => {
+        const html = draw(
+            turnOf([
+                item("o0", "user", { text: "go" }),
+                item("o1", "text", { text: "Asking.", at: 2000 }),
+                item("o2", "tool", {
+                    at: 3000,
+                    tool: call({ name: "AskUserQuestion", family: "question", asked: [{ question: "Which?" }] }),
+                }),
+            ]),
+            { open: true }
+        );
+        expect(html).not.toContain("conversation-asked");
+        expect(
+            draw(turnOf([item("o0", "user", { text: "go" }), bash("o1", { asked: [{ question: "Which?" }] })]))
+        ).not.toContain("conversation-asked");
+    });
+
+    it("reads the lines in French", async () => {
+        await inFrench();
+        const html = draw(
+            turnOf([
+                item("o0", "user", { text: "go" }),
+                item("o1", "text", { text: "Je demande.", at: 2000 }),
+                item("o2", "tool", {
+                    at: 3000,
+                    tool: call({
+                        name: "AskUserQuestion",
+                        family: "question",
+                        done: true,
+                        error: true,
+                        asked: [{ question: "Lequel ?" }],
+                    }),
+                }),
+                item("o3", "text", { text: "Fini.", at: 9000 }),
+            ])
+        );
+        expect(html).toContain("Lequel ?");
+        expect(html).toContain("Sans réponse");
+        expect(html).toContain('aria-label="Questions et réponses"');
+    });
+
     it("says the agent works when nothing in the turn says what it does", () => {
         const html = draw(turnOf([item("o0", "user", { text: "go" })]), { open: true });
         expect(html).toContain('data-testid="conversation-working"');
@@ -640,6 +771,59 @@ describe("the state of the agent (AC-3, AC-10)", () => {
         const stopped = strip(agent({ state: "error", message: "Usage limit reached. Resets at 18:00." }));
         expect(stopped).toContain("Stopped");
         expect(stopped).toContain("Usage limit reached. Resets at 18:00.");
+    });
+
+    it("says a question waits for an answer in the words of the app, not the agent's own about a permission (AC-12)", () => {
+        const own = agent({ state: "waiting", message: "Claude needs your permission to use AskUserQuestion" });
+        const html = renderToStaticMarkup(<LiveStrip agent={own} answer scrolledUp={false} onEnd={() => {}} />);
+        expect(html).toContain("Waiting for your answer");
+        expect(html).not.toContain("permission");
+        const permission = renderToStaticMarkup(<LiveStrip agent={own} scrolledUp={false} onEnd={() => {}} />);
+        expect(permission).toContain("Waiting for you<");
+        expect(permission).toContain("needs your permission");
+    });
+
+    it("finds the question the agent waits for in the last open turn only", () => {
+        const waiting = (extra: Partial<ConvToolCall>, turn: Partial<ConvTurn> = {}) =>
+            turnOf([item("o0", "user", { text: "go" }), item("o1", "tool", { tool: call(extra) })], turn);
+        const ask = { name: "AskUserQuestion", family: "question" as const };
+        expect(questionWaiting(waiting(ask), false)).toBe(true);
+        expect(questionWaiting(waiting({ ...ask, done: true }), false)).toBe(false);
+        expect(questionWaiting(waiting({ ...ask, error: true }), false)).toBe(false);
+        expect(questionWaiting(waiting(ask, { ended: true }), false)).toBe(false);
+        expect(questionWaiting(waiting(ask), true)).toBe(false);
+        expect(questionWaiting(waiting({}), false)).toBe(false);
+        expect(questionWaiting(null, false)).toBe(false);
+        expect(questionWaiting(turnOf([]), false)).toBe(false);
+    });
+
+    it("leaves the line to the card that holds the question or the request, and keeps the sub-agents (point 7)", () => {
+        const own = agent({ state: "waiting", message: "Allow rm -rf build?", since: 1000 });
+        const subs: ConvSubagent[] = [{ id: "s1", description: "Review the diff", state: "running", started: 1000 }];
+        const strip = (props: { asking?: boolean; up?: boolean; subs?: ConvSubagent[]; answer?: boolean }) =>
+            renderToStaticMarkup(
+                <LiveStrip
+                    agent={own}
+                    subagents={props.subs}
+                    asking={props.asking}
+                    answer={props.answer}
+                    step="Deleting the build"
+                    scrolledUp={props.up === true}
+                    onEnd={() => {}}
+                />
+            );
+        expect(strip({})).toContain("Allow rm -rf build?");
+        expect(strip({ asking: true })).toBe("");
+        const withSubs = strip({ asking: true, subs });
+        expect(withSubs).not.toContain('data-testid="conversation-state"');
+        expect(withSubs).not.toContain("Allow rm -rf build?");
+        expect(withSubs).not.toContain("Waiting for you");
+        expect(withSubs).toContain('data-testid="conversation-subagent"');
+        const up = strip({ asking: true, up: true });
+        expect(up).toContain('data-testid="conversation-pill"');
+        expect(up).toContain("Deleting the build");
+        expect(up).not.toContain("Allow rm -rf build?");
+        expect(strip({ asking: true, answer: true, up: true })).toContain("Waiting for your answer");
     });
 
     it("draws nothing when the agent's state is not known and no sub-agent runs", () => {

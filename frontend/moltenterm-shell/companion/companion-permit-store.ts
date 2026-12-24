@@ -20,6 +20,7 @@ import {
     PermitAnswerResult,
     PermitDecision,
     PermitEvent,
+    PermitLeaveCommand,
     PermitMode,
     PermitModeCommand,
     PermitModeResult,
@@ -28,6 +29,7 @@ import {
     PermitRoute,
     PermitState,
     PermitStateCommand,
+    PermitViewWatchEveryMs,
     PermitWatch,
     PermitWatchCommand,
     PermitWatchEveryMs,
@@ -147,12 +149,12 @@ export class PermitModel {
     }
 
     // Says that this window shows the terminal's companion (wavesrv holds its requests only then) and reads what the
-    // terminal's agent session can do. questions: the window shows the terminal's conversation too, which answers the
-    // agent's questions: only then does wavesrv hold one.
-    async watch(blockId: string, questions = false): Promise<PermitWatch> {
+    // terminal's agent session can do. viewId: the window shows the terminal's conversation, by a view of its own, which
+    // answers the agent's questions: only then does wavesrv hold one, and for as long as that view keeps saying so.
+    async watch(blockId: string, viewId = ""): Promise<PermitWatch> {
         const result = await this.call<PermitWatch>(
             PermitWatchCommand,
-            questions ? { blockid: blockId, questions: true } : { blockid: blockId },
+            viewId === "" ? { blockid: blockId } : { blockid: blockId, viewid: viewId },
             StateTimeoutMs
         );
         const current = globalStore.get(this.watchesAtom);
@@ -160,6 +162,13 @@ export class PermitModel {
             globalStore.set(this.watchesAtom, { ...current, [blockId]: result });
         }
         return result;
+    }
+
+    // Says that this conversation view no longer shows the terminal: wavesrv gives what it held for nobody else back to the
+    // agent's own prompt, at once. Another view of the terminal keeps its own word.
+    async leave(blockId: string, viewId: string): Promise<void> {
+        await this.call(PermitLeaveCommand, { blockid: blockId, viewid: viewId }, StateTimeoutMs);
+        this.refresh();
     }
 }
 
@@ -169,23 +178,69 @@ export function usePermitState(): PermitState {
 
 const NoWatch: PermitWatch = { blockid: "", available: false, holds: false };
 
-type Scheduler = Pick<TabActivity, "every">;
+// What the watch reads of the window: its periodic jobs, and (for a conversation view) whether this view shows now and when
+// that changes.
+type Scheduler = Pick<TabActivity, "every"> & Partial<Pick<TabActivity, "shown" | "onShownChange">>;
 
 // While the companion of a terminal shows in a window that can be seen, the window says so every few seconds: that is
 // what makes wavesrv hold the terminal's requests for it. The tab activity pauses it while another view is on screen or
 // the window is minimised, so no request waits for a click nobody can make, and says it again at once when the view
 // comes back. Returns what ends it.
+//
+// A conversation view (viewId, its own for each view that shows the terminal) says it every few seconds too, and also says when
+// it leaves: when it ends, and when it stops being seen (another tab or workspace, a minimised window). wavesrv then gives what
+// it held for nobody else back to the agent's own prompt, instead of holding a question or a permission nobody can see until
+// its lease lapses. The calls go one after the other, so that a leave never overtakes the watch before it.
 export function startPermitWatch(
     model: PermitModel,
     blockId: string,
     activity: Scheduler = TabActivity.getInstance(),
-    questions = false
+    viewId = ""
 ): () => void {
+    if (viewId === "") {
+        const tell = () => {
+            model.watch(blockId).catch((e) => console.log("permission gate: watch failed", e));
+        };
+        tell();
+        return activity.every(whileShown(PermitWatchEveryMs), tell, "permit-watch");
+    }
+    let ended = false;
+    let shown = activity.shown?.() !== false;
+    let sent: Promise<unknown> = Promise.resolve();
+    const queue = (call: () => Promise<unknown>) => {
+        sent = sent.then(call).catch((e) => console.log("permission gate: the call failed", e));
+    };
     const tell = () => {
-        model.watch(blockId, questions).catch((e) => console.log("permission gate: watch failed", e));
+        queue(() => (ended || !shown ? null : model.watch(blockId, viewId)));
+    };
+    const leave = () => {
+        queue(() => model.leave(blockId, viewId));
     };
     tell();
-    return activity.every(whileShown(PermitWatchEveryMs), tell, "permit-watch");
+    // The change of what is seen says it again by itself, so that the job's own catch-up on its return says nothing twice.
+    const stopJob = activity.every(
+        whileShown(PermitViewWatchEveryMs),
+        (reason) => {
+            if (reason !== "resume" || activity.onShownChange == null) {
+                tell();
+            }
+        },
+        "permit-view-watch"
+    );
+    const stopShown = activity.onShownChange?.((now) => {
+        shown = now;
+        if (now) {
+            tell();
+            return;
+        }
+        leave();
+    });
+    return () => {
+        ended = true;
+        stopJob();
+        stopShown?.();
+        leave();
+    };
 }
 
 export function usePermitWatch(blockId: string): PermitWatch {

@@ -188,6 +188,54 @@ describe("a question of the agent", () => {
         expect(globalStore.get(model.slotAtom)).toBe("question");
     });
 
+    it("keeps the agent's short header for assistive technology only, and draws no tag for it", () => {
+        const { model, ask } = makeModel();
+        ask(question());
+        const html = draw(model);
+        expect(html).toMatch(/<span class="sr-only" data-testid="composer-question-header">Shipping<\/span>/);
+        expect(html).not.toContain("mt-tag");
+        expect(html).not.toContain("df-tag");
+    });
+
+    it("leaves no header when the agent gave none", () => {
+        const { model, ask } = makeModel();
+        ask(
+            question({
+                questions: [{ question: "Which?", options: [{ label: "a" }, { label: "b" }] }],
+            })
+        );
+        expect(draw(model)).not.toContain('data-testid="composer-question-header"');
+    });
+
+    it("starts the developer's own words where the labels of the choices start, with and without tick boxes", () => {
+        const { model, ask } = makeModel();
+        ask(question());
+        const single = draw(model);
+        expect(single).not.toContain("mt-ask-check-gap");
+        expect(single).not.toContain('class="mt-ask-check"');
+        ask(
+            question({
+                questions: [{ question: "Which cases?", multiselect: true, options: [{ label: "a" }, { label: "b" }] }],
+            })
+        );
+        const many = draw(model);
+        expect(many.match(/class="mt-ask-check"/g)).toHaveLength(2);
+        expect(many.match(/class="mt-ask-check-gap"/g)).toHaveLength(1);
+        // The gap stands in the own-words row at the place of the tick box, between the number and the field.
+        expect(many).toMatch(
+            /data-testid="composer-question-own"[^>]*><span class="mt-ask-num"[^>]*>3<\/span><span class="mt-ask-check-gap" aria-hidden="true"><\/span>/
+        );
+    });
+
+    it("gives the gap the width of a tick box, and the words field no padding of its own", () => {
+        const css = readFileSync(new URL("./composer-ask.css", import.meta.url), "utf8");
+        const rule = (selector: string) =>
+            new RegExp(`${selector.replace(/[.]/g, "\\.")}\\s*\\{([^}]*)\\}`).exec(css)?.[1] ?? "";
+        const size = (body: string, prop: string) => new RegExp(`${prop}:\\s*([0-9]+)px`).exec(body)?.[1];
+        expect(size(rule(".mt-ask-check-gap"), "width")).toBe(size(rule(".mt-ask-check"), "width"));
+        expect(rule(".mt-ask-words.df-input")).toMatch(/padding-inline:\s*0;/);
+    });
+
     it("shows hidden characters as marks, in the question, the choices and the header", () => {
         const { model, ask } = makeModel();
         const hidden = "\u202E";
@@ -363,9 +411,10 @@ describe("a permission request of the agent", () => {
         expect(html).toContain('data-testid="companion-permission-terminal"');
     });
 
-    it("binds no key, takes no focus by itself and has no tab stop of its own", () => {
+    it("binds no key, takes no focus by itself and has no tab stop of its own: it can be given the keyboard, by the view", () => {
         const source = readFileSync(new URL("./composer-permission.tsx", import.meta.url), "utf8");
-        expect(source).not.toMatch(/onKey|keydown|keyup|key ===|\.key\b|\.focus\(|tabIndex|autoFocus/i);
+        expect(source).not.toMatch(/onKey|keydown|keyup|key ===|\.key\b|\.focus\(|autoFocus/i);
+        expect(source.match(/tabIndex=\{[^}]*\}/g)).toEqual(["tabIndex={-1}"]);
     });
 
     it("reads in French", async () => {
@@ -392,6 +441,8 @@ describe("what is answered by what is on screen", () => {
 
     it("asks the card's key rule whether a key is typed in the row of the developer's own words", () => {
         const source = readFileSync(new URL("./composer-question.tsx", import.meta.url), "utf8");
-        expect(source).toContain('inWords: (e.target as HTMLElement).tagName === "INPUT"');
+        expect(source).toContain('const inWords = (e.target as HTMLElement).tagName === "INPUT";');
+        expect(source).toMatch(/cardKeyIntent\(\{[^}]*\binWords,/);
+        expect(source).toMatch(/inWords \? fresh\.acceptKey\([^)]*\) : fresh\.acceptShortcut\(/);
     });
 });

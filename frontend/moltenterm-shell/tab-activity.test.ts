@@ -106,6 +106,26 @@ describe("TabActivity", () => {
         expect(runs).toEqual(["pane-status:resume", "mission:resume", "bell-work:resume"]);
     });
 
+    it("says whether anybody can see the view, and tells each change of it once", () => {
+        const api = installApi(Focused);
+        const activity = TabActivity.getInstance();
+        const told: boolean[] = [];
+        const stop = activity.onShownChange((shown) => told.push(shown));
+        expect(activity.shown()).toBe(true);
+        api.push(Unfocused);
+        expect(activity.shown()).toBe(true);
+        expect(told).toEqual([]);
+        api.push(Minimized);
+        expect(activity.shown()).toBe(false);
+        api.push({ focused: false, minimized: false, shown: false });
+        api.push(Unfocused);
+        api.push(Focused);
+        expect(told).toEqual([false, true]);
+        stop();
+        api.push(Minimized);
+        expect(told).toEqual([false, true]);
+    });
+
     it("reads the window again for a reused view", () => {
         const api = installApi(Focused);
         const activity = TabActivity.getInstance();

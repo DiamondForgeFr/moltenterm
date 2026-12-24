@@ -19,9 +19,14 @@ export const PermitStateCommand = "agentpermitstate";
 export const PermitAnswerCommand = "agentpermitanswer";
 export const PermitModeCommand = "agentpermitmode";
 export const PermitWatchCommand = "agentpermitwatch";
+export const PermitLeaveCommand = "agentpermitleave";
 
 // How long a window's word that it shows the terminal's companion holds (WatchLease) is longer than three renewals.
 export const PermitWatchEveryMs = 10_000;
+
+// A conversation view's word holds for ViewLease, three of its renewals: what is left of a window that died without a word is
+// that lease and no more. The view also says when it leaves (PermitLeaveCommand).
+export const PermitViewWatchEveryMs = 4_000;
 
 // "answer" gives the answers to a held question of a conversation view; the companion never sends it.
 export type PermitDecision = "allow" | "deny" | "terminal" | "answer";
@@ -159,9 +164,16 @@ function newestOfBlock(state: PermitState, blockId: string, keep: (r: PermitRequ
 
 // The request the companion shows for the terminal's agent: the newest of the terminal. A question of the agent, held for a
 // conversation view or sent back to the terminal, is not one: the companion has no card for it (the gate keeps no tool input
-// of it) and never offers it an Allow.
+// of it) and never offers it an Allow. A held one is shown as a line (heldQuestionOfBlock).
 export function requestOfBlock(state: PermitState, blockId: string): PermitRequest {
     return newestOfBlock(state, blockId, (r) => !isQuestion(r));
+}
+
+// The question the gate holds for a conversation view of the terminal now, which the companion shows as a read-only line with
+// the way to the terminal: null while the newest request of the terminal is anything else.
+export function heldQuestionOfBlock(state: PermitState, blockId: string): PermitRequest {
+    const newest = askOfBlock(state, blockId);
+    return isQuestion(newest) && newest.state === "held" ? newest : null;
 }
 
 // The request a conversation view shows in the message field's place: the newest of the terminal, a held question included.

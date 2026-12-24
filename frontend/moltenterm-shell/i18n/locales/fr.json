@@ -2215,6 +2215,7 @@
             "working": "Travaille",
             "background": "Des sous-agents travaillent",
             "waiting": "En attente de vous",
+            "waitingAnswer": "En attente de votre réponse",
             "stopped": "Arrêté",
             "done": "Terminé",
             "idle": "Au repos"
@@ -2315,8 +2316,13 @@
             "question": "Question",
             "pending": "En attente du résultat",
             "waiting": "En attente de votre autorisation",
+            "waitingAnswer": "En attente de votre réponse",
             "failed": "Échec",
             "tooLarge": "Sortie trop volumineuse pour être affichée"
+        },
+        "asked": {
+            "list": "Questions et réponses",
+            "none": "Sans réponse"
         }
     },
     "companion": {
@@ -2394,6 +2400,7 @@
         "chooseSession": "Choisir parmi les sessions du dossier",
         "noTerminalInTab": "Aucun terminal dans cette vue",
         "permissionRequest": "Demande d'autorisation",
+        "questionRequest": "Question",
         "answerInTerminal": "Répondez-y dans le terminal.",
         "goToTerminal": "Aller au terminal",
         "permit": {
@@ -2412,6 +2419,8 @@
             "deny": "Refuser",
             "terminal": "Répondre dans le terminal",
             "countdown": "Repasse au terminal dans {time}",
+            "questionLine": "{name} vous pose une question",
+            "questionWhere": "Elle attend dans la conversation de ce terminal. Vous pouvez y répondre dans le terminal à la place.",
             "actions": "Répondre à la demande de {name}",
             "failed": "La réponse n'est pas passée. Répondez dans le terminal.",
             "gone": "Cette demande a déjà reçu sa réponse.",

@@ -6,8 +6,9 @@
 // Go side's (pkg/molten/agentquestion), which wavesrv applies first: these only say what the card can show whole.
 
 import { describe, expect, it } from "vitest";
-import type { PermitQuestion, PermitRequest } from "../../companion/companion-permit-model";
+import { requestText, type PermitQuestion, type PermitRequest } from "../../companion/companion-permit-model";
 import {
+    cardInSlot,
     MaxAnswer,
     MaxChoiceDetail,
     MaxChoiceLabel,
@@ -15,6 +16,7 @@ import {
     MaxQuestions,
     MaxQuestionText,
     questionsShownWhole,
+    requestShownWhole,
     shownQuestion,
     shownRequest,
 } from "./composer-ask";
@@ -125,5 +127,93 @@ describe("the permission request as it is drawn", () => {
     it("leaves a request with no input as it is", () => {
         expect(shownRequest(null)).toBeNull();
         expect(shownRequest(request({ toolinput: undefined, cwd: undefined })).toolinput).toBeUndefined();
+    });
+
+    it("is shown whole, with no cut, when every name stays itself", () => {
+        expect(requestShownWhole(request())).toBe(true);
+        expect(shownRequest(request()).clipped).toBeUndefined();
+        expect(shownRequest(request({ clipped: false })).clipped).toBe(false);
+        expect(requestShownWhole(null)).toBe(false);
+    });
+
+    // JSON.parse makes "__proto__" an own name, as the gate's JSON does: a copy built by assignment loses it.
+    it("keeps an input name __proto__ that holds an object, as one of its own names", () => {
+        const input = JSON.parse('{"command":"ls","__proto__":{"command":"rm -rf x"}}');
+        const shown = shownRequest(request({ toolinput: input }));
+        expect(Object.keys(shown.toolinput)).toEqual(["command", "__proto__"]);
+        expect(Object.getPrototypeOf(shown.toolinput)).toBe(Object.prototype);
+        expect(shown.toolinput.command).toBe("ls");
+        expect(JSON.parse(JSON.stringify(shown.toolinput))).toEqual(input);
+        expect(requestText({ ...shown, tool: "Write" })).toContain('"__proto__"');
+        expect(requestShownWhole(request({ toolinput: input }))).toBe(true);
+        expect(shown.clipped).toBeUndefined();
+    });
+
+    it("keeps an input name __proto__ that holds a string, which an assignment drops without a word", () => {
+        const input = JSON.parse('{"command":"ls","__proto__":"not-a-prototype"}');
+        const shown = shownRequest(request({ toolinput: input }));
+        expect(Object.keys(shown.toolinput)).toEqual(["command", "__proto__"]);
+        expect(Object.getOwnPropertyDescriptor(shown.toolinput, "__proto__")?.value).toBe("not-a-prototype");
+        expect(requestText({ ...shown, tool: "Write" })).toContain("not-a-prototype");
+    });
+
+    it("keeps a __proto__ name deep in the input, inside an array too", () => {
+        const input = JSON.parse('{"edits":[{"__proto__":{"a":"b\u200Bc"}}]}');
+        const shown = shownRequest(request({ toolinput: input }));
+        const edit = (shown.toolinput.edits as any[])[0];
+        expect(Object.keys(edit)).toEqual(["__proto__"]);
+        expect(Object.getOwnPropertyDescriptor(edit, "__proto__")?.value).toEqual({ a: "b<U+200B>c" });
+    });
+
+    it("shows a request cut, with no way to allow it, when two names read the same once marked", () => {
+        const held = request({ toolinput: { command: "ls", "x\u200B": "real", "x<U+200B>": "look-alike" } });
+        expect(requestShownWhole(held)).toBe(false);
+        expect(shownRequest(held).clipped).toBe(true);
+        expect(held.clipped).toBeUndefined();
+    });
+
+    it("cuts a request whose colliding names are inside the input, not only at its top", () => {
+        const held = request({ toolinput: { command: "ls", nested: [{ "a\u202E": 1, "a<U+202E>": 2 }] } });
+        expect(requestShownWhole(held)).toBe(false);
+        expect(shownRequest(held).clipped).toBe(true);
+    });
+});
+
+describe("a card in the field's place (the state line leaves the words to it)", () => {
+    const held = (extra: Partial<PermitRequest> = {}): PermitRequest => ({
+        id: "p1",
+        blockid: "b1",
+        tool: "Bash",
+        toolinput: { command: "ls" },
+        at: 1,
+        state: "held",
+        deadline: 10_000,
+        ...extra,
+    });
+    const question = (extra: Partial<PermitRequest> = {}) =>
+        held({ kind: "question", tool: "AskUserQuestion", toolinput: undefined, questions: [ask()], ...extra });
+
+    it("is a card for a permission or a question that can be answered here", () => {
+        expect(cardInSlot("permission", held(), 5_000)).toBe(true);
+        expect(cardInSlot("question", question(), 5_000)).toBe(true);
+    });
+
+    it("is not one when the time to answer here has passed, or the question is cut", () => {
+        expect(cardInSlot("permission", held(), 10_000)).toBe(false);
+        expect(cardInSlot("question", question(), 10_001)).toBe(false);
+        expect(cardInSlot("question", question({ questions: [ask({ options: [choice("Only")] })] }), 5_000)).toBe(
+            false
+        );
+    });
+
+    it("is one for a request the gate gave back to the terminal, which the card says and shows where", () => {
+        expect(cardInSlot("permission", held({ state: "terminal" }), 50_000)).toBe(true);
+    });
+
+    it("is not one when nothing stands in the place, or for the lines the field's place shows", () => {
+        expect(cardInSlot("permission", null, 0)).toBe(false);
+        for (const slot of ["", "waiting", "menu", "off"] as const) {
+            expect(cardInSlot(slot, held(), 5_000)).toBe(false);
+        }
     });
 });

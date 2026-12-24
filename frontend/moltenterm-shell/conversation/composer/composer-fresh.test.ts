@@ -6,7 +6,7 @@
 // made the click. The clock is the test's own: no test waits.
 
 import { describe, expect, it, vi } from "vitest";
-import { FreshEvent, freshHandlers, Freshness, Gesture, SettleMs } from "./composer-fresh";
+import { FreshEvent, freshHandlers, Freshness, Gesture, KeyClock, SettleMs } from "./composer-fresh";
 
 const Drawn = 10_000;
 const Settled = Drawn + SettleMs;
@@ -108,6 +108,121 @@ describe("a key the card takes itself", () => {
         expect(fresh.acceptKey(Drawn - 1, false)).toBeNull();
         expect(fresh.acceptKey(Drawn + 1, false)).toBeNull();
         expect(new Freshness().acceptKey(Number.MAX_SAFE_INTEGER, false)).toBeNull();
+    });
+});
+
+// The keyboard's clock is the window's: every key goes down in it, the ones typed in the field before the card took its place
+// included, and a key judged by the card asks how long the keyboard had been quiet before it.
+describe("the number or Escape of a card that took the field's place", () => {
+    function seat() {
+        const clock = new KeyClock();
+        const fresh = new Freshness(clock);
+        fresh.draw(Drawn);
+        // A key, as the window sees it: the clock is told first (capture phase), then the card judges it.
+        const press = (at: number, repeat = false) => {
+            clock.keyDown(at);
+            return fresh.acceptShortcut(at, repeat) != null;
+        };
+        return { clock, fresh, press };
+    }
+
+    it("counts once the card settled and the keyboard rested", () => {
+        const { press } = seat();
+        expect(press(Settled)).toBe(true);
+    });
+
+    it("is refused while the card settles, even when the keyboard was quiet", () => {
+        const { press } = seat();
+        expect(press(Drawn + SettleMs - 1)).toBe(false);
+    });
+
+    it("is refused when the previous key went down less than SettleMs before, whatever that key was", () => {
+        const { clock, press } = seat();
+        clock.keyDown(Settled + 100);
+        expect(press(Settled + 100 + SettleMs - 1)).toBe(false);
+    });
+
+    it("counts when the previous key went down SettleMs before", () => {
+        const { clock, press } = seat();
+        clock.keyDown(Settled + 100);
+        expect(press(Settled + 100 + SettleMs)).toBe(true);
+    });
+
+    it("is refused when a key went down while the card settled, and the refused key pushes the quiet time back again", () => {
+        const { clock, press } = seat();
+        clock.keyDown(Settled - 50);
+        const gap = SettleMs - 1;
+        const refused = [Settled, Settled + gap, Settled + 2 * gap, Settled + 3 * gap, Settled + 4 * gap];
+        expect(refused.map((at) => press(at))).toEqual([false, false, false, false, false]);
+        expect(press(Settled + 4 * gap + SettleMs)).toBe(true);
+    });
+
+    it("counts a key typed in the field before the card was drawn once the card settled, as the keyboard has rested since", () => {
+        const { clock, press } = seat();
+        clock.keyDown(Drawn - 30);
+        expect(press(Settled)).toBe(true);
+    });
+
+    // A burst of typing across the change, at several rhythms: a key every `every` ms from before the card was drawn to well
+    // after it settled, ending in a digit. None of the digits or Escapes in it answers, and the first one after the keyboard rested does.
+    it.each([20, 60, 120, 250, 399])(
+        "answers nothing in a burst of typing a key every %i ms, and answers after it",
+        (every) => {
+            const { press } = seat();
+            let at = Drawn - 5 * every;
+            let answered = 0;
+            while (at <= Settled + 4 * SettleMs) {
+                if (press(at)) {
+                    answered++;
+                }
+                at += every;
+            }
+            expect(answered).toBe(0);
+            expect(press(at - every + SettleMs)).toBe(true);
+        }
+    );
+
+    it("answers in a burst whose keys are further apart than SettleMs, because the keyboard rests between them", () => {
+        const { press } = seat();
+        expect([Settled, Settled + 500, Settled + 1000, Settled + 1000 + SettleMs - 1].map((at) => press(at))).toEqual([
+            true,
+            true,
+            true,
+            false,
+        ]);
+    });
+
+    it("never counts as a repeat, as a key held down makes", () => {
+        const { press } = seat();
+        expect(press(Settled, true)).toBe(false);
+        expect(press(Settled + 10 * SettleMs, true)).toBe(false);
+        expect(press(Settled + 20 * SettleMs)).toBe(true);
+    });
+
+    it("is judged against the key before it whether or not the clock was told of this key first", () => {
+        const clock = new KeyClock();
+        const fresh = new Freshness(clock);
+        fresh.draw(Drawn);
+        clock.keyDown(Settled + 10);
+        expect(fresh.acceptShortcut(Settled + 100, false)).toBeNull();
+        expect(fresh.acceptShortcut(Settled + 10 + SettleMs, false)).not.toBeNull();
+        clock.keyDown(Settled + 10 + SettleMs);
+        expect(fresh.acceptShortcut(Settled + 10 + SettleMs, false)).not.toBeNull();
+    });
+
+    it("keeps one key from being told twice to the clock, as several fields of the window would", () => {
+        const { clock, fresh } = seat();
+        clock.keyDown(Settled - 1000);
+        clock.keyDown(Settled);
+        clock.keyDown(Settled);
+        expect(fresh.acceptShortcut(Settled, false)).not.toBeNull();
+    });
+
+    it("leaves the Enter of the card's own field to the settled card alone", () => {
+        const { clock, fresh } = seat();
+        clock.keyDown(Settled + 5);
+        expect(fresh.acceptKey(Settled + 10, false)).not.toBeNull();
+        expect(fresh.acceptShortcut(Settled + 10, false)).toBeNull();
     });
 });
 

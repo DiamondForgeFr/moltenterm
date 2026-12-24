@@ -38,6 +38,10 @@ export type ConvEdit = {
 // must match Todo in pkg/molten/companion/session.go
 export type ConvPlanStep = { text: string; status: string; at?: number };
 
+// must match ConvAsked in pkg/molten/companion/timeline.go: one question of the agent's question tool and the answer the
+// transcript records for it.
+export type ConvAsked = { question: string; answer?: string; answered?: boolean };
+
 // must match ConvToolCall in pkg/molten/companion/timeline.go
 export type ConvToolCall = {
     name: string;
@@ -57,6 +61,7 @@ export type ConvToolCall = {
     files?: number;
     approval?: boolean;
     done?: boolean;
+    asked?: ConvAsked[];
 };
 
 // must match ConvItem in pkg/molten/companion/timeline.go
@@ -325,6 +330,25 @@ export type ConversationRow = {
     // For the row of the earlier turns: what it offers.
     earlier?: "more" | "loading" | "terminal";
 };
+
+export type AskedLine = { question: string; answer: string; notAnswered: boolean };
+
+// What a finished call of the question tool leaves in the conversation (FR-CONV-003, AC-12): each question and the answer
+// the transcript records for it, so the lines are the same whoever answered and in whichever window. A question with no answer
+// says it was not answered when the call was declined (it ended in error) or another question of the call was answered; a
+// call that ended with no answer recorded at all (a record this version does not read) shows its questions alone, never a
+// claim it was declined. null while the call waits, or for any other call.
+export function askedLines(call: ConvToolCall): AskedLine[] | null {
+    if (call == null || call.family !== "question" || !call.done || (call.asked?.length ?? 0) === 0) {
+        return null;
+    }
+    const some = call.asked.some((asked) => asked.answered);
+    return call.asked.map((asked) => ({
+        question: asked.question,
+        answer: asked.answered ? (asked.answer ?? "") : "",
+        notAnswered: !asked.answered && (call.error === true || some),
+    }));
+}
 
 // What a call's row says of its outcome, never more than the transcript shows: a call with no result in a turn that went
 // on, or in a session whose agent has stopped, says nothing, instead of claiming it still runs.
