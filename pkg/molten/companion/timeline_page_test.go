@@ -99,6 +99,23 @@ func TestEarlierTurnsPageBackToTheStart(t *testing.T) {
 	}
 }
 
+// A page is twenty turns, the newest first kept: the memory the pager of the view holds grows by that much at a time (R8).
+func TestEarlierTurnsAPageIsTwentyTurns(t *testing.T) {
+	lowerPageWindows(t, 1024*1024, 8*1024*1024)
+	path, offsets := writeLongTranscript(t, t.TempDir(), 100, 200, -1)
+	a := MakeClaudeAdapter([]string{"/nowhere"})
+	page, err := readTurnsBefore(path, a, offsets[90])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(page.Turns) != 20 || !page.Earlier {
+		t.Fatalf("%d turns, earlier %v: want 20 turns and more before them", len(page.Turns), page.Earlier)
+	}
+	if page.Turns[0].Key != keyOf(offsets[70]) || page.Turns[19].Key != keyOf(offsets[89]) {
+		t.Errorf("the page is the 20 turns right before the one asked: %s to %s", page.Turns[0].Key, page.Turns[19].Key)
+	}
+}
+
 // What a page shows of a turn is what the whole timeline shows of it: the same keys, the same items.
 func TestEarlierTurnsAreTheTurnsOfAFullRead(t *testing.T) {
 	lowerPageWindows(t, 8*1024, 1024*1024)

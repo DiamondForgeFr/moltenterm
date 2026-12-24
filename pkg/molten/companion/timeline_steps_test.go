@@ -5,6 +5,8 @@ package companion
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -220,6 +222,28 @@ func TestTimelineClearIsAMarkOfItsOwn(t *testing.T) {
 	}
 	if len(turns[1].Items) != 1 {
 		t.Errorf("the empty output of /clear shows nothing: %+v", turns[1].Items)
+	}
+}
+
+// A /clear that is the last thing the transcript says leaves no turn that goes on: the agent is not at work on it.
+func TestTimelineClearAtTheEndIsOver(t *testing.T) {
+	whole, err := os.ReadFile(fixturePath("claude-clear.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSpace(string(whole)), "\n")
+	path := filepath.Join(t.TempDir(), "cleared.jsonl")
+	if err := os.WriteFile(path, []byte(strings.Join(lines[:5], "\n")+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	turns := allTurns(t, readConversation(t, path))
+	wantShape(t, turns,
+		"1 user What does the parser do?",
+		"1 text It reads the records one by one.",
+		"2 clear ",
+	)
+	if len(turns) != 2 || !turns[1].Ended {
+		t.Errorf("the turn of a clear is over as soon as it is made: %+v", turns)
 	}
 }
 
