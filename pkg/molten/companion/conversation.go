@@ -153,7 +153,7 @@ func (w *watcher) syncConversation() {
 		}
 		return
 	}
-	if held || w.adapter == nil || w.adapter.Id() != molten.AgentIdClaude || w.m.now().Before(w.convRetryAt) {
+	if held || w.adapter == nil || !conversationAgent(w.adapter.Id()) || w.m.now().Before(w.convRetryAt) {
 		return
 	}
 	if err := h.holdTimeline(); err != nil {
@@ -228,7 +228,7 @@ func (w *watcher) conversation(since int64) ConversationView {
 // conversationReason tells why the block has no conversation to show, nil when it has one. The caller holds the lock.
 func (w *watcher) conversationReason() (*uimsg.Text, string) {
 	switch {
-	case w.agent != "" && w.agent != molten.AgentIdClaude:
+	case w.agent != "" && !conversationAgent(w.agent):
 		return uimsg.Make("conversation.agent", "agent", molten.AgentDisplayName(w.agent)), "The conversation view is not available for this agent yet."
 	case w.status == StatusRemote:
 		return uimsg.Make("conversation.remote"), "The conversation view is not available for a remote terminal."
