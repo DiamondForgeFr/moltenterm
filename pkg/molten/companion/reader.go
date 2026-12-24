@@ -145,13 +145,23 @@ func (m *Manager) LinkedSession(blockId string) (string, string, bool) {
 }
 
 func (m *Manager) discoverLinked(blockId string, run molten.AgentRunInfo) (string, string, bool) {
+	path, _ := m.discoverCandidate(blockId, run)
+	if path == "" {
+		return "", "", false
+	}
+	return run.Agent, path, true
+}
+
+// discoverCandidate is discovery's answer for the block: the session it may link without asking, or ambiguous when
+// sessions of the folder could be the block's and it cannot tell which (the user picks).
+func (m *Manager) discoverCandidate(blockId string, run molten.AgentRunInfo) (path string, ambiguous bool) {
 	adapter := m.adapterFor(run.Agent)
 	if adapter == nil || m.blockInfo == nil {
-		return "", "", false
+		return "", false
 	}
 	info, err := m.blockInfo(blockId)
 	if err != nil || info.remote || info.cwd == "" {
-		return "", "", false
+		return "", false
 	}
 	var free []Candidate
 	written := 0
@@ -169,13 +179,13 @@ func (m *Manager) discoverLinked(blockId string, run molten.AgentRunInfo) (strin
 	}
 	chosen, ambiguous := chooseCandidate(free, written, run.Started, m.sameFolderRuns(run.Agent, info.cwd))
 	if chosen == nil || ambiguous {
-		return "", "", false
+		return "", ambiguous
 	}
 	resolved, err := ValidateSessionPath(adapter, chosen.Path)
 	if err != nil {
-		return "", "", false
+		return "", false
 	}
-	return run.Agent, resolved, true
+	return resolved, false
 }
 
 // linkedPath is the session the companion follows, unless it is only a guess: the other readers (the task

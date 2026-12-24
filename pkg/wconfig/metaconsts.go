@@ -174,6 +174,8 @@ const (
 
 	ConfigKey_ConversationPreview            = "conversation:preview"
 
+	ConfigKey_AgentConversation              = "agent:conversation"
+
 	ConfigKey_BossUsageShow                  = "boss:usageshow"
 	ConfigKey_BossUsageHide                  = "boss:usagehide"
 	ConfigKey_BossBrainstormsDir             = "boss:brainstormsdir"

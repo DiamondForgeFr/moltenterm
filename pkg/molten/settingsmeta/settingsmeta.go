@@ -415,7 +415,10 @@ var settings = []Setting{
 
 	// Agents, Companion (#3069, FR-CONV-002): the conversation view, a preview until its steps are built. Last, to keep the
 	// row orders of the entries above.
-	{Key: "conversation:preview", Section: SectionAgents, Group: "Companion", Label: "Conversation view (preview)", Description: "A preview while it is built: show an agent's session as a conversation, from the command panel. Read-only.", Control: ControlToggle},
+	{Key: "conversation:preview", Section: SectionAgents, Group: "Companion", Label: "Conversation view (preview)", Description: "A preview while it is built: a Terminal and Conversation switch for terminals of agents it reads. Read-only.", Control: ControlToggle},
+	// Agents, Companion (#3068, FR-CONV-001): the look a terminal opens with, per agent. Only the agents the view reads are
+	// offered (Claude Code so far).
+	{Key: "agent:conversation", Section: SectionAgents, Group: "Companion", Label: "Agents that open as a conversation (preview)", Description: "Their terminals open as a conversation, with the view above on. A terminal keeps the look it was last given.", Control: ControlMulti, Options: []Option{{Value: "claude", Label: "Claude Code"}}},
 }
 
 func init() {

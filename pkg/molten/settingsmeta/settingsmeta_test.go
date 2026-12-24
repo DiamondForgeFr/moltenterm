@@ -243,6 +243,27 @@ func TestConversationPreviewIsASwitchOffByDefault(t *testing.T) {
 	}
 }
 
+// FR-CONV-001 (#3068): the agents that open as a conversation are a list the developer ticks, empty (the terminal) when
+// unset, next to the preview's switch.
+func TestAgentsOpeningAsAConversationAreAListEmptyByDefault(t *testing.T) {
+	s, ok := Lookup("agent:conversation")
+	if !ok || s.Hidden {
+		t.Fatalf("agent:conversation must be a shown setting")
+	}
+	if s.Section != SectionAgents || s.Group != "Companion" {
+		t.Errorf("agent:conversation is in %s/%q, want the Agents section's Companion group", s.Section, s.Group)
+	}
+	if s.Control != ControlMulti || s.Inverted {
+		t.Errorf("agent:conversation is a %s (inverted %v), want a multi that ticks the agents that open as a conversation", s.Control, s.Inverted)
+	}
+	if s.Default != nil {
+		t.Errorf("agent:conversation defaults to %v, want empty when unset: the terminal stays the default", s.Default)
+	}
+	if len(s.Options) != 1 || s.Options[0].Value != "claude" {
+		t.Errorf("agent:conversation offers %+v, want the agents whose session the view reads (claude)", s.Options)
+	}
+}
+
 // FR-BOSS-009, AC75 (#2203): Brokk's proximity is a choice on a scale that 1.1.0 extends, never a switch.
 func TestBrokkProximityIsAChoiceThatCanGrow(t *testing.T) {
 	s, ok := Lookup("boss:proximity")
