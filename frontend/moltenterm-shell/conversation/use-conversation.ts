@@ -5,20 +5,22 @@
 // conversation-follow.ts wired to wavesrv's route and event and to the tab's activity, which pauses the lease's renewal
 // while the view does not show (a view nobody looks at lets its lease lapse and wavesrv stops reading for it).
 
+import { globalStore } from "@/app/store/jotaiStore";
 import { makeORef } from "@/app/store/wos";
 import { waveEventSubscribeSingle } from "@/app/store/wps";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
 import { useEffect, useState } from "react";
 import { CompanionRoute } from "../companion/companion-model";
 import { TabActivity, whileShown } from "../tab-activity";
+import { isShowing } from "../tab-activity-model";
 import { ConversationDeps, followConversation } from "./conversation-follow";
 import { ConversationEvent, ConversationState, emptyConversation } from "./conversation-model";
 
 const RpcTimeoutMs = 5000;
 
-export function windowConversationDeps(
-    activity: Pick<TabActivity, "every"> = TabActivity.getInstance()
-): ConversationDeps {
+type ConversationActivity = Pick<TabActivity, "every" | "state" | "stateAtom" | "start">;
+
+export function windowConversationDeps(activity: ConversationActivity = TabActivity.getInstance()): ConversationDeps {
     return {
         call: (command, data) =>
             TabRpcClient.wshRpcCall(command, data, { route: CompanionRoute, timeout: RpcTimeoutMs }),
@@ -29,6 +31,18 @@ export function windowConversationDeps(
                 handler,
             }),
         every: (ms, run) => activity.every(whileShown(ms), () => run(), "conversation-lease"),
+        shown: () => isShowing(activity.state()),
+        onShown: (handler) => {
+            activity.start();
+            let was = isShowing(activity.state());
+            return globalStore.sub(activity.stateAtom, () => {
+                const now = isShowing(activity.state());
+                if (now && !was) {
+                    handler();
+                }
+                was = now;
+            });
+        },
     };
 }
 

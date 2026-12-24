@@ -2151,6 +2151,8 @@
         "queued": "Waiting for the agent",
         "unknown": "Shown in the terminal",
         "unknownMany": "Shown in the terminal ({count})",
+        "image": "An image is shown in the terminal",
+        "imageMany": "{count} images are shown in the terminal",
         "userMessage": "Your message",
         "queuedMessage": "Your message, waiting for the agent",
         "agentMessage": "The agent's reply",

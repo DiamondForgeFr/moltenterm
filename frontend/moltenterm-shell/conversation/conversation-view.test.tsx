@@ -218,6 +218,22 @@ describe("the rows", () => {
         expect(html).not.toContain("system future");
     });
 
+    it("says an image is shown in the terminal until the view draws it, for a turn that opens with one", () => {
+        const html = rows(
+            ready([
+                {
+                    key: "o0",
+                    rev: 1,
+                    items: [item("o1", "image", { count: 1 }), item("o2", "image", { count: 2 })],
+                },
+            ])
+        );
+        expect(html).toContain("An image is shown in the terminal");
+        expect(html).toContain("2 images are shown in the terminal");
+        expect(html.match(/data-testid="conversation-image"/g)).toHaveLength(2);
+        expect(html).not.toContain("<img");
+    });
+
     it("draws a compaction, an interruption, earlier messages and the end of the agent", () => {
         const html = rows(
             ready([{ key: "o0", rev: 1, interrupted: true, items: [item("o1", "compact")] }], {
@@ -252,6 +268,8 @@ describe("the rows", () => {
                             item("o6", "tool", { tool: call({ family: "agent" }) }),
                             item("o7", "unknown", { count: 2 }),
                             item("o8", "compact"),
+                            item("o9", "image", { count: 1 }),
+                            item("o10", "image", { count: 3 }),
                         ],
                     },
                 ],
@@ -273,6 +291,8 @@ describe("the rows", () => {
             "Sortie trop volumineuse pour être affichée",
             "En attente du résultat",
             "Affiché dans le terminal (2)",
+            "Une image s&#x27;affiche dans le terminal",
+            "3 images s&#x27;affichent dans le terminal",
             "Conversation compactée ici",
             "Interrompu",
             "Les messages plus anciens s&#x27;affichent dans le terminal.",
