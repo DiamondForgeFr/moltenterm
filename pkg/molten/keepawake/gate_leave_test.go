@@ -275,3 +275,77 @@ func TestAClosedTerminalForgetsItsClaims(t *testing.T) {
 		t.Fatal("a closed terminal kept its claims")
 	}
 }
+
+// A view may leave between the look of the service at the claims (WatchingQuestions, Watching) and the gate's own, made in the
+// lock that keeps the request. Run in that order, the request is not held: nobody is left to give it back before its two
+// minutes. The hook is answered at once, so that the agent's own prompt asks it (#3070).
+func TestARequestOpenedAfterItsViewLeftIsNotHeld(t *testing.T) {
+	g := makeGateService(t)
+	gate := g.s.gate
+	g.s.watchFor(context.Background(), "block-1", testView)
+	if !gate.WatchingQuestions("block-1") || !gate.Watching("block-1") {
+		t.Fatal("the service's own look does not see the view")
+	}
+	gate.Leave("block-1", testView)
+	questions, ok := agentquestion.Read(questionInput())
+	if !ok {
+		t.Fatal("the question was not read")
+	}
+	if id := gate.Open(HoldRequest{Req: askRequest(questionInput()), Hold: GateGrace, Questions: questions}); id != "" {
+		t.Fatalf("a question was held for a view that left: %q", id)
+	}
+	if id := gate.Open(HoldRequest{Req: hookRequest("go test ./..."), Hold: GateGrace}); id != "" {
+		t.Fatalf("a permission was held for a view that left: %q", id)
+	}
+	if len(requestsOf(gate, "block-1")) != 0 {
+		t.Fatalf("a request is shown with nobody to give it back: %+v", requestsOf(gate, "block-1"))
+	}
+	for i := 0; i < g.timerCount(); i++ {
+		if !g.timerAt(i).stopped {
+			t.Errorf("timer %d of a request that was not kept is still running", i)
+		}
+	}
+}
+
+// What is held for each claim stays as it was: the companion's claim holds a permission, and never a question.
+func TestARequestOpenedAfterItsViewLeftIsHeldForTheCompanionOnlyWhenItIsAPermission(t *testing.T) {
+	g := makeGateService(t)
+	gate := g.s.gate
+	g.s.watchFor(context.Background(), "block-1", testView)
+	gate.Leave("block-1", testView)
+	gate.Watch("block-1")
+	questions, _ := agentquestion.Read(questionInput())
+	if id := gate.Open(HoldRequest{Req: askRequest(questionInput()), Hold: GateGrace, Questions: questions}); id != "" {
+		t.Fatalf("a question was held for the companion: %q", id)
+	}
+	id := gate.Open(HoldRequest{Req: hookRequest("go test ./..."), Hold: GateGrace})
+	if id == "" {
+		t.Fatal("a permission was not held for the companion")
+	}
+	if held := requestsOf(gate, "block-1"); len(held) != 1 || held[0].Id != id || held[0].State != RequestHeld {
+		t.Fatalf("shown %+v", held)
+	}
+}
+
+// A request that is refused for want of a claim takes nothing from the terminal: the one held before it stays, and goes back
+// when its own claim's lapse says so, as it always did.
+func TestARequestRefusedForWantOfAClaimLeavesTheHeldOneAlone(t *testing.T) {
+	g := makeGateService(t)
+	out, shown := g.heldQuestion(questionInput())
+	g.waitTimers(2)
+	g.advance(ViewLease + time.Second)
+	if id := g.s.gate.Open(HoldRequest{Req: hookRequest("go vet ./..."), Hold: GateGrace}); id != "" {
+		t.Fatalf("a request was held with no claim left: %q", id)
+	}
+	noAnswerYet(t, out)
+	if held := requestsOf(g.s.gate, "block-1"); len(held) != 1 || held[0].Id != shown.Id || held[0].State != RequestHeld {
+		t.Fatalf("the question held before was taken away: %+v", held)
+	}
+	g.fire(1)
+	if a := recvAnswer(t, out); a.Decision != "" {
+		t.Fatalf("the hook was answered: %+v", a)
+	}
+	if !g.inFlight() {
+		t.Fatal("a question given back at the lapse is not in flight")
+	}
+}

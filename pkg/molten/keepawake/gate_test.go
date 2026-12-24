@@ -177,9 +177,11 @@ func holdRequest(blockId string, command string) PermissionRequest {
 	}
 }
 
-// holdAsync starts a hold and returns what it answers once the request shows in the gate's state.
+// holdAsync starts a hold, with a window showing the request's terminal (a request is held only for one), and returns what it
+// answers once the request shows in the gate's state.
 func (f *gateFixture) holdAsync(g *Gate, req PermissionRequest, hold time.Duration) (<-chan PermissionAnswer, GateRequest) {
 	f.t.Helper()
+	g.Watch(req.BlockId)
 	out := make(chan PermissionAnswer, 1)
 	go func() { out <- g.Hold(context.Background(), HoldRequest{Req: req, Hold: hold}) }()
 	var shown GateRequest
@@ -293,6 +295,7 @@ func TestGateGraceDelayReleasesTheRequest(t *testing.T) {
 func TestGateHookGivingUpEndsTheRequest(t *testing.T) {
 	f := makeGateFixture(t)
 	g := f.gate()
+	g.Watch("block-1")
 	ctx, cancel := context.WithCancel(context.Background())
 	out := make(chan PermissionAnswer, 1)
 	go func() { out <- g.Hold(ctx, HoldRequest{Req: holdRequest("block-1", "ls"), Hold: time.Minute}) }()
