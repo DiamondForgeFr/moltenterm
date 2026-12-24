@@ -5,10 +5,12 @@ package companion
 
 import (
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
+	"github.com/wavetermdev/waveterm/pkg/molten/termtext"
 	"github.com/wavetermdev/waveterm/pkg/molten/uimsg"
 )
 
@@ -69,6 +71,39 @@ type ConversationView struct {
 	Keys  []string   `json:"keys,omitempty"`
 	// Earlier: older turns exist than the ones Keys lists.
 	Earlier bool `json:"earlier,omitempty"`
+	// Subagents: the sub-agents the main agent started, whole at every answer: the view draws a line for each, and their
+	// state changes with no new turn.
+	Subagents []ConvSubagent `json:"subagents,omitempty"`
+}
+
+// convMaxSubagents is how many sub-agents an answer lists, the ones at work first.
+const convMaxSubagents = 24
+
+func convSubagents(subs []SubagentInfo) []ConvSubagent {
+	if len(subs) == 0 {
+		return nil
+	}
+	out := make([]ConvSubagent, 0, min(len(subs), convMaxSubagents))
+	for _, s := range subs {
+		out = append(out, ConvSubagent{
+			Id: s.Id, Description: cutString(termtext.RevealHidden(termtext.Plain(oneLine(s.Description))), convTargetRunes*2),
+			Kind: cutString(termtext.RevealHidden(termtext.Plain(oneLine(s.Kind))), 80), State: s.State, Background: s.Background,
+			Started: s.Started, Ended: s.Ended, Since: s.Since, Waiting: s.Waiting, ParentId: s.ParentId,
+		})
+	}
+	sort.SliceStable(out, func(i, j int) bool { return subagentRank(out[i].State) < subagentRank(out[j].State) })
+	if len(out) > convMaxSubagents {
+		out = out[:convMaxSubagents]
+	}
+	return out
+}
+
+// subagentRank orders the lines: the sub-agents at work come first.
+func subagentRank(state string) int {
+	if state == SubagentRunning {
+		return 0
+	}
+	return 1
 }
 
 // ConversationPing tells a window that its conversation changed. It carries no text of the session.
@@ -228,6 +263,7 @@ func (w *watcher) conversation(since int64) ConversationView {
 	var cut bool
 	v.Turns, v.Keys, cut = tl.Turns(since, convReplyBytes)
 	v.Earlier = cut || tl.Earlier()
+	v.Subagents = convSubagents(w.m.withLeadWork(w.blockId, s.Subagents()))
 	return v
 }
 

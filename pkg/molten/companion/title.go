@@ -85,6 +85,23 @@ func isCommandRecord(text string) bool {
 	return commandName(text) != "" || strings.Contains(text, "<local-command-stdout>") || strings.Contains(text, "<local-command-stderr>")
 }
 
+var commandOutputRegex = regexp.MustCompile(`(?s)<local-command-std(?:out|err)>(.*?)</local-command-std(?:out|err)>`)
+
+// commandOutputEmpty tells the output record of a slash command that printed nothing (what /clear leaves): there is
+// nothing to show, in the conversation or in the terminal.
+func commandOutputEmpty(text string) bool {
+	matches := commandOutputRegex.FindAllStringSubmatch(text, -1)
+	if len(matches) == 0 {
+		return false
+	}
+	for _, m := range matches {
+		if strings.TrimSpace(m[1]) != "" {
+			return false
+		}
+	}
+	return strings.TrimSpace(commandOutputRegex.ReplaceAllString(text, "")) == ""
+}
+
 // titlePrompt is the text of a record fit to name a session: empty for commands, caveats, hook output, an
 // interruption or an image alone.
 func titlePrompt(text string) string {

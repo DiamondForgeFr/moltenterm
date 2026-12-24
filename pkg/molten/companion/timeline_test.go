@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -86,8 +87,17 @@ func shape(turns []ConvTurn) []string {
 				if item.Tool.Done {
 					line += " done"
 				}
-			case ConvUnknown, ConvImage:
+			case ConvUnknown:
 				line += fmt.Sprintf(" x%d", item.Count)
+			case ConvUser:
+				line += " " + strings.ReplaceAll(item.Text, "\n", "\\n")
+				if len(item.Images) > 0 {
+					var ns []string
+					for _, image := range item.Images {
+						ns = append(ns, strconv.Itoa(image.N))
+					}
+					line += " [images " + strings.Join(ns, ",") + "]"
+				}
 			default:
 				line += " " + strings.ReplaceAll(item.Text, "\n", "\\n")
 			}
@@ -150,7 +160,8 @@ func TestTimelineNotesCostNothingWithoutAConversation(t *testing.T) {
 	kind, name := strings.Repeat("s", 8), strings.Repeat("t", 12)
 	allocs := testing.AllocsPerRun(100, func() {
 		s.NoteUnknown(kind, name, 1)
-		s.NoteUserImages(2, false, 1, false)
+		s.NoteClear(1)
+		s.notePlan()
 		s.NoteAgentTurn(1)
 	})
 	if allocs != 0 {
@@ -268,7 +279,7 @@ func TestTimelineQueuedTakenIsTheMessage(t *testing.T) {
 		s.NoteQueue("enqueue", text, int64(i+1))
 	}
 	s.SetRecordOffset(200)
-	s.NoteUserMessage("and add a test\nkeep the old name", 3, true)
+	s.NoteUserMessage("and add a test\nkeep the old name", nil, 3, true)
 	s.SetRecordOffset(300)
 	s.NoteQueue("enqueue", "still waiting", 4)
 	wantShape(t, allTurns(t, s),
@@ -458,7 +469,7 @@ func TestTimelineTurnsAreCopies(t *testing.T) {
 	s := MakeSession()
 	s.keepTimeline()
 	s.SetRecordOffset(0)
-	s.NoteUserMessage("go", 1, false)
+	s.NoteUserMessage("go", nil, 1, false)
 	s.SetRecordOffset(10)
 	s.AddToolCall("t1", "Bash", `{"command":"ls"}`, 2)
 	turns, _, _ := s.Timeline().Turns(0, 1<<30)
@@ -505,7 +516,7 @@ func TestTimelineQueuedMatchesWholeMessages(t *testing.T) {
 	for _, tt := range tests {
 		s := queue(tt.queued...)
 		s.SetRecordOffset(1000)
-		s.NoteUserMessage(tt.taken, 10, true)
+		s.NoteUserMessage(tt.taken, nil, 10, true)
 		var left []string
 		for _, turn := range allTurns(t, s) {
 			for _, item := range turn.Items {
@@ -520,21 +531,28 @@ func TestTimelineQueuedMatchesWholeMessages(t *testing.T) {
 	}
 }
 
-// An image-only message opens its turn: the answer to it does not join the turn before. The images are said to be in the
-// terminal until the view draws them.
+// An image-only message opens its turn: the answer to it does not join the turn before. The images are those of the
+// message, numbered as its placeholders are, and the placeholders are not in its text.
 func TestTimelineImagesOpenTheirTurn(t *testing.T) {
 	turns := allTurns(t, readConversation(t, fixturePath("claude-images.jsonl")))
 	wantShape(t, turns,
 		"1 user Look at the layout",
 		"1 text It looks fine.",
-		"2 image x1",
+		"2 user  [images 1]",
 		"2 text That screenshot shows the sidebar.",
-		"3 user and this one",
-		"3 image x2",
+		"3 user and this one [images 2,3]",
 		"3 text Both are the same page.",
 	)
 	if !turns[0].Ended || !turns[1].Ended || turns[2].Ended {
 		t.Errorf("a turn per message: %+v", turns)
+	}
+	// A record with no imagePasteIds (an older Claude Code) numbers its images by their order, and every image carries the
+	// time of its message, which is how the reader of the transcript finds it.
+	if got := turns[1].Items[0].Images; len(got) != 1 || got[0].N != 1 || got[0].At != 1796144460000 {
+		t.Errorf("an older record's image: %+v", got)
+	}
+	if got := turns[2].Items[0].Images; len(got) != 2 || got[0].N != 2 || got[1].N != 3 || got[1].At != 1796144520000 {
+		t.Errorf("the images of a message with paste ids: %+v", got)
 	}
 }
 
@@ -564,7 +582,7 @@ func TestTimelineNewestTurnKeepsToTheBudget(t *testing.T) {
 	s := MakeSession()
 	s.keepTimeline()
 	s.SetRecordOffset(0)
-	s.NoteUserMessage("go", 1, false)
+	s.NoteUserMessage("go", nil, 1, false)
 	for i := 0; i < 30; i++ {
 		s.SetRecordOffset(int64(100 + i))
 		s.AddText(strings.Repeat("w", 1000)+fmt.Sprintf(" %d", i), int64(i+2))
@@ -595,7 +613,7 @@ func TestTimelineHiddenCharactersInTargets(t *testing.T) {
 	s := MakeSession()
 	s.keepTimeline()
 	s.SetRecordOffset(0)
-	s.NoteUserMessage("go\u202e", 1, false)
+	s.NoteUserMessage("go\u202e", nil, 1, false)
 	s.SetRecordOffset(10)
 	s.AddToolCall("t1", "Bash", `{"command":"rm \u202egpj.txt"}`, 2)
 	s.NoteToolInput("t1", map[string]any{"command": "cat id_rsa\u202e\u2066\n#\u200b"})
@@ -628,7 +646,7 @@ func TestTimelineAnswerEncodedOutsideTheLock(t *testing.T) {
 	}
 	locked(func() {
 		s.SetRecordOffset(0)
-		s.NoteUserMessage("run them", 1, false)
+		s.NoteUserMessage("run them", nil, 1, false)
 	})
 	for i := 0; i < 40; i++ {
 		id := fmt.Sprintf("t%d", i)

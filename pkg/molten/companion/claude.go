@@ -574,8 +574,8 @@ var claudeInterruptRegex = regexp.MustCompile(`^\[Request interrupted by user[^\
 
 // noteMessage shows a user record in the conversation: what the developer typed, without the CLI's own markup. The
 // records that hold none of it (the CLI's context for the agent, its commands' output, a compaction's summary, an
-// interruption) show as what they are, or not at all. images: how many the message holds, which the view says are in
-// the terminal.
+// interruption) show as what they are, or not at all. images: how many the message holds, which the view draws at their
+// place.
 func (a *ClaudeAdapter) noteMessage(rec map[string]any, s *Session, text string, at int64, viaQueue bool, images int) {
 	if s.Timeline() == nil || boolean(rec, "isMeta") {
 		return
@@ -585,11 +585,17 @@ func (a *ClaudeAdapter) noteMessage(rec map[string]any, s *Session, text string,
 		return
 	}
 	if line := commandLine(text); line != "" {
-		s.NoteUserMessage(line, at, viaQueue)
+		if commandName(text) == claudeClearCommand {
+			s.NoteClear(at)
+			return
+		}
+		s.NoteUserMessage(line, nil, at, viaQueue)
 		return
 	}
 	if isCommandRecord(text) {
-		s.NoteUnknown("command output", "", at)
+		if !commandOutputEmpty(text) {
+			s.NoteUnknown("command output", "", at)
+		}
 		return
 	}
 	clean := strings.TrimSpace(cleanUserText(text))
@@ -597,8 +603,31 @@ func (a *ClaudeAdapter) noteMessage(rec map[string]any, s *Session, text string,
 		s.NoteInterrupted(at)
 		return
 	}
-	s.NoteUserMessage(clean, at, viaQueue)
-	s.NoteUserImages(images, clean != "", at, viaQueue)
+	s.NoteUserMessage(clean, claudeConvImages(rec, images, at), at, viaQueue)
+}
+
+// claudeClearCommand is the command that clears the conversation: Claude Code goes on in a session of its own.
+const claudeClearCommand = "/clear"
+
+// claudeConvImages numbers the images of a message as their placeholders are: by imagePasteIds, or by their order in a
+// record of an older version that has none (FindImages reads them the same way, which is why it also gets the time).
+func claudeConvImages(rec map[string]any, count int, at int64) []ConvImage {
+	if count <= 0 {
+		return nil
+	}
+	ids := claudePasteIds(rec)
+	rtn := make([]ConvImage, 0, min(count, convMaxImages))
+	for i := 0; i < count && i < convMaxImages; i++ {
+		n := i + 1
+		if len(ids) > 0 {
+			n = 0
+			if i < len(ids) {
+				n = ids[i]
+			}
+		}
+		rtn = append(rtn, ConvImage{N: n, At: at})
+	}
+	return rtn
 }
 
 // parseSubagent follows the agents the main one starts: its Agent call (Task in older versions) names them; a

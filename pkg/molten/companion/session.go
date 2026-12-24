@@ -505,6 +505,7 @@ func (s *Session) SetTodos(todos []Todo) {
 	}
 	s.todos = todos
 	s.todosAt = s.recordAt
+	s.notePlan()
 	s.touch()
 }
 
@@ -531,6 +532,7 @@ func (s *Session) UpsertTodo(key string, text string, status string) {
 		if i >= 0 {
 			s.todos = append(s.todos[:i:i], s.todos[i+1:]...)
 			s.todosAt = s.recordAt
+			s.notePlan()
 			s.touch()
 		}
 		return
@@ -549,6 +551,7 @@ func (s *Session) UpsertTodo(key string, text string, status string) {
 		s.todos[i].Status = normaliseTodoStatus(status)
 	}
 	s.todosAt = s.recordAt
+	s.notePlan()
 	s.touch()
 }
 
@@ -619,7 +622,7 @@ func (s *Session) AddFileEdit(path string, kind string, diff string, at int64) {
 	fc.added += added
 	fc.removed += removed
 	if s.tl != nil {
-		s.tl.fileEdit(path, diff)
+		s.tl.fileEdit(path, kind, diff)
 	}
 	if diff != "" && !s.lean {
 		diff = cutString(diff, MaxDiffBytes)

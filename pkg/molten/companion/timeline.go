@@ -30,13 +30,14 @@ const (
 	ConvTool = "tool"
 	// ConvCompact: the CLI compacted its context here.
 	ConvCompact = "compact"
+	// ConvClear: the developer cleared the conversation here (/clear); the agent goes on in a session of its own.
+	ConvClear = "clear"
 	// ConvQueued: a message the developer typed while the agent worked, which the CLI holds until it takes it.
 	ConvQueued = "queued"
 	// ConvUnknown: records the adapter does not know, shown as "Shown in the terminal". Consecutive ones make one item.
 	ConvUnknown = "unknown"
-	// ConvImage: the images a message of the developer holds, which the view does not draw yet: it says they are in the
-	// terminal. Count is how many.
-	ConvImage = "image"
+	// ConvPlan: a snapshot of the agent's own plan (its task list), which the view turns into steps. It is never a row.
+	ConvPlan = "plan"
 )
 
 // The families of a tool call, for its icon. must match frontend/moltenterm-shell/conversation/conversation-model.ts
@@ -71,9 +72,56 @@ const (
 	convResultTail  = 4 * 1024
 	convTargetRunes = 200
 	convLabelRunes  = 60
+	// convDiffBytes is the most one change of a file keeps of its diff, and convMaxEdits how many files one call keeps
+	// a diff of: the counts of a call that changed more still add up.
+	convDiffBytes = 16 * 1024
+	convMaxEdits  = 8
+	// convMaxImages is how many images of one message the view draws.
+	convMaxImages = 24
+	// convPlanText cuts a step of a plan snapshot, and convMaxPlans caps the snapshots one turn holds.
+	convPlanText = 240
+	convMaxPlans = 64
 	// convOverhead is what an item costs besides its text.
 	convOverhead = 160
 )
+
+// ConvImage names an image of a message of the developer: its number in the session (the one of its "[Image #N]"
+// placeholder) and the time of the message that holds it. The window gives both back to read it (Manager.Image); it never
+// holds a path or an address. must match frontend/moltenterm-shell/conversation/conversation-model.ts
+type ConvImage struct {
+	N  int   `json:"n"`
+	At int64 `json:"at,omitempty"`
+}
+
+// ConvEdit is what one call changed in one file, as the diff the transcript records. Hidden characters in it are shown as
+// marks, as in the call's input. must match frontend/moltenterm-shell/conversation/conversation-model.ts
+type ConvEdit struct {
+	Path    string `json:"path"`
+	Kind    string `json:"kind,omitempty"`
+	Added   int    `json:"added,omitempty"`
+	Removed int    `json:"removed,omitempty"`
+	// Diff: unified hunks ("@@ ... @@", then lines that start with a space, + or -), cut to convDiffBytes at a line end.
+	Diff string `json:"diff,omitempty"`
+	Cut  bool   `json:"cut,omitempty"`
+}
+
+// ConvSubagent is a sub-agent the main agent started, for its line of the conversation. must match
+// frontend/moltenterm-shell/conversation/conversation-model.ts
+type ConvSubagent struct {
+	Id          string `json:"id"`
+	Description string `json:"description,omitempty"`
+	Kind        string `json:"kind,omitempty"`
+	// State: running, done, failed, stopped or quiet, as the companion says it.
+	State      string `json:"state"`
+	Background bool   `json:"background,omitempty"`
+	Started    int64  `json:"started,omitempty"`
+	Ended      int64  `json:"ended,omitempty"`
+	// Since: when its current turn began; absent when it is not at work.
+	Since int64 `json:"since,omitempty"`
+	// Waiting: its turn ended on background work of its own, and it runs on.
+	Waiting  bool   `json:"waiting,omitempty"`
+	ParentId string `json:"parentid,omitempty"`
+}
 
 // ConvToolCall is one tool call. must match frontend/moltenterm-shell/conversation/conversation-model.ts
 type ConvToolCall struct {
@@ -91,10 +139,12 @@ type ConvToolCall struct {
 	// TooLarge: the output was too large to be read at all.
 	TooLarge bool `json:"toolarge,omitempty"`
 	Error    bool `json:"error,omitempty"`
-	// Added, Removed, Path: what a file edit the call made changed.
+	// Added, Removed, Path: what the file edits the call made changed, in all, and the first file.
 	Added   int    `json:"added,omitempty"`
 	Removed int    `json:"removed,omitempty"`
 	Path    string `json:"path,omitempty"`
+	// Edits: the change of each file, with its diff, the first convMaxEdits of them.
+	Edits []ConvEdit `json:"edits,omitempty"`
 	// Approval: the call waits for the developer's permission.
 	Approval bool `json:"approval,omitempty"`
 	// Done: the result was recorded.
@@ -112,7 +162,11 @@ type ConvItem struct {
 	Id   string        `json:"id,omitempty"`
 	Text string        `json:"text,omitempty"`
 	Tool *ConvToolCall `json:"tool,omitempty"`
-	// Count: how many records an unknown item stands for, how many images an image item holds.
+	// Images: the images of a message of the developer, in the order of its text.
+	Images []ConvImage `json:"images,omitempty"`
+	// Plan: the agent's task list as it stood at this record (a plan item).
+	Plan []Todo `json:"plan,omitempty"`
+	// Count: how many records an unknown item stands for.
 	Count int `json:"count,omitempty"`
 	// Cut: the text was cut to its cap.
 	Cut bool `json:"cut,omitempty"`
@@ -161,6 +215,9 @@ type Timeline struct {
 	// earlier: turns exist before the first one held (dropped from the memory).
 	earlier bool
 	bytes   int
+	// firstOff: where the first record read begins in the file. Past 0, the transcript was read from its tail only, and
+	// its start is earlier.
+	firstOff int64
 
 	// The record being parsed.
 	off         int64
@@ -179,7 +236,7 @@ type Timeline struct {
 }
 
 func makeTimeline() *Timeline {
-	return &Timeline{calls: map[string]*ConvItem{}, ids: map[string]struct{}{}, rev: nextConvRev()}
+	return &Timeline{calls: map[string]*ConvItem{}, ids: map[string]struct{}{}, rev: nextConvRev(), firstOff: -1}
 }
 
 // Rev changes with any change of the timeline.
@@ -187,9 +244,10 @@ func (tl *Timeline) Rev() int64 {
 	return tl.rev
 }
 
-// Earlier tells whether turns exist before the first one held.
+// Earlier tells whether turns exist before the first one held: some left the memory, or the transcript was read from
+// its tail.
 func (tl *Timeline) Earlier() bool {
-	return tl.earlier
+	return tl.earlier || tl.firstOff > 0
 }
 
 // Len is how many turns are held.
@@ -210,6 +268,9 @@ func (tl *Timeline) touch(turn *convTurn, item *ConvItem) {
 
 // beginRecord starts the record at off: its items are numbered from its offset.
 func (tl *Timeline) beginRecord(off int64) {
+	if tl.firstOff < 0 {
+		tl.firstOff = off
+	}
 	tl.off = off
 	tl.sub = 0
 	tl.skip = false
@@ -381,9 +442,15 @@ func (tl *Timeline) drop(item *ConvItem) {
 
 // settle updates what an item costs and tells the window its turn changed.
 func (tl *Timeline) settle(item *ConvItem) {
-	size := convOverhead + len(item.Text) + len(item.Key)
+	size := convOverhead + len(item.Text) + len(item.Key) + 24*len(item.Images)
+	for _, todo := range item.Plan {
+		size += len(todo.Text) + 32
+	}
 	if item.Tool != nil {
 		size += len(item.Tool.Input) + len(item.Tool.Result) + len(item.Tool.Target) + len(item.Tool.Path)
+		for _, edit := range item.Tool.Edits {
+			size += len(edit.Diff) + len(edit.Path) + 48
+		}
 	}
 	tl.bytes += size - item.bytes
 	item.bytes = size
@@ -417,9 +484,12 @@ func (tl *Timeline) trim() {
 // their text, follows the queue operation; several queued messages may go as one), so their queued lines go;
 // viaQueue: it reaches the agent in the middle of its turn, so it belongs to that turn, whereas any other message
 // opens the next one.
-func (tl *Timeline) userMessage(text string, at int64, viaQueue bool) {
-	text = strings.TrimSpace(termtext.Plain(text))
-	if tl.skip || text == "" {
+func (tl *Timeline) userMessage(text string, images []ConvImage, at int64, viaQueue bool) {
+	text = strings.TrimSpace(imagePlaceholderRegex.ReplaceAllString(termtext.Plain(text), ""))
+	if len(images) > convMaxImages {
+		images = images[:convMaxImages]
+	}
+	if tl.skip || (text == "" && len(images) == 0) {
 		return
 	}
 	for _, q := range takenQueued(normalizeConvText(text), tl.queued) {
@@ -435,6 +505,7 @@ func (tl *Timeline) userMessage(text string, at int64, viaQueue bool) {
 		return
 	}
 	item.Text, item.Cut = cutConvText(text, convUserBytes)
+	item.Images = slices.Clone(images)
 	tl.settle(item)
 }
 
@@ -468,24 +539,6 @@ func takenQueued(norm string, queued []*ConvItem) []*ConvItem {
 	}
 	taken, _ := walk(norm, 0)
 	return taken
-}
-
-// userImages notes the images a message of the developer holds, which the view does not draw yet: a quiet item says they
-// are in the terminal. A message of images alone (hasText false) opens its turn all the same: with no turn of its own,
-// the answer would join the one before.
-func (tl *Timeline) userImages(count int, hasText bool, at int64, viaQueue bool) {
-	if tl.skip || count <= 0 {
-		return
-	}
-	if !hasText && !viaQueue {
-		tl.startTurn(at)
-	}
-	item := tl.add(ConvImage, at)
-	if item == nil {
-		return
-	}
-	item.Count = count
-	tl.settle(item)
 }
 
 // queue follows the CLI's queue of the developer's messages: a message typed while the agent works waits there. The
@@ -595,8 +648,8 @@ func (tl *Timeline) toolTooLarge(id string) {
 	tl.settle(item)
 }
 
-// fileEdit counts what the call whose result is being read changed in a file.
-func (tl *Timeline) fileEdit(path string, diff string) {
+// fileEdit counts what the call whose result is being read changed in a file, and keeps the diff the transcript gives.
+func (tl *Timeline) fileEdit(path string, kind string, diff string) {
 	item := tl.calls[tl.callId]
 	if item == nil || tl.skip {
 		return
@@ -604,10 +657,28 @@ func (tl *Timeline) fileEdit(path string, diff string) {
 	added, removed := countDiff(diff)
 	item.Tool.Added += added
 	item.Tool.Removed += removed
+	path = cutString(termtext.RevealHidden(termtext.Plain(path)), MaxPathBytes)
 	if item.Tool.Path == "" {
-		item.Tool.Path = cutString(termtext.RevealHidden(termtext.Plain(path)), MaxPathBytes)
+		item.Tool.Path = path
+	}
+	if len(item.Tool.Edits) < convMaxEdits {
+		edit := ConvEdit{Path: path, Kind: kind, Added: added, Removed: removed}
+		edit.Diff, edit.Cut = cutDiff(termtext.RevealHidden(termtext.Plain(diff)), convDiffBytes)
+		item.Tool.Edits = append(item.Tool.Edits, edit)
 	}
 	tl.settle(item)
+}
+
+// cutDiff keeps the start of a diff up to max bytes, ending on a whole line.
+func cutDiff(diff string, max int) (string, bool) {
+	if len(diff) <= max {
+		return diff, false
+	}
+	cut := diff[:max]
+	if i := strings.LastIndexByte(cut, '\n'); i >= 0 {
+		cut = cut[:i+1]
+	}
+	return strings.ToValidUTF8(cut, ""), true
 }
 
 func (tl *Timeline) compact(at int64) {
@@ -617,6 +688,73 @@ func (tl *Timeline) compact(at int64) {
 	if item := tl.add(ConvCompact, at); item != nil {
 		tl.settle(item)
 	}
+}
+
+// clear marks where the developer cleared the conversation: a turn of its own, which holds the mark alone.
+func (tl *Timeline) clear(at int64) {
+	if tl.skip {
+		return
+	}
+	tl.startTurn(at)
+	item := tl.add(ConvClear, at)
+	if item == nil {
+		return
+	}
+	tl.settle(item)
+	tl.endTurn(at)
+}
+
+// plan keeps the agent's task list as it stands at this record. A list that did not change since the last snapshot is
+// kept once, so a turn that rewrites its list on every call holds a snapshot per change.
+func (tl *Timeline) plan(todos []Todo, at int64) {
+	if tl.skip || len(todos) == 0 {
+		return
+	}
+	if len(todos) > MaxTodos {
+		todos = todos[:MaxTodos]
+	}
+	snapshot := make([]Todo, len(todos))
+	for i, todo := range todos {
+		snapshot[i] = Todo{Text: cutString(termtext.RevealHidden(termtext.Plain(todo.Text)), convPlanText), Status: todo.Status, At: todo.At}
+	}
+	last, count := tl.lastPlan()
+	if last != nil && samePlan(last.Plan, snapshot) {
+		return
+	}
+	// A turn that keeps changing a long list would hold a copy of it for every change: past the cap the last snapshot
+	// is the one that moves on.
+	if last != nil && count >= convMaxPlans {
+		last.Plan, last.At = snapshot, at
+		tl.settle(last)
+		return
+	}
+	item := tl.add(ConvPlan, at)
+	if item == nil {
+		return
+	}
+	item.Plan = snapshot
+	tl.settle(item)
+}
+
+// lastPlan is the latest plan snapshot of the current turn, and how many the turn holds.
+func (tl *Timeline) lastPlan() (*ConvItem, int) {
+	cur := tl.current()
+	if cur == nil {
+		return nil, 0
+	}
+	var last *ConvItem
+	count := 0
+	for _, item := range cur.items {
+		if item.Kind == ConvPlan {
+			last = item
+			count++
+		}
+	}
+	return last, count
+}
+
+func samePlan(a []Todo, b []Todo) bool {
+	return slices.EqualFunc(a, b, func(x Todo, y Todo) bool { return x.Text == y.Text && x.Status == y.Status })
 }
 
 // unknown notes a record the adapter does not know, once per record; consecutive ones are one item.
@@ -669,6 +807,7 @@ func (item *ConvItem) snapshot() ConvItem {
 	out.turn = nil
 	if item.Tool != nil {
 		tool := *item.Tool
+		tool.Edits = slices.Clone(item.Tool.Edits)
 		out.Tool = &tool
 	}
 	return out
