@@ -5,10 +5,8 @@
 // #3067 that this step builds: an agent at work, a long finished turn with its text, a call that waits for permission, a
 // message the agent has not taken yet, a session that holds nothing yet, and the reasons there is no conversation. The
 // frames hold the real view. ?lang=fr shows them in French, ?theme=light in the light theme, ?width=N sets their width
-// (360 for the narrow one) and ?frame=<name> shows one frame alone, ?frame=dialog the dialog that hosts the view.
+// (360 for the narrow one) and ?frame=<name> shows one frame alone. The terminal's own switch and the layer are in terminal-look.preview.tsx.
 
-import { useState } from "react";
-import { ConversationDialogView } from "../../moltenterm-shell/conversation/conversation-dialog";
 import {
     ConversationState,
     ConvItem,
@@ -206,15 +204,7 @@ function Frame({ name, state }: { name: string; state: ConversationState }) {
     );
 }
 
-function DialogFrameDemo() {
-    const [open, setOpen] = useState(true);
-    return open ? <ConversationDialogView state={atWork} onClose={() => setOpen(false)} /> : null;
-}
-
 export function ConversationPreview() {
-    if (Only === "dialog") {
-        return <DialogFrameDemo />;
-    }
     return (
         <div className="flex flex-col gap-6 p-4" data-testid="conversation-preview">
             {frames

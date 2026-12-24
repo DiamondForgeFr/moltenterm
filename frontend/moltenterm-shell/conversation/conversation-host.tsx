@@ -1,41 +1,57 @@
 // Copyright 2026, DiamondForge
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// Where the conversation of a terminal's agent shows while it is a preview (FR-CONV-002, #3069): a dialog over the
-// window, opened from the command panel, in a root of its own and gone once closed. The terminal underneath is neither
-// unmounted, resized nor typed into. The switch that puts the conversation in the terminal's place (#3067, step 2)
-// replaces this host; the view it hosts stays. Loaded only when the dialog opens (open-conversation.ts).
+// The conversation in front of a terminal (FR-CONV-001, #3068): the view of the session, following it. It is the only part
+// that holds the lease on the session, and the layer mounts it only while the conversation is in front and the terminal's
+// panel is on screen, so a terminal shown as itself, in another tab or off the carpet holds none and reads nothing. What
+// it held and where the developer was in it stay in the window (conversation-kept.ts), and come back with it. Loaded when
+// the conversation first shows (conversation-layer.tsx).
 
 import { openLink } from "@/app/store/global";
-import { createRoot } from "react-dom/client";
-import { ConversationDialogView } from "./conversation-dialog";
+import { useEffect, useMemo } from "react";
+import { keep, keptOf } from "./conversation-kept";
+import { ConversationState } from "./conversation-model";
+import { ConversationView } from "./conversation-view";
+import { LookReason, refusalOf } from "./look-model";
 import { useConversation } from "./use-conversation";
 
 function openAddress(url: string) {
     void openLink(url, true);
 }
 
-export function ConversationDialog({ blockId, onClose }: { blockId: string; onClose: () => void }) {
-    const state = useConversation(blockId);
-    return <ConversationDialogView state={state} onClose={onClose} onLink={openAddress} />;
+// The view with the memory of its terminal: it comes back at the place it was left, with the rows at the heights they had.
+export function ConversationHostView({ blockId, state }: { blockId: string; state: ConversationState }) {
+    const memory = useMemo(() => {
+        const kept = keptOf(blockId);
+        return kept == null ? undefined : { anchor: kept.anchor, sizes: kept.sizes };
+    }, [blockId]);
+    return (
+        <ConversationView
+            state={state}
+            onLink={openAddress}
+            memory={memory}
+            onAnchor={(anchor) => keep(blockId, { anchor })}
+            onSizes={(sizes) => keep(blockId, { sizes })}
+        />
+    );
 }
 
-let shown: () => void = null;
-
-// showConversation opens the dialog for a terminal. One at a time: the dialog's scrim keeps the command panel from
-// opening another, so a second call only happens from a route that bypasses it, and does nothing.
-export function showConversation(blockId: string): void {
-    if (shown != null) {
-        return;
+export function ConversationHost({
+    blockId,
+    onRefuse,
+}: {
+    blockId: string;
+    // The session turned out to be one the view cannot show: the terminal is in front again, with the reason.
+    onRefuse: (reason: LookReason) => void;
+}) {
+    const state = useConversation(blockId);
+    useEffect(() => {
+        if (state.status === "reason") {
+            onRefuse(refusalOf(state.message, state.messagetext));
+        }
+    }, [state.status, state.message, state.messagetext]);
+    if (state.status === "reason") {
+        return null;
     }
-    const container = document.createElement("div");
-    document.body.appendChild(container);
-    const root = createRoot(container);
-    const close = () => {
-        shown = null;
-        root.unmount();
-        container.remove();
-    };
-    shown = close;
-    root.render(<ConversationDialog blockId={blockId} onClose={close} />);
+    return <ConversationHostView blockId={blockId} state={state} />;
 }

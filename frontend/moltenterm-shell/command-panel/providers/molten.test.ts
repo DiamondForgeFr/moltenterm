@@ -16,6 +16,7 @@ const state = vi.hoisted(() => ({
     project: "/p/moltenterm",
     remembered: {} as Record<string, number>,
     sets: [] as { atom: unknown; value: unknown }[],
+    look: "terminal" as "terminal" | "conversation",
 }));
 
 vi.mock("@/app/store/global", () => {
@@ -77,12 +78,18 @@ vi.mock("../../mission/line-map-store", () => ({
         state.remembered[dir] = days;
     },
 }));
-vi.mock("../../conversation/open-conversation", () => ({ openConversation: vi.fn() }));
+vi.mock("../../conversation/look-keys", () => ({
+    toggleFocusedLook: vi.fn(() => true),
+    conversationToggleKeys: () => "⇧⌘Y",
+}));
+vi.mock("../../conversation/look-store", () => ({
+    LookStore: { getInstance: () => ({ state: () => ({ wanted: state.look }) }) },
+}));
 vi.mock("../../shortcuts/format", () => ({ formatShortcutById: (id: string) => (id === "companion" ? "⌘⇧J" : "") }));
 
 import { setTestMatrix } from "../../agent-info/agent-features-fixture";
 import { toggleCompanion } from "../../companion/companion-open";
-import { openConversation } from "../../conversation/open-conversation";
+import { toggleFocusedLook } from "../../conversation/look-keys";
 import { activeScope, canReset, effectiveValue, resetItem, setItemValue } from "../panel-model";
 import { collectPanel } from "../panel-registry";
 import { PanelContext, PanelItem, PanelSection } from "../panel-types";
@@ -129,6 +136,7 @@ beforeEach(() => {
     state.reduced = false;
     state.remembered = {};
     state.sets = [];
+    state.look = "terminal";
 });
 
 describe("MoltenTerm section (FR-SHELL-049-AC1, DS-SHELL-089, TC-SHELL-107)", () => {
@@ -168,9 +176,18 @@ describe("MoltenTerm section (FR-SHELL-049-AC1, DS-SHELL-089, TC-SHELL-107)", ()
         expect(find(MoltenProvider.sections(claude), "molten:conversation")).toBeNull();
         state.settings = { "conversation:preview": true };
         const item = find(MoltenProvider.sections(claude), "molten:conversation");
-        expect(item).toMatchObject({ type: "action", label: "Show as conversation (preview)" });
+        expect(item).toMatchObject({
+            type: "action",
+            label: "Show as conversation (preview)",
+            shortcut: "⇧⌘Y",
+        });
         item.run();
-        expect(openConversation).toHaveBeenCalledWith("b1");
+        expect(toggleFocusedLook).toHaveBeenCalledWith("b1");
+        state.look = "conversation";
+        expect(find(MoltenProvider.sections(claude), "molten:conversation")).toMatchObject({
+            label: "Show the terminal",
+            icon: "terminal",
+        });
         for (const caps of [
             ["terminal"],
             ["terminal", "agent", "agent:codex"],

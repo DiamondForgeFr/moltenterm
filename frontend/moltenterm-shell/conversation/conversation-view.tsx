@@ -21,12 +21,21 @@ import {
     Wrench,
     type LucideIcon,
 } from "lucide-react";
-import { memo, useLayoutEffect, useRef } from "react";
+import { memo, useEffect, useLayoutEffect, useRef } from "react";
 import { EmptyState } from "../empty-state";
 import { useT } from "../i18n/i18n";
 import { serverText } from "../i18n/server-text";
 import { Tag } from "../suite/labels";
 import { DominoLoader } from "../suite/suite";
+import {
+    anchorAt,
+    firstEndingAfter,
+    placeRows,
+    ScrollAnchor,
+    ScrollMemory,
+    scrollTopOf,
+    sizesOf,
+} from "./conversation-kept";
 import { ConversationMarkdown } from "./conversation-markdown";
 import {
     ConversationRow,
@@ -187,37 +196,105 @@ export const ConversationRowView = memo(function ConversationRowView({
     return null;
 });
 
-function ConversationList({ rows, onLink }: { rows: ConversationRow[]; onLink?: OnLink }) {
+export type ListMemory = {
+    // Where the list starts: the place the developer was at when it was last drawn.
+    memory?: ScrollMemory;
+    // Called as the developer scrolls, with the place they are at.
+    onAnchor?: (anchor: ScrollAnchor) => void;
+    // Called once the list goes away, with the height of every row it drew.
+    onSizes?: (sizes: Record<string, number>) => void;
+};
+
+function ConversationList({
+    rows,
+    onLink,
+    memory,
+    onAnchor,
+    onSizes,
+}: { rows: ConversationRow[]; onLink?: OnLink } & ListMemory) {
     const t = useT();
     const scrollRef = useRef<HTMLDivElement>(null);
     // True while the developer is at the end of the list: what arrives then scrolls into view. Once they scroll up it
     // stays false, and nothing moves under them, until they come back to the end.
-    const following = useRef(true);
+    const following = useRef(memory?.anchor?.following ?? true);
+    const sizes = useRef(memory?.sizes ?? {});
+    const rowsRef = useRef(rows);
+    rowsRef.current = rows;
+    // Computed once: the list opens where it was left, so that its first frame is the right one.
+    const startAt = useRef<number>(undefined);
+    if (startAt.current === undefined) {
+        const placed = placeRows(
+            rows.map((row) => row.key),
+            sizes.current,
+            EstimatedRowPx
+        );
+        startAt.current = scrollTopOf(memory?.anchor, placed);
+        if (startAt.current != null) {
+            following.current = false;
+        }
+    }
     const virtualizer = useVirtualizer({
         count: rows.length,
         getScrollElement: () => scrollRef.current,
-        estimateSize: () => EstimatedRowPx,
+        estimateSize: (index) => sizes.current[rows[index].key] ?? EstimatedRowPx,
         overscan: OverscanRows,
         getItemKey: (index) => rows[index].key,
+        initialOffset: startAt.current ?? 0,
     });
     const total = virtualizer.getTotalSize();
+    useLayoutEffect(() => {
+        const el = scrollRef.current;
+        if (el != null && startAt.current != null) {
+            el.scrollTop = startAt.current;
+        }
+        // The focus a switch gave the conversation waited for the list: it goes to it now, for the keys that scroll.
+        const holder = el?.closest<HTMLElement>("[data-conv-focus]");
+        if (el != null && holder != null && document.activeElement === holder) {
+            el.focus({ preventScroll: true });
+        }
+    }, []);
     useLayoutEffect(() => {
         const el = scrollRef.current;
         if (el != null && following.current) {
             el.scrollTop = el.scrollHeight;
         }
     }, [total, rows.length]);
+    useEffect(
+        () => () => {
+            const drawn = virtualizer.measurementsCache.flatMap((m) => {
+                const row = rowsRef.current[m.index];
+                return row == null ? [] : [{ key: row.key, start: m.start, end: m.end }];
+            });
+            onSizes?.(sizesOf(drawn));
+        },
+        []
+    );
     const onScroll = () => {
         const el = scrollRef.current;
-        if (el != null) {
-            following.current = isNearEnd(el.scrollHeight, el.scrollTop, el.clientHeight);
+        if (el == null) {
+            return;
         }
+        following.current = isNearEnd(el.scrollHeight, el.scrollTop, el.clientHeight);
+        if (onAnchor == null) {
+            return;
+        }
+        const measured = virtualizer.measurementsCache;
+        const top = measured[firstEndingAfter(measured, el.scrollTop)];
+        const row = top == null ? null : rowsRef.current[top.index];
+        onAnchor(
+            anchorAt(
+                row == null ? [] : [{ key: row.key, start: top.start, end: top.end }],
+                el.scrollTop,
+                following.current
+            )
+        );
     };
     return (
         <div
             ref={scrollRef}
             className="mt-conv-scroll"
             role="log"
+            tabIndex={0}
             aria-label={t("conversation.list")}
             aria-live="off"
             onScroll={onScroll}
@@ -254,12 +331,15 @@ export function ConversationView({
     state,
     onLink,
     className,
+    memory,
+    onAnchor,
+    onSizes,
 }: {
     state: ConversationState;
     // Opens an http or https address of the agent's text. Without it, no link is a click target.
     onLink?: OnLink;
     className?: string;
-}) {
+} & ListMemory) {
     const t = useT();
     const rows = conversationRows(state);
     let body: React.ReactNode;
@@ -284,7 +364,7 @@ export function ConversationView({
             />
         );
     } else {
-        body = <ConversationList rows={rows} onLink={onLink} />;
+        body = <ConversationList rows={rows} onLink={onLink} memory={memory} onAnchor={onAnchor} onSizes={onSizes} />;
     }
     return (
         <div className={cn("mt-conv", className)} data-testid="conversation" data-status={state.status}>

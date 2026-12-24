@@ -59,6 +59,7 @@ import {
     newerView,
     statusMessage,
 } from "./companion-model";
+import { answerSessionPicker, sessionPickRequestAtom } from "./companion-pick-request";
 import { saveCompanionLayout, useCompanionLayout } from "./companion-prefs";
 import { CompanionSessions } from "./companion-session-store";
 import { SessionHistoryList } from "./companion-session-ui";
@@ -241,6 +242,15 @@ function CompanionPanelBody({ model }: ViewComponentProps<CompanionViewModel>) {
         setIntegrationOpen(false);
         setArranging(false);
     }, [target, view?.agent]);
+    // #3068: the conversation of this terminal sends the developer here to choose the session.
+    const pickRequest = useAtomValue(sessionPickRequestAtom);
+    // It waits for the view to load: the reset above runs again when the agent first shows, and would close the list.
+    useEffect(() => {
+        if (pickRequest != null && target && view != null && pickRequest.blockid === target) {
+            setHistory(true);
+            answerSessionPicker(pickRequest);
+        }
+    }, [pickRequest, target, view?.agent, view == null]);
     useEffect(() => {
         if (target && view?.agent) {
             fireAndForget(() => AgentHookOffers.getInstance().refresh(target));

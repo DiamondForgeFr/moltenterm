@@ -38,13 +38,17 @@ export type ConversationFollow = {
     viewId: string;
     deps: ConversationDeps;
     onState: (state: ConversationState) => void;
+    // What the window kept of this conversation while no view followed it (#3068): wavesrv's first answer is then only
+    // what changed since, and what the view held stays where it is. Revisions only grow across leases, so a revision the
+    // window holds is never ahead of wavesrv's.
+    initial?: ConversationState;
 };
 
 // followConversation starts following and returns what ends it: the lease is closed in wavesrv, which frees the
 // conversation it built once no other view holds it.
 export function followConversation(follow: ConversationFollow): () => void {
     const { blockId, viewId, deps, onState } = follow;
-    let state = emptyConversation();
+    let state = follow.initial?.status === "ready" ? follow.initial : emptyConversation();
     let stopped = false;
     let running = false;
     let again = false;
