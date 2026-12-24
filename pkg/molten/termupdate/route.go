@@ -16,6 +16,7 @@ import (
 	"github.com/wavetermdev/waveterm/pkg/molten/agentcontinuity"
 	"github.com/wavetermdev/waveterm/pkg/molten/attention"
 	"github.com/wavetermdev/waveterm/pkg/molten/companion"
+	"github.com/wavetermdev/waveterm/pkg/molten/keepawake"
 	"github.com/wavetermdev/waveterm/pkg/molten/localroute"
 	"github.com/wavetermdev/waveterm/pkg/molten/proctree"
 	"github.com/wavetermdev/waveterm/pkg/panichandler"
@@ -182,6 +183,10 @@ func makeService() *service {
 		InputState:  s.inputs.state,
 		ExpectOwn:   s.inputs.expectOwn,
 		WatchOwn:    s.inputs.watchOwn,
+		// A permission request of the agent that may be on its screen is the gate's own to know (keepawake/flight.go).
+		RequestInFlight:    keepawake.RequestInFlight,
+		Integration:        attention.AgentIntegration,
+		ConversationAtRest: companion.ConversationAtRest,
 		EffortLevels: func(agent string, model string) []string {
 			return agentcontinuity.EffortLevels(agentEnv(), agent, model)
 		},
@@ -388,6 +393,17 @@ func (s *service) handle(_ context.Context, command string, _ localroute.Caller,
 		ctx, cancel := context.WithTimeout(context.Background(), runTimeout)
 		defer cancel()
 		return s.updater.AgentInput(ctx, req), nil
+	case ConversationSendCommand:
+		var req ConversationRequest
+		if err := utilfn.ReUnmarshal(&req, data); err != nil {
+			return nil, err
+		}
+		if req.BlockId == "" {
+			return nil, fmt.Errorf("no terminal given")
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), runTimeout)
+		defer cancel()
+		return s.updater.typeConversation(ctx, req), nil
 	case AgentRestartCommand:
 		var req AgentRestartRequest
 		if err := utilfn.ReUnmarshal(&req, data); err != nil {

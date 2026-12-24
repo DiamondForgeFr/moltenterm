@@ -13191,6 +13191,16 @@
                 "typeddraft": "Tapé dans l'invite de {agent} sans Entrée : vous y avez peut-être un message non envoyé.",
                 "typed": "Tapé dans l'invite de {agent} : ajoutez ce qu'il faut faire et appuyez sur Entrée."
             },
+            "conversation": {
+                "toolong": "Ce message dépasse {max} caractères : raccourcissez-le. Rien n'a été tapé.",
+                "notyet": "Écrire à {agent} depuis la conversation n'est pas encore possible : écrivez dans son terminal. Rien n'a été tapé.",
+                "slashstart": "Un message qui commence par / est lu par {agent} comme une commande : écrivez la commande seule sur une ligne, ou commencez le message par un mot. Rien n'a été tapé.",
+                "working": "{agent} travaille et ne peut pas le prendre maintenant : envoyez-le quand il aura fini, ou arrêtez-le. Rien n'a été tapé.",
+                "requestpending": "{agent} demande peut-être une autorisation dans son terminal : répondez-y d'abord. Entrée n'a pas été pressée.",
+                "menuopen": "{agent} affiche un menu dans son terminal : fermez-le d'abord. Entrée n'a pas été pressée.",
+                "humandraft": "Un texte attend dans l'invite du terminal de {agent} : envoyez-le ou effacez-le là-bas. Rien n'a été tapé.",
+                "leftover": "Un message précédent de MoltenTerm est encore dans l'invite de {agent} : attendez que {agent} ait fini, puis envoyez à nouveau. Rien n'a été tapé."
+            },
             "update": {
                 "programbusy": "Terminez ou arrêtez d'abord {program} : mettre à jour le terminal remplace son shell.",
                 "needconfirm": "Redémarrer {agent} avec la connexion de MoltenTerm ? La conversation reprend.",

@@ -13191,6 +13191,16 @@
                 "unknownprompt": "{agent}'s prompt may hold text MoltenTerm did not see: nothing was typed.",
                 "typed": "Typed in {agent}'s prompt: add what to do and press Enter."
             },
+            "conversation": {
+                "toolong": "This message is longer than {max} characters: shorten it. Nothing was typed.",
+                "notyet": "Writing to {agent} from the conversation is not available yet: write in its terminal. Nothing was typed.",
+                "slashstart": "A message that starts with / is read by {agent} as a command: write the command alone on one line, or start the message with a word. Nothing was typed.",
+                "working": "{agent} is working and cannot take this now: send it when it has finished, or stop it. Nothing was typed.",
+                "requestpending": "{agent} may be asking for permission in its terminal: answer it there first. Enter was not pressed.",
+                "menuopen": "{agent} shows a menu in its terminal: close it there first. Enter was not pressed.",
+                "humandraft": "Text is waiting in {agent}'s terminal prompt: send or clear it there. Nothing was typed.",
+                "leftover": "An earlier message of MoltenTerm is still in {agent}'s prompt: wait for {agent} to finish, then send again. Nothing was typed."
+            },
             "update": {
                 "programbusy": "Finish or stop {program} first: updating the terminal replaces its shell.",
                 "needconfirm": "Restart {agent} with MoltenTerm's agent hookup? The conversation resumes.",

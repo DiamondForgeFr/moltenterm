@@ -138,6 +138,9 @@ type AgentInputState struct {
 	Own     bool
 	Known   bool
 	Precise bool
+	// Menu: a command that opens one of the agent's menus was submitted, and no key that closes it was seen since: the
+	// next key may land on a menu entry, not on the prompt (conversation.go).
+	Menu bool
 }
 
 // AgentInputInfo is what the panel shows before a command: the mode and whether a draft may be cleared.
@@ -437,6 +440,13 @@ func (u *Updater) sendToForegroundAgent(blockId string, agent molten.AgentProces
 // input watch so that a leftover of them may be cleared. Only that path is own: anything else MoltenTerm types (a
 // hand-off, a share line) is never cleared.
 func (u *Updater) sendSteps(blockId string, agent molten.AgentProcess, shellPid int32, steps []string, own bool) (bool, error) {
+	return u.sendCheckedSteps(blockId, agent, shellPid, steps, own, nil)
+}
+
+// sendCheckedSteps is sendSteps with a last look: before is asked right before each key, once everything that can take
+// time (the foreground look, the attach) is done, and a false stops the steps there, with nothing of that key sent. The
+// conversation's checks run in it, so none is older than the key it guards by more than a call.
+func (u *Updater) sendCheckedSteps(blockId string, agent molten.AgentProcess, shellPid int32, steps []string, own bool, before func() bool) (bool, error) {
 	if u.foregroundBlocker(agent, shellPid) != "" {
 		return false, nil
 	}
@@ -448,6 +458,9 @@ func (u *Updater) sendSteps(blockId string, agent molten.AgentProcess, shellPid 
 		return false, nil
 	}
 	for _, step := range steps {
+		if before != nil && !before() {
+			return false, nil
+		}
 		data := []byte(step)
 		takeBack := func() {}
 		if own && u.env.ExpectOwn != nil {

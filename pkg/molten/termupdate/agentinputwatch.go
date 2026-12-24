@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"slices"
 	"sync"
+	"unicode/utf8"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
 	"github.com/wavetermdev/waveterm/pkg/molten/termtext"
@@ -124,6 +125,91 @@ type paneInput struct {
 	foreign bool
 	// known: the watch saw this prompt emptied.
 	known bool
+	// line follows the first characters of the line being typed, and menu says a command that opens one of the agent's
+	// menus was submitted and nothing closed the menu since (conversation.go).
+	line lineTracker
+	menu bool
+}
+
+// maxTrackedLine bounds what is kept of the line being typed: a command's name and a few arguments.
+const maxTrackedLine = 64
+
+// lineTracker follows the first characters of the input line, to tell the submitted line that opens a menu from any other.
+type lineTracker struct {
+	text    []byte
+	inPaste bool
+}
+
+func (t *lineTracker) add(c byte) {
+	if len(t.text) < maxTrackedLine {
+		t.text = append(t.text, c)
+	}
+}
+
+func (t *lineTracker) dropLast() {
+	if len(t.text) == 0 {
+		return
+	}
+	_, size := utf8.DecodeLastRune(t.text)
+	t.text = t.text[:len(t.text)-size]
+}
+
+// feed applies the input: submitted holds each line Enter sent; closes: a key that leaves a menu was seen (Escape alone,
+// Enter, Ctrl+C), whatever the line was.
+func (t *lineTracker) feed(data []byte) (submitted []string, closes bool) {
+	for i := 0; i < len(data); i++ {
+		c := data[i]
+		switch {
+		case c == 0x1b:
+			if i+1 >= len(data) {
+				closes = true
+				continue
+			}
+			next := data[i+1]
+			if next == '\r' || next == '\n' {
+				t.add(' ')
+				i++
+				continue
+			}
+			if next != '[' && next != 'O' {
+				i++
+				continue
+			}
+			j := i + 2
+			for j < len(data) && (data[j] < 0x40 || data[j] > 0x7e) {
+				j++
+			}
+			if next == '[' && j < len(data) && data[j] == '~' {
+				switch string(data[i+2 : j]) {
+				case "200":
+					t.inPaste = true
+				case "201":
+					t.inPaste = false
+				}
+			}
+			i = j
+		case c == '\r' || c == '\n':
+			if t.inPaste {
+				t.add(' ')
+				continue
+			}
+			if len(t.text) > 0 {
+				submitted = append(submitted, string(t.text))
+			}
+			t.text = t.text[:0]
+			closes = true
+		case c == 0x15:
+			t.text = t.text[:0]
+		case c == 0x03:
+			t.text = t.text[:0]
+			closes = true
+		case c == 0x7f || c == 0x08:
+			t.dropLast()
+		case c >= 0x20:
+			t.add(c)
+		}
+	}
+	return submitted, closes
 }
 
 // maxOwnPending bounds the chunks MoltenTerm said it would type into one terminal and that did not come through yet.
@@ -285,6 +371,15 @@ func (w *inputWatch) inputLocked(blockId string, run molten.AgentRunInfo, data [
 		return nil, false
 	}
 	p.draft = draft
+	submitted, closes := p.line.feed(data)
+	if closes {
+		p.menu = false
+	}
+	for _, line := range submitted {
+		if opensMenu(run.Agent, line) {
+			p.menu = true
+		}
+	}
 	was := p.foreign
 	emptied := false
 	switch {
@@ -344,5 +439,6 @@ func (w *inputWatch) state(blockId string) AgentInputState {
 		Own:     p.draft && !p.foreign,
 		Known:   p.known,
 		Precise: precise,
+		Menu:    p.menu,
 	}
 }

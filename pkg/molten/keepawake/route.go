@@ -537,6 +537,7 @@ var startOnce sync.Once
 func Start(hooks Hooks) {
 	startOnce.Do(func() {
 		s := makeService(hooks)
+		activeGate.Store(s.gate)
 		attention.OnShellMark(s.observeMark)
 		if _, err := localroute.Register(wshutil.DefaultRouter, (&routeLink{s: s}).route()); err != nil {
 			log.Printf("molten: keep-awake route not started: %v\n", err)

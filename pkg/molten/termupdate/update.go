@@ -100,6 +100,15 @@ type Env struct {
 	ExpectOwn func(blockId string, data []byte) func()
 	// WatchOwn tells onForeign when a human's text comes into or leaves the terminal's prompt (nil onForeign stops).
 	WatchOwn func(blockId string, onForeign func(foreign bool))
+	// RequestInFlight tells whether a permission request of the terminal's agent may be on its screen (the conversation
+	// view's check 6, keepawake.RequestInFlight); nil: the conversation view types nothing.
+	RequestInFlight func(blockId string) bool
+	// Integration is the agent hookup report of a terminal's run: whether its permission hook is active (check 4 of the
+	// conversation view). nil: it is not known to be.
+	Integration func(blockId string) (molten.AgentIntegrationReport, bool)
+	// ConversationAtRest: the transcript of a run whose hooks report no states shows it at its prompt (companion.
+	// ConversationAtRest); nil: it does not.
+	ConversationAtRest func(blockId string) bool
 	// EffortLevels: the effort levels an agent takes for a model, in its order (#549); EffortKeysRemapped: the user
 	// moved the agent's effort keys; ClearEffort: forget a run's effort until its agent reports it again.
 	EffortLevels       func(agent string, model string) []string
