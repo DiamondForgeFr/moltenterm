@@ -193,6 +193,8 @@ type BatchItem struct {
 	Code   string   `json:"code,omitempty"`
 	// Status: GitHub's HTTP status when it did not answer (BatchReasonUnavailable).
 	Status int `json:"status,omitempty"`
+	// Count: the review threads still open when the plan held the merge for them (Code threadsopen, FR-REV-037).
+	Count int `json:"count,omitempty"`
 	// ByYou: the developer withdrew it.
 	ByYou bool `json:"byyou,omitempty"`
 	// Head: the head read last; Rebases: how many times the agent rebased it; CiRuns: the CI runs it redid.

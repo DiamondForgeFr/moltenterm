@@ -42,6 +42,19 @@ type batchStop struct {
 	detail string
 	code   string
 	status int
+	// count: how many review threads hold the merge, with the code of the plan's check that says so.
+	count int
+}
+
+// heldStop is the stop of a merge the plan holds back: the plan's own check is named by its code, and the open review
+// threads counted, so the row says why in the plan's words (FR-REV-037) and not only "merge failed". code: the merge
+// record's, when no review check is what held it.
+func heldStop(blocking *MergeCheck, code string) batchStop {
+	stop := batchStop{reason: BatchReasonMergeFailed, code: code}
+	if blocking != nil && (blocking.Id == CheckIdReview || blocking.Id == CheckIdThreads) {
+		stop.code, stop.count = blocking.Code, blocking.Count
+	}
+	return stop
 }
 
 // unavailableStop: a stop on a raw error that is only GitHub not answering says so (#1871), so the developer is told to
@@ -263,7 +276,7 @@ func (b *BatchRunner) stopItem(ctl *batchCtl, i int, stop batchStop) int {
 	}
 	b.setItem(ctl, i, func(it *BatchItem) {
 		it.State, it.Reason, it.Names, it.Note, it.Detail, it.Code = state, stop.reason, stop.names, stop.note, stop.detail, stop.code
-		it.Status = stop.status
+		it.Status, it.Count = stop.status, stop.count
 		it.Waiting = false
 		if state == BatchItemStopped {
 			it.EndedAt = b.env.Now().UnixMilli()
@@ -759,7 +772,7 @@ func (b *BatchRunner) merge(ctx context.Context, ctl *batchCtl, i int, k PrKey, 
 			// Built on an open PR the queue did not merge first (#2953): asking again would be refused the same way.
 			return batchStopped, batchStop{reason: BatchReasonStacked, names: blocking.Names}
 		}
-		return batchAgain, batchStop{reason: BatchReasonMergeFailed, code: blocking.Code}
+		return batchAgain, heldStop(blocking, blocking.Code)
 	}
 	method, ok := batchItemMethod(item, run, plan)
 	if !ok {
@@ -809,7 +822,7 @@ func (b *BatchRunner) merge(ctx context.Context, ctl *batchCtl, i int, k PrKey, 
 			return batchStopped, batchStop{reason: BatchReasonFailing, names: final.Blocking.Names}
 		}
 		b.setItem(ctl, i, func(it *BatchItem) { it.State = BatchItemChecking })
-		return batchAgain, batchStop{reason: BatchReasonMergeFailed, code: final.Code}
+		return batchAgain, heldStop(final.Blocking, final.Code)
 	}
 	switch final.Code {
 	case MergeCodeCiFailed:
