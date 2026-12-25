@@ -27,6 +27,7 @@ import type { ServerText } from "../../i18n/server-text";
 import { noteSent } from "../conversation-draft";
 import { draftOf, keep, watchDraft } from "../conversation-kept";
 import type { ConversationState } from "../conversation-model";
+import { AttachDeps, AttachModel, DraftImage, NoAttach } from "./composer-attach";
 import { CardModel } from "./composer-card";
 import { echoText, findEchoes } from "./composer-echo";
 import {
@@ -66,6 +67,8 @@ export type ComposerFacts = {
     // The conversation's own state line draws the waiting domino (the agent works, in its prompt or in the background): the
     // field draws none, so that the page never shows two (#3070, joined with the strip of #3069).
     lineLoads?: boolean;
+    // The model the agent says it runs, as its header words it, "" when it said none (AC-10).
+    model?: string;
 };
 
 export const NoFacts: ComposerFacts = { agent: "", name: "", working: false, waiting: false, run: "" };
@@ -78,7 +81,8 @@ export function sameFacts(a: ComposerFacts, b: ComposerFacts): boolean {
         a.waiting === b.waiting &&
         a.run === b.run &&
         (a.started ?? 0) === (b.started ?? 0) &&
-        (a.lineLoads ?? false) === (b.lineLoads ?? false)
+        (a.lineLoads ?? false) === (b.lineLoads ?? false) &&
+        (a.model ?? "") === (b.model ?? "")
     );
 }
 
@@ -102,6 +106,8 @@ export type ComposerDeps = {
     // Tells wavesrv, until the returned function is called, that a window shows this conversation: it holds the terminal's
     // requests and the agent's questions for it only then.
     watch: () => () => void;
+    // What reads wavesrv for the images, the files and the commands of a message (composer-attach.ts); none without it.
+    attach?: AttachDeps;
 };
 
 // What a window without the permission gate gives: the agent asks nothing there, and nothing is answered.
@@ -124,6 +130,9 @@ export type PendingMessage = {
     sentAt: number;
     run: string;
     kind: ConversationKind;
+    // The images the message holds: shown with it while it is on its way, given back if it is refused, and their copies taken
+    // away once the session shows the message.
+    images?: DraftImage[];
 };
 
 export type NoticeOffer = "" | "clear" | "interrupt" | "goto";
@@ -139,6 +148,9 @@ export type ComposerNotice = {
     offer: NoticeOffer;
     // The text was typed into the agent's prompt, where it waits, but not sent.
     typed: boolean;
+    // What was pasted for the images is, or may be, in the prompt too, and the next send is not a plain replacement of it: the
+    // watch no longer follows that prompt, so a send asks for the writer's gesture until it is seen emptied.
+    pasted: boolean;
     // The run the refusal was about. A refusal is shown only while that run is the terminal's agent: what it offers (to clear
     // the prompt) was made for that run's prompt, never for another's.
     run?: string;
@@ -193,6 +205,8 @@ export class ComposerModel {
     controlAtom: Atom<ComposerControl>;
     // What the developer does with the question or the permission request in the field's place.
     card: CardModel;
+    // The images, the files and the commands the draft may hold besides its words.
+    attach: AttachModel;
     private sequence = 0;
     private noticeSequence = 0;
     private timers = new Map<string, () => void>();
@@ -249,14 +263,22 @@ export class ComposerModel {
                     localKey,
                     offer: reason === "gone" ? "" : "goto",
                     typed: false,
+                    pasted: false,
                     run: this.read(deps.facts).run,
                 }),
             live: () => !this.disposed,
         });
+        this.attach = new AttachModel({
+            deps: deps.attach ?? NoAttach,
+            readDraft: () => draftOf(blockId),
+            writeDraft: (text) => this.edit(text),
+            say: (said) => this.say({ ...said, offer: "", typed: false, pasted: false }),
+        });
         this.controlAtom = atom((get) => {
             const busy = get(this.busyAtom) || get(this.stoppingAtom);
-            if (get(this.draftAtom).trim() !== "") {
-                return { kind: "send", disabled: busy };
+            const staging = get(this.attach.stagingAtom).length > 0;
+            if (get(this.draftAtom).trim() !== "" || get(this.attach.imagesAtom).length > 0) {
+                return { kind: "send", disabled: busy || staging };
             }
             if (get(this.busyAtom)) {
                 return { kind: "send", disabled: true };
@@ -289,7 +311,10 @@ export class ComposerModel {
         );
     }
 
-    private dropPending(ids: string[]) {
+    // release: the images of the messages leave with them, their copies taken away; a message that is refused keeps them, to give
+    // them back.
+    private dropPending(ids: string[], release = true) {
+        const dropped = this.pending().filter((p) => ids.includes(p.id));
         for (const id of ids) {
             this.timers.get(id)?.();
             this.timers.delete(id);
@@ -298,6 +323,9 @@ export class ComposerModel {
             this.pendingAtom,
             this.pending().filter((p) => !ids.includes(p.id))
         );
+        if (release) {
+            this.attach.release(dropped.flatMap((p) => p.images ?? []));
+        }
     }
 
     private writeDraft(text: string) {
@@ -379,8 +407,13 @@ export class ComposerModel {
             this.write(this.noticeAtom, null);
             return;
         }
+        // An image still being kept would leave the message behind: the message waits for it.
+        if (this.attach.keeping()) {
+            return;
+        }
         const text = this.read(this.draftAtom).trim();
-        if (text === "") {
+        const images = this.attach.images();
+        if (text === "" && images.length === 0) {
             return;
         }
         if (charCount(text) > MaxMessageChars) {
@@ -390,15 +423,17 @@ export class ComposerModel {
                 messagetext: { code: "termupdate.conversation.toolong", vars: { max: String(MaxMessageChars) } },
                 offer: "",
                 typed: false,
+                pasted: false,
                 run: facts.run,
             });
             return;
         }
         this.sequence++;
         const id = `m${this.sequence}`;
+        const held = this.attach.takeImages();
         this.write(this.pendingAtom, [
             ...this.pending(),
-            { id, text, norm: echoText(text), phase: "sending", sentAt: 0, run: facts.run, kind: "" },
+            { id, text, norm: echoText(text), phase: "sending", sentAt: 0, run: facts.run, kind: "", images: held },
         ]);
         this.writeDraft("");
         this.write(this.noticeAtom, null);
@@ -410,6 +445,7 @@ export class ComposerModel {
                 blockid: this.blockId,
                 agent: facts.agent,
                 text,
+                images: held.length > 0 ? held.map((i) => i.id) : undefined,
                 runstarted: facts.started > 0 ? facts.started : undefined,
                 clearconfirmed: clear ? true : undefined,
             });
@@ -429,14 +465,16 @@ export class ComposerModel {
             return;
         }
         if (result != null && result.result !== "sent") {
-            this.dropPending([id]);
+            this.dropPending([id], false);
             this.giveBack(text);
+            this.attach.restoreImages(message.images ?? []);
             this.say({
                 reason: result.reason ?? "refused",
                 message: result.message ?? "",
                 messagetext: result.messagetext,
                 offer: offerOf(result.offer),
                 typed: result.typed === true,
+                pasted: result.pasted === true,
                 run: message.run,
             });
             return;
@@ -488,7 +526,7 @@ export class ComposerModel {
             return;
         }
         const found = findEchoes(
-            waiting.map((p) => ({ id: p.id, norm: p.norm, sentAt: p.sentAt })),
+            waiting.map((p) => ({ id: p.id, norm: p.norm, sentAt: p.sentAt, images: p.images?.length ?? 0 })),
             state.turns,
             this.claimed
         );
@@ -540,6 +578,7 @@ export class ComposerModel {
                 localKey: "conversation.composer.unreachable",
                 offer: "",
                 typed: false,
+                pasted: false,
                 run: facts.run,
             });
             return;
@@ -550,11 +589,14 @@ export class ComposerModel {
             messagetext: result.messagetext,
             offer: offerOf(result.offer),
             typed: false,
+            pasted: false,
             run: facts.run,
         });
     }
 
     dispose() {
+        this.attach.release(this.pending().flatMap((p) => p.images ?? []));
+        this.attach.dispose();
         this.disposed = true;
         this.unwatch();
         for (const cancel of this.timers.values()) {

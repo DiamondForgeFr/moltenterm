@@ -168,6 +168,11 @@ type paneInput struct {
 	// other than MoltenTerm. Stopping the agent may put them back in its prompt (S4 of the review of #3088).
 	queued        int
 	queuedForeign bool
+	// imageMax: the highest "[Image #N]" the agent drew in this run, whatever it was (placeholders.go); own: the highest one
+	// counted as the answer to a paste of MoltenTerm's; drawn: the numbers seen drawn.
+	imageMax int
+	own      int
+	drawn    map[int]struct{}
 }
 
 // The kinds of menu a submitted line may open (menuOpening).
@@ -311,6 +316,10 @@ type inputWatch struct {
 	now     func() time.Time
 	since   int64
 	touched map[string]int64
+	// holders: per terminal, the count of the placeholders an image paste waits for (placeholders.go).
+	holders map[string]*placeholderHolder
+	// tails: per terminal, the end of what the agent drew that may be the start of a placeholder the next chunk finishes.
+	tails map[string][]byte
 }
 
 func makeInputWatch(runOf func(string) (molten.AgentRunInfo, bool), precise func(string) bool) *inputWatch {
@@ -322,6 +331,8 @@ func makeInputWatch(runOf func(string) (molten.AgentRunInfo, bool), precise func
 		ownWatch: map[string]func(bool){},
 		now:      time.Now,
 		touched:  map[string]int64{},
+		holders:  map[string]*placeholderHolder{},
+		tails:    map[string][]byte{},
 	}
 	w.since = w.now().UnixMilli()
 	return w
@@ -449,6 +460,7 @@ func (w *inputWatch) forget(blockId string) {
 	w.lock.Lock()
 	defer w.lock.Unlock()
 	delete(w.panes, blockId)
+	delete(w.tails, blockId)
 }
 
 func (w *inputWatch) input(blockId string, data []byte) {
@@ -565,6 +577,7 @@ func (m *menuTrack) hooked(hookedAt int64) {
 }
 
 func (w *inputWatch) output(blockId string, data []byte) {
+	w.notePlaceholders(blockId, data)
 	mode, modeAt, menuAt := scanClaudeScreen(data)
 	if modeAt < 0 && menuAt < 0 {
 		return

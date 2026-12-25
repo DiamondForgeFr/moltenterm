@@ -1,0 +1,251 @@
+// Copyright 2026, DiamondForge
+// SPDX-License-Identifier: AGPL-3.0-only
+
+package termupdate
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/wavetermdev/waveterm/pkg/molten/uimsg"
+)
+
+// ModeStartWithSpace is the change that would let a message start with ! # or &, a ticket number such as "#3070 fix the
+// title" among them: it would be typed with a space in front, which the agent may read as plain text where the bare character
+// changes its mode. It is OFF, since nothing says the agent does: experiment E5 of #3070 decides it, with a real session
+// (try " !ls", " #note", " &task" and " #3070 fix the title" with a space in front: the line must come back as a message of
+// the session, with the space and the character in it, and no shell command, no note and no task started). Turning it on is
+// this constant and nothing else; modeStartText holds the rule and is tested with both values.
+const ModeStartWithSpace = false
+
+// modeStartText gives the text to type for a text that starts with a character that changes the agent's mode, and whether
+// it may be typed at all.
+func modeStartText(text string, allowed bool) (string, bool) {
+	if !allowed {
+		return "", false
+	}
+	return " " + text, true
+}
+
+// commandStart tells whether a message that starts with a slash is a command the agent has and that fits on one line: one the
+// view knows, or one the session's own folders hold. Any other is refused, whatever the window says.
+func (u *Updater) commandStart(st shellState, agent string, text string) bool {
+	if strings.Contains(text, "\n") || !slashName.MatchString(text) {
+		return false
+	}
+	word := slashWord(text)
+	if knownCommand(agent, word) {
+		return true
+	}
+	cwd := u.env.Cwd(st.agent.Pid)
+	if cwd == "" {
+		cwd = u.env.Cwd(st.shell.Pid)
+	}
+	return u.sessionKnows(agent, logicalCwd(cwd, st.block), word)
+}
+
+// imageRefusal checks the images of a message before anything is read of the terminal, and gives the paths to type: built by
+// wavesrv from the ids, in the form the agent takes. A refusal types nothing.
+func (u *Updater) imageRefusal(blockId string, ids []string) ([]string, *AgentInputResult) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	if len(ids) > MaxConversationImages {
+		r := refused(InputReasonImageTooMany, uimsg.Make("termupdate.conversation.image.toomany", "max", fmt.Sprint(MaxConversationImages)),
+			fmt.Sprintf("A message holds at most %d images. Nothing was typed.", MaxConversationImages))
+		return nil, &r
+	}
+	gone := func() *AgentInputResult {
+		r := refused(InputReasonImageGone, uimsg.Make("termupdate.conversation.image.gone"),
+			"An image of this message is no longer available: add it again. Nothing was typed.")
+		return &r
+	}
+	sorted := slices.Clone(ids)
+	slices.Sort(sorted)
+	if len(slices.Compact(sorted)) != len(ids) {
+		return nil, gone()
+	}
+	raw, ok := u.imagePaths(blockId, ids)
+	if !ok {
+		return nil, gone()
+	}
+	typed := make([]string, 0, len(raw))
+	for _, path := range raw {
+		form, ok := typedImagePath(path)
+		if !ok {
+			r := refused(InputReasonImageUnsafe, uimsg.Make("termupdate.conversation.image.unsafe"),
+				"The folder MoltenTerm keeps images in has a name that cannot be typed safely: the image cannot be added. Nothing was typed.")
+			return nil, &r
+		}
+		typed = append(typed, form)
+	}
+	return typed, nil
+}
+
+// placeholderBase is the number every placeholder of a new image must be above: the session's own highest. When its transcript
+// can be read, that is the highest number it holds plus the numbers counted for MoltenTerm's own pastes (the transcript may
+// not hold the message just sent yet); a number the agent only printed does not raise it. Only when the transcript cannot be
+// read, the highest number the watch saw drawn stands in, if it heard the run from its start (a number it did not hear may be
+// higher): then no placeholder can be told from an older one.
+func (u *Updater) placeholderBase(blockId string) (int, bool) {
+	if u.env.Placeholders.Watch == nil || u.env.Placeholders.Floor == nil {
+		return 0, false
+	}
+	transcript, readable := 0, false
+	if u.env.ImageMax != nil {
+		transcript, readable = u.env.ImageMax(blockId)
+	}
+	return u.env.Placeholders.Floor(blockId, transcript, readable)
+}
+
+// imagesEnd is when the images of a message must all be taken: imagesBudget from now, and imagesReserve before the route's
+// deadline, so that what a refusal needs (the key that empties the prompt, or the words that say what stays in it) still has
+// its time.
+func (u *Updater) imagesEnd(ctx context.Context) time.Time {
+	room := imagesBudget
+	if deadline, ok := ctx.Deadline(); ok {
+		room = min(room, time.Until(deadline)-imagesReserve)
+	}
+	return u.env.Now().Add(max(room, 0))
+}
+
+// awaitPlaceholders waits until want placeholders were counted, or wait passed: done tells which. Every look reads the checks
+// again (recheck): one that fails ends the wait with what it says, and nothing more is pressed.
+func (u *Updater) awaitPlaceholders(wait time.Duration, want int, seen func() int, recheck func() *ConversationResult) (done bool, late *ConversationResult) {
+	deadline := u.env.Now().Add(wait)
+	for {
+		if seen() >= want {
+			return true, nil
+		}
+		if late = recheck(); late != nil {
+			return false, late
+		}
+		if !u.env.Now().Before(deadline) {
+			return false, nil
+		}
+		u.env.Sleep(placeholderPoll)
+	}
+}
+
+// imageTyping is what typing the images of a message needs of the message that holds them.
+type imageTyping struct {
+	ctx                  context.Context
+	blockId, name, agent string
+	paths                []string
+	key                  func(typed bool, data string) *ConversationResult
+	stillClear           func(typed bool) *ConversationResult
+	wrap                 func(AgentInputResult) AgentInputResult
+}
+
+// typeImages pastes each image's path into the prompt and waits for the agent to turn it into its placeholder, one after the
+// other: the next is not pasted before the last one is seen. It returns nil when every placeholder is on the screen and Enter
+// may be pressed; anything else is the refusal to give back, and Enter is never pressed here.
+//
+// A way out after the first paste (a placeholder that does not come, the end of the images' time, a dialog, a human's key, a
+// failure of any key) leaves something in the prompt that the watch cannot follow to the end: the agent may still draw a
+// placeholder for a path it has not yet read. The prompt is then recorded as not known, and a later message needs the writer's
+// "clear and send" before it types anything.
+func (u *Updater) typeImages(t imageTyping) (rtn *ConversationResult) {
+	floor, known := u.placeholderBase(t.blockId)
+	if !known {
+		r := refused(InputReasonImageBase, uimsg.Make("termupdate.conversation.image.base", "agent", t.name),
+			fmt.Sprintf("MoltenTerm cannot tell yet which image %s will draw: send the message again in a moment. Nothing was typed.", t.name))
+		res := convRefusal(t.wrap(r), false)
+		return &res
+	}
+	watch := u.env.Placeholders.Watch(t.blockId, floor)
+	defer watch.Release()
+	pasted := false
+	defer func() {
+		if pasted && rtn != nil {
+			u.promptUnknown(t.blockId)
+		}
+	}()
+	end := u.imagesEnd(t.ctx)
+	for i, path := range t.paths {
+		typed := i > 0
+		if typed {
+			if !u.env.Now().Before(end) {
+				return u.imageMissing(t, watch, true)
+			}
+			if r := t.key(true, " "); r != nil {
+				return r
+			}
+		}
+		watch.Expect(imageName(path))
+		pasted = true
+		if r := t.key(typed, pasteStart+path+pasteEnd); r != nil {
+			return r
+		}
+		full := imageWait(path)
+		wait := min(full, end.Sub(u.env.Now()))
+		done, late := u.awaitPlaceholders(wait, i+1, watch.Seen, func() *ConversationResult { return t.stillClear(true) })
+		if late != nil {
+			return late
+		}
+		if !done {
+			return u.imageMissing(t, watch, wait < full)
+		}
+	}
+	return nil
+}
+
+// imagesLeft says what a refusal inside typeImages left in the prompt: the paste of the images, never the text, which is typed
+// after all of them. typeImages' refusals call that Typed (something of MoltenTerm's is there), and the window would take it
+// for the text.
+func imagesLeft(res ConversationResult) ConversationResult {
+	res.Pasted, res.Typed = res.Typed, false
+	return res
+}
+
+// promptUnknown tells the watch that the prompt holds what it cannot follow.
+func (u *Updater) promptUnknown(blockId string) {
+	if u.env.Placeholders.Unknown != nil {
+		u.env.Placeholders.Unknown(blockId)
+	}
+}
+
+// imageMissing is the refusal for a placeholder that did not come (slow: because the time for all the images ran out). What
+// MoltenTerm pasted is emptied again when that is safe: every check holds, no human's text is there, the watch still sees the
+// paste as the prompt's content, and the agent's output shows that it landed (its name echoed, a placeholder). Ctrl+C on a
+// prompt that may be empty already arms the agent's exit, so when the state after the paste cannot be told, nothing is
+// pressed, and the refusal says so and offers the terminal. The words of the two refusals that leave the paste in the prompt
+// say what is there and what the next send does, so the result is neither Typed nor Pasted: a line of the window's own about
+// the prompt would repeat them, and once said that it cannot tell what is there, contradict them.
+func (u *Updater) imageMissing(t imageTyping, watch PasteWatch, slow bool) *ConversationResult {
+	why := "did not take the image"
+	if slow {
+		why = "did not take all the images in time"
+	}
+	left := func(words *uimsg.Text, text string) *ConversationResult {
+		r := refused(InputReasonImageMissing, words, text)
+		r.Offer = OfferGoto
+		res := convRefusal(t.wrap(r), false)
+		return &res
+	}
+	if in := u.inputState(t.blockId); !in.Own || !watch.Landed() {
+		words := uimsg.Make("termupdate.conversation.image.missingleft", "agent", t.name)
+		if slow {
+			words = uimsg.Make("termupdate.conversation.image.slowleft", "agent", t.name)
+		}
+		return left(words, fmt.Sprintf("%s %s, and MoltenTerm cannot tell what its paste left in the prompt, so it pressed nothing: look at the terminal. Enter was not pressed.", t.name, why))
+	}
+	if r := t.key(true, clearInputKey(t.agent)); r != nil {
+		words := uimsg.Make("termupdate.conversation.image.missingkept", "agent", t.name)
+		if slow {
+			words = uimsg.Make("termupdate.conversation.image.slowkept", "agent", t.name)
+		}
+		return left(words, fmt.Sprintf("%s %s, and what MoltenTerm pasted stays in its prompt: clear it there. Enter was not pressed.", t.name, why))
+	}
+	words := uimsg.Make("termupdate.conversation.image.missing", "agent", t.name)
+	if slow {
+		words = uimsg.Make("termupdate.conversation.image.slow", "agent", t.name)
+	}
+	r := refused(InputReasonImageMissing, words,
+		fmt.Sprintf("%s %s: nothing was sent, and the prompt was emptied again. Your message and its images are still here.", t.name, why))
+	res := convRefusal(t.wrap(r), false)
+	return &res
+}

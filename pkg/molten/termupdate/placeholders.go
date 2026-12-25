@@ -1,0 +1,416 @@
+// Copyright 2026, DiamondForge
+// SPDX-License-Identifier: AGPL-3.0-only
+
+package termupdate
+
+import (
+	"bytes"
+	"os"
+	"regexp"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+	"unicode"
+)
+
+// The images of a message written in the conversation view (FR-CONV-003, AC-7, #3070). The window hands wavesrv the bytes
+// (pkg/molten/convimage keeps a private copy and gives an id); to attach one, MoltenTerm pastes the copy's path into the
+// agent's prompt, as a terminal does when a file is dropped on it, and Claude Code turns the path into a placeholder,
+// "[Image #N]". Enter is pressed only once the placeholders are on the agent's screen, because a path that stayed text would
+// send the agent a path and no image.
+//
+// What may allow that Enter is narrow, and one number answers one paste:
+//   - the watch is armed right before the first paste and let go before anything else is typed;
+//   - for each image, only a number drawn after that image's own paste was written counts, and the first one only: a second
+//     number drawn before the next paste counts for nothing;
+//   - it must be above the one before (the base for the first image) and at most placeholderReach above it: an agent that
+//     prints "[Image #400]" in an answer is not drawing a placeholder, and a screen redrawn or an older message printed again
+//     shows numbers at or below the base;
+//   - the base is the session's own highest number: what its transcript holds plus the numbers counted for MoltenTerm's own
+//     pastes, never the highest number the agent printed (which only stands in when the transcript cannot be read).
+// A text of the agent that looks like a placeholder but is not that answer, and anything typed in the message, which follows
+// the wait, never counts.
+//
+// A number that is drawn without a paste waiting for it is content of the prompt that nobody typed: the prompt is then not
+// known (a late placeholder of an image that was given up on, a picture a human pasted) until it is seen emptied.
+
+const (
+	// placeholderWait is how long the agent has to show a pasted image's placeholder. Claude Code reads the file first, so
+	// a large one takes a moment: placeholderWaitPerMiB more for each MiB of the copy, up to placeholderWaitMax.
+	placeholderWait       = 5 * time.Second
+	placeholderWaitPerMiB = time.Second
+	placeholderWaitMax    = 15 * time.Second
+	// placeholderPoll is the pause between two looks at the placeholders, each of which reads every check again.
+	placeholderPoll = 50 * time.Millisecond
+	// MaxConversationImages is how many images one message holds.
+	MaxConversationImages = 10
+
+	// imagesBudget is how long all the images of a message have to be taken, and imagesReserve how much of the route's
+	// deadline is left for what follows a refusal (emptying the prompt, or saying what stays in it): the budget ends before
+	// the deadline, so that no paste is left in the prompt by a deadline that came in the middle of a wait.
+	imagesBudget  = 40 * time.Second
+	imagesReserve = 15 * time.Second
+
+	// placeholderTail is how much of the end of what the agent drew is kept, from its last open bracket, to find a
+	// placeholder that several chunks split (the styles inside it included).
+	placeholderTail = 96
+	// placeholderReach is how far above the number before it the number of a new placeholder may be.
+	placeholderReach = 3
+	// maxDrawnNumbers bounds the numbers a run remembers having seen drawn.
+	maxDrawnNumbers = 512
+	// echoKeep bounds the letters and digits kept to find the name of a pasted copy where the agent echoed it.
+	echoKeep = 192
+
+	// The reasons an image keeps a message from being typed.
+	InputReasonImageMissing = "imagemissing"
+	InputReasonImageGone    = "imagegone"
+	InputReasonImageUnsafe  = "imageunsafe"
+	InputReasonImageCommand = "imagecommand"
+	InputReasonImageBase    = "imagebase"
+	InputReasonImageTooMany = "imagetoomany"
+)
+
+var placeholderHint = []byte("Image")
+var placeholderPattern = regexp.MustCompile(`\[Image #(\d{1,7})\]`)
+
+// Placeholders is what the input watch tells of the "[Image #N]" placeholders the agent draws.
+type Placeholders struct {
+	// Floor: the number every placeholder of a new image must be above, and whether it is known. transcript is the highest
+	// number the session's transcript holds, readable says whether it could be read: then the floor is that and the numbers
+	// counted for MoltenTerm's own pastes, followed by the numbers the watch saw drawn one after the other above it (a picture
+	// a human pasted and removed took one); a number the agent only printed far above does not raise it. Not readable: the
+	// highest number the watch saw drawn, known only if it heard the run from its start (a number it did not hear may be
+	// higher).
+	Floor func(blockId string, transcript int, readable bool) (floor int, known bool)
+	// Watch arms the count for the pastes that follow; base is the number every placeholder must be above.
+	Watch func(blockId string, base int) PasteWatch
+	// Unknown records that the prompt of the terminal's agent holds something nobody can tell the content of, until it is
+	// seen emptied.
+	Unknown func(blockId string)
+}
+
+// PasteWatch follows the pastes of one message's images.
+type PasteWatch struct {
+	// Expect says that the paste of the next image is about to be written: name is the copy's file name without its folder
+	// and its extension. Only a number drawn after it counts, and one.
+	Expect func(name string)
+	// Seen is how many numbers were counted since the watch was armed.
+	Seen func() int
+	// Landed tells whether what was pasted shows in the agent's output: its name echoed, a placeholder counted, or a number
+	// above the base that is not the answer.
+	Landed func() bool
+	// Release lets go of the watch.
+	Release func()
+}
+
+type placeholderHolder struct {
+	base, last, count, want int
+	name                    []byte
+	compact                 []byte
+	echoed, stray           bool
+}
+
+// placeholderNumbers reads the numbers of the placeholders a text holds, in order.
+func placeholderNumbers(text []byte) []int {
+	var rtn []int
+	for _, m := range placeholderPattern.FindAllSubmatch(text, -1) {
+		if n, err := strconv.Atoi(string(m[1])); err == nil && n > 0 {
+			rtn = append(rtn, n)
+		}
+	}
+	return rtn
+}
+
+// placeholderText is what a chunk of the agent's output reads as: the colours are dropped, and so is every other sequence,
+// but a cursor move or an erase leaves a line feed in its place, since the text on each side of it is not in the same place of
+// the screen, and a placeholder cannot be made of the two. A move of one column to the right is how a space may be drawn.
+func placeholderText(data []byte) []byte {
+	out := make([]byte, 0, len(data))
+	for i := 0; i < len(data); i++ {
+		c := data[i]
+		switch {
+		case c == 0x1b:
+			if i+1 >= len(data) {
+				return out
+			}
+			switch data[i+1] {
+			case '[':
+				j := i + 2
+				for j < len(data) && (data[j] < 0x40 || data[j] > 0x7e) {
+					j++
+				}
+				if j >= len(data) {
+					return out
+				}
+				switch params := string(data[i+2 : j]); {
+				case data[j] == 'm':
+				case data[j] == 'C' && (params == "" || params == "1"):
+					out = append(out, ' ')
+				default:
+					out = append(out, '\n')
+				}
+				i = j
+			case ']':
+				j := i + 2
+				for j < len(data) && data[j] != 0x07 && !(data[j] == 0x1b && j+1 < len(data) && data[j+1] == '\\') {
+					j++
+				}
+				if j < len(data) && data[j] == 0x1b {
+					j++
+				}
+				i = j
+			case '(', ')', '*', '+':
+				i += 2
+			default:
+				out = append(out, '\n')
+				i++
+			}
+		case c == '\r' || c == '\b' || c == 0x7f:
+			out = append(out, '\n')
+		default:
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// openBracketAt finds where a placeholder that the end of data may have cut off would begin: the last bracket within
+// placeholderTail bytes of the end that is not the start of a sequence and is not followed by a closing one. -1 for none.
+func openBracketAt(data []byte) int {
+	from := max(0, len(data)-placeholderTail)
+	for i := len(data) - 1; i >= from; i-- {
+		if i > 0 && data[i-1] == 0x1b {
+			continue
+		}
+		switch data[i] {
+		case ']':
+			return -1
+		case '[':
+			return i
+		}
+	}
+	return -1
+}
+
+// lettersOf keeps the letters and digits of text: where a long path wraps, what the screen puts between the two lines is
+// not part of the name.
+func lettersOf(text []byte) []byte {
+	out := make([]byte, 0, len(text))
+	for _, c := range text {
+		if c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+func (h *placeholderHolder) echo(text []byte) {
+	if len(h.name) == 0 {
+		return
+	}
+	h.compact = append(h.compact, lettersOf(text)...)
+	if len(h.compact) > echoKeep {
+		h.compact = append(h.compact[:0], h.compact[len(h.compact)-echoKeep:]...)
+	}
+	if bytes.Contains(h.compact, h.name) {
+		h.echoed = true
+	}
+}
+
+// notePlaceholders reads what the agent drew: it keeps the numbers of the run, flags the prompt as not known when a number
+// nobody waited for is drawn in it, and counts the answers of the image pastes that wait.
+func (w *inputWatch) notePlaceholders(blockId string, data []byte) {
+	w.lock.Lock()
+	joined := data
+	if prev := w.tails[blockId]; len(prev) > 0 {
+		joined = append(append(make([]byte, 0, len(prev)+len(data)), prev...), data...)
+	}
+	if at := openBracketAt(joined); at >= 0 {
+		w.tails[blockId] = append(w.tails[blockId][:0], joined[at:]...)
+	} else {
+		delete(w.tails, blockId)
+	}
+	waiting := w.holders[blockId] != nil
+	w.lock.Unlock()
+	hinted := bytes.Contains(joined, placeholderHint)
+	if !hinted && !waiting {
+		return
+	}
+	text := placeholderText(joined)
+	run, ok := w.runOf(blockId)
+	w.lock.Lock()
+	defer w.lock.Unlock()
+	h := w.holders[blockId]
+	if h != nil {
+		h.echo(text)
+	}
+	if !hinted {
+		return
+	}
+	var p *paneInput
+	if ok && run.Running {
+		p = w.paneLocked(blockId, run.Started)
+	}
+	for _, n := range placeholderNumbers(text) {
+		counted := h != nil && h.count < h.want && n > h.last && n <= h.last+placeholderReach
+		if counted {
+			h.last, h.count = n, h.count+1
+		} else if h != nil && n > h.base {
+			h.stray = true
+		}
+		if p == nil {
+			continue
+		}
+		p.imageMax = max(p.imageMax, n)
+		if counted {
+			p.own = max(p.own, n)
+		}
+		if _, drawn := p.drawn[n]; drawn {
+			continue
+		}
+		if p.drawn == nil || len(p.drawn) >= maxDrawnNumbers {
+			p.drawn = map[int]struct{}{}
+		}
+		p.drawn[n] = struct{}{}
+		if !counted {
+			p.known = false
+		}
+	}
+}
+
+// highestPlaceholder is the highest placeholder number the watch saw in the terminal's run, the highest it counted for a paste
+// of MoltenTerm's own, and whether it heard the run from its start.
+func (w *inputWatch) highestPlaceholder(blockId string) (int, int, bool) {
+	run, ok := w.runOf(blockId)
+	if !ok || !run.Running {
+		return 0, 0, false
+	}
+	w.lock.Lock()
+	defer w.lock.Unlock()
+	p := w.paneLocked(blockId, run.Started)
+	return p.imageMax, p.own, run.StartKnown && run.Started > 0 && run.Started >= w.since
+}
+
+// placeholderFloor is Placeholders.Floor.
+func (w *inputWatch) placeholderFloor(blockId string, transcript int, readable bool) (int, bool) {
+	drawn, own, heard := w.highestPlaceholder(blockId)
+	if !readable {
+		return max(drawn, own), heard
+	}
+	run, ok := w.runOf(blockId)
+	if !ok || !run.Running {
+		return max(transcript, own), true
+	}
+	w.lock.Lock()
+	defer w.lock.Unlock()
+	return w.paneLocked(blockId, run.Started).chainFrom(max(transcript, own)), true
+}
+
+// chainFrom follows the numbers drawn one after the other above from, each at most placeholderReach above the one before.
+func (p *paneInput) chainFrom(from int) int {
+	for {
+		next := 0
+		for n := from + 1; n <= from+placeholderReach; n++ {
+			if _, drawn := p.drawn[n]; drawn {
+				next = n
+				break
+			}
+		}
+		if next == 0 {
+			return from
+		}
+		from = next
+	}
+}
+
+// promptUnknown records that what the prompt of the terminal's agent holds cannot be told: it is known again once the watch
+// sees it emptied.
+func (w *inputWatch) promptUnknown(blockId string) {
+	run, ok := w.runOf(blockId)
+	if !ok || !run.Running {
+		return
+	}
+	w.lock.Lock()
+	defer w.lock.Unlock()
+	w.paneLocked(blockId, run.Started).known = false
+}
+
+// watchPlaceholders arms the count right before MoltenTerm pastes the first image's path, for the numbers above base.
+func (w *inputWatch) watchPlaceholders(blockId string, base int) PasteWatch {
+	h := &placeholderHolder{base: base, last: base}
+	w.lock.Lock()
+	w.holders[blockId] = h
+	w.lock.Unlock()
+	locked := func(fn func()) {
+		w.lock.Lock()
+		defer w.lock.Unlock()
+		fn()
+	}
+	var once sync.Once
+	return PasteWatch{
+		Expect: func(name string) {
+			locked(func() {
+				h.want++
+				h.name = lettersOf([]byte(name))
+				h.compact, h.echoed = nil, false
+			})
+		},
+		Seen: func() (n int) {
+			locked(func() { n = h.count })
+			return n
+		},
+		Landed: func() (landed bool) {
+			locked(func() { landed = h.count > 0 || h.echoed || h.stray })
+			return landed
+		},
+		Release: func() {
+			once.Do(func() {
+				locked(func() {
+					if w.holders[blockId] == h {
+						delete(w.holders, blockId)
+					}
+				})
+			})
+		},
+	}
+}
+
+// imageName is a pasted copy's file name without its folder and its extension.
+func imageName(path string) string {
+	name := path[strings.LastIndex(path, "/")+1:]
+	if dot := strings.LastIndexByte(name, '.'); dot > 0 {
+		name = name[:dot]
+	}
+	return name
+}
+
+// imageWait is how long the agent has to draw the placeholder of the copy at path (the form that is typed): the more the file
+// weighs, the longer it takes to read it.
+func imageWait(typed string) time.Duration {
+	info, err := os.Lstat(strings.ReplaceAll(typed, `\ `, " "))
+	if err != nil || !info.Mode().IsRegular() {
+		return placeholderWait
+	}
+	return min(placeholderWait+time.Duration(info.Size()>>20)*placeholderWaitPerMiB, placeholderWaitMax)
+}
+
+// typedImagePath is how a copy's path is typed: letters, digits and a few separators as they are, a space with the
+// backslash a terminal puts before it when a file is dropped on it. Anything else (a quote, a backslash, a shell
+// character, a control character, an escape, a line feed) could act as a key or as shell text, so the path is not typed.
+func typedImagePath(path string) (string, bool) {
+	var b strings.Builder
+	for _, r := range path {
+		switch {
+		case r == ' ':
+			b.WriteString(`\ `)
+		case unicode.IsLetter(r) || unicode.IsDigit(r):
+			b.WriteRune(r)
+		case strings.ContainsRune("_./-:+,@=~", r):
+			b.WriteRune(r)
+		default:
+			return "", false
+		}
+	}
+	return b.String(), b.Len() > 0
+}
