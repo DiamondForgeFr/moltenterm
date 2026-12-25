@@ -19,7 +19,7 @@ import { PermitModel, startPermitWatch } from "../../companion/companion-permit-
 import { contextFolderOf, readContexts } from "../../contexts/context-model";
 import { fileConfineScope } from "../../file-confine/file-confine";
 import { onForgetKept } from "../conversation-kept";
-import { runKey, writesConversation } from "../look-model";
+import { answersConversation, runKey, writesConversation } from "../look-model";
 import { measureAgentLabel } from "./agent-mark";
 import { windowMentionAgents } from "./composer-agents-window";
 import type { AttachDeps, PageCapture } from "./composer-attach";
@@ -48,6 +48,7 @@ export function factsOf(info: AgentStateInfo): ComposerFacts {
         lineLoads: info.state === "working",
         tool: agentToolName(info),
         readonly: !writesConversation(info.agent),
+        answers: answersConversation(info.agent),
     };
 }
 

@@ -139,6 +139,13 @@ describe("the facts the field reads of the agent", () => {
         expect(sameFacts(factsOf(claude), factsOf({ ...claude, agent: "codex" }))).toBe(false);
     });
 
+    // #3104: whether the view answers the agent's permission requests comes from the matrix too.
+    it("say the view answers the agent where the matrix says so", () => {
+        expect(factsOf({ ...claude, agent: "codex" })).toMatchObject({ readonly: true, answers: true });
+        expect(factsOf({ ...claude, agent: "kimi" }).answers).toBe(false);
+        expect(sameFacts(factsOf({ ...claude, agent: "codex" }), { ...factsOf({ ...claude, agent: "codex" }), answers: false })).toBe(false);
+    });
+
     // The list of commands is headed by the tool that has them, whatever first name the agent goes by.
     it("carry the name of the tool, and nothing of the model, which the bar says (#3159)", () => {
         expect(factsOf(claude).tool).toBe("Claude Code");
