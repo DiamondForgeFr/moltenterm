@@ -6,6 +6,8 @@ package filetransfer
 import (
 	"errors"
 	"io/fs"
+	"os"
+	"path"
 	"path/filepath"
 )
 
@@ -39,8 +41,11 @@ func (e *Engine) removeTree(root string) error {
 	return first
 }
 
+// sameAsCopied tells whether info is still the entry the copy read: the same file (device and inode, or what the system
+// calls the same), of the same kind, and for a file the same size and time. A file that was replaced by another one of
+// the same size and time (an editor or a sync tool that keeps the time) is a different file, which a move never removes.
 func sameAsCopied(it *item, info fs.FileInfo) bool {
-	if kindOf(info.Mode()) != it.kind {
+	if kindOf(info.Mode()) != it.kind || !os.SameFile(it.ident, info) {
 		return false
 	}
 	if it.kind == KindFile {
@@ -56,35 +61,80 @@ func (c *copier) keep(path string) {
 	}
 }
 
-// removeSource removes from the source exactly what the copy holds, children before their folders, and each one only if
-// it is still what was copied. A folder that still holds something else (a file that appeared after the check) is not
-// removed, and neither is anything in it; what stays is listed.
-func (c *copier) removeSource(root string) {
-	blocked := map[string]bool{}
-	hold := func(p string) {
-		c.keep(p)
-		blocked[filepath.Dir(p)] = true
-	}
-	for i := len(c.items) - 1; i >= 0; i-- {
-		it := c.items[i]
-		p := it.abs(root)
-		if it.kind == KindFolder && blocked[p] {
-			blocked[filepath.Dir(p)] = true
-			continue
-		}
-		info, err := c.e.fs.Lstat(p)
+// removeSource removes from the source exactly what the copy holds, and each one only if it is still what was copied
+// (the same file, see sameAsCopied). It walks the tree through the folders it opens, never by path, and compares each
+// folder with the one that was copied, so a folder swapped for a link is not entered. A folder that still holds something
+// else (a file that appeared after the check) is not removed, and neither is anything in it; what stays is listed.
+func (c *copier) removeSource(root source) {
+	rootItem := c.items[0]
+	if rootItem.kind == KindFolder {
+		d, err := root.openFolder(rootItem.ident)
 		if err != nil {
 			if !errors.Is(err, fs.ErrNotExist) {
-				hold(p)
+				c.keep(root.path)
+			}
+			return
+		}
+		held := c.removeIn(root, d, ".")
+		d.Close()
+		if held {
+			return
+		}
+	}
+	info, err := root.lstat()
+	if err != nil {
+		if !errors.Is(err, fs.ErrNotExist) {
+			c.keep(root.path)
+		}
+		return
+	}
+	if !sameAsCopied(rootItem, info) {
+		c.keep(root.path)
+		return
+	}
+	if err := root.remove(); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		c.keep(root.path)
+	}
+}
+
+// removeIn removes what the copy holds of an opened folder, and says whether something stays in it.
+func (c *copier) removeIn(src source, d Dir, rel string) bool {
+	held := false
+	kids := c.tree.order[rel]
+	for i := len(kids) - 1; i >= 0; i-- {
+		it := kids[i]
+		child := src.child(d, path.Base(it.rel))
+		info, err := child.lstat()
+		if err != nil {
+			if !errors.Is(err, fs.ErrNotExist) {
+				c.keep(child.path)
+				held = true
 			}
 			continue
 		}
 		if !sameAsCopied(it, info) {
-			hold(p)
+			c.keep(child.path)
+			held = true
 			continue
 		}
-		if err := c.e.fs.Remove(p); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			hold(p)
+		if it.kind == KindFolder {
+			sub, err := child.openFolder(it.ident)
+			if err != nil {
+				c.keep(child.path)
+				held = true
+				continue
+			}
+			stays := c.removeIn(child, sub, it.rel)
+			sub.Close()
+			if stays {
+				held = true
+				continue
+			}
+		}
+		if err := child.remove(); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			c.keep(child.path)
+			held = true
 		}
 	}
+	return held
 }

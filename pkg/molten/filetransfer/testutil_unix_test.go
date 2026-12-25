@@ -415,6 +415,39 @@ func (f *faultFS) Remove(path string) error {
 	return f.FS.Remove(path)
 }
 
+// OpenDir hands back folders whose Remove goes through beforeRemove too: the source of a move is removed through the
+// folders it opens, not by path.
+func (f *faultFS) OpenDir(path string) (Dir, error) {
+	d, err := f.FS.OpenDir(path)
+	if err != nil || f.beforeRemove == nil {
+		return d, err
+	}
+	return &faultDir{Dir: d, fs: f}, nil
+}
+
+type faultDir struct {
+	Dir
+	fs *faultFS
+}
+
+func (d *faultDir) Remove(name string) error {
+	path := filepath.Join(d.Path(), name)
+	if d.fs.beforeRemove != nil {
+		if err := d.fs.beforeRemove(path); err != nil {
+			return &fs.PathError{Op: "remove", Path: path, Err: err}
+		}
+	}
+	return d.Dir.Remove(name)
+}
+
+func (d *faultDir) OpenDir(name string) (Dir, error) {
+	sub, err := d.Dir.OpenDir(name)
+	if err != nil {
+		return nil, err
+	}
+	return &faultDir{Dir: sub, fs: d.fs}, nil
+}
+
 // flipWriter corrupts the first byte it writes: a copy that reads back what it wrote must notice.
 type flipWriter struct {
 	WriteFile

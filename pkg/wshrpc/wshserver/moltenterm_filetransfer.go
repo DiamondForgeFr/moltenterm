@@ -101,6 +101,26 @@ func moltenOutsideBound(destPath string, bound string) (bool, string) {
 	return !res.Inside, res.Project
 }
 
+// moltenBoundGuard decides on the destination folder as the engine resolved it, which is the folder it writes to, never on
+// the path the caller wrote: a link swapped into that path between the check and the write leads somewhere else. A
+// destination whose own resolution is not the one the engine gives is refused (code changed), a destination outside the
+// bound is refused unless the window approved it (code outside). The engine asks again just before it publishes.
+func moltenBoundGuard(bound string, approved bool) filetransfer.Guard {
+	if bound == "" {
+		return nil
+	}
+	return func(destReal string) (string, string) {
+		res := fileconfine.Check(destReal, bound)
+		if res.Path != "" && res.Path != destReal {
+			return filetransfer.CodeChanged, "the destination folder resolves to another place than the one the transfer writes to, so it is not judged against the project folder"
+		}
+		if !res.Inside && !approved {
+			return filetransfer.CodeOutside, "the destination is outside the project folder, and only the window can approve that"
+		}
+		return "", ""
+	}
+}
+
 // FileTransferCheckCommand tells, before anything is written, which entries clash at the destination and which cannot
 // go (FR-FILE-006).
 func (ws *WshServer) FileTransferCheckCommand(ctx context.Context, data wshrpc.CommandFileTransferCheckData) (*wshrpc.FileTransferCheckRtnData, error) {
@@ -153,7 +173,7 @@ func (ws *WshServer) FileTransferCheckCommand(ctx context.Context, data wshrpc.C
 		}
 	}
 	if data.Bound != "" && dest.isLocal() && rtn.DestCode == "" {
-		rtn.Outside, rtn.BoundPath = moltenOutsideBound(dest.path, data.Bound)
+		rtn.Outside, rtn.BoundPath = moltenOutsideBound(rtn.DestPath, data.Bound)
 	}
 	return rtn, nil
 }
@@ -172,16 +192,9 @@ func (ws *WshServer) FileTransferCommand(ctx context.Context, data wshrpc.Comman
 	if src.norm != dest.norm {
 		return filetransferwire.Refused(filetransfer.CodeCrossHost, data.SrcUri, moltenCrossHostMessage(src, dest)), nil
 	}
-	// Looked at again here: the check that came before is only a question, and what it saw may have changed.
-	if data.Bound != "" && dest.isLocal() {
-		outside, _ := moltenOutsideBound(dest.path, data.Bound)
-		if outside && !(data.OutsideApproved && moltenTransferAsker(ctx).IsUi) {
-			return filetransferwire.Refused(filetransfer.CodeOutside, dest.path, "the destination is outside the project folder, and only the window can approve that"), nil
-		}
-	}
-	remote := wshrpc.CommandRemoteFileTransferData{Src: src.path, DestDir: dest.path, Move: data.Move, OnClash: data.OnClash, Token: data.Token}
+	remote := wshrpc.CommandRemoteFileTransferData{Src: src.path, DestDir: dest.path, Move: data.Move, OnClash: data.OnClash, Op: data.Op, Token: data.Token}
 	if dest.isLocal() {
-		return filetransferwire.RunTransfer(ctx, filetransfer.Local, moltenTransfers, remote), nil
+		return filetransferwire.RunTransfer(ctx, filetransfer.Local, moltenTransfers, remote, moltenBoundGuard(data.Bound, data.OutsideApproved && moltenTransferAsker(ctx).IsUi)), nil
 	}
 	return moltenTransferOnHost(ctx, dest, data.Token, remote)
 }

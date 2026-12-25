@@ -5,7 +5,9 @@ package filetransfer
 
 import (
 	"crypto/sha256"
+	"errors"
 	"io"
+	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
@@ -106,59 +108,113 @@ func (c *copier) verifySum(abs string, it *item) error {
 	return nil
 }
 
-// verifySource looks at the source again after a move copied it: every entry is still there, with the size and the
-// modification time it had when it was copied, and nothing new appeared. A move removes what it copied and nothing
-// else, so a source that changed is not removed.
-func (c *copier) verifySource(root string) error {
-	byRel := c.byRel()
-	seen := 0
-	var walk func(abs string, rel string) error
-	walk = func(abs string, rel string) error {
-		if err := c.ctx.Err(); err != nil {
-			return err
+// verifySource looks at the source again after a move copied it: every entry is still the one that was copied (the same
+// file, with the size and the modification time it had), and nothing new appeared. A move removes what it copied and
+// nothing else, so a source that changed is not removed. The tree is walked through the folders it opened, never by path,
+// and each folder is compared with the one that was copied.
+func (c *copier) verifySource(root source) error {
+	rootItem := c.items[0]
+	info, err := root.lstat()
+	if err != nil {
+		if os.IsNotExist(err) {
+			return changedSource(root.path, "%q went away while it was being moved, so nothing was moved", root.path)
 		}
-		it := byRel[rel]
-		if it == nil {
-			return changedSource(abs, "%q appeared while the folder was being moved, so nothing was moved", abs)
-		}
-		seen++
-		info, err := c.e.fs.Lstat(abs)
-		if err != nil {
-			if os.IsNotExist(err) {
-				return changedSource(abs, "%q went away while the folder was being moved, so nothing was moved", abs)
-			}
-			return wrap(abs, err)
-		}
-		if !sameAsCopied(it, info) {
-			return changedSource(abs, "%q changed while the folder was being moved, so nothing was moved", abs)
-		}
-		switch it.kind {
-		case KindLink:
-			target, err := c.e.fs.Readlink(abs)
-			if err != nil {
-				return wrap(abs, err)
-			}
-			if target != it.target {
-				return changedSource(abs, "the link %q changed while the folder was being moved, so nothing was moved", abs)
-			}
-		case KindFolder:
-			entries, err := c.e.fs.ReadDir(abs)
-			if err != nil {
-				return wrap(abs, err)
-			}
-			for _, entry := range entries {
-				if err := walk(filepath.Join(abs, entry.Name()), path.Join(rel, entry.Name())); err != nil {
-					return err
-				}
-			}
-		}
-		return nil
+		return wrap(root.path, err)
 	}
-	if err := walk(root, "."); err != nil {
+	if err := c.verifyEntry(root, rootItem, info); err != nil {
 		return err
 	}
-	if seen != len(c.items) {
-		return changedSource(root, "an entry of %q went away while it was being moved, so nothing was moved", root)
+	if rootItem.kind != KindFolder {
+		return nil
+	}
+	d, err := root.openFolder(rootItem.ident)
+	if err != nil {
+		return c.changedOrWrap(root.path, err)
+	}
+	defer d.Close()
+	seen, err := c.verifyFolder(root, d, ".")
+	if err != nil {
+		return err
+	}
+	if seen+1 != len(c.items) {
+		return changedSource(root.path, "an entry of %q went away while it was being moved, so nothing was moved", root.path)
 	}
 	return nil
+}
+
+// changedOrWrap: a folder that cannot be entered the way it was is a source that changed.
+func (c *copier) changedOrWrap(at string, err error) error {
+	var step *stepError
+	if errors.As(err, &step) {
+		return err
+	}
+	if os.IsNotExist(err) {
+		return changedSource(at, "%q went away while it was being moved, so nothing was moved", at)
+	}
+	return wrap(at, err)
+}
+
+func (c *copier) verifyEntry(src source, it *item, info fs.FileInfo) error {
+	if !sameAsCopied(it, info) {
+		return changedSource(src.path, "%q changed while it was being moved, so nothing was moved", src.path)
+	}
+	if it.kind != KindLink {
+		return nil
+	}
+	target, err := src.readlink()
+	if err != nil {
+		return wrap(src.path, err)
+	}
+	if target != it.target {
+		return changedSource(src.path, "the link %q changed while it was being moved, so nothing was moved", src.path)
+	}
+	return nil
+}
+
+// verifyFolder checks the entries of an opened folder against what was copied from it, and returns how many it met.
+func (c *copier) verifyFolder(src source, d Dir, rel string) (int, error) {
+	if err := c.ctx.Err(); err != nil {
+		return 0, err
+	}
+	entries, err := d.ReadDir()
+	if err != nil {
+		return 0, wrap(src.path, err)
+	}
+	known := c.tree.byName[rel]
+	seen := 0
+	for _, entry := range entries {
+		child := src.child(d, entry.Name())
+		it := known[entry.Name()]
+		if it == nil {
+			return 0, changedSource(child.path, "%q appeared while the folder was being moved, so nothing was moved", child.path)
+		}
+		info, err := child.lstat()
+		if err != nil {
+			if os.IsNotExist(err) {
+				return 0, changedSource(child.path, "%q went away while the folder was being moved, so nothing was moved", child.path)
+			}
+			return 0, wrap(child.path, err)
+		}
+		if err := c.verifyEntry(child, it, info); err != nil {
+			return 0, err
+		}
+		seen++
+		if it.kind != KindFolder {
+			continue
+		}
+		sub, err := child.openFolder(it.ident)
+		if err != nil {
+			return 0, c.changedOrWrap(child.path, err)
+		}
+		n, err := c.verifyFolder(child, sub, it.rel)
+		sub.Close()
+		if err != nil {
+			return 0, err
+		}
+		seen += n
+	}
+	if len(known) != len(entries) {
+		return 0, changedSource(src.path, "an entry of %q went away while it was being moved, so nothing was moved", src.path)
+	}
+	return seen, nil
 }

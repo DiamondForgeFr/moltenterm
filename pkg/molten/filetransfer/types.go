@@ -63,6 +63,17 @@ const (
 	CodeNotWhole     = "notwhole" // the copy does not match its source: nothing was removed
 	CodeIO           = "io"
 	CodeCanceled     = "canceled"
+	// CodeHoldsSource: replace would merge the entry into a folder that holds the entry itself, which writes into the
+	// source (and a move would then remove what it wrote).
+	CodeHoldsSource = "holdssource"
+	// CodeSameOperation: the name is held by an entry that the same operation wrote a moment ago. Replace never settles
+	// it (an operation does not overwrite its own work); Keep both does.
+	CodeSameOperation = "sameoperation"
+	// CodeMounted: the folder holds a folder or a file of another device (a mounted volume), which a copy never walks
+	// into.
+	CodeMounted = "mounted"
+	// CodeUnsupported: this platform cannot walk a folder without following the links it is swapped for.
+	CodeUnsupported = "unsupported"
 )
 
 // Kinds of an entry.
@@ -85,7 +96,17 @@ type Request struct {
 	DestDir string
 	Move    bool
 	OnClash string
+	// Op names the whole paste or drop the entry belongs to. An entry never replaces what another entry of the same
+	// operation wrote (CodeSameOperation): the caller gives the same Op to every entry it sends for one gesture.
+	Op string
+	// Guard decides on the destination folder as the engine resolved it, once when the entry is planned and again just
+	// before it is published: it returns a code and a message to refuse it, "" to let it go. It is how the project's
+	// bound is decided on the very path the engine writes to.
+	Guard Guard
 }
+
+// Guard is a caller's last word on the resolved destination folder.
+type Guard func(destReal string) (code string, message string)
 
 // Result is what happened to one entry.
 type Result struct {

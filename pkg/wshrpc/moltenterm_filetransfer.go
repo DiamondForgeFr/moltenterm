@@ -11,6 +11,9 @@ package wshrpc
 //     whether the destination is outside the project's bound. It writes nothing.
 //   - filetransfer: one entry per call. The caller sends a generous RpcOpts.Timeout (the default of 5 seconds ends a
 //     folder copy), and stops the call with filetransfercancel; the ctx of the call ends the work cleanly either way.
+//     A caller whose own timeout ends the call sees only a timeout while the work goes on and finishes (a move that
+//     already published is never undone), so the answer of a call, a timeout included, says nothing about the disk: a
+//     panel reads its listing again after any answer.
 //   - filetransfercancel: stops a running filetransfer by its token.
 //
 // Both ends of a call are wsh:// URIs on one computer: this one, or one connection. Two computers are refused
@@ -68,8 +71,12 @@ type CommandFileTransferData struct {
 	Move    bool   `json:"move,omitempty"`
 	// OnClash is replace, keepboth or skip; the empty value writes nothing and reports the clash.
 	OnClash string `json:"onclash,omitempty"`
+	// Op names the whole paste or drop: the same value on every entry of it. An entry never replaces what another entry
+	// of the same Op wrote (status clash, code "sameoperation"); only keepboth settles that.
+	Op string `json:"op,omitempty"`
 	// Bound and OutsideApproved: with a Bound, a destination outside of it is refused (code "outside") unless the
-	// developer approved it for this call.
+	// developer approved it for this call. The bound is decided on the destination folder as the engine resolved it,
+	// once when the entry is planned and again just before it is published.
 	Bound           string `json:"bound,omitempty"`
 	OutsideApproved bool   `json:"outsideapproved,omitempty"`
 	// Token names the call so that filetransfercancel can stop it. It is optional and must be unique among the calls in
@@ -126,6 +133,7 @@ type CommandRemoteFileTransferData struct {
 	DestDir string `json:"destdir"`
 	Move    bool   `json:"move,omitempty"`
 	OnClash string `json:"onclash,omitempty"`
+	Op      string `json:"op,omitempty"`
 	// Token names the call so that remotefiletransfercancel can stop it: the router only flags a cancelled call, and the
 	// cancel of a call drops its answer, which a move that already published must never lose.
 	Token string `json:"token,omitempty"`
