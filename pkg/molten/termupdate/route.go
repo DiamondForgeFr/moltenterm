@@ -194,6 +194,7 @@ func makeService() *service {
 		// A permission request of the agent that may be on its screen is the gate's own to know (keepawake/flight.go).
 		RequestInFlight:   keepawake.RequestInFlight,
 		RequestsFollowed:  keepawake.RequestsFollowed,
+		RequestDecided:    keepawake.RequestDecided,
 		PermissionHookRan: keepawake.PermissionHookRan,
 		Integration:       attention.AgentIntegration,
 		ConversationRest:  companion.ConversationRest,

@@ -422,6 +422,38 @@ func TestOneDecidedRequestLeavesTheOtherInFlight(t *testing.T) {
 	}
 }
 
+// The latest request an allow or a deny went back for (#3097, the conversation view's footer): only a decision by its number
+// tells it, and it ends with the run and with the terminal.
+func TestRequestDecidedTellsTheDecidedRequestOnly(t *testing.T) {
+	g := makeGateService(t)
+	if began, decided := g.s.gate.RequestDecided("block-1"); began != 0 || decided != 0 {
+		t.Fatalf("nothing decided yet: %d %d", began, decided)
+	}
+	seq := g.s.gate.BeginRequest("block-1")
+	g.s.gate.DecideRequest("block-1", seq+1)
+	if began, _ := g.s.gate.RequestDecided("block-1"); began != 0 {
+		t.Fatal("a decision for another number told a decided request")
+	}
+	g.s.gate.DecideRequest("block-1", seq)
+	began, decided := g.s.gate.RequestDecided("block-1")
+	if began == 0 || decided < began {
+		t.Fatalf("the decided request: began %d, decided %d", began, decided)
+	}
+	if b, _ := g.s.gate.RequestDecided("block-2"); b != 0 {
+		t.Fatal("another terminal's decision")
+	}
+	run := g.runs["block-1"]
+	run.Pid, run.PidStartMs = gateOtherAgent, gateAgentStart+9100
+	g.runs["block-1"] = run
+	if b, _ := g.s.gate.RequestDecided("block-1"); b != 0 {
+		t.Fatal("another run is in the terminal and the first run's decision still counts")
+	}
+	g.s.gate.ForgetBlock("block-1")
+	if b, _ := g.s.gate.RequestDecided("block-1"); b != 0 {
+		t.Fatal("the terminal closed and its decision still counts")
+	}
+}
+
 func TestRequestInFlightCountsOnlyItsOwnTerminal(t *testing.T) {
 	g := makeGateService(t)
 	g.answerNow(hookRequest("git push --force origin main"))
