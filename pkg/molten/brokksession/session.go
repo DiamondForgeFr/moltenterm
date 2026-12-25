@@ -31,6 +31,12 @@ const (
 	// HumanDraftMetaKey: a human typed in his terminal's prompt and did not send it (#2257). Kept in the block, so that
 	// a restart, which forgets what the input watch saw, never lets a message clear or send it.
 	HumanDraftMetaKey = "molten:brokkhumandraft"
+	// StartedMetaKey: when MoltenTerm started the agent of this terminal (Unix milliseconds, #3106). Of two terminals
+	// marked as his, the lookup takes the one started last, so that it never moves from one to the other.
+	StartedMetaKey = "molten:brokkstarted"
+	// RetiredMetaKey: a terminal that was his session until his agent ended there (#3106). It keeps BlockMetaKey, so
+	// that it stays out of every list of agents as before, and the lookup never takes it again.
+	RetiredMetaKey = "molten:brokkretired"
 	// FolderName is his own folder, under MoltenTerm's data folder.
 	FolderName = "brokk"
 	// DefaultTabName names the hidden tab when the window sent none.
@@ -71,6 +77,9 @@ const (
 	ReasonShellMode = "shellmode"
 	// ReasonUnsettled: his agent did not come to rest at its prompt (its turn or a call never ended) (#2257).
 	ReasonUnsettled = "unsettled"
+	// ReasonAgentEnded: the agent MoltenTerm just started for the message did not stay (it ended at once, or never
+	// showed in its terminal); the message was not typed, and the next one starts it again (#3106).
+	ReasonAgentEnded = "agentended"
 
 	// Reply…: what Reply answered; must match frontend/moltenterm-shell/boss/brokk-talk-model.ts. ReplyAnswer: his answer
 	// to the message; ReplyWaiting: none newer than the message yet; ReplyUnread: his transcript is not known, so the
@@ -106,8 +115,10 @@ type Result struct {
 	WorkspaceId string `json:"workspaceid,omitempty"`
 	Agent       string `json:"agent,omitempty"`
 	AgentName   string `json:"agentname,omitempty"`
-	// Started: this call started the session.
-	Started bool `json:"started,omitempty"`
+	// Started: this call started the session. Restarted: it started it again, in a new terminal, because his agent had
+	// ended in the one before; the new session does not hold the earlier conversation (#3106).
+	Started   bool `json:"started,omitempty"`
+	Restarted bool `json:"restarted,omitempty"`
 	// Message stays English: the detail of a refusal or an error, for the log and the tooltip.
 	Message string `json:"message,omitempty"`
 }
@@ -162,6 +173,8 @@ type TypeOutcome struct {
 	Gone        bool
 	// NoAgent: no coding agent runs in the terminal: the one just started is not up yet, or the one that ran has ended.
 	NoAgent bool
+	// OtherProgram: with Retry, no coding agent runs in the terminal and another program holds its shell (#3106).
+	OtherProgram bool
 	// HumanDraft: a human's unsent text is in the prompt: nothing was typed.
 	HumanDraft bool
 	// UnknownPrompt: the prompt may hold text nobody saw (a restart): nothing was typed.
@@ -203,6 +216,10 @@ type Env struct {
 	Brief func() (version string, text string, err error)
 	// MarkBrief records in his terminal the version of the brief his agent now has.
 	MarkBrief func(ctx context.Context, blockId string, version string) error
+	// Retire marks the terminal whose agent ended as no longer his session (RetiredMetaKey); nothing else of it changes.
+	Retire func(ctx context.Context, blockId string) error
+	// AgentEnded tells whether an agent ran in the block and has ended (its run record says so); nil: never known.
+	AgentEnded func(blockId string) bool
 	// Ready tells whether the agent in the block takes a typed line with Enter now (its hooks report, no draft).
 	Ready func(blockId string) bool
 	// Sleep waits d, false when ctx ended first.
@@ -366,32 +383,83 @@ func (s *Service) Say(ctx context.Context, req Request) Result {
 	if err != nil {
 		return findFailed(err)
 	}
-	result := Result{}
-	fresh := false
 	version, briefText := s.brief()
 	if !ok {
-		var failed bool
-		found, result, failed = s.start(ctx, req, version)
+		found, result, failed := s.start(ctx, req, version)
 		if failed {
 			return result
 		}
-		fresh = true
+		return s.deliverFresh(ctx, req, found, result, text)
 	}
 	// A session that runs read its brief when it started: a newer one goes with this message, whatever the agent.
-	refresh := !fresh && version != "" && found.Brief != version
+	refresh := version != "" && found.Brief != version
 	typed := text
 	if refresh {
 		typed = withBrief(briefText, text)
 	}
-	out := s.deliver(ctx, found.BlockId, typed, fresh, req.ClearPrompt)
-	result.BlockId, result.TabId, result.WorkspaceId = found.BlockId, found.TabId, found.WorkspaceId
-	result.Started = fresh
+	out := s.deliver(ctx, found.BlockId, typed, false, req.ClearPrompt)
+	if out.ended {
+		return s.restart(ctx, req, found, version, text)
+	}
+	result := Result{BlockId: found.BlockId, TabId: found.TabId, WorkspaceId: found.WorkspaceId}
 	result.Status, result.Reason, result.Message = out.Status, out.Reason, out.Message
 	// Not recorded, the brief goes again with the next message: no harm, only a longer prompt.
 	if refresh && out.Status == StatusSent && s.env.MarkBrief != nil {
 		if err := s.env.MarkBrief(ctx, found.BlockId, version); err != nil {
 			result.Message = fmt.Sprintf("The brief's version could not be recorded: %v", err)
 		}
+	}
+	return result
+}
+
+// restart starts his agent again when it has ended in his terminal (it was quit, it crashed, something stopped it) or
+// that terminal's shell has (#3106), then gives it the message. One restart per message: an agent that ends at once
+// fails this message (ReasonAgentEnded), and the next message tries again.
+func (s *Service) restart(ctx context.Context, req Request, old Found, version string, text string) Result {
+	found, result, failed := s.renew(ctx, req, old, version)
+	if failed {
+		return result
+	}
+	return s.deliverFresh(ctx, req, found, result, text)
+}
+
+// renew leaves his session old and starts a new one (#3106): his agent starts the way it started the first time (the
+// same command line, permission mode, environment and brief), with an empty history (the earlier conversation is
+// never taken up), in a new terminal of his. Nothing is typed in the old terminal, which may hold a human's command or
+// text, and it is never closed: it is retired, so that no lookup takes it again. The caller holds the claim. failed:
+// the answer is final.
+func (s *Service) renew(ctx context.Context, req Request, old Found, version string) (Found, Result, bool) {
+	// His tab goes where his tab was; a queued message comes with no workspace of its own.
+	if old.WorkspaceId != "" {
+		req.WorkspaceId = old.WorkspaceId
+	}
+	found, result, failed := s.start(ctx, req, version)
+	if failed {
+		return found, result, true
+	}
+	if s.env.Retire != nil {
+		// Still unretired, the old terminal is not taken anyway: the lookup takes the session started last.
+		if err := s.env.Retire(ctx, old.BlockId); err != nil {
+			result.Message = fmt.Sprintf("His terminal whose agent ended could not be retired: %v", err)
+		}
+	}
+	result.Restarted = true
+	return found, result, false
+}
+
+// deliverFresh types the message into a session this call started. Its agent did not stay when the last try found none
+// in its terminal: the message fails rather than waits, so that a queue trying it again never starts one more terminal
+// on every try.
+func (s *Service) deliverFresh(ctx context.Context, req Request, found Found, result Result, text string) Result {
+	out := s.deliver(ctx, found.BlockId, text, true, req.ClearPrompt)
+	if out.Status == StatusBusy && out.noAgent {
+		out = delivery{Status: StatusFailed, Reason: ReasonAgentEnded, Message: "His agent did not stay in the terminal it was started in: nothing was typed."}
+	}
+	result.BlockId, result.TabId, result.WorkspaceId = found.BlockId, found.TabId, found.WorkspaceId
+	result.Started = true
+	result.Status, result.Reason = out.Status, out.Reason
+	if out.Message != "" {
+		result.Message = out.Message
 	}
 	return result
 }
@@ -445,6 +513,7 @@ func (s *Service) start(ctx context.Context, req Request, briefVersion string) (
 		waveobj.MetaKey_Controller: "shell",
 		waveobj.MetaKey_CmdCwd:     dir,
 		BlockMetaKey:               true,
+		StartedMetaKey:             float64(s.now().UnixMilli()),
 	}
 	if briefVersion != "" {
 		meta[BriefMetaKey] = briefVersion
@@ -464,10 +533,21 @@ func (s *Service) start(ctx context.Context, req Request, briefVersion string) (
 	return Found{BlockId: blockId, TabId: tabId, WorkspaceId: req.WorkspaceId, Brief: briefVersion}, Result{Agent: agent, AgentName: name}, false
 }
 
+func (s *Service) now() time.Time {
+	if s.env.Now != nil {
+		return s.env.Now()
+	}
+	return time.Now()
+}
+
 type delivery struct {
 	Status  string
 	Reason  string
 	Message string
+	// ended: no agent runs any more in the terminal of a session that was there, or its shell ended (#3106).
+	ended bool
+	// noAgent: the last try found no agent in the terminal.
+	noAgent bool
 }
 
 // deliver types the message. A session just started is given until startWait to show its prompt; one that runs is asked
@@ -478,12 +558,20 @@ func (s *Service) deliver(ctx context.Context, blockId string, text string, fres
 		// A line typed while the agent just started still draws its prompt is lost, or left there without Enter
 		// (#2028): the first message waits until the agent takes it, then is typed anyway once startWait is over.
 		if fresh && s.env.Ready != nil && attempt < int(startWait/startPoll) && !s.env.Ready(blockId) {
+			// An agent that came up and ended already never takes it: no wait for the rest of startWait.
+			if s.env.AgentEnded != nil && s.env.AgentEnded(blockId) {
+				return delivery{Status: StatusBusy, Reason: ReasonNotReady, noAgent: true}
+			}
 			if !s.env.Sleep(ctx, startPoll) {
 				return delivery{Status: StatusBusy, Reason: ReasonNotReady}
 			}
 			continue
 		}
 		out := s.env.Type(ctx, blockId, text, opts)
+		// No agent and another program in its shell: his agent ended, and what holds his terminal now is not typed into.
+		if out.OtherProgram && !fresh {
+			return delivery{Status: StatusFailed, Reason: ReasonNoAgent, Message: out.Message, ended: true}
+		}
 		if out.Sent && out.Unsubmitted {
 			return delivery{Status: StatusFailed, Reason: ReasonNotSubmitted, Message: out.Message}
 		}
@@ -491,7 +579,7 @@ func (s *Service) deliver(ctx context.Context, blockId string, text string, fres
 			return delivery{Status: StatusSent}
 		}
 		if out.Gone {
-			return delivery{Status: StatusFailed, Reason: ReasonGone, Message: out.Message}
+			return delivery{Status: StatusFailed, Reason: ReasonGone, Message: out.Message, ended: !fresh}
 		}
 		if out.HumanDraft {
 			return delivery{Status: StatusFailed, Reason: ReasonHumanDraft, Message: out.Message}
@@ -502,9 +590,10 @@ func (s *Service) deliver(ctx context.Context, blockId string, text string, fres
 		if out.ShellMode {
 			return delivery{Status: StatusFailed, Reason: ReasonShellMode, Message: out.Message}
 		}
-		// The agent just started shows in the terminal a moment after its command; one that was there and ended does not come back.
+		// The agent just started shows in the terminal a moment after its command; one that was there and ended does not
+		// come back: the caller starts it again (#3106).
 		if out.NoAgent && !fresh {
-			return delivery{Status: StatusFailed, Reason: ReasonNoAgent, Message: out.Message}
+			return delivery{Status: StatusFailed, Reason: ReasonNoAgent, Message: out.Message, ended: true}
 		}
 		if !out.Retry && !out.NoAgent {
 			return delivery{Status: StatusFailed, Reason: ReasonRefused, Message: out.Message}
@@ -513,11 +602,15 @@ func (s *Service) deliver(ctx context.Context, blockId string, text string, fres
 		if out.Unsettled {
 			reason = ReasonUnsettled
 		}
+		noAgent := out.NoAgent || out.OtherProgram
 		if !fresh || attempt >= int(startWait/startPoll) {
-			return delivery{Status: StatusBusy, Reason: reason, Message: out.Message}
+			return delivery{Status: StatusBusy, Reason: reason, Message: out.Message, noAgent: noAgent}
+		}
+		if noAgent && s.env.AgentEnded != nil && s.env.AgentEnded(blockId) {
+			return delivery{Status: StatusBusy, Reason: reason, Message: out.Message, noAgent: true}
 		}
 		if !s.env.Sleep(ctx, startPoll) {
-			return delivery{Status: StatusBusy, Reason: reason, Message: out.Message}
+			return delivery{Status: StatusBusy, Reason: reason, Message: out.Message, noAgent: noAgent}
 		}
 	}
 }

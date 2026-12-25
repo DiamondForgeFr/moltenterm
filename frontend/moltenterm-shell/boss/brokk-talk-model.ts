@@ -191,11 +191,21 @@ export type TalkState = {
     reason: string;
     agentName: string;
     started: boolean;
+    // His agent had ended, and the message started a new session of his, without the earlier conversation (#3106).
+    restarted?: boolean;
     reply: string;
     where: TalkWhere;
 };
 
-export const IdleTalk: TalkState = { phase: "idle", reason: "", agentName: "", started: false, reply: "", where: null };
+export const IdleTalk: TalkState = {
+    phase: "idle",
+    reason: "",
+    agentName: "",
+    started: false,
+    restarted: false,
+    reply: "",
+    where: null,
+};
 
 export const SendingTalk: TalkState = { ...IdleTalk, phase: "sending" };
 
@@ -210,6 +220,7 @@ export type TalkStateWire = {
     reason?: string;
     agentname?: string;
     started?: boolean;
+    restarted?: boolean;
     reply?: string;
     where?: TalkWhere;
 };
@@ -223,6 +234,7 @@ export function talkStateOfWire(wire: TalkStateWire): TalkState {
         reason: wire.reason ?? "",
         agentName: wire.agentname ?? "",
         started: wire.started === true,
+        restarted: wire.restarted === true,
         reply: wire.reply ?? "",
         where: wire.where?.blockid ? wire.where : null,
     };
@@ -237,6 +249,7 @@ const FailedNoteKeys = new Map<string, string>([
     ["unknownprompt", "boss.panel.talk.unknownPrompt"],
     ["shellmode", "boss.panel.talk.shellMode"],
     ["noagent", "boss.panel.talk.agentStopped"],
+    ["agentended", "boss.panel.talk.agentEnded"],
     ["refused", "boss.panel.talk.refused"],
     ["terminal", "boss.panel.talk.noTerminal"],
     ["nospace", "boss.panel.talk.noSpace"],
@@ -294,7 +307,8 @@ export function talkNoteKey(state: TalkState): string {
         case "queued":
             return "boss.panel.talk.queued";
         case "answering":
-            return "boss.panel.talk.thinking";
+            // The one sentence that says his earlier conversation is not in the new session (#3106).
+            return state.restarted ? "boss.panel.talk.thinkingRestarted" : "boss.panel.talk.thinking";
         case "needsanswer":
             return "boss.panel.talk.needsAnswer";
         case "unread":
@@ -358,6 +372,7 @@ export function talkTerminalAside(state: TalkState): boolean {
         case "failed":
             return (
                 state.reason === "noagent" ||
+                state.reason === "agentended" ||
                 state.reason === "notsubmitted" ||
                 state.reason === "refused" ||
                 ClearedByTheDeveloper.has(state.reason)
