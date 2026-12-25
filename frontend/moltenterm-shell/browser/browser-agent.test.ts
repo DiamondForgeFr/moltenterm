@@ -17,6 +17,7 @@ import {
 import {
     addTab,
     BrowserState,
+    closeRequestEffect,
     consumeCloseRequestsMeta,
     isAgentTabId,
     readBrowserState,
@@ -144,6 +145,22 @@ describe("agent tab requests", () => {
             "molten:browser:close:01": null,
             "molten:browser:close:02": null,
         });
+    });
+
+    // #3110: an agent's tab whose page never loaded is closed through the queue, with the panel made for it.
+    it("closes the panel with its last tab and keeps a panel that has others", () => {
+        const alone: BrowserState = { tabs: [{ id: "agent-x", url: "about:blank" }], activeId: "agent-x" };
+        expect(closeRequestEffect(alone, "agent-x")).toBe("panel");
+        const shared: BrowserState = {
+            tabs: [
+                { id: "u1", url: "https://a.example" },
+                { id: "agent-x", url: "about:blank" },
+            ],
+            activeId: "agent-x",
+        };
+        expect(closeRequestEffect(shared, "agent-x")).toBe("tab");
+        expect(closeRequestEffect(shared, "u1")).toBe("none");
+        expect(closeRequestEffect(shared, "agent-gone")).toBe("none");
     });
 
     it("closes only an agent's tab through the queue", () => {

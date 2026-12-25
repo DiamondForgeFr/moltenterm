@@ -129,11 +129,11 @@ import {
     BrowserTab,
     BrowserTabsMetaKey,
     browserTabTitle,
+    closeRequestEffect,
     closeTab,
     consumeCloseRequestsMeta,
     consumeOpenRequestsMeta,
     consumeShowRequestsMeta,
-    isAgentTabId,
     isBlankPage,
     makeTabId,
     MoltentermBrowserView,
@@ -1541,10 +1541,11 @@ export class BrowserViewModel implements ViewModel {
         for (const request of requests.filter((r) => !this.handledCloseIds.has(r.id))) {
             this.handledCloseIds.add(request.id);
             // Only an agent's tab closes this way: any terminal can write block meta.
-            if (!isAgentTabId(request.tabId) || this.findTab(request.tabId) == null) {
+            const effect = closeRequestEffect(this.state(), request.tabId);
+            if (effect === "none") {
                 continue;
             }
-            if (this.state().tabs.length <= 1) {
+            if (effect === "panel") {
                 uxCloseBlock(this.blockId);
                 return;
             }
