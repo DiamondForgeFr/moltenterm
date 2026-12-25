@@ -164,10 +164,21 @@ type agentRecord struct {
 	cancelUntil    int64
 	waitTyped      int64
 	waitDisarmed   bool
-	// cancelledPath, cancelledEnd: the request the transcript said was cancelled, and where its interruption ends; a
-	// late report of that wait does not bring it back. Until the state changes, or the main session reports again.
+	// waitSince: from when an interruption counts for the wait (Unix milliseconds): its start, or the start of the turn
+	// it came out of when its first report came late. cancelKeyAt: when a key that may cancel a dialog was last typed.
+	// hookTurnAt: when the working stretch a hook reported began; an interrupt guessed from a key or the output does
+	// not end it, the main session's next report of another state does. waitBack: the wait's read goes back before its
+	// first report, so it holds only when no turn follows the interruption.
+	waitSince   int64
+	cancelKeyAt int64
+	hookTurnAt  int64
+	waitBack    bool
+	// cancelledPath, cancelledEnd, cancelledAt: the request the transcript said was cancelled, where its interruption
+	// ends and when it was read; a late report of that wait does not bring it back. Until the state changes, or the
+	// main session reports again.
 	cancelledPath string
 	cancelledEnd  int64
+	cancelledAt   int64
 	// endedTurns: hook turns whose Stop already came; a late event of one cannot reopen its waiting state.
 	endedTurns map[string]bool
 	// settings: the run's model and effort level as the agent reported them (#549); a new record starts without.
@@ -350,8 +361,8 @@ func (a *agentStates) setStateLocked(blockId string, rec *agentRecord, state str
 		a.stateSeq++
 		rec.stateSeq = a.stateSeq
 		rec.fromActivity = false
-		rec.waitTranscript, rec.waitOffset, rec.cancelUntil, rec.waitTyped, rec.waitDisarmed = "", 0, 0, 0, false
-		rec.cancelledPath, rec.cancelledEnd = "", 0
+		rec.waitTranscript, rec.waitOffset, rec.cancelUntil, rec.waitTyped, rec.waitDisarmed, rec.waitSince, rec.waitBack = "", 0, 0, 0, false, 0, false
+		rec.cancelledPath, rec.cancelledEnd, rec.cancelledAt = "", 0, 0
 	}
 	rec.state = state
 	rec.message = message
@@ -466,7 +477,7 @@ func (a *agentStates) attention(blockId string, signal AttentionSignal) {
 		return
 	}
 	state := molten.AttentionAgentState(signal.Title, signal.Message)
-	if state == molten.AgentStateWaiting && rec.cancelledPath != "" {
+	if state == molten.AgentStateWaiting && rec.cancelledPath != "" && a.now().UnixMilli()-rec.cancelledAt <= lateWaitWindow.Milliseconds() {
 		// The terminal's own notification of the request the developer cancelled comes as late as its hook; a new
 		// request is the hooks' to report, with the transcript that tells them apart (agentcancel.go).
 		return
@@ -491,7 +502,7 @@ func (a *agentStates) input(blockId string, data []byte) {
 	a.lock.Lock()
 	defer a.lock.Unlock()
 	a.typedLocked(blockId, now)
-	a.armCancelReadLocked(blockId, now)
+	a.armCancelReadLocked(blockId, now, data)
 	if isInterruptKey(data) {
 		a.interruptedLocked(blockId, now)
 		return
@@ -557,11 +568,36 @@ func (a *agentStates) report(req molten.AgentStateRequest) (*AttentionSignal, st
 	if req.State == molten.AgentStateWaiting && req.Subagent == "" && req.WaitFor == "" {
 		waitSize = transcriptSize(req.Transcript)
 	}
-	late := a.lateWait(req)
 	a.ensureNames()
+	// Whether a wait is the late one of a cancelled request is read off the lock; a cancellation that came meanwhile
+	// has it read again, once (agentcancel.go).
+	late := a.lateWait(req)
+	signal, kind, stale, err := a.reportLocked(req, message, ends, startSize, waitSize, late, true)
+	if !stale {
+		return signal, kind, err
+	}
+	late = a.lateWait(req)
+	signal, kind, _, err = a.reportLocked(req, message, ends, startSize, waitSize, late, false)
+	return signal, kind, err
+}
+
+// reportLocked applies a report with what was read of the transcripts. stale: the cancellation late was read against
+// changed before the lock was taken, and nothing was applied; with retry false, the wait is then taken as not late.
+func (a *agentStates) reportLocked(req molten.AgentStateRequest, message string, ends *commandEnds, startSize int64, waitSize int64, late lateRead, retry bool) (*AttentionSignal, string, bool, error) {
 	a.lock.Lock()
 	defer a.lock.Unlock()
 	rec := a.records[req.BlockId]
+	if late.checked && !late.matches(rec) {
+		if retry {
+			return nil, "", true, nil
+		}
+		late.late = false
+	}
+	signal, kind, err := a.applyReportLocked(req, rec, message, ends, startSize, waitSize, late.late)
+	return signal, kind, false, err
+}
+
+func (a *agentStates) applyReportLocked(req molten.AgentStateRequest, rec *agentRecord, message string, ends *commandEnds, startSize int64, waitSize int64, late bool) (*AttentionSignal, string, error) {
 	if rec == nil {
 		if req.Agent == "" {
 			return nil, "", fmt.Errorf("no agent is known in this terminal: name it with --agent")
@@ -639,10 +675,19 @@ func (a *agentStates) report(req molten.AgentStateRequest) (*AttentionSignal, st
 		return nil, "", nil
 	}
 	if req.State != molten.AgentStateWaiting {
-		rec.cancelledPath, rec.cancelledEnd = "", 0
+		rec.cancelledPath, rec.cancelledEnd, rec.cancelledAt = "", 0, 0
+	}
+	entered := waitEntry{entered: previous != molten.AgentStateWaiting, turnSince: rec.hookTurnAt}
+	switch {
+	case req.State == molten.AgentStateWorking:
+		if previous != molten.AgentStateWorking || guessed || rec.hookTurnAt == 0 {
+			rec.hookTurnAt = a.now().UnixMilli()
+		}
+	case req.State != molten.AgentStateWaiting:
+		rec.hookTurnAt = 0
 	}
 	a.setStateLocked(req.BlockId, rec, req.State, message)
-	a.waitedLocked(rec, req, waitSize, previous != molten.AgentStateWaiting)
+	a.waitedLocked(rec, req, waitSize, entered)
 	if (previous == req.State && !released) || (req.State != molten.AgentStateWaiting && req.State != molten.AgentStateDone) {
 		return nil, "", nil
 	}

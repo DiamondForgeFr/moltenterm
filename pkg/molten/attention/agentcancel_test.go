@@ -106,6 +106,7 @@ func (h *agentHarness) permissionReport(t *testing.T, block string, agentId stri
 	req := agenthook.AgentStateRequest{BlockId: block, State: agenthook.AgentStateWaiting, Agent: "claude"}
 	if transcript != "" || agentId != "" {
 		agenthook.WaitOf(&req, agentId, transcript)
+		req.Opened = true
 	}
 	raw, err := json.Marshal(req)
 	if err != nil {
@@ -189,7 +190,7 @@ func TestARequestOfANewTurnAfterACancellationWaits(t *testing.T) {
 	if got := h.runState("b1"); got != molten.AgentStateIdle {
 		t.Fatalf("cancelled: at rest, got %q", got)
 	}
-	h.clock = h.clock.Add(20 * time.Second)
+	h.clock = h.clock.Add(10 * time.Second)
 	s.write(userPrompt(h.clock, "<task-notification><task-id>bdemo1</task-id><status>completed</status></task-notification>"))
 	h.lateNotification(t, s, "")
 	if got := h.runState("b1"); got != molten.AgentStateWaiting {
@@ -481,6 +482,15 @@ func TestCancelReadsAreBounded(t *testing.T) {
 	if found, _ := claudeInterruptedAfter(s.path, 0, at.UnixMilli()); !found {
 		t.Fatal("the same file from its start holds the record")
 	}
+	// The file holds no turn record past its first line: only its being shorter than the end read can make it a turn.
+	quiet := makeClaudeSession(t)
+	quiet.write(bookKeeping(at)...)
+	if claudeTurnAfter(quiet.path, 0) {
+		t.Fatal("book-keeping records are no turn")
+	}
+	if !claudeTurnAfter(quiet.path, 1<<20) {
+		t.Fatal("a file shorter than the cancellation's end is another file: a turn is taken to have started")
+	}
 
 	big := makeClaudeSession(t)
 	filler := `{"type":"progress","data":"` + strings.Repeat("y", 1000) + `"}`
@@ -493,7 +503,15 @@ func TestCancelReadsAreBounded(t *testing.T) {
 	if found, _ := claudeInterruptedAfter(big.path, 0, at.UnixMilli()); found {
 		t.Fatal("a record past 4 MiB of the wait's start is not read")
 	}
-	if !claudeTurnAfter(big.path, 0) {
+	// Filler alone, past 4 MiB and with no turn record: only the bound can make it a turn.
+	fill := makeClaudeSession(t)
+	fill.write(lines...)
+	line := int64(len(filler) + 1)
+	within := (int64(len(lines)) - cancelReadMax/line) * line
+	if claudeTurnAfter(fill.path, within) {
+		t.Fatal("filler within 4 MiB of the end read is no turn")
+	}
+	if !claudeTurnAfter(fill.path, 0) {
 		t.Fatal("past 4 MiB, a turn is taken to have started: a wait is never dropped on a doubt")
 	}
 }
@@ -609,5 +627,154 @@ func TestStartKeepsAHookedTurn(t *testing.T) {
 	h.settle(time.Minute)
 	if got := h.runState("b1"); got != molten.AgentStateWorking {
 		t.Fatalf("a start over a hook's turn keeps it, got %q", got)
+	}
+}
+
+// cancelAsked cancels the request claudeAsking left open: Escape, then Claude Code's interruption in the transcript.
+func cancelAsked(t *testing.T, h *agentHarness, s *claudeSession) {
+	t.Helper()
+	h.states.input("b1", []byte("\x1b"))
+	s.write(rejectedCall(h.clock), userText(h.clock, interruptedForTool))
+	h.settle(time.Second)
+	if got := h.runState("b1"); got != molten.AgentStateIdle {
+		t.Fatalf("cancelled: at rest, got %q", got)
+	}
+}
+
+// The review of #3101: a turn that starts by itself after a cancellation (a background job's end) asks before any of
+// its records reaches the transcript. The hook that opens its dialog is a new request, never the late one.
+func TestANewRequestAfterACancellationIsNeverLate(t *testing.T) {
+	t.Parallel()
+	for _, viaHook := range []bool{false, true} {
+		h, s := claudeAsking(t)
+		cancelAsked(t, h, s)
+		h.clock = h.clock.Add(2 * time.Second)
+		if viaHook {
+			h.hookEvent(t, "b1", "claude", agenthook.HookInput{HookEventName: agenthook.HookEventPermissionRequest, SessionId: "s1", TranscriptPath: s.path})
+		} else {
+			h.permissionReport(t, "b1", "", s.path)
+		}
+		if got := h.runState("b1"); got != molten.AgentStateWaiting {
+			t.Fatalf("PermissionRequest hook %v: a new request waits, got %q", viaHook, got)
+		}
+	}
+}
+
+// A Notification, or the terminal's own signal, is the cancelled request's late one only soon after the cancellation:
+// later, it is a wait of its own.
+func TestALateReportCountsOnlySoonAfterTheCancellation(t *testing.T) {
+	t.Parallel()
+	for _, signal := range []bool{false, true} {
+		h, s := claudeAsking(t)
+		cancelAsked(t, h, s)
+		h.clock = h.clock.Add(lateWaitWindow + time.Second)
+		if signal {
+			h.out("b1", "\x1b]9;Claude needs your permission to use Bash\x07")
+		} else {
+			h.lateNotification(t, s, "")
+		}
+		if got := h.runState("b1"); got != molten.AgentStateWaiting {
+			t.Fatalf("terminal signal %v: past %s, a wait is a wait, got %q", signal, lateWaitWindow, got)
+		}
+	}
+}
+
+// claudeWorking: a hooked Claude Code pane in a turn its UserPromptSubmit reported, where no PermissionRequest hook
+// runs (a review session, hooks set by hand): a dialog opens 3 s later and nothing reports it yet.
+func claudeWorking(t *testing.T) (*agentHarness, *claudeSession) {
+	t.Helper()
+	h := makeAgentHarness()
+	s := makeClaudeSession(t)
+	h.out("b1", cmdMark("claude"))
+	h.hookEvent(t, "b1", "claude", agenthook.HookInput{HookEventName: agenthook.HookEventSessionStart, Source: "startup", SessionId: "s1", TranscriptPath: s.path})
+	h.clock = h.clock.Add(5 * time.Second)
+	s.write(userPrompt(h.clock, "Run the demo tests"))
+	h.hookEvent(t, "b1", "claude", agenthook.HookInput{HookEventName: agenthook.HookEventUserPromptSubmit, SessionId: "s1", TranscriptPath: s.path})
+	h.clock = h.clock.Add(3 * time.Second)
+	return h, s
+}
+
+// The review of #3101: Escape 2 s after the dialog opened, where `molten agent permission` does not run. The
+// interruption is written, then the Notification starts the wait, after it: the wait reads from the turn's start.
+func TestAQuickCancelWithoutThePermissionHookSettles(t *testing.T) {
+	t.Parallel()
+	h, s := claudeWorking(t)
+	h.clock = h.clock.Add(2 * time.Second)
+	h.states.input("b1", []byte("\x1b"))
+	h.out("b1", interruptedLine)
+	s.write(rejectedCall(h.clock), userText(h.clock, interruptedForTool))
+	h.clock = h.clock.Add(3 * time.Second)
+	s.write(bookKeeping(h.clock)...)
+	h.lateNotification(t, s, "")
+	h.settle(time.Second)
+	if got := h.runState("b1"); got != molten.AgentStateIdle {
+		t.Fatalf("the request was cancelled before its first report: at rest, got %q", got)
+	}
+	h.settle(time.Minute)
+	if got := h.runState("b1"); got != molten.AgentStateIdle {
+		t.Fatalf("stays at rest, got %q", got)
+	}
+}
+
+// The same read back finds an interruption with a turn after it (one a background job's end started by itself): the
+// Notification is that turn's request, and waits.
+func TestAReadBackPastANewTurnWaits(t *testing.T) {
+	t.Parallel()
+	h, s := claudeWorking(t)
+	h.clock = h.clock.Add(2 * time.Second)
+	h.states.input("b1", []byte("\x1b"))
+	s.write(rejectedCall(h.clock), userText(h.clock, interruptedForTool))
+	h.clock = h.clock.Add(time.Second)
+	s.write(userPrompt(h.clock, "<task-notification><task-id>bdemo1</task-id><status>completed</status></task-notification>"))
+	h.clock = h.clock.Add(time.Second)
+	h.lateNotification(t, s, "")
+	h.settle(time.Second)
+	if got := h.runState("b1"); got != molten.AgentStateWaiting {
+		t.Fatalf("a turn followed the interruption: its request waits, got %q", got)
+	}
+}
+
+// Without a key typed in the turn, a Notification is read only from its own start, as before.
+func TestANotificationWithoutAKeyWaits(t *testing.T) {
+	t.Parallel()
+	h, s := claudeWorking(t)
+	h.clock = h.clock.Add(2 * time.Second)
+	s.write(rejectedCall(h.clock), userText(h.clock, interruptedForTool))
+	h.lateNotification(t, s, "")
+	h.settle(time.Minute)
+	if got := h.runState("b1"); got != molten.AgentStateWaiting {
+		t.Fatalf("no key was typed: the wait is not read back, got %q", got)
+	}
+}
+
+// lateWait reads the transcript off the lock: a cancellation that came meanwhile has it read again, so the late
+// report is judged against the cancellation the record holds when it is applied.
+func TestALateReadAgainstAnotherCancellationIsReadAgain(t *testing.T) {
+	t.Parallel()
+	h, s := claudeAsking(t)
+	cancelAsked(t, h, s)
+	h.clock = h.clock.Add(time.Second)
+	s.write(userPrompt(h.clock, "<task-notification><task-id>bdemo1</task-id><status>completed</status></task-notification>"))
+	notification := molten.AgentStateRequest{BlockId: "b1", State: molten.AgentStateWaiting, Agent: "claude", Message: "Claude needs your permission to use Bash", Transcript: s.path}
+	read := h.states.lateWait(notification)
+	if read.late {
+		t.Fatal("a turn followed the first cancellation: its report is not late")
+	}
+	// Meanwhile the new turn asks, and that request is cancelled too.
+	h.clock = h.clock.Add(time.Second)
+	h.permissionReport(t, "b1", "", s.path)
+	h.clock = h.clock.Add(time.Second)
+	cancelAsked(t, h, s)
+	if _, _, stale, _ := h.states.reportLocked(notification, notification.Message, nil, -1, -1, read, true); !stale {
+		t.Fatal("a read made against another cancellation is stale")
+	}
+	if got := h.runState("b1"); got != molten.AgentStateIdle {
+		t.Fatalf("a stale read applies nothing, got %q", got)
+	}
+	if _, _, err := h.states.report(notification); err != nil {
+		t.Fatal(err)
+	}
+	if got := h.runState("b1"); got != molten.AgentStateIdle {
+		t.Fatalf("the late report of the second cancelled request leaves it at rest, got %q", got)
 	}
 }
