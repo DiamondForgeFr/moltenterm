@@ -69,6 +69,9 @@ export type ComposerFacts = {
     lineLoads?: boolean;
     // The model the agent says it runs, as its header words it, "" when it said none (AC-10).
     model?: string;
+    // MoltenTerm types nothing into this agent's terminal from here (the matrix's conversationwrite cell, FR-CONV-004): the
+    // field says so and sends the writer to the terminal, and neither a message nor a stop is ever asked of wavesrv.
+    readonly?: boolean;
 };
 
 export const NoFacts: ComposerFacts = { agent: "", name: "", working: false, waiting: false, run: "" };
@@ -82,7 +85,8 @@ export function sameFacts(a: ComposerFacts, b: ComposerFacts): boolean {
         a.run === b.run &&
         (a.started ?? 0) === (b.started ?? 0) &&
         (a.lineLoads ?? false) === (b.lineLoads ?? false) &&
-        (a.model ?? "") === (b.model ?? "")
+        (a.model ?? "") === (b.model ?? "") &&
+        (a.readonly ?? false) === (b.readonly ?? false)
     );
 }
 
@@ -158,13 +162,13 @@ export type ComposerNotice = {
 
 // What stands in the field's place: a question the agent asks (question) or a permission it needs (permission), which the gate
 // knows and a card answers or sends to the terminal; the agent asks for something in its terminal that the window cannot show
-// (waiting), a command opened a menu there (menu), or what is typed from here does not reach its session (off). "" when the
-// field shows.
-export type ShownWhy = "" | "question" | "permission" | "waiting" | "menu" | "off";
+// (waiting), a command opened a menu there (menu), or what is typed from here does not reach its session (off); or the agent is one
+// whose terminal takes nothing from here (readonly), with its words and the way to the terminal. "" when the field shows.
+export type ShownWhy = "" | "question" | "permission" | "waiting" | "menu" | "off" | "readonly";
 
 // What a line of the field's place says: the same three; a request whose time to answer here has passed (expired), which the
 // gate goes on holding for a moment before it gives it back to the agent's own prompt; and a question the card cannot show in
-// full (cut), which is answered in the terminal.
+// full (cut), which is answered in the terminal. The read-only field has a box of its own (composer-view.tsx).
 export type ShownLine = "waiting" | "menu" | "off" | "expired" | "cut";
 
 export type ComposerControl = {
@@ -249,6 +253,9 @@ export class ComposerModel {
             if (facts.run !== "" && get(this.offAtom) === facts.run) {
                 return "off";
             }
+            if (facts.readonly === true) {
+                return "readonly";
+            }
             return "";
         });
         this.card = new CardModel({
@@ -277,6 +284,9 @@ export class ComposerModel {
         this.controlAtom = atom((get) => {
             const busy = get(this.busyAtom) || get(this.stoppingAtom);
             const staging = get(this.attach.stagingAtom).length > 0;
+            if (get(deps.facts).readonly === true) {
+                return { kind: "none", disabled: true };
+            }
             if (get(this.draftAtom).trim() !== "" || get(this.attach.imagesAtom).length > 0) {
                 return { kind: "send", disabled: busy || staging };
             }
@@ -398,7 +408,7 @@ export class ComposerModel {
             return;
         }
         const facts = this.read(this.deps.facts);
-        if (facts.agent === "" || this.read(this.slotAtom) !== "") {
+        if (facts.agent === "" || facts.readonly === true || this.read(this.slotAtom) !== "") {
             return;
         }
         // "Clear and send" answers an offer that was made for this agent's prompt: once the agent is another, or the offer is gone,
@@ -556,7 +566,7 @@ export class ComposerModel {
             return;
         }
         const facts = this.read(this.deps.facts);
-        if (facts.agent === "" || !facts.working) {
+        if (facts.agent === "" || !facts.working || facts.readonly === true) {
             return;
         }
         this.write(this.stoppingAtom, true);

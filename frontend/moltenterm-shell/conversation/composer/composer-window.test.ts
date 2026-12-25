@@ -129,6 +129,16 @@ describe("the facts the field reads of the agent", () => {
         expect(factsOf({ ...claude, started: undefined }).started).toBe(0);
     });
 
+    // FR-CONV-004: whether the field may type into the terminal comes from the compatibility matrix, never from the agent's name.
+    it("say the field is read-only where the matrix says nothing is typed into the agent's terminal from the view", () => {
+        expect(factsOf(claude).readonly).toBe(false);
+        expect(factsOf({ ...claude, agent: "codex", agentname: "Codex", firstname: "" })).toMatchObject({
+            name: "Codex",
+            readonly: true,
+        });
+        expect(sameFacts(factsOf(claude), factsOf({ ...claude, agent: "codex" }))).toBe(false);
+    });
+
     it("carry the model the agent says it runs, by its name when it gave one, and none when it gave none", () => {
         expect(factsOf(claude).model).toBe("");
         expect(factsOf({ ...claude, model: "claude-opus-5-6" }).model).toBe("claude-opus-5-6");

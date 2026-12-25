@@ -6,6 +6,8 @@
 // words.
 
 import { describe, expect, it } from "vitest";
+import { matrixWith } from "../agent-info/agent-features-fixture";
+import type { AgentFeatures } from "../agent-info/agent-features-model";
 import {
     Availability,
     EmptyRecord,
@@ -19,6 +21,7 @@ import {
     refusalOf,
     runKey,
     wantedLook,
+    writesConversation,
 } from "./look-model";
 
 const available: Availability = { blockid: "b1", status: "available" };
@@ -63,11 +66,46 @@ describe("the look a terminal is given", () => {
         expect(wantedLook({}, "claude", undefined)).toBe("terminal");
     });
 
-    it("reads only the agents whose session MoltenTerm reads", () => {
+    it("reads only the agents whose session MoltenTerm reads, as the compatibility matrix says it", () => {
         expect(readsConversation("claude")).toBe(true);
-        expect(readsConversation("codex")).toBe(false);
+        expect(readsConversation("codex")).toBe(true);
+        expect(readsConversation("kimi")).toBe(false);
+        expect(readsConversation("gemini")).toBe(false);
         expect(readsConversation("")).toBe(false);
         expect(readsConversation(null)).toBe(false);
+    });
+
+    // FR-CONV-004, AC-3: the view holds no agent's name. An agent whose adapter reads its session has the cell, and nothing else of
+    // the view changes: its switch, its field and its look follow.
+    it("follows the matrix's cell for an agent the view has never heard of", () => {
+        const row = (level: "adapted" | "none"): AgentFeatures => ({
+            id: "newagent",
+            name: "New Agent",
+            adapter: true,
+            features: {
+                conversation: { level, ...(level === "none" ? { reason: "agentspecific" as const } : {}) },
+                conversationwrite: { level: "none", reason: "agentspecific" },
+            },
+        });
+        const reads = matrixWith(row("adapted"));
+        const doesNot = matrixWith(row("none"));
+        expect(readsConversation("newagent", reads)).toBe(true);
+        expect(readsConversation("newagent", doesNot)).toBe(false);
+        expect(readsConversation("newagent")).toBe(false);
+        expect(lookState(inputs({ agent: "newagent", wanted: "conversation", matrix: reads }))).toMatchObject({
+            shown: true,
+            displayed: "conversation",
+        });
+        expect(lookState(inputs({ agent: "newagent", wanted: "conversation", matrix: doesNot })).shown).toBe(false);
+        expect(writesConversation("newagent", reads)).toBe(false);
+    });
+
+    it("writes only where the matrix says the field may type into the terminal", () => {
+        expect(writesConversation("claude")).toBe(true);
+        expect(writesConversation("codex")).toBe(false);
+        expect(writesConversation("kimi")).toBe(false);
+        expect(writesConversation("")).toBe(false);
+        expect(writesConversation(null)).toBe(false);
     });
 });
 
@@ -90,9 +128,16 @@ describe("the switch and what is in front", () => {
     });
 
     it("shows no switch for an agent whose session is not read, nor for a terminal that runs none", () => {
-        expect(lookState(inputs({ agent: "codex", wanted: "conversation" })).shown).toBe(false);
+        expect(lookState(inputs({ agent: "kimi", wanted: "conversation" })).shown).toBe(false);
         expect(lookState(inputs({ agent: "", wanted: "conversation" })).shown).toBe(false);
-        expect(lookState(inputs({ agent: "codex", wanted: "conversation" })).displayed).toBe("terminal");
+        expect(lookState(inputs({ agent: "kimi", wanted: "conversation" })).displayed).toBe("terminal");
+    });
+
+    it("shows the same switch for an agent whose session is read, whichever it is", () => {
+        const claude = lookState(inputs({ agent: "claude", wanted: "conversation" }));
+        const codex = lookState(inputs({ agent: "codex", wanted: "conversation" }));
+        expect(codex).toEqual(claude);
+        expect(codex).toMatchObject({ shown: true, displayed: "conversation", conversationEnabled: true });
     });
 
     it("hides the switch when wavesrv says there is no agent or another agent", () => {

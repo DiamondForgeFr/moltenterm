@@ -327,6 +327,63 @@ describe("the field gives way", () => {
     });
 });
 
+describe("the field of an agent whose terminal takes nothing from here (FR-CONV-004)", () => {
+    const Codex: Partial<ComposerFacts> = { agent: "codex", name: "Codex", run: "codex|1|1", readonly: true };
+
+    it("says where to write, with the way to the terminal, and draws no field, no send and no stop", () => {
+        const { model } = makeModel(Codex);
+        const html = draw(model);
+        expect(html).toContain('data-testid="composer-readonly"');
+        expect(html).toContain("Written in the terminal");
+        expect(html).toContain("Writing to Codex from here is not available yet: write in its terminal.");
+        expect(html).toContain('data-testid="composer-readonly-goto"');
+        expect(html).toContain("Go to the terminal");
+        expect(html).not.toContain("<textarea");
+        expect(html).not.toContain('data-testid="composer-field"');
+        expect(html).not.toContain('data-testid="composer-send"');
+        expect(html).not.toContain('data-testid="composer-stop"');
+        expect(html).not.toContain('data-testid="composer-add"');
+    });
+
+    it("keeps the model and the share of the context the session says in its foot", () => {
+        const { model } = makeModel({ ...Codex, model: "gpt-5.5" });
+        const html = drawWith(model, { ...emptyConversation("ready"), context: { percent: 42 } });
+        expect(html).toContain("gpt-5.5");
+        expect(html).toContain('data-testid="composer-context"');
+        expect(html).toContain('data-percent="42"');
+        expect(html).toContain('data-testid="composer-model"');
+    });
+
+    it("says the same while the agent works, and gives way to the line of the terminal while it asks", () => {
+        const working = makeModel({ ...Codex, working: true });
+        expect(draw(working.model)).toContain('data-testid="composer-readonly"');
+        expect(draw(working.model)).not.toContain('data-testid="composer-stop"');
+        const asking = makeModel({ ...Codex, waiting: true });
+        const html = draw(asking.model);
+        expect(html).toContain('data-why="waiting"');
+        expect(html).not.toContain('data-testid="composer-readonly"');
+    });
+
+    it("is not the field of an agent the view writes to", () => {
+        const { model } = makeModel();
+        const html = draw(model);
+        expect(html).not.toContain('data-testid="composer-readonly"');
+        expect(html).toContain('data-testid="composer-field"');
+    });
+
+    it("draws no native title and no word that names the machine, and is worded in French", async () => {
+        const { model } = makeModel(Codex);
+        expect(draw(model)).not.toMatch(/ title=/);
+        expect(draw(model)).not.toMatch(/\b(Mac|macOS|Finder|Windows|Linux)\b/);
+        I18nModel.getInstance().setLanguageSetting("fr");
+        await I18nModel.getInstance().whenReady();
+        const html = draw(model);
+        expect(html).toContain("À écrire dans le terminal");
+        expect(html).toContain("Écrire à Codex d&#x27;ici n&#x27;est pas encore possible");
+        expect(html).toContain("Aller au terminal");
+    });
+});
+
 function drawWith(model: ComposerModel, state: ConversationState): string {
     return renderToStaticMarkup(
         <Provider store={globalStore}>

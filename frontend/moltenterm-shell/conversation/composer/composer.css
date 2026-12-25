@@ -180,6 +180,17 @@
     border-color: var(--mt-accent);
 }
 
+/* The field of an agent whose terminal takes nothing from here: its words, then the same foot as the field (model, context). */
+.mt-composer-readonly-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 14px 16px 4px;
+    color: var(--mt-text-2);
+    font-size: var(--mt-text-13);
+    line-height: 1.5;
+}
+
 .mt-composer-drop {
     position: absolute;
     inset: 0;
