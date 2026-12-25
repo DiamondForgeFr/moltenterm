@@ -7,15 +7,19 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
+	"unicode/utf8"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
 	"github.com/wavetermdev/waveterm/pkg/molten/agentcontinuity"
 )
 
 // promptSim is an agent's prompt as #3094 measured it on Claude Code 2.1.358 and read it in Codex rust-v0.180.0: "!"
-// first, typed or at the start of a bracketed paste, opens the shell mode; Ctrl+U empties the line and keeps it; Ctrl+C
-// keeps it in Claude Code and leaves it in Codex; Backspace on the empty line leaves it; Enter submits the line, as a
-// shell command in that mode, and leaves it. Codex also runs a submitted text that starts with "!" once trimmed.
+// first, typed or at the start of a bracketed paste, opens the shell mode; Ctrl+U empties the line the cursor is on
+// (the last one) and keeps the mode; Ctrl+C empties the whole input, keeps the mode in Claude Code and leaves it in
+// Codex; Backspace on the empty input leaves it; a line feed (Shift+Enter) is a new line of the input; Enter submits
+// the input, as a shell command in that mode, and leaves it. Codex also runs a submitted text that starts with "!" once
+// trimmed.
 type promptSim struct {
 	agent      string
 	shell      bool
@@ -54,7 +58,7 @@ func (p *promptSim) feed(data []byte) {
 			p.submitted = append(p.submitted, simLine{text: p.text, shell: shell})
 			p.text, p.shell = "", false
 		case c == 0x15:
-			p.text = ""
+			p.text = p.text[:strings.LastIndex(p.text, "\n")+1]
 		case c == 0x03:
 			p.text = ""
 			if p.agent == molten.AgentIdCodex {
@@ -65,7 +69,8 @@ func (p *promptSim) feed(data []byte) {
 				p.shell = false
 				continue
 			}
-			p.text = p.text[:len(p.text)-1]
+			_, size := utf8.DecodeLastRuneInString(p.text)
+			p.text = p.text[:len(p.text)-size]
 		case c >= 0x20 || c == '\n':
 			first := p.text == "" && !p.shell && (!p.inPaste || p.pasteFirst)
 			p.pasteFirst = false
@@ -73,7 +78,7 @@ func (p *promptSim) feed(data []byte) {
 				p.shell = true
 				continue
 			}
-			p.text += string(c)
+			p.text += string([]byte{c})
 		}
 	}
 }
@@ -149,6 +154,7 @@ func TestNoTextIsSubmittedIntoClaudesShellMode(t *testing.T) {
 	for _, path := range submitPaths {
 		for _, clear := range []string{"\x03", "\x15"} {
 			st := makeShellTerm(t, molten.AgentIdClaude)
+			st.human("\x03")
 			st.human("!ls")
 			st.human(clear)
 			if s := st.w.state("b1"); !s.Shell || s.Draft {
@@ -175,7 +181,7 @@ func TestAShellModeTheWatchDidNotSeeIsLeftToo(t *testing.T) {
 		st := makeShellTerm(t, molten.AgentIdClaude)
 		// Before the watch: "!ls" then Ctrl+C reached the agent only.
 		st.sim.feed([]byte("!ls\x03"))
-		st.human("\x15")
+		st.human("\x03")
 		out := path.send(st, "hello")
 		if got := st.lastSubmitted(t); out.Result != InputSent || got.shell {
 			t.Errorf("%s: %+v, submitted %+v", path.name, out, got)
@@ -185,7 +191,7 @@ func TestAShellModeTheWatchDidNotSeeIsLeftToo(t *testing.T) {
 		// A recalled "!ls", emptied: the recall wrote nothing the watch could read.
 		st.human("\x1b[A")
 		st.sim.text, st.sim.shell = "ls", true
-		st.human("\x15")
+		st.human("\x03")
 		out = path.send(st, "hello")
 		if got := st.lastSubmitted(t); out.Result != InputSent || got.shell || got.text != "hello" {
 			t.Errorf("%s, recalled: %+v, submitted %+v, typed %q", path.name, out, got, st.f.input)
@@ -248,7 +254,7 @@ func TestTheNormalCaseKeepsItsKeys(t *testing.T) {
 	for _, agent := range []string{molten.AgentIdCodex, molten.AgentIdKimi} {
 		for _, path := range submitPaths {
 			st := makeShellTerm(t, agent)
-			st.human("\x15")
+			st.human("\x03")
 			if out := path.send(st, "hello"); out.Result != InputSent || strings.Join(st.f.input, "|") != pasteStart+"hello"+pasteEnd+"|\r" {
 				t.Errorf("%s, %s: %+v, typed %q", agent, path.name, out, st.f.input)
 			}
@@ -288,7 +294,7 @@ func TestAHumansDraftKeepsEveryCharacter(t *testing.T) {
 // #3094: the Backspace is a key like the others: a human typing between MoltenTerm's clear and it holds it.
 func TestTheBackspaceIsAskedForLikeEveryKey(t *testing.T) {
 	st := makeShellTerm(t, molten.AgentIdClaude)
-	st.human("\x15")
+	st.human("\x03")
 	st.w.expectOwn("b1", []byte(pasteStart+"left"+pasteEnd))
 	st.human(pasteStart + "left" + pasteEnd)
 	env := st.u.env
@@ -323,7 +329,7 @@ func TestATextStartingWithABangStaysAMessage(t *testing.T) {
 		}
 		for _, agent := range []string{molten.AgentIdCodex, molten.AgentIdKimi} {
 			st := makeShellTerm(t, agent)
-			st.human("\x15")
+			st.human("\x03")
 			out := path.send(st, "!echo X")
 			if out.Result != InputRefused || out.Reason != InputReasonShellText || len(st.f.input) != 0 {
 				t.Errorf("%s, %s: %+v, typed %q", agent, path.name, out, st.f.input)
@@ -336,7 +342,8 @@ func TestATextStartingWithABangStaysAMessage(t *testing.T) {
 }
 
 // #3094 AC-5: Codex's shell mode. Its Ctrl+C leaves it, so a prompt a human emptied with Ctrl+C takes the message; its
-// Ctrl+U keeps it, and no key MoltenTerm may send is documented to leave it: nothing is typed, and the refusal says so.
+// Ctrl+U keeps it, and no key MoltenTerm may send before a paste is documented to leave it: nothing is typed, and the
+// refusal names a key that does. A command MoltenTerm types after its own clear gets Ctrl+C, at rest only.
 func TestCodexShellMode(t *testing.T) {
 	for _, path := range submitPaths {
 		st := makeShellTerm(t, molten.AgentIdCodex)
@@ -346,22 +353,33 @@ func TestCodexShellMode(t *testing.T) {
 			t.Errorf("Ctrl+C, %s: %+v, submitted %+v, typed %q", path.name, out, got, st.f.input)
 		}
 		st = makeShellTerm(t, molten.AgentIdCodex)
-		st.human("!ls\x15")
+		st.human("\x03!ls\x15")
 		out = path.send(st, "hello")
 		if out.Result != InputRefused || out.Reason != InputReasonShellMode || len(st.f.input) != 0 || out.MessageText == nil {
 			t.Errorf("Ctrl+U, %s: %+v, typed %q", path.name, out, st.f.input)
 		}
-		// The human leaves it with Backspace: the message goes.
-		st.human("\x7f")
-		if out := path.send(st, "hello"); out.Result != InputSent {
-			t.Errorf("after Backspace, %s: %+v", path.name, out)
+		if !strings.Contains(out.Message, "Ctrl+C") {
+			t.Errorf("Ctrl+U, %s: the refusal names no key the watch sees: %q", path.name, out.Message)
+		}
+		// The key the refusal names takes the message.
+		st.human("\x03")
+		if out := path.send(st, "hello"); out.Result != InputSent || !out.Submitted || st.lastSubmitted(t).shell {
+			t.Errorf("after the refusal's Ctrl+C, %s: %+v", path.name, out)
 		}
 	}
 	st := makeShellTerm(t, molten.AgentIdCodex)
-	st.human("!ls\x15")
+	st.human("\x03!ls\x15")
 	r := st.u.AgentInput(context.Background(), AgentInputRequest{BlockId: "b1", Agent: "codex", Action: agentcontinuity.ActionNew})
+	if got := st.lastSubmitted(t); r.Result != InputSent || got.shell || got.text != "/new" || st.f.input[0] != keyClearInput {
+		t.Fatalf("a slash command: %+v, submitted %+v, typed %q", r, got, st.f.input)
+	}
+	// Without the agent's states, Ctrl+C could cut a turn: a mode not ruled out refuses.
+	st = makeShellTerm(t, molten.AgentIdCodex)
+	st.human("\x03!ls\x15")
+	st.w.precise = func(string) bool { return false }
+	r = st.u.AgentInput(context.Background(), AgentInputRequest{BlockId: "b1", Agent: "codex", Action: agentcontinuity.ActionNew, ConfirmedDraft: true})
 	if r.Reason != InputReasonShellMode || len(st.f.input) != 0 {
-		t.Fatalf("a slash command: %+v, typed %q", r, st.f.input)
+		t.Fatalf("a slash command without states: %+v, typed %q", r, st.f.input)
 	}
 	// Ctrl+C while Codex works interrupts its turn: the composer, and its mode, stay.
 	st = makeShellTerm(t, molten.AgentIdCodex)
@@ -419,5 +437,214 @@ func TestTheWatchFollowsTheShellMode(t *testing.T) {
 	w.output("b1", []byte("! for shell mode"))
 	if s := w.state("b1"); s.Shell {
 		t.Fatalf("Codex does not draw this footer: %+v", s)
+	}
+}
+
+// #3094 review, finding 1: Shift+Enter sends a line feed, which Claude Code and Codex (rust-v0.180.0, keymap.rs:
+// editor.insert_newline defaults to Ctrl+J) put in the draft: only a carriage return submits. A text after "!echo hi"
+// and Shift+Enter, or after a person's unfinished draft, is never submitted.
+func TestShiftEnterIsANewLineOfTheDraft(t *testing.T) {
+	for _, agent := range []string{molten.AgentIdClaude, molten.AgentIdCodex} {
+		for _, draft := range []string{"!echo hi", "my unfinished note"} {
+			for _, path := range submitPaths {
+				st := makeShellTerm(t, agent)
+				st.human("\x03")
+				st.human(draft)
+				st.human("\n")
+				if s := st.w.state("b1"); !s.Draft {
+					t.Fatalf("%s, %q: Shift+Enter emptied the prompt: %+v", agent, draft, s)
+				}
+				path.send(st, "hello")
+				if len(st.sim.submitted) != 0 {
+					t.Errorf("%s, %q, %s: submitted %+v, typed %q", agent, draft, path.name, st.sim.submitted, st.f.input)
+				}
+			}
+		}
+	}
+	if draft, _ := ScanDraft([]byte("a\n"), false, false); !draft {
+		t.Fatalf("ScanDraft read a line feed as Enter")
+	}
+	if draft, _ := ScanDraft([]byte("a\r"), false, false); draft {
+		t.Fatalf("ScanDraft did not read Enter")
+	}
+}
+
+// #3094 review, finding 1: Ctrl+U empties one line. On the simulator, a draft of two lines in the shell mode, Ctrl+U,
+// then "/clear" and Enter runs "echo a\n/clear" as a shell command: so the watch keeps such a prompt a draft, and the
+// confirmed clear empties the whole input with Ctrl+C before it leaves the mode.
+func TestCtrlUOnADraftOfSeveralLinesLeavesTheOthers(t *testing.T) {
+	sim := &promptSim{agent: molten.AgentIdClaude}
+	sim.feed([]byte("!echo a\nb\x15/clear\r"))
+	if len(sim.submitted) != 1 || !sim.submitted[0].shell || sim.submitted[0].text != "echo a\n/clear" {
+		t.Fatalf("the simulator: %+v", sim.submitted)
+	}
+	st := makeShellTerm(t, molten.AgentIdClaude)
+	st.human("\x03")
+	st.human("!echo a")
+	st.human("\n")
+	st.human("b")
+	st.human("\x15")
+	if s := st.w.state("b1"); !s.Draft || !s.Shell {
+		t.Fatalf("Ctrl+U emptied a prompt of two lines: %+v", s)
+	}
+	r := st.u.AgentInput(context.Background(), AgentInputRequest{BlockId: "b1", Agent: "claude", Action: agentcontinuity.ActionClear, ConfirmedDraft: true})
+	if got := st.lastSubmitted(t); r.Result != InputSent || got.shell || got.text != "/clear" {
+		t.Fatalf("the confirmed /clear: %+v, submitted %+v, typed %q", r, got, st.f.input)
+	}
+	if st.f.input[0] != keyClearInput {
+		t.Fatalf("the whole input was not emptied first: %q", st.f.input)
+	}
+	// A hand-off after it is a message: the prompt is not known to hold it alone, so Enter waits.
+	st = makeShellTerm(t, molten.AgentIdClaude)
+	st.human("\x03")
+	st.human(pasteStart + "a\nb" + pasteEnd)
+	st.human("\x15")
+	if out := st.u.typeLine(context.Background(), "b1", "hello", true); out.Submitted || len(st.sim.submitted) != 0 {
+		t.Fatalf("a hand-off after a pasted draft and Ctrl+U: %+v, submitted %+v", out, st.sim.submitted)
+	}
+}
+
+// #3094 review, finding 2: a Codex prompt put in its shell mode before the watch started (a restart of wavesrv) is
+// not known: the text is typed without Enter, or refused, never submitted.
+func TestACodexShellModeTheWatchDidNotSeeIsNeverSubmitted(t *testing.T) {
+	for _, path := range submitPaths {
+		st := makeShellTerm(t, molten.AgentIdCodex)
+		st.sim.feed([]byte("!ls\x15"))
+		out := path.send(st, "hello")
+		if len(st.sim.submitted) != 0 || out.Submitted {
+			t.Errorf("%s: %+v, submitted %+v", path.name, out, st.sim.submitted)
+		}
+		if out.Result == InputSent && out.MessageText.Code != "termupdate.line.typedshell" {
+			t.Errorf("%s: typed without saying why Enter waits: %+v", path.name, out.MessageText)
+		}
+	}
+	// typeLine and typeTextUpTo type the text and say why Enter waits.
+	st := makeShellTerm(t, molten.AgentIdCodex)
+	st.sim.feed([]byte("!ls\x15"))
+	if out := st.u.typeLine(context.Background(), "b1", "hello", true); out.Result != InputSent || out.Submitted {
+		t.Fatalf("hand-off: %+v", out)
+	}
+}
+
+// #3094 review, finding 2: the shell mode belongs to the agent's process. One that started while the watch saw every
+// key of its terminal is in the normal mode; one that ran before, or took keys the watch could not follow, is not
+// known; a new run record of the same process keeps what the watch knew.
+func TestTheWatchKnowsTheModeOfAProcessItSawStart(t *testing.T) {
+	now := int64(10_000)
+	known := true
+	run := molten.AgentRunInfo{BlockId: "b1", Agent: "codex", Running: true, Started: 1, State: molten.AgentStateIdle, Pid: 7}
+	w := makeInputWatch(func(string) (molten.AgentRunInfo, bool) { return run, known }, func(string) bool { return true })
+	w.since = now
+	w.now = func() time.Time { return time.UnixMilli(now) }
+
+	run.PidStartMs = now - 1
+	if s := w.state("b1"); s.ShellKnown {
+		t.Fatalf("a process older than the watch: %+v", s)
+	}
+	run.Started, run.PidStartMs = 2, now+5
+	if s := w.state("b1"); !s.ShellKnown || s.Shell {
+		t.Fatalf("a process the watch saw start: %+v", s)
+	}
+	w.input("b1", []byte("!"))
+	run.Started = 3
+	if s := w.state("b1"); !s.Shell || !s.ShellKnown {
+		t.Fatalf("a new run record of the same process lost the mode: %+v", s)
+	}
+	// A key while no run was known, then a process that started before it: that key is not followed.
+	known = false
+	now += 100
+	w.input("b1", []byte("!"))
+	known = true
+	run.Started, run.Pid, run.PidStartMs = 4, 8, now-50
+	if s := w.state("b1"); s.ShellKnown {
+		t.Fatalf("a process that took a key the watch could not follow: %+v", s)
+	}
+}
+
+// #3094 review, finding 3: Backspaces over what the watch saw typed are followed back to an empty line, and the next
+// one leaves the mode, in Codex as in Claude Code; the refusal names a key the watch sees (Ctrl+C).
+func TestBackspacesAreFollowedOutOfTheShellMode(t *testing.T) {
+	for _, agent := range []string{molten.AgentIdClaude, molten.AgentIdCodex} {
+		for _, keys := range [][]string{{"!"}, {"!ls"}, {"!l", "s"}, {"!lé"}} {
+			st := makeShellTerm(t, agent)
+			st.human("\x03")
+			for _, k := range keys {
+				st.human(k)
+			}
+			typed := strings.Join(keys, "")
+			for range utf8.RuneCountInString(typed) - 1 {
+				st.human("\x7f")
+			}
+			if s := st.w.state("b1"); !s.Shell || !s.Draft {
+				t.Fatalf("%s, %q: the line emptied by Backspaces left the mode: %+v", agent, typed, s)
+			}
+			st.human("\x7f")
+			if s := st.w.state("b1"); s.Shell || !s.ShellKnown || s.Draft || st.sim.shell {
+				t.Fatalf("%s, %q: the last Backspace: %+v, sim %+v", agent, typed, s, st.sim)
+			}
+			if out := st.u.typeLine(context.Background(), "b1", "hello", true); !out.Submitted || st.lastSubmitted(t).shell {
+				t.Fatalf("%s, %q: %+v, typed %q", agent, typed, out, st.f.input)
+			}
+		}
+	}
+	// A cursor move breaks the count: the watch then keeps the mode on.
+	st := makeShellTerm(t, molten.AgentIdCodex)
+	st.human("\x03")
+	st.human("!ls\x1b[D\x7f\x7f")
+	if s := st.w.state("b1"); !s.Shell {
+		t.Fatalf("a Backspace after a cursor move: %+v", s)
+	}
+}
+
+// #3094 review, finding 5: a control key the watch does not follow may put text or a mode in the line (Ctrl+Y yanks,
+// Ctrl+P and Ctrl+N walk the history, Tab accepts a suggestion, Ctrl+R's search and Ctrl+G's editor bring a line
+// back): it marks a draft and makes the mode unknown. The keys MoltenTerm sends itself, and the common ones that put
+// nothing in the line, change nothing.
+func TestControlKeysTheWatchDoesNotFollowMarkADraft(t *testing.T) {
+	marks := map[string]string{"Ctrl+Y": "\x19", "Ctrl+P": "\x10", "Ctrl+N": "\x0e", "Tab": "\t", "Ctrl+R": "\x12", "Ctrl+G": "\x07", "Ctrl+T": "\x14", "Ctrl+V": "\x16", "Ctrl+X": "\x18", "Ctrl+Z": "\x1a"}
+	quiet := map[string]string{
+		"Shift+Tab": "\x1b[Z", "Escape": "\x1b", "Ctrl+L": "\x0c", "Ctrl+O": "\x0f", "Ctrl+A": "\x01", "Ctrl+E": "\x05",
+		"Ctrl+B": "\x02", "Ctrl+F": "\x06", "Ctrl+D": "\x04", "Ctrl+K": "\x0b", "Ctrl+W": "\x17", "Left": "\x1b[D",
+		"effort up": "\x1b[1;2A", "effort down": "\x1b[1;2B", "Backspace": "\x7f",
+	}
+	for name, key := range marks {
+		st := makeShellTerm(t, molten.AgentIdCodex)
+		st.human("\x03")
+		st.human(key)
+		if s := st.w.state("b1"); !s.Draft || s.ShellKnown {
+			t.Errorf("%s: %+v", name, s)
+		}
+	}
+	for name, key := range quiet {
+		st := makeShellTerm(t, molten.AgentIdCodex)
+		st.human("\x03")
+		st.human(key)
+		if s := st.w.state("b1"); s.Draft || !s.ShellKnown || s.Shell {
+			t.Errorf("%s: %+v", name, s)
+		}
+	}
+	// Inside a paste a control character is text, never a key.
+	st := makeShellTerm(t, molten.AgentIdCodex)
+	st.human("\x03")
+	st.human(pasteStart + "a\tb" + pasteEnd)
+	if s := st.w.state("b1"); !s.Draft || !s.ShellKnown {
+		t.Fatalf("a tab in a paste: %+v", s)
+	}
+}
+
+// #3094 review, finding 6: StopAgent never submits its exit command into Codex's shell mode: Escape, then Ctrl+C,
+// which leaves it, then /exit.
+func TestStopAgentLeavesCodexsShellMode(t *testing.T) {
+	for _, keys := range []string{"\x03!ls\x15", "!ls"} {
+		st := makeShellTerm(t, molten.AgentIdCodex)
+		st.human(keys)
+		agent := molten.AgentProcess{Agent: "codex", Pid: 200, StartMs: 4000}
+		st.u.StopAgent("b1", agentcontinuity.Find("codex"), agent, 100)
+		if got := st.lastSubmitted(t); got.shell || got.text != "/exit" {
+			t.Fatalf("%q: submitted %+v, typed %q", keys, got, st.f.input)
+		}
+		if strings.Join(st.f.input[:2], "|") != keyEscape+"|"+keyClearInput {
+			t.Fatalf("%q: not Escape then Ctrl+C: %q", keys, st.f.input)
+		}
 	}
 }

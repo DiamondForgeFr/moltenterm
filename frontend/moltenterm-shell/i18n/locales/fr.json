@@ -4997,6 +4997,7 @@
                 "humanDraft": "Un texte tapé dans le terminal de {name} attend dans son invite, donc rien n'est parti : MoltenTerm ne l'envoie ni ne l'efface jamais. Envoyez-le ou effacez-le là-bas, puis réessayez.",
                 "queued": "{name} est occupé : votre message part tout seul dès qu'il est libre.",
                 "unknownPrompt": "L'invite de {name} contient peut-être encore un texte d'avant le redémarrage de MoltenTerm, donc rien n'est parti. L'effacer le supprime définitivement.",
+                "shellMode": "L'invite de {name} est peut-être dans son mode shell (!), où votre message serait exécuté comme une commande, donc rien n'est parti. Effacer son invite quitte ce mode.",
                 "clearAndSend": "Effacer son invite et envoyer",
                 "permission": {
                     "kind": {
@@ -13030,8 +13031,9 @@
                 "humandraft": "Un texte tapé dans le terminal de {agent} attend dans son invite : rien n'a été tapé.",
                 "unsettled": "L'état de {agent} n'est pas encore connu : rien n'a été tapé.",
                 "unknownprompt": "L'invite de {agent} contient peut-être un texte que MoltenTerm n'a pas vu : rien n'a été tapé.",
-                "shellmode": "L'invite de {agent} est dans son mode shell (!), où le texte serait exécuté comme une commande\u00a0: rien n'a été tapé. Quittez-le avec Retour arrière dans le terminal de {agent}.",
-                "shelltext": "Le texte commence par « ! », que {agent} exécuterait comme une commande shell\u00a0: rien n'a été tapé.",
+                "shellmode": "L'invite de {agent} est dans son mode shell (!), où le texte serait exécuté comme une commande : rien n'a été tapé. Appuyez sur Ctrl+C dans le terminal de {agent} pour le quitter, ou effacez l'invite depuis MoltenTerm.",
+                "typedshell": "Tapé dans l'invite de {agent} sans Entrée : MoltenTerm ne sait pas si elle est dans son mode shell (!). Vérifiez-le, puis appuyez sur Entrée.",
+                "shelltext": "Le texte commence par « ! », que {agent} exécuterait comme une commande shell : rien n'a été tapé.",
                 "typeddraft": "Tapé dans l'invite de {agent} sans Entrée : vous y avez peut-être un message non envoyé.",
                 "typed": "Tapé dans l'invite de {agent} : ajoutez ce qu'il faut faire et appuyez sur Entrée."
             },

@@ -173,7 +173,7 @@ func TestOwnMessageAsksAgainBeforeTheClearAndWatchesForAHuman(t *testing.T) {
 	}
 
 	g, w, u, _ := watchedTerm(t)
-	w.input("b1", []byte("\x15"))
+	w.input("b1", []byte("\x03"))
 	env := u.env
 	send := env.SendInput
 	env.SendInput = func(blockId string, data []byte) error {

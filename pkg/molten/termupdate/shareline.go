@@ -175,7 +175,8 @@ func (u *Updater) typeTextUpTo(ctx context.Context, blockId string, line string,
 		}
 	}
 	steps := []string{entry.paste}
-	enter := submit && !u.inputState(blockId).Draft
+	empty := !u.inputState(blockId).Draft
+	enter := submit && empty && entry.enter
 	if enter {
 		steps = append(steps, "\r")
 	}
@@ -190,6 +191,9 @@ func (u *Updater) typeTextUpTo(ctx context.Context, blockId string, line string,
 		rtn := sentResult(uimsg.Make("termupdate.line.sent", "agent", name), fmt.Sprintf("Sent to %s.", name))
 		rtn.Submitted = true
 		return base(rtn)
+	}
+	if submit && empty {
+		return base(typedShellUnknown(name))
 	}
 	if submit {
 		return base(sentResult(uimsg.Make("termupdate.line.typeddraft", "agent", name),

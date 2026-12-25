@@ -280,8 +280,8 @@ func (u *Updater) AgentInput(ctx context.Context, req AgentInputRequest) AgentIn
 			text = st.adapter.Exit().Command
 			shown = text
 		}
-		// A command typed into the shell mode would run as a shell command (#3094).
-		clear, ok := clearLineKeys(agent, in)
+		// A command typed into the shell mode, or after a line Ctrl+U left, would run as a shell command (#3094).
+		clear, ok := clearLineKeys(agent, in, in.Precise)
 		if !ok {
 			return base(refusedShellMode(name))
 		}

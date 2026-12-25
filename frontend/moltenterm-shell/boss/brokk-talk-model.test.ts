@@ -161,6 +161,8 @@ describe("what a message does (FR-BOSS-009, AC15)", () => {
             [{ status: "failed", reason: "notsubmitted", ...where }, "boss.panel.talk.notSubmitted", "retry"],
             [{ status: "failed", reason: "humandraft", ...where }, "boss.panel.talk.humanDraft", "clearAndSend"],
             [{ status: "failed", reason: "unknownprompt", ...where }, "boss.panel.talk.unknownPrompt", "clearAndSend"],
+            // #3094: a retry never leaves the shell mode; emptying the prompt does.
+            [{ status: "failed", reason: "shellmode", ...where }, "boss.panel.talk.shellMode", "clearAndSend"],
             [null, "boss.panel.talk.unreachable", "retry"],
         ];
         for (const [result, key, way] of causes) {
@@ -176,7 +178,7 @@ describe("what a message does (FR-BOSS-009, AC15)", () => {
                 expect(text, `${lang} ${key}`).not.toMatch(/injoignable|could not be reached/);
             }
         }
-        expect(new Set(causes.map(([, key]) => key)).size).toBe(11);
+        expect(new Set(causes.map(([, key]) => key)).size).toBe(12);
         expect(talkStateOf(null).reason).toBe(UnreachableReason);
     });
 
@@ -209,6 +211,7 @@ describe("what a message does (FR-BOSS-009, AC15)", () => {
             { ...IdleTalk, phase: "failed", reason: "refused", where },
             { ...IdleTalk, phase: "failed", reason: "humandraft", where },
             { ...IdleTalk, phase: "failed", reason: "unknownprompt", where },
+            { ...IdleTalk, phase: "failed", reason: "shellmode", where },
             { ...IdleTalk, phase: "unread", where },
             { ...IdleTalk, phase: "noreply", where },
             { ...IdleTalk, phase: "needsanswer", where },
@@ -225,6 +228,7 @@ describe("what a message does (FR-BOSS-009, AC15)", () => {
             "refused",
             "humandraft",
             "unknownprompt",
+            "shellmode",
             "unread",
             "noreply",
             "needsanswer",

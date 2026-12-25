@@ -247,6 +247,8 @@ func (a *answerReader) liveType(ctx context.Context, blockId string, line string
 		return TypeOutcome{HumanDraft: true, Message: out.Message}
 	case termupdate.InputReasonUnknownPrompt:
 		return TypeOutcome{UnknownPrompt: true, Message: out.Message}
+	case termupdate.InputReasonShellMode:
+		return TypeOutcome{ShellMode: true, Message: out.Message}
 	case termupdate.InputReasonTerminalGone:
 		return TypeOutcome{Gone: true, Message: out.Message}
 	case termupdate.InputReasonNoAgent:

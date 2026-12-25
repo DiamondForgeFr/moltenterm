@@ -203,6 +203,10 @@ func (u *Updater) typeOwnMessage(ctx context.Context, blockId string, text strin
 	if r.Result != "" {
 		return base(r)
 	}
+	if !entry.enter {
+		// This path always presses Enter: a mode it cannot tell waits for the developer's clear, which leaves it.
+		return base(refusedShellMode(name))
+	}
 	for _, key := range entry.leave {
 		// Asked again right before the key, like every other: a human's text typed meanwhile would lose a character.
 		if r := atRest(); r.Result != "" {
