@@ -1256,20 +1256,34 @@ func (c *Ci) emit(rec CiRunRecord) {
 	}
 }
 
-// One record shared by the lanes, written whole after every change.
+// One record shared by the lanes, written whole after every change. rec is read and written under lock only: what leaves it
+// is a copy with jobs of its own (#3099).
 type ciRunProgress struct {
 	lock sync.Mutex
 	rec  CiRunRecord
 	ci   *Ci
 }
 
+// withOwnJobs is rec with a jobs array of its own. A change writes the progress's jobs in place, so a record that shares
+// them (the run's own rec, one returned or emitted, which the event keeps) is read while a lane writes it. Within a job,
+// Remote and the pointers are replaced by a change, never written through, so they may be shared.
+func (rec CiRunRecord) withOwnJobs() CiRunRecord {
+	rec.Jobs = slices.Clone(rec.Jobs)
+	return rec
+}
+
+func makeCiRunProgress(c *Ci, rec CiRunRecord) *ciRunProgress {
+	return &ciRunProgress{rec: rec.withOwnJobs(), ci: c}
+}
+
 func (p *ciRunProgress) update(change func(rec *CiRunRecord)) CiRunRecord {
 	p.lock.Lock()
 	defer p.lock.Unlock()
 	change(&p.rec)
-	p.ci.writeRecord(p.rec)
-	p.ci.emit(p.rec)
-	return p.rec
+	rec := p.rec.withOwnJobs()
+	p.ci.writeRecord(rec)
+	p.ci.emit(rec)
+	return rec
 }
 
 func (p *ciRunProgress) setJob(name string, change func(job *CiJobRecord)) CiRunRecord {
@@ -1296,14 +1310,14 @@ func (p *ciRunProgress) job(name string) CiJobRecord {
 
 // failLane: the worktree a job given back from the remote CI needs could not be prepared (#2980). Its jobs are red, and
 // the run says why.
-func (c *Ci) failLane(progress *ciRunProgress, lane []molten.PipelineJob, err error) {
+func (c *Ci) failLane(progress *ciRunProgress, dir string, lane []molten.PipelineJob, err error) {
 	names := make([]string, 0, len(lane))
 	for _, job := range lane {
 		names = append(names, job.Name)
 	}
 	finished := c.now().UnixMilli()
 	status := CiStateFailure
-	if c.checkCancelled(progress.rec.Dir) {
+	if c.checkCancelled(dir) {
 		status = CiStateCancelled
 	}
 	progress.update(func(r *CiRunRecord) {
@@ -1351,7 +1365,7 @@ func (c *Ci) execute(rec CiRunRecord, pipeline *molten.Pipeline, jobs []molten.P
 		panichandler.PanicHandler("molten:mission:ci", recover())
 	}()
 	defer c.release(rec.Dir, rec.Id)
-	progress := &ciRunProgress{rec: rec, ci: c}
+	progress := makeCiRunProgress(c, rec)
 	stopBeat := c.heartbeat(progress)
 	defer stopBeat()
 	stopWatch := c.watchHead(rec)
@@ -1424,7 +1438,7 @@ func (c *Ci) execute(rec CiRunRecord, pipeline *molten.Pipeline, jobs []molten.P
 		defer slots.give(place)
 		dir, err := tree()
 		if err != nil {
-			c.failLane(progress, lane, err)
+			c.failLane(progress, rec.Dir, lane, err)
 			stopped = true
 			return
 		}
