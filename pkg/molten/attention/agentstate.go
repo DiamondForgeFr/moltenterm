@@ -28,8 +28,8 @@ import (
 // Agent states (FR-SHELL-011, DS-SHELL-011). wavesrv keeps, per terminal block, the coding agent running in it and
 // its state. Sources, from the most to the least precise:
 //   - the agent's own hooks, through `molten agent state` (AgentStateSetCommand);
-//   - for a Codex pane whose hooks do not report, the turn records of the rollout its process holds open
-//     (codexrollout.go);
+//   - for a Codex pane, hooked or not, the turn records of the rollout its process holds open, which start and end the
+//     states of its turns together with the hooks (codexrollout.go);
 //   - the attention signals of DS-SHELL-004 (bell, OSC 9, OSC 777): the agent waits for the user, or says it is done;
 //   - the shell integration's command lifecycle (OSC 16162 C, D, A): the agent starts, exits, fails;
 //   - the pane's output activity (agentactivity.go), for an agent whose hooks never reported in the pane: working
@@ -153,11 +153,13 @@ type agentRecord struct {
 	pidStart int64
 	// fromActivity: the working state came from the pane's output activity (agentactivity.go), which also ends it.
 	fromActivity bool
-	// rollout: the Codex rollout the run's process holds open, read for its turns while the pane's hooks do not report;
-	// fromRollout: the working state came from its turn rolloutTurn, whose end alone ends it (codexrollout.go, #3104).
-	rollout     *rolloutFollow
-	fromRollout bool
-	rolloutTurn string
+	// rollout: the Codex rollout the run's process holds open, read for its turns, hooked or not (codexrollout.go, #3104).
+	// rolloutTurn: the turn the working or waiting state is of, as its report, the rollout or an answer named it, and
+	// rolloutTurnAt when a report named it; fromRollout: the rollout holds the working state, whose turn's end alone ends it.
+	rollout       *rolloutFollow
+	fromRollout   bool
+	rolloutTurn   string
+	rolloutTurnAt int64
 	// noTurn: the session started (a Start report: a launch, /clear, a resume) and no report of a turn came since. It
 	// has no background job of its own yet, so no turn can start unannounced (#2871): its output, maybe an animated
 	// welcome screen that never goes quiet, never means working (#3101).
@@ -380,7 +382,7 @@ func (a *agentStates) setStateLocked(blockId string, rec *agentRecord, state str
 		a.stateSeq++
 		rec.stateSeq = a.stateSeq
 		rec.fromActivity = false
-		rec.fromRollout, rec.rolloutTurn = false, ""
+		rec.fromRollout, rec.rolloutTurn, rec.rolloutTurnAt = false, "", 0
 		rec.byHook, rec.answered = false, false
 		rec.waitTranscript, rec.waitOffset, rec.cancelUntil, rec.waitTyped, rec.waitDisarmed, rec.waitSince, rec.waitBack = "", 0, 0, 0, false, 0, false
 		rec.cancelledPath, rec.cancelledEnd, rec.cancelledAt, rec.interruptedAt = "", 0, 0, 0
@@ -540,6 +542,10 @@ func (a *agentStates) input(blockId string, data []byte) {
 	}
 	switch rec.state {
 	case molten.AgentStateWaiting:
+		// A Codex wait whose turn its rollout shows open goes on with that turn (codexrollout.go, rule 3).
+		if a.rolloutAnsweredLocked(blockId, rec) {
+			break
+		}
 		// The idle that stands for an answer is not a rest: the agent goes on, or asks the next question, and no hook said so.
 		if a.setStateLocked(blockId, rec, molten.AgentStateIdle, "") {
 			rec.answered = true
@@ -722,6 +728,11 @@ func (a *agentStates) applyReportLocked(req molten.AgentStateRequest, rec *agent
 		// would read as a sign after the cancellation (point 3 of the fourth review of #3102).
 		return nil, "", nil
 	}
+	if rolloutLateReportLocked(rec, req) {
+		// A late report of a Codex turn its rollout says is over (codexrollout.go, rule 4): it would bring back a state that
+		// nothing ends, so it is dropped before anything of it is noted, as the late wait above.
+		return nil, "", nil
+	}
 	guessed := rec.fromActivity && previous == molten.AgentStateWorking
 	// A start that finds a turn its hooks reported (a resume racing the first prompt) has had its turn; any other
 	// report is a turn's.
@@ -731,7 +742,7 @@ func (a *agentStates) applyReportLocked(req molten.AgentStateRequest, rec *agent
 		return nil, "", nil
 	}
 	rec.fromActivity = false
-	rec.fromRollout, rec.rolloutTurn = false, ""
+	rec.fromRollout, rec.rolloutTurn, rec.rolloutTurnAt = false, "", 0
 	a.noteHookLocked(rec, req)
 	if req.Start || subagentsTurnEnd(req.State) {
 		a.forgetSubagentsLocked(req.BlockId, rec)
@@ -764,6 +775,7 @@ func (a *agentStates) applyReportLocked(req molten.AgentStateRequest, rec *agent
 	if !req.TurnEnd {
 		rec.byHook, rec.answered = true, false
 	}
+	a.rolloutReportedLocked(rec, req)
 	a.waitedLocked(rec, req, waitSize, entered)
 	if (previous == req.State && !released) || (req.State != molten.AgentStateWaiting && req.State != molten.AgentStateDone) {
 		return nil, "", nil

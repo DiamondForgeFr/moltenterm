@@ -870,23 +870,36 @@ func (tl *Timeline) toolAnswersById(id string, byId map[string]string) {
 
 // commandExit gives the end of a command Codex ran (its CommandExecution item) to the code-mode call that ran it: the
 // oldest call still open whose script is the simple shape that runs that very command and nothing else. A call of
-// another shape gets nothing: which of its commands ended is not known.
+// another shape gets nothing: which of its commands ended is not known. Neither does one of two calls open at once on
+// the same command (Codex may end them in any order): each is marked by its own output only, never by an exit code that
+// may be the other's.
 func (tl *Timeline) commandExit(command string, exitCode int) {
 	if tl.skip || command == "" {
 		return
 	}
+	var open []*ConvItem
 	for _, id := range tl.callOrder {
 		item := tl.calls[id]
 		if item == nil || item.Tool.Done || item.Tool.exitSeen || item.Tool.execCommand != command {
 			continue
 		}
-		item.Tool.exitSeen = true
-		if exitCode != 0 {
-			item.Tool.exitFailed, item.Tool.Error = true, true
-		}
-		tl.settle(item)
+		open = append(open, item)
+	}
+	if len(open) == 0 {
 		return
 	}
+	if len(open) > 1 {
+		for _, item := range open {
+			item.Tool.exitSeen = true
+		}
+		return
+	}
+	item := open[0]
+	item.Tool.exitSeen = true
+	if exitCode != 0 {
+		item.Tool.exitFailed, item.Tool.Error = true, true
+	}
+	tl.settle(item)
 }
 
 // answerCall sets the answer of each question of a call from answers, keyed by the questions' exact texts. The slice is

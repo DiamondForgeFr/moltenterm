@@ -52,6 +52,48 @@ func TestProcessLinkLooksInTheLinkTable(t *testing.T) {
 	}
 }
 
+// #3104: the process found holding the rollout last time is looked at first only while it is still that process, one of
+// the run's: the states take the rollout as the proof of the pane's turns, so a pid another process took by now never
+// hands them that process's file.
+func TestProcessLinkHolderIsStillTheRuns(t *testing.T) {
+	root := t.TempDir()
+	cwd := t.TempDir()
+	now := time.Now()
+	mine := codexRolloutPath(root, now, codexLinkThread)
+	theirs := codexRolloutPath(root, now.Add(time.Second), codexLinkOther)
+	writeCodexLines(t, mine, codexMeta(codexLinkThread, cwd, now, ""), codexUserMessage(now, "Audit"))
+	writeCodexLines(t, theirs, codexMeta(codexLinkOther, cwd, now, ""), codexUserMessage(now, "Other"))
+
+	m, env := makeCodexLinkManager(t, root)
+	env.lock.Lock()
+	env.files[111] = []string{mine}
+	env.lock.Unlock()
+	procs := []proctree.Proc{
+		{Pid: 101, Ppid: 1, StartMs: 5_000, Name: "node"},
+		{Pid: 111, Ppid: 101, StartMs: 5_100, Name: "codex"},
+	}
+	m.linkTable = func() (*proctree.Table, error) { return proctree.MakeTable(procs), nil }
+	run := molten.AgentRunInfo{BlockId: "a", Agent: molten.AgentIdCodex, Running: true, Pid: 101, PidStartMs: 5_000}
+	if path, ok := m.processSession(run, m.adapterFor(molten.AgentIdCodex)); !ok || path != canonicalPath(mine) {
+		t.Fatalf("the binary's rollout: %q %v", path, ok)
+	}
+	if path, ok := m.processSession(run, m.adapterFor(molten.AgentIdCodex)); !ok || path != canonicalPath(mine) {
+		t.Fatalf("the holder kept, while it is still the run's: %q %v", path, ok)
+	}
+
+	// The binary ended, and another Codex outside the run took its pid.
+	procs = []proctree.Proc{
+		{Pid: 101, Ppid: 1, StartMs: 5_000, Name: "node"},
+		{Pid: 111, Ppid: 1, StartMs: 7_000, Name: "codex"},
+	}
+	env.lock.Lock()
+	env.files[111] = []string{theirs}
+	env.lock.Unlock()
+	if path, ok := m.processSession(run, m.adapterFor(molten.AgentIdCodex)); ok {
+		t.Fatalf("a pid another process took links nothing: %q", path)
+	}
+}
+
 // Without a table to look in, the loop finds only what the run's own process holds.
 func TestProcessLinkWithoutATableFindsNothingBeyondTheRun(t *testing.T) {
 	root := t.TempDir()

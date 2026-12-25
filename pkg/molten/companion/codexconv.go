@@ -188,6 +188,40 @@ func codexOutputContent(output any) any {
 	return output
 }
 
+// codexScriptHeaderRegex is the wrapping code mode puts before a script's output (#3104), in the exact shape codex-cli
+// 0.167.0 wrote it; any other first part is the output itself.
+var codexScriptHeaderRegex = regexp.MustCompile(`^Script completed\nWall time \d+(\.\d+)? seconds\nOutput:\n$`)
+
+// codexScriptOutput drops code mode's wrapping from a script's output: a first text part of the exact header shape, or
+// that header at the start of a text. The output is shown as the command printed it, once.
+func codexScriptOutput(content any) any {
+	switch v := content.(type) {
+	case []any:
+		if len(v) == 0 {
+			return content
+		}
+		first, ok := v[0].(map[string]any)
+		if !ok || str(first, "type") != "input_text" || !codexScriptHeaderRegex.MatchString(str(first, "text")) {
+			return content
+		}
+		return v[1:]
+	case string:
+		cut := 0
+		for range 3 {
+			next := strings.IndexByte(v[cut:], '\n')
+			if next < 0 {
+				return content
+			}
+			cut += next + 1
+		}
+		if !codexScriptHeaderRegex.MatchString(v[:cut]) {
+			return content
+		}
+		return v[cut:]
+	}
+	return content
+}
+
 var codexExitCodeRegex = regexp.MustCompile(`^Process exited with code (-?\d+)$`)
 
 // codexOutputFailed tells a command's output that says it failed, in the two forms Codex words it: the header of

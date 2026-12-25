@@ -480,6 +480,25 @@ describe("the field of an agent whose terminal takes nothing from here (FR-CONV-
             expect(drawWith(model, ended)).not.toContain('data-testid="composer-shown-questions"');
         });
 
+        // #3104, the real trial: Codex's state may still say it waits once its question is answered in the terminal.
+        it("shows the session's own box, not the way to the terminal, once the last call's question has its answer", () => {
+            const { model } = makeModel({ ...Codex, waiting: true });
+            const answered = Asking("Which theme?");
+            answered.turns[0].items[0].tool.done = true;
+            const html = drawWith(model, answered);
+            expect(html).not.toContain('data-testid="composer-shown"');
+            expect(html).toContain("Written in the terminal");
+            const after = Asking("Which theme?");
+            after.turns[0].items[0].tool.done = true;
+            after.turns[0].items.push({
+                key: "i2",
+                rev: 1,
+                kind: "tool",
+                tool: { name: "exec", family: "command", target: "rm demo.txt" },
+            });
+            expect(drawWith(model, after)).toContain('data-testid="composer-shown"');
+        });
+
         it("is left out for an agent the view writes to: its card is the question", () => {
             const { model } = makeModel({ waiting: true });
             expect(drawWith(model, Asking("Which theme?"))).not.toContain('data-testid="composer-shown-questions"');

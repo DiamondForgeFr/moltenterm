@@ -18,7 +18,7 @@ import { MoltenButton } from "../../suite/button";
 import { Callout } from "../../suite/labels";
 import { DominoLoader } from "../../suite/suite";
 import { holdDraftField } from "../conversation-draft";
-import { holdsQueued, waitingQuestions, type ConversationState } from "../conversation-model";
+import { holdsQueued, waitAnswered, waitingQuestions, type ConversationState } from "../conversation-model";
 import { AddMenu } from "./composer-add";
 import { cardInSlot, questionsShownWhole } from "./composer-ask";
 import { ContextChip, ModelChip } from "./composer-chips";
@@ -27,7 +27,7 @@ import { FocusHandoff } from "./composer-handoff";
 import { EnlargedImage, ImageStrip } from "./composer-images";
 import { keyIntent } from "./composer-keys";
 import { optionId } from "./composer-list-id";
-import { ComposerModel, ComposerNotice, PendingMessage, ShownLine, ShownWhy } from "./composer-model";
+import { ComposerFacts, ComposerModel, ComposerNotice, PendingMessage, ShownLine, ShownWhy } from "./composer-model";
 import { PermissionSlot } from "./composer-permission";
 import { QuestionCard } from "./composer-question";
 import "./composer.css";
@@ -372,6 +372,16 @@ function Ask({
     return <QuestionCard model={model} request={request} name={name} now={now} cardRef={cardRef} />;
 }
 
+// What stands in the field's place in this view: the place the model tells, except a wait of a session the view does not
+// write to whose question the transcript shows answered (#3104), which is that session's own box again, not "Shown in the
+// terminal" under the answer.
+export function placeOf(slot: ShownWhy, facts: ComposerFacts, state: ConversationState): ShownWhy {
+    if (slot === "waiting" && facts.readonly === true && waitAnswered(state)) {
+        return "readonly";
+    }
+    return slot;
+}
+
 export function ComposerView({ model, state }: { model: ComposerModel; state: ConversationState }) {
     const t = useT();
     const field = useRef<HTMLTextAreaElement>(null);
@@ -379,7 +389,8 @@ export function ComposerView({ model, state }: { model: ComposerModel; state: Co
     const draft = useAtomValue(model.draftAtom);
     const pending = useAtomValue(model.pendingAtom);
     const notice = useAtomValue(model.shownNoticeAtom);
-    const slot = useAtomValue(model.slotAtom);
+    const told = useAtomValue(model.slotAtom);
+    const slot = placeOf(told, facts, state);
     const control = useAtomValue(model.controlAtom);
     const images = useAtomValue(model.attach.imagesAtom);
     const staging = useAtomValue(model.attach.stagingAtom);
