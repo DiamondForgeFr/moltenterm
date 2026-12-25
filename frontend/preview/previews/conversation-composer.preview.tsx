@@ -559,6 +559,7 @@ const frames: Frame[] = [
                 messagetext: { code: "termupdate.conversation.humandraft", vars: { agent: "Claude Code" } },
                 offer: "goto",
                 typed: false,
+                pasted: false,
             });
         },
     },
@@ -574,6 +575,7 @@ const frames: Frame[] = [
                 messagetext: { code: "termupdate.line.unknownprompt", vars: { agent: "Claude Code" } },
                 offer: "clear",
                 typed: false,
+                pasted: false,
             });
         },
     },
@@ -783,10 +785,49 @@ const frames: Frame[] = [
                 id: 1,
                 reason: "imagemissing",
                 message:
-                    "Claude Code did not take the image, so nothing was sent. MoltenTerm cannot tell what its paste left in Claude Code's prompt, so it pressed nothing: look at the terminal and clear the prompt there. Your message and its images are still here.",
+                    "Claude Code did not take the image, so nothing was sent. MoltenTerm cannot tell what its paste left in Claude Code's prompt, so it pressed nothing: look at the terminal and clear the prompt there. Your message and its images are still here, and its text was not typed. Until the prompt is cleared there, sending again asks you to confirm clearing it.",
                 messagetext: { code: "termupdate.conversation.image.missingleft", vars: { agent: "Claude Code" } },
                 offer: "goto",
+                typed: false,
+                pasted: false,
+            });
+        },
+    },
+    {
+        name: "image-pasted",
+        state: withContext(atRest, 38),
+        model: "Opus 5.6",
+        setup: (m) => {
+            m.attach.restoreImages([draftImage(1), draftImage(2)]);
+            m.edit(lookAt);
+            globalStore.set(m.noticeAtom, {
+                id: 1,
+                reason: "requestpending",
+                message:
+                    "Claude Code may be asking for permission in its terminal: answer it there first. Enter was not pressed.",
+                messagetext: { code: "termupdate.conversation.requestpending", vars: { agent: "Claude Code" } },
+                offer: "goto",
+                typed: false,
+                pasted: true,
+            });
+        },
+    },
+    {
+        name: "image-pasted-text",
+        state: withContext(atRest, 38),
+        model: "Opus 5.6",
+        setup: (m) => {
+            m.attach.restoreImages([draftImage(1), draftImage(2)]);
+            m.edit(lookAt);
+            globalStore.set(m.noticeAtom, {
+                id: 1,
+                reason: "requestpending",
+                message:
+                    "Claude Code may be asking for permission in its terminal: answer it there first. Enter was not pressed.",
+                messagetext: { code: "termupdate.conversation.requestpending", vars: { agent: "Claude Code" } },
+                offer: "goto",
                 typed: true,
+                pasted: true,
             });
         },
     },
@@ -805,6 +846,7 @@ const frames: Frame[] = [
                 messagetext: { code: "termupdate.conversation.image.missing", vars: { agent: "Claude Code" } },
                 offer: "goto",
                 typed: false,
+                pasted: false,
             });
         },
     },

@@ -82,7 +82,7 @@ func TestTheClearKeyIsNotPressedWhenWhatThePasteLeftCannotBeTold(t *testing.T) {
 	fx := makeImageFixture()
 	fx.prime()
 	out := imageSend(fx.updater(fx.live()), "Look", "img1")
-	if out.Result != InputRefused || out.Reason != InputReasonImageMissing || !out.Typed || out.Offer != OfferGoto || out.Submitted ||
+	if out.Result != InputRefused || out.Reason != InputReasonImageMissing || out.Typed || out.Pasted || out.Offer != OfferGoto || out.Submitted ||
 		out.MessageText == nil || out.MessageText.Code != "termupdate.conversation.image.missingleft" {
 		t.Fatalf("got %+v", out)
 	}
@@ -192,7 +192,7 @@ func TestAMessageWithoutImagesLeavesThePromptKnown(t *testing.T) {
 	var dialog atomic.Bool
 	out := imageSend(fx.updater(fx.live(), afterKey(pasteStart+"Look", func() { dialog.Store(true) }),
 		func(env *Env) { env.RequestInFlight = func(string) bool { return dialog.Load() } }), "Look")
-	if out.Result != InputRefused || !out.Typed {
+	if out.Result != InputRefused || !out.Typed || out.Pasted {
 		t.Fatalf("got %+v", out)
 	}
 	if !fx.watch.state("b1").Known {

@@ -350,8 +350,37 @@ describe("a refusal gives the text back, with the reason", () => {
         f.calls[0].answer(refusal("requestpending", { typed: true, offer: "goto" }));
         await flush();
         expect(f.draft()).toBe("Add a test for the cart");
-        expect(f.notice()).toMatchObject({ reason: "requestpending", typed: true, offer: "goto" });
+        expect(f.notice()).toMatchObject({ reason: "requestpending", typed: true, pasted: false, offer: "goto" });
         expect(f.pending()).toHaveLength(0);
+    });
+
+    it("carries what wavesrv says is left in the prompt, the images' paste apart from the text", async () => {
+        for (const left of [
+            { typed: false, pasted: true },
+            { typed: true, pasted: true },
+        ]) {
+            const f = makeFixture();
+            f.model.edit("Add a test for the cart");
+            f.model.sendFromField();
+            f.calls[0].answer(refusal("requestpending", { ...left, offer: "goto" }));
+            await flush();
+            expect(f.notice()).toMatchObject(left);
+        }
+    });
+
+    it("sets neither when the refusal's own words say what is in the prompt", async () => {
+        const f = makeFixture();
+        f.model.edit("Add a test for the cart");
+        f.model.sendFromField();
+        f.calls[0].answer(
+            refusal("imagemissing", {
+                offer: "goto",
+                messagetext: { code: "termupdate.conversation.image.missingleft", vars: { agent: "Claude Code" } },
+            })
+        );
+        await flush();
+        expect(f.draft()).toBe("Add a test for the cart");
+        expect(f.notice()).toMatchObject({ reason: "imagemissing", typed: false, pasted: false, offer: "goto" });
     });
 
     it("puts the refused text before what the writer began meanwhile", async () => {

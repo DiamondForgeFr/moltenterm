@@ -275,7 +275,7 @@ func TestADialogDuringTheWaitStopsEverythingAndNothingIsPressed(t *testing.T) {
 		afterKey(pasteStart+"/", func() { dialog.Store(true) }),
 		func(env *Env) { env.RequestInFlight = func(string) bool { return dialog.Load() } },
 	), "Look", "img1")
-	if out.Result != InputRefused || out.Reason != InputReasonRequestPending || !out.Typed || out.Submitted {
+	if out.Result != InputRefused || out.Reason != InputReasonRequestPending || !out.Pasted || out.Typed || out.Submitted {
 		t.Fatalf("got %+v", out)
 	}
 	if got := typedKeys(fx.f); got != keys(pasteStart+imageDir+"img1.png"+pasteEnd) {
@@ -290,7 +290,7 @@ func TestAMenuDuringTheWaitStopsEverything(t *testing.T) {
 		defer fx.f.lock.Unlock()
 		fx.f.state.Menu = true
 	})), "Look", "img1")
-	if out.Reason != InputReasonMenuOpen || !out.Typed || typedKeys(fx.f) != keys(pasteStart+imageDir+"img1.png"+pasteEnd) {
+	if out.Reason != InputReasonMenuOpen || !out.Pasted || out.Typed || typedKeys(fx.f) != keys(pasteStart+imageDir+"img1.png"+pasteEnd) {
 		t.Fatalf("got %+v, typed %q", out, typedKeys(fx.f))
 	}
 }
@@ -300,7 +300,7 @@ func TestTheAgentAskingAQuestionDuringTheWaitStopsEverything(t *testing.T) {
 	out := imageSend(fx.updater(afterKey(pasteStart+"/", func() {
 		fx.f.setRun(func(run *molten.AgentRunInfo) { run.State = molten.AgentStateWaiting })
 	})), "Look", "img1")
-	if out.Reason != InputReasonWaiting || !out.Typed || typedKeys(fx.f) != keys(pasteStart+imageDir+"img1.png"+pasteEnd) {
+	if out.Reason != InputReasonWaiting || !out.Pasted || out.Typed || typedKeys(fx.f) != keys(pasteStart+imageDir+"img1.png"+pasteEnd) {
 		t.Fatalf("got %+v, typed %q", out, typedKeys(fx.f))
 	}
 }
@@ -312,7 +312,7 @@ func TestAHumansTextDuringTheWaitStopsEverything(t *testing.T) {
 		defer fx.f.lock.Unlock()
 		fx.f.state.Foreign = true
 	})), "Look", "img1")
-	if out.Reason != InputReasonHumanDraft || !out.Typed || typedKeys(fx.f) != keys(pasteStart+imageDir+"img1.png"+pasteEnd) {
+	if out.Reason != InputReasonHumanDraft || !out.Pasted || out.Typed || typedKeys(fx.f) != keys(pasteStart+imageDir+"img1.png"+pasteEnd) {
 		t.Fatalf("got %+v, typed %q", out, typedKeys(fx.f))
 	}
 }
@@ -351,7 +351,7 @@ func TestThePasteIsKeptWhenADialogMayBeThereAtTheTimeToEmptyIt(t *testing.T) {
 		}
 		env.RequestInFlight = func(string) bool { return late.Load() }
 	}), "Look", "img1")
-	if out.Result != InputRefused || out.Reason != InputReasonImageMissing || !out.Typed || out.Offer != OfferGoto ||
+	if out.Result != InputRefused || out.Reason != InputReasonImageMissing || out.Typed || out.Pasted || out.Offer != OfferGoto ||
 		out.MessageText == nil || out.MessageText.Code != "termupdate.conversation.image.missingkept" {
 		t.Fatalf("got %+v", out)
 	}

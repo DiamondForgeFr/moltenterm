@@ -193,6 +193,14 @@ func (u *Updater) typeImages(t imageTyping) (rtn *ConversationResult) {
 	return nil
 }
 
+// imagesLeft says what a refusal inside typeImages left in the prompt: the paste of the images, never the text, which is typed
+// after all of them. typeImages' refusals call that Typed (something of MoltenTerm's is there), and the window would take it
+// for the text.
+func imagesLeft(res ConversationResult) ConversationResult {
+	res.Pasted, res.Typed = res.Typed, false
+	return res
+}
+
 // promptUnknown tells the watch that the prompt holds what it cannot follow.
 func (u *Updater) promptUnknown(blockId string) {
 	if u.env.Placeholders.Unknown != nil {
@@ -204,7 +212,9 @@ func (u *Updater) promptUnknown(blockId string) {
 // MoltenTerm pasted is emptied again when that is safe: every check holds, no human's text is there, the watch still sees the
 // paste as the prompt's content, and the agent's output shows that it landed (its name echoed, a placeholder). Ctrl+C on a
 // prompt that may be empty already arms the agent's exit, so when the state after the paste cannot be told, nothing is
-// pressed, and the refusal says so and offers the terminal.
+// pressed, and the refusal says so and offers the terminal. The words of the two refusals that leave the paste in the prompt
+// say what is there and what the next send does, so the result is neither Typed nor Pasted: a line of the window's own about
+// the prompt would repeat them, and once said that it cannot tell what is there, contradict them.
 func (u *Updater) imageMissing(t imageTyping, watch PasteWatch, slow bool) *ConversationResult {
 	why := "did not take the image"
 	if slow {
@@ -213,7 +223,7 @@ func (u *Updater) imageMissing(t imageTyping, watch PasteWatch, slow bool) *Conv
 	left := func(words *uimsg.Text, text string) *ConversationResult {
 		r := refused(InputReasonImageMissing, words, text)
 		r.Offer = OfferGoto
-		res := convRefusal(t.wrap(r), true)
+		res := convRefusal(t.wrap(r), false)
 		return &res
 	}
 	if in := u.inputState(t.blockId); !in.Own || !watch.Landed() {

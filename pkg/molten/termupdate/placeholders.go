@@ -341,7 +341,6 @@ func (w *inputWatch) watchPlaceholders(blockId string, base int) PasteWatch {
 	h := &placeholderHolder{base: base, last: base}
 	w.lock.Lock()
 	w.holders[blockId] = h
-	w.armed.Store(int32(len(w.holders)))
 	w.lock.Unlock()
 	locked := func(fn func()) {
 		w.lock.Lock()
@@ -371,7 +370,6 @@ func (w *inputWatch) watchPlaceholders(blockId string, base int) PasteWatch {
 					if w.holders[blockId] == h {
 						delete(w.holders, blockId)
 					}
-					w.armed.Store(int32(len(w.holders)))
 				})
 			})
 		},

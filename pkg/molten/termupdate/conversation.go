@@ -98,13 +98,16 @@ type ConversationRequest struct {
 
 // ConversationResult is the answer to a ConversationRequest. Submitted: Enter was pressed; the message counts as sent
 // only when the session's own record shows it (the window checks). Typed: the text was typed into the agent's prompt but
-// Enter was not pressed (a refusal after the text), so it waits there. Kind: what the text was taken for; SentAt: when
-// Enter was pressed, Unix milliseconds.
+// Enter was not pressed (a refusal after the text), so it waits there. Pasted: the paths of the images were pasted into the
+// prompt and are, or may be, still there, whether or not the text was typed: the window says so for a refusal whose own words
+// do not (the four of an image that was not taken say it themselves, and are neither Typed nor Pasted). Kind: what the text
+// was taken for; SentAt: when Enter was pressed, Unix milliseconds.
 type ConversationResult struct {
 	AgentInputResult
 	Kind   string `json:"kind,omitempty"`
 	SentAt int64  `json:"sentat,omitempty"`
 	Typed  bool   `json:"typed,omitempty"`
+	Pasted bool   `json:"pasted,omitempty"`
 }
 
 // The commands of Claude Code that the view knows, which come from the agent's documentation and were never run against a
@@ -413,32 +416,37 @@ func (u *Updater) typeConversation(ctx context.Context, req ConversationRequest)
 			ctx: ctx, blockId: blockId, name: name, paths: paths, key: key, stillClear: stillClear,
 			wrap: base, agent: agent,
 		}); r != nil {
-			return *r
+			return imagesLeft(*r)
 		}
 		inPrompt = true
 		text = " " + text
 	}
 	// What the images left in the prompt, with a refusal of the text or of Enter after them, is not followed to its end by the
-	// watch either: the next message needs the writer's gesture, as after a refusal inside typeImages.
-	leave := func(r *ConversationResult) ConversationResult {
-		if inPrompt {
-			u.promptUnknown(blockId)
+	// watch either: the next message needs the writer's gesture, as after a refusal inside typeImages. textTyped: the text is in
+	// the prompt too, which only a refusal of Enter can say.
+	leave := func(r *ConversationResult, textTyped bool) ConversationResult {
+		if !inPrompt {
+			return *r
 		}
-		return *r
+		u.promptUnknown(blockId)
+		res := *r
+		res.Typed, res.Pasted = textTyped, true
+		return res
 	}
 	typedText := pasteStart + text + pasteEnd
 	if kind != KindMessage {
 		typedText = text
 	}
-	if strings.TrimSpace(text) != "" {
+	hasText := strings.TrimSpace(text) != ""
+	if hasText {
 		if r := key(inPrompt, typedText); r != nil {
-			return leave(r)
+			return leave(r, false)
 		}
 	}
 	// Taken before the key: the agent's record of the message is dated by the key, not by the pause after it.
 	enterAt := u.env.Now().UnixMilli()
 	if r := key(true, "\r"); r != nil {
-		return leave(r)
+		return leave(r, hasText)
 	}
 	rtn := sentResult(uimsg.Make("termupdate.line.sent", "agent", name), fmt.Sprintf("Sent to %s.", name))
 	rtn.Submitted = true
