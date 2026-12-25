@@ -16306,6 +16306,32 @@
         "truncated": "Seuls les {count} premiers résultats sont listés",
         "clear": "Effacer le filtre"
     },
+    "fileSelect": {
+        "list": "Fichiers et dossiers",
+        "bar": "Sélection",
+        "selected": {
+            "one": "sélectionné",
+            "other": "sélectionnés"
+        },
+        "announce": {
+            "one": "{count} entrée sélectionnée",
+            "other": "{count} entrées sélectionnées"
+        },
+        "hiddenLeft": {
+            "one": "{count} masqué par le filtre a quitté la sélection",
+            "other": "{count} masqués par le filtre ont quitté la sélection"
+        },
+        "copyPaths": "Copier les chemins",
+        "copyPathsTip": "Un chemin complet par ligne",
+        "copied": "Copié",
+        "failed": "Copie impossible",
+        "clear": "Effacer la sélection",
+        "clearTip": "Effacer la sélection (Échap)",
+        "menu": {
+            "copyPaths": "Copier {count} chemins",
+            "only": "Seulement « {name} »"
+        }
+    },
     "agc": {
         "gate": {
             "thisAgent": "Cet agent",

@@ -1,0 +1,203 @@
+// Copyright 2026, DiamondForge
+// SPDX-License-Identifier: AGPL-3.0-only
+
+// The file panel with its real components over an invented folder (FR-FILE-006, ticket #2899), to look at the selection
+// of several entries without an app instance: click, Cmd/Ctrl-click, Shift-click, the arrows with Shift, Option or Ctrl
+// with the arrows, Cmd/Ctrl+Enter, Cmd/Ctrl+A, Escape, the bar and the context menu of a selected row.
+// ?w=<px>&h=<px> sizes the panel, ?theme=light, ?lang=fr, ?mac=0 reads the keys as on Windows and Linux.
+// Nothing is saved and nothing is read: the folder is the one below.
+
+import { Block } from "@/app/block/block";
+import { getBlockComponentModel } from "@/app/store/global";
+import { useWaveEnv } from "@/app/waveenv/waveenv";
+import { keydownWrapper, setKeyUtilPlatform } from "@/util/keyutil";
+import { setPlatform } from "@/util/platformutil";
+import * as React from "react";
+import { DndProvider } from "react-dnd";
+import { HTML5Backend } from "react-dnd-html5-backend";
+import { I18nModel } from "../../moltenterm-shell/i18n/i18n";
+import { MenuHost } from "../../moltenterm-shell/menu/menu-host";
+import "../../moltenterm-shell/molten-button.css";
+import "../../moltenterm-shell/moltenterm-shell.css";
+import "../../moltenterm-shell/suite/button.css";
+import { makeMockNodeModel } from "../mock/mock-node-model";
+import type { MockWaveEnv } from "../mock/mockwaveenv";
+import { useRpcOverride, useRpcStreamOverride } from "../mock/use-rpc-override";
+
+const query = new URLSearchParams(globalThis.location?.search);
+if (query.get("lang")) {
+    I18nModel.getInstance().setLanguageSetting(query.get("lang"));
+}
+if (query.get("theme") === "light") {
+    globalThis.document?.documentElement.classList.add("mt-light", "df-light");
+}
+if (query.get("mac") === "0") {
+    setPlatform("linux");
+    setKeyUtilPlatform("linux");
+}
+
+const PreviewBlockId = "5d1c0c6e-3b0a-4a61-9b8e-2f2b6f7a1c01";
+const PreviewNodeId = "preview-file-select-node";
+const Root = "/home/sam/atlas";
+const Docs = `${Root}/docs`;
+const Width = `${Number(query.get("w")) || 720}px`;
+const Height = `${Number(query.get("h")) || 440}px`;
+
+type Entry = { name: string; kind: string; size: number; day: number; hm: string; dir?: boolean };
+
+const DocsEntries: Entry[] = [
+    { name: "archive", kind: "directory", size: 0, day: 18, hm: "09:12", dir: true },
+    { name: "assets", kind: "directory", size: 0, day: 21, hm: "11:47", dir: true },
+    { name: "drafts", kind: "directory", size: 0, day: 23, hm: "17:30", dir: true },
+    { name: "api-notes.md", kind: "text/markdown", size: 4300, day: 22, hm: "16:40" },
+    { name: "architecture.md", kind: "text/markdown", size: 12900, day: 20, hm: "10:05" },
+    { name: "changelog.md", kind: "text/markdown", size: 31900, day: 24, hm: "09:58" },
+    { name: "cover.png", kind: "image/png", size: 290000, day: 12, hm: "14:21" },
+    { name: "deploy-guide.md", kind: "text/markdown", size: 8100, day: 19, hm: "08:44" },
+    { name: "glossary.md", kind: "text/markdown", size: 2200, day: 3, hm: "15:10" },
+    { name: "onboarding.md", kind: "text/markdown", size: 9600, day: 16, hm: "12:33" },
+    { name: "release-plan.csv", kind: "text/csv", size: 1300, day: 23, hm: "18:20" },
+    { name: "roadmap.md", kind: "text/markdown", size: 5600, day: 22, hm: "09:01" },
+    { name: "style-guide.pdf", kind: "application/pdf", size: 1250000, day: 7, hm: "16:55" },
+];
+
+const RootEntries: Entry[] = [
+    { name: "docs", kind: "directory", size: 0, day: 24, hm: "18:02", dir: true },
+    { name: "handbook", kind: "directory", size: 0, day: 15, hm: "10:20", dir: true },
+    { name: "src", kind: "directory", size: 0, day: 22, hm: "14:08", dir: true },
+    { name: "README.md", kind: "text/markdown", size: 1800, day: 2, hm: "09:30" },
+];
+
+const Folders: Record<string, Entry[]> = {
+    [Docs]: DocsEntries,
+    [Root]: RootEntries,
+    [`${Root}/handbook`]: [],
+    [`${Root}/src`]: [],
+    [`${Docs}/archive`]: [],
+    [`${Docs}/assets`]: [],
+    [`${Docs}/drafts`]: [],
+};
+
+function dirOf(path: string): string {
+    return path.slice(0, Math.max(path.lastIndexOf("/"), 1));
+}
+
+function infoOf(parent: string, entry: Entry): FileInfo {
+    return {
+        path: `${parent}/${entry.name}`,
+        dir: parent,
+        name: entry.name,
+        size: entry.size,
+        mode: entry.dir ? 0o040755 : 0o100644,
+        modtime: Date.UTC(2026, 11, entry.day, Number(entry.hm.slice(0, 2)), Number(entry.hm.slice(3))),
+        isdir: entry.dir === true,
+        mimetype: entry.kind,
+    };
+}
+
+function statOf(path: string): FileInfo {
+    if (Folders[path] != null) {
+        return {
+            path,
+            dir: dirOf(path),
+            name: path.split("/").pop(),
+            mode: 0o040755,
+            modtime: Date.UTC(2026, 11, 24, 18, 2),
+            isdir: true,
+            mimetype: "directory",
+            supportsmkdir: true,
+        };
+    }
+    return { path, dir: dirOf(path), name: path.split("/").pop(), notfound: true };
+}
+
+function pathOf(data: { path?: string; info?: { path?: string } }): string {
+    const raw = (data?.path ?? data?.info?.path ?? Docs).replace(/^wsh:\/\/[^/]*/, "");
+    return raw.replace(/^\/+/, "/").replace(/\/+$/, "") || "/";
+}
+
+export default function FileSelectPreview() {
+    const env = useWaveEnv();
+    const nodeModel = React.useMemo(() => {
+        const mock = env as unknown as MockWaveEnv;
+        const oref = `block:${PreviewBlockId}`;
+        let block = {
+            otype: "block",
+            oid: PreviewBlockId,
+            version: 1,
+            meta: { view: "preview", file: Docs } as Record<string, unknown>,
+        };
+        mock.mockSetWaveObj(oref, block as unknown as WaveObj);
+        // Opening a folder writes the panel's meta: the mock keeps it on the block object, as the backend does.
+        mock.mockEnv.services = {
+            object: {
+                UpdateObjectMeta: async (_oref: string, meta: Record<string, unknown>) => {
+                    const next = { ...block.meta };
+                    for (const [key, value] of Object.entries(meta)) {
+                        if (value == null) {
+                            delete next[key];
+                        } else {
+                            next[key] = value;
+                        }
+                    }
+                    block = { ...block, meta: next };
+                    mock.mockSetWaveObj(oref, block as unknown as WaveObj);
+                    return null;
+                },
+            },
+        };
+        return makeMockNodeModel({
+            nodeId: PreviewNodeId,
+            blockId: PreviewBlockId,
+            innerRect: { width: Width, height: Height },
+            numLeafs: 1,
+        });
+    }, []);
+
+    // The window's key model is not mounted in the preview: hand the keys to the panel's own handler, as appHandleKeyDown
+    // does for the focused block, except while a real text field has them.
+    React.useEffect(() => {
+        const onKeyDown = keydownWrapper((waveEvent) => {
+            const active = document.activeElement as HTMLElement;
+            const inField =
+                active != null &&
+                (active.tagName === "INPUT" || active.tagName === "TEXTAREA") &&
+                !active.classList.contains("dummy-focus") &&
+                !active.classList.contains("dummy");
+            if (inField) {
+                return false;
+            }
+            return getBlockComponentModel(PreviewBlockId)?.viewModel?.keyDownHandler?.(waveEvent) ?? false;
+        });
+        document.addEventListener("keydown", onKeyDown);
+        return () => document.removeEventListener("keydown", onKeyDown);
+    }, []);
+
+    useRpcOverride("FileInfoCommand", async (_client, data: FileData) => statOf(pathOf(data)));
+    useRpcOverride("FileJoinCommand", async (_client, paths: string[]) =>
+        statOf(pathOf({ path: paths[paths.length - 1] }))
+    );
+    useRpcOverride("FileListCommand", async (_client, data: FileListData) => {
+        const path = pathOf(data);
+        return (Folders[path] ?? []).map((entry) => infoOf(path, entry));
+    });
+    useRpcStreamOverride("FileListStreamCommand", async function* (_client, data: FileListData) {
+        const path = pathOf(data);
+        yield { fileinfo: (Folders[path] ?? []).map((entry) => infoOf(path, entry)) };
+    });
+
+    return (
+        <div className="flex w-full flex-col gap-2 px-6 py-6" style={{ maxWidth: `calc(${Width} + 3rem)` }}>
+            <div className="font-mono text-xs text-muted">
+                file panel over an invented folder ({Docs}): click, Cmd or Ctrl click, Shift click, Shift with the
+                arrows
+            </div>
+            <div className="rounded-md border border-border bg-panel p-0" style={{ width: Width, height: Height }}>
+                <DndProvider backend={HTML5Backend}>
+                    <Block preview={false} nodeModel={nodeModel} />
+                </DndProvider>
+            </div>
+            <MenuHost />
+        </div>
+    );
+}

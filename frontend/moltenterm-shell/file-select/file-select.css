@@ -1,0 +1,56 @@
+/* Copyright 2026, DiamondForge */
+/* SPDX-License-Identifier: AGPL-3.0-only */
+
+/* The file panel's selection marks (FR-FILE-006 AC-5, mockup validated on 2026-12-25). The marks of several entries are
+   the mark of one, stretched: the single selection's raised surface and neutral bar (directorypreview.scss, #1336),
+   never the action's orange. Rows that follow each other form one block, with one continuous bar rounded at its two
+   ends only. The cursor is a fine outline, drawn outside the selection, or over it once it was moved alone. */
+
+.dir-table-container {
+    position: relative;
+}
+
+/* A click with Shift would otherwise extend the browser's text selection across the rows. */
+.dir-table-container .dir-table-body-row {
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+.dir-table-container .dir-table-body-row.mt-fsel {
+    background-color: var(--mt-surface-2);
+    box-shadow: inset 2px 0 0 var(--mt-text-2);
+    color: var(--main-text-color);
+}
+
+.dir-table-container .dir-table-body-row.mt-fsel .dir-table-body-cell .dir-table-lastmod,
+.dir-table-container .dir-table-body-row.mt-fsel .dir-table-body-cell .dir-table-modestr,
+.dir-table-container .dir-table-body-row.mt-fsel .dir-table-body-cell .dir-table-size,
+.dir-table-container .dir-table-body-row.mt-fsel .dir-table-body-cell .dir-table-type {
+    color: var(--main-text-color);
+}
+
+.dir-table-container .dir-table-body-row.mt-fsel.mt-fsel-up {
+    border-top-left-radius: 0;
+    border-top-right-radius: 0;
+}
+
+.dir-table-container .dir-table-body-row.mt-fsel.mt-fsel-down {
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+}
+
+.dir-table-container .dir-table-body-row.mt-fcursor {
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mt-text-2) 55%, transparent);
+}
+
+.dir-table-container .dir-table-body-row.mt-fsel.mt-fcursor {
+    box-shadow:
+        inset 2px 0 0 var(--mt-text-2),
+        inset 0 0 0 1px color-mix(in srgb, var(--mt-text-2) 55%, transparent);
+}
+
+/* The bar floats over the bottom of the listing: the listing keeps room under its last row for it (34 px of bar and 6 px
+   above and below), so the last rows can be scrolled clear of it. */
+.dir-table-container.mt-has-selbar .dir-table .dir-table-body {
+    padding-bottom: 46px;
+}

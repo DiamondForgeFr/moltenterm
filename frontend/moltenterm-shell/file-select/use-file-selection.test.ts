@@ -1,0 +1,377 @@
+// Copyright 2026, DiamondForge
+// SPDX-License-Identifier: AGPL-3.0-only
+
+// The controller the listing holds (FR-FILE-006, TC-FILE-006): the keys it takes, the clicks, what happens to the
+// selection when the listing changes, and the context menu of a selected row. No React and no clock: the controller is
+// built as the hook builds it and driven by calls.
+
+import { Copy } from "lucide-react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { SelectionRow } from "./selection";
+import type { SelectionActionDecl } from "./selection-actions";
+import { FileSelection, selectionAnnouncement, type FileSelectionOptions } from "./use-file-selection";
+
+const Names = ["alpha", "bravo", "charlie", "delta", "echo", "foxtrot"];
+
+function listing(names = Names, withParent = false): SelectionRow[] {
+    const rows: SelectionRow[] = names.map((name) => ({ path: `/work/demo/${name}` }));
+    return withParent ? [{ path: "/work", up: true }, ...rows] : rows;
+}
+
+function makeSelection(rows: SelectionRow[], options: Partial<FileSelectionOptions> = {}) {
+    const selection = new FileSelection();
+    selection.rows = rows;
+    selection.opts = {
+        focusIndex: 0,
+        setFocusIndex: () => {},
+        folderKey: "local\u0000/work/demo",
+        filterKey: "",
+        loading: false,
+        conn: "",
+        mac: true,
+        ...options,
+    };
+    selection.setState = () => {};
+    selection.setDropped = () => {};
+    selection.lastFilterKey = selection.opts.filterKey;
+    return selection;
+}
+
+type Press = { key: string; shift?: boolean; meta?: boolean; control?: boolean; alt?: boolean };
+
+function press(p: Press): WaveKeyboardEvent {
+    return { key: p.key, shift: !!p.shift, meta: !!p.meta, control: !!p.control, alt: !!p.alt } as WaveKeyboardEvent;
+}
+
+function shown(selection: FileSelection): string[] {
+    return selection.context().paths.map((path) => path.split("/").pop());
+}
+
+afterEach(() => {
+    vi.unstubAllGlobals();
+});
+
+describe("the keys", () => {
+    it("a plain arrow moves the cursor and selects that entry alone, as today", () => {
+        const s = makeSelection(listing());
+        expect(s.handleKey(press({ key: "ArrowDown" }))).toBe(true);
+        expect(s.focus).toBe(1);
+        expect(shown(s)).toEqual(["bravo"]);
+        expect(s.count).toBe(1);
+        expect(s.mark(1)).toMatchObject({ focused: true, selected: false });
+    });
+
+    it("Shift with the arrows extends the range and the cursor follows", () => {
+        const s = makeSelection(listing());
+        s.handleKey(press({ key: "ArrowDown", shift: true }));
+        s.handleKey(press({ key: "ArrowDown", shift: true }));
+        expect(s.focus).toBe(2);
+        expect(shown(s)).toEqual(["alpha", "bravo", "charlie"]);
+        expect(s.mark(1)).toMatchObject({ selected: true, joinUp: true, joinDown: true });
+    });
+
+    it("Home and End go to the ends, with Shift they select down to them", () => {
+        const s = makeSelection(listing(), { focusIndex: 2 });
+        s.handleKey(press({ key: "End", shift: true }));
+        expect(shown(s)).toEqual(["charlie", "delta", "echo", "foxtrot"]);
+        s.handleKey(press({ key: "Home" }));
+        expect(s.focus).toBe(0);
+        expect(shown(s)).toEqual(["alpha"]);
+    });
+
+    it("Option with an arrow moves the cursor alone on macOS, Ctrl elsewhere, and the selection stays", () => {
+        const mac = makeSelection(listing());
+        mac.handleKey(press({ key: "ArrowDown", shift: true }));
+        mac.handleKey(press({ key: "ArrowDown", alt: true }));
+        mac.handleKey(press({ key: "ArrowDown", alt: true }));
+        expect(mac.focus).toBe(3);
+        expect(shown(mac)).toEqual(["alpha", "bravo"]);
+        expect(mac.mark(3)).toMatchObject({ cursor: true, selected: false });
+
+        const other = makeSelection(listing(), { mac: false });
+        other.handleKey(press({ key: "ArrowDown", shift: true }));
+        other.handleKey(press({ key: "ArrowDown", control: true }));
+        expect(other.focus).toBe(2);
+        expect(shown(other)).toEqual(["alpha", "bravo"]);
+    });
+
+    it("Cmd or Ctrl with Enter adds and removes the entry under the cursor", () => {
+        const s = makeSelection(listing());
+        s.handleKey(press({ key: "ArrowDown", alt: true }));
+        s.handleKey(press({ key: "Enter", meta: true }));
+        expect(shown(s)).toEqual(["alpha", "bravo"]);
+        s.handleKey(press({ key: "Enter", meta: true }));
+        expect(shown(s)).toEqual(["alpha"]);
+    });
+
+    it("Cmd or Ctrl with A selects every entry shown, never the parent entry", () => {
+        const s = makeSelection(listing(Names, true));
+        expect(s.handleKey(press({ key: "a", meta: true }))).toBe(true);
+        expect(s.count).toBe(Names.length);
+        expect(shown(s)).toEqual(Names);
+    });
+
+    it("selects what the filter shows, not what it hides", () => {
+        const s = makeSelection(listing(["alpha", "bravo", "delta"]));
+        s.handleKey(press({ key: "a", meta: true }));
+        expect(shown(s)).toEqual(["alpha", "bravo", "delta"]);
+    });
+
+    it("Escape drops a selection of several to the cursor's entry, and is the filter's when there is one entry", () => {
+        const s = makeSelection(listing());
+        s.handleKey(press({ key: "ArrowDown", shift: true }));
+        s.handleKey(press({ key: "ArrowDown", shift: true }));
+        expect(s.handleKey(press({ key: "Escape" }))).toBe(true);
+        expect(shown(s)).toEqual(["charlie"]);
+        expect(s.handleKey(press({ key: "Escape" }))).toBe(false);
+    });
+
+    it("leaves the other keys to the panel: Enter opens, Space previews, a letter filters", () => {
+        const s = makeSelection(listing());
+        for (const name of ["Enter", " ", "Backspace", "f", "Tab"]) {
+            expect(s.handleKey(press({ key: name }))).toBe(false);
+        }
+        expect(s.count).toBe(0);
+    });
+
+    it("leaves Command with the arrows to the panel's Parent folder and history", () => {
+        const s = makeSelection(listing());
+        for (const name of ["ArrowUp", "ArrowLeft", "ArrowRight"]) {
+            expect(s.handleKey(press({ key: name, meta: true }))).toBe(false);
+        }
+    });
+
+    it("keeps the arrows in an empty listing from going anywhere", () => {
+        const s = makeSelection([]);
+        expect(s.handleKey(press({ key: "ArrowDown" }))).toBe(true);
+        expect(s.focus).toBe(0);
+        expect(s.count).toBe(0);
+    });
+
+    it("leaves a real text field its keys, Cmd+A included, and the block's own focus holder is not one", () => {
+        class FakeElement {
+            tagName: string;
+            isContentEditable = false;
+            contentEditable = "inherit";
+            classList: { contains: (name: string) => boolean };
+            constructor(tagName: string, classes: string[] = []) {
+                this.tagName = tagName;
+                this.classList = { contains: (name) => classes.includes(name) };
+            }
+        }
+        vi.stubGlobal("HTMLElement", FakeElement);
+        const s = makeSelection(listing());
+        vi.stubGlobal("document", { activeElement: new FakeElement("INPUT") });
+        expect(s.handleKey(press({ key: "a", meta: true }))).toBe(false);
+        expect(s.handleKey(press({ key: "Enter", meta: true }))).toBe(false);
+        expect(s.count).toBe(0);
+        vi.stubGlobal("document", { activeElement: new FakeElement("INPUT", ["dummy-focus"]) });
+        expect(s.handleKey(press({ key: "a", meta: true }))).toBe(true);
+        expect(s.count).toBe(Names.length);
+    });
+});
+
+describe("the clicks", () => {
+    const plain = { shiftKey: false, metaKey: false, ctrlKey: false };
+
+    it("a plain click selects that entry alone and puts the cursor on it", () => {
+        const s = makeSelection(listing());
+        s.clickRow(plain, 3);
+        expect(s.focus).toBe(3);
+        expect(shown(s)).toEqual(["delta"]);
+    });
+
+    it("Command click adds on macOS, Ctrl click adds elsewhere, and the other one is a plain click", () => {
+        const mac = makeSelection(listing());
+        mac.clickRow(plain, 1);
+        mac.clickRow({ ...plain, metaKey: true }, 3);
+        expect(shown(mac)).toEqual(["bravo", "delta"]);
+        mac.clickRow({ ...plain, ctrlKey: true }, 5);
+        expect(shown(mac)).toEqual(["foxtrot"]);
+
+        const other = makeSelection(listing(), { mac: false });
+        other.clickRow(plain, 1);
+        other.clickRow({ ...plain, ctrlKey: true }, 3);
+        expect(shown(other)).toEqual(["bravo", "delta"]);
+        other.clickRow({ ...plain, metaKey: true }, 5);
+        expect(shown(other)).toEqual(["foxtrot"]);
+    });
+
+    it("Shift click takes the range from the last plain click, and adds it with the modifier", () => {
+        const s = makeSelection(listing());
+        s.clickRow(plain, 1);
+        s.clickRow({ ...plain, shiftKey: true }, 3);
+        expect(shown(s)).toEqual(["bravo", "charlie", "delta"]);
+        s.clickRow(plain, 0);
+        s.clickRow({ ...plain, metaKey: true }, 2);
+        s.clickRow({ ...plain, metaKey: true, shiftKey: true }, 5);
+        expect(shown(s)).toEqual(["alpha", "charlie", "delta", "echo", "foxtrot"]);
+    });
+
+    it("the parent entry takes the cursor but is never selected", () => {
+        const s = makeSelection(listing(Names, true));
+        s.clickRow(plain, 2);
+        s.clickRow({ ...plain, metaKey: true }, 0);
+        expect(s.focus).toBe(0);
+        expect(shown(s)).toEqual(["bravo"]);
+    });
+});
+
+describe("when the listing changes", () => {
+    it("ends the selection when the panel shows another folder", () => {
+        const s = makeSelection(listing());
+        s.handleKey(press({ key: "a", meta: true }));
+        expect(s.count).toBe(6);
+        s.reset();
+        expect(s.count).toBe(0);
+        expect(s.dropped).toBe(0);
+    });
+
+    it("drops what a filter hides, says how many once, and keeps the rest", () => {
+        const s = makeSelection(listing());
+        s.handleKey(press({ key: "a", meta: true }));
+        s.opts.filterKey = "o";
+        s.rows = listing(["bravo", "echo", "foxtrot"]);
+        s.sync();
+        expect(shown(s)).toEqual(["bravo", "echo", "foxtrot"]);
+        expect(s.dropped).toBe(3);
+    });
+
+    it("adds up the entries a filter typed letter by letter takes out", () => {
+        const s = makeSelection(listing());
+        s.handleKey(press({ key: "a", meta: true }));
+        s.opts.filterKey = "a";
+        s.rows = listing(["alpha", "bravo", "charlie", "delta"]);
+        s.sync();
+        expect(s.dropped).toBe(2);
+        s.opts.filterKey = "al";
+        s.rows = listing(["alpha", "bravo", "charlie"]);
+        s.sync();
+        expect(s.dropped).toBe(3);
+        expect(s.count).toBe(3);
+    });
+
+    it("keeps the note through a refresh that changes nothing the filter chose, and clears it at the next gesture", () => {
+        const s = makeSelection(listing());
+        s.handleKey(press({ key: "a", meta: true }));
+        s.opts.filterKey = "o";
+        s.rows = listing(["bravo", "echo", "foxtrot"]);
+        s.sync();
+        s.rows = listing(["bravo", "echo", "foxtrot"]);
+        s.sync();
+        expect(s.dropped).toBe(3);
+        s.handleKey(press({ key: "ArrowDown", shift: true }));
+        expect(s.dropped).toBe(0);
+    });
+
+    it("does not report a loss for entries that left without the filter changing (a refresh)", () => {
+        const s = makeSelection(listing());
+        s.handleKey(press({ key: "a", meta: true }));
+        s.rows = listing(["alpha", "bravo", "charlie"]);
+        s.sync();
+        expect(s.count).toBe(3);
+        expect(s.dropped).toBe(0);
+    });
+
+    it("leaves the selection alone while the listing is still being computed", () => {
+        const s = makeSelection(listing());
+        s.handleKey(press({ key: "a", meta: true }));
+        s.opts.loading = true;
+        s.rows = [];
+        s.sync();
+        expect(s.count).toBe(6);
+        s.opts.loading = false;
+        s.rows = listing();
+        s.sync();
+        expect(s.count).toBe(6);
+    });
+
+    it("no note under two entries: the bar is not shown, so there is nothing to say", () => {
+        const s = makeSelection(listing());
+        s.handleKey(press({ key: "a", meta: true }));
+        s.opts.filterKey = "z";
+        s.rows = listing(["alpha"]);
+        s.sync();
+        expect(s.count).toBe(1);
+        expect(s.dropped).toBe(0);
+    });
+});
+
+describe("the context menu of a row", () => {
+    const own: ContextMenuItem[] = [{ label: "Open" }, { label: "Rename" }, { type: "separator" }, { label: "Delete" }];
+
+    function written() {
+        const writeText = vi.fn().mockResolvedValue(undefined);
+        vi.stubGlobal("navigator", { clipboard: { writeText } });
+        return writeText;
+    }
+
+    it("is the panel's own for a row outside the selection and for a selection of one entry", () => {
+        const s = makeSelection(listing());
+        expect(s.menuFor("/work/demo/alpha", "alpha", own)).toBe(own);
+        s.handleKey(press({ key: "ArrowDown", shift: true }));
+        s.handleKey(press({ key: "ArrowDown", shift: true }));
+        expect(s.menuFor("/work/demo/echo", "echo", own)).toBe(own);
+        const one = makeSelection(listing());
+        one.clickRow({ shiftKey: false, metaKey: false, ctrlKey: false }, 2);
+        expect(one.menuFor("/work/demo/charlie", "charlie", own)).toBe(own);
+    });
+
+    it("on a selected row of several, puts Copy paths of the whole selection first and the row's own lines under its name", () => {
+        const s = makeSelection(listing());
+        s.handleKey(press({ key: "ArrowDown", shift: true }));
+        s.handleKey(press({ key: "ArrowDown", shift: true }));
+        const menu = s.menuFor("/work/demo/bravo", "bravo", own);
+        expect(menu.map((item) => item.type ?? "item")).toEqual(["item", "separator", "item"]);
+        expect(menu[0].label).toBe("Copy 3 paths");
+        expect(menu[2].label).toBe("Only “bravo”");
+        expect(menu[2].submenu).toBe(own);
+        expect(menu.flatMap((item) => (item.submenu ? [] : [item.label])).join(" ")).not.toMatch(/Rename|Delete|Open/);
+    });
+
+    it("carries each action that has a menu line, in the order given, and none that has not", () => {
+        const s = makeSelection(listing());
+        s.handleKey(press({ key: "ArrowDown", shift: true }));
+        const line = (id: string, menuKey?: string): SelectionActionDecl => ({
+            id,
+            labelKey: "fileSelect.copyPaths",
+            icon: Copy,
+            menuKey,
+            run: () => true,
+        });
+        const menu = s.menuFor("/work/demo/alpha", "alpha", own, [
+            line("trash", "fileSelect.menu.copyPaths"),
+            line("copy"),
+            line("copy-paths", "fileSelect.menu.copyPaths"),
+        ]);
+        expect(menu.map((item) => item.type ?? "item")).toEqual(["item", "item", "separator", "item"]);
+        expect(menu.slice(0, 2).map((item) => item.label)).toEqual(["Copy 2 paths", "Copy 2 paths"]);
+        expect(menu[3].label).toBe("Only “alpha”");
+    });
+
+    it("copies every selected path, in the listing's order, for a local and for a remote panel", async () => {
+        const writeText = written();
+        const local = makeSelection(listing());
+        local.clickRow({ shiftKey: false, metaKey: false, ctrlKey: false }, 4);
+        local.clickRow({ shiftKey: false, metaKey: true, ctrlKey: false }, 1);
+        local.menuFor("/work/demo/bravo", "bravo", own)[0].click();
+        await vi.waitFor(() => expect(writeText).toHaveBeenCalledTimes(1), { timeout: 30000 });
+        expect(writeText).toHaveBeenLastCalledWith("/work/demo/bravo\n/work/demo/echo");
+
+        const remote = makeSelection(listing(), { conn: "devbox" });
+        remote.clickRow({ shiftKey: false, metaKey: false, ctrlKey: false }, 0);
+        remote.clickRow({ shiftKey: true, metaKey: false, ctrlKey: false }, 1);
+        remote.menuFor("/work/demo/alpha", "alpha", own)[0].click();
+        await vi.waitFor(() => expect(writeText).toHaveBeenCalledTimes(2), { timeout: 30000 });
+        expect(writeText).toHaveBeenLastCalledWith("wsh://devbox//work/demo/alpha\nwsh://devbox//work/demo/bravo");
+    });
+});
+
+describe("what is read out", () => {
+    it("announces the count from two entries, and nothing for one or none", () => {
+        const tc = (key: string, count: number) => `${key}:${count}`;
+        expect(selectionAnnouncement(0, tc)).toBe("");
+        expect(selectionAnnouncement(1, tc)).toBe("");
+        expect(selectionAnnouncement(4, tc)).toBe("fileSelect.announce:4");
+    });
+});
