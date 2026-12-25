@@ -117,6 +117,12 @@ func (r *SessionReader) TurnUnanswered() bool {
 	return unanswered
 }
 
+// DialogEnds tells the times of the records read by Poll that say a dialog of the agent's ended (Session.DialogEnds).
+func (r *SessionReader) DialogEnds() (dialogEnd int64, resultEnd int64) {
+	r.withSession(func(s *Session) { dialogEnd, resultEnd = s.DialogEnds() })
+	return dialogEnd, resultEnd
+}
+
 func (r *SessionReader) Close() {
 	if r.handle != nil {
 		r.handle.release()

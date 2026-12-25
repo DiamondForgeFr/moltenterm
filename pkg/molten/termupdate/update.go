@@ -123,9 +123,9 @@ type Env struct {
 	// ConversationRest: what the transcript of the terminal's agent shows (companion.ConversationRest): at rest, open (a
 	// call waits for its result, or a turn is open), none yet, or not known; nil: not known.
 	ConversationRest func(blockId string) string
-	// TranscriptWritten: when the transcript ConversationRest reads was last written (companion.ConversationWritten, Unix
-	// milliseconds), 0 when not known; nil: never known.
-	TranscriptWritten func(blockId string) int64
+	// TranscriptLook: ConversationRest with the times of the transcript's records that end a dialog, from the same read
+	// (companion.ConversationLook); nil: no record ever ends one.
+	TranscriptLook func(blockId string) companion.TranscriptLook
 	// ImagePath is the path of the private copy of an image of a message (convimage.Store.PathOf), and whether it is
 	// there; ImageMax the highest "[Image #N]" number the session's transcript holds (companion.ConversationImageMax), and
 	// whether the transcript could be read; Placeholders what the input watch saw of them. nil ImagePath: a message with

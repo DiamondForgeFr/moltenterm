@@ -49,8 +49,10 @@ type joined struct {
 	lock     sync.Mutex
 	inFlight bool
 	rest     string
-	written  int64
-	// undated: the transcript's time is not known (no proof by it).
+	// dialogEnd, resultEnd: the times of the transcript's records that end a dialog (companion.TranscriptLook).
+	dialogEnd int64
+	resultEnd int64
+	// undated: the transcript's records are not seen (no proof by them).
 	undated bool
 }
 
@@ -87,10 +89,10 @@ func joinedTerm(t *testing.T) *joined {
 		defer j.lock.Unlock()
 		return j.rest
 	}
-	env.TranscriptWritten = func(string) int64 {
+	env.TranscriptLook = func(string) companion.TranscriptLook {
 		j.lock.Lock()
 		defer j.lock.Unlock()
-		return j.written
+		return companion.TranscriptLook{Rest: j.rest, DialogEndAt: j.dialogEnd, ResultEndAt: j.resultEnd}
 	}
 	j.u = MakeUpdater(env)
 	return j
@@ -127,15 +129,60 @@ func (j *joined) seen() {
 	j.r.Seen("b1")
 }
 
-// transcript is what the session's transcript shows once it wrote its next record.
+// transcript is what the session's transcript shows once it wrote its next record, one that ends no dialog (a call, a text,
+// or Claude Code's book-keeping: ai-title, last-prompt, mode...).
 func (j *joined) transcript(rest string) {
 	j.tick()
 	j.lock.Lock()
 	defer j.lock.Unlock()
 	j.rest = rest
-	if !j.undated {
-		j.written = j.r.Now().UnixMilli()
+}
+
+// ends: the transcript writes a record that ends a dialog, dated now: the turn's end, the interruption ("No" or Escape), or
+// a command's record.
+func (j *joined) ends(rest string) {
+	j.endsAt(rest, 0)
+}
+
+// endsAt: as ends, with the record dated at (0: now); a record dated before the footer was written after it.
+func (j *joined) endsAt(rest string, at int64) {
+	j.tick()
+	if at == 0 {
+		at = j.r.Now().UnixMilli()
 	}
+	j.lock.Lock()
+	defer j.lock.Unlock()
+	j.rest = rest
+	if !j.undated {
+		j.dialogEnd = max(j.dialogEnd, at)
+	}
+}
+
+// result: the transcript writes the result of a call after which no call it holds waits, dated now.
+func (j *joined) result(rest string) {
+	j.resultAt(rest, 0)
+}
+
+// resultAt: as result, with the record dated at (0: now).
+func (j *joined) resultAt(rest string, at int64) {
+	j.tick()
+	if at == 0 {
+		at = j.r.Now().UnixMilli()
+	}
+	j.lock.Lock()
+	defer j.lock.Unlock()
+	j.rest = rest
+	if !j.undated {
+		j.resultEnd = max(j.resultEnd, at)
+	}
+}
+
+// asksQuestion: the agent asks a question its hooks do not hold: its state says it works, and the transcript holds no call
+// of it until it is answered (the fourth round of #3097).
+func (j *joined) asksQuestion() {
+	j.hook(molten.AgentStateWorking)
+	j.transcript(companion.RestTurn)
+	j.out(jDialogWhole)
 }
 
 func (j *joined) request(inFlight bool) {
@@ -237,8 +284,16 @@ func (j *joined) finishes(cut bool) {
 	j.out("\x1b[12;1H⏺ The totals match.")
 	j.redraws(cut)
 	j.hook(molten.AgentStateDone)
-	j.transcript(companion.RestAtRest)
+	j.ends(companion.RestAtRest)
 	j.seen()
+}
+
+// stops: "No" or Escape in a dialog, or Escape while the agent works: Claude Code writes the interruption, and no hook runs.
+func (j *joined) stops(cut bool) {
+	j.out("\x1b[12;1H⎿ Interrupted · What should Claude do instead?")
+	j.redraws(cut)
+	j.ends(companion.RestAtRest)
+	j.quiet()
 }
 
 func forBothRedraws(t *testing.T, play func(t *testing.T, cut bool)) {
@@ -313,8 +368,8 @@ func TestJoinedTheHooksFactsAloneEndADialog(t *testing.T) {
 }
 
 // C, each sign alone: "No" typed in the dialog ends the turn with no hook. The prompt's footer drawn whole, with its glyph,
-// ends the dialog's; drawn cut, it does not, and the transcript written after the footer does. With neither (cut, and a
-// transcript whose time is not known), the message stays refused: nothing says the dialog closed.
+// ends the dialog's; drawn cut, it does not, and the interruption the transcript records after the footer does. With neither
+// (cut, and no record seen), the message stays refused: nothing says the dialog closed.
 func TestJoinedThePromptOrTheTranscriptEndsADialogWithNoHook(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -323,7 +378,7 @@ func TestJoinedThePromptOrTheTranscriptEndsADialogWithNoHook(t *testing.T) {
 		sent         bool
 	}{
 		{"the footer drawn whole", false, true, true},
-		{"the transcript after the footer", true, false, true},
+		{"the interruption recorded after the footer", true, false, true},
 		{"neither", true, true, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -335,10 +390,7 @@ func TestJoinedThePromptOrTheTranscriptEndsADialogWithNoHook(t *testing.T) {
 			j.key("\x1b[B")
 			j.key("\r")
 			j.request(false)
-			j.out("\x1b[12;1H⎿ Interrupted · What should Claude do instead?")
-			j.redraws(tc.cut)
-			j.transcript(companion.RestAtRest)
-			j.quiet()
+			j.stops(tc.cut)
 			if tc.sent {
 				j.sendsAlone("after No, "+tc.name, "Now the receipts")
 				return
@@ -406,17 +458,11 @@ func TestJoinedADialogAnsweredInTheTerminal(t *testing.T) {
 					j.key("\x1b[B")
 					j.key("\r")
 					j.request(false)
-					j.out("\x1b[12;1H⎿ Interrupted · What should Claude do instead?")
-					j.redraws(cut)
-					j.transcript(companion.RestAtRest)
-					j.quiet()
+					j.stops(cut)
 				case "escape":
 					j.key("\x1b")
 					j.request(false)
-					j.out("\x1b[12;1H⎿ Interrupted · What should Claude do instead?")
-					j.redraws(cut)
-					j.transcript(companion.RestAtRest)
-					j.quiet()
+					j.stops(cut)
 				}
 				j.sendsAlone("after a dialog answered in the terminal with "+answer, "Now the receipts")
 			})
@@ -436,10 +482,7 @@ func TestJoinedATurnStoppedAfterAnAnsweredQuestion(t *testing.T) {
 		j.transcript(companion.RestTurn)
 		j.out("\x1b[12;1H⏺ Reading the receipts…")
 		j.key("\x1b")
-		j.out("\x1b[13;1H⎿ Interrupted · What should Claude do instead?")
-		j.redraws(cut)
-		j.transcript(companion.RestAtRest)
-		j.quiet()
+		j.stops(cut)
 		j.sendsAlone("after a turn stopped after an answered question", "Now the receipts")
 	})
 }
@@ -461,7 +504,7 @@ func TestJoinedTheModelPickerClosedWithEscape(t *testing.T) {
 		j.key("\x1b")
 		j.redraws(cut)
 		// Claude Code writes the command and what it said in the transcript.
-		j.transcript(companion.RestAtRest)
+		j.ends(companion.RestAtRest)
 		j.quiet()
 		j.sendsAlone("after /model closed with Escape", "Now the receipts")
 	})
@@ -498,22 +541,104 @@ func TestJoinedANewSessionWhoseProcessComesLate(t *testing.T) {
 	j.sendsAlone("the next message of a session whose process came late", "Now the receipts")
 }
 
-// Refused: a dialog's footer still on screen while a parallel call reports.
+// Refused: a dialog's footer still on screen while a parallel call reports, and the transcript writes that call's result
+// (test 2 of the fourth round): the question's own call is not in it yet, so no call waits there, but the agent works.
 func TestJoinedADialogStillOpenDuringAParallelCallIsRefused(t *testing.T) {
+	t.Parallel()
+	for _, question := range []bool{false, true} {
+		t.Run(fmt.Sprintf("question %v", question), func(t *testing.T) {
+			t.Parallel()
+			forBothRedraws(t, func(t *testing.T, cut bool) {
+				j := joinedTerm(t)
+				j.started(false)
+				if question {
+					j.asksQuestion()
+				} else {
+					j.asks(jPermWhole)
+				}
+				// The developer answered nothing; another call of the same message reports, and its result is written.
+				j.request(false)
+				j.hook(molten.AgentStateWorking)
+				j.result(companion.RestTurn)
+				if cut {
+					j.out(jPromptCut)
+				}
+				j.quiet()
+				j.refuses(fmt.Sprintf("a dialog still open during a parallel call (question %v)", question), "Now the receipts", InputReasonMenuOpen)
+			})
+		})
+	}
+}
+
+// Refused (test 1 of the fourth round): a question still open, then Claude Code's book-keeping records (ai-title,
+// last-prompt) written after its footer. They change the transcript's file, and say nothing of the dialog.
+func TestJoinedBookKeepingAfterTheFooterEndsNoDialog(t *testing.T) {
 	t.Parallel()
 	forBothRedraws(t, func(t *testing.T, cut bool) {
 		j := joinedTerm(t)
 		j.started(false)
-		j.asks(jPermWhole)
-		// The developer answered nothing; another call of the same message reports.
-		j.request(false)
-		j.hook(molten.AgentStateWorking)
+		j.asksQuestion()
+		j.transcript(companion.RestTurn)
+		j.transcript(companion.RestTurn)
 		if cut {
 			j.out(jPromptCut)
 		}
 		j.quiet()
-		j.refuses("a dialog still open during a parallel call", "Now the receipts", InputReasonMenuOpen)
+		j.refuses("book-keeping records after the footer", "Now the receipts", InputReasonMenuOpen)
 	})
+}
+
+// Test 3 of the fourth round: "No" or Escape in a question the transcript held no call of, and the interruption is written:
+// the next message goes, whether the prompt comes back whole or cut.
+func TestJoinedAQuestionStoppedWithTheInterruptionWritten(t *testing.T) {
+	t.Parallel()
+	for _, answer := range []string{"no", "escape"} {
+		t.Run(answer, func(t *testing.T) {
+			t.Parallel()
+			forBothRedraws(t, func(t *testing.T, cut bool) {
+				j := joinedTerm(t)
+				j.started(false)
+				j.asksQuestion()
+				if answer == "no" {
+					j.key("\x1b[B")
+					j.key("\r")
+				} else {
+					j.key("\x1b")
+				}
+				// The refusal's result first, then the interruption.
+				j.result(companion.RestTurn)
+				j.stops(cut)
+				j.sendsAlone("after a question stopped with "+answer, "Now the receipts")
+			})
+		})
+	}
+}
+
+// Refused (test 4 of the fourth round): records dated before the footer was seen, written after it: an end and a result that
+// came before the dialog prove nothing of it.
+func TestJoinedARecordDatedBeforeTheFooterEndsNoDialog(t *testing.T) {
+	t.Parallel()
+	for _, kind := range []string{"end", "result"} {
+		t.Run(kind, func(t *testing.T) {
+			t.Parallel()
+			forBothRedraws(t, func(t *testing.T, cut bool) {
+				j := joinedTerm(t)
+				j.started(false)
+				before := j.r.Now().UnixMilli()
+				j.asksQuestion()
+				j.quiet()
+				if kind == "end" {
+					j.endsAt(companion.RestAtRest, before)
+				} else {
+					j.resultAt(companion.RestTurn, before)
+				}
+				if cut {
+					j.out(jPromptCut)
+				}
+				j.refuses("a record dated before the footer ("+kind+")", "Now the receipts", InputReasonMenuOpen)
+			})
+		})
+	}
 }
 
 // Refused: a person's text in the prompt.

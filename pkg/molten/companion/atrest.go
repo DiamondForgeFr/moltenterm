@@ -43,40 +43,32 @@ const (
 // A session the agent's own hook reported for this run and that it has not written yet (a new session, #3097) is looked at
 // too: it shows RestNone until its first record.
 func ConversationRest(blockId string) string {
-	agent, path, ok := LinkedSession(blockId)
-	if !ok || path == "" {
-		agent, path, ok = PendingSession(blockId)
-	}
-	if !ok || path == "" {
-		return RestUnknown
-	}
-	return restOf(agent, path)
+	return ConversationLook(blockId).Rest
 }
 
-// ConversationWritten tells when the transcript ConversationRest reads was last written (its file's time, Unix milliseconds),
-// 0 when it is not known for certain or not written yet. The conversation view reads with it whether what the transcript
-// shows came after a dialog the screen showed (#3097).
-func ConversationWritten(blockId string) int64 {
+// TranscriptLook is what one read of a transcript shows: its rest, and the times (each the record's own timestamp, Unix
+// milliseconds, 0 for none) of the last records that say a dialog the agent drew has ended (#3097, the fourth round).
+// DialogEndAt: the turn's end, the mark of an interruption ("No" or Escape in a dialog writes it) or the record of a command
+// the prompt took. ResultEndAt: the result of a call, after which no call read in the transcript waits; it is that sign
+// only while the agent does not work, since the call of a question still open is not written yet and a parallel call's
+// result looks the same. Claude Code's book-keeping records (ai-title, last-prompt, mode, api-request-route...) are written
+// at any time and are neither: the file's own time proves nothing.
+type TranscriptLook struct {
+	Rest        string
+	DialogEndAt int64
+	ResultEndAt int64
+}
+
+// ConversationLook is ConversationRest with the times of the records that end a dialog, from the same read.
+func ConversationLook(blockId string) TranscriptLook {
 	agent, path, ok := LinkedSession(blockId)
 	if !ok || path == "" {
 		agent, path, ok = PendingSession(blockId)
 	}
 	if !ok || path == "" {
-		return 0
+		return TranscriptLook{Rest: RestUnknown}
 	}
-	adapter := AdapterFor(agent)
-	if adapter == nil {
-		return 0
-	}
-	resolved, pending, err := ValidateReportedSessionPath(adapter, path)
-	if err != nil || pending {
-		return 0
-	}
-	info, err := os.Stat(resolved)
-	if err != nil {
-		return 0
-	}
-	return info.ModTime().UnixMilli()
+	return lookOf(agent, path)
 }
 
 type restKey struct {
@@ -86,7 +78,7 @@ type restKey struct {
 
 type restEntry struct {
 	key  restKey
-	rest string
+	look TranscriptLook
 }
 
 // restCache keeps the last look at each transcript by its size and modification time, so that the several looks one message
@@ -96,74 +88,81 @@ var restCache = struct {
 	entries map[string]restEntry
 }{entries: map[string]restEntry{}}
 
-func cachedRest(path string, key restKey) (string, bool) {
+func cachedLook(path string, key restKey) (TranscriptLook, bool) {
 	restCache.lock.Lock()
 	defer restCache.lock.Unlock()
 	e, ok := restCache.entries[path]
 	if !ok || e.key != key {
-		return "", false
+		return TranscriptLook{}, false
 	}
-	return e.rest, true
+	return e.look, true
 }
 
-func keepRest(path string, key restKey, rest string) {
+func keepLook(path string, key restKey, look TranscriptLook) {
 	restCache.lock.Lock()
 	defer restCache.lock.Unlock()
 	if len(restCache.entries) >= restCacheMax {
 		restCache.entries = map[string]restEntry{}
 	}
-	restCache.entries[path] = restEntry{key: key, rest: rest}
+	restCache.entries[path] = restEntry{key: key, look: look}
 }
 
-func restOf(agent string, path string) string {
+func lookOf(agent string, path string) TranscriptLook {
 	adapter := AdapterFor(agent)
 	if adapter == nil {
-		return RestUnknown
+		return TranscriptLook{Rest: RestUnknown}
 	}
-	return restOfAdapter(adapter, path)
+	return lookOfAdapter(adapter, path)
 }
 
 func restOfAdapter(adapter Adapter, path string) string {
+	return lookOfAdapter(adapter, path).Rest
+}
+
+func lookOfAdapter(adapter Adapter, path string) TranscriptLook {
 	resolved, pending, err := ValidateReportedSessionPath(adapter, path)
 	if err != nil {
-		return RestUnknown
+		return TranscriptLook{Rest: RestUnknown}
 	}
 	if pending {
-		return RestNone
+		return TranscriptLook{Rest: RestNone}
 	}
 	// Taken before the read: a file that grows meanwhile has another key next time, and is read again.
 	info, err := os.Stat(resolved)
 	if err != nil {
-		return RestUnknown
+		return TranscriptLook{Rest: RestUnknown}
 	}
 	key := restKey{size: info.Size(), mtime: info.ModTime().UnixNano()}
-	if rest, ok := cachedRest(resolved, key); ok {
-		return rest
+	if look, ok := cachedLook(resolved, key); ok {
+		return look
 	}
 	r, err := OpenAdapterSessionReader(adapter, resolved)
 	if err != nil {
-		return RestUnknown
+		return TranscriptLook{Rest: RestUnknown}
 	}
 	defer r.Close()
-	rest := readRest(r)
-	if rest != RestUnknown {
-		keepRest(resolved, key, rest)
+	look := readLook(r)
+	if look.Rest != RestUnknown {
+		keepLook(resolved, key, look)
 	}
-	return rest
+	return look
 }
 
-// readRest reads the transcript to its end, the whole of what a poll leaves unread included.
-func readRest(r *SessionReader) string {
+// readLook reads the transcript to its end, the whole of what a poll leaves unread included. A transcript not read to its
+// end shows no record that ends a dialog either.
+func readLook(r *SessionReader) TranscriptLook {
 	for i := 0; i < restMaxRounds; i++ {
 		res := r.handle.sync(readerMaxChunks)
 		if res.err != nil {
-			return RestUnknown
+			return TranscriptLook{Rest: RestUnknown}
 		}
 		if !res.more {
-			return restOfReader(r)
+			look := TranscriptLook{Rest: restOfReader(r)}
+			look.DialogEndAt, look.ResultEndAt = r.DialogEnds()
+			return look
 		}
 	}
-	return RestUnknown
+	return TranscriptLook{Rest: RestUnknown}
 }
 
 func restOfReader(r *SessionReader) string {

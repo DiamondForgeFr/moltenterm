@@ -511,18 +511,30 @@ func (u *Updater) rest(blockId string) string {
 
 // menuEndedByTranscript tells whether the dialog whose footer the screen showed last has closed by what the transcript wrote
 // after the footer was seen (C of the third round of #3097): a "No" or an Escape in the dialog, an interrupted turn, end it
-// with no hook at all, and the transcript records the interruption or the call's result. It is that sign only when it was
-// written after the footer (its file's time) and shows no call waiting. A menu a submitted command opened is never ended this
-// way, and a transcript whose time is not known proves nothing.
+// with no hook at all, and the transcript records the interruption or the call's result. The sign is a record of the
+// conversation dated after the footer (its own timestamp, never the file's time: Claude Code writes book-keeping records at
+// any time, and the call of a question still open is not in the file, the fourth round), with no call waiting: the turn's
+// end, the interruption or a command's record; or the result of a call with no other call open, while the hooks of this run
+// say the agent does not work, since a parallel call's result is written while the question is still open. A menu a
+// submitted command opened is never ended this way, and whatever is not known proves nothing.
 func (u *Updater) menuEndedByTranscript(blockId string, in AgentInputState) bool {
-	if !in.MenuShown || in.MenuShownAt <= 0 || u.env.TranscriptWritten == nil {
+	if !in.MenuShown || in.MenuShownAt <= 0 || u.env.TranscriptLook == nil {
 		return false
 	}
-	if u.env.TranscriptWritten(blockId) <= in.MenuShownAt {
+	look := u.env.TranscriptLook(blockId)
+	if look.Rest != companion.RestAtRest && look.Rest != companion.RestTurn {
 		return false
 	}
-	rest := u.rest(blockId)
-	return rest == companion.RestAtRest || rest == companion.RestTurn
+	if look.DialogEndAt > in.MenuShownAt {
+		return true
+	}
+	if look.ResultEndAt <= in.MenuShownAt {
+		return false
+	}
+	// The agent rests by a hook's own word: a state the agent states inferred (an Escape, then quiet) is a doubt, and refuses.
+	run, found := u.env.AgentRun(blockId)
+	return hooksTellTheState(in, run, found && run.Running) && run.StateByHook && run.State != molten.AgentStateWorking &&
+		run.State != molten.AgentStateWaiting
 }
 
 // restoredText tells whether the agent's prompt may hold the message it was stopped on (#3097), and whether a person typed

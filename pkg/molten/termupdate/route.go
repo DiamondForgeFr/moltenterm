@@ -195,7 +195,7 @@ func makeService() *service {
 		PermissionHookRan: keepawake.PermissionHookRan,
 		Integration:       attention.AgentIntegration,
 		ConversationRest:  companion.ConversationRest,
-		TranscriptWritten: companion.ConversationWritten,
+		TranscriptLook:    companion.ConversationLook,
 		ImagePath:         s.images.PathOf,
 		ImageMax:          companion.ConversationImageMax,
 		Placeholders:      Placeholders{Floor: s.inputs.placeholderFloor, Watch: s.inputs.watchPlaceholders, Unknown: s.inputs.promptUnknown},
