@@ -1,0 +1,312 @@
+// Copyright 2026, DiamondForge
+// SPDX-License-Identifier: AGPL-3.0-only
+
+package filetransfer
+
+import (
+	"context"
+	"crypto/sha256"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path"
+	"path/filepath"
+	"time"
+)
+
+// item is one entry of the source tree as the copy saw it. The list of items, in the order they were met (a folder
+// before what it holds), is what the copy is checked against and what a move removes from the source.
+type item struct {
+	rel    string // slash separated, "." for the entry itself
+	kind   string
+	perm   fs.FileMode
+	mtime  time.Time
+	size   int64
+	target string // the text of a link
+	sum    [sha256.Size]byte
+	hasSum bool
+}
+
+func (it *item) abs(root string) string {
+	if it.rel == "." {
+		return root
+	}
+	return filepath.Join(root, filepath.FromSlash(it.rel))
+}
+
+type copier struct {
+	e       *Engine
+	ctx     context.Context
+	move    bool
+	items   []*item
+	skipped []string
+	skipN   int
+	warn    []string
+	warnN   int
+	// left is what the entry could not remove or put back, see Result.Leftovers.
+	left  []string
+	leftN int
+	buf   []byte
+}
+
+func (c *copier) warning(format string, args ...any) {
+	c.warnN++
+	if len(c.warn) < MaxListed {
+		c.warn = append(c.warn, fmt.Sprintf(format, args...))
+	}
+}
+
+type ctxReader struct {
+	ctx context.Context
+	r   io.Reader
+	src string
+}
+
+func (c ctxReader) Read(p []byte) (int, error) {
+	if err := c.ctx.Err(); err != nil {
+		return 0, err
+	}
+	n, err := c.r.Read(p)
+	if err != nil && err != io.EOF {
+		err = &stepError{code: codeOf(err), path: c.src, err: err}
+	}
+	return n, err
+}
+
+type tagWriter struct {
+	w   io.Writer
+	dst string
+}
+
+func (t tagWriter) Write(p []byte) (int, error) {
+	n, err := t.w.Write(p)
+	if err != nil {
+		err = &stepError{code: codeOf(err), path: t.dst, err: err}
+	}
+	return n, err
+}
+
+// copyEntry stages the entry beside its destination, checks it, publishes it under its name and, for a move, removes
+// the source. Whatever stops it before the publication leaves the destination as it was.
+func (e *Engine) copyEntry(ctx context.Context, req Request, pl *plan, name string, replace bool) Result {
+	stage := filepath.Join(pl.destReal, stagePrefix+randomSuffix())
+	c := &copier{e: e, ctx: ctx, move: req.Move, buf: make([]byte, e.bufSize)}
+	// The staging copy is ours alone: nothing else is ever written or removed there. Taking it away is idempotent,
+	// so the exits below call it and this one only covers a panic.
+	defer e.removeTree(stage)
+	cleanStage := func() {
+		if err := e.removeTree(stage); err != nil {
+			c.keep(stage)
+		}
+	}
+	fail := func(err error) Result {
+		cleanStage()
+		res := e.failed(ctx, err)
+		res.Leftovers, res.LeftoverCount = c.left, c.leftN
+		return res
+	}
+
+	if err := c.copyItem(pl.src, stage, ".", pl.srcInfo); err != nil {
+		return fail(err)
+	}
+	if len(c.items) == 0 {
+		return fail(failWith(CodeMissing, pl.src, "%q is gone", pl.src))
+	}
+	e.at(pointStaged)
+	if err := c.verifyStage(stage); err != nil {
+		return fail(err)
+	}
+	if req.Move {
+		if err := c.verifySource(pl.src); err != nil {
+			return fail(err)
+		}
+	}
+	e.at(pointVerified)
+	if err := ctx.Err(); err != nil {
+		return fail(err)
+	}
+
+	// From here the entry is published: only the removal of the source follows, and it is not interrupted, because
+	// stopping half way would leave the same files in two places.
+	pub, err := e.publish(c, pl, stage, name, req.OnClash == ClashKeepBoth, replace)
+	if err != nil {
+		return fail(err)
+	}
+	e.at(pointPublished)
+	c.applyFolderModes(pub)
+	cleanStage()
+
+	res := Result{Status: StatusDone, Dest: pub.final, Method: MethodCopy, Merged: replace && pl.kind == KindFolder}
+	c.count(&res)
+	if req.Move {
+		res.Method = MethodCopyRemove
+		c.removeSource(pl.src)
+	}
+	res.Skipped, res.SkippedCount = c.skipped, c.skipN
+	res.Warnings, res.WarningCount = c.warn, c.warnN
+	res.Leftovers, res.LeftoverCount = c.left, c.leftN
+	return res
+}
+
+func (c *copier) count(res *Result) {
+	for _, it := range c.items {
+		switch it.kind {
+		case KindFile:
+			res.Files++
+			res.Bytes += it.size
+		case KindFolder:
+			res.Folders++
+		case KindLink:
+			res.Links++
+		}
+	}
+}
+
+// copyItem copies one entry of the source into the staging tree. info is the Lstat of src taken just before.
+func (c *copier) copyItem(src string, dst string, rel string, info fs.FileInfo) error {
+	if err := c.ctx.Err(); err != nil {
+		return err
+	}
+	switch kindOf(info.Mode()) {
+	case KindFile:
+		return c.copyFile(src, dst, rel, info)
+	case KindLink:
+		return c.copyLink(src, dst, rel, info)
+	case KindFolder:
+		return c.copyFolder(src, dst, rel, info)
+	}
+	if c.move {
+		return failWith(CodeSpecial, src, "%q is a socket, a device or a pipe: it cannot be moved across volumes, so nothing was moved", src)
+	}
+	c.skipN++
+	if len(c.skipped) < MaxListed {
+		c.skipped = append(c.skipped, src)
+	}
+	return nil
+}
+
+func (c *copier) copyLink(src string, dst string, rel string, info fs.FileInfo) error {
+	target, err := c.e.fs.Readlink(src)
+	if err != nil {
+		return c.vanished(src, err)
+	}
+	if err := c.e.fs.Symlink(target, dst); err != nil {
+		return wrap(dst, err)
+	}
+	c.items = append(c.items, &item{rel: rel, kind: KindLink, mtime: info.ModTime(), target: target})
+	return nil
+}
+
+func (c *copier) copyFolder(src string, dst string, rel string, info fs.FileInfo) error {
+	// The staged folder is writable by its owner whatever the source's mode is, so that it can be filled and, if the
+	// entry fails, removed; the mode of the source is given back once the entry is in place.
+	if err := c.e.fs.Mkdir(dst, info.Mode().Perm()|0o700); err != nil {
+		return wrap(dst, err)
+	}
+	c.items = append(c.items, &item{rel: rel, kind: KindFolder, perm: info.Mode().Perm(), mtime: info.ModTime()})
+	entries, err := c.e.fs.ReadDir(src)
+	if err != nil {
+		return c.vanished(src, err)
+	}
+	for _, entry := range entries {
+		childSrc := filepath.Join(src, entry.Name())
+		childInfo, err := c.e.fs.Lstat(childSrc)
+		if err != nil {
+			if err := c.vanished(childSrc, err); err != nil {
+				return err
+			}
+			continue
+		}
+		if err := c.copyItem(childSrc, filepath.Join(dst, entry.Name()), path.Join(rel, entry.Name()), childInfo); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// vanished handles a source that is gone between the listing and the read: a copy goes on without it (a folder that
+// is being used loses temporary files all the time), a move stops, because what it did not copy it must not remove.
+func (c *copier) vanished(src string, err error) error {
+	if errors.Is(err, fs.ErrNotExist) {
+		if c.move {
+			return failWith(CodeChanged, src, "%q went away while the folder was being moved, so nothing was moved", src)
+		}
+		c.warning("%s went away before it was copied", src)
+		return nil
+	}
+	return wrap(src, err)
+}
+
+func (c *copier) copyFile(src string, dst string, rel string, info fs.FileInfo) (err error) {
+	in, err := c.e.fs.OpenRead(src)
+	if err != nil {
+		if errors.Is(err, errNotRegular) {
+			return failWith(CodeChanged, src, "%q is not the file it was a moment ago", src)
+		}
+		return c.vanished(src, err)
+	}
+	defer in.Close()
+	opened, err := in.Stat()
+	if err != nil {
+		return wrap(src, err)
+	}
+	if c.move && !os.SameFile(info, opened) {
+		return failWith(CodeChanged, src, "%q was replaced while the folder was being moved, so nothing was moved", src)
+	}
+	out, err := c.e.fs.Create(dst, 0o600)
+	if err != nil {
+		return wrap(dst, err)
+	}
+	closed := false
+	defer func() {
+		if !closed {
+			out.Close()
+		}
+	}()
+
+	hasher := sha256.New()
+	var sink io.Writer = tagWriter{w: out, dst: dst}
+	if c.move {
+		sink = io.MultiWriter(sink, hasher)
+	}
+	n, err := io.CopyBuffer(onlyWriter{sink}, ctxReader{ctx: c.ctx, r: in, src: src}, c.buf)
+	if err != nil {
+		return wrap(src, err)
+	}
+	if c.move {
+		after, err := in.Stat()
+		if err != nil {
+			return wrap(src, err)
+		}
+		if n != opened.Size() || after.Size() != opened.Size() || !after.ModTime().Equal(opened.ModTime()) {
+			return failWith(CodeChanged, src, "%q changed while the folder was being moved, so nothing was moved", src)
+		}
+		if err := out.Sync(); err != nil {
+			return wrap(dst, err)
+		}
+	}
+	closed = true
+	if err := out.Close(); err != nil {
+		return wrap(dst, err)
+	}
+	if err := c.e.fs.Chmod(dst, opened.Mode().Perm()); err != nil {
+		c.warning("the mode of %s was not kept: %v", dst, err)
+	}
+	if err := c.e.fs.Chtimes(dst, opened.ModTime(), opened.ModTime()); err != nil {
+		c.warning("the modification time of %s was not kept: %v", dst, err)
+	}
+	it := &item{rel: rel, kind: KindFile, perm: opened.Mode().Perm(), mtime: opened.ModTime(), size: n}
+	if c.move {
+		copy(it.sum[:], hasher.Sum(nil))
+		it.hasSum = true
+	}
+	c.items = append(c.items, it)
+	return nil
+}
+
+// onlyWriter hides the ReadFrom of a file, which would copy in kernel space and never look at the context.
+type onlyWriter struct {
+	io.Writer
+}
