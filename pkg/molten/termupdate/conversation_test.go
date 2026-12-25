@@ -270,7 +270,7 @@ func TestConversationRefusals(t *testing.T) {
 		{name: "an agent the view cannot write to yet", setup: func(f *inputTerm) {
 			f.procs[1].Name = "codex"
 			f.run.Agent = "codex"
-		}, reason: InputReasonNotYet},
+		}, reason: InputReasonNotYet, offer: OfferGoto},
 	} {
 		f := convTerm()
 		if tc.setup != nil {

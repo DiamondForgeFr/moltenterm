@@ -37,8 +37,9 @@ const (
 // pkg/molten/agentquestion, a choice twice, a shape it does not know): never answered from there, never guessed at.
 const reasonQuestionUnread = "a question MoltenTerm cannot show in full"
 
-// The tools whose request is a question to the person: approving it would answer it with nothing.
-var questionTools = map[string]bool{"AskUserQuestion": true, "ExitPlanMode": true}
+// The tools whose request is a question to the person: approving it would answer it with nothing. request_user_input is
+// Codex's own (#3071): no hook of Codex is documented to carry it, and if one ever did, no coffee and no mode may approve it.
+var questionTools = map[string]bool{"AskUserQuestion": true, "ExitPlanMode": true, "request_user_input": true}
 
 // The tools whose input names a file to read or write.
 var fileTools = map[string]bool{"Read": true, "Edit": true, "Write": true, "MultiEdit": true, "NotebookEdit": true, "Grep": true, "Glob": true}
