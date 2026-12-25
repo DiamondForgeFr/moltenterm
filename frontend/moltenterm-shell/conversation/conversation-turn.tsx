@@ -37,7 +37,11 @@ function UserMessage({ item }: { item: ConvItem }) {
                 </div>
             ) : null}
             {item.cut ? <CutNote /> : null}
-            {queued ? <Tag pattern="dashed">{t("conversation.queued")}</Tag> : null}
+            {queued ? (
+                <span data-tip={t("conversation.queuedStop")} data-testid="conversation-queued-tag">
+                    <Tag pattern="dashed">{t("conversation.queued")}</Tag>
+                </span>
+            ) : null}
             {hasText ? (
                 <div className="mt-conv-tools" data-flow="">
                     <CopyButton

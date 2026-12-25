@@ -1137,10 +1137,15 @@ type watcher struct {
 	quietAt      time.Time
 	// factsAsked: a refresh asked to read the running sub-agents' own transcripts and to look tickets up (#601).
 	factsAsked bool
-	// A conversation view holds the block (conversation.go): the loop's own state.
-	convWanted    bool
+	// A conversation view holds the block (conversation.go): the loop's own state, but for convWanted, which the loop writes
+	// and conversationKey reads from any goroutine.
+	convWanted    atomic.Bool
 	convRetryAt   time.Time
 	convPublished string
+	// newSession: the agent's hook reported a session it has not written yet (waitForReported), which the conversation view
+	// shows as an empty conversation (#3097); newSessionRev is the revision it answers with. Guarded by lock.
+	newSession    bool
+	newSessionRev int64
 	// companionWanted: a companion view holds the block, which is who the companion's event is for (the loop's own).
 	companionWanted bool
 }
@@ -1207,7 +1212,7 @@ func (w *watcher) loop() {
 		if w.m.leaseExpired(w) {
 			return
 		}
-		w.convWanted = w.m.conversationHeld(w)
+		w.convWanted.Store(w.m.conversationHeld(w))
 		w.companionWanted = w.m.companionHeld(w)
 		more := w.step()
 		w.publishIfChanged()
@@ -1258,12 +1263,21 @@ func (w *watcher) dropTranscript() {
 
 // setStatus: text is message's code for the windows (#656), nil without a message.
 func (w *watcher) setStatus(status string, text *uimsg.Text, message string) {
+	w.setStatusOf(status, text, message, false)
+}
+
+// setStatusOf is setStatus; newSession: the status is the wait for a session the agent's hook reported and that it has
+// not written yet, which the conversation view opens as an empty conversation.
+func (w *watcher) setStatusOf(status string, text *uimsg.Text, message string, newSession bool) {
 	w.lock.Lock()
 	defer w.lock.Unlock()
-	if w.status == status && w.message == message {
+	if w.status == status && w.message == message && w.newSession == newSession {
 		return
 	}
-	w.status, w.message, w.messageText = status, message, text
+	if newSession && !w.newSession {
+		w.newSessionRev = nextConvRev()
+	}
+	w.status, w.message, w.messageText, w.newSession = status, message, text, newSession
 	w.version++
 }
 
@@ -1838,7 +1852,7 @@ func (w *watcher) waitForReported(path string) {
 	if following {
 		w.unlink()
 	}
-	w.setStatus(StatusSearching, uimsg.Make("companion.newsession"), "A new session started. It shows here once the agent writes its first message.")
+	w.setStatusOf(StatusSearching, uimsg.Make("companion.newsession"), "A new session started. It shows here once the agent writes its first message.", true)
 }
 
 func (w *watcher) livePath() string {
@@ -1905,7 +1919,7 @@ func (w *watcher) follow(path string, linkedBy string, started int64, guess stri
 	w.path, w.linkedBy, w.guess, w.session = resolved, linkedBy, guess, session
 	// Another session's answer may have the same index and revision: the first event of this one carries its text.
 	w.latestStarted = false
-	w.status, w.message, w.messageText = StatusLoading, "", nil
+	w.status, w.message, w.messageText, w.newSession = StatusLoading, "", nil, false
 	w.version++
 	w.lock.Unlock()
 	if old != nil {

@@ -34,6 +34,9 @@ const (
 	// activityHookedSustain: how long a run must last in a pane whose hooks report (#2871). Longer than the spinner
 	// Claude Code draws while its other Stop hooks run, shorter than a turn's thinking or a tool call.
 	activityHookedSustain = 8 * time.Second
+	// activityStoppedChunks: how many chunks in a run keep an interrupted agent working (interruptedOutputLocked). Three
+	// frames of a spinner come within a second; a stopped agent's redraws come one or two at a time.
+	activityStoppedChunks = 3
 	// How often a working state from output activity is checked for quiet.
 	activitySettleEvery = time.Second
 )
@@ -50,6 +53,9 @@ type paneActivity struct {
 	runStart   time.Time
 	lastOut    time.Time
 	chunks     int
+	// After an interrupt (interruptedLocked): the run of output since, which keeps the working state only while it goes on.
+	stoppedChunks int
+	stoppedLast   time.Time
 }
 
 func (a *agentStates) paneLocked(blockId string) *paneActivity {
@@ -100,9 +106,7 @@ func (a *agentStates) output(blockId string) {
 	p := a.paneLocked(blockId)
 	hooked := p.hookedAgent == rec.agent
 	if hooked && rec.fromActivity && rec.state == molten.AgentStateWorking {
-		if now.Sub(p.typed) >= activityEchoWindow {
-			p.lastOut = now
-		}
+		interruptedOutputLocked(p, now)
 		return
 	}
 	if hooked && !hookedTurnEnded(rec.state) {
@@ -172,7 +176,27 @@ func (a *agentStates) interruptedLocked(blockId string, now time.Time) {
 		return
 	}
 	rec.fromActivity = true
-	a.paneLocked(blockId).lastOut = now
+	p := a.paneLocked(blockId)
+	p.lastOut = now
+	p.stoppedChunks = 0
+}
+
+// interruptedOutputLocked: a chunk of output after an interrupt, in a pane whose hooks report. Only a run of output that goes
+// on (activityStoppedChunks chunks, none further apart than activityGap) says the agent still works: its spinner. A stopped
+// agent still redraws now and then (the message it puts back in its prompt, its footer, #3097), and each such redraw kept the
+// working state for one more activityQuiet, so a turn stopped before any answer never left "Working".
+func interruptedOutputLocked(p *paneActivity, now time.Time) {
+	if now.Sub(p.typed) < activityEchoWindow {
+		return
+	}
+	if p.stoppedChunks == 0 || now.Sub(p.stoppedLast) > activityGap {
+		p.stoppedChunks = 0
+	}
+	p.stoppedLast = now
+	p.stoppedChunks++
+	if p.stoppedChunks >= activityStoppedChunks {
+		p.lastOut = now
+	}
 }
 
 // settleActivity sends back to idle the agents whose working state came from output that has stayed quiet.

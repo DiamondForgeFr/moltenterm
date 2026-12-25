@@ -150,6 +150,8 @@ type Session struct {
 	turnsEnded int
 	// turnOpen: a turn started, or the agent wrote in it, and its end is not recorded yet (#2257).
 	turnOpen bool
+	// turnUnanswered: the last turn was opened by a message and the agent wrote nothing for it since (#3097).
+	turnUnanswered bool
 	// kimiImages: the images Kimi Code's user messages held so far, which numbers the next one's placeholder (#2455).
 	kimiImages int
 	// recordAt: the time of the record being parsed, for the changes whose call does not carry it.
@@ -366,6 +368,7 @@ func (s *Session) currentTurn() *answer {
 // are over: the user answered, or interrupted them.
 func (s *Session) StartTurn(at int64) {
 	s.turnOpen = true
+	s.turnUnanswered = true
 	if len(s.pending) > 0 {
 		s.pending = nil
 		s.touch()
@@ -400,6 +403,20 @@ func (s *Session) ensureTurn(at int64) *answer {
 	return cur
 }
 
+// NoteMessageId: the record being parsed is part of the agent's message id (Claude Code writes each block of a message in a
+// record of its own, under one id).
+func (s *Session) NoteMessageId(id string) {
+	if s.tl != nil {
+		s.tl.msg = id
+	}
+}
+
+// NoteAgentRecord: the record being parsed was written by the agent for the turn (a thinking block counts), so the turn's
+// message has had something of the agent after it.
+func (s *Session) NoteAgentRecord() {
+	s.turnUnanswered = false
+}
+
 // AddText adds assistant text (markdown) to the current turn's answer.
 func (s *Session) AddText(text string, at int64) {
 	text = strings.TrimSpace(text)
@@ -408,6 +425,7 @@ func (s *Session) AddText(text string, at int64) {
 	}
 	cur := s.ensureTurn(at)
 	s.turnOpen = true
+	s.turnUnanswered = false
 	if cur.toolSinceText {
 		cur.texts = nil
 		cur.size = 0
@@ -437,6 +455,7 @@ func (s *Session) AddText(text string, at int64) {
 func (s *Session) AddToolCall(id string, tool string, args string, at int64) {
 	cur := s.ensureTurn(at)
 	s.turnOpen = true
+	s.turnUnanswered = false
 	if cur.hasText {
 		cur.toolSinceText = true
 	}

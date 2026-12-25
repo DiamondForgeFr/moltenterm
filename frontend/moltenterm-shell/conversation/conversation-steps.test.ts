@@ -108,6 +108,60 @@ describe("steps read from what the agent says", () => {
         expect(plan.idle).toBe(false);
     });
 
+    // #3097: two calls in one message of the agent, a command and a question, each with its own result and answer.
+    it("make each call of one message of the agent a step of its own", () => {
+        const ls = item("tool", {
+            msgid: "msg_1",
+            tool: { name: "Bash", family: "command", target: "ls", done: true, result: "main.go" },
+        });
+        const ask = item("tool", {
+            msgid: "msg_1",
+            tool: {
+                name: "AskUserQuestion",
+                family: "question",
+                done: true,
+                asked: [{ question: "Which file do I open?", answer: "main.go", answered: true }],
+            },
+        });
+        const plan = planTurn(
+            turn([user("go"), text("I list them first."), ls, ask, text("I open main.go.")], { ended: true }),
+            false
+        );
+        const [block] = work(plan.blocks);
+        expect(block.steps).toHaveLength(2);
+        expect(block.steps[0].title).toBe("I list them first");
+        expect(block.steps[0].items).toEqual([expect.objectContaining({ kind: "text" }), ls]);
+        expect(block.steps[1].titleTool).toBe(ask);
+        expect(block.steps[1].items).toEqual([ask]);
+        // Calls of messages of their own, one after the other, stay the step the agent's words named.
+        const read = item("tool", {
+            msgid: "msg_2",
+            tool: { name: "Read", family: "read", target: "a.go", done: true },
+        });
+        const edit = item("tool", {
+            msgid: "msg_3",
+            tool: { name: "Edit", family: "edit", target: "a.go", done: true },
+        });
+        const apart = planTurn(
+            turn([user("go"), text("I fix it."), read, edit, text("Done.")], { ended: true }),
+            false
+        );
+        expect(work(apart.blocks)[0].steps).toHaveLength(1);
+    });
+
+    it("keep a call of one message that has not ended as being done, while the next one asks", () => {
+        const long = item("tool", {
+            msgid: "msg_4",
+            tool: { name: "Bash", family: "command", target: "go test", done: false },
+        });
+        const ask = item("tool", {
+            msgid: "msg_4",
+            tool: { name: "AskUserQuestion", family: "question", done: false },
+        });
+        const plan = planTurn(turn([user("go"), long, ask]), true);
+        expect(work(plan.blocks)[0].steps.map((s) => s.status)).toEqual(["doing", "doing"]);
+    });
+
     it("name a step by its call when the agent said nothing before it", () => {
         const read = tool("Read", { target: "a.go" });
         const plan = planTurn(turn([user("go"), read, text("Done.")], { ended: true }), false);

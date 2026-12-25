@@ -58,6 +58,28 @@ func TestInterruptedHookedTurnSettlesIdle(t *testing.T) {
 	}
 }
 
+// #3097: stopped before it wrote anything, Claude Code puts the message back in its prompt and reports no hook; what it draws
+// after, now and then, is no spinner and must not hold "Working".
+func TestStoppedAgentThatRedrawsNowAndThenSettlesIdle(t *testing.T) {
+	h := hookedWorking(t)
+	h.states.input("b1", []byte("\x1b"))
+	for i := 0; i < 10; i++ {
+		h.clock = h.clock.Add(2 * time.Second)
+		h.out("b1", "\x1b[2K\r> fix the title")
+		h.states.settleActivity()
+	}
+	if got := h.runState("b1"); got != molten.AgentStateIdle {
+		t.Fatalf("redraws further apart than a run are no work, got %q", got)
+	}
+	// Its next turn still works from its hooks.
+	if err := h.report("b1", molten.AgentStateWorking, "claude"); err != nil {
+		t.Fatal(err)
+	}
+	if got := h.state("b1"); got != molten.AgentStateWorking {
+		t.Fatalf("the next turn's hook shows working, got %q", got)
+	}
+}
+
 func TestEscapeWhileStillWorkingKeepsWorking(t *testing.T) {
 	h := hookedWorking(t)
 	// Escape closes one of the agent's own menus: its turn goes on and its spinner keeps coming.

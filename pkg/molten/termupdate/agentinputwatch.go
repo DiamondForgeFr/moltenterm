@@ -22,7 +22,9 @@ import (
 //   - Claude Code's permission mode, read from the footer it draws ("⏸ plan mode on (shift+tab to cycle)"). A mode
 //     never drawn in this run is unknown.
 
-// Claude Code's footer, by mode; "? for shortcuts" shows only in the default mode.
+// Claude Code's footer, by mode; "? for shortcuts" shows only in the default mode, which newer versions (2.1.358) name
+// "manual mode on". Claude Code redraws only the cells that changed, so a footer may come cut by cursor moves and match none
+// of these: a mode drawn that way is not seen, and the end of a menu is never read from them alone (menuTrack.hooked).
 var claudeModeMarks = []struct {
 	text []byte
 	mode string
@@ -32,6 +34,7 @@ var claudeModeMarks = []struct {
 	{[]byte("bypass permissions on"), ModeBypassPermissions},
 	{[]byte("auto mode on"), ModeAuto},
 	{[]byte("? for shortcuts"), ModeDefault},
+	{[]byte("manual mode on"), ModeDefault},
 }
 
 // Cheap first test on the raw output: most chunks carry none of the marks.
@@ -168,6 +171,16 @@ type paneInput struct {
 	// other than MoltenTerm. Stopping the agent may put them back in its prompt (S4 of the review of #3088).
 	queued        int
 	queuedForeign bool
+	// turnLine: a line was submitted while the agent did not work, which is the message of the turn it works on now;
+	// turnForeign: someone other than MoltenTerm typed some of it. restored: the agent was stopped while it worked on that
+	// line, and Claude Code puts a message it was stopped on before it wrote anything back in its prompt (#3097), so the prompt
+	// may hold it until it is seen emptied; restoredForeign: that message was a person's. turnHooked: the run's HookedAt when
+	// the line was submitted.
+	turnLine        bool
+	turnForeign     bool
+	turnHooked      int64
+	restored        bool
+	restoredForeign bool
 	// imageMax: the highest "[Image #N]" the agent drew in this run, whatever it was (placeholders.go); own: the highest one
 	// counted as the answer to a paste of MoltenTerm's; drawn: the numbers seen drawn.
 	imageMax int
@@ -190,7 +203,8 @@ const (
 
 // menuTrack follows the agent's menus (M2, S5 of the review of #3088). A command that opens one was submitted, and the
 // keys that follow go to the menu, not to the prompt, until the prompt is seen back. text: the last footer the agent drew
-// is a menu's, not its prompt's (scanClaudeScreen); it only refuses.
+// is a menu's, not its prompt's (scanClaudeScreen); it only refuses. textHooked: the run's HookedAt when that footer was
+// seen, which a later report of the agent's own hook that it is not waiting ends (#3097).
 type menuTrack struct {
 	isOpen bool
 	kind   string
@@ -200,6 +214,7 @@ type menuTrack struct {
 	openedHooked int64
 	closedHooked int64
 	text         bool
+	textHooked   int64
 }
 
 // maxTrackedLine bounds what is kept of the line being typed: a command's name and a few arguments.
@@ -492,6 +507,8 @@ func (w *inputWatch) inputLocked(blockId string, run molten.AgentRunInfo, data [
 	}
 	p.draft = draft
 	was := p.foreign
+	// Whose the line Enter submits is: the draft's, and what this very chunk wrote.
+	lineForeign := was || (!own && writesText(data))
 	submitted, closes, doubleEsc := p.line.feed(data, w.now())
 	menuWasOpen := p.menu.isOpen
 	if closes {
@@ -508,9 +525,14 @@ func (w *inputWatch) inputLocked(blockId string, run molten.AgentRunInfo, data [
 	}
 	// A line submitted while the agent works is queued by it, and stopping it may put the queue back in the prompt, so that
 	// what the watch followed of the prompt no longer holds (S4 of the review of #3088).
+	stopping := false
 	switch {
 	case run.State != molten.AgentStateWorking:
 		p.queued, p.queuedForeign = 0, false
+		p.turnEnded(run)
+		if len(submitted) > 0 && bytes.ContainsAny(data, "\r\n") {
+			p.turnLine, p.turnForeign, p.turnHooked = true, lineForeign, run.HookedAt
+		}
 	case len(submitted) > 0 && bytes.ContainsAny(data, "\r\n"):
 		p.queued += len(submitted)
 		p.queuedForeign = p.queuedForeign || !own
@@ -518,6 +540,13 @@ func (w *inputWatch) inputLocked(blockId string, run molten.AgentRunInfo, data [
 		draft = true
 		p.draft, p.known, p.foreign = true, false, p.queuedForeign
 		p.queued, p.queuedForeign = 0, false
+		p.turnLine = false
+	case isStopKey(data) && p.turnLine:
+		// The draft and what the watch knows of it stay: the prompt is as it was unless the agent put the stopped message back,
+		// which only its transcript tells (conversation.go, restoredText). The Ctrl+C that stops proves no empty prompt then.
+		p.restored, p.restoredForeign = true, p.turnForeign
+		p.turnLine = false
+		stopping = true
 	}
 	emptied := false
 	switch {
@@ -527,6 +556,9 @@ func (w *inputWatch) inputLocked(blockId string, run molten.AgentRunInfo, data [
 		if bytes.ContainsAny(data, "\r\n\x15\x03") {
 			p.known = true
 			emptied = true
+			if !stopping {
+				p.restored, p.restoredForeign = false, false
+			}
 		}
 	case !own && writesText(data):
 		p.foreign = true
@@ -540,6 +572,14 @@ func (w *inputWatch) inputLocked(blockId string, run molten.AgentRunInfo, data [
 		return tell, false
 	}
 	return nil, false
+}
+
+// turnEnded: the agent's hook said, after the line was submitted, that it does not work: the turn of that line ended, and a
+// stop after this is on a turn of its own. The transcript still decides when this is not seen (restoredText).
+func (p *paneInput) turnEnded(run molten.AgentRunInfo) {
+	if p.turnLine && run.State != molten.AgentStateWorking && run.StateByHook && run.HookedAt > p.turnHooked {
+		p.turnLine = false
+	}
 }
 
 // isStopKey: the keys that stop an agent's turn, typed alone (an arrow key also starts with Escape).
@@ -567,11 +607,20 @@ func (m *menuTrack) close(hookedAt int64) {
 
 // hooked: the run's hook reported (HookedAt). After the key that closed a menu, it says the agent is back at its prompt; a
 // command MoltenTerm does not know needs no such key, since a prompt of the developer's own is answered by the hook at once.
-func (m *menuTrack) hooked(hookedAt int64) {
+//
+// A menu's footer seen on the screen is ended by a report of the agent's own hook after it that says the agent does not wait
+// for an answer: a dialog of a question or a permission closes when it is answered, and the agent's next hook (the call's end,
+// the turn's) tells so, whereas the footer of its prompt may never come whole again, Claude Code redrawing only the cells that
+// changed (#3097). It ends only what the screen showed: a menu a submitted command opened stays open under its own rule, and a
+// dialog that waits is still refused by the agent's state (check 3) and by the request in flight (check 6).
+func (m *menuTrack) hooked(run molten.AgentRunInfo) {
+	if m.text && run.HookedAt > m.textHooked && run.StateByHook && !run.StateAnswered && run.State != molten.AgentStateWaiting {
+		m.text = false
+	}
 	if !m.isOpen {
 		return
 	}
-	if (m.closed && hookedAt > m.closedHooked) || (m.kind == menuUnknown && hookedAt > m.openedHooked) {
+	if (m.closed && run.HookedAt > m.closedHooked) || (m.kind == menuUnknown && run.HookedAt > m.openedHooked) {
 		m.isOpen = false
 	}
 }
@@ -597,7 +646,7 @@ func (w *inputWatch) output(blockId string, data []byte) {
 	}
 	switch {
 	case menuAt > modeAt:
-		p.menu.text = true
+		p.menu.text, p.menu.textHooked = true, run.HookedAt
 	case modeAt >= 0:
 		// The agent drew its prompt's footer after anything of a menu: the prompt is back, once the key that closed the menu
 		// was seen.
@@ -624,19 +673,22 @@ func (w *inputWatch) state(blockId string) AgentInputState {
 	w.lock.Lock()
 	defer w.lock.Unlock()
 	p := w.paneLocked(blockId, run.Started)
-	p.menu.hooked(run.HookedAt)
+	p.menu.hooked(run)
 	if run.State != molten.AgentStateWorking {
 		p.queued, p.queuedForeign = 0, false
+		p.turnEnded(run)
 	}
 	return AgentInputState{
-		Fresh:   w.freshRun(blockId, run),
-		Mode:    p.mode,
-		Modes:   append([]string(nil), p.modes...),
-		Draft:   p.draft || !precise,
-		Foreign: p.draft && p.foreign,
-		Own:     p.draft && !p.foreign,
-		Known:   p.known,
-		Precise: precise,
-		Menu:    p.menu.isOpen || p.menu.text,
+		Fresh:           w.freshRun(blockId, run),
+		Mode:            p.mode,
+		Modes:           append([]string(nil), p.modes...),
+		Draft:           p.draft || !precise,
+		Foreign:         p.draft && p.foreign,
+		Own:             p.draft && !p.foreign,
+		Known:           p.known,
+		Precise:         precise,
+		Menu:            p.menu.isOpen || p.menu.text,
+		Restored:        p.restored,
+		RestoredForeign: p.restored && p.restoredForeign,
 	}
 }

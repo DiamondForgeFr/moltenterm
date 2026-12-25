@@ -249,8 +249,6 @@ func TestConversationRefusals(t *testing.T) {
 			tweak:  func(env *Env) { env.RequestsFollowed = nil },
 			reason: InputReasonWorking, offer: OfferInterrupt},
 		{name: "a message that starts with !", text: "!rm -rf build", reason: InputReasonModeStart},
-		{name: "a message that starts with #", text: "# remember this", reason: InputReasonModeStart},
-		{name: "a message that starts with &", text: "& fix it in the cloud", reason: InputReasonModeStart},
 		{name: "a message that ends with a mention", text: "look at @src/app", reason: InputReasonMentionEnd},
 		{name: "a lone mention", text: "@", reason: InputReasonMentionEnd},
 		{name: "a permission request in flight", tweak: func(env *Env) { env.RequestInFlight = func(string) bool { return true } },

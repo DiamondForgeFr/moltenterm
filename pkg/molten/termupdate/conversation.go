@@ -31,7 +31,8 @@ import (
 //  4. it does not work, unless it queues typed messages and its permission hook is active and followed, so that a request
 //     it makes meanwhile is seen (the message is then queued by the agent, never sent later by MoltenTerm);
 //  5. the prompt holds no text of a human: it is never sent, never cleared and never changed, but by the writer's explicit
-//     "clear the terminal's prompt and send" (ClearConfirmed), and not even then once a human typed since;
+//     "clear the terminal's prompt and send" (ClearConfirmed), and not even then once a human typed since; nor the message
+//     the agent was stopped on and may have put back (restoredText), which only that gesture clears, and never a person's;
 //  6. no permission request may be on the agent's screen (keepawake.RequestInFlight: from the hook's first call until a
 //     person's answer in the terminal is confirmed by the agent's hook, or its turn ends), and no menu is open.
 //
@@ -40,7 +41,7 @@ import (
 // empties it first, when every check is met.
 //
 // What the agent's own input reads differently from a message is refused before anything is typed: a text that starts with
-// a character that changes the prompt's mode, a slash that is not an exact command of the agent, a text whose end Enter
+// the character that changes the prompt's mode (!), a slash that is not an exact command of the agent, a text whose end Enter
 // would not submit (a backslash, an @ mention being completed).
 
 const (
@@ -62,9 +63,12 @@ const (
 	// InputReasonSlashStart: the text starts with a slash but is not a command of the agent written alone on one line, so
 	// the agent would read a command where the writer meant a message, or complete a prefix instead of submitting it.
 	InputReasonSlashStart = "slashstart"
-	// InputReasonModeStart: the text starts with a character that changes the agent's prompt (! runs a shell command, # adds
-	// a note to its memory, & sends the task elsewhere), so the agent would not read it as a message.
+	// InputReasonModeStart: the text starts with a character that changes the agent's prompt (! runs a shell command), so the
+	// agent would not read it as a message.
 	InputReasonModeStart = "modestart"
+	// InputReasonRestored: the agent was stopped on the message submitted last before it wrote anything, so it may have put
+	// that message back in its prompt (#3097), where the next text would be added to it. Nothing was typed.
+	InputReasonRestored = "restored"
 	// InputReasonMentionEnd: the text ends with an @ mention, which the agent completes from its list of files when Enter
 	// is pressed, instead of submitting the message.
 	InputReasonMentionEnd = "mentionend"
@@ -161,8 +165,9 @@ func (u *Updater) conversationWrites(agent string) (writes bool, queues bool) {
 var slashName = regexp.MustCompile(`^/[A-Za-z][A-Za-z0-9_:.-]*(\s|$)`)
 var commandAlone = regexp.MustCompile(`^/[a-z][a-z0-9_:.-]*$`)
 
-// modeStartChars: the characters that change what the agent's prompt reads when they begin the text.
-const modeStartChars = "!#&"
+// modeStartChars: the characters that change what the agent's prompt reads when they begin the text. The real trials of
+// #3070 sent "#3070 ..." as a message, and the developer settled # and & as ordinary starts for this version (#3097).
+const modeStartChars = "!"
 
 // knownCommand tells whether word is a command of the agent that the view knows.
 func knownCommand(agent string, word string) bool {
@@ -260,7 +265,7 @@ func (u *Updater) typeConversation(ctx context.Context, req ConversationRequest)
 		spaced, allowed := modeStartText(text, ModeStartWithSpace)
 		if !allowed {
 			return convRefusal(base(refused(InputReasonModeStart, uimsg.Make("termupdate.conversation.modestart", "agent", name),
-				fmt.Sprintf("A message that starts with ! # or & is not read by %s as a message: start it with a word. Nothing was typed.", name))), false)
+				fmt.Sprintf("A message that starts with ! is read by %s as a shell command: start it with a word. Nothing was typed.", name))), false)
 		}
 		text = spaced
 	}
@@ -357,12 +362,17 @@ func (u *Updater) typeConversation(ctx context.Context, req ConversationRequest)
 		return convRefusal(base(r), false)
 	}
 	clear := false
+	restored, restoredForeign := u.restoredText(blockId, in)
 	switch {
 	case in.Foreign:
 		// Not even the writer's gesture clears a human's text: the offer was made for a prompt that held none, and what
 		// is there now was typed after it.
 		return humanDraft(refused(InputReasonHumanDraft, uimsg.Make("termupdate.conversation.humandraft", "agent", name),
 			fmt.Sprintf("Text is waiting in %s's terminal prompt: send or clear it there. Nothing was typed.", name)))
+	case restoredForeign:
+		// What the agent may have put back is a person's message: like any text of theirs, it is never cleared from here.
+		return humanDraft(refused(InputReasonHumanDraft, uimsg.Make("termupdate.conversation.restoredhuman", "agent", name),
+			fmt.Sprintf("%s may have put the message typed in its terminal back in its prompt: send or clear it there. Nothing was typed.", name)))
 	case req.ClearConfirmed:
 		if working {
 			r := refused(InputReasonWorking, uimsg.Make("termupdate.conversation.working", "agent", name),
@@ -371,7 +381,16 @@ func (u *Updater) typeConversation(ctx context.Context, req ConversationRequest)
 			return convRefusal(base(r), false)
 		}
 		// A prompt the watch knows is empty has nothing to clear: Ctrl+C on an empty prompt would arm the agent's exit.
-		clear = in.Draft || (!in.Known && !u.freshRun(blockId, in))
+		clear = in.Draft || restored || (!in.Known && !u.freshRun(blockId, in))
+	case restored:
+		// Typed after it, the next message would leave with the stopped one as one message: the writer chooses to clear it.
+		r := refused(InputReasonRestored, uimsg.Make("termupdate.conversation.restored", "agent", name),
+			fmt.Sprintf("%s may have put the message you stopped back in its prompt: send again to clear it and send this one, or look in its terminal. Nothing was typed.", name))
+		r.Offer = OfferClear
+		if working {
+			r.Offer = OfferGoto
+		}
+		return convRefusal(base(r), false)
 	case !in.Known:
 		if u.freshRun(blockId, in) {
 			break
@@ -488,6 +507,21 @@ func (u *Updater) rest(blockId string) string {
 		return companion.RestUnknown
 	}
 	return u.env.ConversationRest(blockId)
+}
+
+// restoredText tells whether the agent's prompt may hold the message it was stopped on (#3097), and whether a person typed
+// that message. Claude Code puts a message back in its prompt when it is stopped before it wrote anything for it, and leaves
+// the prompt empty once it did (a call, a text): the transcript tells which, and only a transcript that shows a record of the
+// agent after the message rules the text out. One that cannot be read, or shows the message alone, keeps the refusal.
+func (u *Updater) restoredText(blockId string, in AgentInputState) (holds bool, foreign bool) {
+	if !in.Restored {
+		return false, false
+	}
+	switch u.rest(blockId) {
+	case companion.RestAtRest, companion.RestTurn, companion.RestPending:
+		return false, false
+	}
+	return true, in.RestoredForeign
 }
 
 // freshRun tells whether the prompt of a run that has just started may be taken as empty without the watch ever having seen
