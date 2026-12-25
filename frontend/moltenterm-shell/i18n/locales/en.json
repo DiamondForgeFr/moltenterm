@@ -9773,7 +9773,8 @@
             "state": {
                 "running": "working",
                 "quiet": "quiet",
-                "done": "finished"
+                "done": "finished",
+                "waiting": "waiting for its background work"
             },
             "finishedAgo": "finished {duration} ago",
             "supersededAgo": "finished {duration} ago, replaced by a later sub-agent"

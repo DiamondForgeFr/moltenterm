@@ -111,6 +111,9 @@ type BranchAgent struct {
 	Effort      string `json:"effort,omitempty"`
 	Description string `json:"description,omitempty"`
 	State       string `json:"state,omitempty"`
+	// Waiting (#3095): a running sub-agent whose turn ended and that waits only on background commands of its own, not on
+	// a sub-agent of its own. It can still resume, but it does no work on the branch now.
+	Waiting bool `json:"waiting,omitempty"`
 	// AgentId (#1955): a sub-agent's id in its CLI, the one its lead resumes it by.
 	AgentId string `json:"agentid,omitempty"`
 	// Signed (#1603): a background agent named by its work's signature (FirstName, AgentName: the CLI's name as
@@ -773,10 +776,16 @@ func SubagentBranchAgents(trees []treeEntry, panels []BranchAgent, subs []PaneSu
 		rtn = append(rtn, BranchAgent{
 			Branch: tree.branch, Worktree: tree.path, Kind: UpcomingAgentSubagent, Agent: s.Agent, Started: s.Started,
 			ActiveAt: s.LastWrite, ParentBlockId: s.ParentBlockId, ParentFirstName: s.ParentFirstName, Model: s.Model,
-			Effort: s.Effort, Description: s.Description, State: s.State, AgentId: s.AgentId,
+			Effort: s.Effort, Description: s.Description, State: s.State, Waiting: waitsOnCommandsOnly(s), AgentId: s.AgentId,
 		})
 	}
 	return rtn
+}
+
+// waitsOnCommandsOnly (#3095): the sub-agent runs only because its turn ended on background commands of its own, which
+// it waits on: none of its own sub-agents runs.
+func waitsOnCommandsOnly(s PaneSubagent) bool {
+	return s.State == companion.SubagentRunning && s.Waiting && !s.Awaiting
 }
 
 // subagentTree: the linked worktree without an agent panel a sub-agent works in, as SubagentBranchAgents places it.
@@ -821,7 +830,7 @@ func UnplacedSubagents(trees []treeEntry, panels []BranchAgent, subs []PaneSubag
 		rtn = append(rtn, BranchAgent{
 			Branch: branch, Worktree: worktree, Kind: UpcomingAgentSubagent, Agent: s.Agent, Started: s.Started,
 			ActiveAt: s.LastWrite, ParentBlockId: s.ParentBlockId, ParentFirstName: s.ParentFirstName, Model: s.Model,
-			Effort: s.Effort, Description: s.Description, State: s.State, AgentId: s.AgentId,
+			Effort: s.Effort, Description: s.Description, State: s.State, Waiting: waitsOnCommandsOnly(s), AgentId: s.AgentId,
 		})
 	}
 	return rtn

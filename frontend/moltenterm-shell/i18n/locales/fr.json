@@ -9773,7 +9773,8 @@
             "state": {
                 "running": "au travail",
                 "quiet": "silencieux",
-                "done": "terminé"
+                "done": "terminé",
+                "waiting": "attend son travail en arrière-plan"
             },
             "finishedAgo": "terminé il y a {duration}",
             "supersededAgo": "terminé il y a {duration}, remplacé par un sous-agent plus récent"

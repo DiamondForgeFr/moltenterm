@@ -124,6 +124,18 @@ func TestAWaitingAgentAndASubagentTakeALaunchOver(t *testing.T) {
 	}
 }
 
+// #3095: a sub-agent whose turn ended and that waits only on its own background commands does no work on the PR, as
+// launchTakenOver in reviews-card-model.ts reads it.
+func TestASubagentWaitingOnItsCommandsTakesNoLaunchOver(t *testing.T) {
+	t.Parallel()
+	f := makeTakeoverFixture(t)
+	f.keep(launchFailed(1435, takeoverBranch))
+	f.agents = []mission.BranchAgent{{Branch: takeoverBranch, Worktree: "/w/sub", Kind: mission.UpcomingAgentSubagent, Waiting: true}}
+	if it := f.item(t, 1435); it.Superseded {
+		t.Fatalf("a sub-agent waiting on its own command leaves the failed launch the developer's: %+v", it)
+	}
+}
+
 func TestOtherStopsStayWhateverRunsOnTheBranch(t *testing.T) {
 	t.Parallel()
 	f := makeTakeoverFixture(t)
