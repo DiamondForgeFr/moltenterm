@@ -168,8 +168,15 @@ type ConvToolCall struct {
 	// draws them from here, so they are the same in any window and after the view was closed.
 	Asked []ConvAsked `json:"asked,omitempty"`
 
-	// askedKeys: the exact texts of the questions, which the result's answers are keyed by (Asked holds them shown).
+	// askedKeys: the exact texts of the questions, which the result's answers are keyed by (Asked holds them shown);
+	// askedIds: the id each question has, which a result may key them by instead (Codex's request_user_input).
 	askedKeys []string
+	askedIds  []string
+	// execCommand: the one command a Codex code-mode script runs, when the script is the simple shape that only runs it
+	// (codexExecCommand); exitFailed: the command's own end said it exited with another code than 0.
+	execCommand string
+	exitSeen    bool
+	exitFailed  bool
 }
 
 // ConvItem is one entry of a turn. Its Key is stable: "o" and the byte offset of its record in the transcript (which
@@ -795,16 +802,25 @@ func (tl *Timeline) toolInput(id string, input map[string]any) {
 	item.Tool.Input, item.Tool.InputCut = cutConvText(termtext.RevealHidden(compactJSON(input)), convInputBytes)
 	item.Tool.Target = convTarget(item.Tool.Name, input)
 	if item.Tool.Family == ConvFamilyAsk {
-		item.Tool.Asked, item.Tool.askedKeys = convAskedOf(input)
+		item.Tool.Asked, item.Tool.askedKeys, item.Tool.askedIds = convAskedOf(input)
+	}
+	if item.Tool.Name == codexExecTool {
+		item.Tool.execCommand = ""
+		if script, ok := input["input"].(string); ok {
+			if args, ok := codexExecCommand(script); ok {
+				item.Tool.execCommand = shellLine(args)
+			}
+		}
 	}
 	tl.settle(item)
 }
 
 // convAskedOf reads the questions of a call of the question tool: each one shown (its hidden characters as marks, on one
-// line) and its exact text, which the result keys the answers by. A question with no text is not one.
-func convAskedOf(input map[string]any) ([]ConvAsked, []string) {
+// line), its exact text, which the result keys the answers by, and its id, which a result may key them by instead. A
+// question with no text is not one.
+func convAskedOf(input map[string]any) ([]ConvAsked, []string, []string) {
 	var asked []ConvAsked
-	var keys []string
+	var keys, ids []string
 	for _, raw := range arr(input, "questions") {
 		key := str(asObj(raw), "question")
 		if strings.TrimSpace(key) == "" || len(asked) >= convMaxAsked {
@@ -813,8 +829,9 @@ func convAskedOf(input map[string]any) ([]ConvAsked, []string) {
 		shown := oneLine(termtext.RevealHidden(termtext.Plain(key)))
 		asked = append(asked, ConvAsked{Question: cutRunes(shown, convAskedQuestionRunes)})
 		keys = append(keys, key)
+		ids = append(ids, str(asObj(raw), "id"))
 	}
-	return asked, keys
+	return asked, keys, ids
 }
 
 // convAnswerText is an answer as the view shows it: one line, its hidden characters as marks, cut to its cap.
@@ -832,6 +849,44 @@ func (tl *Timeline) toolAnswers(id string, answers map[string]any) {
 	}
 	answerCall(item.Tool, answers)
 	tl.settle(item)
+}
+
+// toolAnswersById gives a call of the question tool the answers its result keys by the questions' ids. Each is read for
+// the question of that exact id only, and a question whose id the call did not give gets none.
+func (tl *Timeline) toolAnswersById(id string, byId map[string]string) {
+	item := tl.calls[id]
+	if item == nil || tl.skip || len(item.Tool.askedKeys) == 0 {
+		return
+	}
+	answers := map[string]any{}
+	for i, qid := range item.Tool.askedIds {
+		if answer, ok := byId[qid]; ok && qid != "" {
+			answers[item.Tool.askedKeys[i]] = answer
+		}
+	}
+	answerCall(item.Tool, answers)
+	tl.settle(item)
+}
+
+// commandExit gives the end of a command Codex ran (its CommandExecution item) to the code-mode call that ran it: the
+// oldest call still open whose script is the simple shape that runs that very command and nothing else. A call of
+// another shape gets nothing: which of its commands ended is not known.
+func (tl *Timeline) commandExit(command string, exitCode int) {
+	if tl.skip || command == "" {
+		return
+	}
+	for _, id := range tl.callOrder {
+		item := tl.calls[id]
+		if item == nil || item.Tool.Done || item.Tool.exitSeen || item.Tool.execCommand != command {
+			continue
+		}
+		item.Tool.exitSeen = true
+		if exitCode != 0 {
+			item.Tool.exitFailed, item.Tool.Error = true, true
+		}
+		tl.settle(item)
+		return
+	}
 }
 
 // answerCall sets the answer of each question of a call from answers, keyed by the questions' exact texts. The slice is
@@ -906,7 +961,7 @@ func (tl *Timeline) toolResult(id string, content any, isError bool) {
 		return
 	}
 	tl.callId = id
-	item.Tool.Done, item.Tool.Approval, item.Tool.Error = true, false, isError
+	item.Tool.Done, item.Tool.Approval, item.Tool.Error = true, false, isError || item.Tool.exitFailed
 	item.Tool.Result, item.Tool.ResultCut = headTail(termtext.Plain(convResultText(content)), convResultHead, convResultTail)
 	if len(item.Tool.askedKeys) > 0 && !isError {
 		if answers := convAnswersFromText(item.Tool.askedKeys, convResultText(content)); len(answers) > 0 {
@@ -1305,7 +1360,7 @@ func convTarget(name string, input map[string]any) string {
 			return convTargetLine(line)
 		}
 		if script, ok := input["input"].(string); ok && strings.TrimSpace(script) != "" {
-			return convTargetLine(script)
+			return codexExecTarget(script)
 		}
 		keys = []string{"description"}
 	case ConvFamilyEdit:

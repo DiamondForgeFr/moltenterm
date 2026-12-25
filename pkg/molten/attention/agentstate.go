@@ -28,6 +28,8 @@ import (
 // Agent states (FR-SHELL-011, DS-SHELL-011). wavesrv keeps, per terminal block, the coding agent running in it and
 // its state. Sources, from the most to the least precise:
 //   - the agent's own hooks, through `molten agent state` (AgentStateSetCommand);
+//   - for a Codex pane whose hooks do not report, the turn records of the rollout its process holds open
+//     (codexrollout.go);
 //   - the attention signals of DS-SHELL-004 (bell, OSC 9, OSC 777): the agent waits for the user, or says it is done;
 //   - the shell integration's command lifecycle (OSC 16162 C, D, A): the agent starts, exits, fails;
 //   - the pane's output activity (agentactivity.go), for an agent whose hooks never reported in the pane: working
@@ -151,6 +153,11 @@ type agentRecord struct {
 	pidStart int64
 	// fromActivity: the working state came from the pane's output activity (agentactivity.go), which also ends it.
 	fromActivity bool
+	// rollout: the Codex rollout the run's process holds open, read for its turns while the pane's hooks do not report;
+	// fromRollout: the working state came from its turn rolloutTurn, whose end alone ends it (codexrollout.go, #3104).
+	rollout     *rolloutFollow
+	fromRollout bool
+	rolloutTurn string
 	// noTurn: the session started (a Start report: a launch, /clear, a resume) and no report of a turn came since. It
 	// has no background job of its own yet, so no turn can start unannounced (#2871): its output, maybe an animated
 	// welcome screen that never goes quiet, never means working (#3101).
@@ -373,6 +380,7 @@ func (a *agentStates) setStateLocked(blockId string, rec *agentRecord, state str
 		a.stateSeq++
 		rec.stateSeq = a.stateSeq
 		rec.fromActivity = false
+		rec.fromRollout, rec.rolloutTurn = false, ""
 		rec.byHook, rec.answered = false, false
 		rec.waitTranscript, rec.waitOffset, rec.cancelUntil, rec.waitTyped, rec.waitDisarmed, rec.waitSince, rec.waitBack = "", 0, 0, 0, false, 0, false
 		rec.cancelledPath, rec.cancelledEnd, rec.cancelledAt, rec.interruptedAt = "", 0, 0, 0
@@ -723,6 +731,7 @@ func (a *agentStates) applyReportLocked(req molten.AgentStateRequest, rec *agent
 		return nil, "", nil
 	}
 	rec.fromActivity = false
+	rec.fromRollout, rec.rolloutTurn = false, ""
 	a.noteHookLocked(rec, req)
 	if req.Start || subagentsTurnEnd(req.State) {
 		a.forgetSubagentsLocked(req.BlockId, rec)

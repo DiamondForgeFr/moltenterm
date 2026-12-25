@@ -245,6 +245,10 @@ func (m *Manager) followRuns() {
 		}
 		live[run.BlockId] = true
 		path, ok := m.linkProcess(run, adapter)
+		if ok && m.setRollout != nil {
+			// Only the file the run's processes hold is proof enough for its states; a guessed session is not (#3104).
+			m.setRollout(run.BlockId, run.Agent, run.Pid, run.PidStartMs, path)
+		}
 		if !ok {
 			path = m.confidentPath(run.BlockId)
 			if path == "" || !sameAgentPath(run.Agent, path) {

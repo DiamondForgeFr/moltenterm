@@ -313,7 +313,9 @@ func TestCodexConversationTargets(t *testing.T) {
 		{"exec_command", map[string]any{"cmd": "go test ./...\necho done"}, "go test ./..."},
 		{"shell", map[string]any{"command": []any{"bash", "-lc", "rm notes.md"}}, "rm notes.md"},
 		{"shell", map[string]any{"command": []any{"git", "status"}}, "git status"},
-		{"exec", map[string]any{"input": "text(await tools.exec_command({cmd: 'ls'}));"}, "text(await tools.exec_command({cmd: 'ls'}));"},
+		{"exec", map[string]any{"input": codexSimpleScript("ls -la")}, "ls -la"},
+		{"exec", map[string]any{"input": "text(await tools.exec_command({cmd: 'ls'}));"}, ""},
+		{"exec", map[string]any{"input": "sed -i s/teh/the/ README.md"}, "sed -i s/teh/the/ README.md"},
 		{"apply_patch", map[string]any{"input": "*** Begin Patch\n*** Add File: docs/new.md\n+x\n*** End Patch"}, "docs/new.md"},
 		{"view_image", map[string]any{"path": "/work/demo/a.png"}, "/work/demo/a.png"},
 		{"web_search", map[string]any{"type": "search", "query": "go embed"}, "go embed"},
@@ -369,7 +371,8 @@ func TestCodexConversationSubagentCallHidesItsMessage(t *testing.T) {
 	}
 }
 
-// The question tool of Codex: its questions show as the question tool's do, and its answers are not claimed.
+// The question tool of Codex: its questions show as the question tool's do, and its answers, keyed by the questions' ids,
+// are read back (#3104).
 func TestCodexConversationQuestion(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "rollout.jsonl")
 	call := `{"timestamp":"2026-12-01T10:00:02.000Z","type":"response_item","payload":{"type":"function_call","name":"request_user_input","arguments":"{\"questions\":[{\"id\":\"q1\",\"header\":\"Scope\",\"question\":\"Which package should change?\",\"options\":[{\"label\":\"core\",\"description\":\"The core\"}]}]}","call_id":"call_q"}}`
@@ -387,8 +390,8 @@ func TestCodexConversationQuestion(t *testing.T) {
 	appendCodexLines(t, path, `{"timestamp":"2026-12-01T10:00:09.000Z","type":"response_item","payload":{"type":"function_call_output","call_id":"call_q","output":"{\"answers\":{\"q1\":{\"answers\":[\"core\"]}}}"}}`)
 	turns = allTurns(t, readCodexConversation(t, path))
 	ask = turns[0].Items[1].Tool
-	if !ask.Done || ask.Error || len(ask.Asked) != 1 || ask.Asked[0].Answered {
-		t.Errorf("a result this version does not read as answers shows its questions alone, never a claim it was declined: %+v", ask)
+	if !ask.Done || ask.Error || len(ask.Asked) != 1 || !ask.Asked[0].Answered || ask.Asked[0].Answer != "core" {
+		t.Errorf("an answered question shows its answer: %+v", ask)
 	}
 }
 

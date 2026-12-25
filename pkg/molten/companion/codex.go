@@ -397,8 +397,13 @@ func (a *CodexAdapter) parseItem(item map[string]any, s *Session, at int64) {
 			s.NoteToolInput(callId, map[string]any{"input": item["input"]})
 		}
 		s.NoteActivity(str(item, "name"), "", at)
-		if input, ok := item["input"].(string); ok && (codexShellTools[str(item, "name")] || str(item, "name") == "exec") {
+		if input, ok := item["input"].(string); ok && codexShellTools[str(item, "name")] {
 			s.NoteShellCommand(input)
+		}
+		if input, ok := item["input"].(string); ok && str(item, "name") == codexExecTool {
+			if line := codexExecShellLine(input); line != "" {
+				s.NoteShellCommand(line)
+			}
 		}
 	case "local_shell_call":
 		callId := codexCallId(item)
@@ -416,6 +421,9 @@ func (a *CodexAdapter) parseItem(item map[string]any, s *Session, at int64) {
 		if s.Timeline() != nil {
 			content := codexOutputContent(item["output"])
 			s.NoteToolResult(callId, content, codexOutputFailed(content))
+			if kind == "function_call_output" {
+				s.NoteToolAnswersById(callId, codexAnswers(content))
+			}
 		}
 		if output, ok := item["output"].(string); ok && strings.HasPrefix(output, `{"task_name"`) {
 			var result struct {
@@ -549,6 +557,8 @@ func (a *CodexAdapter) parseCompletedItem(item map[string]any, s *Session, at in
 		}
 	case "ContextCompaction":
 		s.NoteCompact(at)
+	case "CommandExecution":
+		a.noteCommandExecution(item, s)
 	default:
 		if !codexQuietCompleted[kind] {
 			s.NoteUnknown("item", kind, at)
