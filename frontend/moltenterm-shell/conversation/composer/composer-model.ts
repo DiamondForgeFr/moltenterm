@@ -72,6 +72,10 @@ export type ComposerFacts = {
     // MoltenTerm types nothing into this agent's terminal from here (the matrix's conversationwrite cell, FR-CONV-004): the
     // field says so and sends the writer to the terminal, and neither a message nor a stop is ever asked of wavesrv.
     readonly?: boolean;
+    // The view answers this agent's permission requests (the matrix's conversationanswer cell), through a hook the run
+    // calls as a request opens. Such an agent that the view does not write to has its own questions answered in the
+    // terminal with no hook (#3104): only the transcript tells the answer.
+    answers?: boolean;
 };
 
 export const NoFacts: ComposerFacts = { agent: "", name: "", working: false, waiting: false, run: "" };
@@ -86,7 +90,8 @@ export function sameFacts(a: ComposerFacts, b: ComposerFacts): boolean {
         (a.started ?? 0) === (b.started ?? 0) &&
         (a.lineLoads ?? false) === (b.lineLoads ?? false) &&
         (a.model ?? "") === (b.model ?? "") &&
-        (a.readonly ?? false) === (b.readonly ?? false)
+        (a.readonly ?? false) === (b.readonly ?? false) &&
+        (a.answers ?? false) === (b.answers ?? false)
     );
 }
 

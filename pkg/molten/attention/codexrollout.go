@@ -27,8 +27,9 @@ import (
 //
 // The turns. A turn is open from its start to its end. Codex runs one turn at a time in a session, so a turn's start also
 // ends an older one still open (its end was not read). An end without a turn id ends the open turn begun at or before it.
-// A hook's or the notify's done or error that names a known turn ends it (its end record may come later). One turn may hold
-// several messages, permissions and waits: a message typed while Codex works joins the running turn.
+// A hook's or the notify's done or error that names a known turn ends it (its end record may come later). A turn begun
+// before the run's process started is over, whether or not its end was written (Codex killed in a turn, then resumed).
+// One turn may hold several messages, permissions and waits: a message typed while Codex works joins the running turn.
 //
 // A state's turn. A working or waiting state is of the turn its report named (a hook's turn_id), or the turn the rollout
 // or an answer put it on, when the rollout knows that turn; else of the turn open when the state began (begun at or
@@ -48,13 +49,21 @@ import (
 //     own record (turn_aborted).
 //  4. A hook's report applies at once, and the two orders are safe. A late report of a turn known ended (PostToolUse or
 //     PermissionRequest after its end) is dropped: it would bring back a state that nothing ends. A done or error of an
-//     earlier turn while the state is of a later turn, open, is dropped too. A report of the next turn read before the
+//     earlier turn while the state is of a later turn, open, is dropped too, and so is a done that names no turn during a
+//     wait whose turn is open (it would hide the dialog; the turn's own end comes). A report of the next turn read before the
 //     previous end is not of the previous turn: by its turn id, else by its date (it came after that end), the end leaves
 //     it. A late report with no turn id makes a working state of no turn: it is left to the output's judgement once it has
 //     stood rolloutTieGrace while the rollout tells turns (its next start ties it again).
 //  5. Every working state has a way out: its turn's end, the next turn's start, an end without an id, a read that could not
 //     see a stretch of the file (the file shrank, grew past the bound, or held one record longer than the read), which
 //     leaves it to the output, the process's end, and for a working of no turn the output's quiet.
+//  6. A sub-agent's dialog (a waiting report with WaitFor) is not of the main session's turn: the sub-agent runs in its
+//     own rollout, and the main turn may end while its dialog is open. Rules 1 and 4 leave it alone. It ends on Enter or a
+//     lone Escape typed in it (the dialog's answer or refusal), on a report of that sub-agent (it runs again, or stopped),
+//     on a report of the main session, and with the process: working when the main turn is open, else the answered idle.
+//
+// Enter that does not close the dialog (the first question of two, a text field) shows working while the dialog stays open:
+// the safe side, since nothing is typed into a pane that works.
 //
 // Who reads "hooked" (paneActivity.hookedAgent) keeps its meaning: the output activity ignores a hooked pane's chunks
 // while its hooks' state goes on (a state of an open turn is held by the rollout anyway); turnEndRedundant drops the
@@ -373,12 +382,34 @@ func (a *agentStates) applyRollout(r rolloutRead, c rolloutChunk) {
 	for _, ev := range c.events {
 		f.note(ev)
 	}
+	f.endBefore(runStart(rec, f))
 	a.rolloutStateLocked(r.blockId, rec, f)
+}
+
+// runStart is when the run's process started: the rollout's proof names it, else the run's own start.
+func runStart(rec *agentRecord, f *rolloutFollow) int64 {
+	if f.pidStart > 0 {
+		return f.pidStart
+	}
+	return rec.started
+}
+
+// endBefore ends the turns begun before at and left open: a process that started after them cannot be running them.
+func (f *rolloutFollow) endBefore(at int64) {
+	for i := range f.turns {
+		if t := &f.turns[i]; t.start != 0 && t.start < at && t.end == 0 {
+			t.end = at
+		}
+	}
 }
 
 // stateTurn is the turn a working or waiting state is of, by the rules at the top of this file; nil when the rollout
 // knows none.
 func (f *rolloutFollow) stateTurn(rec *agentRecord) *rolloutTurn {
+	if rec.state == molten.AgentStateWaiting && rec.waitFor != "" {
+		// Rule 6: a sub-agent's dialog is of none of the main session's turns.
+		return nil
+	}
 	if t := f.turn(rec.rolloutTurn); t != nil {
 		return t
 	}
@@ -446,7 +477,7 @@ func (a *agentStates) rolloutStateLocked(blockId string, rec *agentRecord, f *ro
 		return
 	}
 	t := f.open()
-	if t == nil || t.start < rec.started {
+	if t == nil {
 		return
 	}
 	if t.start < rec.since && now-rec.since < rolloutRestGrace.Milliseconds() {
@@ -493,8 +524,11 @@ func (a *agentStates) rolloutAnsweredLocked(blockId string, rec *agentRecord) bo
 // rollout knows is over (rule 4): it is dropped.
 func rolloutLateReportLocked(rec *agentRecord, req molten.AgentStateRequest) bool {
 	f := rec.rollout
-	if f == nil || req.Subagent != "" || req.Start || req.TurnId == "" {
+	if f == nil || req.Subagent != "" || req.Start || req.WaitFor != "" {
 		return false
+	}
+	if req.TurnId == "" {
+		return req.State == molten.AgentStateDone && rec.state == molten.AgentStateWaiting && rolloutOpenTurnLocked(rec) != nil
 	}
 	t := f.turn(req.TurnId)
 	if t == nil {
@@ -510,8 +544,14 @@ func rolloutLateReportLocked(rec *agentRecord, req molten.AgentStateRequest) boo
 // rolloutReportedLocked keeps what an applied report says of its turn: a working or waiting state is of the turn it names,
 // and a done or error ends that turn, whose end record may come later.
 func (a *agentStates) rolloutReportedLocked(rec *agentRecord, req molten.AgentStateRequest) {
+	if req.Subagent != "" || req.Start {
+		return
+	}
+	if req.State == molten.AgentStateWaiting {
+		rec.waitFor = req.WaitFor
+	}
 	f := rec.rollout
-	if f == nil || req.Subagent != "" || req.Start || req.TurnId == "" {
+	if f == nil || req.TurnId == "" || req.WaitFor != "" {
 		return
 	}
 	switch req.State {
@@ -521,6 +561,31 @@ func (a *agentStates) rolloutReportedLocked(rec *agentRecord, req molten.AgentSt
 		if t := f.turn(req.TurnId); t != nil && t.end == 0 {
 			t.end = a.now().UnixMilli()
 		}
+	}
+}
+
+// subagentWaitClosedLocked ends a Codex sub-agent's dialog (rule 6): working when the main turn is open, else the answered
+// idle. False when the pane's state is no such dialog.
+func (a *agentStates) subagentWaitClosedLocked(blockId string, rec *agentRecord) bool {
+	if rec.rollout == nil || rec.state != molten.AgentStateWaiting || rec.waitFor == "" {
+		return false
+	}
+	if t := rec.rollout.open(); t != nil {
+		a.setStateLocked(blockId, rec, molten.AgentStateWorking, "")
+		rec.fromRollout, rec.rolloutTurn, rec.rolloutTurnAt = true, t.id, 0
+		return true
+	}
+	if a.setStateLocked(blockId, rec, molten.AgentStateIdle, "") {
+		rec.answered = true
+	}
+	return true
+}
+
+// subagentReportedLocked: a report of the sub-agent whose dialog the pane shows says it runs again, or stopped: the dialog
+// was answered (from the view's card too, which types nothing) or refused.
+func (a *agentStates) subagentReportedLocked(blockId string, rec *agentRecord, id string) {
+	if rec.waitFor == id {
+		a.subagentWaitClosedLocked(blockId, rec)
 	}
 }
 

@@ -188,6 +188,21 @@ func codexOutputContent(output any) any {
 	return output
 }
 
+const (
+	codexPlanOpen  = "<proposed_plan>"
+	codexPlanClose = "</proposed_plan>"
+)
+
+// codexPlanText drops the tags plan mode wraps a proposed plan in (codex-cli 0.167): only when the message is the plan,
+// the opening tag on its first line and the closing one on its last, each alone. Any other use of the words is text.
+func codexPlanText(text string) string {
+	lines := strings.Split(strings.TrimRight(text, "\n"), "\n")
+	if len(lines) < 2 || strings.TrimSpace(lines[0]) != codexPlanOpen || strings.TrimSpace(lines[len(lines)-1]) != codexPlanClose {
+		return text
+	}
+	return strings.Join(lines[1:len(lines)-1], "\n")
+}
+
 // codexScriptHeaderRegex is the wrapping code mode puts before a script's output (#3104), in the exact shape codex-cli
 // 0.167.0 wrote it; any other first part is the output itself.
 var codexScriptHeaderRegex = regexp.MustCompile(`^Script completed\nWall time \d+(\.\d+)? seconds\nOutput:\n$`)

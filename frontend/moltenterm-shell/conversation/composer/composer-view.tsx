@@ -372,11 +372,12 @@ function Ask({
     return <QuestionCard model={model} request={request} name={name} now={now} cardRef={cardRef} />;
 }
 
-// What stands in the field's place in this view: the place the model tells, except a wait of a session the view does not
-// write to whose question the transcript shows answered (#3104), which is that session's own box again, not "Shown in the
-// terminal" under the answer.
+// What stands in the field's place in this view: the place the model tells, except a wait of a session the view answers
+// but does not write to, whose question the transcript shows answered (#3104): that session's own box again, not "Shown in
+// the terminal" under the answer. Such an agent runs no hook as its question is answered (ComposerFacts.answers); the wait
+// of any other agent keeps the way to the terminal.
 export function placeOf(slot: ShownWhy, facts: ComposerFacts, state: ConversationState): ShownWhy {
-    if (slot === "waiting" && facts.readonly === true && waitAnswered(state)) {
+    if (slot === "waiting" && facts.readonly === true && facts.answers === true && waitAnswered(state)) {
         return "readonly";
     }
     return slot;

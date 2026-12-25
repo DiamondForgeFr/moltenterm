@@ -319,6 +319,84 @@ func TestCodexEnterAnswersIntoItsTurn(t *testing.T) {
 	})
 }
 
+// A sub-agent's dialog is not of the main session's turn (the second review's 1): the main turn's end does not end it, a
+// report of it after that end is not late, and it still ends: on Enter, a lone Escape, or a report of that sub-agent.
+func TestCodexSubagentDialog(t *testing.T) {
+	subWait := molten.AgentStateRequest{State: molten.AgentStateWaiting, WaitFor: "sub-1", TurnId: "turn-1", Message: "Approve rm demo.txt"}
+	t.Run("the main turn ends while it is open", func(t *testing.T) {
+		h, r := codexPane(t)
+		codexTurnStarted(t, h, r, "turn-1")
+		codexReport(t, h, molten.AgentStateRequest{State: molten.AgentStateWorking, Subagent: "sub-1"})
+		codexReport(t, h, subWait)
+		r.write(codexEvent(h.clock, "task_complete", "turn-1"))
+		settleFor(h, 10*time.Second)
+		wantCodexState(t, h, molten.AgentStateWaiting, "the main turn's end leaves the sub-agent's dialog")
+	})
+	t.Run("it opens after the main turn's end", func(t *testing.T) {
+		h, r := codexPane(t)
+		codexTurnStarted(t, h, r, "turn-1")
+		r.write(codexEvent(h.clock, "task_complete", "turn-1"))
+		h.settle(time.Second)
+		codexReport(t, h, subWait)
+		wantCodexState(t, h, molten.AgentStateWaiting, "a sub-agent's dialog is never a late report")
+		h.states.input("b1", []byte{0x1b})
+		wantCodexState(t, h, molten.AgentStateIdle, "Escape refuses it: no main turn runs, so the answered idle")
+		if run, _ := h.states.runOf("b1"); !run.StateAnswered {
+			t.Fatal("it is the answered idle")
+		}
+	})
+	t.Run("Enter while the main turn runs", func(t *testing.T) {
+		h, r := codexPane(t)
+		codexTurnStarted(t, h, r, "turn-1")
+		codexReport(t, h, subWait)
+		h.states.input("b1", []byte("\r"))
+		wantCodexState(t, h, molten.AgentStateWorking, "answered: the main turn goes on")
+		r.write(codexEvent(h.clock, "task_complete", "turn-1"))
+		h.settle(time.Second)
+		wantCodexState(t, h, molten.AgentStateIdle, "and ends on its record")
+	})
+	t.Run("answered from the view: the sub-agent runs again", func(t *testing.T) {
+		h, r := codexPane(t)
+		codexTurnStarted(t, h, r, "turn-1")
+		codexReport(t, h, subWait)
+		codexReport(t, h, molten.AgentStateRequest{State: molten.AgentStateWorking, Subagent: "sub-2"})
+		wantCodexState(t, h, molten.AgentStateWaiting, "another sub-agent's report closes nothing")
+		codexReport(t, h, molten.AgentStateRequest{State: molten.AgentStateWorking, Subagent: "sub-1"})
+		wantCodexState(t, h, molten.AgentStateWorking, "its own report closes it")
+	})
+}
+
+// A turn left open before the run's process started is over (the second review's 2): Codex killed in a turn, then resumed.
+func TestCodexOldUnfinishedTurnHoldsNothing(t *testing.T) {
+	h := makeAgentHarness()
+	r := makeCodexRollout(t)
+	r.write(codexEvent(h.clock.Add(-time.Hour), "task_started", "turn-old"))
+	h.states.processAgent("b1", molten.AgentProcess{Agent: molten.AgentIdCodex, Pid: codexTestPid, StartMs: h.clock.UnixMilli()}, true)
+	h.states.setRollout("b1", molten.AgentIdCodex, codexTestPid, h.clock.UnixMilli(), r.path)
+	h.settle(time.Second)
+	codexReport(t, h, molten.AgentStateRequest{State: molten.AgentStateWorking})
+	settleFor(h, rolloutTieGrace+activityQuiet+2*time.Second)
+	wantCodexState(t, h, molten.AgentStateIdle, "a working no turn holds ends on quiet")
+	h.clock = h.clock.Add(5 * time.Second)
+	h.stream("b1", 100*time.Millisecond, activityHookedSustain+time.Second)
+	wantCodexState(t, h, molten.AgentStateWorking, "the output of a hooked pane guessed a turn")
+	settleFor(h, activityQuiet+2*time.Second)
+	wantCodexState(t, h, molten.AgentStateIdle, "the old turn holds no guess either")
+	codexTurnStarted(t, h, r, "turn-1")
+}
+
+// A done that names no turn, during a wait whose turn is open, is dropped (the second review's 3): it would hide the dialog.
+func TestCodexDoneOfNoTurnLeavesAnOpenWait(t *testing.T) {
+	h, r := codexPane(t)
+	codexTurnStarted(t, h, r, "turn-1")
+	h.out("b1", "\x1b]9;Approval requested\x07")
+	codexReport(t, h, molten.AgentStateRequest{State: molten.AgentStateDone, TurnEnd: true})
+	wantCodexState(t, h, molten.AgentStateWaiting, "the dialog stays")
+	r.write(codexAborted(h.clock, "turn-1"))
+	h.settle(time.Second)
+	wantCodexState(t, h, molten.AgentStateIdle, "its turn's end ends it")
+}
+
 // A pane a run hooked keeps that mark for the next run (paneActivity outlives the record): the next run still reads its
 // own rollout (the review's D).
 func TestCodexLaterRunInTheSamePane(t *testing.T) {

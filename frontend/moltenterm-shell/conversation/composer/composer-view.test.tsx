@@ -352,7 +352,7 @@ describe("the field gives way", () => {
 });
 
 describe("the field of an agent whose terminal takes nothing from here (FR-CONV-004)", () => {
-    const Codex: Partial<ComposerFacts> = { agent: "codex", name: "Codex", run: "codex|1|1", readonly: true };
+    const Codex: Partial<ComposerFacts> = { agent: "codex", name: "Codex", run: "codex|1|1", readonly: true, answers: true };
 
     it("says where to write, with the way to the terminal, and draws no field, no send and no stop", () => {
         const { model } = makeModel(Codex);
@@ -497,6 +497,23 @@ describe("the field of an agent whose terminal takes nothing from here (FR-CONV-
                 tool: { name: "exec", family: "command", target: "rm demo.txt" },
             });
             expect(drawWith(model, after)).toContain('data-testid="composer-shown"');
+        });
+
+        it("keeps the way to the terminal after an answered question while a sub-agent may be the one asking", () => {
+            const { model } = makeModel({ ...Codex, waiting: true });
+            const answered = Asking("Which theme?");
+            answered.turns[0].items[0].tool.done = true;
+            answered.subagents = [{ id: "sub-1", state: "working" }];
+            expect(drawWith(model, answered)).toContain('data-testid="composer-shown"');
+            answered.subagents = [{ id: "sub-1", state: "done" }];
+            expect(drawWith(model, answered)).not.toContain('data-testid="composer-shown"');
+        });
+
+        it("keeps the way to the terminal for an agent the view neither writes to nor answers, its question answered", () => {
+            const { model } = makeModel({ ...Codex, agent: "kimi", name: "Kimi", run: "kimi|1|1", answers: false, waiting: true });
+            const answered = Asking("Which theme?");
+            answered.turns[0].items[0].tool.done = true;
+            expect(drawWith(model, answered)).toContain('data-testid="composer-shown"');
         });
 
         it("is left out for an agent the view writes to: its card is the question", () => {

@@ -139,6 +139,13 @@ describe("the facts the field reads of the agent", () => {
         expect(sameFacts(factsOf(claude), factsOf({ ...claude, agent: "codex" }))).toBe(false);
     });
 
+    // #3104: whether the view answers the agent's permission requests comes from the matrix too.
+    it("say the view answers the agent where the matrix says so", () => {
+        expect(factsOf({ ...claude, agent: "codex" })).toMatchObject({ readonly: true, answers: true });
+        expect(factsOf({ ...claude, agent: "kimi" }).answers).toBe(false);
+        expect(sameFacts(factsOf({ ...claude, agent: "codex" }), { ...factsOf({ ...claude, agent: "codex" }), answers: false })).toBe(false);
+    });
+
     it("carry the model the agent says it runs, by its name when it gave one, and none when it gave none", () => {
         expect(factsOf(claude).model).toBe("");
         expect(factsOf({ ...claude, model: "claude-opus-5-6" }).model).toBe("claude-opus-5-6");

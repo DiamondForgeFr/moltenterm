@@ -68,6 +68,34 @@ func TestCodexStartupRecordsAreNotUnknown(t *testing.T) {
 	}
 }
 
+// Plan mode (codex-cli 0.167.0, the trial's points 5 and 6): the bookkeeping of an answered question and the Plan item show
+// nothing, and a proposed plan is shown once, as the assistant's text, without its tags. Another payload of
+// retained_context, and tags that do not wrap the whole message, stay as they are.
+func TestCodexPlanModeRecords(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "rollout.jsonl")
+	writeCodexLines(t, path,
+		codexTurnOpen,
+		codexPromptLine("Plan the change"),
+		`{"timestamp":"2026-12-01T10:00:02.000Z","type":"retained_context","payload":{"type":"verified_answer","call_id":"call_q","answer":"Dark"}}`,
+		`{"timestamp":"2026-12-01T10:00:03.000Z","type":"event_msg","payload":{"type":"item_completed","thread_id":"t1","turn_id":"turn-1","item":{"type":"Plan","id":"turn-1-plan","text":"# Demo plan\n\n1. Change hello.go\n2. Run the tests"}}}`,
+		`{"timestamp":"2026-12-01T10:00:03.100Z","type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"<proposed_plan>\n# Demo plan\n\n1. Change hello.go\n2. Run the tests\n</proposed_plan>"}]}}`,
+	)
+	turns := allTurns(t, readCodexConversation(t, path))
+	wantShape(t, turns, "1 user Plan the change", "1 text # Demo plan\\n\\n1. Change hello.go\\n2. Run the tests")
+	appendCodexLines(t, path,
+		`{"timestamp":"2026-12-01T10:00:04.000Z","type":"retained_context","payload":{"type":"something_else"}}`,
+		`{"timestamp":"2026-12-01T10:00:05.000Z","type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Write <proposed_plan> first\n</proposed_plan>"}]}}`,
+	)
+	turns = allTurns(t, readCodexConversation(t, path))
+	items := turns[0].Items
+	if len(items) != 4 || items[2].Kind != ConvUnknown || items[2].Text != "record retained_context" {
+		t.Fatalf("another retained_context stays unknown: %+v", items)
+	}
+	if items[3].Text != "Write <proposed_plan> first\n</proposed_plan>" {
+		t.Errorf("tags that do not wrap the whole message are text: %q", items[3].Text)
+	}
+}
+
 // A command Codex runs through its code-mode script shows the command, its output once and how it ended.
 func TestCodexExecStepShowsTheCommand(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "rollout.jsonl")
