@@ -67,6 +67,10 @@ type agentTab struct {
 	// engages on the agent's first call on it (FR-BRW-011).
 	engaged    bool
 	controlled bool
+	// awaitsPage: tabs_create opened the tab for a page that has not loaded yet (#3110, unloaded.go). takenOnce: the
+	// developer took the tab over at least once; such a tab is theirs to close.
+	awaitsPage bool
+	takenOnce  bool
 	calls      map[int64]context.CancelFunc
 	// refs maps read_page and find's element refs to the page's DOM nodes, for the document they were read from.
 	refs *refTable
@@ -382,7 +386,9 @@ func (m *Manager) parkSessions(route string) []parkedSession {
 
 // endSessions removes matching sessions: their tabs stay open as user tabs, their bars go (FR-BRW-008 AC9).
 func (m *Manager) endSessions(match func(s *session) bool, reason string) {
-	keys, ended := m.removeSessions(match)
+	keys, unloaded, ended := m.removeSessions(match)
+	// Read before control goes back to the developer: an empty tab whose page never came closes (#3110).
+	m.closeEndedTabs(unloaded)
 	for _, key := range keys {
 		m.syncControl(key)
 	}
@@ -397,10 +403,11 @@ func (m *Manager) endSessions(match func(s *session) bool, reason string) {
 	}
 }
 
-func (m *Manager) removeSessions(match func(s *session) bool) ([]TabKey, []sessionInfo) {
+// removeSessions also returns, among the released tabs, the ones opened for a page that has not loaded yet (unloaded).
+func (m *Manager) removeSessions(match func(s *session) bool) ([]TabKey, []TabKey, []sessionInfo) {
 	m.lock.Lock()
 	defer m.lock.Unlock()
-	var keys []TabKey
+	var keys, unloaded []TabKey
 	var ended []sessionInfo
 	for id, s := range m.sessions {
 		if !match(s) {
@@ -412,12 +419,15 @@ func (m *Manager) removeSessions(match func(s *session) bool) ([]TabKey, []sessi
 			if m.owners[t.key] == s.id {
 				delete(m.owners, t.key)
 				keys = append(keys, t.key)
+				if unloadedClosable(t) {
+					unloaded = append(unloaded, t.key)
+				}
 			}
 		}
 		delete(m.sessions, id)
 		ended = append(ended, sessionInfo{id: s.id, blockId: s.blockId, agentName: s.agentName})
 	}
-	return keys, ended
+	return keys, unloaded, ended
 }
 
 func panelsOf(keys []TabKey) []string {
@@ -544,6 +554,7 @@ func (m *Manager) applyControl(key TabKey, action string, expectedSessionId stri
 		}
 		cancelCallsLocked(t)
 		t.state = TabStateTakenOver
+		t.takenOnce = true
 		t.controlled = false
 		// emain clears the emulated viewport when control ends.
 		t.viewport = nil

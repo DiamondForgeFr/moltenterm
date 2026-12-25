@@ -72,6 +72,12 @@ When the server is missing or dropped, use the commands above.
 2. `tabs_create` with the page's `url` opens it, or reuses a page that is already open (see "Reuse an open page"
    below), and gives you its `tabId`. Only http and https; a bare host gets https (http for `localhost`). Without a
    `url` it opens an empty page, which `navigate` then loads.
+   When the page is never loaded in the new tab (nobody answered the question about its site within 2 minutes, the
+   developer refused it, the site is blocked, or the address or its redirect is refused), the tab closes by itself,
+   with its panel when the panel held only that tab, and the result says "No tab stays open": give the developer the
+   address in your answer, so they can open it themselves. The tab stays when the developer took it over or opened
+   another page in it, and a page that was allowed and failed to load (network, server error) keeps its tab and its
+   error. `molten browser open` does the same. A tab you opened empty is never closed for you.
 3. Read it with `get_page_text`, `read_page` or `find`, and act on it with `computer` or `form_input`, when the
    developer wants you to work in it. The first action on each site asks the developer, who may allow it once, always,
    or block it.

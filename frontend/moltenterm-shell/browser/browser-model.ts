@@ -351,6 +351,16 @@ export function readCloseRequests(meta: Record<string, any>): BrowserCloseReques
     return rtn.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 
+// What an agent's close request does to the panel: nothing for a tab that is not an agent's (any terminal can write
+// block meta) or not there, else the tab closes, and the panel with it when it was its last one, as Cmd+W does. An
+// agent's tab whose page never loaded closes this way, with the panel made for it (#3110).
+export function closeRequestEffect(state: BrowserState, tabId: string): "none" | "tab" | "panel" {
+    if (!isAgentTabId(tabId) || !state.tabs.some((t) => t.id === tabId)) {
+        return "none";
+    }
+    return state.tabs.length <= 1 ? "panel" : "tab";
+}
+
 export function consumeCloseRequestsMeta(consumed: BrowserCloseRequest[]): Record<string, null> {
     const rtn: Record<string, null> = {};
     for (const request of consumed) {
