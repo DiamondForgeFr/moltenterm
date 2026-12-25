@@ -554,6 +554,107 @@ describe("the key that trashes while a filter is typed", () => {
     });
 });
 
+// #2899 round 2 (item 3): Command+Backspace that clears the filter swaps the listing under the cursor, whose index was an
+// entry of the filtered rows and is another one in the full listing. The cursor stays on the entry it was on, by its
+// path; when that entry is not in the listing that follows, the key waits for the developer to move the cursor or select.
+describe("the cursor when the trash key clears the filter", () => {
+    const row = (name: string): SelectionRow => ({ path: `~/work/demo/${name}`, name, isDir: false });
+    const filtered = () => ["readme.md", "report.md", "rest.md"].map(row);
+    const full = () => ["alpha.md", "bravo.md", "charlie.md", "readme.md", "report.md", "rest.md"].map(row);
+    const CmdBackspace = { key: "Backspace", meta: true };
+
+    // What the panel does when the filter is cleared: the field is empty, the listing is the full one, the rows are synced.
+    function clearedTo(s: FileSelection, rows: SelectionRow[]) {
+        s.opts.filterText = "";
+        s.rows = rows;
+        s.sync();
+    }
+
+    function filteredPanel(options: Partial<FileSelectionOptions> = {}) {
+        const remove = vi.fn();
+        const clearFilter = vi.fn();
+        const setFocusIndex = vi.fn();
+        const s = makeSelection(filtered(), { remove, clearFilter, setFocusIndex, filterText: "re", mac: true, focusIndex: 2, ...options });
+        return { s, remove, clearFilter, setFocusIndex };
+    }
+
+    it("keeps the cursor on the entry it was on, so the second press trashes that entry and never the one at its old index", () => {
+        const { s, remove, clearFilter, setFocusIndex } = filteredPanel();
+        expect(s.handleKey(press(CmdBackspace))).toBe(true);
+        expect(clearFilter).toHaveBeenCalledTimes(1);
+        expect(remove).not.toHaveBeenCalled();
+        clearedTo(s, full());
+        expect(s.focus).toBe(5);
+        expect(setFocusIndex).toHaveBeenLastCalledWith(5);
+        expect(s.handleKey(press(CmdBackspace))).toBe(true);
+        expect(remove).toHaveBeenCalledExactlyOnceWith([{ path: "~/work/demo/rest.md", name: "rest.md", isDir: false }]);
+    });
+
+    it("trashes nothing when the entry it was on is not in the listing that follows, until the cursor moves", () => {
+        const { s, remove } = filteredPanel();
+        s.handleKey(press(CmdBackspace));
+        clearedTo(s, full().filter((r) => r.name !== "rest.md"));
+        expect(s.lost).toBe(true);
+        expect(s.handleKey(press(CmdBackspace))).toBe(true);
+        expect(s.handleKey(press(CmdBackspace))).toBe(true);
+        expect(remove).not.toHaveBeenCalled();
+        s.handleKey(press({ key: "ArrowUp" }));
+        expect(s.lost).toBe(false);
+        s.handleKey(press(CmdBackspace));
+        expect(remove).toHaveBeenCalledExactlyOnceWith([{ path: "~/work/demo/bravo.md", name: "bravo.md", isDir: false }]);
+    });
+
+    it("trashes nothing either when the filter showed no entry, and waits for a selection the same way", () => {
+        const { s, remove } = filteredPanel();
+        s.rows = [];
+        s.handleKey(press(CmdBackspace));
+        clearedTo(s, full());
+        expect(s.handleKey(press(CmdBackspace))).toBe(true);
+        expect(remove).not.toHaveBeenCalled();
+        s.clickRow({ shiftKey: false, metaKey: false, ctrlKey: false }, 1);
+        s.handleKey(press(CmdBackspace));
+        expect(remove).toHaveBeenCalledExactlyOnceWith([{ path: "~/work/demo/bravo.md", name: "bravo.md", isDir: false }]);
+    });
+
+    it("waits for a listing that is still loading before it puts the cursor back", () => {
+        const { s } = filteredPanel();
+        s.handleKey(press(CmdBackspace));
+        s.opts.loading = true;
+        clearedTo(s, full());
+        expect(s.focus).toBe(2);
+        s.opts.loading = false;
+        s.sync();
+        expect(s.focus).toBe(5);
+    });
+
+    it("lets a gesture made before the listing came take the cursor's place from the entry it was on", () => {
+        const { s, remove } = filteredPanel();
+        s.handleKey(press(CmdBackspace));
+        s.handleKey(press({ key: "ArrowUp" }));
+        const moved = s.focus;
+        clearedTo(s, full());
+        expect(s.focus).toBe(moved);
+        s.handleKey(press(CmdBackspace));
+        expect(remove).toHaveBeenCalledTimes(1);
+    });
+
+    it("forgets a pending entry when another folder is shown", () => {
+        const { s } = filteredPanel();
+        s.handleKey(press(CmdBackspace));
+        s.reset();
+        clearedTo(s, full());
+        expect(s.focus).toBe(2);
+        expect(s.lost).toBe(false);
+    });
+
+    it("does not move the cursor for any other way of leaving the filter", () => {
+        const { s } = filteredPanel();
+        clearedTo(s, full());
+        expect(s.focus).toBe(2);
+        expect(s.lost).toBe(false);
+    });
+});
+
 // #2899 review (item 3): a held key is one press.
 describe("a key held down", () => {
     const rows = (): SelectionRow[] => [

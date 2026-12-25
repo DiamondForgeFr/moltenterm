@@ -7,9 +7,11 @@
 // entry) the timers are fake, so no test waits for real time.
 
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { planRemoval } from "./file-remove";
 import type { SelectionEntry } from "./selection";
 import {
     attachFileRemove,
+    coversListing,
     FileRemove,
     listingFacts,
     StopGraceMs,
@@ -42,11 +44,12 @@ function makeRemoval(
     const trash = vi.fn(options.trash ?? (async () => "trashed" as const));
     const deleteOnConnection = vi.fn(options.deleteOnConnection ?? (async () => {}));
     const refresh = vi.fn();
-    const removal = new FileRemove({ trash, deleteOnConnection, refresh }, options.graceMs);
+    const closedRun = vi.fn();
+    const removal = new FileRemove({ trash, deleteOnConnection, refresh, closedRun }, options.graceMs);
     // What the view says the listing is: the rows' own connection, and whether they are the ones shown now.
     const listing: ListingFacts = { conn: options.conn ?? "", current: true };
     removal.listing = () => ({ ...listing });
-    return { removal, trash, deleteOnConnection, refresh, listing };
+    return { removal, trash, deleteOnConnection, refresh, closedRun, listing };
 }
 
 const Deadline = { timeout: 30_000 };
@@ -434,16 +437,156 @@ describe("an entry that never answers", () => {
         expect(state.report.left.map((e) => e.name)).toEqual(["c.md"]);
     });
 
-    it("is not given up on when the panel is closed first: its wait is over with it", async () => {
+    // #2899 round 2 (item 5): closing the panel must not leave the wait of a Stop that was pressed before, nor the run, hanging.
+    it("is still given up on when the panel is closed after Stop: its wait goes on, and the run settles", async () => {
         vi.useFakeTimers();
-        const { removal, trash } = makeRemoval({ graceMs: 10, trash: () => new Promise<"trashed">(() => {}) });
+        const { removal, trash, closedRun } = makeRemoval({
+            graceMs: 10,
+            trash: () => new Promise<"trashed">(() => {}),
+        });
         removal.ask([file("a.md"), file("b.md")]);
         removal.confirm();
         await vi.waitFor(() => expect(trash).toHaveBeenCalledTimes(1), Deadline);
         removal.stop();
         removal.endAll();
-        await vi.advanceTimersByTimeAsync(100);
-        expect(removal.phase).toBe("running");
+        expect(removal.graceTimer).not.toBeNull();
+        await vi.advanceTimersByTimeAsync(10);
+        await removal.settled;
+        expect(removal.phase).toBe("idle");
+        expect(closedRun).toHaveBeenCalledTimes(1);
+        expect(trash).toHaveBeenCalledTimes(1);
+    });
+});
+
+// #2899 round 2 (item 5): a run that was going when the panel closed has no report to show, and no one to read it.
+describe("a run when the panel is closed", () => {
+    it("says how many went through and how many did not, by the app's own notice, once it ends", async () => {
+        const gate = makeGate();
+        const { removal, closedRun, refresh, trash } = makeRemoval({
+            trash: async (path) => {
+                if (path.endsWith("b.md")) {
+                    await gate.promise;
+                }
+                return "trashed";
+            },
+        });
+        removal.ask([file("a.md"), file("b.md"), file("c.md"), file("d.md")]);
+        removal.confirm();
+        // The panel closes while b is the entry in progress.
+        await vi.waitFor(() => expect(trash).toHaveBeenCalledTimes(2), Deadline);
+        removal.endAll();
+        expect(closedRun).not.toHaveBeenCalled();
+        gate.open();
+        await removal.settled;
+        expect(closedRun).toHaveBeenCalledTimes(1);
+        const [plan, report] = closedRun.mock.calls[0];
+        expect(plan.mode).toBe("trash");
+        expect(report.done.map((e: SelectionEntry) => e.name).sort()).toEqual(["a.md", "b.md"]);
+        expect(report.left.map((e: SelectionEntry) => e.name)).toEqual(["c.md", "d.md"]);
+        expect(report.cancelled).toBe(true);
+        expect(removal.phase).toBe("idle");
+        expect(refresh).toHaveBeenCalledTimes(1);
+    });
+
+    it("hands over the entries that failed with those that went and those it left alone", async () => {
+        const gate = makeGate();
+        const { removal, closedRun, trash } = makeRemoval({
+            trash: async (path) => {
+                if (path.endsWith("b.md")) {
+                    await gate.promise;
+                    return "denied";
+                }
+                return "trashed";
+            },
+        });
+        removal.ask([file("a.md"), file("b.md"), file("c.md")]);
+        removal.confirm();
+        await vi.waitFor(() => expect(trash).toHaveBeenCalledTimes(2), Deadline);
+        removal.endAll();
+        gate.open();
+        await removal.settled;
+        const [, report] = closedRun.mock.calls[0];
+        expect(report.done.map((e: SelectionEntry) => e.name)).toEqual(["a.md"]);
+        expect(report.failed.map((f: { item: SelectionEntry }) => f.item.name)).toEqual(["b.md"]);
+        expect(report.left.map((e: SelectionEntry) => e.name)).toEqual(["c.md"]);
+    });
+
+    it("tells nothing of a question that was open: nothing was touched", () => {
+        const { removal, closedRun, trash } = makeRemoval();
+        removal.ask([file("a.md"), file("b.md")]);
+        removal.endAll();
+        removal.confirm();
+        expect(removal.phase).toBe("idle");
+        expect(trash).not.toHaveBeenCalled();
+        expect(closedRun).not.toHaveBeenCalled();
+    });
+
+    it("tells nothing when the run was over before the panel closed, whose report it already showed", async () => {
+        const { removal, closedRun } = makeRemoval({ trash: async () => "denied" });
+        removal.ask([file("a.md"), file("b.md")]);
+        removal.confirm();
+        await removal.settled;
+        expect(removal.phase).toBe("report");
+        removal.endAll();
+        expect(closedRun).not.toHaveBeenCalled();
+    });
+
+    it("hands the notice a run that went through in full too, and leaves it to the notice to say nothing", async () => {
+        const gate = makeGate();
+        const { removal, closedRun } = makeRemoval({
+            trash: async () => {
+                await gate.promise;
+                return "trashed";
+            },
+        });
+        removal.ask([file("a.md")]);
+        await vi.waitFor(() => expect(removal.phase).toBe("running"), Deadline);
+        removal.endAll();
+        gate.open();
+        await removal.settled;
+        expect(closedRun).toHaveBeenCalledTimes(1);
+        expect(closedRun.mock.calls[0][1].done.map((e: SelectionEntry) => e.name)).toEqual(["a.md"]);
+    });
+
+    it("gives up on an entry that never answers after the panel is closed, so the run and its notice are not left hanging", async () => {
+        vi.useFakeTimers();
+        const { removal, trash, closedRun } = makeRemoval({
+            graceMs: StopGraceMs,
+            trash: (path) => (path.endsWith("b.md") ? new Promise<"trashed">(() => {}) : Promise.resolve("trashed" as const)),
+        });
+        removal.ask([file("a.md"), file("b.md"), file("c.md")]);
+        removal.confirm();
+        await vi.waitFor(() => expect(trash).toHaveBeenCalledTimes(2), Deadline);
+        removal.endAll();
+        expect(removal.graceTimer).not.toBeNull();
+        await vi.advanceTimersByTimeAsync(StopGraceMs - 1);
+        expect(closedRun).not.toHaveBeenCalled();
+        await vi.advanceTimersByTimeAsync(1);
+        await removal.settled;
+        expect(closedRun).toHaveBeenCalledTimes(1);
+        const [, report] = closedRun.mock.calls[0];
+        expect(report.done.map((e: SelectionEntry) => e.name)).toEqual(["a.md"]);
+        expect(report.unknown.map((u: { item: SelectionEntry }) => u.item.name)).toEqual(["b.md"]);
+        expect(report.left.map((e: SelectionEntry) => e.name)).toEqual(["c.md"]);
+        expect(removal.phase).toBe("idle");
+        expect(trash).toHaveBeenCalledTimes(2);
+    });
+
+    it("keeps the wait of a Stop already pressed, never starting a second one", async () => {
+        vi.useFakeTimers();
+        const { removal, trash } = makeRemoval({ graceMs: 100, trash: () => new Promise<"trashed">(() => {}) });
+        removal.ask([file("a.md"), file("b.md")]);
+        removal.confirm();
+        await vi.waitFor(() => expect(trash).toHaveBeenCalledTimes(1), Deadline);
+        removal.stop();
+        const timer = removal.graceTimer;
+        expect(timer).not.toBeNull();
+        await vi.advanceTimersByTimeAsync(60);
+        removal.endAll();
+        expect(removal.graceTimer).toBe(timer);
+        await vi.advanceTimersByTimeAsync(40);
+        await removal.settled;
+        expect(removal.phase).toBe("idle");
     });
 });
 
@@ -626,6 +769,66 @@ describe("a folder change during a run", () => {
     });
 });
 
+// #2899 round 2 (item 4): the view of a folder is keyed by its path, so the same path on another connection keeps the
+// view, and `viewGone` is never called. The view says which connection and folder it shows, and a question asked for
+// another one is Cancel: the entries it names are on the connection that was left.
+describe("a connection that changes under a question", () => {
+    const here = `\u0000~/work/demo`;
+    const there = `dev-box\u0000~/work/demo`;
+
+    it("cancels the question when the connection changes and the path stays the same", () => {
+        const { removal, trash } = makeRemoval();
+        removal.shownFolder(here);
+        removal.ask([file("a.md"), file("b.md")]);
+        expect(removal.phase).toBe("asking");
+        removal.shownFolder(there);
+        expect(removal.phase).toBe("idle");
+        removal.confirm();
+        expect(trash).not.toHaveBeenCalled();
+    });
+
+    it("cancels it when the folder changes too, and keeps it while the same folder is said again", () => {
+        const { removal } = makeRemoval();
+        removal.shownFolder(here);
+        removal.ask([file("a.md"), file("b.md")]);
+        removal.shownFolder(here);
+        expect(removal.phase).toBe("asking");
+        removal.shownFolder(`\u0000~/work/other`);
+        expect(removal.phase).toBe("idle");
+    });
+
+    it("never answers for the developer: the connection changing over a question cannot confirm it", () => {
+        const { removal, deleteOnConnection, trash } = makeRemoval({ conn: "dev-box" });
+        removal.shownFolder(there);
+        removal.ask([file("a.md")]);
+        expect(removal.phase).toBe("asking");
+        removal.shownFolder(here);
+        expect(removal.phase).toBe("idle");
+        expect(deleteOnConnection).not.toHaveBeenCalled();
+        expect(trash).not.toHaveBeenCalled();
+    });
+
+    it("leaves a run and a report alone: they are drawn by the view of whichever folder is shown", async () => {
+        const gate = makeGate();
+        const running = makeRemoval({
+            trash: async () => {
+                await gate.promise;
+                return "failed";
+            },
+        });
+        running.removal.shownFolder(here);
+        running.removal.ask([file("a.md"), file("b.md")]);
+        running.removal.confirm();
+        running.removal.shownFolder(there);
+        expect(running.removal.phase).toBe("running");
+        gate.open();
+        await running.removal.settled;
+        expect(running.removal.phase).toBe("report");
+        running.removal.shownFolder(here);
+        expect(running.removal.phase).toBe("report");
+    });
+});
+
 describe("the controller of a panel's model", () => {
     function makeModel() {
         const disposed = vi.fn();
@@ -665,5 +868,37 @@ describe("the controller of a panel's model", () => {
         removal.ask([file("a.md"), file("b.md")]);
         model.dispose();
         expect(removal.phase).toBe("idle");
+    });
+
+    it("tells what a run left when the model is disposed during it, through the notice the services were given", async () => {
+        const gate = makeGate();
+        const closedRun = vi.fn();
+        const model = { dispose: vi.fn() };
+        const trash = vi.fn(async () => {
+            await gate.promise;
+            return "trashed" as const;
+        });
+        const removal = attachFileRemove(model, { trash, deleteOnConnection: vi.fn(), refresh: vi.fn(), closedRun });
+        removal.listing = () => ({ conn: "", current: true });
+        removal.ask([file("a.md"), file("b.md"), file("c.md")]);
+        removal.confirm();
+        model.dispose();
+        gate.open();
+        await removal.settled;
+        expect(closedRun).toHaveBeenCalledTimes(1);
+        const [plan, report] = closedRun.mock.calls[0];
+        expect(plan.entries).toHaveLength(3);
+        expect([report.done.length, report.left.length]).toEqual([1, 2]);
+    });
+});
+
+describe("coversListing", () => {
+    it("is true while a question or a report stands over the listing, and only then", () => {
+        const plan = planRemoval("", [file("a.md"), file("b.md")]);
+        const report = { total: 2, done: [], failed: [], unknown: [], left: [], cancelled: false };
+        expect(coversListing({ phase: "idle" })).toBe(false);
+        expect(coversListing({ phase: "asking", plan })).toBe(true);
+        expect(coversListing({ phase: "running", plan, index: 0, total: 2, stopping: false })).toBe(false);
+        expect(coversListing({ phase: "report", plan, report })).toBe(true);
     });
 });

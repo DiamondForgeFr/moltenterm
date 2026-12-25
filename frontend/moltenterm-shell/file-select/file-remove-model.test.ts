@@ -37,6 +37,23 @@ describe("the removal of the file panel", () => {
         expect(directorySource).not.toMatch(/removal\.endAll\(|removal\.stop\(\)\s*;?\s*\}\s*,\s*\[\]/);
     });
 
+    // Round 2, item 4: the view is keyed by the folder's path, so the same path on another connection keeps the view and
+    // `viewGone` is never called. The view tells the controller the connection and the folder it shows.
+    it("is told which connection and folder the panel shows, so a question asked for another one is cancelled", () => {
+        expect(directorySource).toMatch(/const folderKey = `\$\{conn \?\? ""\}\\u0000\$\{dirPath \?\? ""\}`;/);
+        expect(directorySource).toMatch(/useEffect\(\(\) => removal\.shownFolder\(folderKey\), \[folderKey\]\);/);
+    });
+
+    // Round 2, item 1: the dialog covers the listing only, so it is not modal; what it covers is held by `inert`, from the
+    // controller's own phase, on the table and on the selection bar (the progress line is the one thing shown while running,
+    // when nothing covers it).
+    it("holds the listing it covers out of reach while the question or the report is open, and takes it off with the dialog", () => {
+        expect(directorySource).toMatch(/const listingCovered = coversListing\(removalState\);/);
+        expect(directorySource).toMatch(/<DirectoryTable\b(?:(?!\/>)[\s\S])*?inert=\{listingCovered\}/);
+        expect(directorySource).toMatch(/<SelectionBar\b(?:(?!\/>)[\s\S])*?inert=\{listingCovered\}/);
+        expect(directorySource).toMatch(/<OverlayScrollbarsComponent\b(?:(?!>\s*\n\s*<div)[\s\S])*?inert=\{inert\}/);
+    });
+
     it("is told what the listing is each time the view draws, with the rows' own connection", () => {
         expect(directorySource).toMatch(/removal\.listing = \(\) =>\s*listingFacts\(listing,/);
         expect(directorySource).toMatch(/conn: listing\.conn \?\? ""/);

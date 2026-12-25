@@ -40,6 +40,9 @@ export type SelectionBarProps = {
     onClear: () => void;
     // Forces the folded or the full form; measured from the bar's own width when absent (the preview and the tests set it).
     compact?: boolean;
+    // A question or a report of the panel stands over the bar: it is out of reach for the keyboard, the pointer and
+    // assistive technology until the dialog is gone.
+    inert?: boolean;
 };
 
 type Feedback = { id: string; ok: boolean };
@@ -66,7 +69,7 @@ export function keepButtonKeys(e: Pick<React.KeyboardEvent, "key" | "stopPropaga
     }
 }
 
-export function SelectionBar({ count, actions, context, note, onClear, compact: forced }: SelectionBarProps) {
+export function SelectionBar({ count, actions, context, note, onClear, compact: forced, inert }: SelectionBarProps) {
     const t = useT();
     const tc = useTCount();
     const barRef = useRef<HTMLDivElement>(null);
@@ -112,6 +115,7 @@ export function SelectionBar({ count, actions, context, note, onClear, compact: 
             aria-label={t("fileSelect.bar")}
             data-testid="file-select-bar"
             data-compact={compact ? "" : undefined}
+            inert={inert}
             className={cn(
                 "mt-selbar absolute inset-x-1.5 bottom-1.5 z-20 flex h-[34px] items-center gap-0.5 rounded-4 border border-border",
                 "bg-surface-3 pl-2.5 pr-1 text-12 shadow-e2"

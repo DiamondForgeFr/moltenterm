@@ -6,12 +6,14 @@
 // one line, `fileRemove = makePreviewFileRemove(this)`; the rest is here and in the file-select folder.
 
 import { TabRpcClient } from "@/app/store/wshrpcutil";
+import { tellClosedRun } from "../../../moltenterm-shell/file-select/closed-run-notice";
 import { makeRemoveServices } from "../../../moltenterm-shell/file-select/file-remove";
 import { attachFileRemove, type FileRemove } from "../../../moltenterm-shell/file-select/use-file-remove";
 import type { PreviewModel } from "./preview-model";
 
 // What the panel does to an entry: the trash of this computer through the application window, a connection's delete by
-// the backend (both hops of it with a long wait), and the listing's refresh through the view that is shown.
+// the backend (both hops of it with a long wait), the listing's refresh through the view that is shown, and the notice of
+// a run that ended after the panel was closed.
 export function makePreviewFileRemove(model: PreviewModel): FileRemove {
     return attachFileRemove(
         model,
@@ -19,6 +21,7 @@ export function makePreviewFileRemove(model: PreviewModel): FileRemove {
             trashItem: (path) => model.env.electron.trashItem(path),
             deleteFile: (data, opts) => model.env.rpc.FileDeleteCommand(TabRpcClient, data, opts),
             refresh: () => model.refreshCallback?.(),
+            closedRun: tellClosedRun,
         })
     );
 }

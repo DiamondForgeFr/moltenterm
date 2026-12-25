@@ -81,17 +81,26 @@ function keepFromListing(e: React.SyntheticEvent) {
     e.stopPropagation();
 }
 
-// The dialog's safe button has the focus while it is open, and the element that had it gets it back when it closes, so the
-// panel's keys go on reaching the listing.
+// The element that had the focus gets it back when the dialog closes, so the panel's keys go on reaching the listing. It is
+// given back after the commit that removes the dialog: while the dialog's own cleanup runs, React has not yet taken the
+// `inert` off the listing the dialog covered (it removes the dialog first), and an inert element does not take the focus.
+export function returnFocus(
+    previous: Pick<HTMLElement, "isConnected" | "focus"> & { closest?: (selector: string) => unknown },
+    defer: (run: () => void) => void = queueMicrotask
+) {
+    defer(() => {
+        if (previous?.isConnected && previous.closest?.("[inert]") == null) {
+            previous.focus?.();
+        }
+    });
+}
+
+// The dialog's safe button has the focus while it is open.
 function useFocusOnOpen(target: React.RefObject<HTMLElement>, subject: unknown) {
     useLayoutEffect(() => {
         const previous = document.activeElement as HTMLElement;
         target.current?.focus();
-        return () => {
-            if (previous?.isConnected) {
-                previous.focus?.();
-            }
-        };
+        return () => returnFocus(previous);
     }, [subject]);
 }
 
@@ -143,7 +152,7 @@ export function FileRemoveQuestion({ plan, onCancel, onConfirm }: FileRemoveQues
                 portal={false}
                 elevation="dialog"
                 role="alertdialog"
-                aria-modal="true"
+                aria-modal="false"
                 aria-labelledby={titleId}
                 aria-describedby={describedBy}
                 data-mode={plan.mode}
@@ -293,7 +302,7 @@ export function FileRemoveReport({ text, onClose, onCopy }: FileRemoveReportProp
                 portal={false}
                 elevation="dialog"
                 role="alertdialog"
-                aria-modal="true"
+                aria-modal="false"
                 aria-labelledby={titleId}
                 aria-describedby={text.body ? bodyId : undefined}
                 className="flex max-h-full w-full max-w-[460px] flex-col gap-2 p-4 text-12 text-primary"

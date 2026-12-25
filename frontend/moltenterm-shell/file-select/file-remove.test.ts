@@ -7,8 +7,9 @@
 
 import { describe, expect, it, vi } from "vitest";
 import { t, tCount } from "../i18n/i18n";
-import { makeBulkCancel } from "./bulk";
+import { makeBulkCancel, type BulkReport } from "./bulk";
 import {
+    closedNotice,
     connectionDeleteData,
     DeleteTimeoutMs,
     DeleteWindowTimeoutMs,
@@ -565,13 +566,44 @@ describe("a delete on a connection that takes long", () => {
             "EC-TIME: timeout waiting for response",
             { message: "context deadline exceeded" },
             new Error("read tcp 10.0.0.2:22: i/o timeout"),
-            new Error("the request timed out"),
+            new Error('cannot delete file "/srv/a": context deadline exceeded'),
+            new Error("RpcError: EC-TIME: timeout waiting for response"),
+            new Error("dial tcp 10.0.0.2:22: connect: operation timed out"),
+            new Error("dial tcp 10.0.0.2:22: connect: connection timed out"),
         ]) {
             expect(isNoAnswer(e), String((e as Error).message ?? e)).toBe(true);
         }
         for (const e of [new Error("permission denied"), "no such file or directory", undefined, new Error("")]) {
             expect(isNoAnswer(e), String((e as Error)?.message ?? e)).toBe(false);
         }
+    });
+
+    // #2899 round 2 (item 2): the words are in the backend's own text when a path holds them, and a refusal that names such
+    // a folder is a refusal that answered, which says what happened to it; "it may still be running" is for the silence.
+    it("does not take a word in a path for the transport's silence", () => {
+        for (const message of [
+            'cannot delete file "/srv/timeout-cases": permission denied',
+            'cannot delete file "/srv/timeout-cases": remove /srv/timeout-cases: device or resource busy',
+            'cannot delete "/srv/timed out/a.md": permission denied',
+            'cannot delete file "/srv/EC-TIME: timeout waiting for response/a": no such file or directory',
+            'cannot delete file "/srv/context deadline exceeded": permission denied',
+            'cannot delete file "/srv/a": remove /srv/a/i/o timeout: directory not empty',
+            "timeout waiting for the lock",
+        ]) {
+            expect(isNoAnswer(new Error(message)), message).toBe(false);
+        }
+    });
+
+    it("reports a refused delete of a folder named for a timeout as refused, with the reason it gave", async () => {
+        const { services } = makeServices({
+            deleteOnConnection: vi.fn(async () => {
+                throw new Error('cannot delete file "~/work/demo/timeout-cases": permission denied');
+            }),
+        });
+        const plan = planRemoval("dev-box", [folder("timeout-cases")]);
+        const report = await runRemoval(plan, services);
+        expect(report.unknown).toEqual([]);
+        expect(report.failed.map((f) => [f.item.name, f.reason])).toEqual([["timeout-cases", "Permission denied"]]);
     });
 
     it("reports an entry whose answer did not come as without an answer, never as not deleted", async () => {
@@ -646,5 +678,68 @@ describe("an entry that never answers", () => {
         const text = reportText(plan, report, say, "");
         expect(text.title).toBe("Stopped after 1 of 3");
         expect(text.rows.map((row) => row.name)).toEqual(["b.md"]);
+    });
+});
+
+// #2899 round 2 (item 5): what the app's own notice says of a run that ended after the panel was closed.
+describe("the notice of a run that ended after the panel was closed", () => {
+    const entries = ["a", "b", "c", "d"].map((n) => file(`${n}.md`));
+    const reportOf = (parts: Partial<BulkReport<SelectionEntry>>): BulkReport<SelectionEntry> => ({
+        total: entries.length,
+        done: [],
+        failed: [],
+        unknown: [],
+        left: [],
+        cancelled: true,
+        ...parts,
+    });
+
+    it("says how many went to the trash and how many did not", () => {
+        const plan = planRemoval("", entries);
+        const notice = closedNotice(plan, reportOf({ done: entries.slice(0, 1), left: entries.slice(1) }), say);
+        expect(notice.title).toBe("Move to the trash cut short");
+        expect(notice.message).toBe(
+            "The file panel was closed. Moved to the trash: 1 of 4. Not moved: 3."
+        );
+    });
+
+    it("says how many were deleted and how many were not, on a connection", () => {
+        const plan = planRemoval("dev-box", entries);
+        const notice = closedNotice(
+            plan,
+            reportOf({ done: entries.slice(0, 2), failed: [{ item: entries[2], reason: "Permission denied" }], left: entries.slice(3) }),
+            say
+        );
+        expect(notice.title).toBe("Delete cut short");
+        expect(notice.message).toBe("The file panel was closed. Deleted: 2 of 4. Not deleted: 2.");
+    });
+
+    it("adds that the entries without an answer may still go through, counting them", () => {
+        const plan = planRemoval("dev-box", entries);
+        const one = closedNotice(
+            plan,
+            reportOf({ done: entries.slice(0, 1), unknown: [{ item: entries[1], reason: "No answer" }], left: entries.slice(2) }),
+            say
+        );
+        expect(one.message).toBe(
+            "The file panel was closed. Deleted: 1 of 4. Not deleted: 3. 1 did not answer in time and may still go through."
+        );
+        const two = closedNotice(
+            plan,
+            reportOf({
+                unknown: [
+                    { item: entries[0], reason: "No answer" },
+                    { item: entries[1], reason: "No answer" },
+                ],
+                left: entries.slice(2),
+            }),
+            say
+        );
+        expect(two.message).toContain("Deleted: 0 of 4. Not deleted: 4. 2 did not answer in time");
+    });
+
+    it("says nothing when every entry went through", () => {
+        const plan = planRemoval("", entries);
+        expect(closedNotice(plan, reportOf({ done: entries, cancelled: false }), say)).toBeNull();
     });
 });

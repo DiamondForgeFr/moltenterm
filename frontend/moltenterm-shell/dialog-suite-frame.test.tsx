@@ -56,11 +56,6 @@ const OwnModalAllowed: Record<string, string> = {
     // would split, inside the suite's frame (DialogFrameClass), its light and its focus containment.
     "moltenterm-shell/settings/agent-accounts-signin-sheet.tsx":
         "the suite's frame around the sheet's own head and foot",
-    // The file panel's question and report (#2899): a dialog of one panel, over its listing and not over the window, so
-    // its card is the suite's popover surface on the panel's own dim overlay, not a window frame. aria-modal keeps
-    // assistive technology inside it while the listing under it is held.
-    "moltenterm-shell/file-select/file-remove-views.tsx":
-        "a panel's own question over its listing (PaneOverlay and PopoverSurface), not a window dialog",
 };
 
 // Overlay frames: fixed, or floating with an overlay shadow. Only the token radii count: the build snaps every other

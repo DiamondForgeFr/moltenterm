@@ -19,6 +19,7 @@ import {
     FileRemoveReport,
     keepDialogKeys,
     LineDelayMs,
+    returnFocus,
 } from "./file-remove-views";
 import type { SelectionEntry } from "./selection";
 import type { RemovalState } from "./use-file-remove";
@@ -83,11 +84,13 @@ describe("the question", () => {
         expect(html).toContain("You can restore them from the trash of this computer.");
     });
 
-    // #2899 review (item 10): a screen reader hears what the dialog tells, not only its first line; and the page behind it
-    // is out of reach while it is open.
-    it("is modal, and described by all it tells: the entries and the note that the trash can restore them", () => {
+    // #2899 review (item 10): a screen reader hears what the dialog tells, not only its first line. The overlay covers the
+    // listing only (the panel's header, the other panels and the window's shortcuts stay live), so the dialog does not claim
+    // the page: the listing it covers is held by `inert` where it is drawn (round 2, item 1).
+    it("does not claim to be modal, and is described by all it tells: the entries and the note that the trash can restore them", () => {
         const html = question("", [file("a.md"), file("b.md")]);
-        expect(html).toContain('aria-modal="true"');
+        expect(html).toContain('aria-modal="false"');
+        expect(html).not.toContain('aria-modal="true"');
         const ids = describedBy(html);
         expect(ids).toHaveLength(2);
         expect(textOf(html, ids[0])).toBe("2 files: a.md, b.md.");
@@ -96,7 +99,8 @@ describe("the question", () => {
 
     it("on a connection is described by the entries and by the warning that it cannot be undone", () => {
         const html = question("dev-box", [file("a.md")]);
-        expect(html).toContain('aria-modal="true"');
+        expect(html).toContain('aria-modal="false"');
+        expect(html).not.toContain('aria-modal="true"');
         const ids = describedBy(html);
         expect(ids).toHaveLength(2);
         expect(textOf(html, ids[0])).toBe("1 file: a.md.");
@@ -245,11 +249,12 @@ describe("the report", () => {
         expect(html).toMatch(/class="[^"]*molten-btn[^"]*"[^>]*data-testid="file-remove-ok"/);
     });
 
-    it("is modal, like the question", async () => {
+    it("does not claim to be modal either, like the question", async () => {
         const html = renderToStaticMarkup(
             <FileRemoveReport text={await text("", ["b.md"])} onClose={noop} onCopy={() => true} />
         );
-        expect(html).toContain('aria-modal="true"');
+        expect(html).toContain('aria-modal="false"');
+        expect(html).not.toContain('aria-modal="true"');
         expect(html).toContain('role="alertdialog"');
         for (const id of describedBy(html)) {
             expect(html).toContain(`id="${id}"`);
@@ -344,6 +349,50 @@ describe("the overlay", () => {
         expect(html({ phase: "running", plan, index: 0, total: 2, stopping: false })).toBe("");
         expect(html({ phase: "asking", plan })).toContain("file-remove-question");
         expect(html({ phase: "report", plan, report })).toContain("file-remove-report");
+    });
+});
+
+// #2899 round 2 (item 1): the listing under a dialog is `inert` while it is open, and an inert element does not take the
+// focus. React takes the dialog out and the attribute off in one commit, and the dialog's own cleanup runs before the
+// attribute is gone, so the focus goes back after the commit, and never to an element that is still held.
+describe("the focus when a dialog closes", () => {
+    function listingRow(inert: boolean) {
+        const row = {
+            isConnected: true,
+            focus: vi.fn(),
+            closest: vi.fn((selector: string) => (selector === "[inert]" && inert ? {} : null)),
+        };
+        return row as unknown as HTMLElement & { focus: ReturnType<typeof vi.fn>; closest: ReturnType<typeof vi.fn> };
+    }
+    function deferred() {
+        const queue: (() => void)[] = [];
+        return { defer: (run: () => void) => queue.push(run), flush: () => queue.splice(0).forEach((run) => run()) };
+    }
+
+    it("gives the focus back to the listing once the commit that frees it is over, not while the dialog's cleanup runs", () => {
+        const row = listingRow(false);
+        const later = deferred();
+        returnFocus(row, later.defer);
+        expect(row.focus).not.toHaveBeenCalled();
+        later.flush();
+        expect(row.focus).toHaveBeenCalledTimes(1);
+    });
+
+    it("leaves the focus alone when the element is still inert, which could not take it", () => {
+        const row = listingRow(true);
+        const later = deferred();
+        returnFocus(row, later.defer);
+        later.flush();
+        expect(row.focus).not.toHaveBeenCalled();
+    });
+
+    it("leaves the focus alone when the element is gone", () => {
+        const row = listingRow(false);
+        (row as { isConnected: boolean }).isConnected = false;
+        const later = deferred();
+        returnFocus(row, later.defer);
+        later.flush();
+        expect(row.focus).not.toHaveBeenCalled();
     });
 });
 
