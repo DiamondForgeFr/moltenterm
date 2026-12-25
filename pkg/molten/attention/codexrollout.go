@@ -63,7 +63,9 @@ import (
 //     on a report of the main session, and with the process: working when the main turn is open, else the answered idle.
 //  7. A turn of this run that completed a plan (item_completed Plan) and then ended by its task_complete record, not a
 //     turn_aborted, leaves Codex's own "Implement this plan?" dialog open, which no record or hook names: the pane waits,
-//     once for that turn, and only while no turn began after it. The turn's own done (Stop, the notify) closes nothing. It
+//     once for that turn, and only while no turn began after it. The turn's own done (Stop, the notify) closes nothing;
+//     read before the end record, as it most often is, it reads the rollout at once and, the plan known, opens the wait
+//     itself, with no rest in between (the end record then holds it, a turn_aborted ends it at rest). It
 //     ends on the next turn's start (working), on Enter (working from the key, a working of no turn until the plan's
 //     turn starts, which the output's quiet ends when the answer was to stay in Plan mode), on a lone Escape (the answered
 //     idle), on a report of the main session's work, and with the process. A key
@@ -386,6 +388,16 @@ func (a *agentStates) settleRollouts() {
 	}
 }
 
+// readRolloutNow reads what a block's rollout appended, off the lock, as a settle tick does: a turn's done (the notify,
+// the Stop hook) then finds the turn's records written before it, its plan included (rule 7), without waiting for the tick.
+func (a *agentStates) readRolloutNow(blockId string) {
+	for _, r := range a.rolloutReads() {
+		if r.blockId == blockId {
+			a.applyRollout(r, readRollout(r.path, r.offset))
+		}
+	}
+}
+
 func (a *agentStates) rolloutReads() []rolloutRead {
 	a.lock.Lock()
 	defer a.lock.Unlock()
@@ -496,6 +508,11 @@ func (a *agentStates) rolloutStateLocked(blockId string, rec *agentRecord, f *ro
 		if t := f.open(); t != nil && t.id != rec.planWait {
 			a.setStateLocked(blockId, rec, molten.AgentStateWorking, "")
 			rec.fromRollout, rec.rolloutTurn, rec.rolloutTurnAt = true, t.id, 0
+			return
+		}
+		// A wait the done opened before the end record: a turn_aborted ends it at rest.
+		if t := f.turn(rec.planWait); t != nil && t.end != 0 && t.planEnd == 0 {
+			a.rolloutRestLocked(blockId, rec, t.end)
 		}
 		return
 	}
@@ -545,6 +562,28 @@ func (a *agentStates) rolloutPlanWaitLocked(blockId string, rec *agentRecord, f 
 		return false
 	}
 	t.planShown = true
+	a.setStateLocked(blockId, rec, molten.AgentStateWaiting, rolloutPlanMessage)
+	rec.planWait = t.id
+	return true
+}
+
+// rolloutPlanDoneLocked: the done of a turn of this run that the rollout knows completed a plan, read before the turn's end
+// record (the notify comes first), opens the plan's dialog at once (rule 7), never through rest. The end record then holds
+// it, or, a turn_aborted, ends it.
+func (a *agentStates) rolloutPlanDoneLocked(blockId string, rec *agentRecord, req molten.AgentStateRequest) bool {
+	f := rec.rollout
+	if f == nil || req.State != molten.AgentStateDone || req.Start {
+		return false
+	}
+	t := f.turn(req.TurnId)
+	if req.TurnId == "" {
+		t = f.open()
+	}
+	if t == nil || !t.plan || t.planShown || t.end != 0 || t.start == 0 || t.start < runStart(rec, f) {
+		return false
+	}
+	t.planShown = true
+	a.forgetSubagentsLocked(blockId, rec)
 	a.setStateLocked(blockId, rec, molten.AgentStateWaiting, rolloutPlanMessage)
 	rec.planWait = t.id
 	return true

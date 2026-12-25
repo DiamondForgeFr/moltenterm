@@ -650,6 +650,9 @@ func (a *agentStates) report(req molten.AgentStateRequest) (*AttentionSignal, st
 		waitSize = transcriptSize(req.Transcript)
 	}
 	a.ensureNames()
+	if req.State == molten.AgentStateDone && req.Subagent == "" {
+		a.readRolloutNow(req.BlockId)
+	}
 	// Whether a wait is the late one of a cancelled request is read off the lock; a cancellation that came meanwhile
 	// has it read again, once (agentcancel.go).
 	late := a.lateWait(req)
@@ -750,6 +753,10 @@ func (a *agentStates) applyReportLocked(req molten.AgentStateRequest, rec *agent
 	if req.Subagent != "" {
 		a.subagentReportedLocked(req.BlockId, rec, req.Subagent)
 		a.subagentLocked(req.BlockId, rec, req.Subagent, req.State)
+		return nil, "", nil
+	}
+	if a.rolloutPlanDoneLocked(req.BlockId, rec, req) {
+		// The done of a turn that completed a plan: Codex's plan dialog is open, with no rest before it (rule 7).
 		return nil, "", nil
 	}
 	rec.fromActivity = false
