@@ -16306,6 +16306,86 @@
         "truncated": "Only the first {count} matches are listed",
         "clear": "Clear the filter"
     },
+    "fileRemove": {
+        "files": {
+            "one": "{count} file",
+            "other": "{count} files"
+        },
+        "folders": {
+            "one": "{count} folder",
+            "other": "{count} folders"
+        },
+        "items": {
+            "one": "{count} item",
+            "other": "{count} items"
+        },
+        "trash": "Move to trash",
+        "trashTip": "Move to the trash of this computer ({k})",
+        "deletePermanently": "Delete permanently",
+        "menu": {
+            "trash": "Move {count} items to the trash",
+            "delete": "Delete {count} items permanently"
+        },
+        "question": {
+            "titleTrash": "Move {items} to the trash?",
+            "titleDelete": "Delete {items} permanently?",
+            "filesAndFolders": "{files} and {folders}",
+            "body": "{what}: {names}.",
+            "andMore": {
+                "one": "{names} and {count} more",
+                "other": "{names} and {count} more"
+            },
+            "restore": {
+                "one": "You can restore it from the trash of this computer.",
+                "other": "You can restore them from the trash of this computer."
+            },
+            "noTrash": "{conn} has no trash: this cannot be undone."
+        },
+        "progress": {
+            "trash": "Moving {index} of {total} to the trash",
+            "delete": "Deleting {index} of {total}",
+            "stopping": "Stopping after the item in progress",
+            "nameTrash": "Moving to the trash",
+            "nameDelete": "Deleting"
+        },
+        "stop": "Stop",
+        "stopTipTrash": "Stops after the item in progress. What was moved stays moved.",
+        "stopTipDelete": "Stops after the item in progress. What was deleted stays deleted.",
+        "report": {
+            "trashed": {
+                "one": "{count} moved",
+                "other": "{count} moved"
+            },
+            "notTrashed": {
+                "one": "{count} not moved",
+                "other": "{count} not moved"
+            },
+            "deleted": {
+                "one": "{count} deleted",
+                "other": "{count} deleted"
+            },
+            "notDeleted": {
+                "one": "{count} not deleted",
+                "other": "{count} not deleted"
+            },
+            "stopped": "Stopped after {done} of {total}",
+            "othersWent": "The others went through.",
+            "left": {
+                "one": "{count} item was left alone.",
+                "other": "{count} items were left alone."
+            },
+            "copyList": "Copy the list",
+            "copied": "Copied"
+        },
+        "why": {
+            "denied": "Permission denied",
+            "missing": "Missing: removed meanwhile",
+            "busy": "In use by another app",
+            "invalid": "This path cannot be moved to the trash",
+            "refused": "The trash did not take it",
+            "other": "It could not be removed"
+        }
+    },
     "fileSelect": {
         "list": "Files and folders",
         "bar": "Selection",

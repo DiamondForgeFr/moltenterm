@@ -39,6 +39,7 @@ import { expectFileDownload } from "./moltenterm-downloads"; // MOLTENTERM-PATCH
 import { openExternalLink, openLinkInApp } from "./moltenterm-external-links"; // MOLTENTERM-PATCH (#663, #2310)
 import { initContextsIpc } from "./moltenterm-contexts-ipc"; // MOLTENTERM-PATCH (#2476)
 import { initFileClipboardIpc } from "./moltenterm-file-clipboard"; // MOLTENTERM-PATCH (#2115)
+import { initFileTrashIpc } from "./moltenterm-file-trash"; // MOLTENTERM-PATCH (#2899)
 import { initNativePathIpc } from "./moltenterm-native-path"; // MOLTENTERM-PATCH (#1575)
 import { mt } from "./moltenterm-i18n"; // MOLTENTERM-PATCH (#623)
 import { initMoltentermUpdate } from "./moltenterm-update"; // MOLTENTERM-PATCH (#64)
@@ -477,6 +478,7 @@ export function initIpcHandlers() {
 
     initNativePathIpc(); // MOLTENTERM-PATCH (#1575): native open and reveal are separate guarded actions
     initFileClipboardIpc(); // MOLTENTERM-PATCH (#2115): the file panel's Copy file puts a file on the clipboard
+    initFileTrashIpc(); // MOLTENTERM-PATCH (#2899): the file panel's Move to trash, for the application window only
     initContextsIpc(); // MOLTENTERM-PATCH (#2476): "Open a context in a new window" opens a window on a workspace
 
     onAppIpc("set-window-init-status", (event, status: "ready" | "wave-ready") => {

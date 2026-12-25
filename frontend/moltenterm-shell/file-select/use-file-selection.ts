@@ -15,6 +15,7 @@ import { useEffect, useRef, useState } from "react";
 import { t } from "../i18n/i18n";
 import "./file-select.css";
 import {
+    actedEntries,
     click,
     collapse,
     move,
@@ -23,13 +24,20 @@ import {
     rowMark,
     selectAll,
     selectedCount,
+    selectedEntries,
     selectedPaths,
     toggleCursor,
     type RowMark,
     type Selection,
+    type SelectionEntry,
     type SelectionRow,
 } from "./selection";
-import { SelectionActions, type SelectionActionContext, type SelectionActionDecl } from "./selection-actions";
+import {
+    actionsFor,
+    SelectionActions,
+    type SelectionActionContext,
+    type SelectionActionDecl,
+} from "./selection-actions";
 import { isTextField, platformMod, selectionKey, targetIndex } from "./selection-keys";
 
 export type FileSelectionOptions = {
@@ -43,6 +51,9 @@ export type FileSelectionOptions = {
     // about the selection.
     loading: boolean;
     conn: string;
+    // Asks the panel to trash these entries (or delete them permanently on a connection): the question, the run and the
+    // report are the panel's own (use-file-remove.ts).
+    remove?: (entries: readonly SelectionEntry[]) => void;
     // The platform, for a test; the app's own by default.
     mac?: boolean;
 };
@@ -112,6 +123,16 @@ export class FileSelection {
         if (this.rows.length === 0) {
             return true;
         }
+        if (key.kind === "trash") {
+            if (this.opts.remove == null) {
+                return false;
+            }
+            const entries = actedEntries(this.state, this.rows, this.focus);
+            if (entries.length > 0) {
+                this.remove(entries);
+            }
+            return true;
+        }
         if (key.kind === "move") {
             const target = targetIndex(key.to, this.focus, this.rows.length);
             this.commit(move(this.state, this.rows, this.focus, target, key.how));
@@ -154,7 +175,17 @@ export class FileSelection {
     }
 
     context(): SelectionActionContext {
-        return { paths: selectedPaths(this.state, this.rows), conn: this.opts.conn };
+        return {
+            paths: selectedPaths(this.state, this.rows),
+            entries: selectedEntries(this.state, this.rows),
+            conn: this.opts.conn,
+            remove: (entries) => this.remove(entries),
+        };
+    }
+
+    // Move to trash (Delete permanently on a connection) for these entries: the panel asks first when the rule says so.
+    remove(entries: readonly SelectionEntry[]) {
+        this.opts.remove?.(entries);
     }
 
     // The menu of a right click on a row. On a row of a selection of two or more, the actions that have a menu line act on
@@ -164,7 +195,7 @@ export class FileSelection {
         path: string,
         name: string,
         items: ContextMenuItem[],
-        actions: SelectionActionDecl[] = SelectionActions
+        actions: SelectionActionDecl[] = actionsFor(SelectionActions, this.opts.conn)
     ): ContextMenuItem[] {
         if (this.count < 2 || !this.state.paths.has(path)) {
             return items;

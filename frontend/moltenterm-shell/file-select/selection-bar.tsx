@@ -136,7 +136,7 @@ export function SelectionBar({ count, actions, context, note, onClear, compact: 
             {actions.map((action) => {
                 const Icon = action.icon;
                 const label = t(action.labelKey);
-                const tip = action.tipKey ? t(action.tipKey) : null;
+                const tip = action.tipKey ? t(action.tipKey, action.tipVars?.()) : null;
                 const done = feedback?.id === action.id ? feedback : null;
                 const doneLabel = done == null ? null : done.ok ? t(action.doneKey) : t("fileSelect.failed");
                 const shownLabel = doneLabel ?? label;

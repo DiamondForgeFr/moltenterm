@@ -126,6 +126,39 @@ describe("Escape", () => {
     });
 });
 
+describe("Move to trash", () => {
+    it("is Command with Backspace on macOS, and nothing else is", () => {
+        expect(key({ key: "Backspace", meta: true }, true)).toEqual({ kind: "trash" });
+        for (const p of [
+            { key: "Backspace" },
+            { key: "Delete" },
+            { key: "Delete", meta: true },
+            { key: "Backspace", meta: true, shift: true },
+            { key: "Backspace", meta: true, alt: true },
+            { key: "Backspace", meta: true, control: true },
+            { key: "Backspace", control: true },
+            { key: "Backspace", alt: true },
+        ]) {
+            expect(key(p, true), describePress(p)).toBeNull();
+        }
+    });
+
+    it("is Delete alone elsewhere, and a modified Delete or any Backspace is not", () => {
+        expect(key({ key: "Delete" }, false)).toEqual({ kind: "trash" });
+        for (const p of [
+            { key: "Backspace" },
+            { key: "Backspace", control: true },
+            { key: "Backspace", meta: true },
+            { key: "Delete", shift: true },
+            { key: "Delete", control: true },
+            { key: "Delete", alt: true },
+            { key: "Delete", meta: true },
+        ]) {
+            expect(key(p, false), describePress(p)).toBeNull();
+        }
+    });
+});
+
 describe("platform modifier of a click", () => {
     it("is Command on macOS and Ctrl elsewhere, and never both", () => {
         expect(platformMod(true, { metaKey: true, ctrlKey: false })).toBe(true);
@@ -189,7 +222,20 @@ describe("a field the developer types into", () => {
 });
 
 // Every key the selection takes, on each platform, with each modifier set that makes it one.
-const Names = ["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", "Enter", "a", "A", "Escape"];
+const Names = [
+    "ArrowUp",
+    "ArrowDown",
+    "PageUp",
+    "PageDown",
+    "Home",
+    "End",
+    "Enter",
+    "a",
+    "A",
+    "Escape",
+    "Backspace",
+    "Delete",
+];
 
 function takenKeys(mac: boolean): Press[] {
     const taken: Press[] = [];

@@ -60,6 +60,7 @@ const previewElectronApi: ElectronApi = {
     openNativePath: (_filePath: string) => {},
     revealNativePath: (_filePath: string) => {}, // MOLTENTERM-PATCH (#1575)
     copyFileToClipboard: (_filePath: string) => Promise.resolve("copied" as const), // MOLTENTERM-PATCH (#2115)
+    trashItem: (_filePath: string) => Promise.resolve("trashed" as const), // MOLTENTERM-PATCH (#2899)
     openThirdPartyNotices: async () => false, // MOLTENTERM-PATCH (#2126)
     openWorkspaceWindow: async () => "invalid" as const, // MOLTENTERM-PATCH (#2476)
     captureScreenshot: (_rect: Electron.Rectangle) => Promise.resolve(""),

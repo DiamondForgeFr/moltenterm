@@ -73,8 +73,9 @@ describe("the action", () => {
         );
     });
 
-    it("is declared in the bar's list with its words, and nothing else is: no inert button", () => {
-        expect(SelectionActions).toEqual([CopyPathsAction]);
+    it("is declared in the bar's list with its words, and no declared action is inert", () => {
+        expect(SelectionActions.map((action) => action.id)).toEqual(["trash", "copy-paths"]);
+        expect(SelectionActions).toContain(CopyPathsAction);
         expect(CopyPathsAction).toMatchObject({
             id: "copy-paths",
             labelKey: "fileSelect.copyPaths",

@@ -5,12 +5,15 @@
 // an action declare it in. Nothing here waits on a clock.
 
 import { Copy, Trash2 } from "lucide-react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
+    actionsFor,
     ActionOrder,
     CopyPathsAction,
     orderedActions,
     SelectionActions,
+    TrashAction,
+    trashKeyLabel,
     type SelectionActionDecl,
 } from "./selection-actions";
 
@@ -43,5 +46,42 @@ describe("the order of the actions", () => {
         const ids = SelectionActions.map((d) => d.id);
         expect(new Set(ids).size).toBe(ids.length);
         expect(ids.every((id) => ActionOrder.includes(id))).toBe(true);
+    });
+});
+
+describe("Move to trash", () => {
+    const entries = [
+        { path: "/work/demo/a.md", name: "a.md", isDir: false },
+        { path: "/work/demo/drafts", name: "drafts", isDir: true },
+    ];
+
+    it("is first in the bar, before Copy paths, and carries a menu line", () => {
+        expect(SelectionActions.map((d) => d.id)).toEqual(["trash", "copy-paths"]);
+        expect(TrashAction.menuKey).toBe("fileRemove.menu.trash");
+    });
+
+    it("asks the panel for the entries it was given, and touches nothing itself", () => {
+        const remove = vi.fn();
+        const result = TrashAction.run({ paths: entries.map((e) => e.path), entries, conn: "", remove });
+        expect(remove).toHaveBeenCalledExactlyOnceWith(entries);
+        expect(result).toBeUndefined();
+    });
+
+    it("names its key as Command with Backspace on macOS and Delete elsewhere", () => {
+        expect(trashKeyLabel(true)).toBe("⌘⌫");
+        expect(trashKeyLabel(false)).toBe("Delete");
+        expect(TrashAction.tipVars().k).toBe(trashKeyLabel());
+    });
+
+    it("is Move to trash on this computer and Delete permanently on a connection, with no tip there", () => {
+        for (const conn of ["", "local", "local:main", undefined]) {
+            expect(actionsFor(SelectionActions, conn), String(conn)).toBe(SelectionActions);
+        }
+        const [trash, copyPaths] = actionsFor(SelectionActions, "dev-box");
+        expect(trash).toMatchObject({ id: "trash", labelKey: "fileRemove.deletePermanently", menuKey: "fileRemove.menu.delete" });
+        expect(trash.tipKey).toBeUndefined();
+        expect(trash.run).toBe(TrashAction.run);
+        expect(copyPaths).toBe(CopyPathsAction);
+        expect(TrashAction.labelKey).toBe("fileRemove.trash");
     });
 });

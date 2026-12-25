@@ -6,6 +6,7 @@
 
 import { describe, expect, it } from "vitest";
 import {
+    actedEntries,
     click,
     collapse,
     isMulti,
@@ -16,6 +17,7 @@ import {
     rowMark,
     selectAll,
     selectedCount,
+    selectedEntries,
     selectedPaths,
     toggle,
     toggleCursor,
@@ -316,5 +318,39 @@ describe("marks (the mockup's single selection stretched)", () => {
         expect(isMulti(sel, rows, 1)).toBe(true);
         expect(rowMark(sel, rows, 1, 0)).toMatchObject({ selected: true, focused: false });
         expect(rowMark(sel, rows, 1, 1)).toMatchObject({ selected: false, cursor: true });
+    });
+});
+
+describe("the entries an action or a key acts on", () => {
+    const rows = (): SelectionRow[] => [
+        { path: "/work", up: true, name: "..", isDir: true },
+        { path: "/work/demo/alpha.md", name: "alpha.md", isDir: false },
+        { path: "/work/demo/bravo", name: "bravo", isDir: true },
+        { path: "/work/demo/charlie.md" },
+    ];
+
+    it("names the selected entries in the order of the listing, with their kind, never the parent entry", () => {
+        const sel = selectAll(NoSelection, rows());
+        expect(selectedEntries(sel, rows())).toEqual([
+            { path: "/work/demo/alpha.md", name: "alpha.md", isDir: false },
+            { path: "/work/demo/bravo", name: "bravo", isDir: true },
+            { path: "/work/demo/charlie.md", name: "charlie.md", isDir: false },
+        ]);
+    });
+
+    it("acts on the marked entries when several are marked, whatever the cursor is on", () => {
+        const list = rows();
+        const sel = click(NoSelection, list, 1, 1, Plain);
+        const two = click(sel, list, 1, 3, Shift);
+        expect(isMulti(two, list, 1)).toBe(true);
+        expect(actedEntries(two, list, 1).map((e) => e.name)).toEqual(["alpha.md", "bravo", "charlie.md"]);
+        expect(actedEntries(two, list, 0).map((e) => e.name)).toEqual(["alpha.md", "bravo", "charlie.md"]);
+    });
+
+    it("acts on the entry under the cursor when the panel shows today's single selection", () => {
+        const list = rows();
+        expect(actedEntries(NoSelection, list, 2)).toEqual([{ path: "/work/demo/bravo", name: "bravo", isDir: true }]);
+        expect(actedEntries(NoSelection, list, 0)).toEqual([]);
+        expect(actedEntries(NoSelection, list, 9)).toEqual([]);
     });
 });
