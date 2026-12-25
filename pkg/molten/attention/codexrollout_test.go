@@ -14,8 +14,9 @@ import (
 	"github.com/wavetermdev/waveterm/pkg/molten"
 )
 
-// #3104: the state of a Codex pane whose hooks are not trusted, from the turn records of its rollout. The records are
-// invented, in the shapes codex-cli 0.167.0 wrote in the real trial; the rollouts live in temporary folders.
+// #3104: the state of a Codex pane from the turn records of its rollout, hooked or not (with the hooks:
+// codexturns_test.go). The records are invented, in the shapes codex-cli 0.167.0 wrote in the real trial; the rollouts
+// live in temporary folders.
 
 const codexTestPid = 4242
 
@@ -65,7 +66,7 @@ func codexTurnNoise(at time.Time) []string {
 	}
 }
 
-// codexPane: a Codex run the process tree found in b1, whose hooks are not trusted, and the rollout its process holds open.
+// codexPane: a Codex run the process tree found in b1, whose hooks have not reported, and the rollout its process holds open.
 func codexPane(t *testing.T) (*agentHarness, *codexRollout) {
 	t.Helper()
 	h := makeAgentHarness()
@@ -146,6 +147,13 @@ func TestCodexTurnWorksFromItsStart(t *testing.T) {
 	if got := h.state("b1"); got != molten.AgentStateDone {
 		t.Fatalf("a rest newer than the turn's start stands: %q", got)
 	}
+	r.write(codexEvent(h.clock, "task_complete", "turn-2"))
+	for range 5 {
+		h.settle(time.Second)
+	}
+	if got := h.state("b1"); got != molten.AgentStateDone {
+		t.Fatalf("once its turn's end is read, it stands for good: %q", got)
+	}
 }
 
 // A working state the output guessed ends on a turn's end dated after it.
@@ -214,9 +222,11 @@ func TestCodexNeverWorksAtRest(t *testing.T) {
 		r.write(codexEvent(h.clock.Add(-time.Hour), "task_started", "turn-old"))
 		h.states.processAgent("b1", molten.AgentProcess{Agent: molten.AgentIdCodex, Pid: codexTestPid, StartMs: h.clock.UnixMilli()}, true)
 		h.states.setRollout("b1", molten.AgentIdCodex, codexTestPid, h.clock.UnixMilli(), r.path)
-		h.settle(time.Second)
+		for range 2 * int(rolloutRestGrace/time.Second) {
+			h.settle(time.Second)
+		}
 		if got := h.state("b1"); got != molten.AgentStateIdle {
-			t.Fatalf("a turn begun before the run is not its work: %q", got)
+			t.Fatalf("a turn begun before the run is not its work, however long it stays open: %q", got)
 		}
 	})
 	t.Run("another session's rollout", func(t *testing.T) {
@@ -241,7 +251,9 @@ func TestCodexNeverWorksAtRest(t *testing.T) {
 			t.Fatalf("the other pane reads its own: %q", h.state("b2"))
 		}
 	})
-	t.Run("a dead process", func(t *testing.T) {
+	// This one held before #3104 as well: the record goes with the process, whatever its rollout says. It pins that the
+	// rollout never brings a record back.
+	t.Run("a dead process, which ends the record whatever the rollout says", func(t *testing.T) {
 		h, r := codexPane(t)
 		h.clock = h.clock.Add(5 * time.Second)
 		r.write(codexEvent(h.clock, "task_started", "turn-1"))
@@ -263,8 +275,9 @@ func TestCodexNeverWorksAtRest(t *testing.T) {
 	})
 }
 
-// A pane whose hooks report keeps their word: its rollout is not read.
-func TestCodexHooksKeepTheLastWord(t *testing.T) {
+// A hooked pane still reads its rollout: a hook that reported is no proof that the hooks tell the turns (the trial's
+// PostToolUse trusted, UserPromptSubmit not).
+func TestCodexHookedPaneStillReadsItsRollout(t *testing.T) {
 	h, r := codexPane(t)
 	if err := h.report("b1", molten.AgentStateIdle, molten.AgentIdCodex); err != nil {
 		t.Fatal(err)
@@ -272,8 +285,8 @@ func TestCodexHooksKeepTheLastWord(t *testing.T) {
 	h.clock = h.clock.Add(5 * time.Second)
 	r.write(codexEvent(h.clock, "task_started", "turn-1"))
 	h.settle(time.Second)
-	if got := h.state("b1"); got != molten.AgentStateIdle {
-		t.Fatalf("the hooks' rest stands: %q", got)
+	if got := h.state("b1"); got != molten.AgentStateWorking {
+		t.Fatalf("a turn's start gives working, hooked or not: %q", got)
 	}
 }
 

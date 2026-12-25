@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
+	"github.com/wavetermdev/waveterm/pkg/molten/proctree"
 )
 
 // Codex keeps its rollout open while it runs (#799). Its notify links the session only at the end of a turn and its
@@ -83,8 +84,10 @@ func (a *CodexAdapter) MainSession(paths []string, isSubagent func(path string) 
 type runTrack struct {
 	agent   string
 	started int64
-	// holder: the process found holding the session last time, looked at first.
-	holder int32
+	// holder: the process found holding the session last time, and its start, looked at first while it is still that
+	// process (#3104: the states take the session as a proof, so a reused pid must not hand them another file).
+	holder      int32
+	holderStart int64
 	// settingsPath: the session whose settings are followed, read up to offset.
 	settingsPath string
 	offset       int64
@@ -133,7 +136,7 @@ func (m *Manager) processSession(run molten.AgentRunInfo, adapter Adapter) (stri
 	t := m.track(run.BlockId, run)
 	isSub := func(path string) bool { return m.isSubagentCached(adapter, path) }
 	tried := map[int32]bool{}
-	try := func(pid int32) (string, bool) {
+	try := func(pid int32, start int64) (string, bool) {
 		if pid <= 0 || tried[pid] {
 			return "", false
 		}
@@ -144,37 +147,61 @@ func (m *Manager) processSession(run molten.AgentRunInfo, adapter Adapter) (stri
 		}
 		m.lock.Lock()
 		defer m.lock.Unlock()
-		t.holder = pid
+		t.holder, t.holderStart = pid, start
 		return path, true
 	}
 	m.lock.Lock()
-	holder := t.holder
+	holder, holderStart := t.holder, t.holderStart
 	m.lock.Unlock()
-	if path, ok := try(holder); ok {
-		return path, true
-	}
-	if path, ok := try(run.Pid); ok {
-		return path, true
+	if holder == run.Pid {
+		if path, ok := try(run.Pid, run.PidStartMs); ok {
+			return path, true
+		}
 	}
 	if m.linkTable == nil {
-		return "", false
+		return try(run.Pid, run.PidStartMs)
 	}
 	table, err := m.linkTable()
 	if err != nil || table == nil {
-		return "", false
+		return try(run.Pid, run.PidStartMs)
 	}
 	if run.PidStartMs != 0 && !table.Same(run.Pid, run.PidStartMs) {
 		return "", false
+	}
+	if holder != run.Pid && heldByRun(table, run.Pid, holder, holderStart) {
+		if path, ok := try(holder, holderStart); ok {
+			return path, true
+		}
+	}
+	if path, ok := try(run.Pid, run.PidStartMs); ok {
+		return path, true
 	}
 	for i, p := range table.Descendants(run.Pid) {
 		if i >= maxLinkProcs {
 			break
 		}
-		if path, ok := try(p.Pid); ok {
+		if path, ok := try(p.Pid, p.StartMs); ok {
 			return path, true
 		}
 	}
 	return "", false
+}
+
+// heldByRun tells whether the process cached as the holder is still the one found: the same start, and still one of the
+// run's own processes.
+func heldByRun(table *proctree.Table, root int32, pid int32, start int64) bool {
+	if pid <= 0 || start <= 0 || !table.Same(pid, start) {
+		return false
+	}
+	for i, p := range table.Descendants(root) {
+		if i >= maxLinkProcs {
+			return false
+		}
+		if p.Pid == pid {
+			return true
+		}
+	}
+	return false
 }
 
 // linkProcess links a block to the session its agent's processes hold open, as a report of its own kind: like a

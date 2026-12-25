@@ -420,7 +420,12 @@ func (a *CodexAdapter) parseItem(item map[string]any, s *Session, at int64) {
 		s.ResolveTool(callId)
 		if s.Timeline() != nil {
 			content := codexOutputContent(item["output"])
-			s.NoteToolResult(callId, content, codexOutputFailed(content))
+			// Read on the output as Codex wrote it: a line the command printed is never its header.
+			failed := codexOutputFailed(content)
+			if kind == "custom_tool_call_output" {
+				content = codexScriptOutput(content)
+			}
+			s.NoteToolResult(callId, content, failed)
 			if kind == "function_call_output" {
 				s.NoteToolAnswersById(callId, codexAnswers(content))
 			}

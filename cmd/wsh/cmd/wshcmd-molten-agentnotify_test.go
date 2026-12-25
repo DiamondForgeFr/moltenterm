@@ -4,6 +4,7 @@
 package cmd
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -39,6 +40,20 @@ func TestParseMoltenAgentNotifyArgs(t *testing.T) {
 	found, _, err := rootCmd.Find([]string{"molten", "agent", "notify"})
 	if err != nil || found != moltenAgentNotifyCmd {
 		t.Fatalf("notify routes to %v (%v)", found.Name(), err)
+	}
+}
+
+// #3104: the done names the turn that ended, so the states can tell a late done of an earlier turn.
+func TestMoltenAgentNotifyNamesItsTurn(t *testing.T) {
+	var event moltenNotifyPayload
+	if err := json.Unmarshal([]byte(testNotifyPayload), &event); err != nil || event.TurnId != "1" {
+		t.Fatalf("the payload's turn id: %+v %v", event, err)
+	}
+	if got := notifyTurnId(" 019b-turn \n"); got != "019b-turn" {
+		t.Fatalf("an id is trimmed: %q", got)
+	}
+	if got := notifyTurnId(strings.Repeat("x", moltenNotifyTurnIdMax+1)); got != "" {
+		t.Fatalf("a longer id is none: %q", got)
 	}
 }
 
