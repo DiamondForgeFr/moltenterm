@@ -206,6 +206,12 @@ export function currentFeatureMatrix(): FeatureMatrix {
     return AgentFeaturesModel.getInstance().current();
 }
 
+// The matrix the window holds now, without asking wavesrv for it: for the rules that run on every render and in the stores, which
+// read one cell and never wait for an answer (the build's matrix equals wavesrv's, TestMatrixGoldenForInterface).
+export function matrixNow(): FeatureMatrix {
+    return globalStore.get(AgentFeaturesModel.getInstance().matrixAtom);
+}
+
 export function useFeatureMatrix(): FeatureMatrix {
     const model = AgentFeaturesModel.getInstance();
     const matrix = useAtomValue(model.matrixAtom, { store: globalStore });
