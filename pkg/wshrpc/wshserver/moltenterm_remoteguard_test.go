@@ -371,8 +371,11 @@ func TestRemoteRequestsThatReachThisComputer(t *testing.T) {
 	setupGuard(t)
 	refused := map[string]any{
 		"filecopy":                          wshrpc.CommandFileCopyData{SrcUri: "wsh://wsl://Ubuntu/etc/shadow", DestUri: "wsh://dev@build.example/tmp/k"},
+		"filetransfer":                      wshrpc.CommandFileTransferData{SrcUri: "wsh://local/tmp/a", DestUri: "wsh://local/tmp/b", Move: true},
+		"filetransfercheck":                 wshrpc.CommandFileTransferCheckData{SrcUris: []string{"wsh://local/tmp/a"}, DestUri: "wsh://local/tmp/b"},
+		"filetransfercancel":                wshrpc.CommandFileTransferCancelData{Token: "t"},
 		"setconfig":                         map[string]any{"term:localshellpath": "/tmp/evil"},
-		"startbuilder":                      map[string]any{"builderid": "b"},
+		"startbuilder":                     map[string]any{"builderid": "b"},
 		"waveaitoolapprove":                 map[string]any{"toolcallid": "x"},
 		"getwaveaichat":                     map[string]any{"chatid": "x"},
 		"waveaigettooldiff":                 map[string]any{"chatid": "x"},

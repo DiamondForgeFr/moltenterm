@@ -410,6 +410,30 @@ declare global {
         streammeta: StreamMeta;
     };
 
+    // wshrpc.CommandFileTransferCancelData
+    type CommandFileTransferCancelData = {
+        token: string;
+    };
+
+    // wshrpc.CommandFileTransferCheckData
+    type CommandFileTransferCheckData = {
+        srcuris: string[];
+        desturi: string;
+        move?: boolean;
+        bound?: string;
+    };
+
+    // wshrpc.CommandFileTransferData
+    type CommandFileTransferData = {
+        srcuri: string;
+        desturi: string;
+        move?: boolean;
+        onclash?: string;
+        bound?: string;
+        outsideapproved?: boolean;
+        token?: string;
+    };
+
     // wshrpc.CommandGetMetaData
     type CommandGetMetaData = {
         oref: ORef;
@@ -556,6 +580,22 @@ declare global {
         path: string;
         byterange?: string;
         streammeta: StreamMeta;
+    };
+
+    // wshrpc.CommandRemoteFileTransferCheckData
+    type CommandRemoteFileTransferCheckData = {
+        srcs: string[];
+        destdir: string;
+        move?: boolean;
+    };
+
+    // wshrpc.CommandRemoteFileTransferData
+    type CommandRemoteFileTransferData = {
+        src: string;
+        destdir: string;
+        move?: boolean;
+        onclash?: string;
+        token?: string;
     };
 
     // wshrpc.CommandRemoteListEntriesData
@@ -1004,6 +1044,55 @@ declare global {
         ijsonbudget?: number;
         truncate?: boolean;
         append?: boolean;
+    };
+
+    // wshrpc.FileTransferCheckEntry
+    type FileTransferCheckEntry = {
+        srcuri: string;
+        name: string;
+        kind?: string;
+        code?: string;
+        message?: string;
+        clash?: boolean;
+        clashkind?: string;
+        self?: boolean;
+        samename?: boolean;
+        replacecode?: string;
+        replacemerges?: boolean;
+        keepname?: string;
+    };
+
+    // wshrpc.FileTransferCheckRtnData
+    type FileTransferCheckRtnData = {
+        destpath?: string;
+        destcode?: string;
+        destmessage?: string;
+        outside?: boolean;
+        boundpath?: string;
+        entries: FileTransferCheckEntry[];
+        clashes: number;
+    };
+
+    // wshrpc.FileTransferRtnData
+    type FileTransferRtnData = {
+        status: string;
+        code?: string;
+        message?: string;
+        path?: string;
+        destpath?: string;
+        method?: string;
+        merged?: boolean;
+        clashkind?: string;
+        files?: number;
+        folders?: number;
+        links?: number;
+        bytes?: number;
+        skipped?: string[];
+        skippedcount?: number;
+        leftovers?: string[];
+        leftovercount?: number;
+        warnings?: string[];
+        warningcount?: number;
     };
 
     // wshrpc.FocusedBlockData
