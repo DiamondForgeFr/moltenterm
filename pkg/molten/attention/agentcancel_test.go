@@ -16,9 +16,9 @@ import (
 	"github.com/wavetermdev/waveterm/pkg/molten/agenthook"
 )
 
-// hook plays one hook event of the pane's agent through the real handler (agenthook.RunHookEvent) into these states,
+// hookEvent plays one hook event of the pane's agent through the real handler (agenthook.RunHookEvent) into these states,
 // as `molten agent hook` and wavesrv's route do; the companion's requests are left out.
-func (h *agentHarness) hook(t *testing.T, block string, agent string, input agenthook.HookInput) {
+func (h *agentHarness) hookEvent(t *testing.T, block string, agent string, input agenthook.HookInput) {
 	t.Helper()
 	err := agenthook.RunHookEvent(input, agent, block, func(command string, route string, data any) error {
 		if command != agenthook.AgentStateSetCommand {
@@ -98,24 +98,197 @@ func bookKeeping(at time.Time) []string {
 
 const interruptedForTool = "[Request interrupted by user for tool use]"
 
-// claudeAsking: a hooked Claude Code pane whose turn asked for a permission; the call is not in its transcript yet.
+// permissionReport plays the waiting report `molten agent permission` sends for a request left to the developer
+// (cmd/wsh's permissionWaiting): the first report of the wait, built by the same agenthook.WaitOf. transcript "" plays
+// the report of an earlier MoltenTerm, which named none.
+func (h *agentHarness) permissionReport(t *testing.T, block string, agentId string, transcript string) {
+	t.Helper()
+	req := agenthook.AgentStateRequest{BlockId: block, State: agenthook.AgentStateWaiting, Agent: "claude"}
+	if transcript != "" || agentId != "" {
+		agenthook.WaitOf(&req, agentId, transcript)
+	}
+	raw, err := json.Marshal(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var mreq molten.AgentStateRequest
+	if err := json.Unmarshal(raw, &mreq); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := h.states.report(mreq); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// lateNotification plays Claude Code's Notification hook for a permission, which comes seconds after the request.
+func (h *agentHarness) lateNotification(t *testing.T, s *claudeSession, agentId string) {
+	t.Helper()
+	h.hookEvent(t, "b1", "claude", agenthook.HookInput{HookEventName: agenthook.HookEventNotification, NotificationType: "permission_prompt",
+		Message: "Claude needs your permission to use Bash", SessionId: "s1", AgentId: agentId, TranscriptPath: s.path})
+}
+
+// claudeAsking: a hooked Claude Code pane whose turn asked for a permission, two seconds ago: `molten agent
+// permission` reported the wait, Claude Code's Notification has not come yet, and the call is not in the transcript.
 func claudeAsking(t *testing.T) (*agentHarness, *claudeSession) {
 	t.Helper()
 	h := makeAgentHarness()
 	s := makeClaudeSession(t)
 	h.out("b1", cmdMark("claude"))
-	h.hook(t, "b1", "claude", agenthook.HookInput{HookEventName: agenthook.HookEventSessionStart, Source: "startup", SessionId: "s1", TranscriptPath: s.path})
+	h.hookEvent(t, "b1", "claude", agenthook.HookInput{HookEventName: agenthook.HookEventSessionStart, Source: "startup", SessionId: "s1", TranscriptPath: s.path})
 	h.clock = h.clock.Add(5 * time.Second)
 	s.write(userPrompt(h.clock, "Run the demo tests"))
-	h.hook(t, "b1", "claude", agenthook.HookInput{HookEventName: agenthook.HookEventUserPromptSubmit, SessionId: "s1", TranscriptPath: s.path})
+	h.hookEvent(t, "b1", "claude", agenthook.HookInput{HookEventName: agenthook.HookEventUserPromptSubmit, SessionId: "s1", TranscriptPath: s.path})
 	h.clock = h.clock.Add(3 * time.Second)
-	h.hook(t, "b1", "claude", agenthook.HookInput{HookEventName: agenthook.HookEventNotification, NotificationType: "permission_prompt",
-		Message: "Claude needs your permission to use Bash", SessionId: "s1", TranscriptPath: s.path})
+	h.permissionReport(t, "b1", "", s.path)
 	if got := h.runState("b1"); got != molten.AgentStateWaiting {
 		t.Fatalf("the permission request waits, got %q", got)
 	}
 	h.clock = h.clock.Add(2 * time.Second)
 	return h, s
+}
+
+// The real trial of #3101: Escape 3 s after the request, before Claude Code's Notification, which comes after the
+// cancellation. The pane is at rest and stays so; the terminal's own late notification does not bring the wait back.
+func TestCancelledInItsFirstSecondsStaysAtRest(t *testing.T) {
+	t.Parallel()
+	h, s := claudeAsking(t)
+	h.clock = h.clock.Add(time.Second)
+	h.states.input("b1", []byte("\x1b"))
+	h.out("b1", interruptedLine)
+	h.clock = h.clock.Add(50 * time.Millisecond)
+	s.write(rejectedCall(h.clock), userText(h.clock, interruptedForTool))
+	h.settle(time.Second)
+	if got := h.runState("b1"); got != molten.AgentStateIdle {
+		t.Fatalf("cancelled 3 s after the request: at rest, got %q", got)
+	}
+	h.clock = h.clock.Add(3 * time.Second)
+	s.write(bookKeeping(h.clock)...)
+	h.lateNotification(t, s, "")
+	h.out("b1", "\x1b]9;Claude needs your permission to use Bash\x07")
+	h.settle(time.Minute)
+	if got := h.runState("b1"); got != molten.AgentStateIdle {
+		t.Fatalf("the late notification of the cancelled request does not bring the wait back, got %q", got)
+	}
+	// A new turn and its own request wait as before.
+	s.write(userPrompt(h.clock, "Use the short suite"))
+	h.hookEvent(t, "b1", "claude", agenthook.HookInput{HookEventName: agenthook.HookEventUserPromptSubmit, SessionId: "s1", TranscriptPath: s.path})
+	h.permissionReport(t, "b1", "", s.path)
+	if got := h.runState("b1"); got != molten.AgentStateWaiting {
+		t.Fatalf("the next turn's request waits, got %q", got)
+	}
+}
+
+// A turn that starts by itself after the cancellation (a background job's end, with no UserPromptSubmit) and asks: its
+// record in the transcript tells its request from the late one.
+func TestARequestOfANewTurnAfterACancellationWaits(t *testing.T) {
+	t.Parallel()
+	h, s := claudeAsking(t)
+	h.states.input("b1", []byte("\x1b"))
+	s.write(userText(h.clock, interruptedForTool))
+	h.settle(time.Second)
+	if got := h.runState("b1"); got != molten.AgentStateIdle {
+		t.Fatalf("cancelled: at rest, got %q", got)
+	}
+	h.clock = h.clock.Add(20 * time.Second)
+	s.write(userPrompt(h.clock, "<task-notification><task-id>bdemo1</task-id><status>completed</status></task-notification>"))
+	h.lateNotification(t, s, "")
+	if got := h.runState("b1"); got != molten.AgentStateWaiting {
+		t.Fatalf("a new turn's request waits, got %q", got)
+	}
+}
+
+// An earlier MoltenTerm's permission report names no transcript: the key typed then is kept, and counts once the
+// Notification names it, the record's date being the bound.
+func TestAKeyBeforeTheTranscriptIsNamedCounts(t *testing.T) {
+	t.Parallel()
+	h := makeAgentHarness()
+	s := makeClaudeSession(t)
+	h.out("b1", cmdMark("claude"))
+	h.hookEvent(t, "b1", "claude", agenthook.HookInput{HookEventName: agenthook.HookEventSessionStart, Source: "resume", SessionId: "s1", TranscriptPath: s.path})
+	s.write(userText(h.clock, interruptedForTool))
+	h.clock = h.clock.Add(time.Minute)
+	s.write(userPrompt(h.clock, "Run the demo tests"))
+	h.hookEvent(t, "b1", "claude", agenthook.HookInput{HookEventName: agenthook.HookEventUserPromptSubmit, SessionId: "s1", TranscriptPath: s.path})
+	h.clock = h.clock.Add(time.Second)
+	h.permissionReport(t, "b1", "", "")
+	h.clock = h.clock.Add(time.Second)
+	h.states.input("b1", []byte("\x1b"))
+	h.settle(time.Second)
+	if got := h.runState("b1"); got != molten.AgentStateWaiting {
+		t.Fatalf("an earlier turn's interruption is not this request's end, got %q", got)
+	}
+	s.write(userText(h.clock, interruptedForTool))
+	h.settle(2 * time.Second)
+	if got := h.runState("b1"); got != molten.AgentStateWaiting {
+		t.Fatalf("with no transcript named the wait stands, got %q", got)
+	}
+	h.lateNotification(t, s, "")
+	h.settle(time.Second)
+	if got := h.runState("b1"); got != molten.AgentStateIdle {
+		t.Fatalf("once the transcript is named, the key typed before counts, got %q", got)
+	}
+}
+
+// A sub-agent's question is a second dialog the main session's interruption may leave open: the pane keeps waiting,
+// whether its report comes before the key, or between the transcript's read and its result.
+func TestASubagentsDialogKeepsThePaneWaiting(t *testing.T) {
+	t.Parallel()
+	h, s := claudeAsking(t)
+	h.lateNotification(t, s, "sub-7")
+	h.states.input("b1", []byte("\x1b"))
+	s.write(userText(h.clock, interruptedForTool))
+	h.settle(time.Second)
+	h.settle(time.Minute)
+	if got := h.runState("b1"); got != molten.AgentStateWaiting {
+		t.Fatalf("a sub-agent's dialog keeps the pane waiting, got %q", got)
+	}
+
+	h, s = claudeAsking(t)
+	h.permissionReport(t, "b1", "sub-7", s.path)
+	h.states.input("b1", []byte("\x1b"))
+	s.write(userText(h.clock, interruptedForTool))
+	h.settle(time.Second)
+	h.settle(time.Minute)
+	if got := h.runState("b1"); got != molten.AgentStateWaiting {
+		t.Fatalf("a sub-agent's permission keeps the pane waiting, got %q", got)
+	}
+
+	h, s = claudeAsking(t)
+	h.states.input("b1", []byte("\x1b"))
+	s.write(userText(h.clock, interruptedForTool))
+	checks := h.states.cancelChecks()
+	if len(checks) != 1 {
+		t.Fatalf("one check, got %v", checks)
+	}
+	h.lateNotification(t, s, "sub-7")
+	found, end := claudeInterruptedAfter(checks[0].path, checks[0].offset, checks[0].since)
+	if !found {
+		t.Fatal("the record is there")
+	}
+	h.states.cancelled(checks[0], end)
+	if got := h.runState("b1"); got != molten.AgentStateWaiting {
+		t.Fatalf("a sub-agent's report between the read and its result keeps the pane waiting, got %q", got)
+	}
+}
+
+// A hook's report between the read and its result wins, even when it brings the pane back to waiting: the read was
+// for the earlier wait.
+func TestAReportBetweenTheReadAndItsResultWins(t *testing.T) {
+	t.Parallel()
+	h, s := claudeAsking(t)
+	h.states.input("b1", []byte("\x1b"))
+	s.write(userText(h.clock, interruptedForTool))
+	checks := h.states.cancelChecks()
+	h.hookEvent(t, "b1", "claude", agenthook.HookInput{HookEventName: agenthook.HookEventPostToolUse, SessionId: "s1", TranscriptPath: s.path})
+	h.permissionReport(t, "b1", "", s.path)
+	found, end := claudeInterruptedAfter(checks[0].path, checks[0].offset, checks[0].since)
+	if !found {
+		t.Fatal("the record is there")
+	}
+	h.states.cancelled(checks[0], end)
+	if got := h.runState("b1"); got != molten.AgentStateWaiting {
+		t.Fatalf("the new wait stands, got %q", got)
+	}
 }
 
 // #3101: Escape, or "No" picked with its digit, at a permission request. Claude Code writes the interruption and
@@ -141,7 +314,7 @@ func TestCancelledPermissionRequestSettlesIdle(t *testing.T) {
 			t.Fatalf("%q: it stays at rest, got %q", key, got)
 		}
 		// Its next turn is reported as before.
-		h.hook(t, "b1", "claude", agenthook.HookInput{HookEventName: agenthook.HookEventUserPromptSubmit, SessionId: "s1", TranscriptPath: s.path})
+		h.hookEvent(t, "b1", "claude", agenthook.HookInput{HookEventName: agenthook.HookEventUserPromptSubmit, SessionId: "s1", TranscriptPath: s.path})
 		if got := h.runState("b1"); got != molten.AgentStateWorking {
 			t.Fatalf("%q: the next turn works, got %q", key, got)
 		}
@@ -180,10 +353,10 @@ func TestOnlyALaterInterruptionEndsTheWait(t *testing.T) {
 	// The second one is dated later than the request (a clock put back since): it was written before, all the same.
 	s.write(userPrompt(earlier, "First try"), userText(earlier.Add(time.Second), interruptedForTool), userText(earlier.Add(time.Hour), interruptedForTool))
 	h.out("b1", cmdMark("claude"))
-	h.hook(t, "b1", "claude", agenthook.HookInput{HookEventName: agenthook.HookEventSessionStart, Source: "resume", SessionId: "s1", TranscriptPath: s.path})
+	h.hookEvent(t, "b1", "claude", agenthook.HookInput{HookEventName: agenthook.HookEventSessionStart, Source: "resume", SessionId: "s1", TranscriptPath: s.path})
 	h.clock = h.clock.Add(time.Minute)
-	h.hook(t, "b1", "claude", agenthook.HookInput{HookEventName: agenthook.HookEventUserPromptSubmit, SessionId: "s1", TranscriptPath: s.path})
-	h.hook(t, "b1", "claude", agenthook.HookInput{HookEventName: agenthook.HookEventNotification, NotificationType: "permission_prompt",
+	h.hookEvent(t, "b1", "claude", agenthook.HookInput{HookEventName: agenthook.HookEventUserPromptSubmit, SessionId: "s1", TranscriptPath: s.path})
+	h.hookEvent(t, "b1", "claude", agenthook.HookInput{HookEventName: agenthook.HookEventNotification, NotificationType: "permission_prompt",
 		Message: "Claude needs your permission to use Bash", SessionId: "s1", TranscriptPath: s.path})
 	h.clock = h.clock.Add(time.Second)
 	h.states.input("b1", []byte("\x1b"))
@@ -205,6 +378,7 @@ func TestCancelReadsFollowTheKeys(t *testing.T) {
 	t.Parallel()
 	h, s := claudeAsking(t)
 	s.write(userText(h.clock, interruptedForTool))
+	h.settle(time.Second)
 	h.settle(time.Minute)
 	if got := h.runState("b1"); got != molten.AgentStateWaiting {
 		t.Fatalf("nothing is read before a key is typed, got %q", got)
@@ -227,7 +401,7 @@ func TestCancelReadsFollowTheKeys(t *testing.T) {
 	// "1" allowed the call: its PostToolUse reports working, and the state is the hook's.
 	h, s = claudeAsking(t)
 	h.states.input("b1", []byte("1"))
-	h.hook(t, "b1", "claude", agenthook.HookInput{HookEventName: agenthook.HookEventPostToolUse, SessionId: "s1", TranscriptPath: s.path})
+	h.hookEvent(t, "b1", "claude", agenthook.HookInput{HookEventName: agenthook.HookEventPostToolUse, SessionId: "s1", TranscriptPath: s.path})
 	s.write(userText(h.clock, interruptedForTool))
 	h.settle(time.Second)
 	if got := h.runState("b1"); got != molten.AgentStateWorking {
@@ -240,8 +414,8 @@ func TestCancelReadsFollowTheKeys(t *testing.T) {
 func TestCancelNeedsAClaudeTranscript(t *testing.T) {
 	t.Parallel()
 	h, s := claudeAsking(t)
-	h.hook(t, "b1", "claude", agenthook.HookInput{HookEventName: agenthook.HookEventUserPromptSubmit, SessionId: "s1", TranscriptPath: s.path})
-	h.hook(t, "b1", "claude", agenthook.HookInput{HookEventName: agenthook.HookEventNotification, NotificationType: "permission_prompt",
+	h.hookEvent(t, "b1", "claude", agenthook.HookInput{HookEventName: agenthook.HookEventUserPromptSubmit, SessionId: "s1", TranscriptPath: s.path})
+	h.hookEvent(t, "b1", "claude", agenthook.HookInput{HookEventName: agenthook.HookEventNotification, NotificationType: "permission_prompt",
 		Message: "Claude needs your permission to use Bash", SessionId: "s1", AgentId: "sub1", TranscriptPath: s.path})
 	h.states.input("b1", []byte("\x1b"))
 	s.write(userText(h.clock, interruptedForTool))
@@ -254,9 +428,9 @@ func TestCancelNeedsAClaudeTranscript(t *testing.T) {
 	cs := makeClaudeSession(t)
 	cs.write(`{"timestamp":"` + stamp(c.clock) + `","type":"session_meta","payload":{"id":"s2"}}`)
 	c.out("b1", cmdMark("codex"))
-	c.hook(t, "b1", "codex", agenthook.HookInput{HookEventName: agenthook.HookEventSessionStart, Source: "startup", SessionId: "s2", TranscriptPath: cs.path})
-	c.hook(t, "b1", "codex", agenthook.HookInput{HookEventName: agenthook.HookEventUserPromptSubmit, SessionId: "s2", TranscriptPath: cs.path})
-	c.hook(t, "b1", "codex", agenthook.HookInput{HookEventName: agenthook.HookEventPermissionRequest, SessionId: "s2", TranscriptPath: cs.path})
+	c.hookEvent(t, "b1", "codex", agenthook.HookInput{HookEventName: agenthook.HookEventSessionStart, Source: "startup", SessionId: "s2", TranscriptPath: cs.path})
+	c.hookEvent(t, "b1", "codex", agenthook.HookInput{HookEventName: agenthook.HookEventUserPromptSubmit, SessionId: "s2", TranscriptPath: cs.path})
+	c.hookEvent(t, "b1", "codex", agenthook.HookInput{HookEventName: agenthook.HookEventPermissionRequest, SessionId: "s2", TranscriptPath: cs.path})
 	c.states.input("b1", []byte("\x1b"))
 	cs.write(userText(c.clock, interruptedForTool))
 	c.settle(time.Second)
@@ -268,19 +442,59 @@ func TestCancelNeedsAClaudeTranscript(t *testing.T) {
 func TestTranscriptInterruptedSkipsLongLines(t *testing.T) {
 	t.Parallel()
 	at := time.Unix(1_000_000, 0)
+	interrupted := func(s string) bool {
+		found, _ := transcriptInterrupted(strings.NewReader(s), at.UnixMilli())
+		return found
+	}
 	long := `{"type":"user","message":{"role":"user","content":"` + strings.Repeat("x", 2*cancelLineMax) + ` [Request interrupted by user]"},"timestamp":"` + stamp(at) + `"}`
-	if transcriptInterrupted(strings.NewReader(long+"\n"), at.UnixMilli()) {
+	if interrupted(long + "\n") {
 		t.Fatal("a line longer than a record of the interruption is skipped")
 	}
-	if !transcriptInterrupted(strings.NewReader(long+"\n"+userText(at, "[Request interrupted by user]")), at.UnixMilli()) {
+	if !interrupted(long + "\n" + userText(at, "[Request interrupted by user]")) {
 		t.Fatal("the record after a long line, without its newline yet, is read")
 	}
 	sidechain := strings.Replace(userText(at, interruptedForTool), `"type":"user"`, `"type":"user","isSidechain":true`, 1)
-	if transcriptInterrupted(strings.NewReader(sidechain+"\n"), at.UnixMilli()) {
+	if interrupted(sidechain + "\n") {
 		t.Fatal("a sub-agent's own record is not the main turn's")
 	}
-	if transcriptInterrupted(strings.NewReader(userText(at, "Please write [Request interrupted by user] in the docs")+"\n"), at.UnixMilli()) {
+	if interrupted(userText(at, "Please write [Request interrupted by user] in the docs") + "\n") {
 		t.Fatal("words that only quote it are no interruption")
+	}
+	// Where the record ends is where a late report's turn is looked for from.
+	first := userPrompt(at, "Run it") + "\n"
+	record := userText(at, interruptedForTool) + "\n"
+	if found, end := transcriptInterrupted(strings.NewReader(first+record+userPrompt(at, "Next")+"\n"), at.UnixMilli()); !found || end != int64(len(first+record)) {
+		t.Fatalf("found %v, ends at %d, want %d", found, end, len(first+record))
+	}
+}
+
+// The reads are bounded and never stall: a file shorter than the size kept at the wait's start is another file, what
+// lies past 4 MiB is not read, and a FIFO in a transcript's place is never opened.
+func TestCancelReadsAreBounded(t *testing.T) {
+	t.Parallel()
+	s := makeClaudeSession(t)
+	at := time.Unix(1_000_000, 0)
+	s.write(userText(at, interruptedForTool))
+	if found, _ := claudeInterruptedAfter(s.path, 1<<20, at.UnixMilli()); found {
+		t.Fatal("a file shorter than the size kept at the wait's start is not read")
+	}
+	if found, _ := claudeInterruptedAfter(s.path, 0, at.UnixMilli()); !found {
+		t.Fatal("the same file from its start holds the record")
+	}
+
+	big := makeClaudeSession(t)
+	filler := `{"type":"progress","data":"` + strings.Repeat("y", 1000) + `"}`
+	lines := make([]string, cancelReadMax/len(filler)+2)
+	for i := range lines {
+		lines[i] = filler
+	}
+	big.write(lines...)
+	big.write(userText(at, interruptedForTool))
+	if found, _ := claudeInterruptedAfter(big.path, 0, at.UnixMilli()); found {
+		t.Fatal("a record past 4 MiB of the wait's start is not read")
+	}
+	if !claudeTurnAfter(big.path, 0) {
+		t.Fatal("past 4 MiB, a turn is taken to have started: a wait is never dropped on a doubt")
 	}
 }
 
@@ -296,7 +510,7 @@ func TestLaunchOutputBeforeSessionStartSettlesAtPrompt(t *testing.T) {
 	if got := h.runState("b1"); got != molten.AgentStateWorking {
 		t.Fatalf("the launch's output reads as work before any hook, got %q", got)
 	}
-	h.hook(t, "b1", "claude", agenthook.HookInput{HookEventName: agenthook.HookEventSessionStart, Source: "startup", SessionId: "s1", TranscriptPath: s.path})
+	h.hookEvent(t, "b1", "claude", agenthook.HookInput{HookEventName: agenthook.HookEventSessionStart, Source: "startup", SessionId: "s1", TranscriptPath: s.path})
 	// The last frames of its first screen, then nothing: it waits at its prompt.
 	h.stream("b1", 100*time.Millisecond, time.Second)
 	h.settle(activityQuiet - time.Second)
@@ -309,7 +523,7 @@ func TestLaunchOutputBeforeSessionStartSettlesAtPrompt(t *testing.T) {
 	}
 
 	// A turn that really starts is the hooks', and quiet output does not end it.
-	h.hook(t, "b1", "claude", agenthook.HookInput{HookEventName: agenthook.HookEventUserPromptSubmit, SessionId: "s1", TranscriptPath: s.path})
+	h.hookEvent(t, "b1", "claude", agenthook.HookInput{HookEventName: agenthook.HookEventUserPromptSubmit, SessionId: "s1", TranscriptPath: s.path})
 	h.settle(time.Minute)
 	if got := h.runState("b1"); got != molten.AgentStateWorking {
 		t.Fatalf("a hook's working is not ended by quiet output, got %q", got)
@@ -322,9 +536,9 @@ func TestStartKeepsAHookedTurn(t *testing.T) {
 	h := makeAgentHarness()
 	s := makeClaudeSession(t)
 	h.out("b1", cmdMark("claude"))
-	h.hook(t, "b1", "claude", agenthook.HookInput{HookEventName: agenthook.HookEventUserPromptSubmit, SessionId: "s1", TranscriptPath: s.path})
+	h.hookEvent(t, "b1", "claude", agenthook.HookInput{HookEventName: agenthook.HookEventUserPromptSubmit, SessionId: "s1", TranscriptPath: s.path})
 	h.stream("b1", 100*time.Millisecond, 3*time.Second)
-	h.hook(t, "b1", "claude", agenthook.HookInput{HookEventName: agenthook.HookEventSessionStart, Source: "resume", SessionId: "s1", TranscriptPath: s.path})
+	h.hookEvent(t, "b1", "claude", agenthook.HookInput{HookEventName: agenthook.HookEventSessionStart, Source: "resume", SessionId: "s1", TranscriptPath: s.path})
 	h.settle(time.Minute)
 	if got := h.runState("b1"); got != molten.AgentStateWorking {
 		t.Fatalf("a start over a hook's turn keeps it, got %q", got)

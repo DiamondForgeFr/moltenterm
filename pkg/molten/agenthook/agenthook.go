@@ -52,6 +52,9 @@ type AgentStateRequest struct {
 	Transcript            string `json:"transcript,omitempty"`
 	// SessionId: the hook's session_id, for the main session's reports (#2474).
 	SessionId string `json:"sessionid,omitempty"`
+	// WaitFor: a waiting report is a sub-agent's question (its agent_id), shown in the pane like the main session's
+	// own (#3101); its Transcript is left empty.
+	WaitFor string `json:"waitfor,omitempty"`
 }
 
 // ValidAgentState and ValidAgentId accept what molten.ValidAgentState and molten.ValidAgentId accept, without a

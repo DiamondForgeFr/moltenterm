@@ -17,22 +17,31 @@ import (
 	"github.com/wavetermdev/waveterm/pkg/molten"
 )
 
-// A cancelled request (#3101). Claude Code asks a permission (its Notification hook: waiting), and the developer
-// presses Escape, or picks "No": Claude Code is back at its prompt ("Interrupted · What should Claude do instead?")
-// and runs no hook at all, no Stop, no PostToolUse. Its waiting state stood until a next whole turn, and every message
-// to the pane was refused meanwhile.
+// A cancelled request (#3101). Claude Code asks a permission (`molten agent permission`, then its Notification hook
+// seconds later: waiting), and the developer presses Escape, or picks "No": Claude Code is back at its prompt
+// ("Interrupted · What should Claude do instead?") and runs no hook at all, no Stop, no PostToolUse. Its waiting state
+// stood until a next whole turn, and every message to the pane was refused meanwhile.
 //
 // A key alone proves nothing: Escape may only leave a text field of the dialog, or one level of it, and a digit may be
 // a word of that field. What proves the end is the record Claude Code writes in the session's transcript when the user
-// interrupts the turn ("[Request interrupted by user for tool use]"), written after the dialog: the transcript's size
-// when the hook said waiting bounds where it may be, and its own date must not be older than the wait. While a question
-// is open its call is not in the transcript yet, and book-keeping records are written at any time: neither an open call
-// nor the file's growth or date says anything, so only that record counts. With no transcript (a user's own hook, a
-// terminal signal), the wait stands as before.
+// interrupts the turn ("[Request interrupted by user for tool use]"), written after the dialog and dated after the
+// wait's start. Where the transcript stood when the wait started bounds where it may be; when the first report of the
+// wait named no transcript, the record's date is the bound, over the end of the file. While a question is open its call
+// is not in the transcript yet, and book-keeping records are written at any time: neither an open call nor the file's
+// growth or date says anything, so only that record counts.
 //
-// The transcript is read only after the developer typed in the waiting pane, for cancelReadWindow, once a settle
-// tick, without the states' lock. Codex and Kimi keep their own ways (Kimi's Interrupt and PermissionResult hooks
-// report; Codex's rollout is another format): this reads Claude Code's transcripts only.
+// Every report of a wait says whose it is (agenthook.WaitOf): the main session's names its transcript, a sub-agent's
+// question names the sub-agent. A sub-agent's question, or a report naming another transcript, may be a second dialog
+// the interruption does not close: the wait is then never ended this way. A wait whose reports name no transcript at all
+// (a user's own hook, a terminal signal) stands as before.
+//
+// The transcript is read only after the developer typed in the waiting pane, for cancelReadWindow, once a settle tick,
+// without the states' lock; a key typed before the transcript is named is kept and counts from then. Claude Code's
+// Notification for the request comes seconds after it, maybe after the cancellation: a main session's wait reported
+// after a cancellation is that late one, unless the transcript holds a turn written since the interruption.
+//
+// Codex and Kimi keep their own ways (Kimi's Interrupt and PermissionResult hooks report; Codex's rollout is another
+// format): this reads Claude Code's transcripts only.
 
 const (
 	// cancelReadWindow: how long after a key typed in a waiting pane its transcript is read for the interruption.
@@ -49,23 +58,74 @@ var (
 	claudeInterruptMarker = []byte("[Request interrupted by user")
 )
 
-// typedInWaitLocked: the developer typed in a pane whose agent waits for an answer from a hook that named its
-// transcript; it is read for the request's cancellation from now for cancelReadWindow.
-func (a *agentStates) typedInWaitLocked(blockId string, now time.Time) {
+// armCancelReadLocked: the developer typed in a pane whose agent waits for an answer; its transcript is read for the
+// request's cancellation from now for cancelReadWindow, or from when a report names it.
+func (a *agentStates) armCancelReadLocked(blockId string, now time.Time) {
 	rec := a.records[blockId]
-	if rec == nil || !rec.running || rec.state != molten.AgentStateWaiting || rec.waitTranscript == "" {
+	if rec == nil || !rec.running || rec.state != molten.AgentStateWaiting || rec.waitDisarmed {
+		return
+	}
+	if rec.waitTranscript == "" {
+		rec.waitTyped = now.UnixMilli()
 		return
 	}
 	rec.cancelUntil = now.Add(cancelReadWindow).UnixMilli()
 }
 
-// waitedLocked keeps, for a main session's waiting a hook reported, where its transcript stood: the first report of
-// the wait that names it (a terminal signal for the same dialog may have come first).
-func (a *agentStates) waitedLocked(rec *agentRecord, req molten.AgentStateRequest, size int64) {
-	if rec.state != molten.AgentStateWaiting || req.Subagent != "" || size < 0 || rec.waitTranscript != "" {
+func disarmCancelLocked(rec *agentRecord) {
+	rec.waitDisarmed, rec.cancelUntil, rec.waitTyped = true, 0, 0
+}
+
+// waitedLocked notes whose wait a report of the waiting state is. entered: the report started the wait, so the
+// transcript's size then is where an interruption may be written from.
+func (a *agentStates) waitedLocked(rec *agentRecord, req molten.AgentStateRequest, size int64, entered bool) {
+	if rec.state != molten.AgentStateWaiting || req.Subagent != "" {
 		return
 	}
-	rec.waitTranscript, rec.waitOffset = req.Transcript, size
+	if req.WaitFor != "" {
+		disarmCancelLocked(rec)
+		return
+	}
+	if size < 0 || rec.waitDisarmed {
+		return
+	}
+	if rec.waitTranscript != "" {
+		if req.Transcript != rec.waitTranscript {
+			disarmCancelLocked(rec)
+		}
+		return
+	}
+	rec.waitTranscript = req.Transcript
+	rec.waitOffset = size
+	if !entered {
+		rec.waitOffset = max(size-cancelReadMax, 0)
+	}
+	if rec.waitTyped != 0 {
+		rec.cancelUntil = a.now().Add(cancelReadWindow).UnixMilli()
+	}
+}
+
+// lateWait tells whether a main session's wait report comes after its request was cancelled, for the same session,
+// with no turn in the transcript since the interruption: Claude Code's late Notification for that request.
+func (a *agentStates) lateWait(req molten.AgentStateRequest) bool {
+	if req.State != molten.AgentStateWaiting || req.Subagent != "" || req.WaitFor != "" || !validTranscript(req.Transcript) {
+		return false
+	}
+	path, end := a.cancelledAt(req.BlockId)
+	if path != req.Transcript {
+		return false
+	}
+	return !claudeTurnAfter(path, end)
+}
+
+func (a *agentStates) cancelledAt(blockId string) (string, int64) {
+	a.lock.Lock()
+	defer a.lock.Unlock()
+	rec := a.records[blockId]
+	if rec == nil {
+		return "", 0
+	}
+	return rec.cancelledPath, rec.cancelledEnd
 }
 
 type cancelCheck struct {
@@ -80,10 +140,11 @@ type cancelCheck struct {
 // cancelled.
 func (a *agentStates) settleCancelled() {
 	for _, c := range a.cancelChecks() {
-		if !claudeInterruptedAfter(c.path, c.offset, c.since) {
+		found, end := claudeInterruptedAfter(c.path, c.offset, c.since)
+		if !found {
 			continue
 		}
-		a.cancelled(c)
+		a.cancelled(c, end)
 	}
 }
 
@@ -96,7 +157,7 @@ func (a *agentStates) cancelChecks() []cancelCheck {
 		if rec.cancelUntil == 0 {
 			continue
 		}
-		if now > rec.cancelUntil || !rec.running || rec.state != molten.AgentStateWaiting || rec.agent != molten.AgentIdClaude {
+		if now > rec.cancelUntil || !rec.running || rec.state != molten.AgentStateWaiting || rec.agent != molten.AgentIdClaude || rec.waitDisarmed {
 			rec.cancelUntil = 0
 			continue
 		}
@@ -105,59 +166,115 @@ func (a *agentStates) cancelChecks() []cancelCheck {
 	return rtn
 }
 
-// cancelled applies a read interruption, unless the state moved meanwhile (a hook reported: it says more).
-func (a *agentStates) cancelled(c cancelCheck) {
+// cancelled applies a read interruption, unless the wait moved meanwhile: a hook reported a state, or a report of
+// another dialog came (a sub-agent's question, another transcript).
+func (a *agentStates) cancelled(c cancelCheck, end int64) {
 	a.lock.Lock()
 	defer a.lock.Unlock()
 	rec := a.records[c.blockId]
-	if rec == nil || !rec.running || rec.state != molten.AgentStateWaiting || rec.stateSeq != c.seq {
+	if rec == nil || !rec.running || rec.state != molten.AgentStateWaiting || rec.stateSeq != c.seq || rec.waitDisarmed || rec.waitTranscript != c.path {
 		return
 	}
 	// The interrupted turn's sub-agents may never report their stop (#1771), as after an interrupt while working.
 	a.forgetSubagentsLocked(c.blockId, rec)
 	a.setStateLocked(c.blockId, rec, molten.AgentStateIdle, "")
+	rec.cancelledPath, rec.cancelledEnd = c.path, end
 }
 
-// claudeInterruptedAfter tells whether a Claude Code transcript holds, past offset, the record of the user
-// interrupting the turn, dated at or after since (Unix milliseconds).
-func claudeInterruptedAfter(path string, offset int64, since int64) bool {
+// openTranscript opens a regular transcript file at offset; a FIFO or a device is never opened, so a read never blocks
+// the settle ticker.
+func openTranscript(path string, offset int64) (*os.File, int64, bool) {
 	if !validTranscript(path) || offset < 0 {
-		return false
+		return nil, 0, false
+	}
+	fi, err := os.Stat(path)
+	if err != nil || !fi.Mode().IsRegular() {
+		return nil, 0, false
 	}
 	f, err := os.Open(path)
 	if err != nil {
-		return false
+		return nil, 0, false
 	}
-	defer f.Close()
-	fi, err := f.Stat()
-	// A file shorter than at the wait's start is not the one the wait was read from.
+	fi, err = f.Stat()
 	if err != nil || !fi.Mode().IsRegular() || fi.Size() < offset {
-		return false
+		f.Close()
+		return nil, 0, false
 	}
 	if _, err := f.Seek(offset, io.SeekStart); err != nil {
-		return false
+		f.Close()
+		return nil, 0, false
 	}
-	return transcriptInterrupted(io.LimitReader(f, cancelReadMax), since)
+	return f, fi.Size(), true
 }
 
-// transcriptInterrupted reads JSON Lines records for the interruption; a line longer than cancelLineMax is skipped.
-func transcriptInterrupted(r io.Reader, since int64) bool {
+// claudeInterruptedAfter tells whether a Claude Code transcript holds, past offset, the record of the user
+// interrupting the turn, dated at or after since (Unix milliseconds), and where that record's line ends.
+func claudeInterruptedAfter(path string, offset int64, since int64) (bool, int64) {
+	// A file shorter than at the wait's start is not the one the wait was read from.
+	f, _, ok := openTranscript(path, offset)
+	if !ok {
+		return false, 0
+	}
+	defer f.Close()
+	found, read := transcriptInterrupted(io.LimitReader(f, cancelReadMax), since)
+	return found, offset + read
+}
+
+// transcriptLines calls fn with each JSON Lines record of r, and with nil for a line longer than cancelLineMax, until
+// fn returns true; it gives what it read up to the end of that line.
+func transcriptLines(r io.Reader, fn func(line []byte) bool) (bool, int64) {
 	br := bufio.NewReaderSize(r, cancelLineMax)
 	skipping := false
+	var read int64
 	for {
 		line, err := br.ReadSlice('\n')
+		read += int64(len(line))
 		if errors.Is(err, bufio.ErrBufferFull) {
+			if !skipping && fn(nil) {
+				return true, read
+			}
 			skipping = true
 			continue
 		}
-		if !skipping && isInterruptRecord(line, since) {
-			return true
+		if !skipping && len(line) > 0 && fn(line) {
+			return true, read
 		}
 		skipping = false
 		if err != nil {
-			return false
+			return false, read
 		}
 	}
+}
+
+// transcriptInterrupted reads JSON Lines records for the interruption; a line longer than cancelLineMax is skipped.
+func transcriptInterrupted(r io.Reader, since int64) (bool, int64) {
+	return transcriptLines(r, func(line []byte) bool {
+		return line != nil && isInterruptRecord(line, since)
+	})
+}
+
+// claudeTurnAfter tells whether the transcript holds a turn's record (the user's or the assistant's) past end: a turn
+// that started since the interruption. What cannot be read counts as one, so a wait is never dropped on a doubt.
+func claudeTurnAfter(path string, end int64) bool {
+	f, size, ok := openTranscript(path, end)
+	if !ok {
+		return true
+	}
+	defer f.Close()
+	if size-end > cancelReadMax {
+		return true
+	}
+	found, _ := transcriptLines(f, func(line []byte) bool {
+		if line == nil {
+			return true
+		}
+		var rec claudeTranscriptRecord
+		if json.Unmarshal(line, &rec) != nil {
+			return false
+		}
+		return !rec.IsSidechain && (rec.Type == "user" || rec.Type == "assistant")
+	})
+	return found
 }
 
 type claudeTranscriptRecord struct {

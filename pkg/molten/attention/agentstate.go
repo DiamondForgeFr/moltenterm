@@ -151,12 +151,19 @@ type agentRecord struct {
 	pidStart int64
 	// fromActivity: the working state came from the pane's output activity (agentactivity.go), which also ends it.
 	fromActivity bool
-	// waitTranscript, waitOffset: the main session's transcript a hook's waiting named, and its size then; cancelUntil:
-	// until when (Unix milliseconds) the keys typed during that wait have it read for the request's cancellation
-	// (agentcancel.go, #3101). All three belong to the waiting state and go with it.
+	// waitTranscript, waitOffset: the main session's transcript a report of the wait named, and where an interruption
+	// may be written from; cancelUntil: until when (Unix milliseconds) the keys typed during that wait have it read for
+	// the request's cancellation; waitTyped: a key typed before a report named it; waitDisarmed: a report of another
+	// dialog came (agentcancel.go, #3101). They belong to the waiting state and go with it.
 	waitTranscript string
 	waitOffset     int64
 	cancelUntil    int64
+	waitTyped      int64
+	waitDisarmed   bool
+	// cancelledPath, cancelledEnd: the request the transcript said was cancelled, and where its interruption ends; a
+	// late report of that wait does not bring it back. Until the state changes, or the main session reports again.
+	cancelledPath string
+	cancelledEnd  int64
 	// endedTurns: hook turns whose Stop already came; a late event of one cannot reopen its waiting state.
 	endedTurns map[string]bool
 	// settings: the run's model and effort level as the agent reported them (#549); a new record starts without.
@@ -339,7 +346,8 @@ func (a *agentStates) setStateLocked(blockId string, rec *agentRecord, state str
 		a.stateSeq++
 		rec.stateSeq = a.stateSeq
 		rec.fromActivity = false
-		rec.waitTranscript, rec.waitOffset, rec.cancelUntil = "", 0, 0
+		rec.waitTranscript, rec.waitOffset, rec.cancelUntil, rec.waitTyped, rec.waitDisarmed = "", 0, 0, 0, false
+		rec.cancelledPath, rec.cancelledEnd = "", 0
 	}
 	rec.state = state
 	rec.message = message
@@ -454,6 +462,11 @@ func (a *agentStates) attention(blockId string, signal AttentionSignal) {
 		return
 	}
 	state := molten.AttentionAgentState(signal.Title, signal.Message)
+	if state == molten.AgentStateWaiting && rec.cancelledPath != "" {
+		// The terminal's own notification of the request the developer cancelled comes as late as its hook; a new
+		// request is the hooks' to report, with the transcript that tells them apart (agentcancel.go).
+		return
+	}
 	p := a.panes[blockId]
 	// Kimi falls back to BEL for completion when OSC 9 is unavailable; the same BEL may mean an approval or question.
 	if signal.TitleCode == molten.NotificationTitleBell && rec.agent == molten.AgentIdKimi && p != nil && p.hookedAgent == rec.agent && rec.state != molten.AgentStateWaiting {
@@ -474,7 +487,7 @@ func (a *agentStates) input(blockId string, data []byte) {
 	a.lock.Lock()
 	defer a.lock.Unlock()
 	a.typedLocked(blockId, now)
-	a.typedInWaitLocked(blockId, now)
+	a.armCancelReadLocked(blockId, now)
 	if isInterruptKey(data) {
 		a.interruptedLocked(blockId, now)
 		return
@@ -537,9 +550,10 @@ func (a *agentStates) report(req molten.AgentStateRequest) (*AttentionSignal, st
 		startSize = transcriptSize(req.Transcript)
 	}
 	waitSize := int64(-1)
-	if req.State == molten.AgentStateWaiting && req.Subagent == "" {
+	if req.State == molten.AgentStateWaiting && req.Subagent == "" && req.WaitFor == "" {
 		waitSize = transcriptSize(req.Transcript)
 	}
+	late := a.lateWait(req)
 	a.ensureNames()
 	a.lock.Lock()
 	defer a.lock.Unlock()
@@ -614,8 +628,15 @@ func (a *agentStates) report(req molten.AgentStateRequest) (*AttentionSignal, st
 		rec.fromActivity = guessed
 		return nil, "", nil
 	}
+	if late && rec.state == molten.AgentStateIdle && rec.cancelledPath == req.Transcript {
+		// Claude Code's Notification for the request the developer already cancelled (agentcancel.go).
+		return nil, "", nil
+	}
+	if req.State != molten.AgentStateWaiting {
+		rec.cancelledPath, rec.cancelledEnd = "", 0
+	}
 	a.setStateLocked(req.BlockId, rec, req.State, message)
-	a.waitedLocked(rec, req, waitSize)
+	a.waitedLocked(rec, req, waitSize, previous != molten.AgentStateWaiting)
 	if (previous == req.State && !released) || (req.State != molten.AgentStateWaiting && req.State != molten.AgentStateDone) {
 		return nil, "", nil
 	}
