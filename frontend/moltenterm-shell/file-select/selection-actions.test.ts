@@ -105,10 +105,11 @@ describe("Give to an agent", () => {
 
     it("asks the panel for its dialog with the selected paths and connection, and answers what the dialog says", async () => {
         const give = vi.fn().mockResolvedValue({ done: "Given to Albane" });
+        const attended = () => true;
         const paths = ["/work/a.md", "/work/b.md"];
-        const answer = await GiveAction.run({ paths, entries, conn: "devbox", remove, give });
+        const answer = await GiveAction.run({ paths, entries, conn: "devbox", remove, give, attended });
         expect(give).toHaveBeenCalledTimes(1);
-        expect(give).toHaveBeenCalledWith(["/work/a.md", "/work/b.md"], "devbox");
+        expect(give).toHaveBeenCalledWith(["/work/a.md", "/work/b.md"], "devbox", attended);
         expect(answer).toEqual({ done: "Given to Albane" });
     });
 
