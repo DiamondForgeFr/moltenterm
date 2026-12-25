@@ -621,6 +621,58 @@ describe("writing is turned off for a run whose messages never show", () => {
     });
 });
 
+// FR-CONV-004: Codex's session is read, but nothing is typed into its terminal from the view until each check of the write path has
+// a source of truth for it. The field says so up front: it never sends, never stops, and never lets a text wait for a key.
+describe("the field of an agent whose terminal takes nothing from here", () => {
+    const Readonly: Partial<ComposerFacts> = { agent: "codex", name: "Codex", run: "codex|1|1", readonly: true };
+
+    it("gives the place to a line that says where to write, whether the agent works or rests", () => {
+        const f = makeFixture(Readonly);
+        expect(f.slot()).toBe("readonly");
+        f.setFacts({ working: true });
+        expect(f.slot()).toBe("readonly");
+    });
+
+    it("says that the agent asks in its terminal while it does, then goes back to the line", () => {
+        const f = makeFixture(Readonly);
+        f.setFacts({ working: false, waiting: true });
+        expect(f.slot()).toBe("waiting");
+        f.setFacts({ waiting: false });
+        expect(f.slot()).toBe("readonly");
+    });
+
+    it("has no round control: nothing to send and nothing to stop", () => {
+        const f = makeFixture({ ...Readonly, working: true });
+        expect(f.control()).toEqual({ kind: "none", disabled: true });
+        f.model.edit("hello");
+        expect(f.control()).toEqual({ kind: "none", disabled: true });
+    });
+
+    it("sends nothing and stops nothing, by any gesture", () => {
+        const f = makeFixture({ ...Readonly, working: true });
+        f.model.edit("hello");
+        f.model.sendFromField();
+        f.model.sendFromFieldAfterClearing();
+        f.model.stopFromField();
+        expect(f.calls).toHaveLength(0);
+        expect(f.stops).toHaveLength(0);
+        expect(f.pending()).toEqual([]);
+    });
+
+    it("keeps the way to the terminal", () => {
+        const f = makeFixture(Readonly);
+        f.model.goToTerminal();
+        expect(f.visits()).toBe(1);
+        expect(f.calls).toHaveLength(0);
+    });
+
+    it("does not hide the field of an agent the view writes to", () => {
+        const f = makeFixture({ readonly: false });
+        expect(f.slot()).toBe("");
+        expect(makeFixture().slot()).toBe("");
+    });
+});
+
 describe("the round control", () => {
     it("sends when there is a text, stops the agent while it works and the field is empty, and is idle otherwise", () => {
         const f = makeFixture();

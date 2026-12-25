@@ -247,6 +247,23 @@ describe("steps read from the agent's plan", () => {
         expect(block.steps[2].items.map((i) => i.tool?.name)).toEqual(["Bash"]);
     });
 
+    // FR-CONV-004: Codex keeps its plan with update_plan, which the session also records as a plan: its call is no work of a step.
+    it("keep the plan of another agent's plan tool out of the steps too", () => {
+        const items = [
+            user("rename it"),
+            tool("update_plan"),
+            plan(2000, ...todo("in_progress", "pending", "pending")),
+            tool("exec_command", { target: "go test" }),
+            tool("update_plan"),
+            plan(5000, ...todo("completed", "in_progress", "pending")),
+            text("Renamed it."),
+        ];
+        const [block] = work(planTurn(turn(items, { ended: true, start: 1000 }), false).blocks);
+        expect(block.source).toBe("plan");
+        const names = block.steps.flatMap((s) => s.items.map((i) => i.tool?.name));
+        expect(names).toEqual(["exec_command"]);
+    });
+
     it("time a step by the snapshots that began and ended it", () => {
         const [block] = work(build(true).blocks);
         expect(block.steps.map((s) => [s.start, s.end])).toEqual([

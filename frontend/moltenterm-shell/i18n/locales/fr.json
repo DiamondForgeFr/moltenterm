@@ -2290,6 +2290,8 @@
             "shownWaiting": "Répondez dans le terminal : le champ revient dès que c'est fait.",
             "shownMenu": "{name} a ouvert un menu. Utilisez-le dans le terminal, puis revenez écrire.",
             "shownOff": "Ce que vous écrivez ici n'arrive pas dans la session de {name}. Écrivez dans le terminal.",
+            "readonlyTitle": "À écrire dans le terminal",
+            "readonly": "Cette conversation montre la session de {name} au fil de l'eau. Écrire à {name} d'ici n'est pas encore possible\u00a0: écrivez dans son terminal.",
             "shownKept": "Votre texte est gardé.",
             "shownExpired": "{name} pose maintenant sa question dans son terminal : le temps pour répondre ici est écoulé.",
             "shownCut": "{name} pose une question trop longue pour s'afficher en entier ici. Répondez-y dans le terminal.",

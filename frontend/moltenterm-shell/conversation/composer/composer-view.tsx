@@ -273,6 +273,46 @@ function Shown({
     );
 }
 
+// The field of an agent whose terminal takes nothing from here: the box keeps its foot (the model and the share of the context the
+// session says), and its words say where the writer writes. Nothing here types, sends or stops.
+function ReadonlyBox({
+    name,
+    model,
+    percent,
+    onModel,
+    onGoToTerminal,
+}: {
+    name: string;
+    model: string;
+    percent: number;
+    onModel: () => void;
+    onGoToTerminal: () => void;
+}) {
+    const t = useT();
+    return (
+        <div className="mt-composer-box mt-composer-readonly" role="status" data-testid="composer-readonly">
+            <span className="mt-composer-readonly-text">
+                <span className="mt-composer-shown-title">{t("conversation.composer.readonlyTitle")}</span>
+                <span>{t("conversation.composer.readonly", { name })}</span>
+            </span>
+            <div className="mt-composer-tools">
+                <ModelChip model={model} onClick={onModel} />
+                {percent != null ? <ContextChip percent={percent} /> : null}
+                <span className="mt-composer-spacer" />
+                <MoltenButton
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={onGoToTerminal}
+                    data-testid="composer-readonly-goto"
+                >
+                    {t("conversation.composer.goToTerminal")}
+                </MoltenButton>
+            </div>
+        </div>
+    );
+}
+
 // In the field's place while the gate holds a request of the agent: its card, or the line that says the time to answer here has
 // passed, or that the question is too long to be answered here.
 function Ask({
@@ -549,6 +589,14 @@ export function ComposerView({ model, state }: { model: ComposerModel; state: Co
                         kept={draft.trim() !== ""}
                         now={now}
                         cardRef={card}
+                        onGoToTerminal={onGoToTerminalClick}
+                    />
+                ) : slot === "readonly" ? (
+                    <ReadonlyBox
+                        name={name}
+                        model={facts.model || state?.session?.model || ""}
+                        percent={state?.context?.percent}
+                        onModel={onModelClick}
                         onGoToTerminal={onGoToTerminalClick}
                     />
                 ) : slot !== "" ? (

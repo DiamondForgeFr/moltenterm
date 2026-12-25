@@ -19,7 +19,7 @@ import { PermitModel, startPermitWatch } from "../../companion/companion-permit-
 import { contextFolderOf, readContexts } from "../../contexts/context-model";
 import { fileConfineScope } from "../../file-confine/file-confine";
 import { onForgetKept } from "../conversation-kept";
-import { runKey } from "../look-model";
+import { runKey, writesConversation } from "../look-model";
 import type { AttachDeps, PageCapture } from "./composer-attach";
 import { lastFocusedBrowser, watchBrowserFocus } from "./composer-browser-focus";
 import { ComposerDeps, ComposerFacts, ComposerModel, NoFacts, sameFacts } from "./composer-model";
@@ -45,6 +45,7 @@ export function factsOf(info: AgentStateInfo): ComposerFacts {
         started: info.started ?? 0,
         lineLoads: info.state === "working",
         model: agentModelPart(info),
+        readonly: !writesConversation(info.agent),
     };
 }
 

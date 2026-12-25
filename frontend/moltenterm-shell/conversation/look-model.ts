@@ -6,6 +6,7 @@
 // conversation cannot. The conversation is never shown on a guess: it shows only when wavesrv says the terminal's session
 // is the one it reads.
 
+import { featureWorks, matrixNow, type FeatureMatrix } from "../agent-info/agent-features-model";
 import type { ServerText } from "../i18n/server-text";
 
 // must match pkg/molten/agentcompanion.go
@@ -14,8 +15,11 @@ export const LookMetaKey = "molten:look";
 
 export type Look = "terminal" | "conversation";
 
-// The agents whose session the view reads; must match conversationAgent in pkg/molten/companion/convavailable.go.
-export const ConversationAgents = ["claude"];
+// The matrix feature that says an agent's session is one the view reads (pkg/molten/agentcontinuity/features.go): the view
+// holds no list of agents, so that adding one is its adapter and its recorded samples, nothing here (FR-CONV-004, AC-3).
+export const ConversationFeature = "conversation";
+// What the field of the view does for an agent: it writes only where this feature works.
+export const ConversationWriteFeature = "conversationwrite";
 
 // must match the Conv* constants of pkg/molten/companion/convavailable.go; "error" is the window's own: wavesrv could
 // not be asked.
@@ -62,6 +66,8 @@ export type LookInputs = {
     availability: Availability;
     // What the view itself found once it read the session (an unsupported format), null when it found nothing.
     refusal: LookReason;
+    // The compatibility matrix the agent is read in, the one the window holds when none is given.
+    matrix?: FeatureMatrix;
 };
 
 // The one reason the view alone can give: the probe of wavesrv reads no record, so it never sees a format it cannot read.
@@ -101,8 +107,14 @@ export function readLook(value: unknown): Look {
     return value === "terminal" || value === "conversation" ? value : null;
 }
 
-export function readsConversation(agent: string): boolean {
-    return agent != null && ConversationAgents.includes(agent);
+export function readsConversation(agent: string, matrix: FeatureMatrix = matrixNow()): boolean {
+    return agent != null && featureWorks(matrix, agent, ConversationFeature);
+}
+
+// The field writes into the agent's terminal only where the matrix says it can; anywhere else it says so and sends the writer to
+// the terminal.
+export function writesConversation(agent: string, matrix: FeatureMatrix = matrixNow()): boolean {
+    return agent != null && featureWorks(matrix, agent, ConversationWriteFeature);
 }
 
 // The look a terminal is given: the one its developer chose, else the agent's default, else the terminal.
@@ -162,7 +174,7 @@ function reasonOf(i: LookInputs): LookReason {
 
 export function lookState(i: LookInputs): LookState {
     const status = i.availability?.status;
-    const supported = i.preview && readsConversation(i.agent) && status !== "noagent" && status !== "agent";
+    const supported = i.preview && readsConversation(i.agent, i.matrix) && status !== "noagent" && status !== "agent";
     if (!supported) {
         return {
             shown: false,

@@ -56,7 +56,7 @@ export type TurnPlan = {
     idle: boolean;
 };
 
-const PlanTools = new Set(["TodoWrite", "TaskCreate", "TaskUpdate", "TaskGet", "TaskList"]);
+const PlanTools = new Set(["TodoWrite", "TaskCreate", "TaskUpdate", "TaskGet", "TaskList", "update_plan"]);
 
 // The calls that keep the plan are not work of the step: their effect is the plan itself.
 export function isPlanTool(item: ConvItem): boolean {
