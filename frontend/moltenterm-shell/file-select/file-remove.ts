@@ -14,14 +14,24 @@
 // backend's delete unlinks a link before it looks at what it points to.
 //
 // The question is about a plan: the entries as they were when the question opened, frozen. What is trashed after the
-// answer is that list, not the selection of that moment.
+// answer is that list, not the selection of that moment. An entry that lies under another folder of the same plan goes
+// with that folder: it is not sent a second time (the flat list of a recursive filter shows both), so the question counts
+// and names what will really be sent.
 
 import type { TrashResult } from "@/util/moltenterm-file-trash";
 import { isLocalConnName } from "@/util/util";
 import { formatRemoteUri } from "@/util/waveutil";
 import { t as translate, type TFunction } from "../i18n/i18n";
-import { makeBulkCancel, runBulk, type BulkCancel, type BulkProgress, type BulkReport } from "./bulk";
-import { pathText } from "./copy-paths";
+import {
+    makeBulkCancel,
+    runBulk,
+    type BulkCancel,
+    type BulkOutcome,
+    type BulkProgress,
+    type BulkReport,
+    type BulkWhy,
+} from "./bulk";
+import { localHome, pathText } from "./copy-paths";
 import type { SelectionEntry } from "./selection";
 
 export type RemoveMode = "trash" | "delete";
@@ -35,12 +45,47 @@ export type RemovePlan = {
 
 export const FirstNames = 3;
 
+// A connection's delete may take a long time (a big folder over a slow link): both hops of the call wait as long as the
+// drop copy does, and an answer that still does not come is reported as such, never as "not deleted". The hop from the
+// window to the backend waits a little longer than the one from the backend to the connection, so the backend's own
+// answer reaches the report first.
+export const DeleteTimeoutMs = 60 * 60 * 1000;
+export const DeleteWindowTimeoutMs = DeleteTimeoutMs + 60 * 1000;
+
 export function removeModeFor(conn: string): RemoveMode {
     return isLocalConnName(conn) ? "trash" : "delete";
 }
 
+// A path as it is compared: one separator, none at the end.
+function pathKey(path: string): string {
+    return String(path ?? "")
+        .replace(/\\/g, "/")
+        .replace(/\/+$/, "");
+}
+
+function isInsideFolder(path: string, folder: string): boolean {
+    return folder !== "" && path.length > folder.length && path.startsWith(folder + "/");
+}
+
+// The entries a plan sends: each path once, and none that lies under a folder that is in the plan too (a folder takes
+// what it holds with it). Order is kept.
+function entriesToSend(entries: readonly SelectionEntry[]): SelectionEntry[] {
+    const keyed = entries.map((entry) => ({ entry, key: pathKey(entry.path) }));
+    const folders = keyed.filter(({ entry }) => entry.isDir === true).map(({ key }) => key);
+    const seen = new Set<string>();
+    const sent: SelectionEntry[] = [];
+    for (const { entry, key } of keyed) {
+        if (seen.has(key) || folders.some((folder) => isInsideFolder(key, folder))) {
+            continue;
+        }
+        seen.add(key);
+        sent.push(entry);
+    }
+    return sent;
+}
+
 export function planRemoval(conn: string, entries: readonly SelectionEntry[]): RemovePlan {
-    const frozen = entries.map((entry) => Object.freeze({ ...entry }));
+    const frozen = entriesToSend(entries).map((entry) => Object.freeze({ ...entry }));
     return Object.freeze({ mode: removeModeFor(conn), conn: conn ?? "", entries: Object.freeze(frozen) });
 }
 
@@ -129,24 +174,34 @@ export function trashReason(result: TrashResult): string {
     }
 }
 
-// Why a connection's delete failed: the backend's error, in the words of the panel when it is a known one, else its last
-// clause as it is ("cannot delete file "/srv/a": remove /srv/a: permission denied" is "Permission denied").
-export function deleteReason(e: unknown): string {
-    const message = (e instanceof Error ? e.message : String((e as { message?: string })?.message ?? e ?? "")).trim();
-    const clause = message.split(": ").pop().trim();
+function messageOfError(e: unknown): string {
+    return (e instanceof Error ? e.message : String((e as { message?: string })?.message ?? e ?? "")).trim();
+}
+
+// A request that got no answer in time (the window's or the backend's wait ran out): the entry may still be going. The
+// text is the transport's own ("EC-TIME: timeout waiting for response", a Go "context deadline exceeded").
+export function isNoAnswer(e: unknown): boolean {
+    return /EC-TIME|timeout|timed out|deadline exceeded/i.test(messageOfError(e));
+}
+
+// Why a connection's delete failed: the backend's error, in the words of the panel when it is a known one. Any other is
+// our own sentence with the backend's last clause under it, as it came, never alone ("cannot delete file "/srv/a": remove
+// /srv/a: device or resource busy" is "In use by another app").
+export function deleteWhy(e: unknown): BulkWhy {
+    const clause = messageOfError(e).split(": ").pop().trim();
     if (/permission denied|operation not permitted|access is denied/i.test(clause)) {
-        return translate("fileRemove.why.denied");
+        return { reason: translate("fileRemove.why.denied") };
     }
     if (/no such file|not exist|not found/i.test(clause)) {
-        return translate("fileRemove.why.missing");
+        return { reason: translate("fileRemove.why.missing") };
     }
     if (/busy|in use|used by another/i.test(clause)) {
-        return translate("fileRemove.why.busy");
+        return { reason: translate("fileRemove.why.busy") };
     }
     if (clause === "") {
-        return translate("fileRemove.why.other");
+        return { reason: translate("fileRemove.why.other") };
     }
-    return clause.charAt(0).toUpperCase() + clause.slice(1);
+    return { reason: translate("fileRemove.why.other"), detail: clause.charAt(0).toUpperCase() + clause.slice(1) };
 }
 
 // The backend's delete of one entry of a connection: the entry's own path (so a link is unlinked as itself, never through
@@ -163,10 +218,39 @@ export type RemoveServices = {
     refresh: () => void;
 };
 
+// What the services are made of where the panel lives: the window's trash call, the backend's delete call (with the wait
+// each hop is given) and the listing's refresh.
+export type RemoveIo = {
+    trashItem: (path: string) => Promise<TrashResult>;
+    deleteFile: (data: { path: string; recursive: boolean }, opts: { timeout: number }) => Promise<void>;
+    refresh: () => void;
+};
+
+export function makeRemoveServices(io: RemoveIo): RemoveServices {
+    return {
+        trash: (path) => io.trashItem(path),
+        deleteOnConnection: (entry, conn) =>
+            io.deleteFile(connectionDeleteData(entry, conn), { timeout: DeleteWindowTimeoutMs }),
+        refresh: () => io.refresh(),
+    };
+}
+
 export type RemoveRun = {
     cancel?: BulkCancel;
     onProgress?: (progress: BulkProgress<SelectionEntry>) => void;
 };
+
+async function deleteOne(plan: RemovePlan, services: RemoveServices, entry: SelectionEntry): Promise<BulkOutcome> {
+    try {
+        await services.deleteOnConnection(entry, plan.conn);
+        return { ok: true };
+    } catch (e) {
+        if (isNoAnswer(e)) {
+            return { ok: false, unknown: true, reason: translate("fileRemove.why.noAnswer") };
+        }
+        throw e;
+    }
+}
 
 export function runRemoval(
     plan: RemovePlan,
@@ -178,11 +262,11 @@ export function runRemoval(
         cancel: run.cancel ?? makeBulkCancel(),
         onProgress: run.onProgress,
         refresh: services.refresh,
-        describeError: plan.mode === "trash" ? () => translate("fileRemove.why.refused") : deleteReason,
+        describeError: plan.mode === "trash" ? () => translate("fileRemove.why.refused") : deleteWhy,
+        unknownReason: () => translate("fileRemove.why.noAnswer"),
         run: async (entry) => {
             if (plan.mode === "delete") {
-                await services.deleteOnConnection(entry, plan.conn);
-                return { ok: true };
+                return deleteOne(plan, services, entry);
             }
             const result = await services.trash(entry.path);
             return result === "trashed" ? { ok: true } : { ok: false, reason: trashReason(result) };
@@ -190,43 +274,88 @@ export function runRemoval(
     });
 }
 
+export type RemoveReportRow = {
+    name: string;
+    isDir: boolean;
+    // Our own sentence, and under it the system's or the backend's words when we have none that says it better.
+    why: string;
+    detail?: string;
+    // The entry gave no answer in time: it may still go through.
+    unknown?: boolean;
+};
+
 export type RemoveReportText = {
     title: string;
     body: string;
-    rows: { name: string; isDir: boolean; why: string }[];
-    // The list a developer can copy: the path of each entry that failed and why.
+    rows: RemoveReportRow[];
+    // The list a developer can copy: the path of each entry that failed or did not answer, and why.
     copy: string;
 };
 
-export function reportText(plan: RemovePlan, report: BulkReport<SelectionEntry>, say: Say): RemoveReportText {
+function rowText(plan: RemovePlan, item: SelectionEntry, why: string, detail: string | undefined, home: string): string {
+    return `${pathText(item.path, plan.conn, home)}: ${why}${detail ? ` (${detail})` : ""}`;
+}
+
+export function reportText(
+    plan: RemovePlan,
+    report: BulkReport<SelectionEntry>,
+    say: Say,
+    home: string = localHome()
+): RemoveReportText {
     const trash = plan.mode === "trash";
     const done = report.done.length;
     const failed = report.failed.length;
-    const doneText = say.tc(trash ? "fileRemove.report.trashed" : "fileRemove.report.deleted", done);
+    const unknown = report.unknown.length;
     const failedText = say.tc(trash ? "fileRemove.report.notTrashed" : "fileRemove.report.notDeleted", failed);
-    let title = failedText;
-    if (report.cancelled) {
-        title = say.t("fileRemove.report.stopped", { done, total: report.total });
-    } else if (done > 0 && failed > 0) {
-        title = `${doneText}, ${failedText}`;
+    const parts: string[] = [];
+    if (done > 0) {
+        parts.push(say.tc(trash ? "fileRemove.report.trashed" : "fileRemove.report.deleted", done));
     }
+    if (failed > 0) {
+        parts.push(failedText);
+    }
+    if (unknown > 0) {
+        parts.push(say.tc("fileRemove.report.unknown", unknown));
+    }
+    const title = report.cancelled
+        ? say.t("fileRemove.report.stopped", { done, total: report.total })
+        : parts.length > 0
+          ? parts.join(", ")
+          : failedText;
     const sentences: string[] = [];
-    if (done > 0 && failed > 0 && !report.cancelled) {
+    if (done > 0 && failed + unknown > 0 && !report.cancelled) {
         sentences.push(say.t("fileRemove.report.othersWent"));
     }
     if (report.left.length > 0) {
         sentences.push(say.tc("fileRemove.report.left", report.left.length));
     }
+    const rows: RemoveReportRow[] = [
+        ...report.failed.map(({ item, reason, detail }) => ({
+            name: displayName(item.name),
+            isDir: item.isDir,
+            why: reason,
+            detail,
+        })),
+        ...report.unknown.map(({ item, reason, detail }) => ({
+            name: displayName(item.name),
+            isDir: item.isDir,
+            why: reason,
+            detail,
+            unknown: true,
+        })),
+    ];
     return {
         title,
         body: sentences.join(" "),
-        rows: report.failed.map(({ item, reason }) => ({ name: displayName(item.name), isDir: item.isDir, why: reason })),
-        copy: report.failed.map(({ item, reason }) => `${pathText(item.path, plan.conn)}: ${reason}`).join("\n"),
+        rows,
+        copy: [...report.failed, ...report.unknown]
+            .map(({ item, reason, detail }) => rowText(plan, item, reason, detail, home))
+            .join("\n"),
     };
 }
 
-// The report is shown when something did not go through, or when the run was stopped: a run that went through in full
-// says nothing more than the listing, which has refreshed.
+// The report is shown when something did not go through, did not answer, or when the run was stopped: a run that went
+// through in full says nothing more than the listing, which has refreshed.
 export function hasNothingToReport(report: BulkReport<SelectionEntry>): boolean {
-    return report.failed.length === 0 && report.left.length === 0;
+    return report.failed.length === 0 && report.unknown.length === 0 && report.left.length === 0;
 }

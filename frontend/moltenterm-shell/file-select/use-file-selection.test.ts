@@ -14,7 +14,7 @@ import { FileSelection, selectionAnnouncement, type FileSelectionOptions } from 
 const Names = ["alpha", "bravo", "charlie", "delta", "echo", "foxtrot"];
 
 function listing(names = Names, withParent = false): SelectionRow[] {
-    const rows: SelectionRow[] = names.map((name) => ({ path: `/work/demo/${name}` }));
+    const rows: SelectionRow[] = names.map((name) => ({ path: `~/work/demo/${name}` }));
     return withParent ? [{ path: "/work", up: true }, ...rows] : rows;
 }
 
@@ -37,10 +37,17 @@ function makeSelection(rows: SelectionRow[], options: Partial<FileSelectionOptio
     return selection;
 }
 
-type Press = { key: string; shift?: boolean; meta?: boolean; control?: boolean; alt?: boolean };
+type Press = { key: string; shift?: boolean; meta?: boolean; control?: boolean; alt?: boolean; repeat?: boolean };
 
 function press(p: Press): WaveKeyboardEvent {
-    return { key: p.key, shift: !!p.shift, meta: !!p.meta, control: !!p.control, alt: !!p.alt } as WaveKeyboardEvent;
+    return {
+        key: p.key,
+        shift: !!p.shift,
+        meta: !!p.meta,
+        control: !!p.control,
+        alt: !!p.alt,
+        repeat: !!p.repeat,
+    } as WaveKeyboardEvent;
 }
 
 function shown(selection: FileSelection): string[] {
@@ -310,20 +317,20 @@ describe("the context menu of a row", () => {
 
     it("is the panel's own for a row outside the selection and for a selection of one entry", () => {
         const s = makeSelection(listing());
-        expect(s.menuFor("/work/demo/alpha", "alpha", own)).toBe(own);
+        expect(s.menuFor("~/work/demo/alpha", "alpha", own)).toBe(own);
         s.handleKey(press({ key: "ArrowDown", shift: true }));
         s.handleKey(press({ key: "ArrowDown", shift: true }));
-        expect(s.menuFor("/work/demo/echo", "echo", own)).toBe(own);
+        expect(s.menuFor("~/work/demo/echo", "echo", own)).toBe(own);
         const one = makeSelection(listing());
         one.clickRow({ shiftKey: false, metaKey: false, ctrlKey: false }, 2);
-        expect(one.menuFor("/work/demo/charlie", "charlie", own)).toBe(own);
+        expect(one.menuFor("~/work/demo/charlie", "charlie", own)).toBe(own);
     });
 
     it("on a selected row of several, puts the actions of the whole selection first and the row's own lines under its name", () => {
         const s = makeSelection(listing());
         s.handleKey(press({ key: "ArrowDown", shift: true }));
         s.handleKey(press({ key: "ArrowDown", shift: true }));
-        const menu = s.menuFor("/work/demo/bravo", "bravo", own);
+        const menu = s.menuFor("~/work/demo/bravo", "bravo", own);
         expect(menu.map((item) => item.type ?? "item")).toEqual(["item", "item", "separator", "item"]);
         expect(menu[0].label).toBe("Move 3 items to the trash");
         expect(menu[1].label).toBe("Copy 3 paths");
@@ -342,7 +349,7 @@ describe("the context menu of a row", () => {
             menuKey,
             run: () => true,
         });
-        const menu = s.menuFor("/work/demo/alpha", "alpha", own, [
+        const menu = s.menuFor("~/work/demo/alpha", "alpha", own, [
             line("trash", "fileSelect.menu.copyPaths"),
             line("copy"),
             line("copy-paths", "fileSelect.menu.copyPaths"),
@@ -354,19 +361,21 @@ describe("the context menu of a row", () => {
 
     it("copies every selected path, in the listing's order, for a local and for a remote panel", async () => {
         const writeText = written();
+        // The listing of this computer says "~/..." below the home folder; the clipboard gets the home folder's own path.
+        vi.stubGlobal("window", { api: { getHomeDir: () => "/Users/sam" } });
         const local = makeSelection(listing());
         local.clickRow({ shiftKey: false, metaKey: false, ctrlKey: false }, 4);
         local.clickRow({ shiftKey: false, metaKey: true, ctrlKey: false }, 1);
-        copyLine(local.menuFor("/work/demo/bravo", "bravo", own)).click();
+        copyLine(local.menuFor("~/work/demo/bravo", "bravo", own)).click();
         await vi.waitFor(() => expect(writeText).toHaveBeenCalledTimes(1), { timeout: 30000 });
-        expect(writeText).toHaveBeenLastCalledWith("/work/demo/bravo\n/work/demo/echo");
+        expect(writeText).toHaveBeenLastCalledWith("/Users/sam/work/demo/bravo\n/Users/sam/work/demo/echo");
 
         const remote = makeSelection(listing(), { conn: "devbox" });
         remote.clickRow({ shiftKey: false, metaKey: false, ctrlKey: false }, 0);
         remote.clickRow({ shiftKey: true, metaKey: false, ctrlKey: false }, 1);
-        copyLine(remote.menuFor("/work/demo/alpha", "alpha", own)).click();
+        copyLine(remote.menuFor("~/work/demo/alpha", "alpha", own)).click();
         await vi.waitFor(() => expect(writeText).toHaveBeenCalledTimes(2), { timeout: 30000 });
-        expect(writeText).toHaveBeenLastCalledWith("wsh://devbox//work/demo/alpha\nwsh://devbox//work/demo/bravo");
+        expect(writeText).toHaveBeenLastCalledWith("wsh://devbox/~/work/demo/alpha\nwsh://devbox/~/work/demo/bravo");
     });
 });
 
@@ -382,10 +391,10 @@ describe("what is read out", () => {
 describe("Move to trash from the selection", () => {
     const rows = (): SelectionRow[] => [
         { path: "/work", up: true, name: "..", isDir: true },
-        { path: "/work/demo/alpha.md", name: "alpha.md", isDir: false },
-        { path: "/work/demo/bravo", name: "bravo", isDir: true },
-        { path: "/work/demo/charlie.md", name: "charlie.md", isDir: false },
-        { path: "/work/demo/delta.md", name: "delta.md", isDir: false },
+        { path: "~/work/demo/alpha.md", name: "alpha.md", isDir: false },
+        { path: "~/work/demo/bravo", name: "bravo", isDir: true },
+        { path: "~/work/demo/charlie.md", name: "charlie.md", isDir: false },
+        { path: "~/work/demo/delta.md", name: "delta.md", isDir: false },
     ];
 
     it("asks for the selected entries, with their names and kinds, in the order of the listing", () => {
@@ -395,9 +404,9 @@ describe("Move to trash from the selection", () => {
         s.handleKey(press({ key: "ArrowDown", shift: true }));
         expect(s.handleKey(press({ key: "Backspace", meta: true }))).toBe(true);
         expect(remove).toHaveBeenCalledExactlyOnceWith([
-            { path: "/work/demo/alpha.md", name: "alpha.md", isDir: false },
-            { path: "/work/demo/bravo", name: "bravo", isDir: true },
-            { path: "/work/demo/charlie.md", name: "charlie.md", isDir: false },
+            { path: "~/work/demo/alpha.md", name: "alpha.md", isDir: false },
+            { path: "~/work/demo/bravo", name: "bravo", isDir: true },
+            { path: "~/work/demo/charlie.md", name: "charlie.md", isDir: false },
         ]);
     });
 
@@ -405,7 +414,7 @@ describe("Move to trash from the selection", () => {
         const remove = vi.fn();
         const s = makeSelection(rows(), { remove, focusIndex: 3 });
         s.handleKey(press({ key: "Backspace", meta: true }));
-        expect(remove).toHaveBeenCalledExactlyOnceWith([{ path: "/work/demo/charlie.md", name: "charlie.md", isDir: false }]);
+        expect(remove).toHaveBeenCalledExactlyOnceWith([{ path: "~/work/demo/charlie.md", name: "charlie.md", isDir: false }]);
         remove.mockClear();
         const up = makeSelection(rows(), { remove, focusIndex: 0 });
         expect(up.handleKey(press({ key: "Backspace", meta: true }))).toBe(true);
@@ -419,7 +428,7 @@ describe("Move to trash from the selection", () => {
         expect(win.handleKey(press({ key: "Backspace" }))).toBe(false);
         expect(remove).not.toHaveBeenCalled();
         expect(win.handleKey(press({ key: "Delete" }))).toBe(true);
-        expect(remove).toHaveBeenCalledExactlyOnceWith([{ path: "/work/demo/bravo", name: "bravo", isDir: true }]);
+        expect(remove).toHaveBeenCalledExactlyOnceWith([{ path: "~/work/demo/bravo", name: "bravo", isDir: true }]);
         const mac = makeSelection(rows(), { remove, focusIndex: 2, mac: true });
         expect(mac.handleKey(press({ key: "Delete" }))).toBe(false);
     });
@@ -434,7 +443,7 @@ describe("Move to trash from the selection", () => {
         const s = makeSelection(rows(), { remove, focusIndex: 1 });
         s.handleKey(press({ key: "ArrowDown", shift: true }));
         const own: ContextMenuItem[] = [{ label: "Delete" }];
-        const menu = s.menuFor("/work/demo/alpha.md", "alpha.md", own);
+        const menu = s.menuFor("~/work/demo/alpha.md", "alpha.md", own);
         expect(menu[0].label).toBe("Move 2 items to the trash");
         menu[0].click();
         expect(remove).toHaveBeenCalledExactlyOnceWith(s.context().entries);
@@ -444,7 +453,144 @@ describe("Move to trash from the selection", () => {
     it("says Delete permanently on a connection, which has no trash", () => {
         const s = makeSelection(rows(), { remove: vi.fn(), focusIndex: 1, conn: "dev-box" });
         s.handleKey(press({ key: "ArrowDown", shift: true }));
-        const menu = s.menuFor("/work/demo/alpha.md", "alpha.md", [{ label: "Open" }]);
+        const menu = s.menuFor("~/work/demo/alpha.md", "alpha.md", [{ label: "Open" }]);
         expect(menu[0].label).toBe("Delete 2 items permanently");
+    });
+});
+
+// #2899 review (item 2): the filter is typed straight into the listing, so a Backspace edits it. The key that trashes is
+// that key on macOS (Command with Backspace, which a text field takes for "erase to the start") and Delete elsewhere (which
+// a text field takes for "erase the next letter"). The rule written: while the filter holds text, Command+Backspace clears
+// the filter and trashes nothing; Delete trashes nothing either, unless the developer has selected or moved the cursor
+// since the filter's last edit, which makes the listing's entries the subject again.
+describe("the key that trashes while a filter is typed", () => {
+    const rows = (): SelectionRow[] => [
+        { path: "~/work/demo/alpha.md", name: "alpha.md", isDir: false },
+        { path: "~/work/demo/bravo.md", name: "bravo.md", isDir: false },
+        { path: "~/work/demo/charlie.md", name: "charlie.md", isDir: false },
+    ];
+    const CmdBackspace = { key: "Backspace", meta: true };
+    const Delete = { key: "Delete" };
+
+    it("on macOS, Command+Backspace clears the filter and trashes nothing, whatever the selection", () => {
+        const remove = vi.fn();
+        const clearFilter = vi.fn();
+        const s = makeSelection(rows(), { remove, clearFilter, filterText: "br", mac: true });
+        expect(s.typing).toBe(true);
+        expect(s.handleKey(press(CmdBackspace))).toBe(true);
+        expect(remove).not.toHaveBeenCalled();
+        expect(clearFilter).toHaveBeenCalledTimes(1);
+        // Even after the developer moved: the key is the text's for as long as the text is there.
+        s.handleKey(press({ key: "ArrowDown", shift: true }));
+        s.handleKey(press(CmdBackspace));
+        expect(remove).not.toHaveBeenCalled();
+        expect(clearFilter).toHaveBeenCalledTimes(2);
+    });
+
+    it("on macOS, trashes as before when no filter is typed", () => {
+        const remove = vi.fn();
+        const clearFilter = vi.fn();
+        for (const filterText of ["", undefined]) {
+            const s = makeSelection(rows(), { remove, clearFilter, filterText, mac: true, focusIndex: 1 });
+            expect(s.typing).toBe(false);
+            s.handleKey(press(CmdBackspace));
+        }
+        expect(remove).toHaveBeenCalledTimes(2);
+        expect(clearFilter).not.toHaveBeenCalled();
+    });
+
+    it("off macOS, Delete trashes nothing while a filter is typed and nothing was selected or moved since", () => {
+        const remove = vi.fn();
+        const s = makeSelection(rows(), { remove, filterText: "br", mac: false, focusIndex: 1 });
+        expect(s.handleKey(press(Delete))).toBe(true);
+        expect(remove).not.toHaveBeenCalled();
+    });
+
+    it("off macOS, Delete trashes once the developer selected or moved the cursor since the last letter", () => {
+        const remove = vi.fn();
+        const moved = makeSelection(rows(), { remove, filterText: "a", mac: false, focusIndex: 0 });
+        moved.handleKey(press({ key: "ArrowDown" }));
+        moved.handleKey(press(Delete));
+        expect(remove).toHaveBeenCalledExactlyOnceWith([{ path: "~/work/demo/bravo.md", name: "bravo.md", isDir: false }]);
+        remove.mockClear();
+
+        const clicked = makeSelection(rows(), { remove, filterText: "a", mac: false });
+        clicked.clickRow({ shiftKey: false, metaKey: false, ctrlKey: false }, 2);
+        clicked.handleKey(press(Delete));
+        expect(remove).toHaveBeenCalledExactlyOnceWith([{ path: "~/work/demo/charlie.md", name: "charlie.md", isDir: false }]);
+        remove.mockClear();
+
+        const all = makeSelection(rows(), { remove, filterText: "a", mac: false });
+        all.handleKey(press({ key: "a", control: true }));
+        all.handleKey(press(Delete));
+        expect(remove.mock.calls[0][0]).toHaveLength(3);
+    });
+
+    it("off macOS, another letter typed takes the listing back for the text", () => {
+        const remove = vi.fn();
+        const s = makeSelection(rows(), { remove, filterText: "a", mac: false, focusIndex: 0 });
+        s.handleKey(press({ key: "ArrowDown" }));
+        s.filterEdited();
+        expect(s.handleKey(press(Delete))).toBe(true);
+        expect(remove).not.toHaveBeenCalled();
+        s.handleKey(press({ key: "ArrowDown" }));
+        s.handleKey(press(Delete));
+        expect(remove).toHaveBeenCalledTimes(1);
+    });
+
+    it("off macOS, Delete trashes as before when no filter is typed", () => {
+        const remove = vi.fn();
+        const s = makeSelection(rows(), { remove, filterText: "", mac: false, focusIndex: 1 });
+        s.handleKey(press(Delete));
+        expect(remove).toHaveBeenCalledExactlyOnceWith([{ path: "~/work/demo/bravo.md", name: "bravo.md", isDir: false }]);
+    });
+
+    it("holds the key even when the filter shows nothing: no entry to trash, and the text's key anyway", () => {
+        const remove = vi.fn();
+        const clearFilter = vi.fn();
+        const s = makeSelection([], { remove, clearFilter, filterText: "zzz", mac: true });
+        expect(s.handleKey(press(CmdBackspace))).toBe(true);
+        expect(remove).not.toHaveBeenCalled();
+    });
+});
+
+// #2899 review (item 3): a held key is one press.
+describe("a key held down", () => {
+    const rows = (): SelectionRow[] => [
+        { path: "~/work/demo/alpha.md", name: "alpha.md", isDir: false },
+        { path: "~/work/demo/bravo.md", name: "bravo.md", isDir: false },
+    ];
+
+    it("asks once for the press and never for its auto-repeats, on macOS", () => {
+        const remove = vi.fn();
+        const s = makeSelection(rows(), { remove, mac: true });
+        expect(s.handleKey(press({ key: "Backspace", meta: true }))).toBe(true);
+        for (let i = 0; i < 5; i++) {
+            expect(s.handleKey(press({ key: "Backspace", meta: true, repeat: true }))).toBe(true);
+        }
+        expect(remove).toHaveBeenCalledTimes(1);
+    });
+
+    it("asks once for the press and never for its auto-repeats, elsewhere", () => {
+        const remove = vi.fn();
+        const s = makeSelection(rows(), { remove, mac: false });
+        s.handleKey(press({ key: "Delete" }));
+        for (let i = 0; i < 5; i++) {
+            expect(s.handleKey(press({ key: "Delete", repeat: true }))).toBe(true);
+        }
+        expect(remove).toHaveBeenCalledTimes(1);
+    });
+
+    it("swallows a repeat that comes first, so the filter does not see a trash key it never started", () => {
+        const remove = vi.fn();
+        const s = makeSelection(rows(), { remove, mac: true });
+        expect(s.handleKey(press({ key: "Backspace", meta: true, repeat: true }))).toBe(true);
+        expect(remove).not.toHaveBeenCalled();
+    });
+
+    it("still lets the cursor keys repeat: holding an arrow runs down the listing", () => {
+        const s = makeSelection(rows(), { remove: vi.fn() });
+        expect(s.handleKey(press({ key: "ArrowDown", repeat: true }))).toBe(true);
+        expect(s.focus).toBe(1);
     });
 });

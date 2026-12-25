@@ -10,8 +10,12 @@ import { t, tCount } from "../i18n/i18n";
 import { makeBulkCancel } from "./bulk";
 import {
     connectionDeleteData,
-    deleteReason,
+    DeleteTimeoutMs,
+    DeleteWindowTimeoutMs,
+    deleteWhy,
     displayName,
+    isNoAnswer,
+    makeRemoveServices,
     entryCounts,
     hasNothingToReport,
     needsQuestion,
@@ -28,8 +32,8 @@ import type { SelectionEntry } from "./selection";
 
 const say: Say = { t, tc: tCount };
 
-const file = (name: string): SelectionEntry => ({ path: `/work/demo/${name}`, name, isDir: false });
-const folder = (name: string): SelectionEntry => ({ path: `/work/demo/${name}`, name, isDir: true });
+const file = (name: string): SelectionEntry => ({ path: `~/work/demo/${name}`, name, isDir: false });
+const folder = (name: string): SelectionEntry => ({ path: `~/work/demo/${name}`, name, isDir: true });
 
 function makeServices(overrides: Partial<RemoveServices> = {}) {
     const calls: string[] = [];
@@ -163,9 +167,9 @@ describe("what runs after the answer", () => {
         const plan = planRemoval("", [file("a.md"), folder("drafts"), file("b.md")]);
         const report = await runRemoval(plan, services);
         expect(calls).toEqual([
-            "trash /work/demo/a.md",
-            "trash /work/demo/drafts",
-            "trash /work/demo/b.md",
+            "trash ~/work/demo/a.md",
+            "trash ~/work/demo/drafts",
+            "trash ~/work/demo/b.md",
             "refresh",
         ]);
         expect(report.done).toEqual(plan.entries);
@@ -175,10 +179,10 @@ describe("what runs after the answer", () => {
     });
 
     it("hands the trash the path of the entry as listed, a link's own path included", async () => {
-        const link: SelectionEntry = { path: "/work/demo/shared", name: "shared", isDir: true };
+        const link: SelectionEntry = { path: "~/work/demo/shared", name: "shared", isDir: true };
         const { services } = makeServices();
         await runRemoval(planRemoval("", [link]), services);
-        expect(services.trash).toHaveBeenCalledExactlyOnceWith("/work/demo/shared");
+        expect(services.trash).toHaveBeenCalledExactlyOnceWith("~/work/demo/shared");
     });
 
     it("keeps what the trash did not take, says why, and carries on with the others", async () => {
@@ -233,8 +237,8 @@ describe("what runs after the answer", () => {
         const plan = planRemoval("dev-box", [file("a.md"), folder("drafts")]);
         const report = await runRemoval(plan, services);
         expect(calls).toEqual([
-            "delete dev-box /work/demo/a.md",
-            "delete dev-box /work/demo/drafts",
+            "delete dev-box ~/work/demo/a.md",
+            "delete dev-box ~/work/demo/drafts",
             "refresh",
         ]);
         expect(services.trash).not.toHaveBeenCalled();
@@ -243,9 +247,9 @@ describe("what runs after the answer", () => {
 
     it("words a connection's refusal in the panel's words, or by its last clause", async () => {
         const failures: Record<string, string> = {
-            "a.md": 'cannot delete file "/work/demo/a.md": remove /work/demo/a.md: permission denied',
-            "b.md": "remove /work/demo/b.md: no such file or directory",
-            "c.md": "remove /work/demo/c.md: device or resource busy",
+            "a.md": 'cannot delete file "~/work/demo/a.md": remove ~/work/demo/a.md: permission denied',
+            "b.md": "remove ~/work/demo/b.md: no such file or directory",
+            "c.md": "remove ~/work/demo/c.md: device or resource busy",
             "d.md": "connection reset by peer",
         };
         const { services } = makeServices({
@@ -263,8 +267,9 @@ describe("what runs after the answer", () => {
             "Permission denied",
             "Missing: removed meanwhile",
             "In use by another app",
-            "Connection reset by peer",
+            "It could not be removed",
         ]);
+        expect(report.failed.map((f) => f.detail)).toEqual([undefined, undefined, undefined, "Connection reset by peer"]);
     });
 
     it("runs the list of the plan, not the selection that came after it", async () => {
@@ -274,8 +279,8 @@ describe("what runs after the answer", () => {
         const { services } = makeServices();
         await runRemoval(plan, services);
         expect(vi.mocked(services.trash).mock.calls.map(([path]) => path)).toEqual([
-            "/work/demo/a.md",
-            "/work/demo/b.md",
+            "~/work/demo/a.md",
+            "~/work/demo/b.md",
         ]);
     });
 
@@ -312,14 +317,14 @@ describe("what runs after the answer", () => {
 describe("the delete request of a connection", () => {
     it("names the entry by its own address, recursive for a folder only", () => {
         expect(connectionDeleteData(file("a.md"), "dev-box")).toEqual({
-            path: "wsh://dev-box//work/demo/a.md",
+            path: "wsh://dev-box/~/work/demo/a.md",
             recursive: false,
         });
         expect(connectionDeleteData(folder("drafts"), "dev-box")).toEqual({
-            path: "wsh://dev-box//work/demo/drafts",
+            path: "wsh://dev-box/~/work/demo/drafts",
             recursive: true,
         });
-        const link: SelectionEntry = { path: "/work/demo/shared", name: "shared", isDir: false };
+        const link: SelectionEntry = { path: "~/work/demo/shared", name: "shared", isDir: false };
         expect(connectionDeleteData(link, "dev-box").recursive).toBe(false);
     });
 });
@@ -333,13 +338,25 @@ describe("the reasons", () => {
         expect(trashReason("trashed")).toBe("The trash did not take it");
     });
 
-    it("words a backend error, whatever it is made of", () => {
-        expect(deleteReason(new Error("x: y: Access is denied"))).toBe("Permission denied");
-        expect(deleteReason("remove /a: operation not permitted")).toBe("Permission denied");
-        expect(deleteReason({ message: "remove /a: file does not exist" })).toBe("Missing: removed meanwhile");
-        expect(deleteReason(new Error("directory not empty"))).toBe("Directory not empty");
-        expect(deleteReason(new Error(""))).toBe("It could not be removed");
-        expect(deleteReason(undefined)).toBe("It could not be removed");
+    it("words a backend error it knows in the panel's words, whatever it is made of", () => {
+        expect(deleteWhy(new Error("x: y: Access is denied"))).toEqual({ reason: "Permission denied" });
+        expect(deleteWhy("remove /a: operation not permitted")).toEqual({ reason: "Permission denied" });
+        expect(deleteWhy({ message: "remove /a: file does not exist" })).toEqual({ reason: "Missing: removed meanwhile" });
+        expect(deleteWhy(new Error(""))).toEqual({ reason: "It could not be removed" });
+        expect(deleteWhy(undefined)).toEqual({ reason: "It could not be removed" });
+    });
+
+    // #2899 review (item 10): a reason in the backend's English with no translation is never shown alone, since the
+    // panel is in the developer's language: our sentence leads and the backend's words come under it.
+    it("puts a backend reason it has no words for under its own sentence, never alone", () => {
+        expect(deleteWhy(new Error("directory not empty"))).toEqual({
+            reason: "It could not be removed",
+            detail: "Directory not empty",
+        });
+        expect(deleteWhy(new Error('cannot delete "a": remove a: read-only file system'))).toEqual({
+            reason: "It could not be removed",
+            detail: "Read-only file system",
+        });
     });
 });
 
@@ -380,14 +397,15 @@ describe("the report", () => {
     it("counts what went and what did not, and names each entry that failed with its reason", async () => {
         const plan = planRemoval("", [file("a.md"), folder("drafts"), file("c.md"), file("d.md"), file("e.md")]);
         const report = await reportOf(plan, ["drafts", "d.md"]);
-        const text = reportText(plan, report, say);
+        const text = reportText(plan, report, say, "/Users/sam");
         expect(text.title).toBe("3 moved, 2 not moved");
         expect(text.body).toBe("The others went through.");
         expect(text.rows).toEqual([
             { name: "drafts", isDir: true, why: "Permission denied" },
             { name: "d.md", isDir: false, why: "Permission denied" },
         ]);
-        expect(text.copy).toBe("/work/demo/drafts: Permission denied\n/work/demo/d.md: Permission denied");
+        // The list is for a chat or a mail: the home folder's own path, not the "~" the listing shows.
+        expect(text.copy).toBe("/Users/sam/work/demo/drafts: Permission denied\n/Users/sam/work/demo/d.md: Permission denied");
     });
 
     it("says nothing about the others when every entry failed, and nothing about how the app works", async () => {
@@ -403,7 +421,7 @@ describe("the report", () => {
         const plan = planRemoval("dev-box", [file("a.md"), file("b.md"), file("c.md")]);
         const text = reportText(plan, await reportOf(plan, ["b.md"]), say);
         expect(text.title).toBe("2 deleted, 1 not deleted");
-        expect(text.copy).toBe("wsh://dev-box//work/demo/b.md: Permission denied");
+        expect(text.copy).toBe("wsh://dev-box/~/work/demo/b.md: Permission denied");
     });
 
     it("tells a run that was stopped, and how many entries were left alone", async () => {
@@ -425,5 +443,208 @@ describe("the report", () => {
         expect(text.title).toBe("Stopped after 1 of 3");
         expect(text.body).toBe("1 item was left alone.");
         expect(text.rows.map((r) => r.name)).toEqual(["a.md"]);
+    });
+});
+
+// #2899 review (item 7): the flat list of a recursive filter shows a folder and what it holds. Both selected, the folder
+// takes the other with it, so it is not sent a second time (the trash answered "missing" for it, a report of a failure that
+// was not one), and the question counts and names what will really be sent.
+describe("an entry under another folder of the same plan", () => {
+    const inside = (parent: string, name: string): SelectionEntry => ({
+        path: `~/work/demo/${parent}/${name}`,
+        name: `${parent}/${name}`,
+        isDir: false,
+    });
+
+    it("is dropped from the plan: the folder takes it with it", () => {
+        const plan = planRemoval("", [folder("drafts"), inside("drafts", "a.md"), file("b.md"), inside("drafts", "c.md")]);
+        expect(plan.entries.map((entry) => entry.name)).toEqual(["drafts", "b.md"]);
+    });
+
+    it("is dropped whatever the order the entries were selected in", () => {
+        const plan = planRemoval("", [inside("drafts", "a.md"), file("b.md"), folder("drafts")]);
+        expect(plan.entries.map((entry) => entry.name)).toEqual(["b.md", "drafts"]);
+    });
+
+    it("is dropped at any depth, and a folder under a folder is dropped like a file", () => {
+        const deep: SelectionEntry = { path: "~/work/demo/drafts/old/2025", name: "drafts/old/2025", isDir: true };
+        const plan = planRemoval("", [folder("drafts"), deep, inside("drafts", "a.md")]);
+        expect(plan.entries.map((entry) => entry.name)).toEqual(["drafts"]);
+    });
+
+    it("keeps an entry that only has the same beginning, and what lies under a file or under nothing selected", () => {
+        const sibling = folder("drafts-old");
+        const under: SelectionEntry = { path: "~/work/demo/drafts-old/a.md", name: "drafts-old/a.md", isDir: false };
+        const plan = planRemoval("", [folder("drafts"), sibling, file("x"), { ...file("x/y"), path: "~/work/demo/x/y" }]);
+        expect(plan.entries.map((entry) => entry.name)).toEqual(["drafts", "drafts-old", "x", "x/y"]);
+        expect(planRemoval("", [folder("other"), under]).entries).toHaveLength(2);
+    });
+
+    it("compares paths whatever separator or trailing separator they came with", () => {
+        const slash: SelectionEntry = { path: "~/work/demo/drafts/", name: "drafts", isDir: true };
+        const nested: SelectionEntry = { path: "~/work/demo/drafts/a.md", name: "drafts/a.md", isDir: false };
+        const windows: SelectionEntry = { path: "C:\\work\\demo\\drafts\\b.md", name: "drafts\\b.md", isDir: false };
+        const windowsFolder: SelectionEntry = { path: "C:\\work\\demo\\drafts", name: "drafts", isDir: true };
+        expect(planRemoval("", [slash, nested]).entries).toEqual([slash]);
+        expect(planRemoval("", [windowsFolder, windows]).entries).toEqual([windowsFolder]);
+    });
+
+    it("sends a path once, whatever the number of times the selection holds it", () => {
+        const plan = planRemoval("", [file("a.md"), file("b.md"), file("a.md")]);
+        expect(plan.entries.map((entry) => entry.name)).toEqual(["a.md", "b.md"]);
+    });
+
+    it("makes the question say what will really be sent: its count, its names and whether it asks at all", () => {
+        const plan = planRemoval("", [folder("drafts"), inside("drafts", "a.md"), inside("drafts", "b.md")]);
+        const question = removalQuestion(plan, say);
+        expect(question.title).toBe("Move 1 item to the trash?");
+        expect(question.body).toBe("1 folder: drafts.");
+        expect(question.note).toBe("You can restore it from the trash of this computer.");
+        const files = removalQuestion(planRemoval("dev-box", [file("a.md"), file("a.md")]), say);
+        expect(files.title).toBe("Delete 1 file permanently?");
+    });
+
+    it("sends the folder alone to the trash, and reports no failure for what it held", async () => {
+        const onDisk = new Set(["~/work/demo/drafts", "~/work/demo/drafts/a.md"]);
+        const { services } = makeServices({
+            trash: vi.fn(async (path: string) => {
+                if (!onDisk.has(path)) {
+                    return "missing" as const;
+                }
+                for (const held of [...onDisk]) {
+                    if (held === path || held.startsWith(path + "/")) {
+                        onDisk.delete(held);
+                    }
+                }
+                return "trashed" as const;
+            }),
+        });
+        const plan = planRemoval("", [folder("drafts"), inside("drafts", "a.md")]);
+        const report = await runRemoval(plan, services);
+        expect(vi.mocked(services.trash).mock.calls.map(([path]) => path)).toEqual(["~/work/demo/drafts"]);
+        expect(report.failed).toEqual([]);
+        expect(hasNothingToReport(report)).toBe(true);
+    });
+
+    it("sends the folder alone on a connection too", async () => {
+        const { services } = makeServices();
+        await runRemoval(planRemoval("dev-box", [folder("drafts"), inside("drafts", "a.md")]), services);
+        expect(vi.mocked(services.deleteOnConnection).mock.calls.map(([entry]) => entry.path)).toEqual([
+            "~/work/demo/drafts",
+        ]);
+    });
+});
+
+// #2899 review (item 5): a delete on a connection can take longer than the 5 seconds a request waits by default.
+describe("a delete on a connection that takes long", () => {
+    it("waits as long as the drop copy does on the window's hop, a little longer than the backend's own", async () => {
+        const deleteFile = vi.fn(async () => {});
+        const services = makeRemoveServices({ trashItem: vi.fn(), deleteFile, refresh: () => {} });
+        await services.deleteOnConnection(folder("drafts"), "dev-box");
+        expect(deleteFile).toHaveBeenCalledExactlyOnceWith(
+            { path: "wsh://dev-box/~/work/demo/drafts", recursive: true },
+            { timeout: DeleteWindowTimeoutMs }
+        );
+        expect(DeleteWindowTimeoutMs).toBeGreaterThanOrEqual(10 * 60 * 1000);
+        expect(DeleteWindowTimeoutMs).toBeGreaterThan(DeleteTimeoutMs);
+    });
+
+    it("hands the trash call and the refresh through as they are", async () => {
+        const trashItem = vi.fn(async () => "trashed" as const);
+        const refresh = vi.fn();
+        const services = makeRemoveServices({ trashItem, deleteFile: vi.fn(), refresh });
+        expect(await services.trash("~/a.md")).toBe("trashed");
+        expect(trashItem).toHaveBeenCalledExactlyOnceWith("~/a.md");
+        services.refresh();
+        expect(refresh).toHaveBeenCalledTimes(1);
+    });
+
+    it("knows an answer that never came, in the words of the window's transport and of the backend's", () => {
+        for (const e of [
+            new Error("EC-TIME: timeout waiting for response"),
+            "EC-TIME: timeout waiting for response",
+            { message: "context deadline exceeded" },
+            new Error("read tcp 10.0.0.2:22: i/o timeout"),
+            new Error("the request timed out"),
+        ]) {
+            expect(isNoAnswer(e), String((e as Error).message ?? e)).toBe(true);
+        }
+        for (const e of [new Error("permission denied"), "no such file or directory", undefined, new Error("")]) {
+            expect(isNoAnswer(e), String((e as Error)?.message ?? e)).toBe(false);
+        }
+    });
+
+    it("reports an entry whose answer did not come as without an answer, never as not deleted", async () => {
+        const { services } = makeServices({
+            deleteOnConnection: vi.fn(async (entry: SelectionEntry) => {
+                if (entry.name === "b.md") {
+                    throw new Error("EC-TIME: timeout waiting for response");
+                }
+            }),
+        });
+        const plan = planRemoval("dev-box", [file("a.md"), file("b.md"), file("c.md")]);
+        const report = await runRemoval(plan, services);
+        expect(report.done.map((e) => e.name)).toEqual(["a.md", "c.md"]);
+        expect(report.failed).toEqual([]);
+        expect(report.unknown.map((u) => [u.item.name, u.reason])).toEqual([
+            ["b.md", "No answer in time, it may still be running"],
+        ]);
+        expect(hasNothingToReport(report)).toBe(false);
+        const text = reportText(plan, report, say, "");
+        expect(text.title).toBe("2 deleted, 1 without an answer");
+        expect(text.title + text.body).not.toMatch(/not deleted/i);
+        expect(text.body).toBe("The others went through.");
+        expect(text.rows).toEqual([
+            { name: "b.md", isDir: false, why: "No answer in time, it may still be running", unknown: true },
+        ]);
+        expect(text.copy).toBe("wsh://dev-box/~/work/demo/b.md: No answer in time, it may still be running");
+    });
+
+    it("keeps a refusal that did answer a failure, beside the entry that did not", async () => {
+        const { services } = makeServices({
+            deleteOnConnection: vi.fn(async (entry: SelectionEntry) => {
+                if (entry.name === "a.md") {
+                    throw new Error("remove a.md: permission denied");
+                }
+                if (entry.name === "b.md") {
+                    throw new Error("context deadline exceeded");
+                }
+            }),
+        });
+        const plan = planRemoval("dev-box", [file("a.md"), file("b.md")]);
+        const text = reportText(plan, await runRemoval(plan, services), say, "");
+        expect(text.title).toBe("1 not deleted, 1 without an answer");
+        expect(text.rows.map((row) => [row.name, row.unknown ?? false])).toEqual([
+            ["a.md", false],
+            ["b.md", true],
+        ]);
+    });
+});
+
+// #2899 review (item 6): an entry that never answers must not hold the panel for ever.
+describe("an entry that never answers", () => {
+    it("is reported as without an answer once the run gives up on it, with the rest left alone", async () => {
+        const cancel = makeBulkCancel();
+        const started: string[] = [];
+        const { services } = makeServices({
+            trash: vi.fn((path: string) => {
+                started.push(path);
+                return path.endsWith("b.md") ? new Promise<never>(() => {}) : Promise.resolve("trashed" as const);
+            }),
+        });
+        const plan = planRemoval("", ["a", "b", "c"].map((n) => file(`${n}.md`)));
+        const running = runRemoval(plan, services, { cancel });
+        await vi.waitFor(() => expect(started).toHaveLength(2), { timeout: 30_000 });
+        cancel.abandon();
+        const report = await running;
+        expect(report.done.map((e) => e.name)).toEqual(["a.md"]);
+        expect(report.unknown.map((u) => [u.item.name, u.reason])).toEqual([
+            ["b.md", "No answer in time, it may still be running"],
+        ]);
+        expect(report.left.map((e) => e.name)).toEqual(["c.md"]);
+        expect(services.refresh).toHaveBeenCalledTimes(1);
+        const text = reportText(plan, report, say, "");
+        expect(text.title).toBe("Stopped after 1 of 3");
+        expect(text.rows.map((row) => row.name)).toEqual(["b.md"]);
     });
 });

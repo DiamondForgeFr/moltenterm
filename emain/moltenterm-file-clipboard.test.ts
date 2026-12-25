@@ -44,6 +44,7 @@ const HostCopiesFiles = process.platform === "darwin" || process.platform === "l
 function makeDeps(platform: string, overrides: Partial<FileClipboardDeps> = {}) {
     const deps = {
         platform,
+        homeDir: () => "/home/dev",
         isRegularFile: vi.fn(async (_filePath: string) => true),
         write: vi.fn(async (_representations: Record<string, string>) => {}),
         ...overrides,
@@ -59,10 +60,19 @@ describe("checkedFilePath", () => {
     });
 
     it("refuses what is not an absolute path", () => {
-        for (const value of [undefined, null, 42, {}, ["/tmp/a.txt"], "", "a.txt", "./a.txt", "~/a.txt", "~", "a\0b"]) {
-            expect(checkedFilePath(value), String(value)).toBeNull();
+        for (const value of [undefined, null, 42, {}, ["/tmp/a.txt"], "", "a.txt", "./a.txt", "~other/a.txt", "~", "a\0b"]) {
+            expect(checkedFilePath(value, "/home/dev"), String(value)).toBeNull();
         }
         expect(checkedFilePath("/tmp/a\0.txt")).toBeNull();
+    });
+
+    // The listing of this computer names a file below the home folder "~/..." (#2899 review): Copy file offers it, and main
+    // reads it against its own home folder.
+    it("reads a leading ~/ as the home folder's path, as the listing names the files below it", () => {
+        expect(checkedFilePath("~/notes/a.md", "/home/dev")).toBe("/home/dev/notes/a.md");
+        expect(checkedFilePath("~/a.md", "/home/dev/")).toBe("/home/dev/a.md");
+        expect(checkedFilePath("~/notes/../a.md", "/home/dev")).toBe("/home/dev/a.md");
+        expect(checkedFilePath("~/a.md", "")).toBeNull();
     });
 });
 
@@ -95,7 +105,7 @@ describe("copyFileToClipboard", () => {
 
     it("refuses a bad value before looking at the disk, and a path that is not a regular file", async () => {
         const deps = makeDeps("darwin");
-        for (const value of [undefined, "", "a.txt", "~/a.txt", "/tmp/a\0.txt"]) {
+        for (const value of [undefined, "", "a.txt", "~", "~other/a.txt", "/tmp/a\0.txt"]) {
             expect(await copyFileToClipboard(value, deps), String(value)).toBe("invalid");
         }
         expect(deps.isRegularFile).not.toHaveBeenCalled();
@@ -110,6 +120,13 @@ describe("copyFileToClipboard", () => {
         expect(await copyFileToClipboard("/tmp/x/../a.txt", deps)).toBe("copied");
         expect(deps.isRegularFile).toHaveBeenCalledExactlyOnceWith("/tmp/a.txt");
         expect(deps.write).toHaveBeenCalledExactlyOnceWith({ [UriList]: "file:///tmp/a.txt\r\n" });
+    });
+
+    it("copies a file the listing names below the home folder (~/...) by its path in full", async () => {
+        const deps = makeDeps("darwin");
+        expect(await copyFileToClipboard("~/notes/a b.md", deps)).toBe("copied");
+        expect(deps.isRegularFile).toHaveBeenCalledExactlyOnceWith("/home/dev/notes/a b.md");
+        expect(deps.write).toHaveBeenCalledExactlyOnceWith({ [UriList]: "file:///home/dev/notes/a%20b.md\r\n" });
     });
 
     it("writes both Linux formats at once", async () => {

@@ -28,13 +28,17 @@ const FlatRowsStyle = { "--df-block-pad": "0px" } as React.CSSProperties;
 
 // Enter and Space on a focused button press the button, and the listing's own Enter (open) and Space (Quick Look) must
 // not take them from it. Tab goes round the dialog's buttons: the bar and the listing under the scrim are not reached.
+// A held Enter or Space is one press: its auto-repeat presses nothing.
 export function keepDialogKeys(
-    e: Pick<React.KeyboardEvent, "key" | "shiftKey" | "stopPropagation" | "preventDefault">,
+    e: Pick<React.KeyboardEvent, "key" | "shiftKey" | "stopPropagation" | "preventDefault"> & { repeat?: boolean },
     buttons: HTMLElement[],
     active: Element | null
 ) {
     if (e.key === "Enter" || e.key === " ") {
         e.stopPropagation();
+        if (e.repeat) {
+            e.preventDefault();
+        }
         return;
     }
     if (e.key !== "Tab" || buttons.length === 0) {
@@ -54,7 +58,7 @@ export function keepDialogKeys(
 // A key pressed while the focus is inside a dialog of the panel: Escape answers like the dialog's own first button (Cancel,
 // OK) and goes no further, so the window never reads it as its own Escape.
 export function dialogKeyDown(
-    e: Pick<React.KeyboardEvent, "key" | "shiftKey" | "stopPropagation" | "preventDefault">,
+    e: Pick<React.KeyboardEvent, "key" | "shiftKey" | "stopPropagation" | "preventDefault"> & { repeat?: boolean },
     buttons: HTMLElement[],
     active: Element | null,
     onEscape: () => void
@@ -62,7 +66,9 @@ export function dialogKeyDown(
     if (e.key === "Escape") {
         e.preventDefault();
         e.stopPropagation();
-        onEscape();
+        if (!e.repeat) {
+            onEscape();
+        }
         return;
     }
     keepDialogKeys(e, buttons, active);
@@ -95,6 +101,11 @@ function useSay(): Say {
     return { t, tc };
 }
 
+// The ids of the parts a dialog is described by, in reading order; none of them absent.
+export function describedByIds(...ids: (string | null)[]): string {
+    return ids.filter((id) => id != null).join(" ");
+}
+
 function dialogButtons(root: HTMLElement | null): HTMLElement[] {
     return root == null ? [] : Array.from(root.querySelectorAll<HTMLElement>("button:not(:disabled)"));
 }
@@ -111,8 +122,13 @@ export function FileRemoveQuestion({ plan, onCancel, onConfirm }: FileRemoveQues
     const dialogRef = useRef<HTMLDivElement>(null);
     const titleId = useId();
     const bodyId = useId();
+    const warningId = useId();
+    const noteId = useId();
     useFocusOnOpen(cancelRef, plan);
     const question = removalQuestion(plan, say);
+    // What the dialog is described by is all of what it tells: the entries, the warning that a deletion cannot be undone
+    // and the note that the trash can restore them.
+    const describedBy = describedByIds(bodyId, question.callout ? warningId : null, question.note ? noteId : null);
     const onKeyDown = (event: React.KeyboardEvent) =>
         dialogKeyDown(event, dialogButtons(dialogRef.current), document.activeElement, onCancel);
     return (
@@ -127,8 +143,9 @@ export function FileRemoveQuestion({ plan, onCancel, onConfirm }: FileRemoveQues
                 portal={false}
                 elevation="dialog"
                 role="alertdialog"
+                aria-modal="true"
                 aria-labelledby={titleId}
-                aria-describedby={bodyId}
+                aria-describedby={describedBy}
                 data-mode={plan.mode}
                 className="flex max-w-[420px] flex-col gap-2 p-4 text-12 text-primary"
                 onKeyDown={onKeyDown}
@@ -140,11 +157,15 @@ export function FileRemoveQuestion({ plan, onCancel, onConfirm }: FileRemoveQues
                     {question.body}
                 </p>
                 {question.callout ? (
-                    <Callout tone="danger" compact data-testid="file-remove-callout">
+                    <Callout id={warningId} tone="danger" compact data-testid="file-remove-callout">
                         {question.callout}
                     </Callout>
                 ) : null}
-                {question.note ? <p className="text-secondary">{question.note}</p> : null}
+                {question.note ? (
+                    <p id={noteId} className="text-secondary" data-testid="file-remove-note">
+                        {question.note}
+                    </p>
+                ) : null}
                 <div className="mt-2 flex flex-wrap justify-end gap-2">
                     <MoltenButton
                         ref={cancelRef}
@@ -272,6 +293,7 @@ export function FileRemoveReport({ text, onClose, onCopy }: FileRemoveReportProp
                 portal={false}
                 elevation="dialog"
                 role="alertdialog"
+                aria-modal="true"
                 aria-labelledby={titleId}
                 aria-describedby={text.body ? bodyId : undefined}
                 className="flex max-h-full w-full max-w-[460px] flex-col gap-2 p-4 text-12 text-primary"
@@ -299,7 +321,17 @@ export function FileRemoveReport({ text, onClose, onCopy }: FileRemoveReportProp
                                     <File size={13} className="shrink-0 text-muted" aria-hidden="true" />
                                 )}
                                 <span className="min-w-0 truncate text-primary">{row.name}</span>
-                                <span className="ml-auto shrink-0 pl-2 text-muted">{row.why}</span>
+                                <span
+                                    className="ml-auto flex min-w-0 max-w-[55%] shrink-0 flex-col items-end pl-2 text-right text-muted"
+                                    data-testid="file-remove-why"
+                                >
+                                    <span>{row.why}</span>
+                                    {row.detail ? (
+                                        <span className="break-words text-11" data-testid="file-remove-detail">
+                                            {row.detail}
+                                        </span>
+                                    ) : null}
+                                </span>
                             </div>
                         ))}
                     </BlockRows>

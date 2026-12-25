@@ -50,10 +50,15 @@ export type FileSelectionOptions = {
     // The listing is being computed (a recursive filter waiting for wavesrv): it shows nothing yet, which says nothing
     // about the selection.
     loading: boolean;
+    // The connection the rows came with, which is not the panel's own while another connection's listing loads.
     conn: string;
     // Asks the panel to trash these entries (or delete them permanently on a connection): the question, the run and the
     // report are the panel's own (use-file-remove.ts).
     remove?: (entries: readonly SelectionEntry[]) => void;
+    // What the developer has typed into the listing as a filter, which is typed straight into it and not into a field
+    // (a Backspace edits it): the keys that trash must not be taken for the editing of that text.
+    filterText?: string;
+    clearFilter?: () => void;
     // The platform, for a test; the app's own by default.
     mac?: boolean;
 };
@@ -65,6 +70,9 @@ export class FileSelection {
     rows: SelectionRow[] = [];
     opts: FileSelectionOptions;
     lastFilterKey: string = null;
+    // Whether the developer selected, or moved the cursor, since the filter's last edit: then the keys are about the
+    // listing's entries again and not about the text.
+    taken = false;
     setState: (state: Selection) => void;
     setDropped: (count: number) => void;
 
@@ -80,6 +88,15 @@ export class FileSelection {
         return this.opts.focusIndex;
     }
 
+    get typing(): boolean {
+        return (this.opts.filterText ?? "") !== "";
+    }
+
+    // The filter's text changed (a letter, a Backspace, its clearing): the listing is the text's again.
+    filterEdited() {
+        this.taken = false;
+    }
+
     commit(next: Selection, dropped = 0) {
         this.state = next;
         this.dropped = dropped;
@@ -88,6 +105,7 @@ export class FileSelection {
     }
 
     moveFocus(index: number) {
+        this.taken = true;
         this.opts.focusIndex = index;
         this.opts.setFocusIndex(index);
     }
@@ -103,6 +121,39 @@ export class FileSelection {
         this.moveFocus(index);
     }
 
+    // The key that trashes: Command with Backspace on macOS, Delete elsewhere. The filter is typed into the listing, so the
+    // same key is also what a text field takes for an editing. The rule:
+    //   - an auto-repeat is never an action: one press, one action;
+    //   - on macOS, while the filter holds text, Command+Backspace is what a text field takes it for, "erase to the
+    //     start": it clears the filter and trashes nothing;
+    //   - elsewhere, while the filter holds text, Delete is the text's (at the end of a text it does nothing) and trashes
+    //     nothing, unless the developer has selected or moved the cursor since the filter's last edit.
+    handleTrashKey(e: WaveKeyboardEvent): boolean {
+        if (this.opts.remove == null) {
+            return false;
+        }
+        if (e.repeat) {
+            return true;
+        }
+        if (this.typing) {
+            if (this.mac) {
+                this.opts.clearFilter?.();
+                return true;
+            }
+            if (!this.taken) {
+                return true;
+            }
+        }
+        if (this.rows.length === 0) {
+            return true;
+        }
+        const entries = actedEntries(this.state, this.rows, this.focus);
+        if (entries.length > 0) {
+            this.remove(entries);
+        }
+        return true;
+    }
+
     // True when the selection took the key. Keys typed into a real field (the new-entry name) are that field's.
     handleKey(e: WaveKeyboardEvent): boolean {
         if (typeof document !== "undefined" && isTextField(document.activeElement)) {
@@ -112,6 +163,10 @@ export class FileSelection {
         if (key == null) {
             return false;
         }
+        if (key.kind === "trash") {
+            return this.handleTrashKey(e);
+        }
+        this.taken = true;
         if (key.kind === "escape") {
             const next = collapse(this.state, this.rows, this.focus);
             if (next == null) {
@@ -121,16 +176,6 @@ export class FileSelection {
             return true;
         }
         if (this.rows.length === 0) {
-            return true;
-        }
-        if (key.kind === "trash") {
-            if (this.opts.remove == null) {
-                return false;
-            }
-            const entries = actedEntries(this.state, this.rows, this.focus);
-            if (entries.length > 0) {
-                this.remove(entries);
-            }
             return true;
         }
         if (key.kind === "move") {
@@ -229,6 +274,7 @@ export function useFileSelection(opts: FileSelectionOptions): FileSelection {
     selection.setState = setState;
     selection.setDropped = setDropped;
     useEffect(() => selection.reset(), [opts.folderKey]);
+    useEffect(() => selection.filterEdited(), [opts.filterText]);
     return selection;
 }
 

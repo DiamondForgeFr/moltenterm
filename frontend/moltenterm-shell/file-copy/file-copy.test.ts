@@ -54,8 +54,14 @@ describe("copyableFilePath", () => {
         expect(copyableFilePath("darwin", "", { ...Folder, isdir: false } as FileInfo)).toBeNull();
     });
 
+    it("offers a file below the home folder, which the listing names ~/..., and the main process reads it in full", () => {
+        expect(copyableFilePath("darwin", "", { ...File, path: "~/notes.md" } as FileInfo)).toBe("~/notes.md");
+        expect(copyableFilePath("linux", "local", { ...File, path: "~/work/notes.md" } as FileInfo)).toBe("~/work/notes.md");
+    });
+
     it("offers nothing for a path that is not absolute", () => {
-        expect(copyableFilePath("darwin", "", { ...File, path: "~/notes.md" } as FileInfo)).toBeNull();
+        expect(copyableFilePath("darwin", "", { ...File, path: "~" } as FileInfo)).toBeNull();
+        expect(copyableFilePath("darwin", "", { ...File, path: "~other/notes.md" } as FileInfo)).toBeNull();
         expect(copyableFilePath("darwin", "", { ...File, path: "notes.md" } as FileInfo)).toBeNull();
         expect(copyableFilePath("darwin", "", { ...File, path: undefined } as FileInfo)).toBeNull();
     });

@@ -16327,8 +16327,8 @@
             "delete": "Supprimer {count} éléments définitivement"
         },
         "question": {
-            "titleTrash": "Mettre {items} à la corbeille ?",
-            "titleDelete": "Supprimer {items} définitivement ?",
+            "titleTrash": "Mettre {items} à la corbeille\u00a0?",
+            "titleDelete": "Supprimer {items} définitivement\u00a0?",
             "filesAndFolders": "{files} et {folders}",
             "body": "{what}\u00a0: {names}.",
             "andMore": {
@@ -16368,6 +16368,10 @@
                 "one": "{count} non supprimé",
                 "other": "{count} non supprimés"
             },
+            "unknown": {
+                "one": "{count} sans réponse",
+                "other": "{count} sans réponse"
+            },
             "stopped": "Arrêté après {done} sur {total}",
             "othersWent": "Les autres sont passés.",
             "left": {
@@ -16383,6 +16387,7 @@
             "busy": "Utilisé par une autre application",
             "invalid": "Ce chemin ne peut pas aller à la corbeille",
             "refused": "La corbeille ne l'a pas pris",
+            "noAnswer": "Pas de réponse à temps, l'opération peut encore être en cours",
             "other": "Suppression impossible"
         }
     },
@@ -16409,7 +16414,7 @@
         "clearTip": "Effacer la sélection (Échap)",
         "menu": {
             "copyPaths": "Copier {count} chemins",
-            "only": "Seulement « {name} »"
+            "only": "Seulement «\u00a0{name}\u00a0»"
         }
     },
     "agc": {

@@ -3,9 +3,11 @@
 
 import * as electron from "electron";
 import { stat } from "node:fs/promises";
+import os from "node:os";
 import { posix } from "node:path";
 import { pathToFileURL } from "node:url";
 import { CopyFileResult, platformCopiesFiles } from "../frontend/util/moltenterm-file-clipboard";
+import { expandNativeHome } from "./moltenterm-home-path";
 import { handleAppIpc } from "./moltenterm-privileged-ipc";
 
 // must match the channel in emain/preload.ts
@@ -19,20 +21,23 @@ const GnomeCopiedFilesType = 'electron application/osclipboard;format="x-special
 
 export type FileClipboardDeps = {
     platform: string;
+    homeDir: () => string;
     isRegularFile: (filePath: string) => Promise<boolean>;
     write: (representations: Record<string, string>) => Promise<void>;
 };
 
-// The absolute path of a file named by the window, or null. Only an absolute path passes: "~" and relative paths
-// would depend on a folder the window does not control.
-export function checkedFilePath(value: unknown): string | null {
-    if (typeof value !== "string" || value === "" || value.includes("\0")) {
+// The absolute path of a file named by the window, or null. The listing of this computer names a file below the home
+// folder "~/..." (#2899 review): that is read as the home folder's own path. Only an absolute path passes after that: "~"
+// alone (a folder) and relative paths would depend on a folder the window does not control.
+export function checkedFilePath(value: unknown, home: string = os.homedir()): string | null {
+    if (typeof value !== "string" || value === "" || value.includes("\0") || value === "~") {
         return null;
     }
-    if (!posix.isAbsolute(value)) {
+    const expanded = expandNativeHome(value, home, process.platform);
+    if (expanded == null || !posix.isAbsolute(expanded)) {
         return null;
     }
-    return posix.resolve(value);
+    return posix.resolve(expanded);
 }
 
 // The writes to try, richest first. All representations of an entry go in one write: a later write replaces the
@@ -58,6 +63,7 @@ export async function isRegularFile(filePath: string): Promise<boolean> {
 function makeDefaultDeps(): FileClipboardDeps {
     return {
         platform: process.platform,
+        homeDir: () => os.homedir(),
         isRegularFile,
         write: (representations) => electron.clipboard.write([new electron.ClipboardItem(representations)]),
     };
@@ -71,7 +77,7 @@ export async function copyFileToClipboard(
     if (!platformCopiesFiles(deps.platform)) {
         return "unsupported";
     }
-    const filePath = checkedFilePath(value);
+    const filePath = checkedFilePath(value, deps.homeDir());
     if (filePath == null || !(await deps.isRegularFile(filePath))) {
         return "invalid";
     }

@@ -12,7 +12,7 @@
 // Nothing is saved and nothing is read: the folder is the one below.
 
 import { Block } from "@/app/block/block";
-import { getBlockComponentModel } from "@/app/store/global";
+import { getApi, getBlockComponentModel } from "@/app/store/global";
 import { useWaveEnv } from "@/app/waveenv/waveenv";
 import { keydownWrapper, setKeyUtilPlatform } from "@/util/keyutil";
 import { setPlatform } from "@/util/platformutil";
@@ -42,7 +42,8 @@ if (query.get("mac") === "0") {
 
 const PreviewBlockId = "5d1c0c6e-3b0a-4a61-9b8e-2f2b6f7a1c01";
 const PreviewNodeId = "preview-file-select-node";
-const Root = "/home/sam/atlas";
+const Home = "/home/sam";
+const Root = `${Home}/atlas`;
 const Docs = `${Root}/docs`;
 const Width = `${Number(query.get("w")) || 720}px`;
 const Height = `${Number(query.get("h")) || 440}px`;
@@ -90,10 +91,16 @@ function dirOf(path: string): string {
     return path.slice(0, Math.max(path.lastIndexOf("/"), 1));
 }
 
+// The listing names an entry below the home folder "~/..." (wavebase.ReplaceHomeDir), of this computer and of a connection
+// alike: the page keeps full paths inside and speaks that form to the panel, as the backend does.
+function shown(path: string): string {
+    return path === Home || path.startsWith(`${Home}/`) ? `~${path.slice(Home.length)}` : path;
+}
+
 function infoOf(parent: string, entry: Entry): FileInfo {
     return {
-        path: `${parent}/${entry.name}`,
-        dir: parent,
+        path: shown(`${parent}/${entry.name}`),
+        dir: shown(parent),
         name: entry.name,
         size: entry.size,
         mode: entry.dir ? 0o040755 : 0o100644,
@@ -106,8 +113,8 @@ function infoOf(parent: string, entry: Entry): FileInfo {
 function statOf(path: string): FileInfo {
     if (Folders[path] != null) {
         return {
-            path,
-            dir: dirOf(path),
+            path: shown(path),
+            dir: shown(dirOf(path)),
             name: path.split("/").pop(),
             mode: 0o040755,
             modtime: Date.UTC(2026, 11, 24, 18, 2),
@@ -116,7 +123,7 @@ function statOf(path: string): FileInfo {
             supportsmkdir: true,
         };
     }
-    return { path, dir: dirOf(path), name: path.split("/").pop(), notfound: true };
+    return { path: shown(path), dir: shown(dirOf(path)), name: path.split("/").pop(), notfound: true };
 }
 
 function removeFromFolder(path: string) {
@@ -129,9 +136,13 @@ function afterSlowMs(): Promise<void> {
     return new Promise((resolve) => setTimeout(resolve, SlowMs));
 }
 
+function expandHome(path: string): string {
+    return path === "~" || path.startsWith("~/") ? Home + path.slice(1) : path;
+}
+
 function pathOf(data: { path?: string; info?: { path?: string } }): string {
-    const raw = (data?.path ?? data?.info?.path ?? Docs).replace(/^wsh:\/\/[^/]*/, "");
-    return raw.replace(/^\/+/, "/").replace(/\/+$/, "") || "/";
+    const raw = (data?.path ?? data?.info?.path ?? Docs).replace(/^wsh:\/\/[^/]*/, "").replace(/^\/~/, "~");
+    return expandHome(raw.replace(/^\/+/, "/").replace(/\/+$/, "") || "/");
 }
 
 export default function FileSelectPreview() {
@@ -163,8 +174,10 @@ export default function FileSelectPreview() {
                 },
             };
         }
-        mock.electron.trashItem = async (path: string) => {
+        (getApi() as { getHomeDir: () => string }).getHomeDir = () => Home;
+        mock.electron.trashItem = async (shownPath: string) => {
             await afterSlowMs();
+            const path = expandHome(shownPath);
             const name = path.split("/").pop();
             if (Refused.has(name)) {
                 return "denied";

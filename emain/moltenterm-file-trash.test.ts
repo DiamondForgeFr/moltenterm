@@ -59,7 +59,7 @@ describe("checkedTrashPath", () => {
     });
 
     it("refuses what is not an absolute path", () => {
-        for (const value of [undefined, null, 42, {}, ["/tmp/a.txt"], "", "a.txt", "./a.txt", "~/a.txt", "~", "a\0b"]) {
+        for (const value of [undefined, null, 42, {}, ["/tmp/a.txt"], "", "a.txt", "./a.txt", "~other/a.txt", "~", "a\0b"]) {
             expect(checkedTrashPath(value, deps), String(value)).toBeNull();
         }
         expect(checkedTrashPath("/tmp/a\0.txt", deps)).toBeNull();
@@ -113,7 +113,7 @@ describe("trashFile", () => {
 
     it("refuses a bad value before looking at the disk or the trash", async () => {
         const deps = makeDeps();
-        for (const value of [undefined, "", "notes.md", "~/notes.md", "/home/sam/atlas/../x", "/", "/home/sam", "/home", "/tmp/a\0b"]) {
+        for (const value of [undefined, "", "notes.md", "~", "~/", "~/atlas/../x", "/home/sam/atlas/../x", "/", "/home/sam", "/home", "/tmp/a\0b"]) {
             expect(await trashFile(value, deps), String(value)).toBe("invalid");
         }
         expect(deps.lstat).not.toHaveBeenCalled();
@@ -164,6 +164,148 @@ describe("trashFile", () => {
             const deps = makeDeps({ trashItem: vi.fn(async () => Promise.reject(reason)) });
             expect(await trashFile("/home/sam/a.md", deps)).not.toBe("trashed");
         }
+    });
+});
+
+// The listing of this computer names an entry below the home folder "~/..." (wavebase.ReplaceHomeDir, #2899 review): the
+// window hands that name to main as it got it, so main reads it against the home folder, then applies the same rules.
+describe("the paths the listing gives of this computer (~/...)", () => {
+    it("reads a leading ~/ as the home folder's path and trashes what it names", async () => {
+        const deps = makeDeps();
+        expect(checkedTrashPath("~/atlas/notes.md", deps)).toBe("/home/sam/atlas/notes.md");
+        expect(await trashFile("~/atlas/notes.md", deps)).toBe("trashed");
+        expect(deps.lstat).toHaveBeenCalledWith("/home/sam/atlas/notes.md");
+        expect(deps.trashItem).toHaveBeenCalledExactlyOnceWith("/home/sam/atlas/notes.md");
+    });
+
+    it("reads the same on Windows", () => {
+        const win = makeDeps({ path: nodePath.win32, platform: "win32", homeDir: () => "C:\\Users\\sam" });
+        expect(checkedTrashPath("~\\atlas\\notes.md", win)).toBe("C:\\Users\\sam\\atlas\\notes.md");
+        expect(checkedTrashPath("~/atlas/notes.md", win)).toBe("C:\\Users\\sam\\atlas\\notes.md");
+    });
+
+    it("keeps every rule for the path it expands to: the home folder alone, a parent segment, a name that is not the user's", async () => {
+        const deps = makeDeps();
+        for (const value of ["~", "~/", "~/.", "~/atlas/..", "~/../sam2/a.md", "~/atlas/../../etc/a", "~sam/a.md", "~~/a.md"]) {
+            expect(checkedTrashPath(value, deps), value).toBeNull();
+            expect(await trashFile(value, deps), value).toBe("invalid");
+        }
+        expect(deps.lstat).not.toHaveBeenCalled();
+        expect(deps.trashItem).not.toHaveBeenCalled();
+    });
+
+    it("never turns ~/... into a path of the root when the home folder is not known", async () => {
+        const deps = makeDeps({ homeDir: () => "" });
+        expect(checkedTrashPath("~/a.md", deps)).toBeNull();
+        expect(await trashFile("~/a.md", deps)).toBe("invalid");
+        expect(deps.trashItem).not.toHaveBeenCalled();
+    });
+
+    it("answers missing for a ~/ entry that is not there, and trashes nothing", async () => {
+        const deps = makeDeps({
+            lstat: vi.fn(async () => {
+                throw errorWithCode("ENOENT");
+            }),
+        });
+        expect(await trashFile("~/atlas/gone.md", deps)).toBe("missing");
+        expect(deps.trashItem).not.toHaveBeenCalled();
+    });
+});
+
+// A folder has other names than the one the home folder is written with, and trashing any of them takes the home folder
+// with it (#2899 review): by name where a name is enough, and by what the entry is on its volume where it is not.
+describe("another name for the home folder or a folder above it", () => {
+    it("takes the other Unicode form of an accent for the same name on macOS, and not on a volume that tells them apart", async () => {
+        const mac = makeDeps({ platform: "darwin", homeDir: () => "/Users/jos\u00e9" });
+        expect(checkedTrashPath("/Users/jose\u0301", mac)).toBeNull();
+        expect(await trashFile("/Users/jose\u0301", mac)).toBe("invalid");
+        expect(await trashFile("/Users/jose\u0301/atlas/a.md", mac)).toBe("trashed");
+        const linux = makeDeps({ homeDir: () => "/home/jos\u00e9" });
+        expect(checkedTrashPath("/home/jose\u0301", linux)).toBe("/home/jose\u0301");
+    });
+
+    it("refuses on Windows a trailing dot or space, a device prefix and a short name of the home folder", async () => {
+        const home = "C:\\Users\\samantha";
+        const ids: Record<string, string> = { [home]: "7:100", "C:\\Users": "7:50", "C:\\": "7:2", "C:\\Users\\SAMANT~1": "7:100" };
+        const win = makeDeps({
+            path: nodePath.win32,
+            platform: "win32",
+            homeDir: () => home,
+            lstat: vi.fn(async (target: string) => {
+                const id = ids[target] ?? "7:900";
+                const [dev, ino] = id.split(":").map(Number);
+                return { dev, ino };
+            }),
+        });
+        for (const alias of ["C:\\Users\\samantha.", "C:\\Users\\samantha ", "\\\\?\\C:\\Users\\samantha", "\\\\.\\C:\\Users\\samantha", "C:\\Users\\samantha\\atlas."]) {
+            expect(checkedTrashPath(alias, win), alias).toBeNull();
+            expect(await trashFile(alias, win), alias).toBe("invalid");
+        }
+        expect(await trashFile("C:\\Users\\SAMANT~1", win)).toBe("invalid");
+        expect(win.trashItem).not.toHaveBeenCalled();
+        expect(await trashFile("C:\\Users\\samantha\\atlas\\notes.md", win)).toBe("trashed");
+    });
+
+    describe("compared by device and inode", () => {
+        // The volume the paths are on: a path that is not listed is another entry of it.
+        function volume(table: Record<string, string>, overrides: Partial<FileTrashDeps> = {}): FileTrashDeps {
+            return makeDeps({
+                lstat: vi.fn(async (target: string) => {
+                    const [dev, ino] = (table[target] ?? "1:900").split(":");
+                    return { dev: Number(dev), ino: Number(ino) };
+                }),
+                ...overrides,
+            });
+        }
+        const Table = { "/home/sam": "1:100", "/home": "1:50", "/": "1:2" };
+
+        it("refuses a path that is the home folder under another name", async () => {
+            const deps = volume({ ...Table, "/mnt/bind-of-home": "1:100" });
+            expect(checkedTrashPath("/mnt/bind-of-home", deps)).toBe("/mnt/bind-of-home");
+            expect(await trashFile("/mnt/bind-of-home", deps)).toBe("invalid");
+            expect(deps.trashItem).not.toHaveBeenCalled();
+        });
+
+        it("refuses a path that is a folder above the home folder under another name", async () => {
+            const deps = volume({ ...Table, "/mnt/bind-of-parent": "1:50" });
+            expect(await trashFile("/mnt/bind-of-parent", deps)).toBe("invalid");
+            expect(deps.trashItem).not.toHaveBeenCalled();
+        });
+
+        it("compares the real place of the home folder too, and the folders above it", async () => {
+            const deps = volume(
+                { ...Table, "/data/sam": "1:300", "/data": "1:60", "/mnt/second-name-of-data": "1:60" },
+                { realpath: vi.fn(async (target: string) => (target === "/home/sam" ? "/data/sam" : target)) }
+            );
+            expect(await trashFile("/mnt/second-name-of-data", deps)).toBe("invalid");
+            expect(deps.trashItem).not.toHaveBeenCalled();
+        });
+
+        it("trashes an entry that is none of them, on the same volume or another one", async () => {
+            const deps = volume({ ...Table, "/mnt/other-device": "2:100", "/mnt/plain": "1:900" });
+            expect(await trashFile("/mnt/plain", deps)).toBe("trashed");
+            expect(await trashFile("/mnt/other-device", deps)).toBe("trashed");
+            expect(deps.trashItem).toHaveBeenCalledTimes(2);
+        });
+
+        it("compares nothing on a volume that gives no inode or a zero one", async () => {
+            const noInode = makeDeps({ lstat: vi.fn(async () => ({ dev: 1, ino: 0 })) });
+            expect(await trashFile("/home/sam/atlas/a.md", noInode)).toBe("trashed");
+            const bare = makeDeps({ lstat: vi.fn(async () => ({})) });
+            expect(await trashFile("/home/sam/atlas/a.md", bare)).toBe("trashed");
+        });
+
+        it("still trashes when a folder above the home folder cannot be looked at", async () => {
+            const deps = makeDeps({
+                lstat: vi.fn(async (target: string) => {
+                    if (target === "/home") {
+                        throw errorWithCode("EACCES");
+                    }
+                    return { dev: 1, ino: { "/home/sam": 100, "/": 2 }[target] ?? 900 };
+                }),
+            });
+            expect(await trashFile("/home/sam/atlas/a.md", deps)).toBe("trashed");
+        });
     });
 });
 

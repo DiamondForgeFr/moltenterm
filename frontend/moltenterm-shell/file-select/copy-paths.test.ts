@@ -52,6 +52,57 @@ describe("the text of the paths", () => {
     });
 });
 
+// #2899 review (item 1): the listing of this computer names an entry below the home folder "~/...", which means nothing in
+// a chat, a terminal or a mail. The text gets the home folder's own path; a connection's "~" is left as it is.
+describe("the paths of the listing below the home folder", () => {
+    const Home = "/Users/sam";
+    const Listed = ["~/work/demo/alpha.txt", "~/notes", "/opt/shared/readme.md"];
+
+    it("are written with the home folder's own path, the others as they are", () => {
+        expect(pathsText(Listed, "", Home)).toBe("/Users/sam/work/demo/alpha.txt\n/Users/sam/notes\n/opt/shared/readme.md");
+        expect(pathText("~", "", Home)).toBe("/Users/sam");
+    });
+
+    it("are the same for every name of this computer, and take the separator of the folder off", () => {
+        for (const conn of [undefined, null, "", "local", "local:main"]) {
+            expect(pathText("~/work/demo/", conn, Home), String(conn)).toBe("/Users/sam/work/demo");
+        }
+    });
+
+    it("do not double the separator of a home folder written with one, nor a Windows one's", () => {
+        expect(pathText("~/notes", "", "/Users/sam/")).toBe("/Users/sam/notes");
+        expect(pathText("~/notes", "", "C:\\Users\\sam")).toBe("C:\\Users\\sam/notes");
+    });
+
+    it("are left as the listing wrote them when the home folder cannot be read", () => {
+        expect(pathText("~/notes", "", "")).toBe("~/notes");
+    });
+
+    it("only read the beginning of a path: another user's folder and a name with a tilde stay", () => {
+        expect(pathText("~other/notes", "", Home)).toBe("~other/notes");
+        expect(pathText("/work/~/notes", "", Home)).toBe("/work/~/notes");
+        expect(pathText("/work/demo/a~b.txt", "", Home)).toBe("/work/demo/a~b.txt");
+    });
+
+    it("stay with the connection's own '~' on a connection, which has its own home", () => {
+        expect(pathText("~/work/demo/alpha.txt", "devbox", Home)).toBe(formatRemoteUri("~/work/demo/alpha.txt", "devbox"));
+        expect(pathsText(["~/a", "~/b"], "devbox", Home).split("\n")).toEqual([
+            formatRemoteUri("~/a", "devbox"),
+            formatRemoteUri("~/b", "devbox"),
+        ]);
+    });
+
+    it("reach the clipboard as absolute paths through the action", async () => {
+        const written: string[] = [];
+        await copyPaths(
+            { paths: Listed, conn: "" },
+            async (text) => void written.push(text),
+            Home
+        );
+        expect(written).toEqual(["/Users/sam/work/demo/alpha.txt\n/Users/sam/notes\n/opt/shared/readme.md"]);
+    });
+});
+
 describe("the action", () => {
     it("writes the text once and answers true", async () => {
         const written: string[] = [];

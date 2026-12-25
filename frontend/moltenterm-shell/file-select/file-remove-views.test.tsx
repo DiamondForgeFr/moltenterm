@@ -7,9 +7,11 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { t, tCount } from "../i18n/i18n";
+import frLocale from "../i18n/locales/fr.json";
 import { makeBulkCancel } from "./bulk";
 import { planRemoval, reportText, runRemoval } from "./file-remove";
 import {
+    describedByIds,
     dialogKeyDown,
     FileRemoveLine,
     FileRemoveOverlay,
@@ -21,8 +23,8 @@ import {
 import type { SelectionEntry } from "./selection";
 import type { RemovalState } from "./use-file-remove";
 
-const file = (name: string): SelectionEntry => ({ path: `/work/demo/${name}`, name, isDir: false });
-const folder = (name: string): SelectionEntry => ({ path: `/work/demo/${name}`, name, isDir: true });
+const file = (name: string): SelectionEntry => ({ path: `~/work/demo/${name}`, name, isDir: false });
+const folder = (name: string): SelectionEntry => ({ path: `~/work/demo/${name}`, name, isDir: true });
 const noop = () => {};
 
 function question(conn: string, entries: SelectionEntry[]): string {
@@ -31,19 +33,91 @@ function question(conn: string, entries: SelectionEntry[]): string {
     );
 }
 
+// The ids a dialog is described by, in reading order.
+function describedBy(html: string): string[] {
+    const attribute = html.match(/aria-describedby="([^"]*)"/);
+    return attribute == null || attribute[1] === "" ? [] : attribute[1].split(" ");
+}
+
+// The text of the element that carries an id, markup left out.
+function textOf(html: string, id: string): string {
+    const start = html.indexOf(`id="${id}"`);
+    const open = html.indexOf(">", start);
+    let depth = 1;
+    const at = open + 1;
+    const tag = /<(\/?)([a-z0-9]+)[^>]*?(\/?)>/gi;
+    tag.lastIndex = at;
+    let end = html.length;
+    for (let m = tag.exec(html); m != null; m = tag.exec(html)) {
+        const selfClosing = m[3] === "/" || ["br", "img", "input", "hr"].includes(m[2].toLowerCase());
+        if (m[1] === "/") {
+            depth--;
+        } else if (!selfClosing) {
+            depth++;
+        }
+        if (depth === 0) {
+            end = m.index;
+            break;
+        }
+    }
+    return html
+        .slice(at, end)
+        .replace(/<[^>]*>/g, "")
+        .trim();
+}
+
 describe("the question", () => {
     it("is an alert dialog named by its title and described by its body, over the listing", () => {
         const html = question("", [file("a.md"), file("b.md"), folder("drafts")]);
         expect(html).toContain('role="alertdialog"');
         expect(html).toMatch(/aria-labelledby="([^"]+)"[^>]*aria-describedby="([^"]+)"/);
-        const [, titleId, bodyId] = html.match(/aria-labelledby="([^"]+)"[^>]*aria-describedby="([^"]+)"/);
+        const [, titleId] = html.match(/aria-labelledby="([^"]+)"[^>]*aria-describedby="([^"]+)"/);
         expect(html).toContain(`id="${titleId}"`);
-        expect(html).toContain(`id="${bodyId}"`);
+        for (const id of describedBy(html)) {
+            expect(html).toContain(`id="${id}"`);
+        }
         expect(html).toContain("df-pane-overlay");
         expect(html).toContain('data-tone="dim"');
         expect(html).toContain("Move 3 items to the trash?");
         expect(html).toContain("2 files and 1 folder: a.md, b.md, drafts.");
         expect(html).toContain("You can restore them from the trash of this computer.");
+    });
+
+    // #2899 review (item 10): a screen reader hears what the dialog tells, not only its first line; and the page behind it
+    // is out of reach while it is open.
+    it("is modal, and described by all it tells: the entries and the note that the trash can restore them", () => {
+        const html = question("", [file("a.md"), file("b.md")]);
+        expect(html).toContain('aria-modal="true"');
+        const ids = describedBy(html);
+        expect(ids).toHaveLength(2);
+        expect(textOf(html, ids[0])).toBe("2 files: a.md, b.md.");
+        expect(textOf(html, ids[1])).toBe("You can restore them from the trash of this computer.");
+    });
+
+    it("on a connection is described by the entries and by the warning that it cannot be undone", () => {
+        const html = question("dev-box", [file("a.md")]);
+        expect(html).toContain('aria-modal="true"');
+        const ids = describedBy(html);
+        expect(ids).toHaveLength(2);
+        expect(textOf(html, ids[0])).toBe("1 file: a.md.");
+        expect(textOf(html, ids[1])).toBe("dev-box has no trash: this cannot be undone.");
+    });
+
+    it("names the parts of its description once each, and by ids that exist", () => {
+        for (const conn of ["", "dev-box"]) {
+            const html = question(conn, [file("a.md"), file("b.md")]);
+            const ids = describedBy(html);
+            expect(new Set(ids).size, conn).toBe(ids.length);
+            for (const id of ids) {
+                expect(html.split(`id="${id}"`).length - 1, `${conn} ${id}`).toBe(1);
+            }
+        }
+    });
+
+    it("joins the ids it describes by, skipping what is absent", () => {
+        expect(describedByIds("a", null, "c")).toBe("a c");
+        expect(describedByIds(null, null)).toBe("");
+        expect(describedByIds("a")).toBe("a");
     });
 
     it("puts Cancel first, as the suite's secondary button, and the confirmation after it, as its destructive one", () => {
@@ -151,7 +225,7 @@ describe("the report", () => {
             },
             { cancel: makeBulkCancel() }
         );
-        return reportText(plan, report, { t, tc: tCount });
+        return reportText(plan, report, { t, tc: tCount }, "");
     }
 
     it("names the entries that failed with their reason, and offers the list and OK", async () => {
@@ -169,6 +243,65 @@ describe("the report", () => {
         expect(html).toContain("Copy the list");
         expect(html).toContain('data-testid="file-remove-ok"');
         expect(html).toMatch(/class="[^"]*molten-btn[^"]*"[^>]*data-testid="file-remove-ok"/);
+    });
+
+    it("is modal, like the question", async () => {
+        const html = renderToStaticMarkup(
+            <FileRemoveReport text={await text("", ["b.md"])} onClose={noop} onCopy={() => true} />
+        );
+        expect(html).toContain('aria-modal="true"');
+        expect(html).toContain('role="alertdialog"');
+        for (const id of describedBy(html)) {
+            expect(html).toContain(`id="${id}"`);
+        }
+    });
+
+    // #2899 review (item 10): the backend's own words, which may not be in the developer's language, are shown under the
+    // panel's sentence and never alone.
+    it("shows a backend reason with no translation under its own sentence, not alone in English", () => {
+        const html = renderToStaticMarkup(
+            <FileRemoveReport
+                text={{
+                    title: "1 not deleted",
+                    body: "",
+                    rows: [
+                        { name: "a.md", isDir: false, why: "It could not be removed", detail: "Read-only file system" },
+                        { name: "b.md", isDir: false, why: "Permission denied" },
+                    ],
+                    copy: "",
+                }}
+                onClose={noop}
+                onCopy={() => true}
+            />
+        );
+        const why = html.indexOf("It could not be removed");
+        const detail = html.indexOf("Read-only file system");
+        expect(why).toBeGreaterThan(0);
+        expect(detail).toBeGreaterThan(why);
+        expect(html.match(/data-testid="file-remove-detail"/g)).toHaveLength(1);
+        expect(html).toMatch(/data-testid="file-remove-detail">Read-only file system</);
+    });
+
+    it("tells an entry that did not answer apart from one that was refused", async () => {
+        const plan = planRemoval("dev-box", [file("a.md"), file("b.md")]);
+        const report = await runRemoval(
+            plan,
+            {
+                trash: async () => "trashed",
+                deleteOnConnection: async (entry) => {
+                    throw new Error(entry.name === "a.md" ? "permission denied" : "EC-TIME: timeout waiting for response");
+                },
+                refresh: noop,
+            },
+            { cancel: makeBulkCancel() }
+        );
+        const html = renderToStaticMarkup(
+            <FileRemoveReport text={reportText(plan, report, { t, tc: tCount }, "")} onClose={noop} onCopy={() => true} />
+        );
+        expect(html).toContain("1 not deleted, 1 without an answer");
+        expect(html).toContain("Permission denied");
+        expect(html).toContain("No answer in time, it may still be running");
+        expect(html).not.toMatch(/2 not deleted/);
     });
 
     it("has no list to copy when nothing failed, as after a stop", async () => {
@@ -215,10 +348,34 @@ describe("the overlay", () => {
 });
 
 describe("the keys of a focused dialog", () => {
-    function press(key: string, shiftKey = false) {
-        return { key, shiftKey, stopPropagation: vi.fn(), preventDefault: vi.fn() };
+    function press(key: string, shiftKey = false, repeat = false) {
+        return { key, shiftKey, repeat, stopPropagation: vi.fn(), preventDefault: vi.fn() };
     }
     const button = () => ({ focus: vi.fn() }) as unknown as HTMLElement;
+
+    // #2899 review (item 3): a key held down is one press. The focused button presses on its own Enter or Space, and its
+    // auto-repeat must press nothing: the browser would click it again, and an answer would be given twice.
+    it("answers Escape once, not again for its auto-repeat, and the window never sees either", () => {
+        const onEscape = vi.fn();
+        const first = press("Escape");
+        dialogKeyDown(first, [button()], null, onEscape);
+        const repeats = [press("Escape", false, true), press("Escape", false, true)];
+        for (const e of repeats) {
+            dialogKeyDown(e, [button()], null, onEscape);
+            expect(e.preventDefault).toHaveBeenCalled();
+            expect(e.stopPropagation).toHaveBeenCalled();
+        }
+        expect(onEscape).toHaveBeenCalledTimes(1);
+    });
+
+    it("keeps the repeat of Enter and Space from clicking the focused button again", () => {
+        for (const key of ["Enter", " "]) {
+            const e = press(key, false, true);
+            dialogKeyDown(e, [button()], null, vi.fn());
+            expect(e.stopPropagation, key).toHaveBeenCalledTimes(1);
+            expect(e.preventDefault, key).toHaveBeenCalledTimes(1);
+        }
+    });
 
     it("answers Escape like Cancel, and the window never sees it", () => {
         const e = press("Escape");
@@ -261,5 +418,36 @@ describe("the keys of a focused dialog", () => {
         const inside = press("Tab");
         keepDialogKeys(inside, [first, last], first as unknown as Element);
         expect(inside.preventDefault).not.toHaveBeenCalled();
+    });
+});
+
+// #2899 review (item 10): French sets a no-break space before "?", "!", ":" and ";", and inside « », so a title never
+// breaks a line in front of its question mark.
+describe("the words of the question in French", () => {
+    const fr = frLocale.fileRemove;
+
+    it("put a no-break space before the question mark of each title, never a plain one", () => {
+        for (const title of [fr.question.titleTrash, fr.question.titleDelete]) {
+            expect(title).toMatch(/\u00a0\?$/);
+            expect(title).not.toMatch(/ \?/);
+        }
+    });
+
+    it("hold no plain space before any of the marks French spaces, in every text of the feature", () => {
+        const texts: string[] = [];
+        const walk = (node: unknown) => {
+            if (typeof node === "string") {
+                texts.push(node);
+            } else if (node != null && typeof node === "object") {
+                Object.values(node).forEach(walk);
+            }
+        };
+        walk(fr);
+        expect(texts.length).toBeGreaterThan(20);
+        expect(texts.filter((text) => / [?!:;]/.test(text))).toEqual([]);
+    });
+
+    it("keep the guillemets of the menu's own line with their no-break spaces", () => {
+        expect(frLocale.fileSelect.menu.only).toBe("Seulement «\u00a0{name}\u00a0»");
     });
 });

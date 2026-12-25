@@ -35,7 +35,6 @@ import {
     searchFiles,
 } from "../../../moltenterm-shell/file-filter/file-filter"; // MOLTENTERM-PATCH (#1625)
 import { FileFilterBar } from "../../../moltenterm-shell/file-filter/file-filter-bar"; // MOLTENTERM-PATCH (#1625)
-import { connectionDeleteData } from "../../../moltenterm-shell/file-select/file-remove"; // MOLTENTERM-PATCH (#2899)
 import {
     FileRemoveLine,
     FileRemoveOverlay,
@@ -44,7 +43,7 @@ import {
 } from "../../../moltenterm-shell/file-select/file-remove-views"; // MOLTENTERM-PATCH (#2899)
 import { actionsFor, SelectionActions } from "../../../moltenterm-shell/file-select/selection-actions"; // MOLTENTERM-PATCH (#2899)
 import { SelectionBar } from "../../../moltenterm-shell/file-select/selection-bar"; // MOLTENTERM-PATCH (#2899)
-import { useFileRemove } from "../../../moltenterm-shell/file-select/use-file-remove"; // MOLTENTERM-PATCH (#2899)
+import { listingFacts, useRemovalState } from "../../../moltenterm-shell/file-select/use-file-remove"; // MOLTENTERM-PATCH (#2899)
 import {
     FileSelection,
     selectionAnnouncement,
@@ -499,7 +498,9 @@ function TableBody({
                     ? []
                     : [
                           {
-                              label: t(isLocalConnName(conn) ? "fileRemove.trash" : "fileRemove.deletePermanently"),
+                              label: t(
+                                  isLocalConnName(selection.opts.conn) ? "fileRemove.trash" : "fileRemove.deletePermanently"
+                              ),
                               click: () =>
                                   selection.remove([
                                       { path: finfo.path, name: finfo.name ?? fileName, isDir: finfo.isdir === true },
@@ -646,6 +647,11 @@ const MemoizedTableBody = React.memo(
     (prev, next) => prev.table.options.data == next.table.options.data
 ) as typeof TableBody;
 
+// MOLTENTERM-PATCH (#2899): the rows with what they were read for. While another connection's or folder's listing loads,
+// the rows shown are still the old ones: the connection they came with is theirs, and nothing is done to them.
+type DirectoryListing = { conn: string; dirPath: string; version: number; entries: FileInfo[] };
+const EmptyListing: DirectoryListing = { conn: null, dirPath: null, version: -1, entries: [] };
+
 interface DirectoryPreviewProps {
     model: PreviewModel;
 }
@@ -667,7 +673,9 @@ function DirectoryPreview({ model }: DirectoryPreviewProps) {
     );
     const [recursiveResult, setRecursiveResult] = useState<FileSearchResult & { key: string }>(null);
     const [focusIndex, setFocusIndex] = useState(0);
-    const [unfilteredData, setUnfilteredData] = useState<FileInfo[]>([]);
+    // MOLTENTERM-PATCH (#2899): the listing is kept with the connection, the folder and the refresh it was read for
+    const [listing, setListing] = useState<DirectoryListing>(EmptyListing);
+    const unfilteredData = listing.entries;
     const showHiddenFiles = useAtomValue(model.showHiddenFiles);
     const [selectedPath, setSelectedPath] = useState("");
     const [refreshVersion, setRefreshVersion] = useAtom(model.refreshVersion);
@@ -686,38 +694,43 @@ function DirectoryPreview({ model }: DirectoryPreviewProps) {
         };
     }, [setRefreshVersion]);
 
-    useEffect(
-        () =>
-            fireAndForget(async () => {
-                const entries: FileInfo[] = [];
-                try {
-                    const remotePath = await model.formatRemoteUri(dirPath, globalStore.get);
-                    const stream = env.rpc.FileListStreamCommand(TabRpcClient, { path: remotePath }, null);
-                    for await (const chunk of stream) {
-                        if (chunk?.fileinfo) {
-                            entries.push(...chunk.fileinfo);
-                        }
+    useEffect(() => {
+        // MOLTENTERM-PATCH (#2899): only the newest read sets the listing, with what it was read for
+        let superseded = false;
+        fireAndForget(async () => {
+            const entries: FileInfo[] = [];
+            try {
+                const remotePath = await model.formatRemoteUri(dirPath, globalStore.get);
+                const stream = env.rpc.FileListStreamCommand(TabRpcClient, { path: remotePath }, null);
+                for await (const chunk of stream) {
+                    if (chunk?.fileinfo) {
+                        entries.push(...chunk.fileinfo);
                     }
-                    if (finfo?.dir && finfo?.path !== finfo?.dir) {
-                        entries.unshift({
-                            name: "..",
-                            path: finfo.dir,
-                            isdir: true,
-                            modtime: new Date().getTime(),
-                            mimetype: "directory",
-                        });
-                    }
-                } catch (e) {
-                    console.error("Directory Read Error", e);
-                    setErrorMsg({
-                        status: t("wave.files.cannotRead"), // MOLTENTERM-PATCH (#742)
-                        text: `${e}`,
+                }
+                if (finfo?.dir && finfo?.path !== finfo?.dir) {
+                    entries.unshift({
+                        name: "..",
+                        path: finfo.dir,
+                        isdir: true,
+                        modtime: new Date().getTime(),
+                        mimetype: "directory",
                     });
                 }
-                setUnfilteredData(entries);
-            }),
-        [conn, dirPath, refreshVersion]
-    );
+            } catch (e) {
+                console.error("Directory Read Error", e);
+                setErrorMsg({
+                    status: t("wave.files.cannotRead"), // MOLTENTERM-PATCH (#742)
+                    text: `${e}`,
+                });
+            }
+            if (!superseded) {
+                setListing({ conn, dirPath, version: refreshVersion, entries });
+            }
+        });
+        return () => {
+            superseded = true;
+        };
+    }, [conn, dirPath, refreshVersion]);
 
     // MOLTENTERM-PATCH (#1625): showing another folder clears the filter; a recursive one lists wavesrv's matches
     useEffect(() => model.fileFilter.clearIfAnotherFolder(finfo), [rawPath, shownPath, anyFilter, finfo]);
@@ -758,28 +771,35 @@ function DirectoryPreview({ model }: DirectoryPreviewProps) {
     // MOLTENTERM-PATCH (#2899): the selection of several entries (FR-FILE-006), keyed by path; the cursor stays focusIndex
     const tc = useTCount();
     const folderKey = `${conn ?? ""}\u0000${dirPath ?? ""}`;
-    // MOLTENTERM-PATCH (#2899): Move to trash on this computer, Delete permanently on a connection (FR-FILE-006); the
-    // trash is the system's through the application window, and a connection's delete is the backend's own
-    const removal = useFileRemove({
-        folderKey,
-        conn,
-        services: {
-            trash: (path) => env.electron.trashItem(path),
-            deleteOnConnection: (entry, entryConn) =>
-                env.rpc.FileDeleteCommand(TabRpcClient, connectionDeleteData(entry, entryConn)),
-            refresh: () => model.refreshCallback?.(),
-        },
-    });
+    // MOLTENTERM-PATCH (#2899): Move to trash on this computer, Delete permanently on a connection (FR-FILE-006). The run
+    // lives on the model, which outlives this view (it is made again for each folder); it asks the view what the listing
+    // is when it is asked something: the connection the rows came with, and whether they are the ones shown now
+    const removal = model.fileRemove;
+    removal.listing = () =>
+        listingFacts(listing, {
+            conn,
+            dirPath,
+            version: globalStore.get(model.refreshVersion),
+            ready: !(recursiveKey != null && !recursiveReady),
+        });
+    const removalState = useRemovalState(removal);
+    useEffect(() => () => removal.viewGone(), []);
+    const clearFilter = useCallback(() => {
+        setSearchText("");
+        globalStore.set(model.directorySearchActive, false);
+    }, [model]);
     const selection = useFileSelection({
         focusIndex,
         setFocusIndex,
         folderKey,
         filterKey: `${searchText}\u0000${fileFilter?.recursive ? "r" : ""}`,
         loading: recursiveKey != null && !recursiveReady,
-        conn,
+        conn: listing.conn ?? "",
         remove: (entries) => removal.ask(entries),
+        filterText: searchText,
+        clearFilter,
     });
-    const showRemoveLine = useAfter(removal.phase === "running", LineDelayMs);
+    const showRemoveLine = useAfter(removalState.phase === "running", LineDelayMs);
 
     const filteredData = useMemo(() => {
         if (recursiveKey != null) {
@@ -1058,27 +1078,27 @@ function DirectoryPreview({ model }: DirectoryPreviewProps) {
                 <span className="sr-only" role="status" aria-live="polite">
                     {selectionAnnouncement(selection.count, tc)}
                 </span>
-                {selection.count >= 2 && removal.state.phase !== "running" && (
+                {selection.count >= 2 && removalState.phase !== "running" && (
                     <SelectionBar
                         count={selection.count}
-                        actions={actionsFor(SelectionActions, conn)}
+                        actions={actionsFor(SelectionActions, selection.opts.conn)}
                         context={() => selection.context()}
                         note={selection.dropped > 0 ? tc("fileSelect.hiddenLeft", selection.dropped) : undefined}
                         onClear={() => selection.clear()}
                     />
                 )}
                 {/* MOLTENTERM-PATCH (#2899): a run that takes a while shows its line where the bar was, with Stop */}
-                {removal.state.phase === "running" && showRemoveLine && (
+                {removalState.phase === "running" && showRemoveLine && (
                     <FileRemoveLine
-                        mode={removal.state.plan.mode}
-                        index={removal.state.index}
-                        total={removal.state.total}
-                        stopping={removal.state.stopping}
+                        mode={removalState.plan.mode}
+                        index={removalState.index}
+                        total={removalState.total}
+                        stopping={removalState.stopping}
                         onStop={() => removal.stop()}
                     />
                 )}
                 <FileRemoveOverlay
-                    state={removal.state}
+                    state={removalState}
                     onCancel={() => removal.cancelQuestion()}
                     onConfirm={() => removal.confirm()}
                     onClose={() => removal.dismissReport()}
