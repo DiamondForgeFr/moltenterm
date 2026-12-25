@@ -64,18 +64,25 @@ func TestTimelineBookKeepingRecordsShowNothing(t *testing.T) {
 		"api-request", "data-flow-records", "atis-latch", "call-started", "some-record-of-a-later-version"} {
 		lines = append(lines, trialRecord(`"type":"`+kind+`","payload":{"detail":"never shown"}`))
 	}
+	// Point 12 of the review of #3102: the request sent to the model holds a message with a role and a content, but no uuid.
+	for _, role := range []string{"user", "system"} {
+		lines = append(lines, `{"type":"api-request-blob","message":{"role":"`+role+`","content":[{"type":"text","text":"never shown"},`+
+			`{"type":"tool_addition","name":"never shown"}]},"sessionId":"`+trialSession+`"}`+"\n")
+	}
 	lines = append(lines,
 		trialRecord(`"type":"system","subtype":"local_command","content":"<local-command-stdout>never shown</local-command-stdout>","uuid":"t2"`),
 		trialRecord(`"type":"system","subtype":"a_later_notice","uuid":"t3"`),
 		trialRecord(`"type":"assistant","message":{"id":"m1","role":"assistant","content":[{"type":"text","text":"The notes are short."}]},"uuid":"t4"`),
 		trialRecord(`"type":"a-later-message","message":{"role":"assistant","content":[{"type":"text","text":"never shown"}]},"uuid":"t5"`),
+		// Point 4: a notice with a text of its own, or a level of a problem, says it is shown in the terminal.
+		trialRecord(`"type":"system","subtype":"a_later_warning","level":"warning","uuid":"t6"`),
 	)
 	s := readConversation(t, trialTranscript(t, lines...))
 	turns := allTurns(t, s)
 	wantShape(t, turns,
 		"1 user Read the notes",
 		"1 text The notes are short.",
-		"1 unknown x1",
+		"1 unknown x2",
 	)
 	for _, turn := range turns {
 		for _, item := range turn.Items {
@@ -113,6 +120,41 @@ func TestTimelineQueuedMessageStaysLastUntilTaken(t *testing.T) {
 		"1 tool Bash ls done",
 		"1 text The parser reads lines.",
 		"2 user and add a test",
+	)
+}
+
+// Point 5 of the review of #3102: a queued message the CLI removed goes, and one it dequeued stays where it is, instead of
+// following every later turn as waiting for the agent.
+func TestTimelineQueuedMessageRemovedOrTakenDoesNotFollow(t *testing.T) {
+	lines := []string{
+		trialRecord(`"type":"user","message":{"role":"user","content":"Write the parser"},"uuid":"q1"`),
+		trialRecord(`"type":"queue-operation","operation":"enqueue","content":"and add a test"`),
+		trialRecord(`"type":"queue-operation","operation":"remove"`),
+		trialRecord(`"type":"assistant","message":{"id":"m1","role":"assistant","content":[{"type":"text","text":"The parser reads lines."}]},"uuid":"q2"`),
+		trialRecord(`"type":"system","subtype":"turn_duration","durationMs":4000,"uuid":"q3"`),
+		trialRecord(`"type":"user","message":{"role":"user","content":"Now the docs"},"uuid":"q4"`),
+		trialRecord(`"type":"assistant","message":{"id":"m2","role":"assistant","content":[{"type":"text","text":"Done."}]},"uuid":"q5"`),
+	}
+	wantShape(t, allTurns(t, readConversation(t, trialTranscript(t, lines...))),
+		"1 user Write the parser",
+		"1 text The parser reads lines.",
+		"2 user Now the docs",
+		"2 text Done.",
+	)
+
+	lines = []string{
+		trialRecord(`"type":"user","message":{"role":"user","content":"Write the parser"},"uuid":"q1"`),
+		trialRecord(`"type":"queue-operation","operation":"enqueue","content":"and add a test"`),
+		trialRecord(`"type":"assistant","message":{"id":"m1","role":"assistant","content":[{"type":"text","text":"The parser reads lines."}]},"uuid":"q2"`),
+		trialRecord(`"type":"queue-operation","operation":"dequeue"`),
+		trialRecord(`"type":"system","subtype":"turn_duration","durationMs":4000,"uuid":"q3"`),
+		trialRecord(`"type":"user","message":{"role":"user","content":"Now the docs"},"uuid":"q4"`),
+	}
+	wantShape(t, allTurns(t, readConversation(t, trialTranscript(t, lines...))),
+		"1 user Write the parser",
+		"1 text The parser reads lines.",
+		"1 queued and add a test",
+		"2 user Now the docs",
 	)
 }
 
@@ -164,7 +206,9 @@ func TestRestUnansweredUntilTheAgentWrites(t *testing.T) {
 	}{
 		{"the message alone", []string{message}, RestUnanswered},
 		{"the message and the mark of a stop", []string{message, mark}, RestUnanswered},
-		{"the agent's thinking", []string{message, thinking}, RestTurn},
+		// Point 6 of the review of #3102: its thinking alone answers nothing.
+		{"the agent's thinking", []string{message, thinking}, RestUnanswered},
+		{"the agent's thinking, then its text", []string{message, thinking, text}, RestTurn},
 		{"the agent's text, then a stop", []string{message, text, mark}, RestTurn},
 	} {
 		path := write(strings.ReplaceAll(tc.name, " ", "-")+".jsonl", tc.lines...)

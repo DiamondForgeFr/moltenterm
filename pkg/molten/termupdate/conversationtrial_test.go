@@ -6,6 +6,7 @@ package termupdate
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
 	"github.com/wavetermdev/waveterm/pkg/molten/companion"
@@ -18,9 +19,10 @@ import (
 const redrawnFooter = "\x1b[38;2;168;168;168m⏸ manu\x1b[10Gl mode\x1b[17Gon · esc\x1b[29Ginte\x1b[34Grupt"
 
 // dialogAnswered plays a question or a permission the agent asked and the developer answered from the view: the dialog's
-// footer on the screen, the agent's hook that says it waits, the answer's key, then the hooks of the call's end and of the
-// turn's, and the footer redrawn in pieces.
-func dialogAnswered(f *inputTerm, w *inputWatch, answer string) {
+// footer on the screen, the agent's hook that says it waits, the answer's key, then the hook of the call's end (which
+// confirms the answer when confirmed is true, as the attention layer counts it in Answered) and, when ended is true, the
+// turn's end, with the footer redrawn in pieces between.
+func dialogAnswered(f *inputTerm, w *inputWatch, answer string, confirmed, ended bool) {
 	f.setRun(func(run *molten.AgentRunInfo) {
 		run.State, run.StateByHook = molten.AgentStateWorking, true
 		run.HookedAt++
@@ -37,34 +39,86 @@ func dialogAnswered(f *inputTerm, w *inputWatch, answer string) {
 	f.setRun(func(run *molten.AgentRunInfo) {
 		run.State, run.StateByHook, run.StateAnswered = molten.AgentStateWorking, true, false
 		run.HookedAt++
+		if confirmed {
+			run.Answered++
+		}
 	})
 	w.output("b1", []byte(redrawnFooter))
+	if !ended {
+		return
+	}
 	f.setRun(func(run *molten.AgentRunInfo) {
-		run.State = molten.AgentStateIdle
+		run.State = molten.AgentStateDone
 		run.HookedAt++
+		run.EndedAt = run.HookedAt
 	})
 }
 
-// Defect 1: after a question answered, a permission allowed or refused, the next message is sent.
+// Defect 1: after a question answered, a permission allowed or refused, the next message is sent: once the turn ended, or
+// once the agent's hook confirmed the answer.
 func TestAfterADialogAnsweredTheNextMessageIsSent(t *testing.T) {
 	for name, answer := range map[string]string{"question": "1", "permission allowed": "\r", "permission refused": "\x1b"} {
-		f, w, u := menuTerm(t)
-		dialogAnswered(f, w, answer)
-		f.input = nil
-		out := convSend(u, "and now the tests")
-		if out.Result != InputSent || typedKeys(f) != keys(pasteStart+"and now the tests"+pasteEnd, "\r") {
-			t.Errorf("%s: got %+v, typed %q", name, out, typedKeys(f))
+		for _, proof := range []struct {
+			name             string
+			confirmed, ended bool
+		}{{"turn ended", false, true}, {"answer confirmed", true, false}} {
+			f, w, u := menuTerm(t)
+			dialogAnswered(f, w, answer, proof.confirmed, proof.ended)
+			f.input = nil
+			out := convSend(u, "and now the tests")
+			if out.Result != InputSent || typedKeys(f) != keys(pasteStart+"and now the tests"+pasteEnd, "\r") {
+				t.Errorf("%s, %s: got %+v, typed %q", name, proof.name, out, typedKeys(f))
+			}
 		}
 	}
 }
 
-// The footer drawn whole after a permission is the prompt's footer too.
-func TestManualModeFooterIsThePrompts(t *testing.T) {
+// Point 1 of the review of #3102: a hook that only says the agent works is no proof the dialog closed, since a parallel call
+// of the same message reports while the dialog is open. A: the agent works, the footer is drawn, a call's hook comes. B: the
+// footer, the hook that says it waits, then a working hook of a parallel call. Both stay refused.
+func TestAWorkingHookDoesNotEndADialog(t *testing.T) {
+	f, w, u := menuTerm(t)
+	f.setRun(func(run *molten.AgentRunInfo) {
+		run.State, run.StateByHook = molten.AgentStateWorking, true
+		run.HookedAt++
+	})
+	w.output("b1", []byte(menuFooter))
+	f.setRun(func(run *molten.AgentRunInfo) { run.HookedAt++ })
+	if out := convSend(u, "hello"); out.Result != InputRefused || typedKeys(f) != "" {
+		t.Fatalf("A: got %+v, typed %q", out, typedKeys(f))
+	}
+	f, w, u = menuTerm(t)
+	w.output("b1", []byte(menuFooter))
+	f.setRun(func(run *molten.AgentRunInfo) {
+		run.State, run.StateByHook = molten.AgentStateWaiting, true
+		run.HookedAt++
+	})
+	f.setRun(func(run *molten.AgentRunInfo) { run.State = molten.AgentStateWorking; run.HookedAt++ })
+	if out := convSend(u, "hello"); out.Result != InputRefused || typedKeys(f) != "" {
+		t.Fatalf("B: got %+v, typed %q", out, typedKeys(f))
+	}
+	// Idle by a hook that is no turn's end and confirms no answer: still refused.
+	f.setRun(func(run *molten.AgentRunInfo) { run.State = molten.AgentStateIdle; run.HookedAt++ })
+	if !menuOf(w) {
+		t.Fatal("an idle hook with no turn end and no answer confirmed ended the dialog")
+	}
+}
+
+// Point 8 of the review of #3102: "manual mode on" are plain words a quoted text may hold: they tell the mode, never the end
+// of a dialog's footer by themselves. The footer of another mode, drawn whole, still does.
+func TestManualModeWordsDoNotEndADialog(t *testing.T) {
 	_, w, _ := menuTerm(t)
 	w.output("b1", []byte(menuFooter))
 	w.output("b1", []byte("\x1b[38;2;168;168;168m⏸ manual mode on · esc to interrupt"))
+	if !menuOf(w) {
+		t.Fatal("the words of the manual mode ended the dialog's footer")
+	}
+	if st := w.state("b1"); st.Mode != ModeDefault {
+		t.Fatalf("the manual mode is the default one: %+v", st)
+	}
+	w.output("b1", []byte("? for shortcuts"))
 	if menuOf(w) {
-		t.Fatal("the footer of the manual mode did not end the menu")
+		t.Fatal("the prompt's own footer did not end the dialog's")
 	}
 }
 
@@ -193,6 +247,205 @@ func TestAPersonsMessagePutBackIsNeverCleared(t *testing.T) {
 	w.input("b1", []byte("\x15"))
 	if out := convSend(u, "hello"); out.Result != InputSent {
 		t.Fatalf("after the person emptied the prompt: %+v", out)
+	}
+}
+
+// Point 2 of the review of #3102: a person's message, a message the view queued while the agent worked on it, then a stop.
+// Both may come back in the prompt; the person's is never cleared, whatever the writer confirms.
+func TestAStopWithAQueueNeverClearsAPersonsMessage(t *testing.T) {
+	f, w, u := menuTerm(t)
+	u.env.ConversationRest = restOf(companion.RestUnanswered)
+	w.input("b1", []byte("fix the title"))
+	w.input("b1", []byte("\r"))
+	f.setRun(func(run *molten.AgentRunInfo) {
+		run.State, run.StateByHook = molten.AgentStateWorking, true
+		run.HookedAt++
+	})
+	if out := convSend(u, "and the docs"); out.Result != InputSent {
+		t.Fatalf("the queued message: %+v", out)
+	}
+	w.input("b1", []byte("\x1b"))
+	f.setRun(func(run *molten.AgentRunInfo) { run.State, run.StateByHook = molten.AgentStateIdle, false })
+	f.input = nil
+	if st := w.state("b1"); !st.Restored || !st.RestoredForeign || !st.Foreign {
+		t.Fatalf("the prompt is not the person's: %+v", st)
+	}
+	for _, confirmed := range []bool{false, true} {
+		out := u.typeConversation(context.Background(), ConversationRequest{BlockId: "b1", Agent: "claude", Text: "hello", ClearConfirmed: confirmed})
+		if out.Result != InputRefused || out.Reason != InputReasonHumanDraft || typedKeys(f) != "" {
+			t.Fatalf("confirmed %v: got %+v, typed %q", confirmed, out, typedKeys(f))
+		}
+	}
+}
+
+// Point 10 of the review of #3102 (the second real trials): /model typed in the terminal and closed with Escape started no turn,
+// so nothing was put back and the next message is sent. A line with no hook of the agent after it started none either. Where
+// the hook said the turn started, the stop is still a restored message.
+func TestALineThatStartedNoTurnPutsNothingBack(t *testing.T) {
+	f, w, u := menuTerm(t)
+	u.env.ConversationRest = restOf(companion.RestUnanswered)
+	w.input("b1", []byte("/model"))
+	w.input("b1", []byte("\r"))
+	// The output of the menu made the agent "working", with no hook.
+	f.setRun(func(run *molten.AgentRunInfo) { run.State, run.StateByHook = molten.AgentStateWorking, false })
+	w.input("b1", []byte("\x1b"))
+	f.setRun(func(run *molten.AgentRunInfo) { run.State = molten.AgentStateIdle })
+	w.output("b1", []byte("? for shortcuts"))
+	f.input = nil
+	if st := w.state("b1"); st.Restored {
+		t.Fatalf("/model then Escape: %+v", st)
+	}
+	if out := convSend(u, "hello"); out.Result != InputSent || typedKeys(f) != keys(pasteStart+"hello"+pasteEnd, "\r") {
+		t.Fatalf("/model then Escape: got %+v, typed %q", out, typedKeys(f))
+	}
+
+	// A menu command is no turn even when a hook of the agent comes while its menu is open.
+	f, w, _ = menuTerm(t)
+	w.input("b1", []byte("/model"))
+	w.input("b1", []byte("\r"))
+	f.setRun(func(run *molten.AgentRunInfo) {
+		run.State, run.StateByHook = molten.AgentStateWorking, true
+		run.HookedAt++
+	})
+	w.input("b1", []byte("\x1b"))
+	if st := w.state("b1"); st.Restored {
+		t.Fatalf("/model, a hook, then Escape: %+v", st)
+	}
+
+	f, w, u = menuTerm(t)
+	u.env.ConversationRest = restOf(companion.RestUnanswered)
+	w.input("b1", []byte("look at this"))
+	w.input("b1", []byte("\r"))
+	f.setRun(func(run *molten.AgentRunInfo) { run.State, run.StateByHook = molten.AgentStateWorking, false })
+	w.input("b1", []byte("\x1b"))
+	f.setRun(func(run *molten.AgentRunInfo) { run.State = molten.AgentStateIdle })
+	if st := w.state("b1"); st.Restored {
+		t.Fatalf("a line with no hook after it: %+v", st)
+	}
+
+	f, w, u = menuTerm(t)
+	u.env.ConversationRest = restOf(companion.RestUnanswered)
+	w.input("b1", []byte("look at this"))
+	w.input("b1", []byte("\r"))
+	f.setRun(func(run *molten.AgentRunInfo) {
+		run.State, run.StateByHook = molten.AgentStateWorking, true
+		run.HookedAt++
+	})
+	w.input("b1", []byte("\x1b"))
+	f.setRun(func(run *molten.AgentRunInfo) { run.State, run.StateByHook = molten.AgentStateIdle, false })
+	if st := w.state("b1"); !st.Restored || !st.RestoredForeign {
+		t.Fatalf("a turn the hook said started: %+v", st)
+	}
+}
+
+// newProcessTerm: a terminal whose watch never saw a key, then the agent's process started in it after the watch began: a
+// fresh watch with its own run, whose prompt nobody emptied.
+func newProcessTerm(t *testing.T, before func(f *inputTerm, w *inputWatch)) (*inputTerm, *inputWatch, *Updater) {
+	t.Helper()
+	f, w, u, _ := watchedTerm(t)
+	u.env.RequestInFlight = func(string) bool { return false }
+	u.env.RequestsFollowed = func() bool { return true }
+	u.env.Integration = func(string) (molten.AgentIntegrationReport, bool) { return holdingReport(), true }
+	// A new session's transcript is not written yet.
+	u.env.ConversationRest = restOf(companion.RestNone)
+	f.setRun(func(run *molten.AgentRunInfo) {
+		run.Running, run.StartKnown = false, false
+	})
+	if before != nil {
+		before(f, w)
+	}
+	f.setRun(func(run *molten.AgentRunInfo) {
+		run.Running, run.Pid, run.PidStartMs = true, 4242, w.since+60_000
+		run.Started = run.PidStartMs
+	})
+	return f, w, u
+}
+
+// Point 11 of the review of #3102: the first message of a new session, in an agent process that started while the watch saw
+// every key of its terminal, is sent with nothing cleared.
+func TestTheFirstMessageOfANewProcessIsSent(t *testing.T) {
+	f, w, u := newProcessTerm(t, nil)
+	if st := w.state("b1"); !st.Known || st.Draft {
+		t.Fatalf("the prompt of a process the watch saw start: %+v", st)
+	}
+	if out := convSend(u, "hello"); out.Result != InputSent || typedKeys(f) != keys(pasteStart+"hello"+pasteEnd, "\r") {
+		t.Fatalf("got %+v, typed %q", out, typedKeys(f))
+	}
+}
+
+// A key the watch took while no agent ran there, after the process started, could not be followed: the prompt stays unknown.
+// A process that started before the watch began is unknown too.
+func TestAProcessWithKeysTheWatchCouldNotFollowIsUnknown(t *testing.T) {
+	f, w, u := newProcessTerm(t, nil)
+	f.setRun(func(run *molten.AgentRunInfo) { run.Running = false })
+	w.now = func() time.Time { return time.UnixMilli(w.since + 90_000) }
+	w.input("b1", []byte("x"))
+	f.setRun(func(run *molten.AgentRunInfo) { run.Running, run.Started = true, run.Started+1 })
+	if st := w.state("b1"); st.Known {
+		t.Fatalf("a key taken blind after the process started: %+v", st)
+	}
+	if out := convSend(u, "hello"); out.Result != InputRefused || out.Reason != InputReasonUnknownPrompt || typedKeys(f) != "" {
+		t.Fatalf("got %+v, typed %q", out, typedKeys(f))
+	}
+
+	// A new run record of the same process (a new session in it) keeps the prompt the watch followed: a person's draft stays.
+	f, w, u = newProcessTerm(t, nil)
+	w.input("b1", []byte("half a sentence"))
+	f.setRun(func(run *molten.AgentRunInfo) { run.Started++ })
+	if st := w.state("b1"); !st.Foreign || !st.Known {
+		t.Fatalf("a new record of the same process: %+v", st)
+	}
+	if out := convSend(u, "hello"); out.Result != InputRefused || out.Reason != InputReasonHumanDraft {
+		t.Fatalf("a new record of the same process: %+v", out)
+	}
+
+	// The same, when the first record had no pid yet: a key typed since the process started keeps the prompt unknown.
+	f, w, _ = newProcessTerm(t, nil)
+	f.setRun(func(run *molten.AgentRunInfo) { run.Pid, run.PidStartMs = 0, 0 })
+	w.now = func() time.Time { return time.UnixMilli(w.since + 90_000) }
+	w.input("b1", []byte("half a sentence"))
+	f.setRun(func(run *molten.AgentRunInfo) {
+		run.Started, run.Pid, run.PidStartMs = run.Started+1, 4242, w.since+60_000
+	})
+	if st := w.state("b1"); st.Known {
+		t.Fatalf("a new record, the first one with no pid: %+v", st)
+	}
+
+	f, w, _ = newProcessTerm(t, nil)
+	f.setRun(func(run *molten.AgentRunInfo) { run.PidStartMs, run.Started = w.since-1, w.since-1 })
+	if st := w.state("b1"); st.Known {
+		t.Fatalf("a process older than the watch: %+v", st)
+	}
+}
+
+// Point 3 of the review of #3102: Brokk's path reads the message a stop put back too. MoltenTerm's own is refused unless the
+// clear is confirmed; a person's is refused whatever is confirmed.
+func TestBrokksMessageAfterAStopBeforeAnyAnswer(t *testing.T) {
+	f, w, u := menuTerm(t)
+	u.env.ConversationRest = restOf(companion.RestUnanswered)
+	stoppedBeforeAnyAnswer(t, f, w, u)
+	out := u.typeOwnMessage(context.Background(), "b1", "only the tests", OwnPromptFacts{})
+	if out.Result != InputRefused || out.Reason != InputReasonUnknownPrompt || typedKeys(f) != "" {
+		t.Fatalf("MoltenTerm's own message put back: got %+v, typed %q", out, typedKeys(f))
+	}
+	out = u.typeOwnMessage(context.Background(), "b1", "only the tests", OwnPromptFacts{ClearConfirmed: true})
+	if out.Result != InputSent || typedKeys(f) != keys("\x03", pasteStart+"only the tests"+pasteEnd, "\r") {
+		t.Fatalf("confirmed: got %+v, typed %q", out, typedKeys(f))
+	}
+
+	f, w, u = menuTerm(t)
+	u.env.ConversationRest = restOf(companion.RestUnanswered)
+	w.input("b1", []byte("fix the title"))
+	w.input("b1", []byte("\r"))
+	f.setRun(func(run *molten.AgentRunInfo) { run.State = molten.AgentStateWorking; run.HookedAt++ })
+	w.input("b1", []byte("\x1b"))
+	f.setRun(func(run *molten.AgentRunInfo) { run.State, run.StateByHook = molten.AgentStateIdle, false })
+	f.input = nil
+	for _, confirmed := range []bool{false, true} {
+		out := u.typeOwnMessage(context.Background(), "b1", "hello", OwnPromptFacts{ClearConfirmed: confirmed})
+		if out.Result != InputRefused || out.Reason != InputReasonHumanDraft || typedKeys(f) != "" {
+			t.Fatalf("a person's message put back, confirmed %v: got %+v, typed %q", confirmed, out, typedKeys(f))
+		}
 	}
 }
 

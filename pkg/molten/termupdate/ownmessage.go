@@ -163,14 +163,19 @@ func (u *Updater) typeOwnMessage(ctx context.Context, blockId string, text strin
 	// Known: the watch saw the prompt emptied since; a session MoltenTerm just started has an empty prompt too.
 	known := in.Known || facts.Fresh
 	clear := false
+	// The message a stop may have put back in the prompt (#3097, point 3 of the review of #3102): the conversation view's rule.
+	restored, restoredForeign := u.restoredText(blockId, in)
 	switch {
+	case restoredForeign:
+		return base(refused(InputReasonHumanDraft, uimsg.Make("termupdate.line.humandraft", "agent", name),
+			fmt.Sprintf("Text typed in %s's terminal waits in its prompt: nothing was typed.", name)))
 	case facts.ClearConfirmed:
 		// The developer chose, in his layer, to empty the prompt: whatever is there goes, nothing of it is sent.
 		clear = true
 	case in.Foreign || (facts.HumanTyped && !in.Known):
 		return base(refused(InputReasonHumanDraft, uimsg.Make("termupdate.line.humandraft", "agent", name),
 			fmt.Sprintf("Text typed in %s's terminal waits in its prompt: nothing was typed.", name)))
-	case !known:
+	case !known || restored:
 		// After a restart the prompt may hold anything: it is never emptied on a guess, nor sent with the message.
 		return base(refused(InputReasonUnknownPrompt, uimsg.Make("termupdate.line.unknownprompt", "agent", name),
 			fmt.Sprintf("%s's prompt may hold text MoltenTerm did not see: nothing was typed.", name)))

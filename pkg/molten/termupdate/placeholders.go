@@ -250,7 +250,7 @@ func (w *inputWatch) notePlaceholders(blockId string, data []byte) {
 	}
 	var p *paneInput
 	if ok && run.Running {
-		p = w.paneLocked(blockId, run.Started)
+		p = w.paneLocked(blockId, run)
 	}
 	for _, n := range placeholderNumbers(text) {
 		counted := h != nil && h.count < h.want && n > h.last && n <= h.last+placeholderReach
@@ -288,7 +288,7 @@ func (w *inputWatch) highestPlaceholder(blockId string) (int, int, bool) {
 	}
 	w.lock.Lock()
 	defer w.lock.Unlock()
-	p := w.paneLocked(blockId, run.Started)
+	p := w.paneLocked(blockId, run)
 	return p.imageMax, p.own, run.StartKnown && run.Started > 0 && run.Started >= w.since
 }
 
@@ -304,7 +304,7 @@ func (w *inputWatch) placeholderFloor(blockId string, transcript int, readable b
 	}
 	w.lock.Lock()
 	defer w.lock.Unlock()
-	return w.paneLocked(blockId, run.Started).chainFrom(max(transcript, own)), true
+	return w.paneLocked(blockId, run).chainFrom(max(transcript, own)), true
 }
 
 // chainFrom follows the numbers drawn one after the other above from, each at most placeholderReach above the one before.
@@ -333,7 +333,7 @@ func (w *inputWatch) promptUnknown(blockId string) {
 	}
 	w.lock.Lock()
 	defer w.lock.Unlock()
-	w.paneLocked(blockId, run.Started).known = false
+	w.paneLocked(blockId, run).known = false
 }
 
 // watchPlaceholders arms the count right before MoltenTerm pastes the first image's path, for the numbers above base.

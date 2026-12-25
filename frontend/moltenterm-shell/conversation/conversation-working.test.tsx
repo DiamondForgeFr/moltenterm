@@ -53,7 +53,7 @@ function screen(turn: ConvTurn, info: AgentStateInfo, options: { up?: boolean; s
     const open = !turn.ended && agentWorks(info);
     const list = renderToStaticMarkup(
         <ConversationEnvContext.Provider value={{ folds: makeFoldStore({}) }}>
-            <TurnView turn={turn} open={open} />
+            <TurnView turn={turn} open={open} waits={open && info?.state === "waiting"} />
         </ConversationEnvContext.Provider>
     );
     const strip = renderToStaticMarkup(
@@ -105,6 +105,15 @@ const InTurn = find(
     (node): node is ts.VariableDeclaration =>
         ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.name.text === "inTurn"
 ).map((declaration) => declaration.initializer?.getText(View) ?? "");
+const ListWaits = find(
+    (node): node is ts.JsxSelfClosingElement =>
+        ts.isJsxSelfClosingElement(node) && node.tagName.getText(View) === "ConversationList"
+).flatMap((list) =>
+    list.attributes.properties
+        .filter(ts.isJsxAttribute)
+        .filter((p) => p.name.getText(View) === "waits")
+        .map((p) => p.initializer?.getText(View) ?? "")
+);
 
 describe("an open turn that holds only text says Working once (#3070)", () => {
     const working = agent({ state: "working", since: 5000 });
@@ -135,6 +144,16 @@ describe("an open turn that holds only text says Working once (#3070)", () => {
         expect(html).toContain("Review the diff");
         expect(html).not.toContain('data-testid="conversation-state"');
         expect(html).toContain('data-testid="conversation-working"');
+    });
+
+    // Point 13 of the review of #3102: a question waits in the terminal and its call is not written yet. Only the agent's state
+    // is true: the turn does not say "Working" under "Waiting for you".
+    it("says nothing of work in the turn while the agent waits for the developer", () => {
+        const html = screen(textOnly(), agent({ state: "waiting", since: 5000 }));
+        expect(html).not.toContain('data-testid="conversation-working"');
+        expect(says(html)).toBe(0);
+        expect(html).toContain("Waiting for you");
+        expect(ListWaits, "the view tells the list the agent waits").toEqual(['{agent?.state === "waiting"}']);
     });
 
     it("draws no empty strip when the turn says it and no sub-agent runs", () => {

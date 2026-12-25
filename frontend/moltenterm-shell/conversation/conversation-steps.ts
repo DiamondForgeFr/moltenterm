@@ -319,10 +319,13 @@ function narrationSteps(items: ConvItem[], ctx: RunContext): Step[] {
     } else if (last != null && ctx.interrupted) {
         last.status = "stopped";
     }
-    if (ctx.live) {
-        // The calls of one message run together: one that has not ended is still being done, whichever step comes after it.
+    if (ctx.live && lastCall?.msgid) {
+        // The calls of one message run together: one of the last message that has not ended is still being done, whichever
+        // step comes after it. A call of an earlier message with no result is not (point 9 of the review of #3102).
+        const running = (item: ConvItem) =>
+            item.kind === "tool" && item.msgid === lastCall.msgid && !item.tool?.done && !item.tool?.error;
         for (const step of steps) {
-            if (step.items.some((item) => item.kind === "tool" && !item.tool?.done && !item.tool?.error)) {
+            if (step.items.some(running)) {
                 step.status = "doing";
                 step.end = undefined;
             }

@@ -86,6 +86,7 @@ function turnAnchor(rows: ConversationRow[], measured: { start: number; end: num
 function ConversationList({
     rows,
     works,
+    waits,
     memory,
     onAnchor,
     onSizes,
@@ -96,6 +97,9 @@ function ConversationList({
     rows: ConversationRow[];
     // The agent works: the last turn is still being written. Without it, a turn the transcript did not close is over.
     works: boolean;
+    // The agent waits for the developer (a question in its terminal): the turn does not say it works (point 13 of the review
+    // of #3102).
+    waits?: boolean;
     onLoadEarlier?: () => void;
     // Called when the developer leaves the end of the list or comes back to it.
     onFollowing?: (following: boolean) => void;
@@ -310,7 +314,11 @@ function ConversationList({
                             }}
                         >
                             {row.kind === "turn" ? (
-                                <TurnView turn={row.turn} open={row.open === true && works} />
+                                <TurnView
+                                    turn={row.turn}
+                                    open={row.open === true && works}
+                                    waits={row.open === true && waits === true}
+                                />
                             ) : row.kind === "earlier" ? (
                                 <EarlierLine mode={row.earlier} onMore={onLoadEarlier} />
                             ) : (
@@ -434,6 +442,7 @@ export function ConversationView({
             <ConversationList
                 rows={rows}
                 works={works}
+                waits={agent?.state === "waiting"}
                 memory={memory}
                 onAnchor={onAnchor}
                 onSizes={onSizes}
