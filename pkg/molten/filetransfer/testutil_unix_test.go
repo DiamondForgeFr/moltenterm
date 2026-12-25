@@ -343,13 +343,6 @@ func (v volumeFS) RenameNoReplace(oldpath string, newpath string) error {
 	return v.FS.RenameNoReplace(oldpath, newpath)
 }
 
-func (v volumeFS) Link(oldpath string, newpath string) error {
-	if err := v.cross(oldpath, newpath); err != nil {
-		return err
-	}
-	return v.FS.Link(oldpath, newpath)
-}
-
 // faultFS lets a test fail or watch the calls the engine makes.
 type faultFS struct {
 	FS
@@ -397,15 +390,6 @@ func (f *faultFS) RenameNoReplace(oldpath string, newpath string) error {
 	return f.FS.RenameNoReplace(oldpath, newpath)
 }
 
-func (f *faultFS) Link(oldpath string, newpath string) error {
-	if f.beforeLink != nil {
-		if err := f.beforeLink(oldpath, newpath); err != nil {
-			return &os.LinkError{Op: "link", Old: oldpath, New: newpath, Err: err}
-		}
-	}
-	return f.FS.Link(oldpath, newpath)
-}
-
 func (f *faultFS) Remove(path string) error {
 	if f.beforeRemove != nil {
 		if err := f.beforeRemove(path); err != nil {
@@ -415,11 +399,12 @@ func (f *faultFS) Remove(path string) error {
 	return f.FS.Remove(path)
 }
 
-// OpenDir hands back folders whose Remove goes through beforeRemove too: the source of a move is removed through the
-// folders it opens, not by path.
+// OpenDir hands back folders whose Remove goes through beforeRemove too, and whose renames, links and creations go
+// through the hooks of the same names: the source of a move is removed, and a folder is merged into another, through the
+// folders the engine opens, not by path. The paths the hooks get are the ones the engine names the entries by.
 func (f *faultFS) OpenDir(path string) (Dir, error) {
 	d, err := f.FS.OpenDir(path)
-	if err != nil || f.beforeRemove == nil {
+	if err != nil {
 		return d, err
 	}
 	return &faultDir{Dir: d, fs: f}, nil
@@ -428,6 +413,59 @@ func (f *faultFS) OpenDir(path string) (Dir, error) {
 type faultDir struct {
 	Dir
 	fs *faultFS
+}
+
+func (d *faultDir) Rename(oldName string, to Dir, newName string) error {
+	if err := d.beforeRename(oldName, to, newName); err != nil {
+		return err
+	}
+	return d.Dir.Rename(oldName, to, newName)
+}
+
+func (d *faultDir) RenameNoReplace(oldName string, to Dir, newName string) error {
+	if err := d.beforeRename(oldName, to, newName); err != nil {
+		return err
+	}
+	return d.Dir.RenameNoReplace(oldName, to, newName)
+}
+
+func (d *faultDir) beforeRename(oldName string, to Dir, newName string) error {
+	if d.fs.beforeRename == nil {
+		return nil
+	}
+	oldpath, newpath := filepath.Join(d.Path(), oldName), filepath.Join(to.Path(), newName)
+	if err := d.fs.beforeRename(oldpath, newpath); err != nil {
+		return &os.LinkError{Op: "rename", Old: oldpath, New: newpath, Err: err}
+	}
+	return nil
+}
+
+func (d *faultDir) Link(oldName string, newName string) error {
+	if d.fs.beforeLink != nil {
+		oldpath, newpath := filepath.Join(d.Path(), oldName), filepath.Join(d.Path(), newName)
+		if err := d.fs.beforeLink(oldpath, newpath); err != nil {
+			return &os.LinkError{Op: "link", Old: oldpath, New: newpath, Err: err}
+		}
+	}
+	return d.Dir.Link(oldName, newName)
+}
+
+func (d *faultDir) Create(name string, perm fs.FileMode) (WriteFile, error) {
+	path := filepath.Join(d.Path(), name)
+	d.fs.mu.Lock()
+	d.fs.creates++
+	n := d.fs.creates
+	d.fs.mu.Unlock()
+	if d.fs.beforeCreate != nil {
+		if err := d.fs.beforeCreate(n, path); err != nil {
+			return nil, &fs.PathError{Op: "create", Path: path, Err: err}
+		}
+	}
+	w, err := d.Dir.Create(name, perm)
+	if err == nil && d.fs.wrapWriter != nil {
+		w = d.fs.wrapWriter(path, w)
+	}
+	return w, err
 }
 
 func (d *faultDir) Remove(name string) error {

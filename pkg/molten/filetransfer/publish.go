@@ -11,22 +11,34 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"syscall"
 	"time"
 )
 
 // published is where a staged entry ended up.
 type published struct {
 	final string
-	// merged holds the folders (by rel) that were already at the destination: the entry's own mode and time are not
-	// given to them.
-	merged map[string]bool
+	// merge is set when the entry is a folder that replaced a folder: the modes of the folders it brought in are given
+	// through the folders the merge opened, never by path.
+	merge *merger
+	// open holds every folder the publication keeps open until it is over.
+	open []Dir
+}
+
+func (p *published) close() {
+	for i := len(p.open) - 1; i >= 0; i-- {
+		p.open[i].Close()
+	}
+	p.open = nil
 }
 
 // publishLocked gives the staged entry its name, under the lock of that name (see destLocks): while it runs, no other
 // operation of this process publishes into, or out of, the same folder. The destination is looked at again once the lock
 // is held: it must resolve to the folder that was planned, and the caller's guard (the project's bound) decides on it
-// once more.
-func (e *Engine) publishLocked(ctx context.Context, c *copier, pl *plan, stage string, name string, req Request, replace bool) (*published, error) {
+// once more. What the same operation (Request.Op) wrote is looked up, and what this entry writes is recorded, under the
+// same lock: two entries of one operation that were planned at the same time are published one after the other, and the
+// second one sees the first one's work.
+func (e *Engine) publishLocked(ctx context.Context, c *copier, pl *plan, stage string, stageInfo fs.FileInfo, name string, req Request, replace bool) (*published, error) {
 	release, err := destLocks.acquire(ctx, filepath.Join(pl.destReal, name), func() { e.at(pointWaiting) })
 	if err != nil {
 		return nil, err
@@ -36,13 +48,31 @@ func (e *Engine) publishLocked(ctx context.Context, c *copier, pl *plan, stage s
 	if err := e.recheckDest(pl.destReal, req.Guard); err != nil {
 		return nil, err
 	}
-	pub, err := e.publish(c, pl, stage, name, req.OnClash == ClashKeepBoth, replace)
+	if replace {
+		if err := e.ownWork(req.Op, filepath.Join(pl.destReal, name)); err != nil {
+			return nil, err
+		}
+	}
+	pub, err := e.publish(c, pl, stage, stageInfo, name, req.OnClash == ClashKeepBoth, replace)
 	if err != nil {
 		return nil, err
 	}
+	defer pub.close()
+	e.ops.record(req.Op, pub.final)
 	e.at(pointPublished)
 	c.applyFolderModes(pub)
 	return pub, nil
+}
+
+// ownWork refuses to replace what an entry of the same operation wrote: the name is looked at now, with the lock held, so
+// what the plan found (a file that was there before the operation) may have been replaced by the operation's own work
+// since.
+func (e *Engine) ownWork(op string, final string) error {
+	existing, err := e.fs.Lstat(final)
+	if err != nil || !e.heldByOp(op, final, existing) {
+		return nil
+	}
+	return &clashError{path: final, kind: kindOf(existing.Mode()), code: CodeSameOperation}
 }
 
 func (e *Engine) recheckDest(destReal string, guard Guard) error {
@@ -68,8 +98,8 @@ func (e *Engine) recheckDest(destReal string, guard Guard) error {
 //     Keep both, the next free number), never an overwrite.
 //   - Replace of a file or a link: one atomic rename over it, so the name holds the old or the new entry at every moment.
 //   - Replace of a folder by a folder: a merge (see merger).
-func (e *Engine) publish(c *copier, pl *plan, stage string, name string, keep bool, replace bool) (*published, error) {
-	pub := &published{merged: map[string]bool{}}
+func (e *Engine) publish(c *copier, pl *plan, stage string, stageInfo fs.FileInfo, name string, keep bool, replace bool) (*published, error) {
+	pub := &published{}
 	if !replace {
 		for attempt := 0; attempt < 100; attempt++ {
 			final := filepath.Join(pl.destReal, name)
@@ -106,14 +136,110 @@ func (e *Engine) publish(c *copier, pl *plan, stage string, name string, keep bo
 		pub.final = final
 		return pub, nil
 	}
-	m := &merger{e: e, c: c, pub: pub}
-	if err := m.run(stage, final, "."); err != nil {
-		m.rollback()
+	if err := e.mergeFolder(c, pl, stage, stageInfo, name, pub); err != nil {
+		pub.close()
 		return nil, err
 	}
-	m.commit()
 	pub.final = final
 	return pub, nil
+}
+
+// enterFolder opens the folder name of parent and checks it is the one that was seen (expect is its Lstat): a folder
+// swapped for a link, for a file or for another folder is a change, never followed.
+func enterFolder(parent Dir, name string, expect fs.FileInfo) (Dir, error) {
+	p := filepath.Join(parent.Path(), name)
+	d, err := parent.OpenDir(name)
+	if err != nil {
+		switch {
+		case errors.Is(err, errChanged), errors.Is(err, syscall.ENOTDIR):
+			return nil, failWith(CodeChanged, p, "%q is not the folder it was a moment ago", p)
+		case errors.Is(err, errNoSafeWalk):
+			return nil, failWith(CodeUnsupported, p, "this platform cannot merge into the folder %q without following links", p)
+		}
+		return nil, wrap(p, err)
+	}
+	info, err := d.Stat()
+	if err != nil {
+		d.Close()
+		return nil, wrap(p, err)
+	}
+	if !os.SameFile(expect, info) {
+		d.Close()
+		return nil, failWith(CodeChanged, p, "%q is not the folder it was a moment ago", p)
+	}
+	return d, nil
+}
+
+// mergeFolder puts the staged folder into the folder that holds its name already, through the folders it opens: the
+// destination folder, the staged folder and every folder below them are opened one from the other by name and compared
+// with what was seen, so a folder swapped for a link while the merge runs is refused (CodeChanged) and what the merge did
+// is taken back, and every write, rename, backup and undo is made on an opened folder, never on a path that a link could
+// lead somewhere else.
+//
+// The destination folder itself is opened once the lock is held and the guard has judged it, and it must hold the staging
+// copy that this entry made: that is what tells the folder opened is the folder judged, and not another one that took its
+// place a moment ago.
+func (e *Engine) mergeFolder(c *copier, pl *plan, stage string, stageInfo fs.FileInfo, name string, pub *published) error {
+	if !safeMerge {
+		return failWith(CodeUnsupported, pl.destReal, "this platform cannot merge a folder into another without following links")
+	}
+	top, err := e.fs.OpenDir(pl.destReal)
+	if err != nil {
+		return wrap(pl.destReal, err)
+	}
+	pub.open = append(pub.open, top)
+	stageName := filepath.Base(stage)
+	if held, err := top.Lstat(stageName); err != nil || !os.SameFile(held, stageInfo) {
+		return failWith(CodeChanged, pl.destReal, "the destination folder %q does not hold the staging copy of the entry", pl.destReal)
+	}
+	sd, err := enterFolder(top, stageName, stageInfo)
+	if err != nil {
+		return err
+	}
+	defer sd.Close()
+
+	m := &merger{e: e, c: c, top: top}
+	pub.merge = m
+	topFolder := &mfolder{path: pl.destReal}
+	final := filepath.Join(pl.destReal, name)
+	for attempt := 0; attempt < 3; attempt++ {
+		dInfo, err := top.Lstat(name)
+		switch {
+		case err != nil && errors.Is(err, fs.ErrNotExist):
+			// the folder that was there is gone: the staged folder takes its name as a free one
+			rec, rerr := m.record(top, stageName, stageInfo, ".")
+			if rerr != nil {
+				return rerr
+			}
+			rec.name = name
+			rerr = top.RenameNoReplace(stageName, top, name)
+			if rerr == nil {
+				m.undo = append(m.undo, undoStep{kind: undoCreated, folder: topFolder, name: name, created: rec})
+				return nil
+			}
+			if errors.Is(rerr, fs.ErrExist) {
+				continue
+			}
+			return wrap(final, rerr)
+		case err != nil:
+			return wrap(final, err)
+		case !dInfo.IsDir():
+			return failWith(CodeChanged, final, "%q is not the folder it was a moment ago", final)
+		}
+		dir, err := enterFolder(top, name, dInfo)
+		if err != nil {
+			return err
+		}
+		defer dir.Close()
+		root := &mfolder{parent: topFolder, name: name, info: dInfo, path: final}
+		if err := m.run(sd, dir, root, "."); err != nil {
+			m.rollback()
+			return err
+		}
+		m.commit()
+		return nil
+	}
+	return failWith(CodeIO, final, "%q keeps changing while the folder is being merged", final)
 }
 
 type undoKind int
@@ -123,22 +249,38 @@ const (
 	undoSwapped
 )
 
+// mfolder is a folder of the destination that the merge went into, and how to reach it again: by the names from the
+// folder the merge started in (the one opened with the lock held), each one compared with the identity it had when the
+// merge entered it. The undo reopens folders this way, so it never goes by a path either.
+type mfolder struct {
+	parent *mfolder
+	name   string
+	info   fs.FileInfo
+	// path names the folder in messages and in what a Result lists; nothing is opened by it.
+	path string
+}
+
 // undoStep is one thing the merge did, with what it needs to take it back without touching anything that is not the
 // merge's own.
 type undoStep struct {
 	kind   undoKind
-	path   string
+	folder *mfolder
+	name   string
 	backup string
-	// ours is what the merge put at path (undoSwapped): the backup goes back only while path still holds it.
+	// ours is what the merge put at name (undoSwapped): the backup goes back only while name still holds it.
 	ours fs.FileInfo
-	// created is every entry that came in with the item moved in (undoCreated), as it was when it came in: only these
-	// are taken out again, each one only while it is still that one.
-	created []recorded
+	// created is everything that came in with the item moved in (undoCreated), as it was when it came in: only these are
+	// taken out again, each one only while it is still that one.
+	created *recorded
 }
 
+// recorded is an entry that came in with a moved item, with the identity it had then. rel is where it lies in the entry
+// that was copied (slash separated, "." for the entry itself), which tells the mode and the time it is given.
 type recorded struct {
-	rel  string
-	info fs.FileInfo
+	name     string
+	rel      string
+	info     fs.FileInfo
+	children []*recorded
 }
 
 // merger puts a staged folder into a folder that is already there, which keeps what only the destination holds:
@@ -157,56 +299,64 @@ type recorded struct {
 // not need it, because another program or the developer is not ordered by it. When the whole merge is in place the kept
 // old files are deleted.
 type merger struct {
-	e    *Engine
-	c    *copier
-	pub  *published
+	e *Engine
+	c *copier
+	// top is the folder that holds the staged folder and the folder that is merged into.
+	top  Dir
 	undo []undoStep
 	// dirs holds the modification time the destination's folders had before the merge touched them, so that a merge
 	// that is put back leaves them as they were (adding or removing an item changes a folder's time).
 	dirs []dirTime
+	// reopened is the last folder the undo or the commit went back into: its steps come in the order the merge walked, so
+	// consecutive steps are mostly in one folder.
+	reopened *reopened
 }
 
 type dirTime struct {
-	path  string
-	mtime time.Time
+	folder *mfolder
+	mtime  time.Time
 }
 
-func (m *merger) run(stageDir string, destDir string, rel string) error {
-	m.pub.merged[rel] = true
-	if info, err := m.e.fs.Lstat(destDir); err == nil {
-		m.dirs = append(m.dirs, dirTime{path: destDir, mtime: info.ModTime()})
+type reopened struct {
+	folder *mfolder
+	dir    Dir
+	opened []Dir
+}
+
+// run merges the staged folder sd into the folder dd of the destination, df being dd as the undo reaches it again.
+func (m *merger) run(sd Dir, dd Dir, df *mfolder, rel string) error {
+	if info, err := dd.Stat(); err == nil {
+		m.dirs = append(m.dirs, dirTime{folder: df, mtime: info.ModTime()})
 	}
-	entries, err := m.e.fs.ReadDir(stageDir)
+	entries, err := sd.ReadDir()
 	if err != nil {
-		return wrap(stageDir, err)
+		return wrap(sd.Path(), err)
 	}
 	for _, entry := range entries {
-		name := entry.Name()
-		sp := filepath.Join(stageDir, name)
-		dp := filepath.Join(destDir, name)
-		if err := m.item(sp, dp, path.Join(rel, name)); err != nil {
+		if err := m.item(sd, dd, df, entry.Name(), path.Join(rel, entry.Name())); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func (m *merger) item(sp string, dp string, rel string) error {
-	sInfo, err := m.e.fs.Lstat(sp)
+func (m *merger) item(sd Dir, dd Dir, df *mfolder, name string, rel string) error {
+	sp, dp := filepath.Join(sd.Path(), name), filepath.Join(dd.Path(), name)
+	sInfo, err := sd.Lstat(name)
 	if err != nil {
 		return wrap(sp, err)
 	}
 	for attempt := 0; attempt < 3; attempt++ {
-		dInfo, err := m.e.fs.Lstat(dp)
+		dInfo, err := dd.Lstat(name)
 		switch {
 		case err != nil && errors.Is(err, fs.ErrNotExist):
-			created, rerr := m.record(sp, sInfo)
+			created, rerr := m.record(sd, name, sInfo, rel)
 			if rerr != nil {
 				return rerr
 			}
-			rerr = m.e.fs.RenameNoReplace(sp, dp)
+			rerr = sd.RenameNoReplace(name, dd, name)
 			if rerr == nil {
-				m.undo = append(m.undo, undoStep{kind: undoCreated, path: dp, created: created})
+				m.undo = append(m.undo, undoStep{kind: undoCreated, folder: df, name: name, created: created})
 				return nil
 			}
 			if errors.Is(rerr, fs.ErrExist) {
@@ -216,9 +366,9 @@ func (m *merger) item(sp string, dp string, rel string) error {
 		case err != nil:
 			return wrap(dp, err)
 		case sInfo.IsDir() && dInfo.IsDir():
-			return m.run(sp, dp, rel)
+			return m.into(sd, dd, df, name, rel, sInfo, dInfo)
 		case !sInfo.IsDir() && !dInfo.IsDir():
-			return m.swap(sp, dp, sInfo, dInfo)
+			return m.swap(sd, dd, df, name, sInfo, dInfo)
 		default:
 			return failWith(CodeTypeMismatch, dp, "%q is not the same kind of entry as the one that replaces it, so replace would destroy one of them", dp)
 		}
@@ -226,54 +376,70 @@ func (m *merger) item(sp string, dp string, rel string) error {
 	return failWith(CodeIO, dp, "%q keeps changing while the folder is being merged", dp)
 }
 
-// record lists what a staged item holds, with the identity each entry has now: the merge takes back exactly these.
-func (m *merger) record(sp string, sInfo fs.FileInfo) ([]recorded, error) {
-	var list []recorded
-	var walk func(p string, rel string, info fs.FileInfo) error
-	walk = func(p string, rel string, info fs.FileInfo) error {
-		list = append(list, recorded{rel: rel, info: info})
-		if !info.IsDir() {
-			return nil
-		}
-		entries, err := m.e.fs.ReadDir(p)
-		if err != nil {
-			return wrap(p, err)
-		}
-		for _, entry := range entries {
-			child := filepath.Join(p, entry.Name())
-			childInfo, err := m.e.fs.Lstat(child)
-			if err != nil {
-				return wrap(child, err)
-			}
-			if err := walk(child, path.Join(rel, entry.Name()), childInfo); err != nil {
-				return err
-			}
-		}
-		return nil
+// into merges two folders of the same name: both are opened by their name in the folders that hold them, and each one
+// must be the folder that was seen a moment ago.
+func (m *merger) into(sd Dir, dd Dir, df *mfolder, name string, rel string, sInfo fs.FileInfo, dInfo fs.FileInfo) error {
+	subStage, err := enterFolder(sd, name, sInfo)
+	if err != nil {
+		return err
 	}
-	if err := walk(sp, ".", sInfo); err != nil {
+	defer subStage.Close()
+	subDest, err := enterFolder(dd, name, dInfo)
+	if err != nil {
+		return err
+	}
+	defer subDest.Close()
+	child := &mfolder{parent: df, name: name, info: dInfo, path: filepath.Join(dd.Path(), name)}
+	return m.run(subStage, subDest, child, rel)
+}
+
+// record lists what a staged item holds, with the identity each entry has now: the merge takes back exactly these.
+func (m *merger) record(parent Dir, name string, info fs.FileInfo, rel string) (*recorded, error) {
+	rec := &recorded{name: name, rel: rel, info: info}
+	if !info.IsDir() {
+		return rec, nil
+	}
+	sub, err := enterFolder(parent, name, info)
+	if err != nil {
 		return nil, err
 	}
-	return list, nil
+	defer sub.Close()
+	entries, err := sub.ReadDir()
+	if err != nil {
+		return nil, wrap(sub.Path(), err)
+	}
+	for _, entry := range entries {
+		childInfo, err := sub.Lstat(entry.Name())
+		if err != nil {
+			return nil, wrap(filepath.Join(sub.Path(), entry.Name()), err)
+		}
+		child, err := m.record(sub, entry.Name(), childInfo, path.Join(rel, entry.Name()))
+		if err != nil {
+			return nil, err
+		}
+		rec.children = append(rec.children, child)
+	}
+	return rec, nil
 }
 
 // swap puts the new file or link over the old one. The old one is kept beside first, so that the name never stops
 // holding a version: the new one then comes in by one atomic rename.
-func (m *merger) swap(sp string, dp string, sInfo fs.FileInfo, dInfo fs.FileInfo) error {
-	backup := filepath.Join(filepath.Dir(dp), backupPrefix+randomSuffix())
-	aside, err := m.keepOld(dp, dInfo, backup)
+func (m *merger) swap(sd Dir, dd Dir, df *mfolder, name string, sInfo fs.FileInfo, dInfo fs.FileInfo) error {
+	dp := filepath.Join(dd.Path(), name)
+	backup := backupPrefix + randomSuffix()
+	aside, err := m.keepOld(dd, name, dInfo, backup)
 	if err != nil {
 		return wrap(dp, err)
 	}
-	if err := m.e.fs.Rename(sp, dp); err != nil {
+	if err := sd.Rename(name, dd, name); err != nil {
 		if !aside {
-			m.e.fs.Remove(backup)
-		} else if rerr := m.e.fs.Rename(backup, dp); rerr != nil {
-			m.c.keep(backup)
+			dd.Remove(backup)
+		} else if rerr := dd.Rename(backup, dd, name); rerr != nil {
+			m.c.keep(filepath.Join(dd.Path(), backup))
 		}
 		return wrap(dp, err)
 	}
-	m.undo = append(m.undo, undoStep{kind: undoSwapped, path: dp, backup: backup, ours: sInfo})
+	m.undo = append(m.undo, undoStep{kind: undoSwapped, folder: df, name: name, backup: backup, ours: sInfo})
 	return nil
 }
 
@@ -281,25 +447,26 @@ func (m *merger) swap(sp string, dp string, sInfo fs.FileInfo, dInfo fs.FileInfo
 // the same text, a file as a hard link, or, where the file system has no hard links, as a copy. Only an entry that is
 // neither (a socket, a device, a pipe, which have no contents to lose) is moved aside, and the name is empty for the
 // moment between that and the new one coming in: aside tells the caller to move it back if the new one cannot.
-func (m *merger) keepOld(dp string, dInfo fs.FileInfo, backup string) (aside bool, err error) {
+func (m *merger) keepOld(dd Dir, name string, dInfo fs.FileInfo, backup string) (aside bool, err error) {
 	switch {
 	case dInfo.Mode()&fs.ModeSymlink != 0:
-		target, err := m.e.fs.Readlink(dp)
+		target, err := dd.Readlink(name)
 		if err != nil {
 			return false, err
 		}
-		return false, m.e.fs.Symlink(target, backup)
+		return false, dd.Symlink(target, backup)
 	case dInfo.Mode().IsRegular():
-		if m.e.fs.Link(dp, backup) == nil {
+		if dd.Link(name, backup) == nil {
 			return false, nil
 		}
-		return false, m.copyAside(dp, backup, dInfo)
+		return false, m.copyAside(dd, name, backup, dInfo)
 	}
-	return true, m.e.fs.Rename(dp, backup)
+	return true, dd.Rename(name, dd, backup)
 }
 
-func (m *merger) copyAside(from string, to string, info fs.FileInfo) error {
-	in, err := m.e.fs.OpenRead(from)
+func (m *merger) copyAside(dd Dir, from string, to string, info fs.FileInfo) error {
+	src := filepath.Join(dd.Path(), from)
+	in, err := dd.OpenRead(from)
 	if err != nil {
 		return err
 	}
@@ -309,13 +476,13 @@ func (m *merger) copyAside(from string, to string, info fs.FileInfo) error {
 		return err
 	}
 	if !os.SameFile(info, opened) {
-		return failWith(CodeChanged, from, "%q was replaced while the folder was being merged", from)
+		return failWith(CodeChanged, src, "%q was replaced while the folder was being merged", src)
 	}
-	out, err := m.e.fs.Create(to, 0o600)
+	out, err := dd.Create(to, 0o600)
 	if err != nil {
 		return err
 	}
-	_, err = io.CopyBuffer(onlyWriter{out}, ctxReader{ctx: m.c.ctx, r: in, src: from}, m.c.buf)
+	_, err = io.CopyBuffer(onlyWriter{out}, ctxReader{ctx: m.c.ctx, r: in, src: src}, m.c.buf)
 	if err == nil {
 		err = out.Sync()
 	}
@@ -323,14 +490,15 @@ func (m *merger) copyAside(from string, to string, info fs.FileInfo) error {
 		err = cerr
 	}
 	if err != nil {
-		m.e.fs.Remove(to)
+		dd.Remove(to)
 		return err
 	}
-	if err := m.e.fs.Chmod(to, opened.Mode().Perm()); err != nil {
-		m.c.warning("the mode of the old version %s was not kept: %v", to, err)
+	backup := filepath.Join(dd.Path(), to)
+	if err := dd.Chmod(to, opened.Mode().Perm()); err != nil {
+		m.c.warning("the mode of the old version %s was not kept: %v", backup, err)
 	}
-	if err := m.e.fs.Chtimes(to, opened.ModTime(), opened.ModTime()); err != nil {
-		m.c.warning("the modification time of the old version %s was not kept: %v", to, err)
+	if err := dd.Chtimes(to, opened.ModTime(), opened.ModTime()); err != nil {
+		m.c.warning("the modification time of the old version %s was not kept: %v", backup, err)
 	}
 	return nil
 }
@@ -347,7 +515,53 @@ func sameEntry(was fs.FileInfo, now fs.FileInfo) bool {
 	return true
 }
 
+// folderDir gives the folder of the destination that a step of the undo (or the commit) is in, opened again by the names
+// that led to it and compared with the identity it had when the merge entered it. A folder that is not that one any more
+// (swapped for a link, moved away) is an error, and the step leaves what it would have touched where it is.
+func (m *merger) folderDir(f *mfolder) (Dir, error) {
+	if m.reopened != nil && m.reopened.folder == f {
+		return m.reopened.dir, nil
+	}
+	m.dropReopened()
+	dir, opened, err := m.reopen(f)
+	if err != nil {
+		return nil, err
+	}
+	m.reopened = &reopened{folder: f, dir: dir, opened: opened}
+	return dir, nil
+}
+
+func (m *merger) reopen(f *mfolder) (Dir, []Dir, error) {
+	if f.parent == nil {
+		return m.top, nil, nil
+	}
+	parent, opened, err := m.reopen(f.parent)
+	if err != nil {
+		return nil, nil, err
+	}
+	dir, err := enterFolder(parent, f.name, f.info)
+	if err != nil {
+		closeAll(opened)
+		return nil, nil, err
+	}
+	return dir, append(opened, dir), nil
+}
+
+func closeAll(dirs []Dir) {
+	for i := len(dirs) - 1; i >= 0; i-- {
+		dirs[i].Close()
+	}
+}
+
+func (m *merger) dropReopened() {
+	if m.reopened != nil {
+		closeAll(m.reopened.opened)
+		m.reopened = nil
+	}
+}
+
 func (m *merger) rollback() {
+	defer m.dropReopened()
 	for i := len(m.undo) - 1; i >= 0; i-- {
 		step := m.undo[i]
 		switch step.kind {
@@ -359,7 +573,9 @@ func (m *merger) rollback() {
 	}
 	for i := len(m.dirs) - 1; i >= 0; i-- {
 		// best effort: a time that cannot be put back does not make the content less whole
-		m.e.fs.Chtimes(m.dirs[i].path, m.dirs[i].mtime, m.dirs[i].mtime)
+		if dir, err := m.folderDir(m.dirs[i].folder); err == nil {
+			dir.Chtimes(".", m.dirs[i].mtime, m.dirs[i].mtime)
+		}
 	}
 }
 
@@ -367,66 +583,152 @@ func (m *merger) rollback() {
 // entry that came in. Whatever else is there (something written into a folder of the item since, an entry replaced by
 // another) stays, and so does every folder that holds it; what stays is listed.
 func (m *merger) takeBack(step undoStep) {
-	held := map[string]bool{}
-	for i := len(step.created) - 1; i >= 0; i-- {
-		rec := step.created[i]
-		p := filepath.Join(step.path, filepath.FromSlash(rec.rel))
-		if held[p] {
-			held[filepath.Dir(p)] = true
-			continue
+	dir, err := m.folderDir(step.folder)
+	if err != nil {
+		m.c.keep(filepath.Join(step.folder.path, step.name))
+		return
+	}
+	m.takeOut(dir, step.created)
+}
+
+// takeOut removes rec from dir, and tells whether something stayed in it (or it stayed itself).
+func (m *merger) takeOut(dir Dir, rec *recorded) (held bool) {
+	p := filepath.Join(dir.Path(), rec.name)
+	info, err := dir.Lstat(rec.name)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return false
 		}
-		info, err := m.e.fs.Lstat(p)
+		m.c.keep(p)
+		return true
+	}
+	if !sameEntry(rec.info, info) {
+		m.c.keep(p)
+		return true
+	}
+	if rec.info.IsDir() {
+		sub, err := enterFolder(dir, rec.name, rec.info)
 		if err != nil {
-			if !errors.Is(err, fs.ErrNotExist) {
-				m.c.keep(p)
-				held[filepath.Dir(p)] = true
+			m.c.keep(p)
+			return true
+		}
+		for i := len(rec.children) - 1; i >= 0; i-- {
+			if m.takeOut(sub, rec.children[i]) {
+				held = true
 			}
-			continue
 		}
-		if !sameEntry(rec.info, info) {
-			m.c.keep(p)
-			held[filepath.Dir(p)] = true
-			continue
-		}
-		if err := m.e.fs.Remove(p); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			m.c.keep(p)
-			held[filepath.Dir(p)] = true
+		sub.Close()
+		if held {
+			return true
 		}
 	}
+	if err := dir.Remove(rec.name); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		m.c.keep(p)
+		return true
+	}
+	return false
 }
 
 // putBack gives a name its old version back, but only while the name holds the file the merge put there: when something
 // else holds it (the developer saved over it, another program replaced it), the old version stays beside it, listed.
 func (m *merger) putBack(step undoStep) {
-	info, err := m.e.fs.Lstat(step.path)
-	if err != nil || !sameEntry(step.ours, info) {
-		m.c.keep(step.backup)
+	backup := filepath.Join(step.folder.path, step.backup)
+	dir, err := m.folderDir(step.folder)
+	if err != nil {
+		m.c.keep(backup)
 		return
 	}
-	if err := m.e.fs.Rename(step.backup, step.path); err != nil {
-		m.c.keep(step.backup)
+	info, err := dir.Lstat(step.name)
+	if err != nil || !sameEntry(step.ours, info) {
+		m.c.keep(backup)
+		return
+	}
+	if err := dir.Rename(step.backup, dir, step.name); err != nil {
+		m.c.keep(backup)
 	}
 }
 
 func (m *merger) commit() {
+	defer m.dropReopened()
 	for _, step := range m.undo {
 		if step.kind != undoSwapped {
 			continue
 		}
-		if err := m.e.fs.Remove(step.backup); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			m.c.keep(step.backup)
+		backup := filepath.Join(step.folder.path, step.backup)
+		dir, err := m.folderDir(step.folder)
+		if err != nil {
+			m.c.keep(backup)
+			continue
 		}
+		if err := dir.Remove(step.backup); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			m.c.keep(backup)
+		}
+	}
+}
+
+// applyModes gives the folders that came in with the items the merge moved in their source's mode and time, children
+// first (a folder's own mode may forbid what its children need). Each folder is reached by the names that led to it,
+// compared with the identity it had when it came in, and its mode and time are set on the opened folder itself: a folder
+// that is a link now is not entered, and the mode of what it leads to is not touched. The folders that were at the
+// destination already keep theirs.
+func (m *merger) applyModes() {
+	defer m.dropReopened()
+	byRel := map[string]*item{}
+	for _, it := range m.c.items {
+		byRel[it.rel] = it
+	}
+	for _, step := range m.undo {
+		if step.kind != undoCreated {
+			continue
+		}
+		dir, err := m.folderDir(step.folder)
+		if err != nil {
+			m.c.warning("the modes of %s were not kept: %v", filepath.Join(step.folder.path, step.name), err)
+			continue
+		}
+		m.giveModes(dir, step.created, byRel)
+	}
+}
+
+func (m *merger) giveModes(parent Dir, rec *recorded, byRel map[string]*item) {
+	if !rec.info.IsDir() {
+		return
+	}
+	p := filepath.Join(parent.Path(), rec.name)
+	dir, err := enterFolder(parent, rec.name, rec.info)
+	if err != nil {
+		m.c.warning("the modes of %s were not kept: %v", p, err)
+		return
+	}
+	defer dir.Close()
+	for _, child := range rec.children {
+		m.giveModes(dir, child, byRel)
+	}
+	it := byRel[rec.rel]
+	if it == nil || it.kind != KindFolder {
+		return
+	}
+	if err := dir.Chmod(".", it.perm); err != nil {
+		m.c.warning("the mode of %s was not kept: %v", p, err)
+	}
+	if err := dir.Chtimes(".", it.mtime, it.mtime); err != nil {
+		m.c.warning("the modification time of %s was not kept: %v", p, err)
 	}
 }
 
 // applyFolderModes gives the folders the entry created their source's mode and time. It runs once the entry is in
 // place, because a staged folder is writable for its owner while it is filled, and a folder cannot be moved into
 // another one without that. A mode or a time a file system will not take is a warning, not a failure: the entry is
-// whole.
+// whole. The folders of an entry that was merged into a folder are reached through the folders the merge opened (see
+// merger.applyModes), so a link swapped in for one of them is never followed.
 func (c *copier) applyFolderModes(pub *published) {
+	if pub.merge != nil {
+		pub.merge.applyModes()
+		return
+	}
 	for i := len(c.items) - 1; i >= 0; i-- {
 		it := c.items[i]
-		if it.kind != KindFolder || pub.merged[it.rel] {
+		if it.kind != KindFolder {
 			continue
 		}
 		p := it.abs(pub.final)

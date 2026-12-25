@@ -110,8 +110,14 @@ func TestAnEntryNeverReplacesWhatTheSameOperationWrote(t *testing.T) {
 	}
 }
 
-// What a volume that does not tell the cases apart holds under one name, the operation knows under both.
-func TestTheOperationKnowsANameWhateverItsCaseOrForm(t *testing.T) {
+// hinted tells whether the operation wrote a name that folds like path: the names the destination may take for the one
+// that is asked, which the engine then looks at by the file each one reaches.
+func hinted(o *opNames, op string, path string) bool {
+	return len(o.candidates(op, path)) > 0
+}
+
+// What a volume that does not tell the cases apart holds under one name, the operation hints at under both.
+func TestTheOperationHintsAtANameWhateverItsCaseOrForm(t *testing.T) {
 	t.Parallel()
 	ops := makeOpNames()
 	ops.record("paste", "/d/Readme.md")
@@ -123,11 +129,11 @@ func TestTheOperationKnowsANameWhateverItsCaseOrForm(t *testing.T) {
 		"/d/other.md":       false,
 		"/e/Readme.md":      false,
 	} {
-		if got := ops.wrote("paste", path); got != want {
+		if got := hinted(ops, "paste", path); got != want {
 			t.Errorf("%s: %v, want %v", path, got, want)
 		}
 	}
-	if ops.wrote("another", "/d/Readme.md") || ops.wrote("", "/d/Readme.md") {
+	if hinted(ops, "another", "/d/Readme.md") || hinted(ops, "", "/d/Readme.md") {
 		t.Fatal("another operation, or none, was given the names of this one")
 	}
 }
@@ -167,10 +173,10 @@ func TestTheEngineForgetsTheOldestOperationsAndNoOther(t *testing.T) {
 	for i := 0; i < maxOps+2; i++ {
 		ops.record("paste-"+strconv.Itoa(i), "/d/file")
 	}
-	if ops.wrote("paste-0", "/d/file") {
+	if hinted(ops, "paste-0", "/d/file") {
 		t.Fatal("the oldest operation is still remembered past the bound")
 	}
-	if !ops.wrote("paste-"+strconv.Itoa(maxOps+1), "/d/file") || !ops.wrote("paste-3", "/d/file") {
+	if !hinted(ops, "paste-"+strconv.Itoa(maxOps+1), "/d/file") || !hinted(ops, "paste-3", "/d/file") {
 		t.Fatal("a recent operation was forgotten")
 	}
 	if len(ops.ops) > maxOps {

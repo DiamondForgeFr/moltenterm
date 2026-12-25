@@ -181,34 +181,65 @@ func otherDevice(t *testing.T, paths ...string) func(fs.FileInfo) (uint64, bool)
 	}
 }
 
-// A folder or a file of the entry that lives on another device than the folder that holds it is a mounted volume: it is
-// never walked into, and the entry is refused before anything is written, a copy and a move that has to copy alike.
-func TestAFolderThatHoldsAMountedVolumeIsRefusedBeforeAnythingIsWritten(t *testing.T) {
+// A move that has to copy would empty a mounted volume of its files and leave the folder that holds the mount point: a
+// folder of the entry that lives on another device than the folder that holds it, and the moved folder when it is itself
+// the root of a mount, stop it before anything is written (review of #2899, round 3, C2).
+func TestAMoveThatHasToCopyRefusesAMountedFolderBeforeAnythingIsWritten(t *testing.T) {
 	t.Parallel()
-	for _, mount := range []string{"sub/deeper", "sub/a.txt", "empty-folder"} {
-		for _, how := range []string{"copy", "move across volumes"} {
-			t.Run(how+" "+mount, func(t *testing.T) {
-				t.Parallel()
-				f := newFixture(t)
-				e := MakeEngine(OSFS())
-				if how == "move across volumes" {
-					e = otherVolume(f)
-				}
-				e.device = otherDevice(t, filepath.Join(f.src, filepath.FromSlash(mount)))
-				before := snapshot(t, f.from, true)
+	for _, mount := range []string{"sub/deeper", "empty-folder", "."} {
+		t.Run(mount, func(t *testing.T) {
+			t.Parallel()
+			f := newFixture(t)
+			e := otherVolume(f)
+			mounted := filepath.Join(f.src, filepath.FromSlash(mount))
+			e.device = otherDevice(t, mounted)
+			before := snapshot(t, f.from, true)
 
-				res := e.Transfer(t.Context(), Request{Src: f.src, DestDir: f.to, Move: how != "copy"})
+			res := e.Transfer(t.Context(), Request{Src: f.src, DestDir: f.to, Move: true})
 
-				mustStatus(t, res, StatusRefused, CodeMounted)
-				if res.Path != filepath.Join(f.src, filepath.FromSlash(mount)) {
-					t.Fatalf("the refusal is about %q", res.Path)
-				}
-				sameSnapshot(t, "the source", snapshot(t, f.from, true), before)
-				if entries, _ := os.ReadDir(f.to); len(entries) != 0 {
-					t.Fatalf("the destination holds %d entries", len(entries))
-				}
-			})
-		}
+			mustStatus(t, res, StatusRefused, CodeMounted)
+			if res.Path != mounted {
+				t.Fatalf("the refusal is about %q", res.Path)
+			}
+			sameSnapshot(t, "the source", snapshot(t, f.from, true), before)
+			if entries, _ := os.ReadDir(f.to); len(entries) != 0 {
+				t.Fatalf("the destination holds %d entries", len(entries))
+			}
+		})
+	}
+}
+
+// A copy empties nothing, so it reads what it reads: a mounted volume, a folder or a file that another device holds, is
+// copied like the rest. Files are never compared with the folder that holds them, for a move either: a file system that
+// gives its files another device than its folders (overlay, btrfs subvolumes, ZFS datasets) is not a mount.
+func TestACopyNeverRefusesForAMountAndAMoveNeverComparesFiles(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name  string
+		mount string
+		move  bool
+	}{
+		{"copy of a folder", "sub/deeper", false},
+		{"copy of a file", "sub/a.txt", false},
+		{"copy of the entry", ".", false},
+		{"copy of an empty folder", "empty-folder", false},
+		{"move of a file", "sub/a.txt", true},
+		{"move of a file of the entry", "notes.md", true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			f := newFixture(t)
+			e := otherVolume(f)
+			e.device = otherDevice(t, filepath.Join(f.src, filepath.FromSlash(c.mount)))
+
+			res := e.Transfer(t.Context(), Request{Src: f.src, DestDir: f.to, Move: c.move})
+
+			mustDone(t, res)
+			if !present(filepath.Join(f.to, "album", "sub", "deeper", "b.txt")) || !present(filepath.Join(f.to, "album", "sub", "a.txt")) {
+				t.Fatal("the entry was not copied whole")
+			}
+		})
 	}
 }
 
