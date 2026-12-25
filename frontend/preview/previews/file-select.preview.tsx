@@ -5,6 +5,10 @@
 // of several entries without an app instance: click, Cmd/Ctrl-click, Shift-click, the arrows with Shift, Option or Ctrl
 // with the arrows, Cmd/Ctrl+Enter, Cmd/Ctrl+A, Escape, the bar and the context menu of a selected row.
 // ?w=<px>&h=<px> sizes the panel, ?theme=light, ?lang=fr, ?mac=0 reads the keys as on Windows and Linux.
+// Move to trash and Delete permanently (slice 2) run against the invented folder: a trashed entry leaves the listing,
+// nothing is touched on any disk. ?conn=dev-box shows the folder as one of a connection (no trash: Delete permanently),
+// ?slow=<ms> makes each entry take that long (the line of a long run), ?refuse=a.md,b.md makes those entries refuse
+// ("Permission denied") and ?gone=c.md makes them already missing.
 // Nothing is saved and nothing is read: the folder is the one below.
 
 import { Block } from "@/app/block/block";
@@ -42,6 +46,10 @@ const Root = "/home/sam/atlas";
 const Docs = `${Root}/docs`;
 const Width = `${Number(query.get("w")) || 720}px`;
 const Height = `${Number(query.get("h")) || 440}px`;
+const Connection = query.get("conn") ?? "";
+const SlowMs = Number(query.get("slow")) || 0;
+const Refused = new Set((query.get("refuse") ?? "").split(",").filter(Boolean));
+const Gone = new Set((query.get("gone") ?? "").split(",").filter(Boolean));
 
 type Entry = { name: string; kind: string; size: number; day: number; hm: string; dir?: boolean };
 
@@ -111,6 +119,16 @@ function statOf(path: string): FileInfo {
     return { path, dir: dirOf(path), name: path.split("/").pop(), notfound: true };
 }
 
+function removeFromFolder(path: string) {
+    const parent = dirOf(path);
+    const name = path.split("/").pop();
+    Folders[parent] = (Folders[parent] ?? []).filter((entry) => entry.name !== name);
+}
+
+function afterSlowMs(): Promise<void> {
+    return new Promise((resolve) => setTimeout(resolve, SlowMs));
+}
+
 function pathOf(data: { path?: string; info?: { path?: string } }): string {
     const raw = (data?.path ?? data?.info?.path ?? Docs).replace(/^wsh:\/\/[^/]*/, "");
     return raw.replace(/^\/+/, "/").replace(/\/+$/, "") || "/";
@@ -125,9 +143,35 @@ export default function FileSelectPreview() {
             otype: "block",
             oid: PreviewBlockId,
             version: 1,
-            meta: { view: "preview", file: Docs } as Record<string, unknown>,
+            meta: {
+                view: "preview",
+                file: Docs,
+                ...(Connection ? { connection: Connection } : {}),
+            } as Record<string, unknown>,
         };
         mock.mockSetWaveObj(oref, block as unknown as WaveObj);
+        if (Connection) {
+            mock.mockEnv.connStatus = {
+                [Connection]: {
+                    connection: Connection,
+                    connected: true,
+                    error: null,
+                    status: "connected",
+                    hasconnected: true,
+                    activeconnnum: 1,
+                    wshenabled: true,
+                },
+            };
+        }
+        mock.electron.trashItem = async (path: string) => {
+            await afterSlowMs();
+            const name = path.split("/").pop();
+            if (Refused.has(name)) {
+                return "denied";
+            }
+            removeFromFolder(path);
+            return Gone.has(name) ? "missing" : "trashed";
+        };
         // Opening a folder writes the panel's meta: the mock keeps it on the block object, as the backend does.
         mock.mockEnv.services = {
             object: {
@@ -177,6 +221,14 @@ export default function FileSelectPreview() {
     useRpcOverride("FileJoinCommand", async (_client, paths: string[]) =>
         statOf(pathOf({ path: paths[paths.length - 1] }))
     );
+    useRpcOverride("FileDeleteCommand", async (_client, data: CommandDeleteFileData) => {
+        await afterSlowMs();
+        const path = pathOf(data);
+        if (Refused.has(path.split("/").pop())) {
+            throw new Error(`cannot delete file "${path}": remove ${path}: permission denied`);
+        }
+        removeFromFolder(path);
+    });
     useRpcOverride("FileListCommand", async (_client, data: FileListData) => {
         const path = pathOf(data);
         return (Folders[path] ?? []).map((entry) => infoOf(path, entry));

@@ -53,6 +53,8 @@ export const OtherSurfaces: Record<string, string> = {
     [`${Shell}/term-copy/selection-toolbar.tsx`]: "the terminal's selection toolbar",
     [`${Shell}/file-select/selection-bar.tsx`]:
         "the file panel's selection bar (FR-FILE-006): a bar that floats over the listing's last rows, not a popover",
+    [`${Shell}/file-select/file-remove-views.tsx`]:
+        "the file panel's run line (FR-FILE-006): it takes the selection bar's place while a long run goes on, with the bar's own surface",
     [`${Shell}/browser/annotate-layer.tsx`]: "the annotation layer's comment card, laid on the page",
     [`${Shell}/browser/annotate-review.tsx`]: "the annotation review panel, a side panel of the page",
     [`${Shell}/browser/annotate-toolbar.tsx`]: "the annotation toolbars, laid on the page",
@@ -100,6 +102,8 @@ export const OtherCovers: Record<string, string> = {
 // Alert dialogs written by hand: the inline confirm draws the card; these are not a card.
 export const AlertDialogs: Record<string, string> = {
     [`${Shell}/file-confine/file-confine-confirm.tsx`]: "a dialog card (DialogFrameClass) over a pane overlay",
+    [`${Shell}/file-select/file-remove-views.tsx`]:
+        "the file panel's question and report of Move to trash and Delete permanently (FR-FILE-006): the suite's card (PopoverSurface, dialog elevation) over a pane overlay, which InlineConfirm cannot be: it has no fill",
     [`${Shell}/browser/lookalike-page.tsx`]: "a whole page over the pane, drawn on a pane overlay",
 };
 

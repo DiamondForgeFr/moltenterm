@@ -127,46 +127,8 @@ export function handleRename(
     });
 }
 
-export function handleFileDelete(
-    model: PreviewModel,
-    path: string,
-    recursive: boolean,
-    setErrorMsg: (msg: ErrorMsg) => void
-) {
-    fireAndForget(async () => {
-        const formattedPath = await model.formatRemoteUri(path, globalStore.get);
-        try {
-            await model.env.rpc.FileDeleteCommand(TabRpcClient, {
-                path: formattedPath,
-                recursive,
-            });
-        } catch (e) {
-            const errorText = `${e}`;
-            console.warn(`Delete failed: ${errorText}`);
-            let errorMsg: ErrorMsg;
-            if (errorText.includes(recursiveError) && !recursive) {
-                errorMsg = {
-                    status: t("wave.files.confirmDeleteFolder"), // MOLTENTERM-PATCH (#742)
-                    text: t("wave.files.confirmDeleteFolderText"), // MOLTENTERM-PATCH (#742)
-                    level: "warning",
-                    buttons: [
-                        {
-                            text: t("wave.files.deleteWithContents"), // MOLTENTERM-PATCH (#742)
-                            onClick: () => handleFileDelete(model, path, true, setErrorMsg),
-                        },
-                    ],
-                };
-            } else {
-                errorMsg = {
-                    status: t("wave.files.deleteFailed"), // MOLTENTERM-PATCH (#742)
-                    text: `${e}`,
-                };
-            }
-            setErrorMsg(errorMsg);
-        }
-        model.refreshCallback();
-    });
-}
+// MOLTENTERM-PATCH (#2899): handleFileDelete is gone. The panel's delete is Move to trash on this computer and Delete
+// permanently on a connection, both asked and run by moltenterm-shell/file-select/use-file-remove.ts.
 
 // MOLTENTERM-PATCH (#1626): the panel's sort lives in its block meta (FR-FILE-003); the setting is only the default
 function currentPanelSort(model: PreviewModel): DirSort {

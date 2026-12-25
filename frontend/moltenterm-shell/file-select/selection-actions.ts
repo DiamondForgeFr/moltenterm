@@ -5,21 +5,34 @@
 // its declaration and putting it in SelectionActions, with its words in en.json and fr.json. The bar shows them in
 // ActionOrder, the mockup's. It draws the button, its tip and its accessible name, and runs `run` with the selection.
 
-import { ClipboardList, type LucideIcon } from "lucide-react";
+import { isMacOS } from "@/util/platformutil";
+import { isLocalConnName } from "@/util/util";
+import { ClipboardList, Trash2, type LucideIcon } from "lucide-react";
 import { pathsText } from "./copy-paths";
+import type { SelectionEntry } from "./selection";
 
 export type SelectionActionContext = {
     // The selected entries' paths, in the order of the listing, never "..".
     paths: string[];
+    // The same entries with the name the listing shows and whether each is a folder, in the same order.
+    entries: SelectionEntry[];
     // The panel's connection, empty or "local" for this computer.
     conn: string;
+    // Asks the panel to trash these entries, or to delete them permanently on a connection: its question, its run and its
+    // report (use-file-remove.ts).
+    remove: (entries: readonly SelectionEntry[]) => void;
 };
 
 export type SelectionActionDecl = {
     id: string;
     labelKey: string;
     tipKey?: string;
+    // The values of the tip's text, read when the bar draws it ({k} for a key).
+    tipVars?: () => Record<string, string>;
     icon: LucideIcon;
+    // What replaces the words, the tip and the menu line on a connection, where the action is not the same thing (Delete
+    // permanently where there is no trash). A key set to undefined takes that text away.
+    onConnection?: Partial<Pick<SelectionActionDecl, "labelKey" | "tipKey" | "menuKey" | "icon">>;
     // The word that takes the label's place for a moment once `run` answered true ("Copied").
     doneKey?: string;
     // The line of the context menu of a selected row that does this to the whole selection, with {count}; none for an
@@ -35,7 +48,7 @@ function writeToClipboard(text: string): Promise<void> {
 }
 
 export async function copyPaths(
-    ctx: SelectionActionContext,
+    ctx: Pick<SelectionActionContext, "paths" | "conn">,
     write: ClipboardWriter = writeToClipboard
 ): Promise<boolean> {
     if (ctx.paths.length === 0) {
@@ -71,4 +84,31 @@ export const CopyPathsAction: SelectionActionDecl = {
     run: (ctx) => copyPaths(ctx),
 };
 
-export const SelectionActions: SelectionActionDecl[] = orderedActions([CopyPathsAction]);
+// The key that trashes the selection, as the tip names it: Command with Backspace on macOS, Delete elsewhere
+// (selection-keys.ts takes the same two).
+export function trashKeyLabel(mac: boolean = isMacOS()): string {
+    return mac ? "⌘⌫" : "Delete";
+}
+
+// Move to trash on this computer, Delete permanently on a connection, which has no trash. Both ask the panel, which asks
+// the developer first when the rule says so (file-remove.ts): this declaration touches nothing.
+export const TrashAction: SelectionActionDecl = {
+    id: "trash",
+    labelKey: "fileRemove.trash",
+    tipKey: "fileRemove.trashTip",
+    tipVars: () => ({ k: trashKeyLabel() }),
+    icon: Trash2,
+    menuKey: "fileRemove.menu.trash",
+    onConnection: { labelKey: "fileRemove.deletePermanently", tipKey: undefined, menuKey: "fileRemove.menu.delete" },
+    run: (ctx) => ctx.remove(ctx.entries),
+};
+
+// The declarations as the bar and the menu show them for a panel's connection.
+export function actionsFor(decls: SelectionActionDecl[], conn: string): SelectionActionDecl[] {
+    if (isLocalConnName(conn)) {
+        return decls;
+    }
+    return decls.map((decl) => (decl.onConnection == null ? decl : { ...decl, ...decl.onConnection }));
+}
+
+export const SelectionActions: SelectionActionDecl[] = orderedActions([TrashAction, CopyPathsAction]);

@@ -13,6 +13,17 @@ export type SelectionRow = {
     path: string;
     // The ".." entry: it can be focused and opened, never selected.
     up?: boolean;
+    // What the listing shows of the entry, for the actions that name it (the name column, and whether it is a folder).
+    name?: string;
+    isDir?: boolean;
+};
+
+// A selected entry as an action receives it: its path, the name the listing shows (the relative path in a flat list)
+// and whether it is a folder.
+export type SelectionEntry = {
+    path: string;
+    name: string;
+    isDir: boolean;
 };
 
 export type Selection = {
@@ -193,6 +204,15 @@ export function selectedPaths(sel: Selection, rows: SelectionRow[]): string[] {
     return rows.filter((row) => selectable(row) && sel.paths.has(row.path)).map((row) => row.path);
 }
 
+function entryOf(row: SelectionRow): SelectionEntry {
+    return { path: row.path, name: row.name ?? row.path.replace(/\/+$/, "").split("/").pop(), isDir: row.isDir === true };
+}
+
+// The selected entries in the order of the listing, with what an action needs to name them.
+export function selectedEntries(sel: Selection, rows: SelectionRow[]): SelectionEntry[] {
+    return rows.filter((row) => selectable(row) && sel.paths.has(row.path)).map(entryOf);
+}
+
 export type RowMark = {
     // Today's single selection: the raised row with the neutral bar.
     focused: boolean;
@@ -235,4 +255,14 @@ export function rowMark(sel: Selection, rows: SelectionRow[], focus: number, ind
         cursor: isFocus && (sel.moved || !selected),
         ariaSelected: selected,
     };
+}
+
+// What a key or a menu line acts on: the entries the marks show as selected, or, when the panel shows today's single
+// selection, the focused entry. Never the parent entry.
+export function actedEntries(sel: Selection, rows: SelectionRow[], focus: number): SelectionEntry[] {
+    if (isMulti(sel, rows, focus)) {
+        return selectedEntries(sel, rows);
+    }
+    const row = rows[focus];
+    return selectable(row) ? [entryOf(row)] : [];
 }

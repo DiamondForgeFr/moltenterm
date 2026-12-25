@@ -8,7 +8,7 @@ import { useWaveEnv } from "@/app/waveenv/waveenv";
 import { checkKeyPressed, isCharacterKeyEvent } from "@/util/keyutil";
 import { PLATFORM, PlatformMacOS } from "@/util/platformutil";
 import { addOpenMenuItems } from "@/util/previewutil";
-import { fireAndForget } from "@/util/util";
+import { fireAndForget, isLocalConnName } from "@/util/util"; // MOLTENTERM-PATCH (#2899)
 import { formatRemoteUri } from "@/util/waveutil";
 import { offset, useDismiss, useFloating, useInteractions } from "@floating-ui/react";
 import {
@@ -35,8 +35,16 @@ import {
     searchFiles,
 } from "../../../moltenterm-shell/file-filter/file-filter"; // MOLTENTERM-PATCH (#1625)
 import { FileFilterBar } from "../../../moltenterm-shell/file-filter/file-filter-bar"; // MOLTENTERM-PATCH (#1625)
-import { SelectionActions } from "../../../moltenterm-shell/file-select/selection-actions"; // MOLTENTERM-PATCH (#2899)
+import { connectionDeleteData } from "../../../moltenterm-shell/file-select/file-remove"; // MOLTENTERM-PATCH (#2899)
+import {
+    FileRemoveLine,
+    FileRemoveOverlay,
+    LineDelayMs,
+    useAfter,
+} from "../../../moltenterm-shell/file-select/file-remove-views"; // MOLTENTERM-PATCH (#2899)
+import { actionsFor, SelectionActions } from "../../../moltenterm-shell/file-select/selection-actions"; // MOLTENTERM-PATCH (#2899)
 import { SelectionBar } from "../../../moltenterm-shell/file-select/selection-bar"; // MOLTENTERM-PATCH (#2899)
+import { useFileRemove } from "../../../moltenterm-shell/file-select/use-file-remove"; // MOLTENTERM-PATCH (#2899)
 import {
     FileSelection,
     selectionAnnouncement,
@@ -51,7 +59,6 @@ import {
     getBestUnit,
     getLastModifiedTime,
     getSortIcon,
-    handleFileDelete,
     handleRename,
     isIconValid,
     makeDirectoryDefaultMenuItems,
@@ -247,7 +254,16 @@ function DirectoryTable({
     // MOLTENTERM-PATCH (#2899): the selection is keyed by path and reads the rows in the order shown
     useSelectionRows(
         selection,
-        useMemo(() => sortedData.map((entry) => ({ path: entry.path, up: entry.name === ".." })), [sortedData])
+        useMemo(
+            () =>
+                sortedData.map((entry) => ({
+                    path: entry.path,
+                    up: entry.name === "..",
+                    name: entry.name,
+                    isDir: entry.isdir === true,
+                })),
+            [sortedData]
+        )
     );
     const sortBy = useCallback(
         (columnId: string) => {
@@ -382,7 +398,6 @@ function TableBody({
     const dummyLineRef = useRef<HTMLDivElement>(null);
     const warningBoxRef = useRef<HTMLDivElement>(null);
     const conn = useAtomValue(model.connection);
-    const setErrorMsg = useSetAtom(model.errorMsgAtom);
 
     useEffect(() => {
         if (focusIndex === null || !bodyRef.current || !osRef) {
@@ -478,10 +493,19 @@ function TableBody({
                 {
                     type: "separator",
                 },
-                {
-                    label: t("wave.files.delete"), // MOLTENTERM-PATCH (#742)
-                    click: () => handleFileDelete(model, finfo.path, false, setErrorMsg),
-                }
+                // MOLTENTERM-PATCH (#2899): the trash of this computer, or a permanent deletion a connection always asks about;
+                // never on the parent entry, whose path is the folder above this one
+                ...(finfo.name === ".."
+                    ? []
+                    : [
+                          {
+                              label: t(isLocalConnName(conn) ? "fileRemove.trash" : "fileRemove.deletePermanently"),
+                              click: () =>
+                                  selection.remove([
+                                      { path: finfo.path, name: finfo.name ?? fileName, isDir: finfo.isdir === true },
+                                  ]),
+                          },
+                      ])
             );
             // MOLTENTERM-PATCH (#2899): on a selected row of several, Copy paths acts on all and the rest on this one
             ContextMenuModel.getInstance().showContextMenu(selection.menuFor(finfo.path, fileName, menu), e);
@@ -733,14 +757,29 @@ function DirectoryPreview({ model }: DirectoryPreviewProps) {
 
     // MOLTENTERM-PATCH (#2899): the selection of several entries (FR-FILE-006), keyed by path; the cursor stays focusIndex
     const tc = useTCount();
+    const folderKey = `${conn ?? ""}\u0000${dirPath ?? ""}`;
+    // MOLTENTERM-PATCH (#2899): Move to trash on this computer, Delete permanently on a connection (FR-FILE-006); the
+    // trash is the system's through the application window, and a connection's delete is the backend's own
+    const removal = useFileRemove({
+        folderKey,
+        conn,
+        services: {
+            trash: (path) => env.electron.trashItem(path),
+            deleteOnConnection: (entry, entryConn) =>
+                env.rpc.FileDeleteCommand(TabRpcClient, connectionDeleteData(entry, entryConn)),
+            refresh: () => model.refreshCallback?.(),
+        },
+    });
     const selection = useFileSelection({
         focusIndex,
         setFocusIndex,
-        folderKey: `${conn ?? ""}\u0000${dirPath ?? ""}`,
+        folderKey,
         filterKey: `${searchText}\u0000${fileFilter?.recursive ? "r" : ""}`,
         loading: recursiveKey != null && !recursiveReady,
         conn,
+        remove: (entries) => removal.ask(entries),
     });
+    const showRemoveLine = useAfter(removal.phase === "running", LineDelayMs);
 
     const filteredData = useMemo(() => {
         if (recursiveKey != null) {
@@ -762,6 +801,11 @@ function DirectoryPreview({ model }: DirectoryPreviewProps) {
 
     useEffect(() => {
         model.directoryKeyDownHandler = (waveEvent: WaveKeyboardEvent): boolean => {
+            // MOLTENTERM-PATCH (#2899): while a question, a run or a report holds the panel its keys are the question's
+            const held = removal.keyWhileBusy(waveEvent);
+            if (held != null) {
+                return held;
+            }
             if (checkKeyPressed(waveEvent, "Cmd:f")) {
                 globalStore.set(model.directorySearchActive, true);
                 return true;
@@ -984,7 +1028,7 @@ function DirectoryPreview({ model }: DirectoryPreviewProps) {
         <Fragment>
             <div
                 ref={refs.setReference}
-                className={clsx("dir-table-container", { "mt-has-selbar": selection.count >= 2 })} // MOLTENTERM-PATCH (#2899)
+                className={clsx("dir-table-container", { "mt-has-selbar": selection.count >= 2 || showRemoveLine })} // MOLTENTERM-PATCH (#2899)
                 onChangeCapture={(e) => {
                     const event = e as React.ChangeEvent<HTMLInputElement>;
                     if (!entryManagerProps) {
@@ -1014,15 +1058,32 @@ function DirectoryPreview({ model }: DirectoryPreviewProps) {
                 <span className="sr-only" role="status" aria-live="polite">
                     {selectionAnnouncement(selection.count, tc)}
                 </span>
-                {selection.count >= 2 && (
+                {selection.count >= 2 && removal.state.phase !== "running" && (
                     <SelectionBar
                         count={selection.count}
-                        actions={SelectionActions}
+                        actions={actionsFor(SelectionActions, conn)}
                         context={() => selection.context()}
                         note={selection.dropped > 0 ? tc("fileSelect.hiddenLeft", selection.dropped) : undefined}
                         onClear={() => selection.clear()}
                     />
                 )}
+                {/* MOLTENTERM-PATCH (#2899): a run that takes a while shows its line where the bar was, with Stop */}
+                {removal.state.phase === "running" && showRemoveLine && (
+                    <FileRemoveLine
+                        mode={removal.state.plan.mode}
+                        index={removal.state.index}
+                        total={removal.state.total}
+                        stopping={removal.state.stopping}
+                        onStop={() => removal.stop()}
+                    />
+                )}
+                <FileRemoveOverlay
+                    state={removal.state}
+                    onCancel={() => removal.cancelQuestion()}
+                    onConfirm={() => removal.confirm()}
+                    onClose={() => removal.dismissReport()}
+                />
+
             </div>
             {entryManagerProps && (
                 <EntryManagerOverlay

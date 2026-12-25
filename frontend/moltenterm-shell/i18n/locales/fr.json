@@ -16306,6 +16306,86 @@
         "truncated": "Seuls les {count} premiers résultats sont listés",
         "clear": "Effacer le filtre"
     },
+    "fileRemove": {
+        "files": {
+            "one": "{count} fichier",
+            "other": "{count} fichiers"
+        },
+        "folders": {
+            "one": "{count} dossier",
+            "other": "{count} dossiers"
+        },
+        "items": {
+            "one": "{count} élément",
+            "other": "{count} éléments"
+        },
+        "trash": "Mettre à la corbeille",
+        "trashTip": "Mettre dans la corbeille de cet ordinateur ({k})",
+        "deletePermanently": "Supprimer définitivement",
+        "menu": {
+            "trash": "Mettre {count} éléments à la corbeille",
+            "delete": "Supprimer {count} éléments définitivement"
+        },
+        "question": {
+            "titleTrash": "Mettre {items} à la corbeille ?",
+            "titleDelete": "Supprimer {items} définitivement ?",
+            "filesAndFolders": "{files} et {folders}",
+            "body": "{what}\u00a0: {names}.",
+            "andMore": {
+                "one": "{names} et {count} autre",
+                "other": "{names} et {count} autres"
+            },
+            "restore": {
+                "one": "Vous pourrez le restaurer depuis la corbeille de cet ordinateur.",
+                "other": "Vous pourrez les restaurer depuis la corbeille de cet ordinateur."
+            },
+            "noTrash": "{conn} n'a pas de corbeille\u00a0: c'est irréversible."
+        },
+        "progress": {
+            "trash": "Mise à la corbeille de {index} sur {total}",
+            "delete": "Suppression de {index} sur {total}",
+            "stopping": "Arrêt après l'élément en cours",
+            "nameTrash": "Mise à la corbeille en cours",
+            "nameDelete": "Suppression en cours"
+        },
+        "stop": "Arrêter",
+        "stopTipTrash": "S'arrête après l'élément en cours. Ce qui est déjà à la corbeille y reste.",
+        "stopTipDelete": "S'arrête après l'élément en cours. Ce qui est supprimé le reste.",
+        "report": {
+            "trashed": {
+                "one": "{count} mis à la corbeille",
+                "other": "{count} mis à la corbeille"
+            },
+            "notTrashed": {
+                "one": "{count} non mis à la corbeille",
+                "other": "{count} non mis à la corbeille"
+            },
+            "deleted": {
+                "one": "{count} supprimé",
+                "other": "{count} supprimés"
+            },
+            "notDeleted": {
+                "one": "{count} non supprimé",
+                "other": "{count} non supprimés"
+            },
+            "stopped": "Arrêté après {done} sur {total}",
+            "othersWent": "Les autres sont passés.",
+            "left": {
+                "one": "{count} élément n'a pas été touché.",
+                "other": "{count} éléments n'ont pas été touchés."
+            },
+            "copyList": "Copier la liste",
+            "copied": "Copié"
+        },
+        "why": {
+            "denied": "Permission refusée",
+            "missing": "Introuvable\u00a0: supprimé entre-temps",
+            "busy": "Utilisé par une autre application",
+            "invalid": "Ce chemin ne peut pas aller à la corbeille",
+            "refused": "La corbeille ne l'a pas pris",
+            "other": "Suppression impossible"
+        }
+    },
     "fileSelect": {
         "list": "Fichiers et dossiers",
         "bar": "Sélection",

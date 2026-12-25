@@ -29,6 +29,7 @@ const FlashSites: Record<string, string> = {
     "frontend/moltenterm-shell/companion/companion-block.tsx": "useCopiedFlash(",
     "frontend/moltenterm-shell/companion/companion-gauges.tsx": "useCopiedFlash(",
     "frontend/moltenterm-shell/downloads/downloads-view.tsx": "useCopiedFlash(",
+    "frontend/moltenterm-shell/file-select/file-remove-views.tsx": "useCopiedFlash(",
     "frontend/moltenterm-shell/mission/mission-frame.tsx": "useCopiedFlash(",
     "frontend/moltenterm-shell/mission/run-row.tsx": "useCopiedFlash(",
     "frontend/moltenterm-shell/settings/agent-accounts-signin-sheet.tsx": "useCopiedFlash(",

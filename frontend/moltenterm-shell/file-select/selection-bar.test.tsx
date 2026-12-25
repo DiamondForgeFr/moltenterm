@@ -10,11 +10,19 @@ import { describe, expect, it, vi } from "vitest";
 import { SelectionActions, type SelectionActionDecl } from "./selection-actions";
 import { keepButtonKeys, SelectionBar, selectionBarCompact } from "./selection-bar";
 
-const context = () => ({ paths: ["/work/demo/a", "/work/demo/b"], conn: "" });
+const context = () => ({
+    paths: ["/work/demo/a", "/work/demo/b"],
+    entries: [
+        { path: "/work/demo/a", name: "a", isDir: false },
+        { path: "/work/demo/b", name: "b", isDir: false },
+    ],
+    conn: "",
+    remove: () => {},
+});
 const noop = () => {};
 
-const MoveToTrash: SelectionActionDecl = {
-    id: "trash",
+const ExtraAction: SelectionActionDecl = {
+    id: "extra",
     labelKey: "wave.files.delete",
     icon: Trash2,
     run: () => true,
@@ -27,12 +35,14 @@ function bar(props: Partial<React.ComponentProps<typeof SelectionBar>> = {}): st
 }
 
 describe("the bar", () => {
-    it("is a toolbar named Selection, with the count, Copy paths and Clear, and nothing else", () => {
+    it("is a toolbar named Selection, with the count, Move to trash, Copy paths and Clear, and nothing else", () => {
         const html = bar();
         expect(html).toContain('role="toolbar"');
         expect(html).toContain('aria-label="Selection"');
         expect(html).toMatch(/data-testid="file-select-count"[^>]*>.*>3<.*selected/);
-        expect(html.match(/<button/g)).toHaveLength(2);
+        expect(html.match(/<button/g)).toHaveLength(3);
+        expect(html).toContain('data-testid="file-select-action-trash"');
+        expect(html).toContain("Move to trash");
         expect(html).toContain('data-testid="file-select-action-copy-paths"');
         expect(html).toContain("Copy paths");
         expect(html).toContain('data-testid="file-select-clear"');
@@ -68,10 +78,11 @@ describe("the bar", () => {
     });
 
     it("draws one button per declared action, in the list's order, before Clear", () => {
-        const html = bar({ actions: [MoveToTrash, ...SelectionActions] });
-        expect(html.match(/<button/g)).toHaveLength(3);
+        const html = bar({ actions: [...SelectionActions, ExtraAction] });
+        expect(html.match(/<button/g)).toHaveLength(4);
         expect(html.indexOf("file-select-action-trash")).toBeLessThan(html.indexOf("file-select-action-copy-paths"));
-        expect(html.indexOf("file-select-action-copy-paths")).toBeLessThan(html.indexOf("file-select-clear"));
+        expect(html.indexOf("file-select-action-copy-paths")).toBeLessThan(html.indexOf("file-select-action-extra"));
+        expect(html.indexOf("file-select-action-extra")).toBeLessThan(html.indexOf("file-select-clear"));
     });
 
     it("with no action, still has Clear: never an inert button", () => {

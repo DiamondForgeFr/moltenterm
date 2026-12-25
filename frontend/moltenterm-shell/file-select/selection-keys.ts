@@ -11,6 +11,8 @@
 //   Cmd or Ctrl + Enter                         add or remove the entry under the cursor (Enter opens it)
 //   Cmd or Ctrl + A                             select every entry shown
 //   Escape                                      clear a selection of two or more
+//   Cmd + Backspace (macOS), Delete (elsewhere)  Move to trash, or Delete permanently on a connection: they ask first
+//                                               when the rule says so (file-remove.ts)
 //
 // The cursor keys are not Cmd on macOS because the panel's own Cmd+Up is "Parent folder" and Cmd+Left and Cmd+Right
 // are its history (preview-model.tsx), and not Ctrl+Page Up or Ctrl+Page Down off macOS, which are the window's
@@ -32,7 +34,8 @@ export type SelectionKey =
     | { kind: "move"; to: CursorTarget; how: MoveHow }
     | { kind: "toggle" }
     | { kind: "all" }
-    | { kind: "escape" };
+    | { kind: "escape" }
+    | { kind: "trash" };
 
 export const PageJumpSize = 20;
 
@@ -81,6 +84,11 @@ export function selectionKey(e: SelectionKeyEvent, isMac: boolean): SelectionKey
         if (e.key === "a" || e.key === "A") {
             return { kind: "all" };
         }
+    }
+    // Command with Backspace on macOS, as in the file manager; Delete alone elsewhere. Backspace alone edits the filter.
+    const trashing = isMac ? e.meta && e.key === "Backspace" : e.key === "Delete" && !e.meta;
+    if (trashing && !e.shift && !e.alt && !e.control) {
+        return { kind: "trash" };
     }
     return null;
 }
