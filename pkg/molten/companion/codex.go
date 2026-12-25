@@ -338,6 +338,11 @@ func (a *CodexAdapter) Parse(rec map[string]any, s *Session) bool {
 	if codexQuietTypes[kind] {
 		return true
 	}
+	// Plan mode's bookkeeping of an answered question (codex-cli 0.167, written just before the question's output, which
+	// the step shows): that pair only, another payload of retained_context stays unknown.
+	if kind == "retained_context" && str(payload, "type") == "verified_answer" {
+		return true
+	}
 	// The oldest rollouts start with a bare header.
 	if kind == "" && str(rec, "id") != "" && rec["instructions"] != nil {
 		return true
@@ -359,7 +364,7 @@ func (a *CodexAdapter) parseItem(item map[string]any, s *Session, at int64) {
 			block := asObj(c)
 			switch str(block, "type") {
 			case "output_text", "text":
-				s.AddText(str(block, "text"), at)
+				s.AddText(codexPlanText(str(block, "text")), at)
 			}
 		}
 	case "function_call":
@@ -557,7 +562,8 @@ func (a *CodexAdapter) parseCompletedItem(item map[string]any, s *Session, at in
 				return
 			}
 		}
-		if kind == "Plan" {
+		// Its text is the plan the assistant's message holds next ({id, text}, codex-cli 0.167): shown once, there.
+		if _, text := item["text"].(string); kind == "Plan" && !text {
 			s.NoteUnknown("item", kind, at)
 		}
 	case "ContextCompaction":

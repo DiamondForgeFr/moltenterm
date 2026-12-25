@@ -20,6 +20,8 @@ export type Look = "terminal" | "conversation";
 export const ConversationFeature = "conversation";
 // What the field of the view does for an agent: it writes only where this feature works.
 export const ConversationWriteFeature = "conversationwrite";
+// The view answers the agent's permission requests where this feature works.
+export const ConversationAnswerFeature = "conversationanswer";
 
 // must match the Conv* constants of pkg/molten/companion/convavailable.go; "error" is the window's own: wavesrv could
 // not be asked.
@@ -115,6 +117,10 @@ export function readsConversation(agent: string, matrix: FeatureMatrix = matrixN
 // the terminal.
 export function writesConversation(agent: string, matrix: FeatureMatrix = matrixNow()): boolean {
     return agent != null && featureWorks(matrix, agent, ConversationWriteFeature);
+}
+
+export function answersConversation(agent: string, matrix: FeatureMatrix = matrixNow()): boolean {
+    return agent != null && featureWorks(matrix, agent, ConversationAnswerFeature);
 }
 
 // The look a terminal is given: the one its developer chose, else the agent's default, else the terminal.
