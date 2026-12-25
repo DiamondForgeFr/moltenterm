@@ -338,6 +338,11 @@ func (a *CodexAdapter) Parse(rec map[string]any, s *Session) bool {
 	if codexQuietTypes[kind] {
 		return true
 	}
+	// Plan mode's bookkeeping of an answered question (codex-cli 0.167, written just before the question's output, which
+	// the step shows): that pair only, another payload of retained_context stays unknown.
+	if kind == "retained_context" && str(payload, "type") == "verified_answer" {
+		return true
+	}
 	// The oldest rollouts start with a bare header.
 	if kind == "" && str(rec, "id") != "" && rec["instructions"] != nil {
 		return true
@@ -359,7 +364,7 @@ func (a *CodexAdapter) parseItem(item map[string]any, s *Session, at int64) {
 			block := asObj(c)
 			switch str(block, "type") {
 			case "output_text", "text":
-				s.AddText(str(block, "text"), at)
+				s.AddText(codexPlanText(str(block, "text")), at)
 			}
 		}
 	case "function_call":
@@ -397,8 +402,13 @@ func (a *CodexAdapter) parseItem(item map[string]any, s *Session, at int64) {
 			s.NoteToolInput(callId, map[string]any{"input": item["input"]})
 		}
 		s.NoteActivity(str(item, "name"), "", at)
-		if input, ok := item["input"].(string); ok && (codexShellTools[str(item, "name")] || str(item, "name") == "exec") {
+		if input, ok := item["input"].(string); ok && codexShellTools[str(item, "name")] {
 			s.NoteShellCommand(input)
+		}
+		if input, ok := item["input"].(string); ok && str(item, "name") == codexExecTool {
+			if line := codexExecShellLine(input); line != "" {
+				s.NoteShellCommand(line)
+			}
 		}
 	case "local_shell_call":
 		callId := codexCallId(item)
@@ -415,7 +425,15 @@ func (a *CodexAdapter) parseItem(item map[string]any, s *Session, at int64) {
 		s.ResolveTool(callId)
 		if s.Timeline() != nil {
 			content := codexOutputContent(item["output"])
-			s.NoteToolResult(callId, content, codexOutputFailed(content))
+			// Read on the output as Codex wrote it: a line the command printed is never its header.
+			failed := codexOutputFailed(content)
+			if kind == "custom_tool_call_output" {
+				content = codexScriptOutput(content)
+			}
+			s.NoteToolResult(callId, content, failed)
+			if kind == "function_call_output" {
+				s.NoteToolAnswersById(callId, codexAnswers(content))
+			}
 		}
 		if output, ok := item["output"].(string); ok && strings.HasPrefix(output, `{"task_name"`) {
 			var result struct {
@@ -544,11 +562,19 @@ func (a *CodexAdapter) parseCompletedItem(item map[string]any, s *Session, at in
 				return
 			}
 		}
-		if kind == "Plan" {
+		// Its text is the plan the assistant's message holds next ({id, text}, codex-cli 0.167): shown once, there.
+		if _, text := item["text"].(string); kind == "Plan" && !text {
 			s.NoteUnknown("item", kind, at)
 		}
 	case "ContextCompaction":
 		s.NoteCompact(at)
+	case "CommandExecution":
+		a.noteCommandExecution(item, s)
+	case "CollabAgentToolCall":
+		// It repeats a collaboration call the steps show (wait_agent...). One that did not complete keeps its line.
+		if str(item, "status") != "completed" {
+			s.NoteUnknown("item", kind, at)
+		}
 	default:
 		if !codexQuietCompleted[kind] {
 			s.NoteUnknown("item", kind, at)

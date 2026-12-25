@@ -378,6 +378,27 @@ export function waitingQuestions(state: ConversationState): string[] {
     return [];
 }
 
+// The states of a sub-agent that is finished (ConvSubagent.state): it asks nothing more.
+const SubagentFinished = new Set(["done", "failed", "stopped"]);
+
+// The wait the agent's state tells is a question the transcript shows answered (#3104): the last call of the open turn is a
+// question with its result, so nothing the transcript shows asks anything more. Codex runs no hook when its question is
+// answered, and its state may still say it waits; a new dialog of the main session comes with a call of its own after that
+// question. A sub-agent's dialog shows no call here, so while a sub-agent has not finished the wait is never proved answered.
+export function waitAnswered(state: ConversationState): boolean {
+    if ((state?.subagents ?? []).some((sub) => !SubagentFinished.has(sub.state) || sub.waiting === true)) {
+        return false;
+    }
+    const turns = state?.turns ?? [];
+    const last = turns[turns.length - 1];
+    if (last == null || last.ended) {
+        return false;
+    }
+    const calls = (last.items ?? []).filter((item) => item.tool != null);
+    const call = calls[calls.length - 1]?.tool;
+    return call != null && call.family === "question" && call.done === true;
+}
+
 // The last turn holds messages the agent queued and has not taken yet: stopping the agent sends them to it at once (the real
 // trials of #3070), which the stop says before it is pressed (#3097).
 export function holdsQueued(state: ConversationState): boolean {

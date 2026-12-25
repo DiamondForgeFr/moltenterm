@@ -352,7 +352,7 @@ describe("the field gives way", () => {
 });
 
 describe("the field of an agent whose terminal takes nothing from here (FR-CONV-004)", () => {
-    const Codex: Partial<ComposerFacts> = { agent: "codex", name: "Codex", run: "codex|1|1", readonly: true };
+    const Codex: Partial<ComposerFacts> = { agent: "codex", name: "Codex", run: "codex|1|1", readonly: true, answers: true };
 
     it("says where to write, with the way to the terminal, and draws no field, no send and no stop", () => {
         const { model } = makeModel(Codex);
@@ -478,6 +478,46 @@ describe("the field of an agent whose terminal takes nothing from here (FR-CONV-
             const ended = Asking("Which theme?");
             ended.turns[0].ended = true;
             expect(drawWith(model, ended)).not.toContain('data-testid="composer-shown-questions"');
+        });
+
+        // #3104, the real trial: Codex's state may still say it waits once its question is answered in the terminal.
+        it("shows the session's own box, not the way to the terminal, once the last call's question has its answer", () => {
+            const { model } = makeModel({ ...Codex, waiting: true });
+            const answered = Asking("Which theme?");
+            answered.turns[0].items[0].tool.done = true;
+            const html = drawWith(model, answered);
+            expect(html).not.toContain('data-testid="composer-shown"');
+            expect(html).toContain("Written in the terminal");
+            const after = Asking("Which theme?");
+            after.turns[0].items[0].tool.done = true;
+            after.turns[0].items.push({
+                key: "i2",
+                rev: 1,
+                kind: "tool",
+                tool: { name: "exec", family: "command", target: "rm demo.txt" },
+            });
+            expect(drawWith(model, after)).toContain('data-testid="composer-shown"');
+        });
+
+        it("keeps the way to the terminal after an answered question while a sub-agent may be the one asking", () => {
+            const { model } = makeModel({ ...Codex, waiting: true });
+            const answered = Asking("Which theme?");
+            answered.turns[0].items[0].tool.done = true;
+            answered.subagents = [{ id: "sub-1", state: "working" }];
+            expect(drawWith(model, answered)).toContain('data-testid="composer-shown"');
+            answered.subagents = [{ id: "sub-1", state: "quiet" }];
+            expect(drawWith(model, answered)).toContain('data-testid="composer-shown"');
+            for (const finished of ["done", "failed", "stopped"]) {
+                answered.subagents = [{ id: "sub-1", state: finished }];
+                expect(drawWith(model, answered)).not.toContain('data-testid="composer-shown"');
+            }
+        });
+
+        it("keeps the way to the terminal for an agent the view neither writes to nor answers, its question answered", () => {
+            const { model } = makeModel({ ...Codex, agent: "kimi", name: "Kimi", run: "kimi|1|1", answers: false, waiting: true });
+            const answered = Asking("Which theme?");
+            answered.turns[0].items[0].tool.done = true;
+            expect(drawWith(model, answered)).toContain('data-testid="composer-shown"');
         });
 
         it("is left out for an agent the view writes to: its card is the question", () => {

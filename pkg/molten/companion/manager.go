@@ -258,8 +258,10 @@ type Manager struct {
 	publishConversation func(ping ConversationPing)
 
 	// Injected: the agent states, the object store, the event bus, the settings and the clock; replaced in tests.
-	runOf          func(blockId string) (molten.AgentRunInfo, bool)
-	setSettings    func(blockId string, agent string, settings molten.AgentSettings)
+	runOf       func(blockId string) (molten.AgentRunInfo, bool)
+	setSettings func(blockId string, agent string, settings molten.AgentSettings)
+	// setRollout: the session a run's processes hold open, which the agent states read for its turns (#3104).
+	setRollout     func(blockId string, agent string, pid int32, pidStart int64, path string)
 	integrationOf  func(blockId string) (molten.AgentIntegrationReport, bool)
 	allRuns        func() []molten.AgentRunInfo
 	blockInfo      func(blockId string) (blockInfo, error)
