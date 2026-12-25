@@ -55,6 +55,7 @@ function notice(model: ComposerModel, patch: Record<string, unknown>) {
         message: "Refused.",
         offer: "",
         typed: false,
+        pasted: false,
         ...patch,
     } as never);
 }
@@ -208,6 +209,71 @@ describe("a refusal", () => {
         expect(html).toContain('data-testid="composer-notice-typed"');
         expect(html).toContain("Jules&#x27;s prompt, but not sent");
     });
+
+    it("says that the images, not the text, wait in the prompt when the refusal came before the text, and what sending again does", () => {
+        const { model } = makeModel();
+        notice(model, { reason: "requestpending", pasted: true, offer: "goto" });
+        const html = draw(model);
+        expect(html).toContain('data-testid="composer-notice-pasted"');
+        expect(html).not.toContain('data-testid="composer-notice-typed"');
+        expect(html).toContain(
+            "MoltenTerm had already pasted the images: they are in Jules&#x27;s prompt, and the text was not typed."
+        );
+        expect(html).toContain("sending again asks you to confirm clearing it.");
+        expect(html).not.toContain("Sending again replaces it");
+    });
+
+    it("says that the images and the text wait in the prompt when Enter was refused, and what sending again does", () => {
+        const { model } = makeModel();
+        notice(model, { reason: "requestpending", typed: true, pasted: true, offer: "goto" });
+        const html = draw(model);
+        expect(html).toContain('data-testid="composer-notice-pasted"');
+        expect(html).not.toContain('data-testid="composer-notice-typed"');
+        expect(html).toContain(
+            "MoltenTerm had already pasted the images and typed the text: they are in Jules&#x27;s prompt, but not sent."
+        );
+        expect(html).toContain("sending again asks you to confirm clearing it.");
+        expect(html).not.toContain("Sending again replaces it");
+    });
+
+    it("says that sending again replaces the text only when it is the text alone that waits", () => {
+        const { model } = makeModel();
+        notice(model, { reason: "requestpending", typed: true, offer: "goto" });
+        const html = draw(model);
+        expect(html).toContain("The text is also in Jules&#x27;s prompt, but not sent. Sending again replaces it.");
+        expect(html).not.toContain("composer-notice-pasted");
+        expect(html).not.toContain("confirm clearing it");
+    });
+
+    it.each([
+        ["missingleft", "did not take the image", "MoltenTerm cannot tell what its paste left"],
+        ["missingkept", "did not take the image", "What MoltenTerm pasted stays in Claude Code&#x27;s prompt"],
+        ["slowleft", "did not take all the images in time", "MoltenTerm cannot tell what its paste left"],
+        [
+            "slowkept",
+            "did not take all the images in time",
+            "What MoltenTerm pasted stays in Claude Code&#x27;s prompt",
+        ],
+    ])(
+        "says in its own words, with no line of the window's, what %s leaves and what sending again does",
+        (code, why, what) => {
+            const { model } = makeModel();
+            notice(model, {
+                reason: "imagemissing",
+                offer: "goto",
+                messagetext: { code: `termupdate.conversation.image.${code}`, vars: { agent: "Claude Code" } },
+            });
+            const html = draw(model);
+            expect(html).toContain(`Claude Code ${why}, so nothing was sent.`);
+            expect(html).toContain(what);
+            expect(html).toContain("its text was not typed.");
+            expect(html).toContain("Until the prompt is cleared there, sending again asks you to confirm clearing it.");
+            expect(html).not.toContain("composer-notice-typed");
+            expect(html).not.toContain("composer-notice-pasted");
+            expect(html).not.toContain("also in");
+            expect(html).not.toContain("Sending again replaces it");
+        }
+    );
 
     it("uses the window's own words for what no server sentence says", () => {
         const { model } = makeModel({ working: true });
@@ -559,4 +625,82 @@ describe("in French", () => {
         expect(waiting).toContain("Affiché dans le terminal");
         expect(waiting).toContain("Aller au terminal");
     });
+
+    it("says that the images, not the text, wait in the prompt, and what sending again does", async () => {
+        I18nModel.getInstance().setLanguageSetting("fr");
+        await I18nModel.getInstance().whenReady();
+        const { model } = makeModel();
+        notice(model, { reason: "requestpending", pasted: true, offer: "goto" });
+        const html = draw(model);
+        expect(html).toContain('data-testid="composer-notice-pasted"');
+        expect(html).toContain(
+            "MoltenTerm avait déjà collé les images\u00a0: elles sont dans l&#x27;invite de Jules, et le texte n&#x27;a pas été tapé."
+        );
+        expect(html).toContain("un nouvel envoi vous demande de confirmer qu&#x27;on la vide.");
+        expect(html).not.toContain("le remplace");
+    });
+
+    it("says that the images and the text wait in the prompt, and what sending again does", async () => {
+        I18nModel.getInstance().setLanguageSetting("fr");
+        await I18nModel.getInstance().whenReady();
+        const { model } = makeModel();
+        notice(model, { reason: "requestpending", typed: true, pasted: true, offer: "goto" });
+        const html = draw(model);
+        expect(html).toContain(
+            "MoltenTerm avait déjà collé les images et tapé le texte\u00a0: ils sont dans l&#x27;invite de Jules, mais pas envoyés."
+        );
+        expect(html).toContain("un nouvel envoi vous demande de confirmer qu&#x27;on la vide.");
+        expect(html).not.toContain("le remplace");
+    });
+
+    it("says that sending again replaces the text only when it is the text alone that waits", async () => {
+        I18nModel.getInstance().setLanguageSetting("fr");
+        await I18nModel.getInstance().whenReady();
+        const { model } = makeModel();
+        notice(model, { reason: "requestpending", typed: true, offer: "goto" });
+        const html = draw(model);
+        expect(html).toContain(
+            "Le texte est aussi dans l&#x27;invite de Jules, mais n&#x27;est pas envoyé. Un nouvel envoi le remplace."
+        );
+        expect(html).not.toContain("composer-notice-pasted");
+        expect(html).not.toContain("confirmer");
+    });
+
+    it.each([
+        ["missingleft", "n&#x27;a pas pris l&#x27;image", "ne peut pas dire ce que son collage a laissé"],
+        [
+            "missingkept",
+            "n&#x27;a pas pris l&#x27;image",
+            "Ce que MoltenTerm a collé reste dans l&#x27;invite de Claude Code",
+        ],
+        ["slowleft", "n&#x27;a pas pris toutes les images à temps", "ne peut pas dire ce que son collage a laissé"],
+        [
+            "slowkept",
+            "n&#x27;a pas pris toutes les images à temps",
+            "Ce que MoltenTerm a collé reste dans l&#x27;invite de Claude Code",
+        ],
+    ])(
+        "says in its own words, with no line of the window's, what %s leaves and what sending again does",
+        async (code, why, what) => {
+            I18nModel.getInstance().setLanguageSetting("fr");
+            await I18nModel.getInstance().whenReady();
+            const { model } = makeModel();
+            notice(model, {
+                reason: "imagemissing",
+                offer: "goto",
+                messagetext: { code: `termupdate.conversation.image.${code}`, vars: { agent: "Claude Code" } },
+            });
+            const html = draw(model);
+            expect(html).toContain(`Claude Code ${why}, donc rien n&#x27;a été envoyé.`);
+            expect(html).toContain(what);
+            expect(html).toContain("son texte n&#x27;a pas été tapé.");
+            expect(html).toContain(
+                "Tant que l&#x27;invite n&#x27;est pas vidée là-bas, un nouvel envoi vous demande de confirmer qu&#x27;on la vide."
+            );
+            expect(html).not.toContain("composer-notice-typed");
+            expect(html).not.toContain("composer-notice-pasted");
+            expect(html).not.toContain("aussi dans");
+            expect(html).not.toContain("le remplace");
+        }
+    );
 });

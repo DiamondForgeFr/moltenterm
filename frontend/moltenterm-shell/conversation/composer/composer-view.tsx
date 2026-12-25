@@ -46,6 +46,22 @@ function noticeText(t: Say, notice: ComposerNotice): string {
     return notice.localKey ? t(notice.localKey) : serverText(notice.messagetext, notice.message);
 }
 
+// What a refusal says waits in the agent's prompt after it, and what sending again does with it. The text alone is the prompt
+// MoltenTerm follows, which the next send replaces; whatever the images pasted is a prompt it no longer follows, so the next
+// send asks first. A refusal whose own words say what is there sets neither flag, and gets no line of the window's.
+function leftLine(t: Say, notice: ComposerNotice, name: string): { testid: string; text: string } | null {
+    if (notice.pasted && notice.typed) {
+        return { testid: "composer-notice-pasted", text: t("conversation.composer.leftBoth", { name }) };
+    }
+    if (notice.pasted) {
+        return { testid: "composer-notice-pasted", text: t("conversation.composer.leftImages", { name }) };
+    }
+    if (notice.typed) {
+        return { testid: "composer-notice-typed", text: t("conversation.composer.typed", { name }) };
+    }
+    return null;
+}
+
 function Sent({
     message,
     quiet,
@@ -133,6 +149,7 @@ function Notice({
     onClose: () => void;
 }) {
     const t = useT();
+    const left = leftLine(t, notice, name);
     return (
         <Callout
             tone="warning"
@@ -145,9 +162,7 @@ function Notice({
         >
             <span className="mt-composer-notice-text">
                 <span data-testid="composer-notice-text">{noticeText(t, notice)}</span>
-                {notice.typed ? (
-                    <span data-testid="composer-notice-typed">{t("conversation.composer.typed", { name })}</span>
-                ) : null}
+                {left != null ? <span data-testid={left.testid}>{left.text}</span> : null}
             </span>
             <span className="mt-composer-actions">
                 {notice.offer === "clear" ? (

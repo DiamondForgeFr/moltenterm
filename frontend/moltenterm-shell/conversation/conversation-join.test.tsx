@@ -161,6 +161,7 @@ describe("one draft store", () => {
             message: "Text is waiting in the terminal's prompt.",
             offer: "goto",
             typed: false,
+            pasted: false,
         });
         f.model.edit("an older text");
         globalStore.set(f.model.noticeAtom, {
@@ -169,6 +170,7 @@ describe("one draft store", () => {
             message: "Text is waiting in the terminal's prompt.",
             offer: "goto",
             typed: false,
+            pasted: false,
         });
         const told: string[] = [];
         const release = holdDraftField(f.blockId, (text) => told.push(text));

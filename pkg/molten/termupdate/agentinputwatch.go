@@ -11,7 +11,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -548,10 +547,8 @@ type inputWatch struct {
 	launched map[string]bool
 	line     map[string][]byte
 	now      func() time.Time
-	// holders: per terminal, the count of the placeholders an image paste waits for (placeholders.go); armed counts them,
-	// so that the output path looks at no chunk for one when none waits.
+	// holders: per terminal, the count of the placeholders an image paste waits for (placeholders.go).
 	holders map[string]*placeholderHolder
-	armed   atomic.Int32
 	// tails: per terminal, the end of what the agent drew that may be the start of a placeholder the next chunk finishes.
 	tails map[string][]byte
 }

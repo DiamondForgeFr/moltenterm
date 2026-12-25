@@ -233,8 +233,8 @@ func TestReleasingAWatchLeavesTheOthersArmed(t *testing.T) {
 	b.Expect("b1")
 	a.Release()
 	a.Release()
-	if w.armed.Load() != 1 {
-		t.Fatalf("armed %d", w.armed.Load())
+	if len(w.holders) != 1 {
+		t.Fatalf("holders %d", len(w.holders))
 	}
 	w.output("b", []byte("[Image #1]"))
 	if b.Seen() != 1 {
