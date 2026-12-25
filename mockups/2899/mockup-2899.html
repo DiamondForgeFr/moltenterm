@@ -1,0 +1,1044 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>#2899 mockup: select several files in the file panel</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+/* Tokens copied from frontend/moltenterm-shell/tokens.css and moltenterm-shell.css (dark, then light). */
+:root {
+    --mt-surface-0: #141210; --mt-surface-1: #1a1815; --mt-surface-2: #23201c; --mt-surface-3: #2b2723;
+    --mt-surface-term: #100e0c;
+    --mt-text-1: #f2ede6; --mt-text-2: #c3bbb1; --mt-text-3: #a0968b;
+    --mt-line-1: rgba(242, 237, 230, 0.08); --mt-line-2: rgba(242, 237, 230, 0.14); --mt-line-control: #857b70;
+    --mt-action: #ff7c0d; --mt-action-hover: #ff9a45; --mt-action-fg: #1c0f04; --mt-action-text: #ff9442;
+    --mt-action-wash: rgba(255, 124, 13, 0.12);
+    --mt-state-blocked: #ee4f6b; --mt-state-blocked-text: #ff8a9a; --mt-state-running: #ffb547;
+    --mt-state-ready: #4cc38a; --mt-state-draft: #8e8780; --mt-state-waiting: #b59cf5;
+    --mt-state-warning: #e8d46a; --mt-state-warning-fg: #000000; --mt-state-info: #7faee6;
+    --mt-veil: #ffffff; --mt-sink: #000000; --mt-shade: #000000;
+    --mt-shadow-e2: 0 6px 20px -4px rgb(0 0 0 / 0.5);
+    --mt-shadow-e3: 0 16px 40px -8px rgb(0 0 0 / 0.6);
+    --mt-scrim: rgb(0 0 0 / 0.55);
+    --mt-selected-line-action: inset 0 -2px 0 var(--mt-action);
+    --term-text: #f2ede6; --term-dim: #a0968b;
+    --ui: "Inter", -apple-system, "Segoe UI", system-ui, sans-serif;
+    --mono: "Hack", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+:root.mt-light {
+    --mt-surface-0: #efeae3; --mt-surface-1: #f8f5f0; --mt-surface-2: #ffffff; --mt-surface-3: #ffffff;
+    --mt-text-1: #1f1a15; --mt-text-2: #4d453d; --mt-text-3: #6b6158;
+    --mt-line-1: rgba(31, 26, 21, 0.09); --mt-line-2: rgba(31, 26, 21, 0.16); --mt-line-control: #8c8278;
+    --mt-action-text: #a84a00; --mt-action-wash: rgba(255, 124, 13, 0.14);
+    --mt-state-blocked: #b42e4a; --mt-state-blocked-text: #b42e4a; --mt-state-running: #b86e00;
+    --mt-state-ready: #1e7f52; --mt-state-waiting: #6e52c8; --mt-state-warning: #765a00;
+    --mt-state-warning-fg: #ffffff; --mt-state-info: #2f66b0;
+    --mt-veil: #1f1a15; --mt-sink: #b5aca2;
+    --mt-shadow-e2: 0 6px 20px -4px rgb(31 26 21 / 0.18);
+    --mt-shadow-e3: 0 16px 40px -8px rgb(31 26 21 / 0.24);
+    --mt-scrim: rgb(31 26 21 / 0.35);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { font-family: var(--ui); font-size: 12px; color: var(--mt-text-1); background: var(--mt-surface-0); }
+button { font: inherit; }
+
+/* ---------- Mockup chrome (not product) ---------- */
+.mk { display: grid; grid-template-columns: 250px 1fr; min-height: 100%; }
+.mk-side { border-right: 1px solid var(--mt-line-2); padding: 14px 12px; position: sticky; top: 0; height: 100vh; overflow: auto; background: var(--mt-surface-1); }
+.mk-side h1 { font-size: 13px; margin: 0 0 2px; }
+.mk-side .sub { color: var(--mt-text-3); font-size: 11px; margin-bottom: 12px; }
+.mk-toggles { display: grid; gap: 6px; margin-bottom: 14px; }
+.mk-seg { display: flex; gap: 2px; padding: 2px; border-radius: 4px; background: color-mix(in srgb, var(--mt-sink) 25%, transparent); }
+.mk-seg button { flex: 1; border: 0; background: transparent; color: var(--mt-text-2); padding: 3px 0; border-radius: 3px; cursor: pointer; font-size: 11px; }
+.mk-seg button[aria-pressed="true"] { background: var(--mt-surface-3); color: var(--mt-text-1); }
+.mk-group { color: var(--mt-text-3); font-size: 10px; text-transform: uppercase; letter-spacing: .06em; margin: 12px 0 4px; }
+.mk-scene { display: block; width: 100%; text-align: left; border: 0; background: transparent; color: var(--mt-text-2); padding: 4px 6px; border-radius: 4px; cursor: pointer; font-size: 12px; }
+.mk-scene:hover { background: color-mix(in srgb, var(--mt-veil) 5%, transparent); }
+.mk-scene[aria-current="true"] { color: var(--mt-text-1); background: color-mix(in srgb, var(--mt-veil) 8%, transparent); }
+.mk-main { padding: 18px 22px 40px; min-width: 0; }
+.mk-cap h2 { font-size: 15px; margin: 0 0 4px; }
+.mk-cap p { margin: 0 0 4px; color: var(--mt-text-2); max-width: 980px; line-height: 17px; }
+.mk-cap .keys { color: var(--mt-text-3); }
+.mk-stage { margin: 14px 0 10px; padding: 12px; background: var(--mt-surface-0); border: 1px dashed var(--mt-line-2); border-radius: 6px; display: inline-flex; gap: 8px; position: relative; align-items: flex-start; }
+.mk-readout { font-family: var(--mono); font-size: 11px; color: var(--mt-text-2); min-height: 16px; }
+.mk-notes { margin-top: 26px; max-width: 980px; color: var(--mt-text-2); line-height: 17px; }
+.mk-notes h3 { font-size: 13px; color: var(--mt-text-1); margin: 16px 0 6px; }
+.mk-notes li { margin-bottom: 4px; }
+.mk-gallery { display: flex; flex-wrap: wrap; gap: 22px; padding: 18px; }
+.mk-card h4 { margin: 0 0 6px; font-size: 12px; }
+.mk-card .mk-stage { margin: 0; }
+kbd { font-family: var(--mono); font-size: 10.5px; padding: 0 4px; border: 1px solid var(--mt-line-2); border-radius: 3px; color: var(--mt-text-2); }
+
+/* ---------- Product: blocks ---------- */
+.block { position: relative; background: var(--mt-surface-1); border: 1px solid var(--mt-line-2); border-radius: 6px; display: flex; flex-direction: column; overflow: hidden; flex: none; }
+.bhead { height: 30px; display: flex; align-items: center; gap: 8px; padding: 4px 5px 4px 7px; border-bottom: 1px solid var(--mt-line-1); flex: none; min-width: 0; }
+.bhead .path { font-size: 12px; color: var(--mt-text-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.bhead .grow { flex: 1; }
+.pill { display: inline-flex; align-items: center; gap: 4px; height: 18px; padding: 0 7px; border-radius: 9999px; font-size: 11px; color: var(--mt-text-2); background: color-mix(in srgb, var(--mt-veil) 8%, transparent); white-space: nowrap; flex: none; }
+.conn { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: var(--mt-text-2); flex: none; }
+.ic { flex: none; display: block; }
+
+/* MoltenButton */
+.mb { display: inline-flex; align-items: center; gap: 6px; border: 0; cursor: pointer; white-space: nowrap; background: transparent; }
+.mb:focus-visible { outline: 2px solid var(--mt-action); outline-offset: 2px; }
+.mb-md { padding: 6px 12px; border-radius: 6px; font-size: 12px; line-height: 16px; }
+.mb-sm { padding: 2px 8px; border-radius: 4px; font-size: 11px; height: 22px; }
+.mb-primary { background: var(--mt-action); color: var(--mt-action-fg); font-weight: 500; }
+.mb-primary:hover:not(:disabled) { box-shadow: 0 5px 16px -6px color-mix(in srgb, var(--mt-action) 75%, transparent); }
+.mb-secondary { color: var(--mt-text-1); border: 1px solid var(--mt-line-2); }
+.mb-secondary:hover:not(:disabled) { background: var(--mt-surface-2); }
+.mb-ghost { color: var(--mt-text-2); }
+.mb-ghost:hover:not(:disabled), .mb-icon:hover:not(:disabled) { color: var(--mt-text-1); background: color-mix(in srgb, var(--mt-text-1) 10%, transparent); }
+.mb-destructive { color: var(--mt-state-blocked-text); box-shadow: inset 0 0 0 1px var(--mt-state-blocked); }
+.mb-destructive:hover:not(:disabled) { background: color-mix(in srgb, var(--mt-state-blocked) 12%, transparent); }
+.mb-icon { width: 24px; height: 24px; padding: 0; justify-content: center; border-radius: 6px; color: var(--mt-text-2); }
+.mb-icon.sm { width: 22px; height: 22px; border-radius: 4px; }
+.mb:disabled { opacity: .5; cursor: default; }
+.focusring { outline: 2px solid var(--mt-action); outline-offset: 2px; }
+
+/* Tips (data-tip, one TipHost in the app) */
+[data-tip] { position: relative; }
+[data-tip]:hover::after { content: attr(data-tip); position: absolute; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%); background: var(--mt-surface-3); color: var(--mt-text-1); border: 1px solid var(--mt-line-2); box-shadow: var(--mt-shadow-e2); padding: 4px 8px; border-radius: 4px; font-size: 11px; white-space: nowrap; z-index: 50; pointer-events: none; }
+
+/* ---------- Product: the listing (directorypreview.scss) ---------- */
+.dir { flex: 1; display: flex; flex-direction: column; min-height: 0; position: relative; outline: none; }
+.dhead { display: flex; padding: 4px 11px; font-size: 12px; border-bottom: 1px solid var(--mt-line-1); color: var(--mt-text-1); flex: none; }
+.dhead > div { padding: 2px 4px; white-space: nowrap; overflow: hidden; flex: none; }
+.dbody { flex: 1; overflow: auto; padding: 0 5px 5px; min-height: 0; }
+.dbody.reserve { padding-bottom: 46px; }
+.row { display: flex; align-items: center; border-radius: 5px; padding: 0 6px; user-select: none; }
+.row:nth-child(odd) { background: var(--mt-line-1); }
+.row:hover { background: var(--mt-line-2); }
+.cell { overflow: hidden; white-space: nowrap; padding: 4px; font-size: 12px; flex: none; text-overflow: ellipsis; line-height: 16px; }
+.c-logo { width: 25px; color: var(--mt-text-2); }
+.c-name { flex: 1 1 auto; min-width: 90px; font-weight: 500; }
+.c-perm { width: 91px; } .c-mod { width: 106px; } .c-size { width: 55px; text-align: right; } .c-type { width: 97px; }
+.c-perm, .c-mod, .c-size { font-family: var(--mono); font-size: 11px; color: var(--mt-text-2); }
+.c-type { color: var(--mt-text-2); }
+.c-perm, .c-mod, .c-type { padding-right: 12px; }
+.row .rel { color: var(--mt-text-3); font-weight: 400; }
+/* Today's single selection (#1336): the raised surface and the neutral bar. Kept as it is for one entry. */
+.row.focused { background: var(--mt-surface-2); box-shadow: inset 2px 0 0 var(--mt-text-2); }
+.row.focused .cell { color: var(--mt-text-1); }
+/* Several entries: today's single selection, stretched. Rows that follow each other are one block: one fill, one
+   neutral bar on the left, rounded at its two ends only. The cursor is a fine outline, shown only once Cmd/Ctrl with
+   an arrow moved it alone: a click or a range leaves one even block. */
+.row.sel, .row.sel:nth-child(odd) { background: var(--mt-surface-2); box-shadow: inset 2px 0 0 var(--mt-text-2); }
+.row.sel .cell { color: var(--mt-text-1); }
+.row.sel.joinup { border-top-left-radius: 0; border-top-right-radius: 0; }
+.row.sel.joindown { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+.row.cursor { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mt-text-2) 55%, transparent); }
+.row.sel.cursor { box-shadow: inset 2px 0 0 var(--mt-text-2), inset 0 0 0 1px color-mix(in srgb, var(--mt-text-2) 55%, transparent); }
+.row.cut .cell { color: var(--mt-text-3); }
+.row.cut .c-logo .ic { opacity: .55; }
+.row.drop { outline: 1px dashed var(--mt-action); outline-offset: -1px; background: var(--mt-action-wash); }
+
+/* Filter bar (file-filter-bar.tsx) */
+.fbar { display: flex; align-items: center; gap: 8px; border-radius: 4px; padding: 4px 8px; margin: 4px 0 2px; background: var(--mt-state-warning); color: var(--mt-state-warning-fg); font-size: 12px; }
+.fbar .t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fbar .by { flex: none; border: 1px solid color-mix(in srgb, currentColor 40%, transparent); border-radius: 4px; padding: 0 6px; font-size: 11px; font-weight: 500; line-height: 16px; }
+.fbar .x { margin-left: auto; display: flex; }
+
+/* Selection bar: floats over the bottom of the listing, so nothing under the pointer moves when it appears. */
+.selbar { position: absolute; left: 6px; right: 6px; bottom: 6px; height: 34px; display: flex; align-items: center; gap: 2px; padding: 0 4px 0 10px; background: var(--mt-surface-3); border: 1px solid var(--mt-line-2); border-radius: 4px; box-shadow: var(--mt-shadow-e2); z-index: 5; }
+.selbar .count { display: inline-flex; align-items: center; gap: 6px; font-weight: 500; white-space: nowrap; flex: none; }
+.badge { display: inline-block; min-width: 16px; height: 16px; line-height: 16px; padding: 0 4px; border-radius: 9999px; text-align: center; font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; background: var(--mt-state-draft); color: var(--mt-surface-0); }
+:root.mt-light .badge { color: var(--mt-surface-2); }
+.selbar .note { color: var(--mt-text-3); font-size: 11px; margin-left: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.selbar .grow { flex: 1; min-width: 4px; }
+.selbar .sep { width: 1px; height: 16px; background: var(--mt-line-2); margin: 0 4px; flex: none; }
+.selbar .mb-sm { height: 24px; }
+.selbar.busy { gap: 10px; }
+.domino { display: inline-flex; gap: 3px; align-items: flex-end; height: 12px; color: var(--mt-state-running); flex: none; }
+.domino i { display: block; width: 4px; height: 11px; border-radius: 1px; background: currentColor; transform-origin: bottom right; animation: tip 1.4s ease-in-out infinite; }
+.domino i:nth-child(2) { animation-delay: .12s; } .domino i:nth-child(3) { animation-delay: .24s; } .domino i:nth-child(4) { animation-delay: .36s; }
+@keyframes tip { 0%, 30% { transform: rotate(0); } 50%, 80% { transform: rotate(68deg); } 100% { transform: rotate(0); } }
+
+/* In-panel question (PaneOverlay + DialogFrameClass, like file-confine-confirm.tsx) */
+.pov { position: absolute; inset: 0; background: color-mix(in srgb, var(--mt-surface-1) 70%, transparent); display: flex; align-items: center; justify-content: center; padding: 14px; z-index: 10; }
+.dlg { background: var(--mt-surface-3); border: 1px solid var(--mt-line-2); border-radius: 4px; box-shadow: var(--mt-shadow-e3); }
+.confirm { max-width: 420px; width: 100%; padding: 16px; display: flex; flex-direction: column; gap: 8px; font-size: 12px; }
+.confirm .title { font-size: 13px; font-weight: 600; }
+.confirm p { margin: 0; color: var(--mt-text-2); line-height: 17px; overflow-wrap: anywhere; }
+.confirm .btns { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 8px; }
+.confirm .btns .left { margin-right: auto; }
+/* Callout inside a framed surface: a flat row with a rail (labels.css, #2760) */
+.callout { position: relative; display: flex; gap: 8px; padding: 8px 12px; font-size: 12px; line-height: 16px; }
+.callout::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--rail); }
+.callout.danger { --rail: var(--mt-state-blocked); color: var(--mt-state-blocked-text); }
+.callout.warning { --rail: var(--mt-state-warning); color: var(--mt-state-warning); }
+.callout .ic { margin-top: 1px; }
+/* Flat rows inside a framed surface (BlockRows) */
+.rows { display: flex; flex-direction: column; }
+.rows > div { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid color-mix(in srgb, var(--mt-line-2) 60%, transparent); min-width: 0; }
+.rows > div:last-child { border-bottom: 1px solid color-mix(in srgb, var(--mt-line-2) 60%, transparent); }
+.rows .nm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; color: var(--mt-text-1); }
+.rows .why { margin-left: auto; color: var(--mt-text-3); white-space: nowrap; flex: none; padding-left: 8px; }
+.ghead { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--mt-text-3); text-transform: uppercase; letter-spacing: .05em; font-weight: 500; margin: 12px 0 6px; }
+.ghead:first-child { margin-top: 0; }
+
+/* Window dialog (dialog-frame.tsx) */
+.scrim { position: absolute; inset: 0; background: var(--mt-scrim); display: flex; align-items: center; justify-content: center; z-index: 40; border-radius: 6px; }
+.wdlg { width: 520px; max-width: calc(100% - 24px); max-height: calc(100% - 24px); display: flex; flex-direction: column; }
+.wdlg .wh { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--mt-line-2); }
+.wdlg .wh .t { font-size: 13px; font-weight: 600; line-height: 20px; }
+.wdlg .wb { padding: 14px 16px; overflow: auto; min-height: 0; }
+.wdlg .wf { display: flex; align-items: center; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--mt-line-2); }
+.wdlg .wf .hint { margin-right: auto; color: var(--mt-text-3); font-size: 11px; }
+.filelist { max-height: 118px; overflow: auto; }
+.filelist .ic { color: var(--mt-text-2); }
+.filelist .skip .nm { color: var(--mt-text-3); text-decoration: line-through; }
+.field-label { display: block; color: var(--mt-text-2); margin: 14px 0 6px; font-size: 12px; }
+textarea.instr { width: 100%; min-height: 66px; resize: vertical; font: inherit; font-size: 13px; line-height: 18px; color: var(--mt-text-1); background: color-mix(in srgb, var(--mt-sink) 22%, transparent); border: 1px solid var(--mt-line-control); border-radius: 4px; padding: 7px 9px; outline: none; }
+textarea.instr:focus { border-color: var(--mt-action); }
+.agents > div { cursor: pointer; padding: 7px 4px; }
+.agents > div[aria-disabled="true"] { cursor: default; }
+.radio { width: 14px; height: 14px; border-radius: 9999px; border: 1px solid var(--mt-line-control); flex: none; display: flex; align-items: center; justify-content: center; }
+.agents > div[aria-checked="true"] .radio { border-color: var(--mt-action); }
+.agents > div[aria-checked="true"] .radio::after { content: ""; width: 7px; height: 7px; border-radius: 9999px; background: var(--mt-action); }
+.agents > div[aria-disabled="true"] .radio { opacity: .4; }
+.portrait { width: 22px; height: 22px; border-radius: 9999px; flex: none; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 600; color: #2a1c08; background: linear-gradient(160deg, #e8c27a, #a97e3e); box-shadow: inset 0 0 0 1px #6b4f22; }
+.agents .who { display: flex; flex-direction: column; min-width: 0; }
+.agents .fn { font-weight: 600; }
+.agents .pv { color: var(--mt-text-3); font-weight: 400; margin-left: 6px; }
+.agents .reason { color: var(--mt-text-3); font-size: 11px; }
+.agents [aria-disabled="true"] .fn { color: var(--mt-text-2); }
+.statem { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; color: var(--mt-text-3); font-size: 11px; flex: none; white-space: nowrap; }
+.dot { width: 7px; height: 7px; border-radius: 9999px; background: var(--c); flex: none; }
+.dot.ring { background: transparent; border: 2px solid var(--c); width: 9px; height: 9px; border-right-color: transparent; }
+.empty { padding: 12px 0; color: var(--mt-text-2); border-top: 1px solid color-mix(in srgb, var(--mt-line-2) 60%, transparent); border-bottom: 1px solid color-mix(in srgb, var(--mt-line-2) 60%, transparent); }
+.empty .s { color: var(--mt-text-3); font-size: 11px; margin-top: 2px; }
+.fold { display: flex; align-items: center; gap: 4px; margin-top: 12px; color: var(--mt-text-2); cursor: pointer; border: 0; background: transparent; padding: 0; }
+pre.well { margin: 6px 0 0; padding: 8px 10px; font-family: var(--mono); font-size: 11px; line-height: 16px; background: color-mix(in srgb, var(--mt-sink) 30%, transparent); border-radius: 4px; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--mt-text-1); }
+
+/* Drag */
+.ghost { position: absolute; z-index: 30; display: flex; align-items: center; gap: 6px; padding: 4px 8px; background: var(--mt-surface-3); border: 1px solid var(--mt-line-2); border-radius: 4px; box-shadow: var(--mt-shadow-e2); font-size: 12px; pointer-events: none; }
+.ghost .badge { background: var(--mt-action); color: var(--mt-action-fg); }
+.drophint { position: absolute; z-index: 31; padding: 4px 8px; background: var(--mt-surface-3); border: 1px solid var(--mt-line-2); border-radius: 4px; box-shadow: var(--mt-shadow-e2); font-size: 11px; color: var(--mt-text-2); white-space: nowrap; }
+.drophint b { color: var(--mt-text-1); font-weight: 500; }
+.pointer { position: absolute; z-index: 32; width: 14px; height: 20px; pointer-events: none; }
+
+/* Agent pane (the terminal stays dark in both themes) */
+.agent .bhead .fn { font-weight: 600; font-size: 12px; }
+.agent .bhead .pv { color: var(--mt-text-3); font-size: 12px; }
+.term { flex: 1; background: var(--mt-surface-term); color: var(--term-text); font-family: var(--mono); font-size: 11.5px; line-height: 17px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; overflow: hidden; }
+.term .dim { color: var(--term-dim); }
+.term .msg { border-left: 2px solid #5a5046; padding-left: 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.term .new { border-left-color: #ff7c0d; }
+.term .prompt { margin-top: auto; border: 1px solid #3a342e; border-radius: 4px; padding: 6px 8px; color: var(--term-dim); }
+.caret { display: inline-block; width: 7px; height: 13px; background: #c3bbb1; vertical-align: -2px; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+"use strict";
+const Q = new URLSearchParams(location.search);
+const S = {
+    lang: Q.get("lang") || "en",
+    theme: Q.get("theme") || "dark",
+    keys: Q.get("keys") || "mac",
+    scene: Q.get("scene") || "try",
+    gallery: Q.has("gallery"),
+};
+
+// ---------------------------------------------------------------- icons (Lucide paths)
+const ICONS = {
+    folder: '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
+    file: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/>',
+    text: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/>',
+    image: '<rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>',
+    sheet: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M8 13h8"/><path d="M8 17h8"/><path d="M12 13v4"/>',
+    link: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
+    trash: '<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><path d="M10 11v6"/><path d="M14 11v6"/>',
+    copy: '<rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
+    paths: '<rect width="8" height="4" x="8" y="2" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M12 11h4"/><path d="M12 16h4"/><path d="M8 11h.01"/><path d="M8 16h.01"/>',
+    bot: '<path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/>',
+    x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+    scissors: '<circle cx="6" cy="6" r="3"/><path d="M8.12 8.12 12 12"/><path d="M20 4 8.12 15.88"/><circle cx="6" cy="18" r="3"/><path d="M14.8 14.8 20 20"/>',
+    left: '<path d="m15 18-6-6 6-6"/>',
+    eyeoff: '<path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/>',
+    refresh: '<path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/>',
+    max: '<path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="m21 3-7 7"/><path d="m3 21 7-7"/>',
+    more: '<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',
+    alert: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
+    outside: '<path d="m16 17 5-5-5-5"/><path d="M21 12H9"/><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>',
+    server: '<rect width="20" height="8" x="2" y="2" rx="2"/><rect width="20" height="8" x="2" y="14" rx="2"/><path d="M6 6h.01"/><path d="M6 18h.01"/>',
+    check: '<path d="M20 6 9 17l-5-5"/>',
+    down: '<path d="m6 9 6 6 6-6"/>',
+    right: '<path d="m9 18 6-6-6-6"/>',
+};
+function icon(name, size = 14) {
+    return `<svg class="ic" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
+}
+function esc(s) {
+    return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+// ---------------------------------------------------------------- words (every product string is a key, en + fr)
+const W = {
+    en: {
+        colName: "Name", colPerm: "Perm", colModified: "Last modified", colSize: "Size", colType: "Type",
+        typeDirectory: "folder", parentFolder: "Parent folder", showHidden: "Show hidden files", refresh: "Refresh",
+        magnify: "Magnify", close: "Close", more: "More",
+        searchHint: "Type to search (Esc to cancel)", searching: "Searching for “{s}”",
+        searchingRecursive: "Searching every subfolder for “{s}”", setByAgent: "Set by {name}", clearFilter: "Clear the filter",
+        selected: "selected", selectionBar: "Selection", outsideMarker: "Outside the project",
+        trash: "Move to trash", deletePerm: "Delete permanently", copy: "Copy", copyPaths: "Copy paths",
+        give: "Give to an agent", clearSel: "Clear the selection", copied: "Copied", given: "Given to {name}",
+        trashTip: "Move to the trash of this computer ({k})", copyTip: "Copy as files ({k})", copyPathsTip: "One full path per line",
+        hiddenLeft: { one: "{n} hidden by the filter left the selection", other: "{n} hidden by the filter left the selection" },
+        toMove: { one: "{n} to move", other: "{n} to move" },
+        toMoveTip: "Paste in a folder of a file panel to move them. Esc cancels.",
+        items: { one: "{n} item", other: "{n} items" }, files: { one: "{n} file", other: "{n} files" },
+        folders: { one: "{n} folder", other: "{n} folders" },
+        filesAndFolders: "{files} and {folders}",
+        firstNames: "{names} and {n} more", firstNamesAll: "{names}",
+        trashTitle: "Move {items} to the trash?", trashBody: "{what}: {names}.",
+        trashNote: "You can restore them from the trash of this computer.", cancel: "Cancel",
+        permTitle: "Delete {items} permanently?", permCallout: "{conn} has no trash: this cannot be undone.",
+        clashTitle: "{items} already exist in {folder}", clashBody: "{names}. Your choice applies to the whole move.",
+        clashKeepHint: "Keep both adds a number: glossary (2).md", skip: "Skip them", keepBoth: "Keep both", replace: "Replace",
+        moving: "Moving {i} of {n} to {folder}", stop: "Stop", stopTip: "Stops after the item in progress. What was moved stays moved.",
+        resultTitle: "{done} moved, {failed} not moved", resultBody: "The others went through. The listing was refreshed once.",
+        whyPerm: "Permission denied", whyBusy: "In use by another app", whyMissing: "Missing: removed meanwhile",
+        copyList: "Copy the list", ok: "OK",
+        outTitle: "Move outside the project?", outBody: "{items} would be moved to {folder}, outside the project {name}.",
+        outNote: "Nothing is written before you answer.", stay: "Stay", outOpen: "Move outside the project",
+        dragHint: "Move {items} to {folder}", dragCopy: "hold {k} to copy",
+        giveTitle: "Give {items} to an agent", giveFiles: "Files", instr: "What should the agent do with these files?",
+        agentHead: "Agent", working: "{name} is working", waiting: "{name} is waiting for your answer",
+        busyHint: "It can receive once it waits for input.", noAgent: "No agent is running in this view",
+        noAgentHint: "Start an agent in a pane of this view, then give it the files.",
+        outsideGive: { one: "{n} file is outside the project {name}. The agent gets its path only: MoltenTerm opens no new access.", other: "{n} files are outside the project {name}. The agent gets their paths only: MoltenTerm opens no new access." },
+        ctrlName: "Not sent: its name holds control characters",
+        receives: "What the agent receives", send: "Send",
+        sendHint: "Typed into {name}'s prompt, then submitted once.", sendNeed: "Write what the agent should do, and pick an agent",
+        filesLine: "Files:", typedInstr: "Compare these docs with the code in src/api and list what is out of date.",
+        quickLook: "Quick Look", agentIdle: "waiting for input",
+    },
+    fr: {
+        colName: "Nom", colPerm: "Droits", colModified: "Modifié le", colSize: "Taille", colType: "Type",
+        typeDirectory: "dossier", parentFolder: "Dossier parent", showHidden: "Afficher les fichiers cachés", refresh: "Actualiser",
+        magnify: "Agrandir", close: "Fermer", more: "Plus",
+        searchHint: "Tapez pour chercher (Échap pour annuler)", searching: "Recherche de « {s} »",
+        searchingRecursive: "Recherche de « {s} » dans tous les sous-dossiers", setByAgent: "Posé par {name}", clearFilter: "Effacer le filtre",
+        selected: "sélectionnés", selectionBar: "Sélection", outsideMarker: "Hors du projet",
+        trash: "Mettre à la corbeille", deletePerm: "Supprimer définitivement", copy: "Copier", copyPaths: "Copier les chemins",
+        give: "Confier à un agent", clearSel: "Effacer la sélection", copied: "Copié", given: "Confié à {name}",
+        trashTip: "Mettre dans la corbeille de cet ordinateur ({k})", copyTip: "Copier comme fichiers ({k})", copyPathsTip: "Un chemin complet par ligne",
+        hiddenLeft: { one: "{n} masqué par le filtre a quitté la sélection", other: "{n} masqués par le filtre ont quitté la sélection" },
+        toMove: { one: "{n} à déplacer", other: "{n} à déplacer" },
+        toMoveTip: "Collez dans un dossier d'un panneau de fichiers pour les déplacer. Échap annule.",
+        items: { one: "{n} élément", other: "{n} éléments" }, files: { one: "{n} fichier", other: "{n} fichiers" },
+        folders: { one: "{n} dossier", other: "{n} dossiers" },
+        filesAndFolders: "{files} et {folders}",
+        firstNames: "{names} et {n} autres", firstNamesAll: "{names}",
+        trashTitle: "Mettre {items} à la corbeille ?", trashBody: "{what} : {names}.",
+        trashNote: "Vous pourrez les restaurer depuis la corbeille de cet ordinateur.", cancel: "Annuler",
+        permTitle: "Supprimer définitivement {items} ?", permCallout: "{conn} n'a pas de corbeille : c'est irréversible.",
+        clashTitle: "{items} existent déjà dans {folder}", clashBody: "{names}. Votre choix vaut pour tout le déplacement.",
+        clashKeepHint: "Garder les deux ajoute un numéro : glossary (2).md", skip: "Les ignorer", keepBoth: "Garder les deux", replace: "Remplacer",
+        moving: "Déplacement de {i} sur {n} vers {folder}", stop: "Arrêter", stopTip: "S'arrête après l'élément en cours. Ce qui est déplacé le reste.",
+        resultTitle: "{done} déplacés, {failed} non déplacés", resultBody: "Les autres sont passés. La liste a été actualisée une fois.",
+        whyPerm: "Permission refusée", whyBusy: "Utilisé par une autre application", whyMissing: "Introuvable : supprimé entre-temps",
+        copyList: "Copier la liste", ok: "OK",
+        outTitle: "Déplacer hors du projet ?", outBody: "{items} seraient déplacés vers {folder}, hors du projet {name}.",
+        outNote: "Rien n'est écrit avant votre réponse.", stay: "Rester", outOpen: "Déplacer hors du projet",
+        dragHint: "Déplacer {items} dans {folder}", dragCopy: "maintenez {k} pour copier",
+        giveTitle: "Confier {items} à un agent", giveFiles: "Fichiers", instr: "Que doit faire l'agent avec ces fichiers ?",
+        agentHead: "Agent", working: "{name} travaille", waiting: "{name} attend votre réponse",
+        busyHint: "Il pourra recevoir une fois en attente d'une saisie.", noAgent: "Aucun agent ne tourne dans cette vue",
+        noAgentHint: "Démarrez un agent dans un panneau de cette vue, puis confiez-lui les fichiers.",
+        outsideGive: { one: "{n} fichier est hors du projet {name}. L'agent reçoit son chemin seulement : MoltenTerm n'ouvre aucun nouvel accès.", other: "{n} fichiers sont hors du projet {name}. L'agent reçoit leurs chemins seulement : MoltenTerm n'ouvre aucun nouvel accès." },
+        ctrlName: "Non envoyé : son nom contient des caractères de contrôle",
+        receives: "Ce que reçoit l'agent", send: "Envoyer",
+        sendHint: "Tapé dans l'invite de {name}, puis envoyé une fois.", sendNeed: "Écrivez ce que l'agent doit faire, et choisissez un agent",
+        filesLine: "Files:", typedInstr: "Compare ces docs avec le code de src/api et liste ce qui n'est plus à jour.",
+        quickLook: "Coup d'œil", agentIdle: "en attente d'une saisie",
+    },
+};
+function t(key, vars = {}) {
+    let s = W[S.lang][key] ?? W.en[key] ?? key;
+    if (typeof s === "object") {
+        s = vars.n === 1 ? s.one : s.other;
+    }
+    return s.replace(/\{(\w+)\}/g, (_, k) => (vars[k] != null ? vars[k] : `{${k}}`));
+}
+const MOD = () => (S.keys === "mac" ? "⌘" : "Ctrl+");
+const ALT = () => (S.keys === "mac" ? "⌥" : "Ctrl");
+const TRASHKEY = () => (S.keys === "mac" ? "⌘⌫" : "Delete");
+
+// ---------------------------------------------------------------- invented data
+const MONTHS = { en: ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"], fr: ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."] };
+function when(d, hm) { return `${d} ${MONTHS[S.lang][11]} ${hm}`; }
+const HOME = "/home/sam";
+function E(name, kind, size, d, hm, extra = {}) {
+    const dir = kind === "dir";
+    return Object.assign({ name, dir, kind, size: dir ? "-" : size, d, hm, perm: dir ? "drwxr-xr-x" : "-rw-r--r--" }, extra);
+}
+const UP = { name: "..", dir: true, kind: "dir", size: "-", d: 24, hm: "18:02", perm: "drwxr-xr-x" };
+const DOCS = [
+    UP,
+    E("archive", "dir", 0, 18, "09:12"),
+    E("assets", "dir", 0, 21, "11:47"),
+    E("drafts", "dir", 0, 23, "17:30"),
+    E("api-notes.md", "text/markdown", "4.2k", 22, "16:40"),
+    E("architecture.md", "text/markdown", "12.6k", 20, "10:05"),
+    E("changelog.md", "text/markdown", "31.2k", 24, "09:58"),
+    E("cover.png", "image/png", "284k", 12, "14:21"),
+    E("deploy-guide.md", "text/markdown", "7.9k", 19, "08:44"),
+    E("glossary.md", "text/markdown", "2.1k", 3, "15:10"),
+    E("onboarding.md", "text/markdown", "9.4k", 16, "12:33"),
+    E("release-plan.csv", "text/csv", "1.3k", 23, "18:20"),
+    E("roadmap.md", "text/markdown", "5.5k", 22, "09:01"),
+    E("shared", "inode/symlink", "34b", 10, "10:10", { link: true }),
+    E("style-guide.pdf", "application/pdf", "1.2m", 7, "16:55"),
+];
+const HANDBOOK = [
+    UP,
+    E("archive", "dir", 0, 14, "10:20"),
+    E("people", "dir", 0, 9, "13:02"),
+    E("processes", "dir", 0, 20, "16:48"),
+    E("guide-index.md", "text/markdown", "3.3k", 21, "08:15"),
+    E("holidays.md", "text/markdown", "1.8k", 2, "11:11"),
+    E("welcome.md", "text/markdown", "6.0k", 15, "17:42"),
+];
+const FLAT = [
+    E("docs/deploy-guide.md", "text/markdown", "7.9k", 19, "08:44"),
+    E("docs/style-guide.pdf", "application/pdf", "1.2m", 7, "16:55"),
+    E("handbook/guide-index.md", "text/markdown", "3.3k", 21, "08:15"),
+    E("handbook/processes/review-guide.md", "text/markdown", "4.6k", 20, "16:48"),
+    E("src/api/guide.ts", "text/typescript", "2.7k", 23, "11:02"),
+    E("src/web/guided-tour.tsx", "text/tsx", "8.1k", 22, "15:36"),
+    E("tests/guide.test.ts", "text/typescript", "1.9k", 23, "11:04"),
+];
+const AGENTS = [
+    { fn: "Albane", pv: "Claude Code", state: "idle" },
+    { fn: "Gaspard", pv: "Codex", state: "idle" },
+    { fn: "Hector", pv: "Gemini CLI", state: "working" },
+    { fn: "Ondine", pv: "Kimi Code", state: "waiting" },
+];
+
+function entryIcon(e) {
+    if (e.link) return icon("link", 13);
+    if (e.dir) return icon("folder", 13);
+    if (e.kind.startsWith("image")) return icon("image", 13);
+    if (e.kind === "text/csv") return icon("sheet", 13);
+    if (e.kind === "text/markdown" || e.kind === "application/pdf") return icon("text", 13);
+    return icon("file", 13);
+}
+function plural(key, n) { return t(key, { n }); }
+function itemsOf(names, entries) {
+    const list = names.map((n) => entries.find((e) => e.name === n)).filter(Boolean);
+    const folders = list.filter((e) => e.dir).length;
+    const files = list.length - folders;
+    let what;
+    if (folders && files) what = t("filesAndFolders", { files: plural("files", files), folders: plural("folders", folders) });
+    else if (folders) what = plural("folders", folders);
+    else what = plural("files", files);
+    return { count: list.length, what, label: folders === 0 ? plural("files", list.length) : plural("items", list.length) };
+}
+function firstNames(names, max = 3) {
+    const shown = names.slice(0, max).join(", ");
+    if (names.length <= max) return t("firstNamesAll", { names: shown });
+    return t("firstNames", { names: shown, n: names.length - max });
+}
+function outsidePill() {
+    return `<span class="pill">${icon("outside", 11)}${t("outsideMarker")}</span>`;
+}
+
+// ---------------------------------------------------------------- the file panel
+const ColW = { logo: 25, perm: 91, mod: 106, size: 55, type: 97 };
+function colsFor(w) {
+    const drop = [];
+    if (w <= 480) drop.push("perm");
+    if (w <= 384) drop.push("type");
+    if (w <= 288) drop.push("size");
+    return ["logo", "name", "perm", "mod", "size", "type"].filter((c) => !drop.includes(c));
+}
+function headerHTML(o) {
+    const folded = o.w < 330;
+    const end = folded
+        ? `<button class="mb mb-icon sm" aria-label="${t("more")}" data-tip="${t("more")}">${icon("more", 14)}</button>`
+        : `<button class="mb mb-icon sm" aria-label="${t("showHidden")}" data-tip="${t("showHidden")}">${icon("eyeoff", 14)}</button>
+           <button class="mb mb-icon sm" aria-label="${t("refresh")}" data-tip="${t("refresh")}">${icon("refresh", 14)}</button>
+           <button class="mb mb-icon sm" aria-label="${t("magnify")}" data-tip="${t("magnify")}">${icon("max", 13)}</button>`;
+    return `<div class="bhead">
+        <button class="mb mb-icon sm" aria-label="${t("parentFolder")}" data-tip="${t("parentFolder")}">${icon("left", 15)}</button>
+        ${o.conn ? `<span class="conn">${icon("server", 12)}${esc(o.conn)}</span>` : ""}
+        <span class="path">${esc(o.path)}</span>${(o.pills || []).join("")}
+        <span class="grow"></span>${end}
+        <button class="mb mb-icon sm" aria-label="${t("close")}" data-tip="${t("close")}">${icon("x", 14)}</button>
+    </div>`;
+}
+function cellsHTML(e, cols) {
+    return cols.map((c) => {
+        if (c === "logo") return `<div class="cell c-logo">${entryIcon(e)}</div>`;
+        if (c === "name") {
+            let nm = esc(e.name);
+            const slash = e.name.lastIndexOf("/");
+            if (slash > 0) nm = `<span class="rel">${esc(e.name.slice(0, slash + 1))}</span>${esc(e.name.slice(slash + 1))}`;
+            return `<div class="cell c-name">${nm}</div>`;
+        }
+        if (c === "perm") return `<div class="cell c-perm">${e.perm}</div>`;
+        if (c === "mod") return `<div class="cell c-mod">${when(e.d, e.hm)}</div>`;
+        if (c === "size") return `<div class="cell c-size">${e.size}</div>`;
+        return `<div class="cell c-type">${e.dir ? t("typeDirectory") : esc(e.kind)}</div>`;
+    }).join("");
+}
+function selBarHTML(o) {
+    if (o.busy) {
+        return `<div class="selbar busy" role="status">
+            <span class="domino" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+            <span class="note" style="margin:0;color:var(--mt-text-1);font-size:12px">${esc(o.busy)}</span>
+            <span class="grow"></span>
+            <button class="mb mb-secondary mb-sm" data-tip="${esc(t("stopTip"))}">${t("stop")}</button>
+        </div>`;
+    }
+    // A note (entries the filter dropped) takes the labels' room for a moment rather than being cut.
+    const compact = o.w < 560 || (!!o.note && o.w < 760);
+    const flashed = o.flash || {};
+    const btn = (id, ic, label, tip) => {
+        const lab = flashed[id] ? t("copied") : label;
+        const ico = flashed[id] ? "check" : ic;
+        if (compact) {
+            return `<button class="mb mb-icon" data-act="${id}" aria-label="${esc(label)}" data-tip="${esc(lab)}">${icon(ico, 15)}</button>`;
+        }
+        return `<button class="mb mb-ghost mb-sm" data-act="${id}" aria-label="${esc(label)}" ${tip ? `data-tip="${esc(tip)}"` : ""}>${icon(ico, 13)}${esc(lab)}</button>`;
+    };
+    return `<div class="selbar" role="toolbar" aria-label="${t("selectionBar")}">
+        <span class="count"><span class="badge">${o.sel.size}</span>${t("selected")}</span>
+        ${o.note ? `<span class="note">${esc(o.note)}</span>` : ""}
+        <span class="grow"></span>
+        ${btn("trash", "trash", o.conn ? t("deletePerm") : t("trash"), o.conn ? null : t("trashTip", { k: TRASHKEY() }))}
+        ${btn("copy", "copy", t("copy"), t("copyTip", { k: MOD() + "C" }))}
+        ${btn("paths", "paths", t("copyPaths"), t("copyPathsTip"))}
+        ${btn("give", "bot", o.given ? t("given", { name: o.given }) : t("give"))}
+        <span class="sep"></span>
+        <button class="mb mb-icon" data-act="clear" aria-label="${t("clearSel")}" data-tip="${t("clearSel")} (Esc)">${icon("x", 15)}</button>
+    </div>`;
+}
+function panelHTML(o) {
+    o = Object.assign({ w: 640, h: 420, sel: new Set(), cut: new Set(), pills: [] }, o);
+    const cols = colsFor(o.w);
+    const multi = o.sel.size >= 2 || (o.sel.size === 1 && !o.sel.has(o.focus));
+    const head = { logo: "", name: t("colName"), perm: t("colPerm"), mod: t("colModified"), size: t("colSize"), type: t("colType") };
+    const headCells = cols.map((c) => `<div style="${c === "name" ? "flex:1 1 auto;min-width:90px" : `width:${ColW[c]}px`}">${head[c]}</div>`).join("");
+    const rows = o.entries.map((e, i) => {
+        const cls = ["row"];
+        if (!multi && e.name === o.focus) cls.push("focused");
+        if (multi && o.sel.has(e.name)) {
+            cls.push("sel");
+            if (i > 0 && o.sel.has(o.entries[i - 1].name)) cls.push("joinup");
+            if (i < o.entries.length - 1 && o.sel.has(o.entries[i + 1].name)) cls.push("joindown");
+        }
+        if (multi && e.name === o.focus && (o.moved || !o.sel.has(e.name))) cls.push("cursor");
+        if (o.cut.has(e.name)) cls.push("cut");
+        if (o.dropOn === e.name) cls.push("drop");
+        const selected = o.sel.has(e.name) || (!multi && e.name === o.focus && e.name !== "..");
+        return `<div class="${cls.join(" ")}" role="row" aria-selected="${selected}" data-name="${esc(e.name)}">${cellsHTML(e, cols)}</div>`;
+    }).join("");
+    const showBar = o.busy || o.sel.size >= 2;
+    let filter = "";
+    if (o.filter != null) {
+        const txt = o.filter === "" ? t("searchHint") : o.recursive ? t("searchingRecursive", { s: o.filter }) : t("searching", { s: o.filter });
+        filter = `<div class="fbar"><span class="t">${esc(txt)}</span>${o.setBy ? `<span class="by">${t("setByAgent", { name: o.setBy })}</span>` : ""}<span class="x" aria-label="${t("clearFilter")}">${icon("x", 13)}</span></div>`;
+    }
+    return `<div class="block" style="width:${o.w}px;height:${o.h}px">
+        ${headerHTML(o)}
+        <div class="dir" ${o.id ? `id="${o.id}" tabindex="0"` : ""} role="grid" aria-multiselectable="true" aria-label="${esc(o.path)}">
+            <div class="dhead">${headCells}</div>
+            <div class="dbody ${showBar ? "reserve" : ""}">${filter}${rows}</div>
+            ${showBar ? selBarHTML(o) : ""}
+            ${o.overlay || ""}
+        </div>
+    </div>`;
+}
+
+// ---------------------------------------------------------------- questions and dialogs
+function confirmHTML({ title, body, callout, note, buttons, extra }) {
+    return `<div class="pov"><div class="dlg confirm" role="alertdialog" aria-label="${esc(title)}">
+        <div class="title">${esc(title)}</div>
+        ${body ? `<p>${body}</p>` : ""}
+        ${callout || ""}
+        ${extra || ""}
+        ${note ? `<p>${esc(note)}</p>` : ""}
+        <div class="btns">${buttons}</div>
+    </div></div>`;
+}
+function trashConfirm(names, entries, live) {
+    const it = itemsOf(names, entries);
+    return confirmHTML({
+        title: t("trashTitle", { items: it.label }),
+        body: esc(t("trashBody", { what: it.what, names: firstNames(names) })),
+        note: t("trashNote"),
+        buttons: `<button class="mb mb-secondary mb-md ${live ? "" : "focusring"}" data-act="cancel" ${live ? "autofocus" : ""}>${t("cancel")}</button><button class="mb mb-destructive mb-md" data-act="dotrash">${icon("trash", 13)}${t("trash")}</button>`,
+    });
+}
+function permConfirm(names, entries, conn) {
+    const it = itemsOf(names, entries);
+    return confirmHTML({
+        title: t("permTitle", { items: it.label }),
+        body: esc(t("trashBody", { what: it.what, names: firstNames(names) })),
+        callout: `<div class="callout danger">${icon("alert", 14)}<span>${esc(t("permCallout", { conn }))}</span></div>`,
+        buttons: `<button class="mb mb-secondary mb-md focusring">${t("cancel")}</button><button class="mb mb-destructive mb-md">${t("deletePerm")}</button>`,
+    });
+}
+function agentRow(a, checked) {
+    const disabled = a.state !== "idle";
+    let mark = "", reason = "";
+    if (a.state === "idle") mark = `<span class="dot" style="--c:var(--mt-state-ready)"></span>${t("agentIdle")}`;
+    if (a.state === "working") { mark = `<span class="dot ring" style="--c:var(--mt-state-running)"></span>${t("working", { name: a.fn })}`; reason = t("busyHint"); }
+    if (a.state === "waiting") { mark = `<span class="dot" style="--c:var(--mt-state-waiting);box-shadow:0 0 0 3px color-mix(in srgb, var(--mt-state-waiting) 30%, transparent)"></span>${t("waiting", { name: a.fn })}`; reason = t("busyHint"); }
+    return `<div role="radio" aria-checked="${checked}" aria-disabled="${disabled}" data-agent="${a.fn}" tabindex="${disabled ? -1 : 0}">
+        <span class="radio"></span><span class="portrait">${a.fn[0]}</span>
+        <span class="who"><span><span class="fn">${a.fn}</span><span class="pv">${a.pv}</span></span>${reason ? `<span class="reason">${esc(reason)}</span>` : ""}</span>
+        <span class="statem">${mark}</span>
+    </div>`;
+}
+function sentText(text, paths) {
+    return `${text}\n${t("filesLine")}\n${paths.join("\n")}`;
+}
+function giveDialogHTML(o) {
+    const sendable = o.files.filter((f) => !f.ctrl);
+    const it = itemsOf(o.files.map((f) => f.name), o.files.map((f) => ({ name: f.name, dir: f.dir })));
+    const fileRows = o.files.map((f) => {
+        const dirpart = f.path.slice(0, f.path.lastIndexOf("/")).replace(HOME, "~");
+        const shown = f.ctrl ? f.name.replace(/\x1b/g, "␛") : f.name;
+        return `<div class="${f.ctrl ? "skip" : ""}">
+            ${f.dir ? icon("folder", 13) : icon("text", 13)}
+            <span class="nm">${esc(shown)}</span>
+            <span class="why">${esc(f.ctrl ? t("ctrlName") : dirpart)}</span>
+        </div>`;
+    }).join("");
+    const agents = o.agents.length
+        ? `<div class="rows agents" role="radiogroup" aria-label="${t("agentHead")}">${o.agents.map((a) => agentRow(a, a.fn === o.chosen)).join("")}</div>`
+        : `<div class="empty">${t("noAgent")}<div class="s">${t("noAgentHint")}</div></div>`;
+    const outside = o.outsideCount
+        ? `<div class="callout warning" style="margin-top:12px">${icon("alert", 14)}<span>${esc(t("outsideGive", { n: o.outsideCount, name: o.project }))}</span></div>`
+        : "";
+    const ok = !!o.text.trim() && !!o.chosen;
+    const preview = o.open ? `<pre class="well">${esc(sentText(o.text || "…", sendable.map((f) => f.path)))}</pre>` : "";
+    return `<div class="scrim"><div class="dlg wdlg" role="dialog" aria-label="${esc(t("giveTitle", { items: it.label }))}">
+        <div class="wh"><div class="t">${esc(t("giveTitle", { items: it.label }))}</div>
+            <button class="mb mb-icon" data-act="closegive" aria-label="${t("close")}">${icon("x", 15)}</button></div>
+        <div class="wb">
+            <div class="ghead">${t("giveFiles")} <span class="badge">${o.files.length}</span></div>
+            <div class="rows filelist">${fileRows}</div>
+            <label class="field-label" for="instr">${t("instr")}</label>
+            <textarea id="instr" class="instr" spellcheck="true">${esc(o.text)}</textarea>
+            <div class="ghead" style="margin-top:14px">${t("agentHead")}</div>
+            ${agents}
+            ${outside}
+            <button class="fold" data-act="fold" aria-expanded="${!!o.open}">${icon(o.open ? "down" : "right", 13)}${t("receives")}</button>
+            ${preview}
+        </div>
+        <div class="wf">
+            <span class="hint">${o.chosen ? esc(t("sendHint", { name: o.chosen })) : ""}</span>
+            <button class="mb mb-secondary mb-md" data-act="closegive">${t("cancel")}</button>
+            <button class="mb mb-primary mb-md" data-act="send" ${ok ? "" : `disabled data-tip="${esc(t("sendNeed"))}"`}>${icon("bot", 13)}${t("send")}</button>
+        </div>
+    </div></div>`;
+}
+function agentPaneHTML({ w = 380, h = 420, sent }) {
+    const fr = S.lang === "fr";
+    return `<div class="block agent" style="width:${w}px;height:${h}px">
+        <div class="bhead"><span class="portrait">A</span><span class="fn">Albane</span><span class="pv">Claude Code</span><span class="grow"></span>
+            <span class="statem"><span class="dot" style="--c:var(--mt-state-ready)"></span>${t("agentIdle")}</span></div>
+        <div class="term">
+            <div class="msg">${fr ? "corrige le test du client API" : "fix the API client test"}</div>
+            <div class="dim">${fr ? "Les tests de l'API passent maintenant. J'ai mis à jour le client et ses types." : "The API tests pass now. I updated the client and its types."}</div>
+            ${sent ? `<div class="msg new">${esc(sent)}</div><div class="dim">● ${fr ? "Lecture de 3 fichiers…" : "Reading 3 files…"}</div>` : ""}
+            <div class="prompt">&gt; <span class="caret"></span></div>
+        </div>
+    </div>`;
+}
+
+// ---------------------------------------------------------------- scenes
+const DIRP = `${HOME}/atlas/docs`;
+const P = (n) => `${DIRP}/${n}`;
+const set = (...a) => new Set(a);
+const base = { path: "~/atlas/docs", entries: DOCS };
+const giveFiles = [
+    { name: "api-notes.md", path: P("api-notes.md") },
+    { name: "architecture.md", path: P("architecture.md") },
+    { name: "changelog.md", path: P("changelog.md") },
+];
+
+const SCENES = [
+    { id: "try", group: "start", en: ["Try it", "Everything is live here. Click, then use the keys and the bar. The agent on the left receives what you give."], fr: ["Essayez", "Tout est vivant ici. Cliquez, puis utilisez les touches et la barre. L'agente de gauche reçoit ce que vous confiez."] },
+    { id: "single", group: "select", en: ["One entry selected (as today)", "A plain click selects one entry: the raised row with today's neutral bar. No bar appears, nothing moves."], fr: ["Une entrée sélectionnée (comme aujourd'hui)", "Un clic simple sélectionne une entrée : la ligne relevée avec la barre neutre d'aujourd'hui. Aucune barre n'apparaît, rien ne bouge."] },
+    { id: "multi", group: "select", en: ["Several selected, with the bar", "The mark of one entry, stretched: rows that follow each other are one block with one bar on the left. The bar of actions floats over the bottom of the listing: the rows under the pointer do not move when it appears."], fr: ["Plusieurs sélectionnées, avec la barre", "La marque d'une seule entrée, agrandie : les lignes qui se suivent forment un seul bloc, avec une seule barre à gauche. La barre d'actions flotte au bas de la liste : les lignes sous le pointeur ne bougent pas quand elle apparaît."] },
+    { id: "focus", group: "select", en: ["The cursor against the selection", "Cmd/Ctrl with an arrow moved the cursor (the fine outline) to deploy-guide.md without touching the selection; Cmd/Ctrl+Enter would add it."], fr: ["Le curseur face à la sélection", "Cmd/Ctrl avec une flèche a déplacé le curseur (le contour fin) sur deploy-guide.md sans toucher la sélection ; Cmd/Ctrl+Entrée l'ajouterait."] },
+    { id: "narrow", group: "select", en: ["Narrowest useful width, header folded", "At 272 px the listing keeps Name and Last modified, the header folds its buttons into “…”, and the bar keeps every action as an icon with its tip and accessible name."], fr: ["Largeur utile la plus étroite, en-tête replié", "À 272 px la liste garde Nom et Modifié le, l'en-tête replie ses boutons dans « … », et la barre garde chaque action en icône, avec son infobulle et son nom accessible."] },
+    { id: "filter", group: "select", en: ["A filter hides selected entries", "Typing “md” hid cover.png, which left the selection; the bar says so once. Cmd/Ctrl+A with a filter selects only what it shows. Esc clears the selection first, the filter on a second Esc."], fr: ["Un filtre masque des entrées sélectionnées", "Taper « md » a masqué cover.png, qui a quitté la sélection ; la barre le dit une fois. Cmd/Ctrl+A avec un filtre ne sélectionne que ce qu'il montre. Échap efface d'abord la sélection, le filtre au second Échap."] },
+    { id: "flat", group: "select", en: ["The flat result list (molten files)", "A recursive filter set by an agent lists matches from several folders. Selection works the same; Copy paths gives each full path in the listing's order."], fr: ["La liste à plat (molten files)", "Un filtre récursif posé par un agent liste des résultats de plusieurs dossiers. La sélection marche pareil ; Copier les chemins donne chaque chemin complet dans l'ordre de la liste."] },
+    { id: "cut", group: "act", en: ["Cut entries, dimmed", "After Cmd/Ctrl+X the two entries are dimmed until they are pasted in a folder of a file panel, or Esc cancels the cut. The header says how many wait."], fr: ["Entrées coupées, estompées", "Après Cmd/Ctrl+X les deux entrées sont estompées jusqu'à ce qu'elles soient collées dans un dossier d'un panneau de fichiers, ou qu'Échap annule. L'en-tête dit combien attendent."] },
+    { id: "drag", group: "act", en: ["Dragging several entries over a folder", "Three entries dragged over “archive” in another file panel: the folder is the dashed drop target; the hint says move, and which key copies."], fr: ["Glisser plusieurs entrées sur un dossier", "Trois entrées glissées sur « archive » dans un autre panneau de fichiers : le dossier est la cible pointillée ; l'indication dit déplacer, et quelle touche copie."] },
+    { id: "trash", group: "act", en: ["Confirming a trash", "Two entries or more, or any folder: the question names how many files and folders and the first names. Cancel has the focus; Esc and closing mean Cancel."], fr: ["Confirmer une mise à la corbeille", "Deux entrées ou plus, ou un dossier : la question dit combien de fichiers et de dossiers, et les premiers noms. Annuler a le focus ; Échap et fermer valent Annuler."] },
+    { id: "perm", group: "act", en: ["Permanent deletion on a connection", "An SSH connection has no trash: the bar reads Delete permanently and always asks, for one entry as for many."], fr: ["Suppression définitive sur une connexion", "Une connexion SSH n'a pas de corbeille : la barre dit Supprimer définitivement et demande toujours, pour une entrée comme pour plusieurs."] },
+    { id: "clash", group: "act", en: ["A name clash", "One question for the whole move. Keep both has the focus; Replace is the calm destructive button."], fr: ["Un conflit de noms", "Une seule question pour tout le déplacement. Garder les deux a le focus ; Remplacer est le bouton destructif calme."] },
+    { id: "progress", group: "act", en: ["A long operation", "The bar turns into the operation's line, with the dominoes: no window opens. Stop ends it between two entries."], fr: ["Une longue opération", "La barre devient la ligne de l'opération, avec les dominos : aucune fenêtre ne s'ouvre. Arrêter la termine entre deux entrées."] },
+    { id: "failures", group: "act", en: ["A result with failures", "All-or-report: what failed is listed with its reason after the others went through."], fr: ["Un résultat avec des échecs", "Tout ou compte rendu : ce qui a échoué est listé avec sa raison, après que les autres sont passés."] },
+    { id: "outside", group: "act", en: ["A destination outside the project", "Dropping into a panel that shows ~/Downloads asks the same in-panel question as FR-FILE-001, before any file is written. Stay cancels the whole move."], fr: ["Une destination hors du projet", "Déposer dans un panneau qui montre ~/Downloads pose la même question dans le panneau que FR-FILE-001, avant d'écrire le moindre fichier. Rester annule tout."] },
+    { id: "giveEmpty", group: "give", en: ["Give to an agent: empty", "The instruction is empty, with a neutral prompt and no placeholder; Send waits for words and an agent. MoltenTerm never suggests what to write."], fr: ["Confier à un agent : vide", "L'instruction est vide, avec une invite neutre et sans texte d'exemple ; Envoyer attend des mots et un agent. MoltenTerm ne suggère jamais quoi écrire."] },
+    { id: "giveFilled", group: "give", en: ["Give to an agent: filled", "The user's own words and an agent chosen. “What the agent receives” shows the exact text: the instruction, then Files: and one path per line."], fr: ["Confier à un agent : rempli", "Les mots de l'utilisateur et un agent choisi. « Ce que reçoit l'agent » montre le texte exact : l'instruction, puis Files: et un chemin par ligne."] },
+    { id: "giveBusy", group: "give", en: ["Give to an agent: a busy agent, a crafted name", "Hector works and Ondine waits for an answer: listed with the reason, not selectable. A file whose name holds an escape character is shown and left out."], fr: ["Confier à un agent : un agent occupé, un nom piégé", "Hector travaille et Ondine attend une réponse : listés avec la raison, pas sélectionnables. Un fichier dont le nom contient un caractère d'échappement est montré et laissé de côté."] },
+    { id: "giveNone", group: "give", en: ["Give to an agent: no agent in the view", "Only agents of this view are offered; with none the dialog says so and Send stays off."], fr: ["Confier à un agent : aucun agent dans la vue", "Seuls les agents de cette vue sont proposés ; sans agent la boîte le dit et Envoyer reste éteint."] },
+    { id: "giveOutside", group: "give", en: ["Give to an agent: files outside the project", "The panel was opened outside the project: the dialog names the bound before Send. Paths only, no new access."], fr: ["Confier à un agent : fichiers hors du projet", "Le panneau a été ouvert hors du projet : la boîte nomme la limite avant Envoyer. Des chemins seulement, aucun nouvel accès."] },
+    { id: "sent", group: "give", en: ["After Send", "The dialog closed; the agent's prompt received the instruction as typed, Files:, the paths, submitted once. The bar says it was given."], fr: ["Après Envoyer", "La boîte s'est fermée ; l'invite de l'agent a reçu l'instruction telle que tapée, Files:, les chemins, envoyée une fois. La barre dit que c'est confié."] },
+];
+const GROUPS = { start: ["Start", "Début"], select: ["Selecting", "Sélectionner"], act: ["Acting on the selection", "Agir sur la sélection"], give: ["Give to an agent", "Confier à un agent"] };
+
+function sceneHTML(id) {
+    const three = set("api-notes.md", "architecture.md", "changelog.md");
+    const GH = 600;
+    const giveBase = () => agentPaneHTML({ h: GH }) + panelHTML({ ...base, h: GH, focus: "changelog.md", sel: three });
+    switch (id) {
+        case "try": return agentPaneHTML({ sent: IS.sent }) + panelHTML(interactivePanel());
+        case "single": return panelHTML({ ...base, focus: "architecture.md", sel: set("architecture.md") });
+        case "multi": return panelHTML({ ...base, focus: "changelog.md", sel: three });
+        case "focus": return panelHTML({ ...base, focus: "deploy-guide.md", sel: set("api-notes.md", "changelog.md", "glossary.md") });
+        case "narrow": return panelHTML({ ...base, w: 272, focus: "changelog.md", sel: three });
+        case "filter": {
+            const shown = DOCS.filter((e) => e.name.toLowerCase().includes("md"));
+            return panelHTML({ ...base, entries: shown, filter: "md", focus: "glossary.md", sel: set("api-notes.md", "changelog.md", "glossary.md"), note: t("hiddenLeft", { n: 1 }) });
+        }
+        case "flat": return panelHTML({ path: "~/atlas", entries: FLAT, filter: "guide", recursive: true, setBy: "Albane", focus: "src/api/guide.ts", sel: set("docs/deploy-guide.md", "handbook/guide-index.md", "src/api/guide.ts") });
+        case "cut": return panelHTML({ ...base, focus: "glossary.md", sel: set("api-notes.md", "glossary.md"), cut: set("api-notes.md", "glossary.md"), pills: [`<span class="pill" data-tip="${esc(t("toMoveTip"))}">${icon("scissors", 11)}${t("toMove", { n: 2 })}</span>`] });
+        case "drag":
+            return panelHTML({ ...base, w: 560, focus: "changelog.md", sel: three })
+                + panelHTML({ path: "~/atlas/handbook", entries: HANDBOOK, w: 470, dropOn: "archive", focus: null })
+                + `<div class="ghost" style="left:722px;top:118px">${icon("text", 13)}<span class="badge">3</span></div>`
+                + `<svg class="pointer" style="left:708px;top:100px" viewBox="0 0 14 20"><path d="M1 1v15l4-4 3 7 3-1-3-7h5z" fill="var(--mt-text-1)" stroke="var(--mt-surface-0)" stroke-width="1"/></svg>`
+                + `<div class="drophint" style="left:790px;top:118px"><b>${esc(t("dragHint", { items: plural("files", 3), folder: "archive" }))}</b> · ${esc(t("dragCopy", { k: ALT() }))}</div>`;
+        case "trash": {
+            const names = ["archive", "drafts", "api-notes.md", "changelog.md", "glossary.md"];
+            return panelHTML({ ...base, focus: "glossary.md", sel: new Set(names), overlay: trashConfirm(names, DOCS) });
+        }
+        case "perm": {
+            const names = ["build.log", "cache"];
+            const entries = [UP, E("cache", "dir", 0, 24, "07:00"), E("releases", "dir", 0, 20, "09:30"), E("build.log", "text/plain", "88.4k", 24, "07:02"), E("deploy.sh", "text/x-sh", "1.1k", 11, "10:45"), E("env.sample", "text/plain", "312b", 4, "16:00")];
+            return panelHTML({ path: "/srv/atlas", conn: "build-box", entries, focus: "build.log", sel: new Set(names), overlay: permConfirm(names, entries, "build-box") });
+        }
+        case "clash": {
+            const names = ["api-notes.md", "glossary.md", "cover.png", "roadmap.md"];
+            return panelHTML({ ...base, focus: "roadmap.md", sel: new Set([...names, "onboarding.md", "deploy-guide.md"]), overlay: confirmHTML({
+                title: t("clashTitle", { items: plural("items", 4), folder: "drafts" }),
+                body: esc(t("clashBody", { names: firstNames(names) })),
+                note: t("clashKeepHint"),
+                buttons: `<button class="mb mb-secondary mb-md left">${t("cancel")}</button><button class="mb mb-secondary mb-md">${t("skip")}</button><button class="mb mb-secondary mb-md focusring">${t("keepBoth")}</button><button class="mb mb-destructive mb-md">${t("replace")}</button>`,
+            }) });
+        }
+        case "progress": return panelHTML({ ...base, focus: null, busy: t("moving", { i: 38, n: 120, folder: "archive" }) });
+        case "failures": {
+            const rows = [["deploy-guide.md", t("whyPerm")], ["release-plan.csv", t("whyBusy")], ["roadmap.md", t("whyMissing")]];
+            return panelHTML({ ...base, focus: null, overlay: confirmHTML({
+                title: t("resultTitle", { done: 7, failed: 3 }),
+                body: esc(t("resultBody")),
+                extra: `<div class="rows">${rows.map(([n, w]) => `<div>${icon("text", 13)}<span class="nm">${esc(n)}</span><span class="why">${esc(w)}</span></div>`).join("")}</div>`,
+                buttons: `<button class="mb mb-secondary mb-md">${icon("copy", 13)}${t("copyList")}</button><button class="mb mb-primary mb-md">${t("ok")}</button>`,
+            }) });
+        }
+        case "outside": {
+            const dl = [UP, E("invoice-1182.pdf", "application/pdf", "88k", 21, "10:02"), E("photos", "dir", 0, 19, "20:31"), E("setup.part", "application/octet-stream", "12.4m", 24, "17:59")];
+            return panelHTML({ ...base, w: 520, focus: "changelog.md", sel: three })
+                + panelHTML({ path: "~/Downloads", entries: dl, w: 470, focus: null, pills: [outsidePill()], overlay: confirmHTML({
+                    title: t("outTitle"),
+                    body: esc(t("outBody", { items: plural("files", 3), folder: "~/Downloads", name: "atlas" })),
+                    note: t("outNote"),
+                    buttons: `<button class="mb mb-secondary mb-md focusring">${t("stay")}</button><button class="mb mb-primary mb-md">${t("outOpen")}</button>`,
+                }) });
+        }
+        case "giveEmpty": return giveBase() + giveDialogHTML({ files: giveFiles, agents: AGENTS.slice(0, 2), chosen: null, text: "", open: false });
+        case "giveFilled": return giveBase() + giveDialogHTML({ files: giveFiles, agents: AGENTS.slice(0, 2), chosen: "Albane", text: t("typedInstr"), open: true });
+        case "giveBusy": {
+            const files = [...giveFiles, { name: "notes\x1b[2K.md", path: P("notes\x1b[2K.md"), ctrl: true }];
+            return giveBase() + giveDialogHTML({ files, agents: AGENTS, chosen: "Albane", text: "", open: false });
+        }
+        case "giveNone": return panelHTML({ ...base, w: 820, h: GH, focus: "changelog.md", sel: three }) + giveDialogHTML({ files: giveFiles, agents: [], chosen: null, text: "", open: false });
+        case "giveOutside": {
+            const files = [
+                { name: "q4-budget.csv", path: `${HOME}/Downloads/q4-budget.csv` },
+                { name: "vendor-list.csv", path: `${HOME}/Downloads/vendor-list.csv` },
+            ];
+            const dl = [UP, E("q4-budget.csv", "text/csv", "9.8k", 22, "09:14"), E("vendor-list.csv", "text/csv", "3.1k", 22, "09:15"), E("photos", "dir", 0, 19, "20:31")];
+            return agentPaneHTML({ h: GH }) + panelHTML({ path: "~/Downloads", entries: dl, h: GH, focus: "vendor-list.csv", sel: set("q4-budget.csv", "vendor-list.csv"), pills: [outsidePill()] })
+                + giveDialogHTML({ files, agents: AGENTS.slice(0, 2), chosen: "Gaspard", text: S.lang === "fr" ? "Additionne les montants par fournisseur." : "Add up the amounts per vendor.", open: false, outsideCount: 2, project: "atlas" });
+        }
+        case "sent": return agentPaneHTML({ sent: sentText(t("typedInstr"), giveFiles.map((f) => f.path)) }) + panelHTML({ ...base, focus: "changelog.md", sel: three, given: "Albane" });
+    }
+    return "";
+}
+
+// ---------------------------------------------------------------- the live scene
+const IS = {
+    filter: "", sel: new Set(["architecture.md"]), focus: "architecture.md", anchor: "architecture.md", cut: new Set(),
+    note: "", overlay: null, give: null, sent: null, flash: {}, given: null, gone: new Set(), readout: "",
+};
+function visible() {
+    return DOCS.filter((e) => !IS.gone.has(e.name) && (IS.filter === "" || e.name.toLowerCase().includes(IS.filter.toLowerCase())));
+}
+function selectedInOrder() { return names().filter((x) => IS.sel.has(x)); }
+function interactivePanel() {
+    const overlay = IS.overlay === "trash" ? trashConfirm(selectedInOrder(), DOCS, true) : "";
+    return { ...base, id: "live", entries: visible(), filter: IS.filter === "" ? null : IS.filter, focus: IS.focus, moved: IS.moved, sel: IS.sel, cut: IS.cut, note: IS.note, flash: IS.flash, given: IS.given, overlay,
+        pills: IS.cut.size ? [`<span class="pill" data-tip="${esc(t("toMoveTip"))}">${icon("scissors", 11)}${t("toMove", { n: IS.cut.size })}</span>`] : [] };
+}
+function names() { return visible().map((e) => e.name); }
+function rangeNames(a, b) {
+    const n = names();
+    let i = n.indexOf(a);
+    const j = n.indexOf(b);
+    if (i < 0) i = j;
+    return n.slice(Math.min(i, j), Math.max(i, j) + 1).filter((x) => x !== "..");
+}
+function only(name) {
+    IS.sel = name == null || name === ".." ? new Set() : new Set([name]);
+    IS.anchor = name;
+    IS.focus = name;
+}
+function say(s) { IS.readout = s; }
+function liveClick(name, e) {
+    const mod = S.keys === "mac" ? e.metaKey : e.ctrlKey;
+    IS.note = "";
+    IS.moved = false;
+    if (e.shiftKey) {
+        const r = rangeNames(IS.anchor ?? IS.focus, name);
+        IS.sel = mod ? new Set([...IS.sel, ...r]) : new Set(r);
+        IS.focus = name;
+        say(`${mod ? MOD() + "⇧" : "⇧"}click: ${mod ? "adds the range" : "range from the anchor"} (${IS.anchor} → ${name})`);
+    } else if (mod) {
+        if (name !== "..") {
+            if (IS.sel.has(name)) IS.sel.delete(name); else IS.sel.add(name);
+            IS.anchor = name;
+        }
+        IS.focus = name;
+        say(`${MOD()}click: ${name === ".." ? ".. is never selected" : "adds or removes " + name}`);
+    } else {
+        only(name);
+        say(`click: selects ${name} only, as today`);
+    }
+}
+function pruneToFilter() {
+    const shown = new Set(names());
+    const before = IS.sel.size;
+    IS.sel = new Set([...IS.sel].filter((n) => shown.has(n)));
+    const dropped = before - IS.sel.size;
+    IS.note = dropped > 0 && IS.sel.size >= 2 ? t("hiddenLeft", { n: dropped }) : "";
+    if (!shown.has(IS.focus)) IS.focus = names()[0];
+}
+function flash(id) {
+    IS.flash = { [id]: true };
+    setTimeout(() => { IS.flash = {}; render(true); }, 1200);
+}
+function liveKey(e) {
+    const mod = S.keys === "mac" ? e.metaKey : e.ctrlKey;
+    const n = names();
+    const i = Math.max(0, n.indexOf(IS.focus));
+    const moves = { ArrowUp: i - 1, ArrowDown: i + 1, PageUp: i - 20, PageDown: i + 20, Home: 0, End: n.length - 1 };
+    if (e.key in moves) {
+        e.preventDefault();
+        const name = n[Math.min(n.length - 1, Math.max(0, moves[e.key]))];
+        IS.note = "";
+        IS.moved = mod && !e.shiftKey;
+        if (e.shiftKey) {
+            IS.sel = new Set(rangeNames(IS.anchor ?? IS.focus, name));
+            IS.focus = name;
+            say(`⇧${e.key}: extends from the anchor ${IS.anchor}`);
+        } else if (mod) {
+            IS.focus = name;
+            say(`${MOD()}${e.key}: moves the cursor, keeps the selection`);
+        } else {
+            only(name);
+            say(`${e.key}: one entry, as today`);
+        }
+    } else if (e.key === "Enter" && mod) {
+        e.preventDefault();
+        if (IS.focus !== "..") {
+            if (IS.sel.has(IS.focus)) IS.sel.delete(IS.focus); else IS.sel.add(IS.focus);
+            IS.anchor = IS.focus;
+        }
+        say(`${MOD()}Enter: toggles ${IS.focus}`);
+    } else if (e.key === "Enter") {
+        say(`Enter: opens ${IS.focus} (unchanged)`);
+    } else if (mod && e.key.toLowerCase() === "a") {
+        e.preventDefault();
+        IS.sel = new Set(n.filter((x) => x !== ".."));
+        say(`${MOD()}A: selects every entry shown${IS.filter ? " by the filter" : ""}, never ..`);
+    } else if (e.key === "Escape") {
+        if (IS.cut.size) { IS.cut = new Set(); say("Esc: cancels the cut"); }
+        else if (IS.sel.size >= 2) { only(IS.focus); say("Esc: clears the selection (the filter stays)"); }
+        else if (IS.filter) { IS.filter = ""; pruneToFilter(); say("Esc again: clears the filter"); }
+    } else if (mod && e.key.toLowerCase() === "c") {
+        e.preventDefault(); flash("copy"); say(`${MOD()}C: copies ${IS.sel.size} as files, one clipboard item`);
+    } else if (mod && e.key.toLowerCase() === "x") {
+        e.preventDefault(); IS.cut = new Set(IS.sel); say(`${MOD()}X: cut, dimmed until pasted or Esc`);
+    } else if (mod && e.key.toLowerCase() === "v") {
+        e.preventDefault(); say(IS.cut.size ? `${MOD()}V: they are in this folder already, nothing to do` : `${MOD()}V: copies the clipboard's files into docs`);
+    } else if ((S.keys === "mac" && mod && e.key === "Backspace") || (S.keys !== "mac" && e.key === "Delete")) {
+        e.preventDefault(); if (IS.sel.size) { IS.overlay = "trash"; say(`${TRASHKEY()}: asks before trashing`); }
+    } else if (e.key === " " && !mod && IS.filter === "") {
+        e.preventDefault(); say(`Space: ${t("quickLook")} (unchanged)`);
+    } else if (e.key === "Backspace" && !mod) {
+        IS.filter = IS.filter.slice(0, -1); pruneToFilter(); say("Backspace: edits the filter");
+    } else if (e.key.length === 1 && !mod && !e.altKey) {
+        IS.filter += e.key; pruneToFilter(); say(`typing filters: “${IS.filter}”`);
+    } else {
+        return;
+    }
+    render(true);
+}
+function liveAct(act) {
+    if (act === "trash") IS.overlay = "trash";
+    if (act === "cancel") { IS.overlay = null; say("Cancel: nothing moved"); }
+    if (act === "dotrash") {
+        const n = IS.sel.size;
+        for (const x of IS.sel) IS.gone.add(x);
+        IS.overlay = null;
+        only(names()[1] ?? names()[0]);
+        say(`moved ${n} to the trash, listing refreshed once`);
+    }
+    if (act === "copy") { flash("copy"); say(`copied ${IS.sel.size} as files`); }
+    if (act === "paths") { flash("paths"); say(`clipboard:\n${selectedInOrder().map((x) => P(x)).join("\n")}`); }
+    if (act === "clear") { only(IS.focus); say("Clear: back to one entry"); }
+    if (act === "give") IS.give = { text: "", chosen: null, open: false };
+    if (act === "closegive") IS.give = null;
+    if (act === "fold") IS.give.open = !IS.give.open;
+    if (act === "send") {
+        IS.sent = sentText(IS.give.text, selectedInOrder().map((x) => P(x)));
+        IS.given = IS.give.chosen;
+        IS.give = null;
+        setTimeout(() => { IS.given = null; render(); }, 2400);
+    }
+    render(act !== "give" && act !== "fold");
+}
+
+// ---------------------------------------------------------------- page
+function chromeHTML() {
+    const fr = S.lang === "fr";
+    const seg = (key, opts) => `<div class="mk-seg">${opts.map(([v, l]) => `<button data-set="${key}" data-val="${v}" aria-pressed="${S[key] === v}">${l}</button>`).join("")}</div>`;
+    let list = "", last = "";
+    for (const sc of SCENES) {
+        if (sc.group !== last) { list += `<div class="mk-group">${GROUPS[sc.group][fr ? 1 : 0]}</div>`; last = sc.group; }
+        list += `<button class="mk-scene" data-scene="${sc.id}" aria-current="${S.scene === sc.id && !S.gallery}">${esc(sc[S.lang][0])}</button>`;
+    }
+    return `<aside class="mk-side">
+        <h1>#2899 · FR-FILE-006</h1>
+        <div class="sub">${fr ? "Maquette : sélection multiple dans le panneau de fichiers" : "Mockup: select several files in the file panel"}</div>
+        <div class="mk-toggles">
+            ${seg("lang", [["en", "English"], ["fr", "Français"]])}
+            ${seg("theme", [["dark", fr ? "Sombre" : "Dark"], ["light", fr ? "Clair" : "Light"]])}
+            ${seg("keys", [["mac", fr ? "Touches ⌘" : "⌘ keys"], ["pc", fr ? "Touches Ctrl" : "Ctrl keys"]])}
+        </div>
+        ${list}
+        <div class="mk-group">${fr ? "Vue d'ensemble" : "Overview"}</div>
+        <button class="mk-scene" data-gallery="1" aria-current="${S.gallery}">${fr ? "Toutes les scènes" : "All scenes"}</button>
+    </aside>`;
+}
+function notesHTML() {
+    if (S.lang === "fr") {
+        return `<div class="mk-notes"><h3>Choix faits sur la maquette</h3><ul>
+<li><b>Touche de bascule : Cmd/Ctrl+Entrée.</b> Espace reste au Coup d'œil, Cmd+Espace est Spotlight, Ctrl+Espace change la source de saisie, une lettre tape dans le filtre. Entrée ouvre : Cmd/Ctrl+Entrée « marque au lieu d'ouvrir », avec la même touche que Cmd/Ctrl-clic.</li>
+<li><b>Cmd/Ctrl+flèches déplacent le curseur sans toucher la sélection</b>, sinon la touche de bascule ne servirait qu'à l'entrée déjà sélectionnée.</li>
+<li><b>La barre flotte au bas de la liste</b>, au-dessus des lignes, et n'apparaît qu'à deux entrées : rien ne bouge sous le pointeur, et une entrée seule reste exactement comme aujourd'hui. La liste réserve sa hauteur en bas, pour que la dernière ligne reste atteignable.</li>
+<li><b>Sélection = la marque d'une seule entrée, agrandie : un bloc et une barre neutre par groupe de lignes qui se suivent ; curseur = un contour fin.</b> Une entrée seule garde l'aspect d'aujourd'hui.</li>
+<li><b>Panneau étroit :</b> la barre garde toutes ses actions en icônes (infobulle + nom accessible) au lieu de les plier dans l'en-tête, dont le « … » les cacherait.</li>
+<li><b>Une longue opération</b> s'affiche dans la barre (dominos + Arrêter), pas dans une fenêtre.</li>
+<li><b>Mettre à la corbeille</b> et <b>Remplacer</b> sont des boutons destructifs calmes, Annuler (ou Garder les deux) a le focus. <b>${TRASHKEY()}</b> ouvre la même question.</li>
+<li><b>Confier à un agent est une boîte de la fenêtre</b> (avec voile) : elle liste fichiers et agents et ne tient pas dans un panneau étroit. Agents en boutons radio, la raison sous le nom ; « Ce que reçoit l'agent » montre le texte exact, replié par défaut.</li>
+<li><b>Un nom avec des caractères de contrôle n'est pas envoyé</b> (montré barré, avec la raison) plutôt que nettoyé : nettoyé, le chemin ne désignerait plus le fichier.</li>
+</ul><h3>Rien ne change</h3><ul><li>Colonnes, tri, filtre et sa barre, en-tête et ses boutons, menu contextuel d'une entrée, Coup d'œil, Entrée, double-clic, glisser d'une entrée : comme sur develop. Les icônes de la liste remplacent ici celles de l'app, par type MIME, qui ne changent pas.</li></ul></div>`;
+    }
+    return `<div class="mk-notes"><h3>Choices made on the mockup</h3><ul>
+<li><b>Toggle key: Cmd/Ctrl+Enter.</b> Space stays Quick Look, Cmd+Space is Spotlight, Ctrl+Space switches the input source, a letter types into the filter. Enter opens, so Cmd/Ctrl+Enter reads as “mark instead of open”, with the same modifier as Cmd/Ctrl-click.</li>
+<li><b>Cmd/Ctrl+arrows move the cursor without touching the selection</b>, otherwise the toggle key could only act on the entry already selected.</li>
+<li><b>The bar floats over the bottom of the listing</b> and appears only at two entries: nothing moves under the pointer, and one entry stays exactly as today. The listing reserves its height at the bottom, so the last row stays reachable.</li>
+<li><b>Selection = the mark of one entry, stretched: one block and one neutral bar per group of rows that follow each other; cursor = a fine outline.</b> One entry keeps today's look.</li>
+<li><b>Narrow panel:</b> the bar keeps every action as an icon (tip + accessible name) rather than folding them into the header, whose “…” would hide them.</li>
+<li><b>A long operation</b> shows in the bar (dominoes + Stop), not in a window.</li>
+<li><b>Move to trash</b> and <b>Replace</b> are calm destructive buttons; Cancel (or Keep both) has the focus. <b>${TRASHKEY()}</b> opens the same question.</li>
+<li><b>Give to an agent is a window dialog</b> (with the scrim): it lists files and agents and does not fit a narrow panel. Agents are radio rows with the reason under the name; “What the agent receives” shows the exact text, folded by default.</li>
+<li><b>A name holding control characters is left out</b> (struck through, with its reason) rather than cleaned: cleaned, the path would no longer name the file.</li>
+</ul><h3>Unchanged</h3><ul><li>Columns, sort, the filter and its bar, the header and its buttons, the context menu of one entry, Quick Look, Enter, double-click, dragging one entry: as on develop. The listing's icons stand in for the app's mime-type icons, which do not change.</li></ul></div>`;
+}
+function render(keepFocus) {
+    document.documentElement.classList.toggle("mt-light", S.theme === "light");
+    document.documentElement.lang = S.lang;
+    const app = document.getElementById("app");
+    const liveScroll = document.querySelector("#live .dbody")?.scrollTop ?? 0;
+    if (S.gallery && Q.has("gallery")) {
+        app.innerHTML = `<div class="mk-gallery">${SCENES.filter((s) => s.id !== "try").map((sc) => `<div class="mk-card"><h4>${esc(sc[S.lang][0])}</h4><div class="mk-stage">${sceneHTML(sc.id)}</div></div>`).join("")}</div>`;
+        return;
+    }
+    if (S.gallery) {
+        app.innerHTML = `<div class="mk">${chromeHTML()}<main class="mk-main"><div class="mk-gallery" style="padding:0">${SCENES.filter((s) => s.id !== "try").map((sc) => `<div class="mk-card"><h4>${esc(sc[S.lang][0])}</h4><div class="mk-stage">${sceneHTML(sc.id)}</div></div>`).join("")}</div></main></div>`;
+        return;
+    }
+    const sc = SCENES.find((s) => s.id === S.scene) ?? SCENES[0];
+    let stage = sceneHTML(sc.id);
+    if (sc.id === "try" && IS.give) {
+        const files = selectedInOrder().map((x) => ({ name: x, path: P(x), dir: DOCS.find((e) => e.name === x)?.dir }));
+        stage += giveDialogHTML({ files, agents: AGENTS, chosen: IS.give.chosen, text: IS.give.text, open: IS.give.open });
+    }
+    const keys = S.lang === "fr"
+        ? `Clic · ${MOD()}clic · ⇧clic · ⇧↑↓ ⇧Début/Fin ⇧PgPréc/Suiv · ${MOD()}↑↓ (curseur) · ${MOD()}Entrée (bascule) · ${MOD()}A · Échap · ${MOD()}C ${MOD()}X ${MOD()}V · ${TRASHKEY()} · taper filtre`
+        : `Click · ${MOD()}click · ⇧click · ⇧↑↓ ⇧Home/End ⇧PgUp/PgDn · ${MOD()}↑↓ (cursor) · ${MOD()}Enter (toggle) · ${MOD()}A · Esc · ${MOD()}C ${MOD()}X ${MOD()}V · ${TRASHKEY()} · type to filter`;
+    app.innerHTML = `<div class="mk">${chromeHTML()}<main class="mk-main">
+        <div class="mk-cap"><h2>${esc(sc[S.lang][0])}</h2><p>${esc(sc[S.lang][1])}</p>${sc.id === "try" ? `<p class="keys">${esc(keys)}</p>` : ""}</div>
+        <div class="mk-stage">${stage}</div>
+        ${sc.id === "try" ? `<pre class="mk-readout">${esc(IS.readout)}</pre>` : ""}
+        ${notesHTML()}
+    </main></div>`;
+    const live = document.getElementById("live");
+    if (live) {
+        live.querySelector(".dbody").scrollTop = liveScroll;
+        live.querySelector(".row.focused, .row.cursor")?.scrollIntoView({ block: "nearest" });
+        if (keepFocus && !IS.give && !IS.overlay) live.focus({ preventScroll: true });
+        live.querySelector("[autofocus]")?.focus();
+    }
+    const ta = document.getElementById("instr");
+    if (ta && S.scene === "try" && IS.give) {
+        ta.addEventListener("input", () => {
+            IS.give.text = ta.value;
+            const send = document.querySelector('[data-act="send"]');
+            send.disabled = !(ta.value.trim() && IS.give.chosen);
+            const pre = document.querySelector("pre.well");
+            if (pre) pre.textContent = sentText(ta.value || "…", selectedInOrder().map((x) => P(x)));
+        });
+        ta.focus();
+        ta.setSelectionRange(ta.value.length, ta.value.length);
+    }
+}
+document.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-set]");
+    if (b) { S[b.dataset.set] = b.dataset.val; render(); return; }
+    const sc = e.target.closest("[data-scene]");
+    if (sc) { S.scene = sc.dataset.scene; S.gallery = false; render(); return; }
+    if (e.target.closest("[data-gallery]")) { S.gallery = true; render(); return; }
+    if (S.scene !== "try" || S.gallery) return;
+    const act = e.target.closest("[data-act]");
+    if (act && !act.disabled) { liveAct(act.dataset.act); return; }
+    const ag = e.target.closest("[data-agent]");
+    if (ag && IS.give && ag.getAttribute("aria-disabled") !== "true") {
+        IS.give.chosen = ag.dataset.agent;
+        render();
+        return;
+    }
+    const row = e.target.closest("#live .row");
+    if (row) { liveClick(row.dataset.name, e); render(true); }
+});
+document.addEventListener("dblclick", (e) => { if (e.target.closest("#live .row")) { say("double-click: opens (unchanged)"); render(true); } });
+document.addEventListener("keydown", (e) => {
+    if (S.scene !== "try" || S.gallery) return;
+    if (IS.give && e.key === "Escape") { IS.give = null; render(true); return; }
+    if (IS.overlay && e.key === "Escape") { IS.overlay = null; say("Esc: Cancel, nothing moved"); render(true); return; }
+    if (IS.give || IS.overlay) return;
+    if (document.activeElement?.id === "live") liveKey(e);
+});
+render();
+</script>
+</body>
+</html>
