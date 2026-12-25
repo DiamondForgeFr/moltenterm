@@ -174,6 +174,15 @@ func RunHookEvent(input HookInput, agent string, blockId string, call HookCaller
 	subagent := func(s string) error {
 		return call(AgentStateSetCommand, AgentStatesRoute, AgentStateRequest{BlockId: blockId, State: s, Agent: agent, Subagent: input.AgentId})
 	}
+	// The main session's transcript rides with its wait: a request cancelled at the terminal runs no hook, and only the
+	// transcript then says so (#3101).
+	waiting := func() error {
+		req := AgentStateRequest{BlockId: blockId, State: AgentStateWaiting, Agent: agent, Message: input.Message, TurnId: input.TurnId}
+		if input.AgentId == "" {
+			req.Transcript = absPath(input.TranscriptPath)
+		}
+		return call(AgentStateSetCommand, AgentStatesRoute, req)
+	}
 	switch input.HookEventName {
 	case HookEventSessionStart:
 		return sessionStart(input, agent, blockId, call)
@@ -196,9 +205,9 @@ func RunHookEvent(input HookInput, agent string, blockId string, call HookCaller
 		if !ClaudeNotificationWaits(input) {
 			return nil
 		}
-		return state(AgentStateWaiting, input.Message)
+		return waiting()
 	case HookEventPermissionRequest:
-		return state(AgentStateWaiting, input.Message)
+		return waiting()
 	case HookEventStop, HookEventInterrupt:
 		if input.AgentId != "" {
 			return subagent(AgentStateDone)
