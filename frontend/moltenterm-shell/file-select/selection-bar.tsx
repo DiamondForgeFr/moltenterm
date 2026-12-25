@@ -9,10 +9,10 @@
 import { cn } from "@/util/util";
 import { Check, TriangleAlert, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { useT, useTCount } from "../i18n/i18n";
+import { t as translate, useT, useTCount } from "../i18n/i18n";
 import { MoltenButton } from "../suite/button";
 import { CountBadge } from "../suite/labels";
-import type { SelectionActionContext, SelectionActionDecl } from "./selection-actions";
+import type { ActionDone, SelectionActionContext, SelectionActionDecl } from "./selection-actions";
 
 export const FeedbackMs = 1200;
 
@@ -45,7 +45,25 @@ export type SelectionBarProps = {
     inert?: boolean;
 };
 
-type Feedback = { id: string; ok: boolean };
+type Feedback = { id: string; ok: boolean; label?: string };
+
+// What the bar shows once an action answered: nothing for an action with no word to say, else its word.
+export function feedbackOf(
+    action: Pick<SelectionActionDecl, "id" | "doneKey">,
+    result: boolean | void | ActionDone
+): Feedback {
+    const label = typeof result === "object" && result != null ? result.done : undefined;
+    const ok = result !== false;
+    if (ok && label == null && action.doneKey == null) {
+        return null;
+    }
+    return { id: action.id, ok, label };
+}
+
+// The word that takes the action's place: the one the action gave, else its doneKey's, else the failure's.
+export function feedbackLabel(action: Pick<SelectionActionDecl, "doneKey">, done: Feedback): string {
+    return done.ok ? (done.label ?? translate(action.doneKey)) : translate("fileSelect.failed");
+}
 
 function useBarWidth(ref: React.RefObject<HTMLDivElement>): number {
     const [width, setWidth] = useState(0);
@@ -87,25 +105,20 @@ export function SelectionBar({ count, actions, context, note, onClear, compact: 
     };
 
     const run = (action: SelectionActionDecl) => {
-        const settle = (ok: boolean) => {
-            if (ok && action.doneKey == null) {
-                return;
+        const settle = (result: boolean | void | ActionDone) => {
+            const next = feedbackOf(action, result);
+            if (next != null) {
+                show(next);
             }
-            show({ id: action.id, ok });
         };
         try {
-            Promise.resolve(action.run(context())).then(
-                (result) => settle(result !== false),
-                () => settle(false)
-            );
+            Promise.resolve(action.run(context())).then(settle, () => settle(false));
         } catch {
             settle(false);
         }
     };
     const spoken = actions
-        .map((action) =>
-            feedback?.id === action.id ? (feedback.ok ? t(action.doneKey) : t("fileSelect.failed")) : null
-        )
+        .map((action) => (feedback?.id === action.id ? feedbackLabel(action, feedback) : null))
         .find((text) => text != null);
 
     return (
@@ -142,7 +155,7 @@ export function SelectionBar({ count, actions, context, note, onClear, compact: 
                 const label = t(action.labelKey);
                 const tip = action.tipKey ? t(action.tipKey, action.tipVars?.()) : null;
                 const done = feedback?.id === action.id ? feedback : null;
-                const doneLabel = done == null ? null : done.ok ? t(action.doneKey) : t("fileSelect.failed");
+                const doneLabel = done == null ? null : feedbackLabel(action, done);
                 const shownLabel = doneLabel ?? label;
                 const shownIcon =
                     done == null ? (

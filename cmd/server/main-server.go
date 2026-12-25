@@ -24,6 +24,7 @@ import (
 	"github.com/wavetermdev/waveterm/pkg/molten"             // MOLTENTERM-PATCH (#19)
 	"github.com/wavetermdev/waveterm/pkg/molten/bookmarks"   // MOLTENTERM-PATCH (#1811)
 	"github.com/wavetermdev/waveterm/pkg/molten/fileconfine" // MOLTENTERM-PATCH (#1624)
+	"github.com/wavetermdev/waveterm/pkg/molten/filegive"    // MOLTENTERM-PATCH (#2899)
 	"github.com/wavetermdev/waveterm/pkg/molten/filesearch"  // MOLTENTERM-PATCH (#1625)
 	"github.com/wavetermdev/waveterm/pkg/molten/learning"    // MOLTENTERM-PATCH (#1879)
 	"github.com/wavetermdev/waveterm/pkg/molten/mission"     // MOLTENTERM-PATCH (#31)
@@ -606,6 +607,7 @@ func main() {
 	wcore.StartReopenRoute()    // MOLTENTERM-PATCH (#512): the last closed pane or tab comes back
 	wcore.StartViewPinRoute()   // MOLTENTERM-PATCH (#1184): pinned views are read and opened on a project
 	fileconfine.StartRoute()    // MOLTENTERM-PATCH (#1624): the file panels ask where a path really is
+	filegive.StartRoute()       // MOLTENTERM-PATCH (#2899): the file panel gives the selected files to an agent, a window only
 	filesearch.StartRoute()     // MOLTENTERM-PATCH (#1625): molten files shows an agent's search in its tab's file panel
 	bookmarks.StartRoute()      // MOLTENTERM-PATCH (#1811): molten bookmarks list reads a project's web page bookmarks
 	learning.StartRoute()       // MOLTENTERM-PATCH (#1879): what the guided workflows learned of the developer, molten learn

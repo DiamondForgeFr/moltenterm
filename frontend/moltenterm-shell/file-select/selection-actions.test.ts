@@ -10,6 +10,7 @@ import {
     actionsFor,
     ActionOrder,
     CopyPathsAction,
+    GiveAction,
     orderedActions,
     SelectionActions,
     TrashAction,
@@ -56,7 +57,7 @@ describe("Move to trash", () => {
     ];
 
     it("is first in the bar, before Copy paths, and carries a menu line", () => {
-        expect(SelectionActions.map((d) => d.id)).toEqual(["trash", "copy-paths"]);
+        expect(SelectionActions.map((d) => d.id)).toEqual(["trash", "copy-paths", "give"]);
         expect(TrashAction.menuKey).toBe("fileRemove.menu.trash");
     });
 
@@ -77,11 +78,44 @@ describe("Move to trash", () => {
         for (const conn of ["", "local", "local:main", undefined]) {
             expect(actionsFor(SelectionActions, conn), String(conn)).toBe(SelectionActions);
         }
-        const [trash, copyPaths] = actionsFor(SelectionActions, "dev-box");
+        const [trash, copyPaths, give] = actionsFor(SelectionActions, "dev-box");
         expect(trash).toMatchObject({ id: "trash", labelKey: "fileRemove.deletePermanently", menuKey: "fileRemove.menu.delete" });
         expect(trash.tipKey).toBeUndefined();
         expect(trash.run).toBe(TrashAction.run);
         expect(copyPaths).toBe(CopyPathsAction);
+        expect(give).toBe(GiveAction);
         expect(TrashAction.labelKey).toBe("fileRemove.trash");
+    });
+});
+
+describe("Give to an agent", () => {
+    const entries = [{ path: "/work/a.md", name: "a.md", isDir: false }];
+    const remove = vi.fn();
+
+    it("is in the bar's list after Copy paths, with its words and a line in the menu of a row", () => {
+        const ids = SelectionActions.map((d) => d.id);
+        expect(ids.indexOf("give")).toBeGreaterThan(ids.indexOf("copy-paths"));
+        expect(GiveAction).toMatchObject({
+            id: "give",
+            labelKey: "fileSelect.giveLabel",
+            tipKey: "fileSelect.giveTip",
+            menuKey: "fileSelect.menu.give",
+        });
+    });
+
+    it("asks the panel for its dialog with the selected paths and connection, and answers what the dialog says", async () => {
+        const give = vi.fn().mockResolvedValue({ done: "Given to Albane" });
+        const paths = ["/work/a.md", "/work/b.md"];
+        const answer = await GiveAction.run({ paths, entries, conn: "devbox", remove, give });
+        expect(give).toHaveBeenCalledTimes(1);
+        expect(give).toHaveBeenCalledWith(["/work/a.md", "/work/b.md"], "devbox");
+        expect(answer).toEqual({ done: "Given to Albane" });
+    });
+
+    it("gives nothing without a dialog to ask or without a file, and says it failed", async () => {
+        const give = vi.fn();
+        expect(await GiveAction.run({ paths: ["/work/a.md"], entries, conn: "", remove })).toBe(false);
+        expect(await GiveAction.run({ paths: [], entries: [], conn: "", remove, give })).toBe(false);
+        expect(give).not.toHaveBeenCalled();
     });
 });

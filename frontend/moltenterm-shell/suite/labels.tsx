@@ -121,6 +121,9 @@ export type CalloutProps = Omit<React.HTMLAttributes<HTMLDivElement>, "children"
     // A longer message (a list, a paragraph, buttons): the text keeps the secondary text colour, and only the border,
     // the wash and the icon carry the tone. A short message takes the tone's colour.
     plain?: boolean;
+    // A flat row with the tone's rail, for a dialog's body, whose frame is the dialog's: the form a block, a popover and
+    // a confirm give it by themselves.
+    flat?: boolean;
     icon?: SuiteIcon;
     children?: React.ReactNode;
 };
@@ -133,6 +136,7 @@ export function Callout({
     busy,
     busyLabel,
     plain,
+    flat,
     icon,
     className,
     children,
@@ -146,6 +150,7 @@ export function Callout({
             data-tone={tone}
             data-compact={compact ? "" : undefined}
             data-plain={plain ? "" : undefined}
+            data-flat={flat ? "" : undefined}
         >
             {busy ? <DominoLoader label={busyLabel} /> : <Icon className="df-callout-icon" aria-hidden />}
             <div className="df-callout-body">{children}</div>

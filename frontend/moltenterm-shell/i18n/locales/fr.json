@@ -13075,6 +13075,15 @@
                 "doneguessed": "Redémarré. MoltenTerm n'a pas pu savoir quelle session de {agent} tournait ici, donc {agent} rouvre sa plus récente dans ce dossier ({command})."
             }
         },
+        "filegive": {
+            "noinstruction": "Écrivez ce que l'agent doit faire de ces fichiers : rien n'a été tapé.",
+            "nofiles": "Aucun de ces fichiers ne peut être nommé à un agent : rien n'a été tapé.",
+            "toolong": "Le message ferait {count} caractères, au-delà des {limit} qu'on peut donner à un agent d'un coup : raccourcissez la consigne ou confiez moins de fichiers. Rien n'a été tapé.",
+            "unsafe": "Le message contient ce qui ne peut pas être tapé : rien n'a été tapé.",
+            "error": "{agent} s'est arrêté sur une erreur : rien n'a été tapé.",
+            "othertab": "Cet agent n'est pas dans cette vue : rien n'a été tapé.",
+            "noadapter": "MoltenTerm ne sait pas encore taper dans {agent} : rien n'a été tapé."
+        },
         "mission": {
             "launch": {
                 "interrupted": "MoltenTerm s'est arrêté pendant le démarrage de la version.",
@@ -16422,9 +16431,68 @@
         "failed": "Copie impossible",
         "clear": "Effacer la sélection",
         "clearTip": "Effacer la sélection (Échap)",
+        "giveLabel": "Confier à un agent",
+        "giveTip": "Taper ces chemins dans l'invite d'un agent, avec votre propre consigne",
+        "given": "Confié à {name}",
+        "giveTyped": "Tapé pour {name}",
         "menu": {
             "copyPaths": "Copier {count} chemins",
+            "give": "Confier {count} éléments à un agent",
             "only": "Seulement «\u00a0{name}\u00a0»"
+        },
+        "giveDialog": {
+            "title": {
+                "one": "Confier {count} élément à un agent",
+                "other": "Confier {count} éléments à un agent"
+            },
+            "close": "Fermer",
+            "cancel": "Annuler",
+            "files": "Fichiers",
+            "instruction": "Que doit faire l'agent avec ces fichiers ?",
+            "agent": "Agent",
+            "noAgent": "Aucun agent ne tourne dans cette vue",
+            "noAgentHint": "Démarrez un agent dans un panneau de cette vue, puis confiez-lui les fichiers.",
+            "idle": "en attente d'une saisie",
+            "working": "{name} travaille",
+            "waiting": "{name} attend votre réponse",
+            "error": "{name} s'est arrêté sur une erreur",
+            "why": {
+                "working": "Il pourra recevoir une fois en attente d'une saisie.",
+                "waiting": "Il pourra recevoir une fois en attente d'une saisie.",
+                "error": "Il pourra recevoir une fois revenu à son invite.",
+                "notlocal": "Son terminal est sur un autre ordinateur : MoltenTerm ne peut pas y taper.",
+                "noadapter": "MoltenTerm ne sait pas encore taper dans {tool}.",
+                "noagent": "Plus aucun agent ne tourne dans ce panneau.",
+                "gone": "Ce panneau n'est plus dans cette vue."
+            },
+            "left": {
+                "control": "Non envoyé : son nom contient des caractères de contrôle",
+                "space": "Non envoyé : son nom commence ou finit par une espace",
+                "invalid": "Non envoyé : son nom n'est pas un texte valide",
+                "relative": "Non envoyé : il n'a pas de chemin complet"
+            },
+            "outside": {
+                "project": {
+                    "one": "{count} fichier est hors du projet {name}. L'agent reçoit son chemin seulement : MoltenTerm n'ouvre aucun nouvel accès.",
+                    "other": "{count} fichiers sont hors du projet {name}. L'agent reçoit leurs chemins seulement : MoltenTerm n'ouvre aucun nouvel accès."
+                },
+                "workspace": {
+                    "one": "{count} fichier est hors de {name}, le dossier de cet espace de travail. L'agent reçoit son chemin seulement : MoltenTerm n'ouvre aucun nouvel accès.",
+                    "other": "{count} fichiers sont hors de {name}, le dossier de cet espace de travail. L'agent reçoit leurs chemins seulement : MoltenTerm n'ouvre aucun nouvel accès."
+                },
+                "context": {
+                    "one": "{count} fichier est hors de {name}, le dossier de ce contexte. L'agent reçoit son chemin seulement : MoltenTerm n'ouvre aucun nouvel accès.",
+                    "other": "{count} fichiers sont hors de {name}, le dossier de ce contexte. L'agent reçoit leurs chemins seulement : MoltenTerm n'ouvre aucun nouvel accès."
+                }
+            },
+            "receives": "Ce que reçoit l'agent",
+            "send": "Envoyer",
+            "sendHint": "Tapé dans l'invite de {name}, puis envoyé une fois.",
+            "need": "Écrivez ce que l'agent doit faire, et choisissez un agent",
+            "checking": "Vérification des fichiers et des agents",
+            "noFiles": "Aucun de ces fichiers ne peut être nommé à un agent.",
+            "tooLong": "Le message ferait {count} caractères, au-delà des {limit} qu'on peut donner à un agent d'un coup. Raccourcissez la consigne ou confiez moins de fichiers.",
+            "checkFailed": "MoltenTerm n'a pas pu vérifier les fichiers et les agents. Fermez cette fenêtre et réessayez."
         }
     },
     "agc": {

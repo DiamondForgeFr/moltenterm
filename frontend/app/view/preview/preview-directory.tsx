@@ -41,6 +41,7 @@ import {
     LineDelayMs,
     useAfter,
 } from "../../../moltenterm-shell/file-select/file-remove-views"; // MOLTENTERM-PATCH (#2899)
+import { useGiveHost } from "../../../moltenterm-shell/file-select/give-host"; // MOLTENTERM-PATCH (#2899)
 import { actionsFor, SelectionActions } from "../../../moltenterm-shell/file-select/selection-actions"; // MOLTENTERM-PATCH (#2899)
 import { SelectionBar } from "../../../moltenterm-shell/file-select/selection-bar"; // MOLTENTERM-PATCH (#2899)
 import { coversListing, listingFacts, useRemovalState } from "../../../moltenterm-shell/file-select/use-file-remove"; // MOLTENTERM-PATCH (#2899)
@@ -795,6 +796,8 @@ function DirectoryPreview({ model }: DirectoryPreviewProps) {
         setSearchText("");
         globalStore.set(model.directorySearchActive, false);
     }, [model]);
+    // MOLTENTERM-PATCH (#2899): the dialog that gives the selection to an agent of this panel's tab
+    const give = useGiveHost({ blockId: model.blockId, tabModel: model.tabModel, scopeAtom: model.confine.scopeAtom });
     const selection = useFileSelection({
         focusIndex,
         setFocusIndex,
@@ -805,6 +808,7 @@ function DirectoryPreview({ model }: DirectoryPreviewProps) {
         remove: (entries) => removal.ask(entries),
         filterText: searchText,
         clearFilter,
+        give: give.open,
     });
     const showRemoveLine = useAfter(removalState.phase === "running", LineDelayMs);
 
@@ -1114,6 +1118,8 @@ function DirectoryPreview({ model }: DirectoryPreviewProps) {
                 />
 
             </div>
+            {/* MOLTENTERM-PATCH (#2899): outside the listing, so its clicks and menus are not the listing's */}
+            {give.element}
             {entryManagerProps && (
                 <EntryManagerOverlay
                     {...entryManagerProps}

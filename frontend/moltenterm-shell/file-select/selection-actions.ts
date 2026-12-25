@@ -7,9 +7,12 @@
 
 import { isMacOS } from "@/util/platformutil";
 import { isLocalConnName } from "@/util/util";
-import { ClipboardList, Trash2, type LucideIcon } from "lucide-react";
+import { Bot, ClipboardList, Trash2, type LucideIcon } from "lucide-react";
 import { pathsText } from "./copy-paths";
 import type { SelectionEntry } from "./selection";
+
+// What an action that ends later than its click says once it did: the label that takes its button's place for a moment.
+export type ActionDone = { done: string };
 
 export type SelectionActionContext = {
     // The selected entries' paths, in the order of the listing, never "..".
@@ -21,6 +24,8 @@ export type SelectionActionContext = {
     // Asks the panel to trash these entries, or to delete them permanently on a connection: its question, its run and its
     // report (use-file-remove.ts).
     remove: (entries: readonly SelectionEntry[]) => void;
+    // Opens the dialog that gives the selection to an agent, which the panel hosts; it answers once the dialog is closed.
+    give?: (paths: string[], conn: string) => Promise<ActionDone | void>;
 };
 
 export type SelectionActionDecl = {
@@ -38,7 +43,8 @@ export type SelectionActionDecl = {
     // The line of the context menu of a selected row that does this to the whole selection, with {count}; none for an
     // action the menu does not carry.
     menuKey?: string;
-    run: (ctx: SelectionActionContext) => Promise<boolean | void> | boolean | void;
+    // False says it failed; a `done` label replaces doneKey's word when the action only knows it once it ended.
+    run: (ctx: SelectionActionContext) => Promise<boolean | void | ActionDone> | boolean | void | ActionDone;
 };
 
 export type ClipboardWriter = (text: string) => Promise<void>;
@@ -112,4 +118,14 @@ export function actionsFor(decls: SelectionActionDecl[], conn: string): Selectio
     return decls.map((decl) => (decl.onConnection == null ? decl : { ...decl, ...decl.onConnection }));
 }
 
-export const SelectionActions: SelectionActionDecl[] = orderedActions([TrashAction, CopyPathsAction]);
+// The panel's own listing opens the dialog: with no host the action does nothing and says it failed.
+export const GiveAction: SelectionActionDecl = {
+    id: "give",
+    labelKey: "fileSelect.giveLabel",
+    tipKey: "fileSelect.giveTip",
+    icon: Bot,
+    menuKey: "fileSelect.menu.give",
+    run: (ctx) => (ctx.give != null && ctx.paths.length > 0 ? ctx.give(ctx.paths, ctx.conn) : false),
+};
+
+export const SelectionActions: SelectionActionDecl[] = orderedActions([TrashAction, CopyPathsAction, GiveAction]);

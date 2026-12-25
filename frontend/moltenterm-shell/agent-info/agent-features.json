@@ -151,6 +151,10 @@
         {
             "id": "busyclose",
             "name": "Busy agent guard on close"
+        },
+        {
+            "id": "filegive",
+            "name": "Files given from the file panel, typed into the prompt with the developer's instruction"
         }
     ],
     "agents": [
@@ -202,6 +206,11 @@
                     "level": "native",
                     "note": "types /effort; Claude's models",
                     "adapter": "agentcontinuity/effort.go, termupdate/agenteffort.go"
+                },
+                "filegive": {
+                    "level": "adapted",
+                    "note": "the files' paths and the developer's instruction are typed into the prompt as one paste, the same text and the same checks for every agent with an adapter; the agent's own prompt rules (its shell mode, an unsent draft) decide whether it is also sent",
+                    "adapter": "filegive/filegive.go, termupdate/shareline.go"
                 },
                 "filepanel": {
                     "level": "adapted",
@@ -348,6 +357,11 @@
                     "level": "adapted",
                     "note": "keyboard shortcuts, levels from the models cache",
                     "adapter": "agentcontinuity/effort.go, termupdate/agenteffort.go"
+                },
+                "filegive": {
+                    "level": "adapted",
+                    "note": "the files' paths and the developer's instruction are typed into the prompt as one paste, the same text and the same checks for every agent with an adapter; the agent's own prompt rules (its shell mode, an unsent draft) decide whether it is also sent",
+                    "adapter": "filegive/filegive.go, termupdate/shareline.go"
                 },
                 "filepanel": {
                     "level": "adapted",
@@ -497,6 +511,11 @@
                     "note": "configured model aliases and -m; /model is Kimi's picker, effort is replayed but not set",
                     "adapter": "agentcontinuity/kimi.go"
                 },
+                "filegive": {
+                    "level": "adapted",
+                    "note": "the files' paths and the developer's instruction are typed into the prompt as one paste, the same text and the same checks for every agent with an adapter; the agent's own prompt rules (its shell mode, an unsent draft) decide whether it is also sent",
+                    "adapter": "filegive/filegive.go, termupdate/shareline.go"
+                },
                 "filepanel": {
                     "level": "adapted",
                     "note": "molten files, known from the guides",
@@ -640,6 +659,10 @@
                     "level": "none",
                     "reason": "noadapter"
                 },
+                "filegive": {
+                    "level": "none",
+                    "reason": "noadapter"
+                },
                 "filepanel": {
                     "level": "none",
                     "reason": "noadapter"
@@ -773,6 +796,10 @@
                     "level": "none",
                     "reason": "noadapter"
                 },
+                "filegive": {
+                    "level": "none",
+                    "reason": "noadapter"
+                },
                 "filepanel": {
                     "level": "none",
                     "reason": "noadapter"
@@ -899,6 +926,10 @@
                     "adapter": "agentstate.go (AgentKinds), agentproc.go"
                 },
                 "effort": {
+                    "level": "none",
+                    "reason": "noadapter"
+                },
+                "filegive": {
                     "level": "none",
                     "reason": "noadapter"
                 },
@@ -1033,6 +1064,10 @@
                     "level": "none",
                     "reason": "noadapter"
                 },
+                "filegive": {
+                    "level": "none",
+                    "reason": "noadapter"
+                },
                 "filepanel": {
                     "level": "none",
                     "reason": "noadapter"
@@ -1161,6 +1196,10 @@
                     "adapter": "agentstate.go (AgentKinds), agentproc.go"
                 },
                 "effort": {
+                    "level": "none",
+                    "reason": "noadapter"
+                },
+                "filegive": {
                     "level": "none",
                     "reason": "noadapter"
                 },
@@ -1295,6 +1334,10 @@
                     "level": "none",
                     "reason": "noadapter"
                 },
+                "filegive": {
+                    "level": "none",
+                    "reason": "noadapter"
+                },
                 "filepanel": {
                     "level": "none",
                     "reason": "noadapter"
@@ -1426,6 +1469,10 @@
                     "level": "none",
                     "reason": "noadapter"
                 },
+                "filegive": {
+                    "level": "none",
+                    "reason": "noadapter"
+                },
                 "filepanel": {
                     "level": "none",
                     "reason": "noadapter"
@@ -1554,6 +1601,10 @@
                     "adapter": "agentstate.go (AgentKinds), agentproc.go"
                 },
                 "effort": {
+                    "level": "none",
+                    "reason": "noadapter"
+                },
+                "filegive": {
                     "level": "none",
                     "reason": "noadapter"
                 },
@@ -1690,6 +1741,11 @@
                     "reason": "modelunverified",
                     "note": "the models and effort levels offered are Anthropic's; the provider maps them to its own models",
                     "adapter": "agentcontinuity/effort.go, agentstate.go (Provider)"
+                },
+                "filegive": {
+                    "level": "adapted",
+                    "note": "the files' paths and the developer's instruction are typed into the prompt as one paste, the same text and the same checks for every agent with an adapter; the agent's own prompt rules (its shell mode, an unsent draft) decide whether it is also sent",
+                    "adapter": "filegive/filegive.go, termupdate/shareline.go"
                 },
                 "filepanel": {
                     "level": "adapted",
@@ -1833,6 +1889,11 @@
                     "reason": "modelunverified",
                     "note": "the models and effort levels offered are Anthropic's; the provider maps them to its own models",
                     "adapter": "agentcontinuity/effort.go, agentstate.go (Provider)"
+                },
+                "filegive": {
+                    "level": "adapted",
+                    "note": "the files' paths and the developer's instruction are typed into the prompt as one paste, the same text and the same checks for every agent with an adapter; the agent's own prompt rules (its shell mode, an unsent draft) decide whether it is also sent",
+                    "adapter": "filegive/filegive.go, termupdate/shareline.go"
                 },
                 "filepanel": {
                     "level": "adapted",

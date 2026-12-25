@@ -13075,6 +13075,15 @@
                 "doneguessed": "Restarted. MoltenTerm could not tell which {agent} session ran here, so {agent} reopens its most recent one in this folder ({command})."
             }
         },
+        "filegive": {
+            "noinstruction": "Write what the agent should do with these files: nothing was typed.",
+            "nofiles": "None of these files can be named to an agent: nothing was typed.",
+            "toolong": "The message would be {count} characters, over the {limit} an agent can be given at once: shorten the instruction or give fewer files. Nothing was typed.",
+            "unsafe": "The message holds what cannot be typed: nothing was typed.",
+            "error": "{agent} stopped on an error: nothing was typed.",
+            "othertab": "This agent is not in this view: nothing was typed.",
+            "noadapter": "MoltenTerm cannot type into {agent} yet: nothing was typed."
+        },
         "mission": {
             "launch": {
                 "interrupted": "MoltenTerm stopped while the version was starting.",
@@ -16422,9 +16431,68 @@
         "failed": "Could not copy",
         "clear": "Clear the selection",
         "clearTip": "Clear the selection (Esc)",
+        "giveLabel": "Give to an agent",
+        "giveTip": "Type these paths into an agent's prompt, with your own instruction",
+        "given": "Given to {name}",
+        "giveTyped": "Typed for {name}",
         "menu": {
             "copyPaths": "Copy {count} paths",
+            "give": "Give {count} items to an agent",
             "only": "Only “{name}”"
+        },
+        "giveDialog": {
+            "title": {
+                "one": "Give {count} item to an agent",
+                "other": "Give {count} items to an agent"
+            },
+            "close": "Close",
+            "cancel": "Cancel",
+            "files": "Files",
+            "instruction": "What should the agent do with these files?",
+            "agent": "Agent",
+            "noAgent": "No agent runs in this view",
+            "noAgentHint": "Start an agent in a panel of this view, then give it the files.",
+            "idle": "waiting for input",
+            "working": "{name} is working",
+            "waiting": "{name} is waiting for your answer",
+            "error": "{name} stopped on an error",
+            "why": {
+                "working": "It can receive once it waits for input.",
+                "waiting": "It can receive once it waits for input.",
+                "error": "It can receive once it is back at its prompt.",
+                "notlocal": "Its terminal is on another computer: MoltenTerm cannot type into it.",
+                "noadapter": "MoltenTerm cannot type into {tool} yet.",
+                "noagent": "No agent runs in this panel any more.",
+                "gone": "This panel is no longer in this view."
+            },
+            "left": {
+                "control": "Not sent: its name holds control characters",
+                "space": "Not sent: its name starts or ends with a space",
+                "invalid": "Not sent: its name is not valid text",
+                "relative": "Not sent: it has no full path"
+            },
+            "outside": {
+                "project": {
+                    "one": "{count} file is outside the project {name}. The agent gets its path only: MoltenTerm opens no new access.",
+                    "other": "{count} files are outside the project {name}. The agent gets their paths only: MoltenTerm opens no new access."
+                },
+                "workspace": {
+                    "one": "{count} file is outside {name}, the folder of this workspace. The agent gets its path only: MoltenTerm opens no new access.",
+                    "other": "{count} files are outside {name}, the folder of this workspace. The agent gets their paths only: MoltenTerm opens no new access."
+                },
+                "context": {
+                    "one": "{count} file is outside {name}, the folder of this context. The agent gets its path only: MoltenTerm opens no new access.",
+                    "other": "{count} files are outside {name}, the folder of this context. The agent gets their paths only: MoltenTerm opens no new access."
+                }
+            },
+            "receives": "What the agent receives",
+            "send": "Send",
+            "sendHint": "Typed into {name}'s prompt, then submitted once.",
+            "need": "Write what the agent should do, and pick an agent",
+            "checking": "Checking the files and the agents",
+            "noFiles": "None of these files can be named to an agent.",
+            "tooLong": "The message would be {count} characters, over the {limit} an agent can be given at once. Shorten the instruction or give fewer files.",
+            "checkFailed": "MoltenTerm could not check the files and the agents. Close this window and try again."
         }
     },
     "agc": {

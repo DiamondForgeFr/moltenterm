@@ -176,6 +176,17 @@ describe("Callout (#2645)", () => {
         expect(html).not.toContain("df-callout-icon");
     });
 
+    it("is a flat row with its rail where the frame is a dialog's own, when asked for (#2899)", () => {
+        const html = renderToStaticMarkup(<Callout flat>Typed without Enter.</Callout>);
+        expect(html).toMatch(/^<div class="df-callout" data-tone="info" data-flat="">/);
+        expect(renderToStaticMarkup(<Callout>Typed.</Callout>)).not.toContain("data-flat");
+        const flat = rule(".df-callout[data-flat]");
+        expect(flat).toContain("border: 0;");
+        expect(flat).toContain("border-radius: 0;");
+        expect(flat).toContain("background: none;");
+        expect(rule(".df-callout[data-flat]::before")).toContain("background: var(--df-callout-icon);");
+    });
+
     it("takes the tone's colour for a short message, the secondary text for a plain one", () => {
         expect(rule('.df-callout[data-tone="danger"]')).toContain("--df-callout-fg: var(--df-state-blocked-text);");
         expect(rule('.df-callout[data-tone="warning"]')).toContain("--df-callout-fg: var(--df-state-warning);");

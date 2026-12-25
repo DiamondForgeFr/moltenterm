@@ -7,8 +7,8 @@
 import { Trash2 } from "lucide-react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import { SelectionActions, type SelectionActionDecl } from "./selection-actions";
-import { keepButtonKeys, SelectionBar, selectionBarCompact } from "./selection-bar";
+import { CopyPathsAction, GiveAction, SelectionActions, type SelectionActionDecl } from "./selection-actions";
+import { feedbackLabel, feedbackOf, keepButtonKeys, SelectionBar, selectionBarCompact } from "./selection-bar";
 
 const context = () => ({
     paths: ["/work/demo/a", "/work/demo/b"],
@@ -35,16 +35,18 @@ function bar(props: Partial<React.ComponentProps<typeof SelectionBar>> = {}): st
 }
 
 describe("the bar", () => {
-    it("is a toolbar named Selection, with the count, Move to trash, Copy paths and Clear, and nothing else", () => {
+    it("is a toolbar named Selection, with the count, Move to trash, Copy paths, Give to an agent and Clear, and nothing else", () => {
         const html = bar();
         expect(html).toContain('role="toolbar"');
         expect(html).toContain('aria-label="Selection"');
         expect(html).toMatch(/data-testid="file-select-count"[^>]*>.*>3<.*selected/);
-        expect(html.match(/<button/g)).toHaveLength(3);
+        expect(html.match(/<button/g)).toHaveLength(SelectionActions.length + 1);
         expect(html).toContain('data-testid="file-select-action-trash"');
         expect(html).toContain("Move to trash");
         expect(html).toContain('data-testid="file-select-action-copy-paths"');
         expect(html).toContain("Copy paths");
+        expect(html).toContain('data-testid="file-select-action-give"');
+        expect(html).toContain("Give to an agent");
         expect(html).toContain('data-testid="file-select-clear"');
     });
 
@@ -55,10 +57,19 @@ describe("the bar", () => {
         expect(bar({ inert: false })).not.toContain("inert");
     });
 
+    it("puts the actions in the mockup's order: Move to trash, Copy paths, Give to an agent, then Clear", () => {
+        const html = bar();
+        expect(html.indexOf("file-select-action-trash")).toBeLessThan(html.indexOf("file-select-action-copy-paths"));
+        expect(html.indexOf("file-select-action-copy-paths")).toBeLessThan(html.indexOf("file-select-action-give"));
+        expect(html.indexOf("file-select-action-give")).toBeLessThan(html.indexOf("file-select-clear"));
+    });
+
     it("gives every button an accessible name and a tip, and the tips are data-tip, never title", () => {
         const html = bar();
         expect(html).toContain('aria-label="Copy paths"');
         expect(html).toContain('data-tip="One full path per line"');
+        expect(html).toContain('aria-label="Give to an agent"');
+        expect(html).toContain('data-tip="Type these paths into an agent&#x27;s prompt, with your own instruction"');
         expect(html).toContain('aria-label="Clear the selection"');
         expect(html).toContain('data-tip="Clear the selection (Esc)"');
         expect(html).not.toContain("title=");
@@ -86,9 +97,10 @@ describe("the bar", () => {
 
     it("draws one button per declared action, in the list's order, before Clear", () => {
         const html = bar({ actions: [...SelectionActions, ExtraAction] });
-        expect(html.match(/<button/g)).toHaveLength(4);
+        expect(html.match(/<button/g)).toHaveLength(SelectionActions.length + 2);
         expect(html.indexOf("file-select-action-trash")).toBeLessThan(html.indexOf("file-select-action-copy-paths"));
-        expect(html.indexOf("file-select-action-copy-paths")).toBeLessThan(html.indexOf("file-select-action-extra"));
+        expect(html.indexOf("file-select-action-copy-paths")).toBeLessThan(html.indexOf("file-select-action-give"));
+        expect(html.indexOf("file-select-action-give")).toBeLessThan(html.indexOf("file-select-action-extra"));
         expect(html.indexOf("file-select-action-extra")).toBeLessThan(html.indexOf("file-select-clear"));
     });
 
@@ -125,6 +137,27 @@ describe("folded", () => {
         expect(selectionBarCompact(threshold, 1, false)).toBe(false);
         expect(selectionBarCompact(threshold, 3, false)).toBe(true);
         expect(selectionBarCompact(threshold, 1, true)).toBe(true);
+    });
+});
+
+describe("what the bar says once an action answered", () => {
+    it("says nothing for an action with no word, whether it ended well or the developer left it", () => {
+        expect(feedbackOf(GiveAction, undefined)).toBeNull();
+        expect(feedbackOf(GiveAction, true)).toBeNull();
+    });
+
+    it("says the word the action gave, such as who the files were given to", () => {
+        const next = feedbackOf(GiveAction, { done: "Given to Albane" });
+        expect(next).toEqual({ id: "give", ok: true, label: "Given to Albane" });
+        expect(feedbackLabel(GiveAction, next)).toBe("Given to Albane");
+    });
+
+    it("says the action's own word when it has one, and the failure when it failed", () => {
+        const ok = feedbackOf(CopyPathsAction, true);
+        expect(feedbackLabel(CopyPathsAction, ok)).toBe("Copied");
+        const failed = feedbackOf(CopyPathsAction, false);
+        expect(failed).toEqual({ id: "copy-paths", ok: false, label: undefined });
+        expect(feedbackLabel(CopyPathsAction, failed)).toBe("Could not copy");
     });
 });
 
