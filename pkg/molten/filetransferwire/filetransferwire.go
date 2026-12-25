@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/wavetermdev/waveterm/pkg/molten/filetransfer"
+	"github.com/wavetermdev/waveterm/pkg/panichandler"
 	"github.com/wavetermdev/waveterm/pkg/wavebase"
 	"github.com/wavetermdev/waveterm/pkg/wshrpc"
 	"github.com/wavetermdev/waveterm/pkg/wshutil"
@@ -31,6 +32,9 @@ func WithRpcCancel(ctx context.Context) (context.Context, context.CancelFunc) {
 func withCancelWhen(ctx context.Context, isCanceled func(context.Context) bool, every time.Duration) (context.Context, context.CancelFunc) {
 	runCtx, cancel := context.WithCancel(ctx)
 	go func() {
+		defer func() {
+			panichandler.PanicHandler("molten:filetransferwire:cancel", recover())
+		}()
 		ticker := time.NewTicker(every)
 		defer ticker.Stop()
 		for {
