@@ -1,0 +1,164 @@
+{
+    "limit": 4000,
+    "heading": "Files:",
+    "compose": [
+        {
+            "name": "the instruction, a Files: line and one path per line, in order",
+            "instruction": "Compare these files and list what is out of date.",
+            "texts": ["/home/sam/atlas/docs/api-notes.md", "/home/sam/atlas/docs/architecture.md"],
+            "cleaned": "Compare these files and list what is out of date.",
+            "message": "Compare these files and list what is out of date.\nFiles:\n/home/sam/atlas/docs/api-notes.md\n/home/sam/atlas/docs/architecture.md"
+        },
+        {
+            "name": "line breaks stay, a carriage return becomes one, the edges are trimmed",
+            "instruction": "  first line\r\nsecond line\rthird\r\n\r\n  ",
+            "texts": ["/a/b"],
+            "cleaned": "first line\nsecond line\nthird",
+            "message": "first line\nsecond line\nthird\nFiles:\n/a/b"
+        },
+        {
+            "name": "an escape sequence ends no paste: the escape and the end-of-text keys are dropped, the rest is text",
+            "instruction": "ok\u001b[201~\u0003 \u001b[200~\r\nnext",
+            "texts": ["/a/b"],
+            "cleaned": "ok[201~ [200~\nnext",
+            "message": "ok[201~ [200~\nnext\nFiles:\n/a/b"
+        },
+        {
+            "name": "tabs, null, delete and the C1 controls are dropped",
+            "instruction": "a\tb\u0000c\u007fd\u0085e",
+            "texts": ["/a/b"],
+            "cleaned": "abcde",
+            "message": "abcde\nFiles:\n/a/b"
+        },
+        {
+            "name": "direction marks are kept: they press no key and end nothing",
+            "instruction": "before \u202eevil\u202c \u2066x\u2069 \u200f after",
+            "texts": ["/a/b"],
+            "cleaned": "before \u202eevil\u202c \u2066x\u2069 \u200f after",
+            "message": "before \u202eevil\u202c \u2066x\u2069 \u200f after\nFiles:\n/a/b"
+        },
+        {
+            "name": "a byte order mark and a line separator inside are text",
+            "instruction": "\ufeffhello\u2028world",
+            "texts": ["/a/b"],
+            "cleaned": "\ufeffhello\u2028world",
+            "message": "\ufeffhello\u2028world\nFiles:\n/a/b"
+        },
+        {
+            "name": "white space of any kind at the edges is trimmed",
+            "instruction": "\u2028 \u00a0edge\u3000\u202f",
+            "texts": ["/a/b"],
+            "cleaned": "edge",
+            "message": "edge\nFiles:\n/a/b"
+        },
+        {
+            "name": "the length counts characters, not code units",
+            "instruction": "\ud83d\udc4d ok",
+            "texts": ["/a"],
+            "cleaned": "\ud83d\udc4d ok",
+            "message": "\ud83d\udc4d ok\nFiles:\n/a",
+            "length": 14
+        },
+        {
+            "name": "paths keep their order and their characters",
+            "instruction": "Read them",
+            "texts": ["/b/z", "/a/\u00e9 \u00fc.md", "/c/\u540d\u524d.txt"],
+            "cleaned": "Read them",
+            "message": "Read them\nFiles:\n/b/z\n/a/\u00e9 \u00fc.md\n/c/\u540d\u524d.txt"
+        }
+    ],
+    "files": [
+        {
+            "name": "a file of this computer",
+            "conn": "",
+            "path": "/home/sam/a.md",
+            "text": "/home/sam/a.md",
+            "status": "ok"
+        },
+        {
+            "name": "a named local connection",
+            "conn": "local:laptop",
+            "path": "/home/sam/a.md",
+            "text": "/home/sam/a.md",
+            "status": "ok"
+        },
+        {
+            "name": "a folder listed with its separator",
+            "conn": "",
+            "path": "/home/sam/docs/",
+            "text": "/home/sam/docs",
+            "status": "ok"
+        },
+        { "name": "the root", "conn": "", "path": "/", "text": "/", "status": "ok" },
+        {
+            "name": "a file of another computer is the address the panel uses",
+            "conn": "build-box",
+            "path": "/srv/atlas/a.md",
+            "text": "wsh://build-box//srv/atlas/a.md",
+            "status": "ok"
+        },
+        {
+            "name": "an escape sequence in a name",
+            "conn": "",
+            "path": "/home/sam/notes\u001b[2K.md",
+            "text": "",
+            "status": "control"
+        },
+        { "name": "a line feed in a name", "conn": "", "path": "/home/sam/a\nb", "text": "", "status": "control" },
+        {
+            "name": "a carriage return in a name",
+            "conn": "",
+            "path": "/home/sam/a\rb",
+            "text": "",
+            "status": "control"
+        },
+        { "name": "a tab in a name", "conn": "", "path": "/home/sam/a\tb", "text": "", "status": "control" },
+        { "name": "end of text in a name", "conn": "", "path": "/home/sam/a\u0003b", "text": "", "status": "control" },
+        { "name": "delete in a name", "conn": "", "path": "/home/sam/a\u007fb", "text": "", "status": "control" },
+        { "name": "a C1 control in a name", "conn": "", "path": "/home/sam/a\u0085b", "text": "", "status": "control" },
+        {
+            "name": "a line separator in a name",
+            "conn": "",
+            "path": "/home/sam/a\u2028b",
+            "text": "",
+            "status": "control"
+        },
+        {
+            "name": "a control character in the name of a file of another computer",
+            "conn": "build-box",
+            "path": "/srv/a\u001bb",
+            "text": "",
+            "status": "control"
+        },
+        {
+            "name": "a trailing space would be trimmed: another file",
+            "conn": "",
+            "path": "/home/sam/a.md ",
+            "text": "",
+            "status": "space"
+        },
+        { "name": "text that is not valid", "conn": "", "path": "/home/sam/a\ufffdb", "text": "", "status": "invalid" },
+        {
+            "name": "a relative path is not an absolute one",
+            "conn": "",
+            "path": "docs/a.md",
+            "text": "",
+            "status": "relative"
+        },
+        { "name": "an empty path", "conn": "", "path": "", "text": "", "status": "relative" },
+        {
+            "name": "a direction mark in a name is kept, the dialog shows it",
+            "conn": "",
+            "path": "/home/sam/invoice\u202efdp.exe",
+            "text": "/home/sam/invoice\u202efdp.exe",
+            "status": "ok"
+        },
+        {
+            "name": "a space inside a name is a name",
+            "conn": "",
+            "path": "/home/sam/my notes.md",
+            "text": "/home/sam/my notes.md",
+            "status": "ok"
+        }
+    ]
+}

@@ -305,7 +305,8 @@
        page's ground it stays the box above. */
     .df-block .df-callout,
     .df-popover .df-callout,
-    .df-confirm .df-callout {
+    .df-confirm .df-callout,
+    .df-callout[data-flat] {
         --df-rail-width: 3px;
         position: relative;
         padding-left: calc(var(--df-rail-width) + 9px);
@@ -316,7 +317,8 @@
 
     .df-block .df-callout::before,
     .df-popover .df-callout::before,
-    .df-confirm .df-callout::before {
+    .df-confirm .df-callout::before,
+    .df-callout[data-flat]::before {
         content: "";
         position: absolute;
         inset: 0 auto 0 0;

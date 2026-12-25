@@ -325,7 +325,8 @@ card: each has its own outline, so a second bordered, rounded box in its body ad
   (`.df-block .df-callout`): no border, no radius, no wash, its tone told by the rail on its left (`--df-callout-icon`) and
   by its icon. Directly in a block's body it runs flush with the block between two hairlines; in `BlockRows` it is one of
   the rows. A caller writes `<Callout>` and nothing more; it never draws its own tinted box (`border-warning/40
-  bg-warning/10`), which the guard reads as a frame.
+  bg-warning/10`), which the guard reads as a frame. A dialog's body is such a place too, but its frame is the dialog's own,
+  not a class the stylesheet can name: the caller there writes `<Callout flat>` (`data-flat`, #2899), the same flat row.
 - **One form per place.** A component that stands on a page's ground (above or under the blocks) may be a framed card; the
   same component inside a block is a flat row. It takes the place as a prop (`inBlock`), never a second component. A card
   written in a stylesheet takes the flat form as a rule of the frame (`.df-block .mt-lib-pcard`), which the guard finds.

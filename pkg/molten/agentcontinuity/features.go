@@ -106,6 +106,7 @@ const (
 	FeatWorktreeName  = "worktreename"
 	FeatTermCopy      = "termcopy"
 	FeatBusyClose     = "busyclose"
+	FeatFileGive      = "filegive"
 )
 
 var validLevels = []string{LevelNative, LevelAdapted, LevelProcessOnly, LevelNone}
@@ -147,6 +148,7 @@ var AllFeatures = []FeatureInfo{
 	{Id: FeatWorktreeName, Name: "Agent name in a worktree"},
 	{Id: FeatTermCopy, Name: "Copy from the terminal"},
 	{Id: FeatBusyClose, Name: "Busy agent guard on close"},
+	{Id: FeatFileGive, Name: "Files given from the file panel, typed into the prompt with the developer's instruction"},
 }
 
 // FeatureSupport is one cell. Reason: why it is not native (required for process-only and none); Note: how it works
@@ -309,6 +311,11 @@ var processHandoff = FeatureSupport{Level: LevelProcessOnly, Reason: ReasonNoMcp
 var processWorktreeName = FeatureSupport{Level: LevelProcessOnly, Reason: ReasonNoAdapter, Note: "named from its process", Adapter: "agentstate.go, mission/upcoming_attribution.go"}
 var shellBusyClose = FeatureSupport{Level: LevelProcessOnly, Reason: ReasonNoHooks, Note: "the shell integration's running command; works for any program", Adapter: "FS/busy-close-model.ts"}
 
+// fileGive is one cell for every agent MoltenTerm can type into: the same message, typed by the same guarded path
+// (a bracketed paste with no key in it), whatever the agent; only the agent's own prompt rules (its shell mode) differ,
+// and termupdate owns them. An agent with no adapter is never typed into, so its cell is none.
+var fileGive = FeatureSupport{Level: LevelAdapted, Note: "the files' paths and the developer's instruction are typed into the prompt as one paste, the same text and the same checks for every agent with an adapter; the agent's own prompt rules (its shell mode, an unsent draft) decide whether it is also sent", Adapter: "filegive/filegive.go, termupdate/shareline.go"}
+
 var claudeFeatures = map[string]FeatureSupport{
 	FeatDetect:        {Level: LevelNative, Note: "process name, versioned binary path", Adapter: "agentstate.go (AgentKinds), agentproc.go"},
 	FeatState:         {Level: LevelNative, Note: "SessionStart, UserPromptSubmit, PostToolUse, Notification, Stop and Subagent hooks", Adapter: "agentintegration.go, agenthook/hook.go"},
@@ -337,6 +344,7 @@ var claudeFeatures = map[string]FeatureSupport{
 	FeatWorktreeName:  {Level: LevelNative, Note: "its own .claude/worktrees folder", Adapter: "agentstate.go (WorktreesDir), mission/upcoming_attribution.go"},
 	FeatTermCopy:      {Level: LevelNative, Note: "margin glyphs, /copy", Adapter: "FS/term-copy/agent-copy-profiles.ts"},
 	FeatBusyClose:     {Level: LevelNative, Note: "the agent's state", Adapter: "FS/busy-close-model.ts"},
+	FeatFileGive:      fileGive,
 }
 
 var codexFeatures = map[string]FeatureSupport{
@@ -367,6 +375,7 @@ var codexFeatures = map[string]FeatureSupport{
 	FeatWorktreeName:  {Level: LevelProcessOnly, Reason: ReasonAgentSpecific, Note: "Codex has no worktree folder of its own; named from its process", Adapter: "agentstate.go, mission/upcoming_attribution.go"},
 	FeatTermCopy:      {Level: LevelAdapted, Note: "margin glyphs of its profile", Adapter: "FS/term-copy/agent-copy-profiles.ts"},
 	FeatBusyClose:     {Level: LevelNative, Note: "the agent's state", Adapter: "FS/busy-close-model.ts"},
+	FeatFileGive:      fileGive,
 }
 
 var geminiFeatures = plannedFeatures(map[string]FeatureSupport{
@@ -408,6 +417,7 @@ var kimiFeatures = map[string]FeatureSupport{
 	FeatWorktreeName:  {Level: LevelProcessOnly, Reason: ReasonAgentSpecific, Note: "Kimi has no worktree folder of its own; named from its process", Adapter: "agentstate.go, mission/upcoming_attribution.go"},
 	FeatTermCopy:      {Level: LevelNone, Reason: ReasonAgentSpecific, Note: "no Kimi terminal copy profile is declared"},
 	FeatBusyClose:     {Level: LevelNative, Note: "the agent's precise hook state", Adapter: "FS/busy-close-model.ts"},
+	FeatFileGive:      fileGive,
 }
 
 var qwenFeatures = plannedFeatures(map[string]FeatureSupport{

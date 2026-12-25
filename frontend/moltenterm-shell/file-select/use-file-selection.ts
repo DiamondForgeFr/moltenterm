@@ -59,6 +59,8 @@ export type FileSelectionOptions = {
     // (a Backspace edits it): the keys that trash must not be taken for the editing of that text.
     filterText?: string;
     clearFilter?: () => void;
+    // Opens the dialog that gives the selection to an agent (the panel hosts it): the selection's Give action calls it.
+    give?: SelectionActionContext["give"];
     // The platform, for a test; the app's own by default.
     mac?: boolean;
 };
@@ -265,6 +267,7 @@ export class FileSelection {
             entries: selectedEntries(this.state, this.rows),
             conn: this.opts.conn,
             remove: (entries) => this.remove(entries),
+            give: this.opts.give,
         };
     }
 

@@ -8,7 +8,7 @@
 import { Copy } from "lucide-react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SelectionRow } from "./selection";
-import type { SelectionActionDecl } from "./selection-actions";
+import { SelectionActions, type SelectionActionDecl } from "./selection-actions";
 import { FileSelection, selectionAnnouncement, type FileSelectionOptions } from "./use-file-selection";
 
 const Names = ["alpha", "bravo", "charlie", "delta", "echo", "foxtrot"];
@@ -331,11 +331,15 @@ describe("the context menu of a row", () => {
         s.handleKey(press({ key: "ArrowDown", shift: true }));
         s.handleKey(press({ key: "ArrowDown", shift: true }));
         const menu = s.menuFor("~/work/demo/bravo", "bravo", own);
-        expect(menu.map((item) => item.type ?? "item")).toEqual(["item", "item", "separator", "item"]);
-        expect(menu[0].label).toBe("Move 3 items to the trash");
-        expect(menu[1].label).toBe("Copy 3 paths");
-        expect(menu[3].label).toBe("Only “bravo”");
-        expect(menu[3].submenu).toBe(own);
+        const lines = SelectionActions.filter((action) => action.menuKey != null).length;
+        expect(menu.map((item) => item.type ?? "item")).toEqual([...Array(lines).fill("item"), "separator", "item"]);
+        expect(menu.slice(0, lines).map((item) => item.label)).toEqual([
+            "Move 3 items to the trash",
+            "Copy 3 paths",
+            "Give 3 items to an agent",
+        ]);
+        expect(menu[menu.length - 1].label).toBe("Only “bravo”");
+        expect(menu[menu.length - 1].submenu).toBe(own);
         expect(menu.flatMap((item) => (item.submenu ? [] : [item.label])).join(" ")).not.toMatch(/Rename|Delete|Open/);
     });
 
@@ -376,6 +380,30 @@ describe("the context menu of a row", () => {
         copyLine(remote.menuFor("~/work/demo/alpha", "alpha", own)).click();
         await vi.waitFor(() => expect(writeText).toHaveBeenCalledTimes(2), { timeout: 30000 });
         expect(writeText).toHaveBeenLastCalledWith("wsh://devbox/~/work/demo/alpha\nwsh://devbox/~/work/demo/bravo");
+    });
+});
+
+describe("giving the selection to an agent from the menu of a row", () => {
+    const own: ContextMenuItem[] = [{ label: "Open" }];
+
+    it("opens the dialog with the selected paths in the listing's order and the panel's connection", async () => {
+        const give = vi.fn().mockResolvedValue(undefined);
+        const s = makeSelection(listing(), { conn: "devbox", give });
+        s.clickRow({ shiftKey: false, metaKey: false, ctrlKey: false }, 4);
+        s.clickRow({ shiftKey: false, metaKey: true, ctrlKey: false }, 1);
+        s.menuFor("~/work/demo/bravo", "bravo", own)
+            .find((item) => item.label === "Give 2 items to an agent")
+            .click();
+        await vi.waitFor(() => expect(give).toHaveBeenCalledTimes(1), { timeout: 30000 });
+        expect(give).toHaveBeenLastCalledWith(["~/work/demo/bravo", "~/work/demo/echo"], "devbox");
+    });
+
+    it("gives nothing for a selection of nothing", async () => {
+        const give = vi.fn();
+        const s = makeSelection(listing(), { give });
+        const GiveAction = SelectionActions.find((action) => action.id === "give");
+        expect(await GiveAction.run(s.context())).toBe(false);
+        expect(give).not.toHaveBeenCalled();
     });
 });
 

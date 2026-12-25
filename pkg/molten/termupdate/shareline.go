@@ -75,6 +75,12 @@ func TypeMessageLine(ctx context.Context, blockId string, line string) AgentInpu
 	return u.typeTextUpTo(ctx, blockId, cleanMessage(line), true, MaxTypedMessage)
 }
 
+// CleanMessage is the text TypeMessageLine types for line, so a caller that shows or counts what an agent receives
+// reads the same text as the paste (file panel, #2899).
+func CleanMessage(line string) string {
+	return cleanMessage(line)
+}
+
 // cleanMessage keeps the line breaks the developer typed (Shift+Enter, #2237) as line feeds inside the paste, where
 // the agent takes them as text: no other control character, so nothing can end the paste or press a key. A carriage
 // return would submit, so it becomes a line feed.

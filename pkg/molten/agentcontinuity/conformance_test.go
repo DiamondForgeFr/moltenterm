@@ -63,6 +63,9 @@ var (
 	// Who the agent is reaches it by the SessionStart hook at every start, whether or not it browses (#3044).
 	identityHookConf = refHook + "TestSessionStartPlanReminder"
 	identityHookWire = refMolten + "TestSessionStartHookCarriesThePlanReminder"
+	// The files given from the file panel are one message for every agent MoltenTerm can type into (#2899): the same
+	// text from filegive, the same bytes into the terminal from termupdate.
+	fileGiveConf = []string{"pkg/molten/filegive:TestEveryCatalogAgentIsGivenTheSameText", "pkg/molten/termupdate:TestGivenFilesAreTypedAsOnePasteForEveryCatalogAgent"}
 )
 
 // conformanceCases: for every agent of the matrix, the tests of its native and adapted cells (process-only cells may
@@ -96,6 +99,7 @@ var conformanceCases = map[string]map[string][]string{
 		FeatWorktreeName:  {adapterConf, "pkg/molten/mission:TestBackgroundAttributionOrder"},
 		FeatTermCopy:      {frontTermCopy},
 		FeatBusyClose:     {frontBusyClose},
+		FeatFileGive:      fileGiveConf,
 	},
 	molten.AgentIdCodex: {
 		FeatDetect:        {adapterConf, refMolten + "TestMatchAgentCommand"},
@@ -123,6 +127,7 @@ var conformanceCases = map[string]map[string][]string{
 		FeatWorktreeName:  {adapterConf},
 		FeatTermCopy:      {frontTermCopy},
 		FeatBusyClose:     {frontBusyClose},
+		FeatFileGive:      fileGiveConf,
 	},
 	molten.AgentIdGemini: {
 		FeatDetect:     {refContinuity + "TestPlannedAgentConformance"},
@@ -151,6 +156,7 @@ var conformanceCases = map[string]map[string][]string{
 		FeatOnboarding:   {onboardingConf, "pkg/molten/onboarding:TestAgentInstallPagesDoNotUseArchivedRepositories"},
 		FeatWorktreeName: {adapterConf},
 		FeatBusyClose:    {frontBusyClose},
+		FeatFileGive:     fileGiveConf,
 	},
 	molten.AgentIdQwen:        subscriptionCliCases,
 	molten.AgentIdAntigravity: subscriptionCliCases,
