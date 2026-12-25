@@ -235,6 +235,7 @@ const FailedNoteKeys = new Map<string, string>([
     ["notsubmitted", "boss.panel.talk.notSubmitted"],
     ["humandraft", "boss.panel.talk.humanDraft"],
     ["unknownprompt", "boss.panel.talk.unknownPrompt"],
+    ["shellmode", "boss.panel.talk.shellMode"],
     ["noagent", "boss.panel.talk.agentStopped"],
     ["refused", "boss.panel.talk.refused"],
     ["terminal", "boss.panel.talk.noTerminal"],
@@ -315,6 +316,9 @@ export function talkNoteKey(state: TalkState): string {
 
 export type TalkWayOut = "chooseAgent" | "retry" | "openTerminal" | "clearAndSend";
 
+// The failures only an emptied prompt ends, which the developer's own click does.
+const ClearedByTheDeveloper = new Set(["unknownprompt", "humandraft", "shellmode"]);
+
 // The main way out of a failure: no failure is left without one (#2028), and his terminal is never it (#2257): talking
 // to him never needs leaving his layer. The terminal stays a secondary action (talkTerminalAside). Text in his prompt
 // that MoltenTerm did not type is never cleared but by the developer's own click (clearAndSend).
@@ -326,7 +330,8 @@ export function talkWayOut(state: TalkState): TalkWayOut {
         case "busy":
             return "retry";
         case "failed":
-            return state.reason === "unknownprompt" || state.reason === "humandraft" ? "clearAndSend" : "retry";
+            // Emptying the prompt also takes it out of its shell mode (#3094), which a retry never does.
+            return ClearedByTheDeveloper.has(state.reason) ? "clearAndSend" : "retry";
         case "unread":
         case "noreply":
             // His answer is only in his terminal (beside), and the field takes the next message: retrying is for when
@@ -355,8 +360,7 @@ export function talkTerminalAside(state: TalkState): boolean {
                 state.reason === "noagent" ||
                 state.reason === "notsubmitted" ||
                 state.reason === "refused" ||
-                state.reason === "humandraft" ||
-                state.reason === "unknownprompt"
+                ClearedByTheDeveloper.has(state.reason)
             );
         default:
             return false;

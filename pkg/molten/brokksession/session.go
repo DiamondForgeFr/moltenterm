@@ -66,6 +66,9 @@ const (
 	// ReasonUnknownPrompt: his prompt may hold text from before a restart; nothing was typed, the developer may empty
 	// it (Request.ClearPrompt).
 	ReasonUnknownPrompt = "unknownprompt"
+	// ReasonShellMode: his prompt may be in its shell mode (!), where the message would run as a command; nothing was
+	// typed, and emptying the prompt (Request.ClearPrompt) leaves the mode (#3094).
+	ReasonShellMode = "shellmode"
 	// ReasonUnsettled: his agent did not come to rest at its prompt (its turn or a call never ended) (#2257).
 	ReasonUnsettled = "unsettled"
 
@@ -163,6 +166,9 @@ type TypeOutcome struct {
 	HumanDraft bool
 	// UnknownPrompt: the prompt may hold text nobody saw (a restart): nothing was typed.
 	UnknownPrompt bool
+	// ShellMode: the prompt may be in its shell mode (!), where the message would run as a command: nothing was typed
+	// (#3094).
+	ShellMode bool
 	// Unsettled: with Retry, the agent is not known to be at rest (a turn or a call whose end never came).
 	Unsettled bool
 	Message   string
@@ -492,6 +498,9 @@ func (s *Service) deliver(ctx context.Context, blockId string, text string, fres
 		}
 		if out.UnknownPrompt {
 			return delivery{Status: StatusFailed, Reason: ReasonUnknownPrompt, Message: out.Message}
+		}
+		if out.ShellMode {
+			return delivery{Status: StatusFailed, Reason: ReasonShellMode, Message: out.Message}
 		}
 		// The agent just started shows in the terminal a moment after its command; one that was there and ended does not come back.
 		if out.NoAgent && !fresh {

@@ -5004,6 +5004,7 @@
                 "humanDraft": "Text typed in {name}'s terminal waits in his prompt, so nothing was sent: MoltenTerm never sends nor erases it. Send or clear it there, then try again.",
                 "queued": "{name} is busy: your message goes by itself as soon as he is free.",
                 "unknownPrompt": "{name}'s prompt may still hold text from before MoltenTerm restarted, so nothing was sent. Clearing it erases that text for good.",
+                "shellMode": "{name}'s prompt may be in its shell mode (!), where your message would run as a command, so nothing was sent. Clearing his prompt leaves that mode.",
                 "clearAndSend": "Clear his prompt and send",
                 "permission": {
                     "kind": {
@@ -13031,7 +13032,8 @@
                 "humandraft": "Text typed in {agent}'s terminal waits in its prompt: nothing was typed.",
                 "unsettled": "{agent}'s state is not known yet: nothing was typed.",
                 "unknownprompt": "{agent}'s prompt may hold text MoltenTerm did not see: nothing was typed.",
-                "shellmode": "{agent}'s prompt is in its shell mode (!), where the text would run as a command: nothing was typed. Leave it with Backspace in {agent}'s terminal.",
+                "shellmode": "{agent}'s prompt is in its shell mode (!), where the text would run as a command: nothing was typed. Press Ctrl+C in {agent}'s terminal to leave it, or empty the prompt from MoltenTerm.",
+                "typedshell": "Typed in {agent}'s prompt without Enter: MoltenTerm cannot tell whether it is in its shell mode (!). Check it, then press Enter.",
                 "shelltext": "The text starts with \"!\", which {agent} would run as a shell command: nothing was typed.",
                 "typed": "Typed in {agent}'s prompt: add what to do and press Enter."
             },

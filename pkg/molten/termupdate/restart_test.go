@@ -32,7 +32,7 @@ func TestRestartResumesTheSessionOfACurrentShell(t *testing.T) {
 	if out.Status != StatusRestarted || out.Command != want || out.Guessed {
 		t.Fatalf("restart: %+v", out)
 	}
-	if strings.Join(f.input, "|") != "\x1b|\x15|\x7f|/exit|\r|"+want+"\r" {
+	if strings.Join(f.input, "|") != "\x1b|\x03|\x7f|/exit|\r|"+want+"\r" {
 		t.Errorf("typed %q", f.input)
 	}
 	if len(f.replaced) != 1 || f.replaced[0] != "/work/agent" {
@@ -75,7 +75,7 @@ func codexTerm() *fakeTerm {
 	return &fakeTerm{
 		procs:  []proctree.Proc{shellAt(false), {Pid: 200, Ppid: 100, Pgid: 200, Tpgid: 200, Name: "codex", StartMs: 4000}},
 		run:    molten.AgentRunInfo{BlockId: "b1", Agent: "codex", Running: true, State: molten.AgentStateIdle},
-		exitOn: "\x1b\x15/exit\r",
+		exitOn: "\x1b\x03/exit\r",
 	}
 }
 

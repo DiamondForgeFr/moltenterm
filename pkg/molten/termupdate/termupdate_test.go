@@ -233,7 +233,7 @@ func agentTerm() *fakeTerm {
 		procs: []proctree.Proc{shellAt(false), {Pid: 200, Ppid: 100, Pgid: 200, Tpgid: 200, Name: "claude", StartMs: 4000}},
 		run:   molten.AgentRunInfo{BlockId: "b1", Agent: "claude", Running: true, State: molten.AgentStateIdle},
 		// This terminal has no input watch, so a shell mode is not ruled out: a Backspace leaves it (#3094).
-		exitOn: "\x1b\x15\x7f/exit\r",
+		exitOn: "\x1b\x03\x7f/exit\r",
 	}
 }
 
@@ -249,7 +249,7 @@ func TestUpdateRestartsAgentOnItsSession(t *testing.T) {
 	if out.Status != StatusUpdated || out.Command != want || out.Guessed {
 		t.Fatalf("run: %+v", out)
 	}
-	if strings.Join(f.input, "|") != "\x1b|\x15|\x7f|/exit|\r|"+want+"\r" {
+	if strings.Join(f.input, "|") != "\x1b|\x03|\x7f|/exit|\r|"+want+"\r" {
 		t.Errorf("typed %q", f.input)
 	}
 	if len(f.replaced) != 1 || f.replaced[0] != "/work/agent" {

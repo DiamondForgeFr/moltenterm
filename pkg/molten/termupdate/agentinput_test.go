@@ -290,7 +290,7 @@ func TestStopAgentStillTypesItsExit(t *testing.T) {
 	f := agentTerm()
 	u := MakeUpdater(f.env())
 	agent := molten.AgentProcess{Agent: "claude", Pid: 200, StartMs: 4000}
-	if got := u.StopAgent("b1", agentcontinuity.Find("claude"), agent, 100); got != StopExited || strings.Join(f.input, "") != "\x1b\x15\x7f/exit\r" {
+	if got := u.StopAgent("b1", agentcontinuity.Find("claude"), agent, 100); got != StopExited || strings.Join(f.input, "") != "\x1b\x03\x7f/exit\r" {
 		t.Fatalf("got %q, typed %q", got, f.input)
 	}
 }
