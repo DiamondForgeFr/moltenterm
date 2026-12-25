@@ -498,9 +498,25 @@ func TestCancelReadsAreBounded(t *testing.T) {
 	}
 }
 
-// #3101: a Claude Code that just started draws its first screen for a few seconds before its SessionStart hook runs.
-// That output was taken for work, and the start then kept the guess as if a hook had said it: working until the idle
-// reminder a minute later. The guess keeps its own end now, and the agent at its empty prompt is at rest.
+// animate draws an animated welcome screen for dur: a frame every 100 ms, with the settle ticker running.
+func (h *agentHarness) animate(t *testing.T, dur time.Duration, want string) {
+	t.Helper()
+	for elapsed := time.Duration(0); elapsed < dur; elapsed += 100 * time.Millisecond {
+		h.out("b1", spinnerFrame)
+		h.clock = h.clock.Add(100 * time.Millisecond)
+		if elapsed%time.Second == 0 {
+			h.states.settleActivity()
+			h.states.settleCancelled()
+		}
+		if got := h.runState("b1"); got != want {
+			t.Fatalf("after %v of the welcome screen: %q, want %q", elapsed, got, want)
+		}
+	}
+}
+
+// #3101: a Claude Code that just started draws its first screen before its SessionStart hook runs. That output was
+// taken for work, and the start kept the guess as if a hook had said it: working until the idle reminder a minute
+// later. The start shows idle at once now.
 func TestLaunchOutputBeforeSessionStartSettlesAtPrompt(t *testing.T) {
 	t.Parallel()
 	h := makeAgentHarness()
@@ -511,22 +527,73 @@ func TestLaunchOutputBeforeSessionStartSettlesAtPrompt(t *testing.T) {
 		t.Fatalf("the launch's output reads as work before any hook, got %q", got)
 	}
 	h.hookEvent(t, "b1", "claude", agenthook.HookInput{HookEventName: agenthook.HookEventSessionStart, Source: "startup", SessionId: "s1", TranscriptPath: s.path})
-	// The last frames of its first screen, then nothing: it waits at its prompt.
-	h.stream("b1", 100*time.Millisecond, time.Second)
-	h.settle(activityQuiet - time.Second)
-	if got := h.runState("b1"); got != molten.AgentStateWorking {
-		t.Fatalf("output that just stopped is no rest yet, got %q", got)
-	}
-	h.settle(time.Second)
 	if got := h.runState("b1"); got != molten.AgentStateIdle {
-		t.Fatalf("an agent at its empty prompt is at rest, got %q", got)
+		t.Fatalf("the start of a session with no turn yet is at rest at once, got %q", got)
 	}
+	h.animate(t, 2*time.Minute, molten.AgentStateIdle)
 
 	// A turn that really starts is the hooks', and quiet output does not end it.
 	h.hookEvent(t, "b1", "claude", agenthook.HookInput{HookEventName: agenthook.HookEventUserPromptSubmit, SessionId: "s1", TranscriptPath: s.path})
 	h.settle(time.Minute)
 	if got := h.runState("b1"); got != molten.AgentStateWorking {
 		t.Fatalf("a hook's working is not ended by quiet output, got %q", got)
+	}
+}
+
+// The second real trial of #3101: the welcome screen is animated ("/snow to turn off") and never goes quiet. A
+// session with no turn since its start is at rest all along; once a turn was reported, #2871 stands: a turn that a
+// background job's end starts, with no UserPromptSubmit, shows working from its output.
+func TestAnimatedWelcomeScreenIsNoTurn(t *testing.T) {
+	t.Parallel()
+	h := makeAgentHarness()
+	s := makeClaudeSession(t)
+	h.out("b1", cmdMark("claude"))
+	h.hookEvent(t, "b1", "claude", agenthook.HookInput{HookEventName: agenthook.HookEventSessionStart, Source: "startup", SessionId: "s1", TranscriptPath: s.path})
+	h.animate(t, 2*time.Minute, molten.AgentStateIdle)
+
+	h.hookEvent(t, "b1", "claude", agenthook.HookInput{HookEventName: agenthook.HookEventUserPromptSubmit, SessionId: "s1", TranscriptPath: s.path})
+	h.animate(t, 10*time.Second, molten.AgentStateWorking)
+	h.hookEvent(t, "b1", "claude", agenthook.HookInput{HookEventName: agenthook.HookEventStop, SessionId: "s1", TranscriptPath: s.path})
+	if got := h.runState("b1"); got != molten.AgentStateDone {
+		t.Fatalf("the turn's end is done, got %q", got)
+	}
+	h.settle(time.Minute)
+	h.stream("b1", 100*time.Millisecond, activityHookedSustain+time.Second)
+	if got := h.runState("b1"); got != molten.AgentStateWorking {
+		t.Fatalf("a turn on a background job's end shows from its output once a turn was reported (#2871), got %q", got)
+	}
+
+	// /clear starts the session again: no turn since, the animation is no turn either.
+	h.settle(time.Minute)
+	h.hookEvent(t, "b1", "claude", agenthook.HookInput{HookEventName: agenthook.HookEventSessionStart, Source: "clear", SessionId: "s2", TranscriptPath: s.path})
+	if got := h.runState("b1"); got != molten.AgentStateIdle {
+		t.Fatalf("after /clear: at rest, got %q", got)
+	}
+	h.animate(t, time.Minute, molten.AgentStateIdle)
+}
+
+// `claude "a prompt"` and `--continue`: the first prompt's UserPromptSubmit comes after the start, or before it.
+// Both orders work.
+func TestAFirstPromptInEitherOrderWorks(t *testing.T) {
+	t.Parallel()
+	for _, promptFirst := range []bool{false, true} {
+		h := makeAgentHarness()
+		s := makeClaudeSession(t)
+		h.out("b1", cmdMark("claude")+"Welcome to Claude Code")
+		h.stream("b1", 100*time.Millisecond, 3*time.Second)
+		start := agenthook.HookInput{HookEventName: agenthook.HookEventSessionStart, Source: "startup", SessionId: "s1", TranscriptPath: s.path}
+		prompt := agenthook.HookInput{HookEventName: agenthook.HookEventUserPromptSubmit, SessionId: "s1", TranscriptPath: s.path}
+		if promptFirst {
+			h.hookEvent(t, "b1", "claude", prompt)
+			h.hookEvent(t, "b1", "claude", start)
+		} else {
+			h.hookEvent(t, "b1", "claude", start)
+			h.hookEvent(t, "b1", "claude", prompt)
+		}
+		h.settle(time.Minute)
+		if got := h.runState("b1"); got != molten.AgentStateWorking {
+			t.Fatalf("prompt first %v: the first turn works, got %q", promptFirst, got)
+		}
 	}
 }
 

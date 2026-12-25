@@ -145,9 +145,10 @@ func hookedTurnEnded(state string) bool {
 // for longer than activityHookedSustain, is the evidence; a shorter run (its spinner while its other Stop hooks run)
 // is not. It ends as any working from output does: quiet output (settleActivity), or the hooks' next report. A lead
 // whose sub-agents or background commands work keeps its own state: the pane already shows that work in the
-// background, and its free prompt still takes a handoff (#1092).
+// background, and its free prompt still takes a handoff (#1092). A session with no turn since its start has no job of
+// its own to end, and only its welcome screen to draw: nothing there is a turn (noTurn, #3101).
 func (a *agentStates) hookedActivityLocked(blockId string, rec *agentRecord, p *paneActivity, now time.Time) {
-	if p.chunks < activityMinChunks || now.Sub(p.runStart) < activityHookedSustain {
+	if rec.noTurn || p.chunks < activityMinChunks || now.Sub(p.runStart) < activityHookedSustain {
 		return
 	}
 	if n, _ := a.subagentWorkOf(blockId, rec); n+boundedCommands(rec) > 0 {

@@ -151,6 +151,10 @@ type agentRecord struct {
 	pidStart int64
 	// fromActivity: the working state came from the pane's output activity (agentactivity.go), which also ends it.
 	fromActivity bool
+	// noTurn: the session started (a Start report: a launch, /clear, a resume) and no report of a turn came since. It
+	// has no background job of its own yet, so no turn can start unannounced (#2871): its output, maybe an animated
+	// welcome screen that never goes quiet, never means working (#3101).
+	noTurn bool
 	// waitTranscript, waitOffset: the main session's transcript a report of the wait named, and where an interruption
 	// may be written from; cancelUntil: until when (Unix milliseconds) the keys typed during that wait have it read for
 	// the request's cancellation; waitTyped: a key typed before a report named it; waitDisarmed: a report of another
@@ -606,11 +610,14 @@ func (a *agentStates) report(req molten.AgentStateRequest) (*AttentionSignal, st
 			a.agentHookedLocked(rec.agent)
 		}
 	}
+	guessed := rec.fromActivity && previous == molten.AgentStateWorking
+	// A start that finds a turn its hooks reported (a resume racing the first prompt) has had its turn; any other
+	// report is a turn's.
+	rec.noTurn = req.Start && req.Subagent == "" && (guessed || (previous != molten.AgentStateWorking && previous != molten.AgentStateWaiting))
 	if req.Subagent != "" {
 		a.subagentLocked(req.BlockId, rec, req.Subagent, req.State)
 		return nil, "", nil
 	}
-	guessed := rec.fromActivity && previous == molten.AgentStateWorking
 	rec.fromActivity = false
 	if req.Start || subagentsTurnEnd(req.State) {
 		a.forgetSubagentsLocked(req.BlockId, rec)
@@ -620,12 +627,11 @@ func (a *agentStates) report(req molten.AgentStateRequest) (*AttentionSignal, st
 	}
 	a.backgroundCommandLocked(req.BlockId, rec, req, startSize)
 	released := a.applyCommandEndsLocked(req.BlockId, rec, ends)
-	if req.Start && (previous == molten.AgentStateWorking || previous == molten.AgentStateWaiting) {
+	if req.Start && (previous == molten.AgentStateWorking || previous == molten.AgentStateWaiting) && !guessed {
 		// A session started again in the middle of a turn (Codex's /clear while it works, a resume racing the first
 		// prompt): the start only makes the states precise. A working state only the output guessed (#3101: Claude Code
-		// drawing its first screen before its SessionStart hook ran) keeps the end it had: quiet output, which an agent at
-		// its prompt soon gives, or a hook. It said nothing of a turn, and its hooks report the turns from now on.
-		rec.fromActivity = guessed
+		// drawing its first screen, maybe animated, before its SessionStart hook ran) said nothing of a turn: the start
+		// shows idle at once, and the session's first turn is its hooks' to report (noTurn).
 		return nil, "", nil
 	}
 	if late && rec.state == molten.AgentStateIdle && rec.cancelledPath == req.Transcript {
