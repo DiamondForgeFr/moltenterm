@@ -186,3 +186,86 @@ func TestTheNotYetRefusalHasItsWords(t *testing.T) {
 		t.Errorf("the code carries the agent's name: %+v", out.MessageText)
 	}
 }
+
+// The queue a message waits in while an agent works is safe only if a request the agent makes meanwhile is seen, which is the
+// permission hook's to tell. For an agent that runs the hook only once the developer trusted it, the report that the hook was
+// added says nothing of that: it must also have run in this run. This is what the step that opens writing to Codex meets: with
+// the table naming Codex as an agent the view writes to and queues for, a Codex whose hook never ran gets nothing typed while
+// it works, and one whose hook ran is as Claude Code is.
+func TestAMessageIsNotQueuedForAnAgentWhoseHookNeverRan(t *testing.T) {
+	asIfWritten := func(env *Env) { env.ConversationWrites = func(string) (bool, bool) { return true, true } }
+	for _, tc := range []struct {
+		name   string
+		ran    bool
+		queued bool
+	}{
+		{name: "the hook never ran in this run", ran: false, queued: false},
+		{name: "the hook ran in this run", ran: true, queued: true},
+	} {
+		f := codexConvTerm()
+		f.run.State = molten.AgentStateWorking
+		ran := tc.ran
+		u := codexUpdater(f, asIfWritten, func(env *Env) { env.PermissionHookRan = func(string) bool { return ran } })
+		out := codexSend(u, ConversationRequest{Text: "and also the footer"})
+		if tc.queued {
+			if out.Result != InputSent || !out.Submitted || typedKeys(f) != pasteStart+"and also the footer"+pasteEnd+"|\r" {
+				t.Errorf("%s: got %+v, typed %q", tc.name, out, typedKeys(f))
+			}
+			continue
+		}
+		if out.Result != InputRefused || out.Reason != InputReasonWorking || out.Offer != OfferInterrupt || typedKeys(f) != "" {
+			t.Errorf("%s: a message was queued for an agent whose hook never ran: %+v, typed %q", tc.name, out, typedKeys(f))
+		}
+	}
+	u := codexUpdater(codexConvTerm(), func(env *Env) { env.PermissionHookRan = nil })
+	if u.holdsApprovals("b1", molten.AgentIdCodex) {
+		t.Error("without a sign that the hook ran, Codex's hook is taken to hold approvals")
+	}
+}
+
+// Claude Code's hook runs as soon as it is in its settings: what it needed before it needs still, and no more.
+func TestClaudeCodeQueuesWithoutAnySignThatItsHookRan(t *testing.T) {
+	f := convTerm()
+	f.run.State = molten.AgentStateWorking
+	u := convUpdater(f, func(env *Env) { env.PermissionHookRan = nil })
+	out := convSend(u, "also add a test")
+	if out.Result != InputSent || !out.Submitted || typedKeys(f) != pasteStart+"also add a test"+pasteEnd+"|\r" {
+		t.Fatalf("got %+v, typed %q", out, typedKeys(f))
+	}
+}
+
+// The stop button of the conversation is a key typed in the agent's terminal as well: wavesrv refuses it for an agent the view
+// does not write to, whatever the window shows (a window, a stale one included, is not what keeps a key from Codex's
+// terminal). The command panel's own interrupt carries no such mark and stays allowed.
+func TestTheStopOfTheConversationIsNeverTypedForCodex(t *testing.T) {
+	stop := func(agent string, fromConversation bool) AgentInputRequest {
+		return AgentInputRequest{BlockId: "b1", Agent: agent, Action: agentcontinuity.ActionInterrupt, FromConversation: fromConversation}
+	}
+	f := codexConvTerm()
+	f.run.State = molten.AgentStateWorking
+	out := ask(f, stop(molten.AgentIdCodex, true))
+	if out.Result != InputRefused || out.Reason != InputReasonNotYet || out.Offer != OfferGoto {
+		t.Fatalf("the stop of the conversation for Codex: %+v", out)
+	}
+	if got := typedKeys(f); got != "" {
+		t.Errorf("typed %q", got)
+	}
+	if out.MessageText == nil || out.MessageText.Code != "termupdate.conversation.stopnotyet" || out.AgentName != "Codex" {
+		t.Errorf("the refusal does not say whose stop it is: %+v", out)
+	}
+	if !strings.Contains(out.Message, "Stopping Codex") || !strings.Contains(out.Message, "Nothing was typed") {
+		t.Errorf("the message: %q", out.Message)
+	}
+
+	f = codexConvTerm()
+	f.run.State = molten.AgentStateWorking
+	if out := ask(f, stop(molten.AgentIdCodex, false)); out.Result != InputSent || typedKeys(f) != "\x1b" {
+		t.Errorf("the command panel's interrupt of Codex stays allowed: %+v, typed %q", out, typedKeys(f))
+	}
+
+	f = convTerm()
+	f.run.State = molten.AgentStateWorking
+	if out := ask(f, stop(molten.AgentIdClaude, true)); out.Result != InputSent || typedKeys(f) != "\x1b" {
+		t.Errorf("the stop of the conversation for Claude Code is as it was: %+v, typed %q", out, typedKeys(f))
+	}
+}

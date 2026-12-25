@@ -109,6 +109,19 @@
     font-weight: var(--mt-weight-semibold);
 }
 
+.mt-composer-shown-questions {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    max-height: 30vh;
+    overflow-y: auto;
+}
+
+.mt-composer-shown-question {
+    color: var(--mt-text-1);
+    overflow-wrap: anywhere;
+}
+
 .mt-composer-box {
     border: 1px solid var(--mt-line-2);
     border-radius: var(--mt-radius-bubble);

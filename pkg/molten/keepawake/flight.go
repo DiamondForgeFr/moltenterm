@@ -70,6 +70,16 @@ func RequestsFollowed() bool {
 	return activeGate.Load() != nil
 }
 
+var activeService atomic.Pointer[service]
+
+// PermissionHookRan tells whether the permission hook of the run now in the terminal reached wavesrv: for an agent that runs
+// it only once the developer trusted it (molten.AgentHookNeedsTrust), the sign that it runs. False when the service does not
+// run or the run cannot be told from another.
+func PermissionHookRan(blockId string) bool {
+	s := activeService.Load()
+	return s != nil && s.hookRan(blockId)
+}
+
 // flightSigns is what the gate reads of a terminal's agent to end its requests.
 type flightSigns struct {
 	// have: the agent is known; running: it still runs.

@@ -258,7 +258,7 @@ func SessionApprovalText(agent string, remote bool, report molten.AgentIntegrati
 		return false, "it was started outside MoltenTerm's launcher", uimsg.Make("keepawake.session.nolauncher")
 	}
 	if report.HasCoffeeApproval() {
-		if agent == molten.AgentIdCodex && !hookRan {
+		if molten.AgentHookNeedsTrust(agent) && !hookRan {
 			return false, ReasonCodexHookUntrusted, uimsg.Make("keepawake.session.codexuntrusted")
 		}
 		return true, "", nil
@@ -269,28 +269,36 @@ func SessionApprovalText(agent string, remote bool, report molten.AgentIntegrati
 	return false, "it was started before coffee approvals existed: restart it from MoltenTerm", uimsg.Make("keepawake.session.tooold")
 }
 
-// hookRuns remembers the agents whose PermissionRequest hook reached wavesrv: for Codex, the sign it is trusted.
+// hookRuns remembers the runs whose PermissionRequest hook reached wavesrv: for Codex, the sign it runs that hook, which it
+// does only once the developer trusted it. A run is a terminal and the process in it (its pid and the start that tells a
+// reused pid apart), because what one run's hook did says nothing of another's: a second Codex in another terminal, or the
+// same terminal after Codex restarted, has not been seen yet, and the view must not tell the developer its requests are held.
 type hookRuns struct {
-	lock   sync.Mutex
-	agents map[string]bool
+	lock sync.Mutex
+	runs map[hookRun]bool
 }
 
-func (h *hookRuns) mark(agent string) {
-	if agent == "" {
+type hookRun struct {
+	blockId string
+	run     RunRef
+}
+
+func (h *hookRuns) mark(blockId string, run RunRef) {
+	if blockId == "" || run.Pid <= 0 {
 		return
 	}
 	h.lock.Lock()
 	defer h.lock.Unlock()
-	if h.agents == nil {
-		h.agents = map[string]bool{}
+	if h.runs == nil {
+		h.runs = map[hookRun]bool{}
 	}
-	h.agents[agent] = true
+	h.runs[hookRun{blockId, run}] = true
 }
 
-func (h *hookRuns) ran(agent string) bool {
+func (h *hookRuns) ran(blockId string, run RunRef) bool {
 	h.lock.Lock()
 	defer h.lock.Unlock()
-	return h.agents[agent]
+	return h.runs[hookRun{blockId, run}]
 }
 
 func sortSessions(sessions []AutoApproveSession) {

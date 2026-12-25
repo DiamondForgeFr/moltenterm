@@ -97,7 +97,6 @@ func makeGateService(t *testing.T) *gateService {
 	g.s.gate.env.RunOf = g.s.runOf
 	g.s.gate.env.AgentRun = g.s.agentRun
 	g.setBlock("block-1", BlockInfo{WorkspaceId: "ws-a"})
-	g.s.hooks.mark(molten.AgentIdClaude)
 	return g
 }
 
@@ -424,7 +423,7 @@ func TestAutonomyIsAvailableOnlyWhereTheHookAnswers(t *testing.T) {
 	if got := set("block-2"); got.Status != ModeUnavailable || got.ReasonText == nil || got.ReasonText.Code != "keepawake.session.codexuntrusted" {
 		t.Fatalf("Codex before its hook was trusted: %+v", got)
 	}
-	g.s.hooks.mark(molten.AgentIdCodex)
+	g.hookRanInTheRun("block-2")
 	if got := set("block-2"); got.Status != ModeSet {
 		t.Fatalf("Codex once its hook ran: %+v", got)
 	}

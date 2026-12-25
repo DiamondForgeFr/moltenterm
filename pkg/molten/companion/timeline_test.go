@@ -174,6 +174,34 @@ func TestTimelineNotesCostNothingWithoutAConversation(t *testing.T) {
 	}
 }
 
+// The label of a record nothing reads is made of what the record says of itself, which the developer reads to see what the
+// agent did: the terminal's escapes are gone, and the characters that hide what a text says (a right-to-left override, a
+// zero-width space) show as marks, as in the target of a tool call.
+func TestAnUnknownRecordsLabelRevealsWhatItHides(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		kind string
+		what string
+		want string
+	}{
+		{"a right-to-left override", "event", "gnp.\u202etxt", "event gnp.<U+202E>txt"},
+		{"a zero-width space", "event", "ba\u200bd", "event ba<U+200B>d"},
+		{"an escape sequence", "event", "\x1b[31mred\x1b[0m", "event red"},
+		{"plain words", "system", "turn_end", "system turn_end"},
+	} {
+		s := MakeSession()
+		s.keepTimeline()
+		s.NoteUnknown(tc.kind, tc.what, 1)
+		turns := allTurns(t, s)
+		if len(turns) != 1 || len(turns[0].Items) != 1 {
+			t.Fatalf("%s: %+v", tc.name, turns)
+		}
+		if got := turns[0].Items[0].Text; got != tc.want {
+			t.Errorf("%s: the label is %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}
+
 // A timeline is only for the readers that ask: a session that does not build one pays for none (the lean sessions of the
 // checkpoint and Brokk's reader), and the calls of an adapter do nothing then.
 func TestTimelineOffByDefault(t *testing.T) {

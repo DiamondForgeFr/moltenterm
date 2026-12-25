@@ -358,6 +358,24 @@ export function askedLines(call: ConvToolCall): AskedLine[] | null {
     }));
 }
 
+// What the agent asks now and waits for: the questions of a call of its question tool that has no result, in a turn that is
+// open, each as the record holds it (one line, its hidden characters as marks, cut at the adapter's cap). Empty when it asks
+// nothing the record shows. For a session the view cannot answer, this is the only place the whole question is drawn.
+export function waitingQuestions(state: ConversationState): string[] {
+    const turns = state?.turns ?? [];
+    const last = turns[turns.length - 1];
+    if (last == null || last.ended) {
+        return [];
+    }
+    for (const item of last.items ?? []) {
+        const call = item.tool;
+        if (call != null && call.family === "question" && !call.done && (call.asked?.length ?? 0) > 0) {
+            return call.asked.map((asked) => asked.question);
+        }
+    }
+    return [];
+}
+
 // What a call's row says of its outcome, never more than the transcript shows: a call with no result in a turn that went
 // on, or in a session whose agent has stopped, says nothing, instead of claiming it still runs.
 export function toolState(call: ConvToolCall, open: boolean): ToolState {
