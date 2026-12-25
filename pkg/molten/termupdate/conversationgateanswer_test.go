@@ -160,6 +160,34 @@ func TestChainedADialogWithNoHookRightAfterACancellation(t *testing.T) {
 	})
 }
 
+// Point 4: a request that began after the interruption was written and before the states read it is the next turn's: the
+// cancellation ends the turn at the interruption's own date, so that request stays in flight and the message is refused.
+func TestChainedARequestBetweenTheInterruptionAndItsRead(t *testing.T) {
+	t.Parallel()
+	c := chainedTerm(t)
+	c.started()
+	c.askPermission("toolu_1")
+	c.r.Advance(time.Second)
+	c.key("\x1b")
+	c.out("\x1b[12;1H⎿ Interrupted · What should Claude do instead?")
+	c.redraws(true)
+	c.write(
+		`"type":"user","uuid":"r-toolu_1","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_1","is_error":true,"content":"The user doesn't want to proceed with this tool use."}]}`,
+		`"type":"user","uuid":"i-toolu_1","message":{"role":"user","content":[{"type":"text","text":"[Request interrupted by user for tool use]"}]}`,
+	)
+	c.r.Advance(200 * time.Millisecond)
+	c.g.BeginRequest("b1")
+	c.r.Advance(time.Second)
+	run := c.run()
+	if run.State != molten.AgentStateIdle || run.EndedAt == 0 || run.EndedAt >= c.r.Now().UnixMilli()-time.Second.Milliseconds() {
+		t.Fatalf("the turn ends at the interruption's date: %+v", run)
+	}
+	if !c.g.RequestInFlight("b1") {
+		t.Fatal("the request that began after the interruption ended with it")
+	}
+	c.refuses("a request after the interruption", "Now the receipts", InputReasonRequestPending)
+}
+
 // A message the developer typed in the terminal after a cancellation, stopped with Escape before its UserPromptSubmit hook:
 // the agent may have put it back, a person's, so it is refused and never cleared.
 func TestChainedEscapeBeforeTheHookAfterACancellation(t *testing.T) {
