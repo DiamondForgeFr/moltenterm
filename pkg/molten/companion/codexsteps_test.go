@@ -96,6 +96,26 @@ func TestCodexPlanModeRecords(t *testing.T) {
 	}
 }
 
+// A sub-agent's records in the main rollout (the third trial's 2): the completed CollabAgentToolCall repeats the wait_agent
+// step, and the agent_message a sub-agent sends the main agent is not the main agent's answer. Both show nothing; a
+// CollabAgentToolCall that did not complete keeps its line.
+func TestCodexSubagentRecordsInTheMainRollout(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "rollout.jsonl")
+	writeCodexLines(t, path,
+		codexTurnOpen,
+		codexPromptLine("Ask a helper"),
+		`{"timestamp":"2026-12-01T10:00:02.000Z","type":"event_msg","payload":{"type":"item_completed","thread_id":"t1","turn_id":"turn-1","item":{"type":"CollabAgentToolCall","id":"collab-1","tool":"wait","status":"completed"}}}`,
+		`{"timestamp":"2026-12-01T10:00:02.100Z","type":"response_item","payload":{"type":"agent_message","author":"sub-1","content":"Message Type: FINAL_ANSWER\nThe file is ready."}}`,
+	)
+	turns := allTurns(t, readCodexConversation(t, path))
+	wantShape(t, turns, "1 user Ask a helper")
+	appendCodexLines(t, path,
+		`{"timestamp":"2026-12-01T10:00:03.000Z","type":"event_msg","payload":{"type":"item_completed","thread_id":"t1","turn_id":"turn-1","item":{"type":"CollabAgentToolCall","id":"collab-2","tool":"wait","status":"failed"}}}`,
+	)
+	turns = allTurns(t, readCodexConversation(t, path))
+	wantShape(t, turns, "1 user Ask a helper", "1 unknown x1")
+}
+
 // A command Codex runs through its code-mode script shows the command, its output once and how it ended.
 func TestCodexExecStepShowsTheCommand(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "rollout.jsonl")

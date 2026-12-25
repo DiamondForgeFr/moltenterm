@@ -570,6 +570,11 @@ func (a *CodexAdapter) parseCompletedItem(item map[string]any, s *Session, at in
 		s.NoteCompact(at)
 	case "CommandExecution":
 		a.noteCommandExecution(item, s)
+	case "CollabAgentToolCall":
+		// It repeats a collaboration call the steps show (wait_agent...). One that did not complete keeps its line.
+		if str(item, "status") != "completed" {
+			s.NoteUnknown("item", kind, at)
+		}
 	default:
 		if !codexQuietCompleted[kind] {
 			s.NoteUnknown("item", kind, at)

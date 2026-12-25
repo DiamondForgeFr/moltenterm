@@ -44,8 +44,10 @@ var codexQuietEvents = map[string]bool{
 }
 
 // additional_tools: the tools a session is given as it starts (codex-cli 0.167, a developer item), once per session.
+// agent_message: what a sub-agent sends the main agent ("Message Type: FINAL_ANSWER ..."), which is no answer of the main
+// agent's; the sub-agent's row and the wait_agent step show it.
 var codexQuietItems = map[string]bool{
-	"reasoning": true, "ghost_snapshot": true, "other": true, "additional_tools": true,
+	"reasoning": true, "ghost_snapshot": true, "other": true, "additional_tools": true, "agent_message": true,
 }
 
 // codexExecTool is Codex's code-mode tool: a custom_tool_call whose input is a script that calls Codex's other tools

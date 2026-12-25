@@ -61,6 +61,14 @@ import (
 //     own rollout, and the main turn may end while its dialog is open. Rules 1 and 4 leave it alone. It ends on Enter or a
 //     lone Escape typed in it (the dialog's answer or refusal), on a report of that sub-agent (it runs again, or stopped),
 //     on a report of the main session, and with the process: working when the main turn is open, else the answered idle.
+//  7. A turn of this run that completed a plan (item_completed Plan) and then ended by its task_complete record, not a
+//     turn_aborted, leaves Codex's own "Implement this plan?" dialog open, which no record or hook names: the pane waits,
+//     once for that turn, and only while no turn began after it. The turn's own done (Stop, the notify) closes nothing. It
+//     ends on the next turn's start (working), on Enter (working from the key, a working of no turn until the plan's
+//     turn starts, which the output's quiet ends when the answer was to stay in Plan mode), on a lone Escape (the answered
+//     idle), on a report of the main session's work, and with the process. A key
+//     that closes it otherwise (a number) leaves it waiting until one of those: the safe side, since nothing is typed into
+//     a waiting pane.
 //
 // Enter that does not close the dialog (the first question of two, a text field) shows working while the dialog stays open:
 // the safe side, since nothing is typed into a pane that works.
@@ -85,12 +93,15 @@ const (
 	rolloutRestGrace = 3 * time.Second
 	// rolloutTieGrace: how long a working state of no turn waits for the turn's start record, before the output judges it.
 	rolloutTieGrace = 5 * time.Second
+	// rolloutPlanMessage: what the wait of the plan's dialog says, the dialog's own question.
+	rolloutPlanMessage = "Implement this plan?"
 )
 
 var (
 	rolloutEventMarker = []byte(`"event_msg"`)
 	rolloutTaskMarker  = []byte(`"task_`)
 	rolloutTurnMarker  = []byte(`"turn_`)
+	rolloutPlanMarker  = []byte(`"Plan"`)
 )
 
 // rolloutTurn is one turn the rollout told of: its id and the dates (Unix milliseconds) of its start and its end, 0 while
@@ -98,6 +109,11 @@ var (
 type rolloutTurn struct {
 	id         string
 	start, end int64
+	// plan: the turn completed a plan. planEnd: when its task_complete record says it completed (not a turn_aborted, and
+	// not a hook's done), which opens Codex's "Implement this plan?" dialog. planShown: that dialog was given its wait.
+	plan      bool
+	planEnd   int64
+	planShown bool
 }
 
 // rolloutFollow is the rollout of one run, read up to offset, and the latest turns it told of, oldest first.
@@ -148,6 +164,9 @@ func (f *rolloutFollow) note(ev rolloutEvent) {
 	if ev.id == "" {
 		if t := f.open(); ev.end && t != nil && t.start <= ev.at {
 			t.end = ev.at
+			if !ev.aborted && t.plan {
+				t.planEnd = ev.at
+			}
 		}
 		return
 	}
@@ -158,6 +177,13 @@ func (f *rolloutFollow) note(ev rolloutEvent) {
 			f.turns = f.turns[len(f.turns)-rolloutTurnsKept:]
 		}
 		t = &f.turns[len(f.turns)-1]
+	}
+	if ev.plan {
+		t.plan = true
+		return
+	}
+	if ev.end && !ev.aborted && t.plan && t.planEnd == 0 {
+		t.planEnd = ev.at
 	}
 	switch {
 	case ev.end && t.end == 0:
@@ -177,6 +203,8 @@ type rolloutEvent struct {
 	id  string
 	at  int64
 	end bool
+	// plan: the turn completed a plan (plan mode); aborted: the end is a turn_aborted.
+	plan, aborted bool
 }
 
 // rolloutChunk is what a read gave: the turns' records, where the next read starts, and reset when what the read could
@@ -255,9 +283,10 @@ func readRollout(path string, offset int64) rolloutChunk {
 // rolloutTurnEvent reads a turn's start or end from a record: {"timestamp", "type": "event_msg", "payload": {"type":
 // "task_started" | "turn_started" | "task_complete" | "turn_complete" | "turn_aborted", "turn_id"}}. Only those fields are
 // kept, so an end that carries a long last message is read like any other. A record without its date tells nothing; a
-// start without its turn's id tells nothing either, an end without one ends the open turn (rolloutFollow.note).
+// start without its turn's id tells nothing either, an end without one ends the open turn (rolloutFollow.note). A plan
+// mode's plan ({"type": "item_completed", "turn_id", "item": {"type": "Plan"}}) marks its turn (rule 7).
 func rolloutTurnEvent(line []byte) (rolloutEvent, bool) {
-	if !bytes.Contains(line, rolloutEventMarker) || !(bytes.Contains(line, rolloutTaskMarker) || bytes.Contains(line, rolloutTurnMarker)) {
+	if !bytes.Contains(line, rolloutEventMarker) || !(bytes.Contains(line, rolloutTaskMarker) || bytes.Contains(line, rolloutTurnMarker) || bytes.Contains(line, rolloutPlanMarker)) {
 		return rolloutEvent{}, false
 	}
 	var rec struct {
@@ -266,16 +295,26 @@ func rolloutTurnEvent(line []byte) (rolloutEvent, bool) {
 		Payload   struct {
 			Type   string `json:"type"`
 			TurnId string `json:"turn_id"`
+			Item   struct {
+				Type string `json:"type"`
+			} `json:"item"`
 		} `json:"payload"`
 	}
 	if json.Unmarshal(line, &rec) != nil || rec.Type != "event_msg" {
 		return rolloutEvent{}, false
 	}
-	var end bool
+	var end, plan, aborted bool
 	switch rec.Payload.Type {
 	case "task_started", "turn_started":
-	case "task_complete", "turn_complete", "turn_aborted":
+	case "task_complete", "turn_complete":
 		end = true
+	case "turn_aborted":
+		end, aborted = true, true
+	case "item_completed":
+		if rec.Payload.Item.Type != "Plan" {
+			return rolloutEvent{}, false
+		}
+		plan = true
 	default:
 		return rolloutEvent{}, false
 	}
@@ -287,7 +326,7 @@ func rolloutTurnEvent(line []byte) (rolloutEvent, bool) {
 	if err != nil || at.UnixMilli() <= 0 {
 		return rolloutEvent{}, false
 	}
-	return rolloutEvent{id: id, at: at.UnixMilli(), end: end}, true
+	return rolloutEvent{id: id, at: at.UnixMilli(), end: end, plan: plan, aborted: aborted}, true
 }
 
 // setRollout: the run's process holds this rollout open, the proof that it is the pane's own.
@@ -452,6 +491,14 @@ func atRest(state string) bool {
 // rolloutStateLocked sets the state the rollout's turns give, by the rules at the top of this file.
 func (a *agentStates) rolloutStateLocked(blockId string, rec *agentRecord, f *rolloutFollow) {
 	now := a.now().UnixMilli()
+	if rec.state == molten.AgentStateWaiting && rec.planWait != "" {
+		// Rule 7: the plan's dialog closed on a next turn (the plan is being implemented).
+		if t := f.open(); t != nil && t.id != rec.planWait {
+			a.setStateLocked(blockId, rec, molten.AgentStateWorking, "")
+			rec.fromRollout, rec.rolloutTurn, rec.rolloutTurnAt = true, t.id, 0
+		}
+		return
+	}
 	if rec.state == molten.AgentStateWorking || rec.state == molten.AgentStateWaiting {
 		t := f.stateTurn(rec)
 		switch {
@@ -476,6 +523,9 @@ func (a *agentStates) rolloutStateLocked(blockId string, rec *agentRecord, f *ro
 	if !atRest(rec.state) {
 		return
 	}
+	if a.rolloutPlanWaitLocked(blockId, rec, f) {
+		return
+	}
 	t := f.open()
 	if t == nil {
 		return
@@ -485,6 +535,19 @@ func (a *agentStates) rolloutStateLocked(blockId string, rec *agentRecord, f *ro
 	}
 	a.setStateLocked(blockId, rec, molten.AgentStateWorking, "")
 	rec.fromRollout, rec.rolloutTurn, rec.rolloutTurnAt = true, t.id, 0
+}
+
+// rolloutPlanWaitLocked gives the wait of Codex's "Implement this plan?" dialog (rule 7): the latest turn of this run
+// completed a plan and its task_complete was read, and no turn began since. Once only for that turn.
+func (a *agentStates) rolloutPlanWaitLocked(blockId string, rec *agentRecord, f *rolloutFollow) bool {
+	t := f.latestBegun()
+	if t == nil || !t.plan || t.planEnd == 0 || t.planShown || t.start < runStart(rec, f) {
+		return false
+	}
+	t.planShown = true
+	a.setStateLocked(blockId, rec, molten.AgentStateWaiting, rolloutPlanMessage)
+	rec.planWait = t.id
+	return true
 }
 
 // rolloutRestLocked: the turn the state stood for ended at end. The dialog of a wait closed with it, so the key typed in it
@@ -527,6 +590,10 @@ func rolloutLateReportLocked(rec *agentRecord, req molten.AgentStateRequest) boo
 	if f == nil || req.Subagent != "" || req.Start || req.WaitFor != "" {
 		return false
 	}
+	if rec.state == molten.AgentStateWaiting && rec.planWait != "" && req.State != molten.AgentStateWorking && req.State != molten.AgentStateWaiting {
+		// Rule 7: the plan turn's own done (the Stop hook, the notify) comes as its dialog opens, and closes nothing.
+		return true
+	}
 	if req.TurnId == "" {
 		return req.State == molten.AgentStateDone && rec.state == molten.AgentStateWaiting && rolloutOpenTurnLocked(rec) != nil
 	}
@@ -564,10 +631,10 @@ func (a *agentStates) rolloutReportedLocked(rec *agentRecord, req molten.AgentSt
 	}
 }
 
-// subagentWaitClosedLocked ends a Codex sub-agent's dialog (rule 6): working when the main turn is open, else the answered
-// idle. False when the pane's state is no such dialog.
+// subagentWaitClosedLocked ends a Codex sub-agent's dialog (rule 6), or the plan's (rule 7): working when the main turn is
+// open, else the answered idle. False when the pane's state is no such dialog.
 func (a *agentStates) subagentWaitClosedLocked(blockId string, rec *agentRecord) bool {
-	if rec.rollout == nil || rec.state != molten.AgentStateWaiting || rec.waitFor == "" {
+	if rec.rollout == nil || rec.state != molten.AgentStateWaiting || (rec.waitFor == "" && rec.planWait == "") {
 		return false
 	}
 	if t := rec.rollout.open(); t != nil {
@@ -578,6 +645,18 @@ func (a *agentStates) subagentWaitClosedLocked(blockId string, rec *agentRecord)
 	if a.setStateLocked(blockId, rec, molten.AgentStateIdle, "") {
 		rec.answered = true
 	}
+	return true
+}
+
+// planAnsweredLocked: Enter in the plan's dialog (rule 7) most often accepts the plan, whose turn starts a moment later.
+// The pane works from the key on, never at rest in between; a working of no turn, it is the output's to end when the
+// answer was "stay in Plan mode" (rule 4).
+func (a *agentStates) planAnsweredLocked(blockId string, rec *agentRecord) bool {
+	if rec.rollout == nil || rec.state != molten.AgentStateWaiting || rec.planWait == "" {
+		return false
+	}
+	a.setStateLocked(blockId, rec, molten.AgentStateWorking, "")
+	rec.fromRollout = true
 	return true
 }
 
