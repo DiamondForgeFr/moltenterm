@@ -18,7 +18,7 @@ import { MoltenButton } from "../../suite/button";
 import { Callout } from "../../suite/labels";
 import { DominoLoader } from "../../suite/suite";
 import { holdDraftField } from "../conversation-draft";
-import { waitingQuestions, type ConversationState } from "../conversation-model";
+import { holdsQueued, waitingQuestions, type ConversationState } from "../conversation-model";
 import { AddMenu } from "./composer-add";
 import { cardInSlot, questionsShownWhole } from "./composer-ask";
 import { ContextChip, ModelChip } from "./composer-chips";
@@ -684,8 +684,18 @@ export function ComposerView({ model, state }: { model: ComposerModel; state: Co
                                     variant="secondary"
                                     className="mt-composer-round"
                                     disabled={control.disabled}
-                                    aria-label={t("conversation.composer.stop", { name })}
-                                    data-tip={t("conversation.composer.stop", { name })}
+                                    aria-label={t(
+                                        holdsQueued(state)
+                                            ? "conversation.composer.stopQueued"
+                                            : "conversation.composer.stop",
+                                        { name }
+                                    )}
+                                    data-tip={t(
+                                        holdsQueued(state)
+                                            ? "conversation.composer.stopQueued"
+                                            : "conversation.composer.stop",
+                                        { name }
+                                    )}
                                     onClick={onStopClick}
                                     data-testid="composer-stop"
                                 >

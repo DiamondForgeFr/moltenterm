@@ -111,6 +111,15 @@ func TestClearFollowsNewSession(t *testing.T) {
 	}
 }
 
+func evalSymlinks(t *testing.T, path string) string {
+	t.Helper()
+	real, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return real
+}
+
 func TestReportedPathChecks(t *testing.T) {
 	root := t.TempDir()
 	dir := filepath.Join(root, "-work-demo")
@@ -123,8 +132,16 @@ func TestReportedPathChecks(t *testing.T) {
 	if _, _, err := ValidateReportedSessionPath(a, filepath.Join(root, "new.jsonl")); err == nil {
 		t.Error("a missing transcript outside the layout is refused")
 	}
-	if _, _, err := ValidateReportedSessionPath(a, filepath.Join(root, "absent", "new.jsonl")); err == nil {
-		t.Error("a missing folder is refused")
+	// #3097: Claude Code makes the folder of a project with its first session there, after SessionStart reported it.
+	if path, pending, err := ValidateReportedSessionPath(a, filepath.Join(root, "-work-new", "new.jsonl")); err != nil || !pending ||
+		path != filepath.Join(evalSymlinks(t, root), "-work-new", "new.jsonl") {
+		t.Errorf("a new project's folder, not made yet, is pending: %s %v %v", path, pending, err)
+	}
+	if _, _, err := ValidateReportedSessionPath(a, filepath.Join(root, "absent", "deeper", "new.jsonl")); err == nil {
+		t.Error("a missing folder whose parent is missing too is refused")
+	}
+	if _, _, err := ValidateReportedSessionPath(a, filepath.Join(root, "absent", "subagents", "agent-a1.jsonl")); err == nil {
+		t.Error("a missing folder that would not be a project's is refused")
 	}
 	outside := t.TempDir()
 	if _, _, err := ValidateReportedSessionPath(a, filepath.Join(outside, "x", "new.jsonl")); err == nil {

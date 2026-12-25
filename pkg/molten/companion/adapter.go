@@ -248,12 +248,9 @@ func ValidateReportedSessionPath(a Adapter, path string) (resolved string, pendi
 	if _, statErr := os.Lstat(clean); !errors.Is(statErr, fs.ErrNotExist) {
 		return "", false, err
 	}
-	dir, err := filepath.EvalSymlinks(filepath.Dir(clean))
+	dir, err := reportedSessionFolder(filepath.Dir(clean))
 	if err != nil {
-		return "", false, fmt.Errorf("session folder not found")
-	}
-	if info, err := os.Stat(dir); err != nil || !info.IsDir() {
-		return "", false, fmt.Errorf("session folder not found")
+		return "", false, err
 	}
 	resolved = filepath.Join(dir, filepath.Base(clean))
 	for _, root := range a.Roots() {
@@ -270,6 +267,31 @@ func ValidateReportedSessionPath(a Adapter, path string) (resolved string, pendi
 		}
 	}
 	return "", false, fmt.Errorf("the session transcript is not under %s's session folder", a.Id())
+}
+
+// reportedSessionFolder resolves the folder of a reported transcript that does not exist yet. Claude Code creates the folder
+// of a project with the session's first record, so a session started in a folder it never ran in reports a path whose own
+// folder is missing too (#3097): its parent must exist then, and the folder's name is kept as it is. The layout under the
+// agent's roots is checked on the result, and the whole path again once the transcript exists (Manager.report).
+func reportedSessionFolder(dir string) (string, error) {
+	notFound := fmt.Errorf("session folder not found")
+	if real, err := filepath.EvalSymlinks(dir); err == nil {
+		if info, err := os.Stat(real); err != nil || !info.IsDir() {
+			return "", notFound
+		}
+		return real, nil
+	}
+	if _, err := os.Lstat(dir); !errors.Is(err, fs.ErrNotExist) {
+		return "", notFound
+	}
+	parent, err := filepath.EvalSymlinks(filepath.Dir(dir))
+	if err != nil {
+		return "", notFound
+	}
+	if info, err := os.Stat(parent); err != nil || !info.IsDir() {
+		return "", notFound
+	}
+	return filepath.Join(parent, filepath.Base(dir)), nil
 }
 
 // samePath compares two folders, symlinks resolved when they exist (/tmp and /private/tmp on macOS).

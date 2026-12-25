@@ -179,10 +179,12 @@ type ConvItem struct {
 	Rev  int64  `json:"rev"`
 	Kind string `json:"kind"`
 	At   int64  `json:"at,omitempty"`
-	// Id: the call's id of a tool.
-	Id   string        `json:"id,omitempty"`
-	Text string        `json:"text,omitempty"`
-	Tool *ConvToolCall `json:"tool,omitempty"`
+	// Id: the call's id of a tool. MsgId: the id of the agent's message the call was made in, when the agent gives one: the calls
+	// of one message run together, and each is a step of its own (#3097).
+	Id    string        `json:"id,omitempty"`
+	MsgId string        `json:"msgid,omitempty"`
+	Text  string        `json:"text,omitempty"`
+	Tool  *ConvToolCall `json:"tool,omitempty"`
 	// Images: the images of a message of the developer, in the order of its text.
 	Images []ConvImage `json:"images,omitempty"`
 	// Plan: the agent's task list as it stood at this record (a plan item).
@@ -248,6 +250,7 @@ type Timeline struct {
 	sub         int
 	skip        bool
 	callId      string
+	msg         string
 	unknownSeen bool
 
 	// A transcript that records where each task of the agent begins and ends (Codex): fresh, a task began and the first
@@ -314,6 +317,7 @@ func (tl *Timeline) beginRecord(off int64) {
 	tl.sub = 0
 	tl.skip = tl.replay
 	tl.callId = ""
+	tl.msg = ""
 	tl.unknownSeen = false
 }
 
@@ -513,6 +517,9 @@ func (tl *Timeline) add(kind string, at int64) *ConvItem {
 	if kind != ConvUnknown {
 		tl.lastUnknown = nil
 	}
+	if kind != ConvQueued {
+		tl.keepQueuedLast(turn)
+	}
 	if at > turn.end && !turn.ended {
 		turn.end = at
 	}
@@ -522,6 +529,24 @@ func (tl *Timeline) add(kind string, at int64) *ConvItem {
 		tl.earlier = true
 	}
 	return item
+}
+
+// keepQueuedLast moves the messages the CLI still holds after the item just added: a queued message waits for the agent to
+// take it, after everything it does meanwhile, so it stays the last thing of the conversation until then (#3097). They keep
+// the order they were typed in; one that moves to another turn is changed, so the window gets it there.
+func (tl *Timeline) keepQueuedLast(turn *convTurn) {
+	for _, q := range tl.queued {
+		old := q.turn
+		if i := slices.Index(old.items, q); i >= 0 {
+			old.items = slices.Delete(old.items, i, i+1)
+		}
+		q.turn = turn
+		turn.items = append(turn.items, q)
+		if old != turn {
+			tl.touch(old, nil)
+			tl.touch(turn, q)
+		}
+	}
 }
 
 // drop removes an item from its turn and from everything that points at it.
@@ -700,6 +725,7 @@ func (tl *Timeline) toolCall(id string, name string, args string, at int64) {
 	}
 	name = cutString(termtext.RevealHidden(termtext.Plain(name)), 200)
 	item.Id = cutString(id, 200)
+	item.MsgId = cutString(tl.msg, 200)
 	item.Tool = &ConvToolCall{Name: name, Family: convFamily(name), Input: cutString(termtext.RevealHidden(args), convInputBytes)}
 	if id != "" {
 		tl.calls[item.Id] = item

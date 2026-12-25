@@ -99,6 +99,13 @@ func (m *Manager) ConversationAvailable(blockId string) (ConversationAvailabilit
 	}
 	_, path, linked := m.LinkedSession(blockId)
 	if !linked {
+		if _, pending, ok := m.PendingSession(blockId); ok {
+			// A new session this terminal's own hook reported for this run, which the agent writes with its first message
+			// (#3097): the view opens empty and takes that message. Its path passes the same checks it did when reported.
+			if _, _, err := ValidateReportedSessionPath(adapter, pending); err == nil {
+				return ConversationAvailability{BlockId: blockId, Status: ConvAvailable}, nil
+			}
+		}
 		if m.ambiguousSession(blockId, run) {
 			return m.guessedAnswer(blockId), nil
 		}

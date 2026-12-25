@@ -366,7 +366,9 @@ func (a *ClaudeAdapter) Parse(rec map[string]any, s *Session) bool {
 		case "compact_boundary":
 			s.NoteCompact(at)
 		default:
-			s.NoteUnknown("system", sub, at)
+			if claudeHoldsMessage(rec) {
+				s.NoteUnknown("system", sub, at)
+			}
 		}
 		return true
 	}
@@ -374,13 +376,35 @@ func (a *ClaudeAdapter) Parse(rec map[string]any, s *Session) bool {
 		return true
 	}
 	// Known to Parse (a record with a session id counts as known) is not known to the conversation: it shows what it
-	// cannot show.
+	// cannot show, when the record holds a message. Claude Code writes records of its own book-keeping with each version
+	// (session-owner, tools-used, api-request, call-started and more, #3097), and a line "Shown in the terminal" for each would
+	// bury the conversation, while a list of them would never be whole: a record with no message is nothing to show.
+	if !claudeHoldsMessage(rec) {
+		return kind != "" && str(rec, "sessionId") != ""
+	}
 	if kind == "" {
 		s.NoteUnknown("record", "", at)
 	} else {
 		s.NoteUnknown(kind, "", at)
 	}
 	return kind != "" && str(rec, "sessionId") != ""
+}
+
+// claudeHoldsMessage tells whether a record carries a message of the conversation: a "message" with a content, the shape of
+// the developer's and the agent's records. A record without one is the CLI's book-keeping, which the terminal does not show
+// either.
+func claudeHoldsMessage(rec map[string]any) bool {
+	msg := obj(rec, "message")
+	if msg == nil {
+		return false
+	}
+	switch content := msg["content"].(type) {
+	case string:
+		return strings.TrimSpace(content) != ""
+	case []any:
+		return len(content) > 0
+	}
+	return false
 }
 
 func (a *ClaudeAdapter) parseUser(rec map[string]any, s *Session, at int64) {
@@ -393,10 +417,12 @@ func (a *ClaudeAdapter) parseUser(rec map[string]any, s *Session, at int64) {
 			return
 		}
 		s.NoteCommand(commandName(text))
+		unanswered := s.turnUnanswered
 		if !isMeta && !boolean(rec, "isCompactSummary") && cleanTitleText(text) != "" && !isCommandRecord(text) {
 			s.StartTurn(at)
 			s.AddPrompt(titlePrompt(text), at)
 		}
+		claudeKeepUnanswered(s, text, unanswered)
 		a.noteMessage(rec, s, text, at, false, 0)
 		return
 	}
@@ -442,10 +468,12 @@ func (a *ClaudeAdapter) parseUser(rec map[string]any, s *Session, at int64) {
 		}
 	}
 	if prompt && !isMeta && callId == "" {
+		unanswered := s.turnUnanswered
 		s.StartTurn(at)
 		if !boolean(rec, "isCompactSummary") {
 			s.AddPrompt(titlePrompt(strings.Join(texts, "\n")), at)
 		}
+		claudeKeepUnanswered(s, strings.Join(texts, "\n"), unanswered)
 		a.noteMessage(rec, s, strings.Join(texts, "\n"), at, false, images)
 	}
 	if result := obj(rec, "toolUseResult"); result != nil {
@@ -546,7 +574,9 @@ func (a *ClaudeAdapter) parseEdits(result map[string]any, callId string, s *Sess
 }
 
 func (a *ClaudeAdapter) parseAssistant(rec map[string]any, s *Session, at int64) {
+	s.NoteAgentRecord()
 	msg := obj(rec, "message")
+	s.NoteMessageId(str(msg, "id"))
 	s.SetModelEffort(str(msg, "model"), str(rec, "effort"))
 	if text, ok := msg["content"].(string); ok {
 		s.AddText(text, at)
@@ -579,6 +609,15 @@ func (a *ClaudeAdapter) parseAssistant(rec map[string]any, s *Session, at int64)
 }
 
 var claudeInterruptRegex = regexp.MustCompile(`^\[Request interrupted by user[^\]]*\]$`)
+
+// claudeKeepUnanswered: Claude Code's mark of an interruption is no message of the developer, and says nothing of whether the
+// agent wrote anything for the one before (#3097): the turn stays as unanswered as it was. Whether Claude Code writes the
+// mark when it is stopped before any answer is not settled, so the mark never counts as an answer either.
+func claudeKeepUnanswered(s *Session, text string, unanswered bool) {
+	if claudeInterruptRegex.MatchString(strings.TrimSpace(cleanUserText(text))) {
+		s.turnUnanswered = unanswered
+	}
+}
 
 // noteMessage shows a user record in the conversation: what the developer typed, without the CLI's own markup. The
 // records that hold none of it (the CLI's context for the agent, its commands' output, a compaction's summary, an
