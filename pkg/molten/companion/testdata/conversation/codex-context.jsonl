@@ -1,0 +1,8 @@
+{"timestamp":"2026-12-01T10:00:00.000Z","type":"session_meta","payload":{"id":"0199c0de-0000-7000-8000-000000000009","timestamp":"2026-12-01T10:00:00.000Z","cwd":"/work/demo","originator":"codex_cli_rs","cli_version":"0.163.0","source":"cli"}}
+{"timestamp":"2026-12-01T10:00:01.000Z","type":"event_msg","payload":{"type":"task_started","turn_id":"turn-1","model_context_window":112000}}
+{"timestamp":"2026-12-01T10:00:01.050Z","type":"turn_context","payload":{"turn_id":"turn-1","cwd":"/work/demo","model":"gpt-5.5-codex","effort":"medium"}}
+{"timestamp":"2026-12-01T10:00:01.100Z","type":"event_msg","payload":{"type":"user_message","message":"Read everything"}}
+{"timestamp":"2026-12-01T10:00:02.000Z","type":"event_msg","payload":{"type":"token_count","info":null,"rate_limits":null}}
+{"timestamp":"2026-12-01T10:00:03.000Z","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":50000,"cached_input_tokens":0,"output_tokens":1000,"reasoning_output_tokens":0,"total_tokens":51000},"last_token_usage":{"input_tokens":50000,"cached_input_tokens":0,"output_tokens":1000,"reasoning_output_tokens":0,"total_tokens":62000},"model_context_window":112000},"rate_limits":null}}
+{"timestamp":"2026-12-01T10:00:04.000Z","type":"response_item","payload":{"type":"message","role":"assistant","phase":"final_answer","content":[{"type":"output_text","text":"Read."}]}}
+{"timestamp":"2026-12-01T10:00:04.500Z","type":"event_msg","payload":{"type":"task_complete","turn_id":"turn-1"}}

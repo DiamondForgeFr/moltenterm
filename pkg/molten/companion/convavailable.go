@@ -47,9 +47,16 @@ type ConversationAvailability struct {
 	Choose bool `json:"choose,omitempty"`
 }
 
-// conversationAgent tells whether the conversation view reads the sessions of an agent. Claude Code only so far.
-func conversationAgent(agent string) bool {
-	return agent == molten.AgentIdClaude
+// readsConversation tells whether the conversation view reads the sessions of an agent: its adapter says it (adapter.go,
+// ConversationReader), so an agent is added with an adapter, and no list of names changes.
+func (m *Manager) readsConversation(agent string) bool {
+	if agent == "" {
+		return false
+	}
+	if m == nil || m.adapterFor == nil {
+		return AgentReadsConversation(agent)
+	}
+	return adapterReadsConversation(m.adapterFor(agent))
 }
 
 func unavailable(blockId string, status string, text *uimsg.Text, message string, choose bool) ConversationAvailability {
@@ -76,7 +83,7 @@ func (m *Manager) ConversationAvailable(blockId string) (ConversationAvailabilit
 	switch {
 	case !ran || !run.Running:
 		return unavailable(blockId, ConvNoAgent, uimsg.Make("conversation.noagent"), "No agent runs in this terminal.", false), nil
-	case !conversationAgent(run.Agent):
+	case !m.readsConversation(run.Agent):
 		return unavailable(blockId, ConvAgentUnread, uimsg.Make("conversation.agent", "agent", molten.AgentDisplayName(run.Agent)), "The conversation view is not available for this agent yet.", false), nil
 	case info.remote:
 		return unavailable(blockId, ConvRemote, uimsg.Make("conversation.remote"), "The conversation view is not available for a remote terminal.", false), nil
