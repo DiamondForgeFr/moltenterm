@@ -173,7 +173,8 @@ func isInterruptKey(data []byte) bool {
 // draws its spinner and returns it to idle once the pane stays quiet. A hook reporting again takes it back.
 func (a *agentStates) interruptedLocked(blockId string, now time.Time) {
 	rec := a.records[blockId]
-	if rec == nil || !rec.running || rec.state != molten.AgentStateWorking || rec.fromActivity {
+	// A turn the rollout follows ends on its own record (codexrollout.go): Escape may only close one of Codex's menus.
+	if rec == nil || !rec.running || rec.state != molten.AgentStateWorking || rec.fromActivity || rec.fromRollout {
 		return
 	}
 	rec.fromActivity = true
@@ -229,5 +230,6 @@ func (a *agentStates) runSettle() {
 	for range ticker.C {
 		a.settleActivity()
 		a.settleCancelled()
+		a.settleRollouts()
 	}
 }

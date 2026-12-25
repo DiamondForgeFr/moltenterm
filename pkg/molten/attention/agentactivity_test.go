@@ -24,6 +24,7 @@ func (h *agentHarness) settle(after time.Duration) {
 	h.clock = h.clock.Add(after)
 	h.states.settleActivity()
 	h.states.settleCancelled()
+	h.states.settleRollouts()
 }
 
 func TestActivitySustainedOutputWorksThenSettles(t *testing.T) {

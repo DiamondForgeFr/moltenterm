@@ -43,8 +43,107 @@ var codexQuietEvents = map[string]bool{
 	"shutdown_complete": true,
 }
 
+// additional_tools: the tools a session is given as it starts (codex-cli 0.167, a developer item), once per session.
 var codexQuietItems = map[string]bool{
-	"reasoning": true, "ghost_snapshot": true, "other": true,
+	"reasoning": true, "ghost_snapshot": true, "other": true, "additional_tools": true,
+}
+
+// codexExecTool is Codex's code-mode tool: a custom_tool_call whose input is a script that calls Codex's other tools
+// (tools.exec_command, ...). Until codex-cli 0.163 its input was a command line.
+const codexExecTool = "exec"
+
+var (
+	// The script Codex writes to run one command and give back its output (codex-cli 0.167.0):
+	// `const r = await tools.exec_command({"cmd":"ls -la","workdir":"/tmp/demo",...});\ntext(r.output);\n`. Only this
+	// shape is read as that command: the script is data, never evaluated, and any other shape is not guessed at.
+	codexExecScriptRegex = regexp.MustCompile(`(?s)^\s*const ([A-Za-z_$][A-Za-z0-9_$]*) = await tools\.exec_command\((\{.*\})\);\s*text\(([A-Za-z_$][A-Za-z0-9_$]*)\.output\);\s*$`)
+	// A script calls a tool of Codex's: what marks a script apart from the command line of the older versions.
+	codexScriptCallRegex = regexp.MustCompile(`\btools\.[A-Za-z_][A-Za-z0-9_]*\(`)
+)
+
+// codexExecCommand reads the arguments of the one exec_command a code-mode script runs, when the script is the simple
+// shape that runs it and gives back its output, with a command; false for any other script.
+func codexExecCommand(script string) (map[string]any, bool) {
+	m := codexExecScriptRegex.FindStringSubmatch(script)
+	if m == nil || m[1] != m[3] {
+		return nil, false
+	}
+	var args map[string]any
+	if json.Unmarshal([]byte(m[2]), &args) != nil {
+		return nil, false
+	}
+	if cmd, ok := args["cmd"].(string); !ok || strings.TrimSpace(cmd) == "" {
+		return nil, false
+	}
+	return args, true
+}
+
+// codexExecTarget is what a code-mode call's line says: the command a simple script runs, nothing for a script of
+// another shape (its code is not a command, and what it runs is not known), the command line of an older version.
+func codexExecTarget(input string) string {
+	if args, ok := codexExecCommand(input); ok {
+		return convTargetLine(shellLine(args))
+	}
+	if codexScriptCallRegex.MatchString(input) {
+		return ""
+	}
+	return convTargetLine(input)
+}
+
+// codexExecShellLine is the command line a code-mode call counts for the session's commands: the simple script's
+// command, the input of an older version, nothing for another script.
+func codexExecShellLine(input string) string {
+	if args, ok := codexExecCommand(input); ok {
+		return shellLine(args)
+	}
+	if codexScriptCallRegex.MatchString(input) {
+		return ""
+	}
+	return input
+}
+
+// noteCommandExecution gives the end of a command Codex ran (an item_completed CommandExecution: command, exit_code) to
+// the code-mode call that ran it. Its aggregated_output is not shown: the call's own output says it already, once.
+func (a *CodexAdapter) noteCommandExecution(item map[string]any, s *Session) {
+	tl := s.Timeline()
+	if tl == nil {
+		return
+	}
+	code, ok := num(item, "exit_code")
+	if !ok || code != math.Trunc(code) {
+		return
+	}
+	tl.commandExit(shellLine(map[string]any{"command": item["command"]}), int(code))
+}
+
+// codexAnswers reads the answers of Codex's question tool from its output: {"answers": {<question id>: {"answers":
+// [<label or text>, ...]}}}, each question's answers joined. Anything else is no answer.
+func codexAnswers(content any) map[string]string {
+	text := strings.TrimSpace(convResultText(content))
+	if !strings.HasPrefix(text, "{") {
+		return nil
+	}
+	var parsed struct {
+		Answers map[string]struct {
+			Answers []any `json:"answers"`
+		} `json:"answers"`
+	}
+	if json.Unmarshal([]byte(text), &parsed) != nil || parsed.Answers == nil {
+		return nil
+	}
+	rtn := map[string]string{}
+	for id, q := range parsed.Answers {
+		var parts []string
+		for _, a := range q.Answers {
+			if s, ok := a.(string); ok && strings.TrimSpace(s) != "" {
+				parts = append(parts, s)
+			}
+		}
+		if len(parts) > 0 {
+			rtn[id] = strings.Join(parts, ", ")
+		}
+	}
+	return rtn
 }
 
 var codexQuietCompleted = map[string]bool{
