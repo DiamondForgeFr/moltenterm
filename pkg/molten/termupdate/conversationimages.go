@@ -13,12 +13,12 @@ import (
 	"github.com/wavetermdev/waveterm/pkg/molten/uimsg"
 )
 
-// ModeStartWithSpace is the change that would let a message start with ! # or &, a ticket number such as "#3070 fix the
-// title" among them: it would be typed with a space in front, which the agent may read as plain text where the bare character
-// changes its mode. It is OFF, since nothing says the agent does: experiment E5 of #3070 decides it, with a real session
-// (try " !ls", " #note", " &task" and " #3070 fix the title" with a space in front: the line must come back as a message of
-// the session, with the space and the character in it, and no shell command, no note and no task started). Turning it on is
-// this constant and nothing else; modeStartText holds the rule and is tested with both values.
+// ModeStartWithSpace is the change that would let a message start with !: it would be typed with a space in front, which the
+// agent may read as plain text where the bare character runs a shell command. It is OFF, since nothing says the agent does:
+// experiment E5 of #3070 decides it, with a real session (try " !ls" with a space in front: the line must come back as a
+// message of the session, with the space and the character in it, and no shell command run). # and & start ordinary
+// messages, as the real trials showed (#3097). Turning it on is this constant and nothing else; modeStartText holds the
+// rule and is tested with both values.
 const ModeStartWithSpace = false
 
 // modeStartText gives the text to type for a text that starts with a character that changes the agent's mode, and whether

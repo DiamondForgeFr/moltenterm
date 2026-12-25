@@ -179,10 +179,12 @@ type ConvItem struct {
 	Rev  int64  `json:"rev"`
 	Kind string `json:"kind"`
 	At   int64  `json:"at,omitempty"`
-	// Id: the call's id of a tool.
-	Id   string        `json:"id,omitempty"`
-	Text string        `json:"text,omitempty"`
-	Tool *ConvToolCall `json:"tool,omitempty"`
+	// Id: the call's id of a tool. MsgId: the id of the agent's message the call was made in, when the agent gives one: the calls
+	// of one message run together, and each is a step of its own (#3097).
+	Id    string        `json:"id,omitempty"`
+	MsgId string        `json:"msgid,omitempty"`
+	Text  string        `json:"text,omitempty"`
+	Tool  *ConvToolCall `json:"tool,omitempty"`
 	// Images: the images of a message of the developer, in the order of its text.
 	Images []ConvImage `json:"images,omitempty"`
 	// Plan: the agent's task list as it stood at this record (a plan item).
@@ -194,6 +196,8 @@ type ConvItem struct {
 
 	turn  *convTurn
 	bytes int
+	// taken: a queued message the CLI dequeued, which waits no more and stays where it is until its own record comes.
+	taken bool
 }
 
 // ConvTurn is a message of the developer and what the agent did until the next one. In a delta, Items holds the items
@@ -248,6 +252,7 @@ type Timeline struct {
 	sub         int
 	skip        bool
 	callId      string
+	msg         string
 	unknownSeen bool
 
 	// A transcript that records where each task of the agent begins and ends (Codex): fresh, a task began and the first
@@ -314,6 +319,7 @@ func (tl *Timeline) beginRecord(off int64) {
 	tl.sub = 0
 	tl.skip = tl.replay
 	tl.callId = ""
+	tl.msg = ""
 	tl.unknownSeen = false
 }
 
@@ -513,6 +519,9 @@ func (tl *Timeline) add(kind string, at int64) *ConvItem {
 	if kind != ConvUnknown {
 		tl.lastUnknown = nil
 	}
+	if kind != ConvQueued {
+		tl.keepQueuedLast(turn)
+	}
 	if at > turn.end && !turn.ended {
 		turn.end = at
 	}
@@ -522,6 +531,27 @@ func (tl *Timeline) add(kind string, at int64) *ConvItem {
 		tl.earlier = true
 	}
 	return item
+}
+
+// keepQueuedLast moves the messages the CLI still holds after the item just added: a queued message waits for the agent to
+// take it, after everything it does meanwhile, so it stays the last thing of the conversation until then (#3097). They keep
+// the order they were typed in; one that moves to another turn is changed, so the window gets it there.
+func (tl *Timeline) keepQueuedLast(turn *convTurn) {
+	for _, q := range tl.queued {
+		if q.taken {
+			continue
+		}
+		old := q.turn
+		if i := slices.Index(old.items, q); i >= 0 {
+			old.items = slices.Delete(old.items, i, i+1)
+		}
+		q.turn = turn
+		turn.items = append(turn.items, q)
+		if old != turn {
+			tl.touch(old, nil)
+			tl.touch(turn, q)
+		}
+	}
 }
 
 // drop removes an item from its turn and from everything that points at it.
@@ -648,9 +678,11 @@ func takenQueued(norm string, queued []*ConvItem) []*ConvItem {
 }
 
 // queue follows the CLI's queue of the developer's messages: a message typed while the agent works waits there. The
-// message itself comes as a record of its own when the CLI takes it (userMessage), which is why a dequeue or a removal
-// changes nothing here: a line that stays is a message the terminal still holds, a line that goes too early is one the
-// developer would not find.
+// message itself comes as a record of its own when the CLI takes it (userMessage), which is why a dequeue keeps its line:
+// a line that goes too early is one the developer would not find. A dequeued line waits no more, though, so it stays where
+// it is (taken). A removal takes the message out of the queue without sending it: its line goes, or it would follow every
+// later turn as waiting for the agent (point 5 of the review of #3102). Both act on the oldest message waiting, the CLI's
+// queue being first in, first out; a removal that names its text takes that one.
 func (tl *Timeline) queue(op string, text string, at int64) {
 	if tl.skip {
 		return
@@ -681,7 +713,32 @@ func (tl *Timeline) queue(op string, text string, at int64) {
 			tl.drop(q)
 			tl.touch(turn, nil)
 		}
+	case "dequeue":
+		if q := tl.waitingQueued(""); q != nil {
+			q.taken = true
+		}
+	case "remove":
+		if q := tl.waitingQueued(normalizeConvText(termtext.Plain(text))); q != nil {
+			turn := q.turn
+			tl.drop(q)
+			tl.touch(turn, nil)
+		}
 	}
+}
+
+// waitingQueued: the oldest queued message that still waits, the one whose words are norm when norm is not empty. A named text
+// that matches none is no message of the timeline's (a background task's notice is queued too, and never shown): nothing is
+// taken for it (third round of #3097).
+func (tl *Timeline) waitingQueued(norm string) *ConvItem {
+	for _, q := range tl.queued {
+		if q.taken {
+			continue
+		}
+		if norm == "" || normalizeConvText(q.Text) == norm {
+			return q
+		}
+	}
+	return nil
 }
 
 func (tl *Timeline) agentText(text string, at int64) {
@@ -700,6 +757,7 @@ func (tl *Timeline) toolCall(id string, name string, args string, at int64) {
 	}
 	name = cutString(termtext.RevealHidden(termtext.Plain(name)), 200)
 	item.Id = cutString(id, 200)
+	item.MsgId = cutString(tl.msg, 200)
 	item.Tool = &ConvToolCall{Name: name, Family: convFamily(name), Input: cutString(termtext.RevealHidden(args), convInputBytes)}
 	if id != "" {
 		tl.calls[item.Id] = item

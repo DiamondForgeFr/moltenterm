@@ -97,6 +97,30 @@ describe("the field", () => {
         expect(html).not.toContain('data-testid="composer-send"');
     });
 
+    // #3097: stopping the agent sends the messages it queued, which the real trials found; the stop says so before it is pressed.
+    it("says that stopping sends the messages waiting for the agent", () => {
+        const { model } = makeModel({ working: true });
+        const state: ConversationState = {
+            ...emptyConversation("ready"),
+            turns: [
+                {
+                    key: "o0",
+                    rev: 1,
+                    items: [
+                        { key: "o0", rev: 1, kind: "user", text: "Write the parser" },
+                        { key: "o1", rev: 1, kind: "queued", text: "and add a test" },
+                    ],
+                },
+            ],
+        };
+        const html = renderToStaticMarkup(
+            <Provider store={globalStore}>
+                <ComposerView model={model} state={state} />
+            </Provider>
+        );
+        expect(html).toContain('aria-label="Stop Jules: the messages waiting for it are sent at once"');
+    });
+
     it("turns the round control into send as soon as there is a text, even while the agent works", () => {
         const { model } = makeModel({ working: true });
         model.edit("one more detail");

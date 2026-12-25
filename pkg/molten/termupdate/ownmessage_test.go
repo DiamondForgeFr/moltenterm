@@ -7,6 +7,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
 )
@@ -388,9 +389,58 @@ func TestWritesText(t *testing.T) {
 		{"\x15", false},
 		{"\x03", false},
 		{"\x1b[200~pasted\x1b[201~", true},
+		// B of the third round of #3097: the terminal's answers are no text, alone, together or in the middle of a chunk.
+		{"\x1b]10;rgb:e6e6/dfdf/d6d6\x1b\\", false},
+		{"\x1b]11;rgb:0000/0000/0000\x07", false},
+		{"\x1b]10;rgb:e6e6/dfdf/d6d6\x1b\\\x1b]11;rgb:0000/0000/0000\x1b\\\x1b[?1;2c", false},
+		{"\x1bP1$r0m\x1b\\", false},
+		{"\x1b_Gi=1;OK\x1b\\", false},
+		{"\x1b^note\x1b\\", false},
+		{"\x1b]11;rgb:0000/00", false},
+		{"\x1b]11;rgb:0000/0000/0000\x07a", true},
+		// A control character before the end makes it no string: Alt+] then a line is text.
+		{"\x1b]abc\r", true},
 	} {
 		if got := writesText([]byte(tc.data)); got != tc.want {
 			t.Errorf("%q: got %v", tc.data, got)
 		}
+	}
+}
+
+// B of the third round of #3097: a draft and a submitted line are never made of the terminal's answers.
+func TestTheTerminalsAnswersMakeNoDraft(t *testing.T) {
+	answers := "\x1b]10;rgb:e6e6/dfdf/d6d6\x1b\\\x1b]11;rgb:0000/0000/0000\x07\x1b[?1;2c\x1bP1$r0m\x1b\\"
+	if draft, _ := ScanDraft([]byte(answers), false, false); draft {
+		t.Fatal("the answers made a draft")
+	}
+	if draft, _ := ScanDraft([]byte("ab"+answers), false, false); !draft {
+		t.Fatal("the text around the answers made none")
+	}
+	var line lineTracker
+	submitted, _, _ := line.feed([]byte("/help"+answers+"\r"), time.Now())
+	if len(submitted) != 1 || submitted[0] != "/help" {
+		t.Fatalf("submitted %q", submitted)
+	}
+}
+
+// An answer cut between two chunks is no text either, and no key of a person's: it neither makes a draft nor a key the watch
+// could not follow. A string that a control character ends early was none: what followed its start is a person's text.
+func TestAnAnswerCutBetweenTwoChunksIsNoText(t *testing.T) {
+	_, w, _, _ := watchedTerm(t)
+	w.input("b1", []byte("\x15"))
+	w.input("b1", []byte("\x1b]10;rgb:e6e6/df"))
+	if st := w.state("b1"); st.Known || !st.Draft {
+		t.Fatalf("while the answer is not ended, the prompt is not known: %+v", st)
+	}
+	w.input("b1", []byte("df/d6d6\x1b"))
+	w.input("b1", []byte("\\"))
+	if st := w.state("b1"); !st.Known || st.Draft || st.Foreign {
+		t.Fatalf("after the answer: %+v", st)
+	}
+	w.input("b1", []byte("\x1b]"))
+	w.input("b1", []byte("abc"))
+	w.input("b1", []byte("\x7f"))
+	if st := w.state("b1"); !st.Foreign {
+		t.Fatalf("Alt+] then text: %+v", st)
 	}
 }

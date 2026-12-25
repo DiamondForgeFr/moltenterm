@@ -334,6 +334,8 @@ func (a *ClaudeAdapter) Parse(rec map[string]any, s *Session) bool {
 		op := str(rec, "operation")
 		if op == "enqueue" && !a.parseNotifications(str(rec, "content"), s) {
 			s.NoteQueue(op, str(rec, "content"), at)
+		} else if op == "remove" {
+			s.NoteQueue(op, str(rec, "content"), at)
 		} else if op != "enqueue" {
 			s.NoteQueue(op, "", at)
 		}
@@ -363,10 +365,17 @@ func (a *ClaudeAdapter) Parse(rec map[string]any, s *Session) bool {
 		switch sub := str(rec, "subtype"); sub {
 		case "turn_duration", "stop_hook_summary":
 			s.NoteTurnEnd()
+			s.NoteDialogEnd(at)
 		case "compact_boundary":
 			s.NoteCompact(at)
+		case "local_command":
+			// A slash command's own echo and output: the trials of #3070 found it was noise, and the command shows in the
+			// terminal as it ran (#3097). It is the record of a command the prompt took, so no dialog was open then.
+			s.NoteDialogEnd(at)
 		default:
-			s.NoteUnknown("system", sub, at)
+			if claudeHoldsMessage(rec) || claudeSystemNotice(rec) {
+				s.NoteUnknown("system", sub, at)
+			}
 		}
 		return true
 	}
@@ -374,13 +383,53 @@ func (a *ClaudeAdapter) Parse(rec map[string]any, s *Session) bool {
 		return true
 	}
 	// Known to Parse (a record with a session id counts as known) is not known to the conversation: it shows what it
-	// cannot show.
+	// cannot show, when the record holds a message. Claude Code writes records of its own book-keeping with each version
+	// (session-owner, tools-used, api-request, call-started and more, #3097), and a line "Shown in the terminal" for each would
+	// bury the conversation, while a list of them would never be whole: a record with no message is nothing to show.
+	if !claudeHoldsMessage(rec) {
+		return kind != "" && str(rec, "sessionId") != ""
+	}
 	if kind == "" {
 		s.NoteUnknown("record", "", at)
 	} else {
 		s.NoteUnknown(kind, "", at)
 	}
 	return kind != "" && str(rec, "sessionId") != ""
+}
+
+// claudeHoldsMessage tells whether a record carries a message of the conversation: a "message" with a content, in a record
+// of the conversation's own chain (a uuid, which every record of the conversation has). A record without them is the CLI's
+// book-keeping, which the terminal does not show either: api-request-blob holds the request sent to the model, a message
+// with a role and a content but no uuid (point 12 of the review of #3102).
+func claudeHoldsMessage(rec map[string]any) bool {
+	if str(rec, "uuid") == "" {
+		return false
+	}
+	msg := obj(rec, "message")
+	if msg == nil {
+		return false
+	}
+	switch content := msg["content"].(type) {
+	case string:
+		return strings.TrimSpace(content) != ""
+	case []any:
+		return len(content) > 0
+	}
+	return false
+}
+
+// claudeSystemNotice tells whether a system record of a subtype the conversation does not know is a notice the terminal
+// shows: Claude Code puts a notice's text at the top level of the record, and marks a problem with a level (point 4 of the
+// review of #3102). Only its line is shown, never its text.
+func claudeSystemNotice(rec map[string]any) bool {
+	if content, ok := rec["content"].(string); ok && strings.TrimSpace(content) != "" {
+		return true
+	}
+	switch strings.ToLower(str(rec, "level")) {
+	case "error", "warning":
+		return true
+	}
+	return false
 }
 
 func (a *ClaudeAdapter) parseUser(rec map[string]any, s *Session, at int64) {
@@ -393,15 +442,19 @@ func (a *ClaudeAdapter) parseUser(rec map[string]any, s *Session, at int64) {
 			return
 		}
 		s.NoteCommand(commandName(text))
+		claudeDialogEnd(s, text, isMeta, at)
+		unanswered := s.turnUnanswered
 		if !isMeta && !boolean(rec, "isCompactSummary") && cleanTitleText(text) != "" && !isCommandRecord(text) {
 			s.StartTurn(at)
 			s.AddPrompt(titlePrompt(text), at)
 		}
+		claudeKeepUnanswered(s, text, unanswered)
 		a.noteMessage(rec, s, text, at, false, 0)
 		return
 	}
 	prompt := false
 	callId := ""
+	closedKnown := false
 	images := 0
 	var texts []string
 	for _, item := range arr(msg, "content") {
@@ -411,6 +464,9 @@ func (a *ClaudeAdapter) parseUser(rec map[string]any, s *Session, at int64) {
 			id := str(block, "tool_use_id")
 			if callId == "" {
 				callId = id
+			}
+			if s.isPending(id) {
+				closedKnown = true
 			}
 			s.ResolveTool(id)
 			s.NoteToolResult(id, block["content"], boolean(block, "is_error"))
@@ -430,6 +486,7 @@ func (a *ClaudeAdapter) parseUser(rec map[string]any, s *Session, at int64) {
 				continue
 			}
 			s.NoteCommand(commandName(text))
+			claudeDialogEnd(s, text, isMeta, at)
 			if !isCommandRecord(text) && cleanTitleText(text) != "" {
 				prompt = true
 				texts = append(texts, text)
@@ -441,11 +498,16 @@ func (a *ClaudeAdapter) parseUser(rec map[string]any, s *Session, at int64) {
 			s.NoteUnknown("user", str(block, "type"), at)
 		}
 	}
+	if callId != "" {
+		s.NoteResultEnd(at, closedKnown)
+	}
 	if prompt && !isMeta && callId == "" {
+		unanswered := s.turnUnanswered
 		s.StartTurn(at)
 		if !boolean(rec, "isCompactSummary") {
 			s.AddPrompt(titlePrompt(strings.Join(texts, "\n")), at)
 		}
+		claudeKeepUnanswered(s, strings.Join(texts, "\n"), unanswered)
 		a.noteMessage(rec, s, strings.Join(texts, "\n"), at, false, images)
 	}
 	if result := obj(rec, "toolUseResult"); result != nil {
@@ -547,6 +609,10 @@ func (a *ClaudeAdapter) parseEdits(result map[string]any, callId string, s *Sess
 
 func (a *ClaudeAdapter) parseAssistant(rec map[string]any, s *Session, at int64) {
 	msg := obj(rec, "message")
+	if claudeAnswers(msg) {
+		s.NoteAgentRecord()
+	}
+	s.NoteMessageId(str(msg, "id"))
 	s.SetModelEffort(str(msg, "model"), str(rec, "effort"))
 	if text, ok := msg["content"].(string); ok {
 		s.AddText(text, at)
@@ -578,7 +644,44 @@ func (a *ClaudeAdapter) parseAssistant(rec map[string]any, s *Session, at int64)
 	}
 }
 
+// claudeAnswers tells whether a message of the agent answers the developer's: anything but its thinking, which Claude Code
+// writes before it answers, so a stop right after it may still put the message back (point 6 of the review of #3102).
+func claudeAnswers(msg map[string]any) bool {
+	if _, ok := msg["content"].(string); ok {
+		return true
+	}
+	for _, item := range arr(msg, "content") {
+		switch str(asObj(item), "type") {
+		case "thinking", "redacted_thinking":
+		default:
+			return true
+		}
+	}
+	return false
+}
+
 var claudeInterruptRegex = regexp.MustCompile(`^\[Request interrupted by user[^\]]*\]$`)
+
+// claudeKeepUnanswered: Claude Code's mark of an interruption is no message of the developer, and says nothing of whether the
+// agent wrote anything for the one before (#3097): the turn stays as unanswered as it was. Whether Claude Code writes the
+// mark when it is stopped before any answer is not settled, so the mark never counts as an answer either.
+func claudeKeepUnanswered(s *Session, text string, unanswered bool) {
+	if claudeInterruptRegex.MatchString(strings.TrimSpace(cleanUserText(text))) {
+		s.turnUnanswered = unanswered
+	}
+}
+
+// claudeDialogEnd notes a record of the developer's that says a dialog of the agent's ended (Session.dialogEndAt): the mark
+// of an interruption ("No" or Escape in a dialog writes it), or the record of a command the prompt took. Claude Code's own
+// book-keeping (ai-title, last-prompt, mode, api-request-route...) never reaches here, and the CLI's meta records do not count.
+func claudeDialogEnd(s *Session, text string, isMeta bool, at int64) {
+	if isMeta {
+		return
+	}
+	if claudeInterruptRegex.MatchString(strings.TrimSpace(cleanUserText(text))) || isCommandRecord(text) {
+		s.NoteDialogEnd(at)
+	}
+}
 
 // noteMessage shows a user record in the conversation: what the developer typed, without the CLI's own markup. The
 // records that hold none of it (the CLI's context for the agent, its commands' output, a compaction's summary, an

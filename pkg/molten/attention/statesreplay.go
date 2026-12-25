@@ -1,0 +1,97 @@
+// Copyright 2026, DiamondForge
+// SPDX-License-Identifier: AGPL-3.0-only
+
+package attention
+
+import (
+	"sync/atomic"
+	"time"
+
+	"github.com/wavetermdev/waveterm/pkg/molten"
+)
+
+// StatesReplay is a set of agent states of its own, apart from wavesrv's: a clock it moves itself, and no store, data folder,
+// publisher or notice behind it. The packages that read the agent's run (the conversation view's input watch, #3097) play
+// whole sequences of hooks, keys, output and windows' looks through it, so that what they read is what the real states
+// tell, never a record a test wrote by hand. Two rounds of #3102 passed tests that set the run's facts by hand and failed
+// in the app: the states change them in ways such a test does not foresee (a look turns done into idle, and an idle that is
+// no longer the hook's).
+//
+// The import direction puts those tests in the reading package, which sees only what this package exports; nothing in
+// wavesrv uses it.
+type StatesReplay struct {
+	clock   atomic.Int64
+	states  *agentStates
+	watcher *attentionWatcher
+}
+
+func MakeStatesReplay(start time.Time) *StatesReplay {
+	r := &StatesReplay{}
+	r.clock.Store(start.UnixNano())
+	r.states = makeAgentStates()
+	r.states.now = r.Now
+	r.states.locate = func(blockId string) (string, string, error) { return "tab-" + blockId, "ws-" + blockId, nil }
+	r.states.ownBlock = func(string) bool { return false }
+	r.states.publish = func(molten.AgentStateInfo) {}
+	r.states.notify = func(string, AttentionSignal, string) {}
+	r.watcher = makeAttentionWatcher(func(string, AttentionSignal) {})
+	r.watcher.now = r.Now
+	r.watcher.agents = r.states
+	return r
+}
+
+func (r *StatesReplay) Now() time.Time {
+	return time.Unix(0, r.clock.Load())
+}
+
+// Advance moves the clock, then lets the states settle what their quiet output ends (an interrupted turn) and what a
+// transcript says was cancelled (#3101), as wavesrv's ticker does.
+func (r *StatesReplay) Advance(d time.Duration) {
+	r.clock.Add(int64(d))
+	r.states.settleActivity()
+	r.states.settleCancelled()
+}
+
+// Output is a chunk the terminal's program drew.
+func (r *StatesReplay) Output(blockId string, data []byte) {
+	r.watcher.handle(blockId, data)
+}
+
+// Input is what was sent to the terminal: a person's keys, MoltenTerm's own, or the terminal's answers.
+func (r *StatesReplay) Input(blockId string, data []byte) {
+	r.states.input(blockId, data)
+}
+
+// Report is a hook's report (`molten agent state`).
+func (r *StatesReplay) Report(req molten.AgentStateRequest) error {
+	if r.states.turnEndRedundant(req) {
+		return nil
+	}
+	_, _, err := r.states.report(req)
+	return err
+}
+
+// Process is what the process tree found running in the terminal's foreground.
+func (r *StatesReplay) Process(blockId string, found molten.AgentProcess) {
+	r.states.processAgent(blockId, found, true)
+}
+
+// Seen is a window that showed the terminal's agent at the version it has now (AgentStateSeen).
+func (r *StatesReplay) Seen(blockId string) bool {
+	for _, info := range r.states.snapshot() {
+		if info.BlockId == blockId {
+			return r.states.seen(blockId, info.Version)
+		}
+	}
+	return false
+}
+
+// Run is what AgentRun tells.
+func (r *StatesReplay) Run(blockId string) (molten.AgentRunInfo, bool) {
+	return r.states.runOf(blockId)
+}
+
+// Precise is what AgentStatesPrecise tells.
+func (r *StatesReplay) Precise(blockId string) bool {
+	return r.states.precise(blockId)
+}

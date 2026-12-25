@@ -456,10 +456,10 @@ func TestAnImageDoesNotGoWithACommand(t *testing.T) {
 	}
 }
 
-// A message that starts with ! # or &, ends with a mention or is too long is refused with its images as without.
+// A message that starts with !, ends with a mention or is too long is refused with its images as without.
 func TestWhatIsRefusedWithoutImagesIsRefusedWithThem(t *testing.T) {
 	for text, reason := range map[string]string{
-		"!ls": InputReasonModeStart, "#note": InputReasonModeStart, "&task": InputReasonModeStart,
+		"!ls":              InputReasonModeStart,
 		"look at @src/app": InputReasonMentionEnd, strings.Repeat("x", MaxConversationText+1): InputReasonTooLong,
 		"/nope now": InputReasonSlashStart,
 	} {
@@ -525,13 +525,25 @@ func TestEveryKeyOfTheImagePathIsOwn(t *testing.T) {
 	}
 }
 
-// The state of the leading-space change, which E5 decides: off, a message that starts with ! # or & is refused whatever
-// follows; on, it is typed with a space in front. Both are the same rule through modeStartText.
+// #3097: the real trials sent "#3070 ..." and "&..." as messages of the session, and the developer settled # and & as
+// ordinary starts: they are typed as they are, with no space in front.
+func TestAMessageThatStartsWithHashOrAmpersandIsSentAsItIs(t *testing.T) {
+	for _, text := range []string{"#note", "&task", "#3070 fix the title"} {
+		f := convTerm()
+		out := convSend(convUpdater(f), text)
+		if out.Result != InputSent || typedKeys(f) != keys(pasteStart+text+pasteEnd, "\r") {
+			t.Errorf("%q: got %+v, typed %q", text, out, typedKeys(f))
+		}
+	}
+}
+
+// The state of the leading-space change, which E5 decides: off, a message that starts with ! is refused whatever follows; on,
+// it is typed with a space in front. Both are the same rule through modeStartText.
 func TestAMessageThatStartsLikeAModeIsTypedWithASpaceOnlyWhenTheChangeIsOn(t *testing.T) {
 	if ModeStartWithSpace {
 		t.Fatal("the leading-space change is on before experiment E5 decided it")
 	}
-	for _, text := range []string{"!ls", "#note", "&task", "#3070 fix the title"} {
+	for _, text := range []string{"!ls", "! git status"} {
 		f := convTerm()
 		out := convSend(convUpdater(f), text)
 		if out.Result != InputRefused || out.Reason != InputReasonModeStart || typedKeys(f) != "" {

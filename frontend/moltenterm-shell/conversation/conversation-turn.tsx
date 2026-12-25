@@ -37,7 +37,11 @@ function UserMessage({ item }: { item: ConvItem }) {
                 </div>
             ) : null}
             {item.cut ? <CutNote /> : null}
-            {queued ? <Tag pattern="dashed">{t("conversation.queued")}</Tag> : null}
+            {queued ? (
+                <span data-tip={t("conversation.queuedStop")} data-testid="conversation-queued-tag">
+                    <Tag pattern="dashed">{t("conversation.queued")}</Tag>
+                </span>
+            ) : null}
             {hasText ? (
                 <div className="mt-conv-tools" data-flow="">
                     <CopyButton
@@ -166,7 +170,18 @@ function useTurnPlan(turn: ConvTurn, open: boolean): TurnPlan {
     return held.current.plan;
 }
 
-export const TurnView = memo(function TurnView({ turn, open }: { turn: ConvTurn; open: boolean }) {
+// waits: the agent waits for the developer. Claude Code writes the calls of a message only once they are answered, so a turn
+// that waits on a question may hold nothing yet: its "Working" would contradict the agent's state (point 13 of the review of
+// #3102).
+export const TurnView = memo(function TurnView({
+    turn,
+    open,
+    waits = false,
+}: {
+    turn: ConvTurn;
+    open: boolean;
+    waits?: boolean;
+}) {
     const t = useT();
     const plan = useTurnPlan(turn, open);
     return (
@@ -180,7 +195,7 @@ export const TurnView = memo(function TurnView({ turn, open }: { turn: ConvTurn;
                     <BlockView block={block} open={open} />
                 </div>
             ))}
-            {plan.idle ? (
+            {plan.idle && !waits ? (
                 <div className="mt-conv-block" data-kind="working">
                     <WorkingRow since={turn.start} />
                 </div>

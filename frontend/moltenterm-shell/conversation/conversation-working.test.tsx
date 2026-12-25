@@ -16,7 +16,7 @@ import { describe, expect, it } from "vitest";
 import type { AgentStateInfo } from "../agent-state-model";
 import { ConversationEnvContext } from "./conversation-env";
 import { makeFoldStore } from "./conversation-folds";
-import { agentWorks, LiveStrip, turnSaysWorking } from "./conversation-live";
+import { agentWorks, LiveStrip, turnSaysWorking, turnWaits } from "./conversation-live";
 import { ConvItem, ConvSubagent, ConvToolCall, ConvTurn } from "./conversation-model";
 import { TurnView } from "./conversation-turn";
 
@@ -49,17 +49,22 @@ const inAStep = () =>
 
 // What the view puts on screen for the last turn and the strip under it: the turn as the list draws it, the strip with what the
 // view tells it (the view's own function, as the view calls it).
-function screen(turn: ConvTurn, info: AgentStateInfo, options: { up?: boolean; subs?: ConvSubagent[] } = {}): string {
+function screen(
+    turn: ConvTurn,
+    info: AgentStateInfo,
+    options: { up?: boolean; subs?: ConvSubagent[]; asking?: boolean } = {}
+): string {
     const open = !turn.ended && agentWorks(info);
     const list = renderToStaticMarkup(
         <ConversationEnvContext.Provider value={{ folds: makeFoldStore({}) }}>
-            <TurnView turn={turn} open={open} />
+            <TurnView turn={turn} open={open} waits={open && turnWaits(info, options.asking)} />
         </ConversationEnvContext.Provider>
     );
     const strip = renderToStaticMarkup(
         <LiveStrip
             agent={info}
             subagents={options.subs}
+            asking={options.asking}
             inTurn={turnSaysWorking(turn, false, info)}
             scrolledUp={options.up === true}
             onEnd={() => {}}
@@ -105,6 +110,15 @@ const InTurn = find(
     (node): node is ts.VariableDeclaration =>
         ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.name.text === "inTurn"
 ).map((declaration) => declaration.initializer?.getText(View) ?? "");
+const ListWaits = find(
+    (node): node is ts.JsxSelfClosingElement =>
+        ts.isJsxSelfClosingElement(node) && node.tagName.getText(View) === "ConversationList"
+).flatMap((list) =>
+    list.attributes.properties
+        .filter(ts.isJsxAttribute)
+        .filter((p) => p.name.getText(View) === "waits")
+        .map((p) => p.initializer?.getText(View) ?? "")
+);
 
 describe("an open turn that holds only text says Working once (#3070)", () => {
     const working = agent({ state: "working", since: 5000 });
@@ -135,6 +149,27 @@ describe("an open turn that holds only text says Working once (#3070)", () => {
         expect(html).toContain("Review the diff");
         expect(html).not.toContain('data-testid="conversation-state"');
         expect(html).toContain('data-testid="conversation-working"');
+    });
+
+    // Point 13 of the review of #3102: a question waits in the terminal and its call is not written yet. Only the agent's state
+    // is true: the turn does not say "Working" under "Waiting for you".
+    it("says nothing of work in the turn while the agent waits for the developer", () => {
+        const html = screen(textOnly(), agent({ state: "waiting", since: 5000 }));
+        expect(html).not.toContain('data-testid="conversation-working"');
+        expect(says(html)).toBe(0);
+        expect(html).toContain("Waiting for you");
+        expect(ListWaits, "the view tells the list the agent waits").toEqual(["{turnWaits(agent, asking)}"]);
+    });
+
+    // G of the third round of #3097: MoltenTerm holds the question or the request, so the agent's state says it works, and the
+    // card of it is open in the field's place. The turn does not say "Working" while the card waits for the developer.
+    it("says nothing of work in the turn while a card of the agent's question or request is open", () => {
+        const html = screen(textOnly(), working, { asking: true });
+        expect(html).not.toContain('data-testid="conversation-working"');
+        expect(says(html)).toBe(0);
+        expect(turnWaits(working, false)).toBe(false);
+        expect(turnWaits(working, true)).toBe(true);
+        expect(turnWaits(agent({ state: "waiting" }), false)).toBe(true);
     });
 
     it("draws no empty strip when the turn says it and no sub-agent runs", () => {

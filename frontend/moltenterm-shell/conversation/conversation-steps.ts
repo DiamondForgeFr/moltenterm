@@ -270,12 +270,17 @@ function narrationSteps(items: ConvItem[], ctx: RunContext): Step[] {
     const steps: Step[] = [];
     let current: Step = null;
     let hasTool = false;
+    let lastCall: ConvItem = null;
     for (const item of items) {
         if (item.kind === "plan" || isPlanTool(item)) {
             continue;
         }
-        // What the agent says after a call starts what it does next; what it says before one is that step's.
-        if (current == null || (item.kind === "text" && hasTool)) {
+        // What the agent says after a call starts what it does next; what it says before one is that step's. The calls of one
+        // message of the agent (a command and a question, #3097) run together: each is a step of its own, with its result and
+        // its answers, named by its call.
+        const sameMessage =
+            item.kind === "tool" && item.msgid != null && item.msgid !== "" && lastCall?.msgid === item.msgid;
+        if (current == null || (item.kind === "text" && hasTool) || sameMessage) {
             current = {
                 key: `step:${item.key}`,
                 title: item.kind === "text" ? titleOf(item.text) : "",
@@ -291,6 +296,7 @@ function narrationSteps(items: ConvItem[], ctx: RunContext): Step[] {
         current.items.push(item);
         if (item.kind === "tool") {
             hasTool = true;
+            lastCall = item;
             if (current.title === "" && current.titleTool == null) {
                 current.titleTool = item;
             }
@@ -312,6 +318,18 @@ function narrationSteps(items: ConvItem[], ctx: RunContext): Step[] {
         last.status = "doing";
     } else if (last != null && ctx.interrupted) {
         last.status = "stopped";
+    }
+    if (ctx.live && lastCall?.msgid) {
+        // The calls of one message run together: one of the last message that has not ended is still being done, whichever
+        // step comes after it. A call of an earlier message with no result is not (point 9 of the review of #3102).
+        const running = (item: ConvItem) =>
+            item.kind === "tool" && item.msgid === lastCall.msgid && !item.tool?.done && !item.tool?.error;
+        for (const step of steps) {
+            if (step.items.some(running)) {
+                step.status = "doing";
+                step.end = undefined;
+            }
+        }
     }
     return steps;
 }

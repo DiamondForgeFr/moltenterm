@@ -150,6 +150,14 @@ type Session struct {
 	turnsEnded int
 	// turnOpen: a turn started, or the agent wrote in it, and its end is not recorded yet (#2257).
 	turnOpen bool
+	// turnUnanswered: the last turn was opened by a message and the agent wrote nothing for it since (#3097).
+	turnUnanswered bool
+	// dialogEndAt, resultEndAt: the time (the record's own timestamp, Unix milliseconds) of the last record of the conversation
+	// that says a dialog the agent drew has ended (#3097, the fourth round): the turn's end, the "interrupted by user" mark or a
+	// command's record for dialogEndAt; the result of a call when no other call is open in the transcript for resultEndAt, which
+	// is that sign only while the agent does not work (an open question's call is not written until it is answered).
+	dialogEndAt int64
+	resultEndAt int64
 	// kimiImages: the images Kimi Code's user messages held so far, which numbers the next one's placeholder (#2455).
 	kimiImages int
 	// recordAt: the time of the record being parsed, for the changes whose call does not carry it.
@@ -366,6 +374,7 @@ func (s *Session) currentTurn() *answer {
 // are over: the user answered, or interrupted them.
 func (s *Session) StartTurn(at int64) {
 	s.turnOpen = true
+	s.turnUnanswered = true
 	if len(s.pending) > 0 {
 		s.pending = nil
 		s.touch()
@@ -400,6 +409,51 @@ func (s *Session) ensureTurn(at int64) *answer {
 	return cur
 }
 
+// NoteMessageId: the record being parsed is part of the agent's message id (Claude Code writes each block of a message in a
+// record of its own, under one id).
+func (s *Session) NoteMessageId(id string) {
+	if s.tl != nil {
+		s.tl.msg = id
+	}
+}
+
+// NoteAgentRecord: the record being parsed was written by the agent for the turn (a thinking block counts), so the turn's
+// message has had something of the agent after it.
+func (s *Session) NoteAgentRecord() {
+	s.turnUnanswered = false
+}
+
+// NoteDialogEnd: the record being parsed, dated at, says that a dialog of the agent's ended (Session.dialogEndAt).
+func (s *Session) NoteDialogEnd(at int64) {
+	if at > s.dialogEndAt {
+		s.dialogEndAt = at
+	}
+}
+
+// NoteResultEnd: the record being parsed, dated at, holds the result of a call; it counts once no other call is open in the
+// transcript, and only when the call it closed was read (closedKnown): a result whose call is before what a read of the
+// transcript's tail saw tells nothing of the calls made with it (Session.resultEndAt).
+func (s *Session) NoteResultEnd(at int64, closedKnown bool) {
+	if closedKnown && len(s.pending) == 0 && at > s.resultEndAt {
+		s.resultEndAt = at
+	}
+}
+
+// isPending tells whether a call read so far waits for its result.
+func (s *Session) isPending(id string) bool {
+	for i := range s.pending {
+		if id != "" && s.pending[i].Id == id {
+			return true
+		}
+	}
+	return false
+}
+
+// DialogEnds tells the times of the records that say a dialog ended (Session.dialogEndAt, resultEndAt).
+func (s *Session) DialogEnds() (dialogEnd int64, resultEnd int64) {
+	return s.dialogEndAt, s.resultEndAt
+}
+
 // AddText adds assistant text (markdown) to the current turn's answer.
 func (s *Session) AddText(text string, at int64) {
 	text = strings.TrimSpace(text)
@@ -408,6 +462,7 @@ func (s *Session) AddText(text string, at int64) {
 	}
 	cur := s.ensureTurn(at)
 	s.turnOpen = true
+	s.turnUnanswered = false
 	if cur.toolSinceText {
 		cur.texts = nil
 		cur.size = 0
@@ -437,6 +492,7 @@ func (s *Session) AddText(text string, at int64) {
 func (s *Session) AddToolCall(id string, tool string, args string, at int64) {
 	cur := s.ensureTurn(at)
 	s.turnOpen = true
+	s.turnUnanswered = false
 	if cur.hasText {
 		cur.toolSinceText = true
 	}

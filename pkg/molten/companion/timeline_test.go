@@ -341,9 +341,12 @@ func TestTimelineCompact(t *testing.T) {
 func TestTimelineUnknown(t *testing.T) {
 	s := readConversation(t, fixturePath("claude-unknown.jsonl"))
 	turns := allTurns(t, s)
+	// #3097: the records with no message (a future type) are the CLI's book-keeping and show nothing; the line that cannot be
+	// read, a system notice with a text, and the unknown block inside the agent's message still say they are shown in the
+	// terminal (point 4 of the review of #3102).
 	wantShape(t, turns,
 		"1 user Show me the report",
-		"1 unknown x4",
+		"1 unknown x2",
 		"1 text Here it is.",
 		"1 unknown x1",
 		"2 user Thanks",

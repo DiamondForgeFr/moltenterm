@@ -75,8 +75,10 @@ func TestRunHookEvent(t *testing.T) {
 			[]hookCall{{AgentStateSetCommand, AgentStatesRoute, `{"blockid":"b","state":"working","agent":"codex","subagent":"a-1"}`}}},
 		{"sub-agent stop as Stop", `{"hook_event_name":"Stop","agent_id":"a-1"}`,
 			[]hookCall{{AgentStateSetCommand, AgentStatesRoute, `{"blockid":"b","state":"done","agent":"codex","subagent":"a-1"}`}}},
-		{"sub-agent question: the pane waits", `{"hook_event_name":"Notification","agent_id":"a-1","notification_type":"permission_prompt","message":"Claude needs your permission"}`,
-			[]hookCall{{AgentStateSetCommand, AgentStatesRoute, `{"blockid":"b","state":"waiting","agent":"codex","message":"Claude needs your permission"}`}}},
+		{"sub-agent question: the pane waits", `{"hook_event_name":"Notification","agent_id":"a-1","notification_type":"permission_prompt","message":"Claude needs your permission","transcript_path":"/tmp/s.jsonl"}`,
+			[]hookCall{{AgentStateSetCommand, AgentStatesRoute, `{"blockid":"b","state":"waiting","agent":"codex","message":"Claude needs your permission","waitfor":"a-1"}`}}},
+		{"main session's question names its transcript", `{"hook_event_name":"Notification","notification_type":"permission_prompt","message":"Claude needs your permission","transcript_path":"/tmp/s.jsonl"}`,
+			[]hookCall{{AgentStateSetCommand, AgentStatesRoute, `{"blockid":"b","state":"waiting","agent":"codex","message":"Claude needs your permission","transcript":"/tmp/s.jsonl"}`}}},
 		{"another event", `{"hook_event_name":"PreCompact","trigger":"auto"}`, nil},
 		{"no input", ``, nil},
 	}
@@ -100,10 +102,11 @@ func TestKimiHooksCarryTurnId(t *testing.T) {
 	for _, tc := range []struct {
 		event string
 		state string
+		extra string
 	}{
-		{"PermissionRequest", AgentStateWaiting},
-		{"PermissionResult", AgentStateWorking},
-		{"Stop", AgentStateDone},
+		{"PermissionRequest", AgentStateWaiting, `,"opened":true`},
+		{"PermissionResult", AgentStateWorking, ""},
+		{"Stop", AgentStateDone, ""},
 	} {
 		t.Run(tc.event, func(t *testing.T) {
 			var calls []hookCall
@@ -111,7 +114,7 @@ func TestKimiHooksCarryTurnId(t *testing.T) {
 			if err := RunHookEvent(ReadHookInput(strings.NewReader(input)), "kimi", "b", recordCalls(&calls)); err != nil {
 				t.Fatal(err)
 			}
-			if len(calls) != 1 || calls[0].data != `{"blockid":"b","state":"`+tc.state+`","agent":"kimi","turnid":"turn-1"}` {
+			if len(calls) != 1 || calls[0].data != `{"blockid":"b","state":"`+tc.state+`","agent":"kimi","turnid":"turn-1"`+tc.extra+`}` {
 				t.Fatalf("calls %+v", calls)
 			}
 		})

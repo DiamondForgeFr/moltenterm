@@ -362,6 +362,13 @@ type AgentStateRequest struct {
 	// SessionId: the agent's id for the main session the report is about (its hook's session_id). It tells which
 	// session runs now, so that what the developer sets for a session (#2474) is never taken for another's.
 	SessionId string `json:"sessionid,omitempty"`
+	// WaitFor: a waiting report is a question of that sub-agent (its agent_id), which the pane shows waiting like the
+	// main session's own; it never names the main session's transcript, and the pane's wait is then not ended by the
+	// main session's interruption alone (#3101). A waiting report of the main session carries its Transcript.
+	WaitFor string `json:"waitfor,omitempty"`
+	// Opened: a waiting report from the hook that runs as the dialog opens (PermissionRequest, `molten agent
+	// permission`): a new request, never the late notification of one already cancelled.
+	Opened bool `json:"opened,omitempty"`
 }
 
 // AgentStateSeenRequest: the window showed the block's done agent, at Version of its state.

@@ -248,7 +248,8 @@ export class OutsideWindowDriver {
         ok = this.control.activate(this.other);
       } else if (plan.how === "hide") {
         this.touched.add("hidden");
-        ok = this.control.hide(this.pid);
+        // NSRunningApplication.hide answers false for a request that went through: the caller reads the view's own state.
+        this.control.hide(this.pid);
       } else if (plan.how === "ax-minimise") {
         this.touched.add("minimised");
         ok = this.control.minimise(this.pid, true);

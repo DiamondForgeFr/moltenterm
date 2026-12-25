@@ -110,6 +110,19 @@ func (r *SessionReader) TurnOpen() bool {
 	return open
 }
 
+// TurnUnanswered: the open turn read by Poll holds the developer's message and no record of the agent after it (#3097).
+func (r *SessionReader) TurnUnanswered() bool {
+	unanswered := false
+	r.withSession(func(s *Session) { unanswered = s.turnUnanswered })
+	return unanswered
+}
+
+// DialogEnds tells the times of the records read by Poll that say a dialog of the agent's ended (Session.DialogEnds).
+func (r *SessionReader) DialogEnds() (dialogEnd int64, resultEnd int64) {
+	r.withSession(func(s *Session) { dialogEnd, resultEnd = s.DialogEnds() })
+	return dialogEnd, resultEnd
+}
+
 func (r *SessionReader) Close() {
 	if r.handle != nil {
 		r.handle.release()
@@ -142,6 +155,31 @@ func (m *Manager) LinkedSession(blockId string) (string, string, bool) {
 		return pick.agent, pick.path, true
 	}
 	return m.discoverLinked(blockId, run)
+}
+
+// PendingSession tells the transcript the agent's own hook reported for the run in a block before the agent wrote it (a new
+// session, #3097), which LinkedSession does not give. Only a report of this terminal's hook, for this run, is one.
+func PendingSession(blockId string) (string, string, bool) {
+	m := defaultManager
+	if m == nil {
+		return "", "", false
+	}
+	return m.PendingSession(blockId)
+}
+
+func (m *Manager) PendingSession(blockId string) (string, string, bool) {
+	if m.runOf == nil {
+		return "", "", false
+	}
+	run, ok := m.runOf(blockId)
+	if !ok {
+		return "", "", false
+	}
+	report, ok := m.report(blockId)
+	if !ok || !report.pending || report.agent != run.Agent || report.at.Before(time.UnixMilli(run.Started).Add(-reportSlack)) {
+		return "", "", false
+	}
+	return report.agent, report.path, true
 }
 
 func (m *Manager) discoverLinked(blockId string, run molten.AgentRunInfo) (string, string, bool) {
