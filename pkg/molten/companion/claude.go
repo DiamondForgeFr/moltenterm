@@ -334,6 +334,8 @@ func (a *ClaudeAdapter) Parse(rec map[string]any, s *Session) bool {
 		op := str(rec, "operation")
 		if op == "enqueue" && !a.parseNotifications(str(rec, "content"), s) {
 			s.NoteQueue(op, str(rec, "content"), at)
+		} else if op == "remove" {
+			s.NoteQueue(op, str(rec, "content"), at)
 		} else if op != "enqueue" {
 			s.NoteQueue(op, "", at)
 		}
@@ -365,8 +367,11 @@ func (a *ClaudeAdapter) Parse(rec map[string]any, s *Session) bool {
 			s.NoteTurnEnd()
 		case "compact_boundary":
 			s.NoteCompact(at)
+		case "local_command":
+			// A slash command's own echo and output: the trials of #3070 found it was noise, and the command shows in the
+			// terminal as it ran (#3097).
 		default:
-			if claudeHoldsMessage(rec) {
+			if claudeHoldsMessage(rec) || claudeSystemNotice(rec) {
 				s.NoteUnknown("system", sub, at)
 			}
 		}
@@ -390,10 +395,14 @@ func (a *ClaudeAdapter) Parse(rec map[string]any, s *Session) bool {
 	return kind != "" && str(rec, "sessionId") != ""
 }
 
-// claudeHoldsMessage tells whether a record carries a message of the conversation: a "message" with a content, the shape of
-// the developer's and the agent's records. A record without one is the CLI's book-keeping, which the terminal does not show
-// either.
+// claudeHoldsMessage tells whether a record carries a message of the conversation: a "message" with a content, in a record
+// of the conversation's own chain (a uuid, which every record of the conversation has). A record without them is the CLI's
+// book-keeping, which the terminal does not show either: api-request-blob holds the request sent to the model, a message
+// with a role and a content but no uuid (point 12 of the review of #3102).
 func claudeHoldsMessage(rec map[string]any) bool {
+	if str(rec, "uuid") == "" {
+		return false
+	}
 	msg := obj(rec, "message")
 	if msg == nil {
 		return false
@@ -403,6 +412,20 @@ func claudeHoldsMessage(rec map[string]any) bool {
 		return strings.TrimSpace(content) != ""
 	case []any:
 		return len(content) > 0
+	}
+	return false
+}
+
+// claudeSystemNotice tells whether a system record of a subtype the conversation does not know is a notice the terminal
+// shows: Claude Code puts a notice's text at the top level of the record, and marks a problem with a level (point 4 of the
+// review of #3102). Only its line is shown, never its text.
+func claudeSystemNotice(rec map[string]any) bool {
+	if content, ok := rec["content"].(string); ok && strings.TrimSpace(content) != "" {
+		return true
+	}
+	switch strings.ToLower(str(rec, "level")) {
+	case "error", "warning":
+		return true
 	}
 	return false
 }
@@ -574,8 +597,10 @@ func (a *ClaudeAdapter) parseEdits(result map[string]any, callId string, s *Sess
 }
 
 func (a *ClaudeAdapter) parseAssistant(rec map[string]any, s *Session, at int64) {
-	s.NoteAgentRecord()
 	msg := obj(rec, "message")
+	if claudeAnswers(msg) {
+		s.NoteAgentRecord()
+	}
 	s.NoteMessageId(str(msg, "id"))
 	s.SetModelEffort(str(msg, "model"), str(rec, "effort"))
 	if text, ok := msg["content"].(string); ok {
@@ -606,6 +631,22 @@ func (a *ClaudeAdapter) parseAssistant(rec map[string]any, s *Session, at int64)
 			s.NoteUnknown("assistant", str(block, "type"), at)
 		}
 	}
+}
+
+// claudeAnswers tells whether a message of the agent answers the developer's: anything but its thinking, which Claude Code
+// writes before it answers, so a stop right after it may still put the message back (point 6 of the review of #3102).
+func claudeAnswers(msg map[string]any) bool {
+	if _, ok := msg["content"].(string); ok {
+		return true
+	}
+	for _, item := range arr(msg, "content") {
+		switch str(asObj(item), "type") {
+		case "thinking", "redacted_thinking":
+		default:
+			return true
+		}
+	}
+	return false
 }
 
 var claudeInterruptRegex = regexp.MustCompile(`^\[Request interrupted by user[^\]]*\]$`)

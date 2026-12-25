@@ -162,6 +162,20 @@ describe("steps read from what the agent says", () => {
         expect(work(plan.blocks)[0].steps.map((s) => s.status)).toEqual(["doing", "doing"]);
     });
 
+    // Point 9 of the review of #3102: a call of an earlier message with no result is not "being done" in a live turn.
+    it("keep only the calls of the last message as being done", () => {
+        const earlier = item("tool", {
+            msgid: "msg_5",
+            tool: { name: "Read", family: "read", target: "a.go", done: false },
+        });
+        const now = item("tool", {
+            msgid: "msg_6",
+            tool: { name: "Bash", family: "command", target: "ls", done: true },
+        });
+        const plan = planTurn(turn([user("go"), text("I read it."), earlier, text("Now the list."), now]), true);
+        expect(work(plan.blocks)[0].steps.map((s) => s.status)).toEqual(["done", "doing"]);
+    });
+
     it("name a step by its call when the agent said nothing before it", () => {
         const read = tool("Read", { target: "a.go" });
         const plan = planTurn(turn([user("go"), read, text("Done.")], { ended: true }), false);
