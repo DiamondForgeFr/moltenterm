@@ -53,6 +53,32 @@ func ConversationRest(blockId string) string {
 	return restOf(agent, path)
 }
 
+// ConversationWritten tells when the transcript ConversationRest reads was last written (its file's time, Unix milliseconds),
+// 0 when it is not known for certain or not written yet. The conversation view reads with it whether what the transcript
+// shows came after a dialog the screen showed (#3097).
+func ConversationWritten(blockId string) int64 {
+	agent, path, ok := LinkedSession(blockId)
+	if !ok || path == "" {
+		agent, path, ok = PendingSession(blockId)
+	}
+	if !ok || path == "" {
+		return 0
+	}
+	adapter := AdapterFor(agent)
+	if adapter == nil {
+		return 0
+	}
+	resolved, pending, err := ValidateReportedSessionPath(adapter, path)
+	if err != nil || pending {
+		return 0
+	}
+	info, err := os.Stat(resolved)
+	if err != nil {
+		return 0
+	}
+	return info.ModTime().UnixMilli()
+}
+
 type restKey struct {
 	size  int64
 	mtime int64

@@ -34,6 +34,13 @@ export function turnSaysWorking(last: ConvTurn, ended: boolean, agent: AgentStat
     return plannedTurn(last, true).idle;
 }
 
+// The last turn does not say the agent works while it waits for the developer: its state says so (a question in its
+// terminal), or a card of its question or request is open in the field's place (asking). MoltenTerm holds that request then,
+// and the agent's state still says it works (G of the third round of #3097).
+export function turnWaits(agent: AgentStateInfo, asking: boolean): boolean {
+    return agent?.state === "waiting" || asking === true;
+}
+
 // The agent's last call is a question nobody has answered yet: what it waits for is the developer's answer, whatever its own
 // notification says (it asks for "permission to use" the tool).
 export function questionWaiting(last: ConvTurn, ended: boolean): boolean {
