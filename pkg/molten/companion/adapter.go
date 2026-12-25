@@ -43,6 +43,24 @@ type Adapter interface {
 	Parse(rec map[string]any, s *Session) bool
 }
 
+// ConversationReader is an adapter whose sessions the conversation view shows as a conversation (FR-CONV-004): it tells
+// the timeline what its records hold (convtap.go). An adapter that is not one is an agent the view leaves to its
+// terminal, whatever its name; the view and the windows never test an agent's name for it.
+type ConversationReader interface {
+	ReadsConversation() bool
+}
+
+// adapterReadsConversation tells whether the adapter is a ConversationReader that reads.
+func adapterReadsConversation(a Adapter) bool {
+	r, ok := a.(ConversationReader)
+	return ok && r.ReadsConversation()
+}
+
+// AgentReadsConversation tells whether the conversation view shows the sessions of an agent, by its adapter.
+func AgentReadsConversation(agent string) bool {
+	return adapterReadsConversation(AdapterFor(agent))
+}
+
 // SessionInitializer is an adapter whose session metadata lives next to the transcript rather than inside it.
 type SessionInitializer interface {
 	InitSession(path string, s *Session)

@@ -80,7 +80,7 @@ func (m *Manager) EarlierTurns(blockId string, viewId string, before string) (Co
 	path, hasSession := w.path, w.session != nil
 	adapter := w.adapter
 	w.lock.Unlock()
-	if !hasSession || path == "" || adapter == nil || !conversationAgent(adapter.Id()) {
+	if !hasSession || path == "" || adapter == nil || !adapterReadsConversation(adapter) {
 		return ConversationEarlier{}, errNoSession()
 	}
 	pageReadLock.Lock()

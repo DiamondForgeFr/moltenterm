@@ -1,0 +1,11 @@
+{"timestamp":"2026-12-01T10:00:00.000Z","type":"session_meta","payload":{"id":"0199c0de-0000-7000-8000-000000000008","timestamp":"2026-12-01T10:00:00.000Z","cwd":"/work/demo","originator":"codex_cli_rs","cli_version":"0.163.0","source":"cli"}}
+{"timestamp":"2026-12-01T10:00:01.000Z","type":"event_msg","payload":{"type":"task_started","turn_id":"turn-1"}}
+{"timestamp":"2026-12-01T10:00:01.100Z","type":"event_msg","payload":{"type":"user_message","message":"Fix the typo in README.md"}}
+{"timestamp":"2026-12-01T10:00:02.000Z","type":"response_item","payload":{"type":"function_call","name":"update_plan","arguments":"{\"plan\":[{\"step\":\"Find the typo\",\"status\":\"in_progress\"},{\"step\":\"Fix it\",\"status\":\"pending\"}]}","call_id":"call_plan1"}}
+{"timestamp":"2026-12-01T10:00:02.100Z","type":"event_msg","payload":{"type":"plan_update","plan":[{"step":"Find the typo","status":"in_progress"},{"step":"Fix it","status":"pending"}]}}
+{"timestamp":"2026-12-01T10:00:02.200Z","type":"response_item","payload":{"type":"function_call_output","call_id":"call_plan1","output":"Plan updated"}}
+{"timestamp":"2026-12-01T10:00:03.000Z","type":"response_item","payload":{"type":"function_call","name":"update_plan","arguments":"{\"plan\":[{\"step\":\"Find the typo\",\"status\":\"completed\"},{\"step\":\"Fix it\",\"status\":\"in_progress\"}]}","call_id":"call_plan2"}}
+{"timestamp":"2026-12-01T10:00:03.100Z","type":"event_msg","payload":{"type":"plan_update","plan":[{"step":"Find the typo","status":"completed"},{"step":"Fix it","status":"in_progress"}]}}
+{"timestamp":"2026-12-01T10:00:03.200Z","type":"response_item","payload":{"type":"function_call_output","call_id":"call_plan2","output":"Plan updated"}}
+{"timestamp":"2026-12-01T10:00:04.000Z","type":"response_item","payload":{"type":"message","role":"assistant","phase":"final_answer","content":[{"type":"output_text","text":"Fixed."}]}}
+{"timestamp":"2026-12-01T10:00:04.500Z","type":"event_msg","payload":{"type":"task_complete","turn_id":"turn-1"}}
