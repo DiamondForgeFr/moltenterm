@@ -43,6 +43,6 @@ describe("the removal of the file panel", () => {
     });
 
     it("keeps the panel's own file to what it had: the listing's rows carry their connection and the folder they were read for", () => {
-        expect(directorySource).toMatch(/type DirectoryListing = \{[^}]*conn[^}]*dirPath[^}]*version[^}]*entries[^}]*\}/s);
+        expect(directorySource).toMatch(/type DirectoryListing = \{[^}]*conn[^}]*dirPath[^}]*version[^}]*entries[^}]*\}/);
     });
 });
