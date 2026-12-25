@@ -220,7 +220,33 @@ func (s *service) autonomyAvailable(info BlockInfo, blockId string, agent string
 	if info.Review {
 		return false, ReasonReviewSession, uimsg.Make("keepawake.session.review")
 	}
-	return SessionApprovalText(agent, info.Remote, report, hasReport, s.lostReport(blockId, hasReport), s.hooks.ran(agent))
+	return SessionApprovalText(agent, info.Remote, report, hasReport, s.lostReport(blockId, hasReport), s.hookRan(blockId))
+}
+
+// noteHookRun records that the hook of the run in the request's terminal reached wavesrv. A request counts only when it is
+// the terminal's own agent's (the same program the run is), and comes from the run's process (fromTrackedRun): a request that
+// cannot be tied to the run marks nothing, so the run stays untrusted until one that can arrives.
+func (s *service) noteHookRun(req PermissionRequest) {
+	if req.BlockId == "" || !req.FromBlock || s.agentRun == nil {
+		return
+	}
+	run, ok := s.agentRun(req.BlockId)
+	ref, tracked := runRefOf(run, ok)
+	if !tracked || run.Agent != req.Agent || !s.fromTrackedRun(ref, req.Pid) {
+		return
+	}
+	s.hooks.mark(req.BlockId, ref)
+}
+
+// hookRan tells whether the hook of the run now in the terminal reached wavesrv: false for a run that cannot be told from
+// another, since nothing can be known of its hook.
+func (s *service) hookRan(blockId string) bool {
+	if s.agentRun == nil {
+		return false
+	}
+	run, ok := s.agentRun(blockId)
+	ref, tracked := runRefOf(run, ok)
+	return tracked && s.hooks.ran(blockId, ref)
 }
 
 // setAutonomy sets what a session's requests get, after checking that its terminal's agent can be answered, that it is

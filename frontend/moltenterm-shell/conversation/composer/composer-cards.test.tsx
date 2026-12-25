@@ -341,6 +341,28 @@ describe("a permission request of the agent", () => {
         expect(globalStore.get(model.slotAtom)).toBe("permission");
     });
 
+    it("counts down to the limit the request itself carries, which is the agent's own hook budget and no constant of the card", () => {
+        vi.useFakeTimers({ toFake: ["Date"] });
+        try {
+            vi.setSystemTime(new Date("2026-12-25T10:00:00Z"));
+            const { model, ask } = makeModel({ agent: "codex", name: "Codex", run: "codex|1|1", readonly: true });
+            const budgets: [number, string][] = [
+                [12_000, "0:12"],
+                [127_000, "2:07"],
+                [45_000, "0:45"],
+            ];
+            for (const [budget, shown] of budgets) {
+                ask(permission({ deadline: Date.now() + budget }));
+                const html = draw(model);
+                expect(html, `a budget of ${budget} ms`).toContain(`Goes back to the terminal in ${shown}`);
+            }
+            ask(permission({ deadline: undefined }));
+            expect(draw(model)).not.toContain('data-testid="companion-permit-countdown"');
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
     it("shows the command with its hidden characters as marks, so that the developer reads what runs", () => {
         const { model, ask } = makeModel();
         ask(permission({ toolinput: { command: "cat note\u202Efdp.txt" }, cwd: "/work/de\u200Bmo" }));

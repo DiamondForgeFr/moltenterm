@@ -40,6 +40,9 @@ export type AgentInputRequest = {
     confirmeddraft?: boolean;
     effort?: string;
     model?: string;
+    // The conversation view's stop: wavesrv types it only for an agent that view writes to (must match FromConversation in
+    // pkg/molten/termupdate/agentinput.go).
+    fromconversation?: boolean;
 };
 
 export type AgentInputReason =
