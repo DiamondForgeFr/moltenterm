@@ -71,6 +71,13 @@ func ConversationLook(blockId string) TranscriptLook {
 	return lookOf(agent, path)
 }
 
+// TranscriptLookOf is ConversationLook for a transcript whose adapter and path the caller holds: the packages that play a
+// whole sequence against a real transcript file read it as wavesrv does (the joined tests of #3097); nothing in wavesrv
+// uses it.
+func TranscriptLookOf(adapter Adapter, path string) TranscriptLook {
+	return lookOfAdapter(adapter, path)
+}
+
 type restKey struct {
 	size  int64
 	mtime int64

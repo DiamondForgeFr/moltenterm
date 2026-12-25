@@ -244,7 +244,14 @@ func (a *agentStates) cancelled(c cancelCheck, end int64) {
 	// The interrupted turn's sub-agents may never report their stop (#1771), as after an interrupt while working.
 	a.forgetSubagentsLocked(c.blockId, rec)
 	a.setStateLocked(c.blockId, rec, molten.AgentStateIdle, "")
-	rec.cancelledPath, rec.cancelledEnd, rec.cancelledAt = c.path, end, a.now().UnixMilli()
+	now := a.now().UnixMilli()
+	rec.cancelledPath, rec.cancelledEnd, rec.cancelledAt = c.path, end, now
+	// The interruption ends the turn as a Stop hook would (#3097): the requests the gate followed end with it
+	// (keepawake/flight.go), and so does the dialog the screen showed (termupdate); the key that cancelled answers nothing,
+	// and the rest is the transcript's proof, as good as a hook's.
+	rec.endedAt = now
+	rec.answerPending, rec.answerChar, rec.waitText = false, false, false
+	rec.byHook, rec.answered = true, false
 }
 
 // openTranscript opens a regular transcript file at offset. It opens without blocking (openNoBlock) and checks the file

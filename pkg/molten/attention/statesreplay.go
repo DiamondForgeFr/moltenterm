@@ -44,11 +44,12 @@ func (r *StatesReplay) Now() time.Time {
 	return time.Unix(0, r.clock.Load())
 }
 
-// Advance moves the clock, then lets the states settle what their quiet output ends (an interrupted turn), as wavesrv's
-// ticker does.
+// Advance moves the clock, then lets the states settle what their quiet output ends (an interrupted turn) and what a
+// transcript says was cancelled (#3101), as wavesrv's ticker does.
 func (r *StatesReplay) Advance(d time.Duration) {
 	r.clock.Add(int64(d))
 	r.states.settleActivity()
+	r.states.settleCancelled()
 }
 
 // Output is a chunk the terminal's program drew.
