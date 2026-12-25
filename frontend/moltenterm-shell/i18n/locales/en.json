@@ -16381,6 +16381,16 @@
             "copyList": "Copy the list",
             "copied": "Copied"
         },
+        "closed": {
+            "titleTrash": "Move to the trash cut short",
+            "titleDelete": "Delete cut short",
+            "trash": "The file panel was closed. Moved to the trash: {done} of {total}. Not moved: {rest}.",
+            "delete": "The file panel was closed. Deleted: {done} of {total}. Not deleted: {rest}.",
+            "noAnswer": {
+                "one": "{count} did not answer in time and may still go through.",
+                "other": "{count} did not answer in time and may still go through."
+            }
+        },
         "why": {
             "denied": "Permission denied",
             "missing": "Missing: removed meanwhile",

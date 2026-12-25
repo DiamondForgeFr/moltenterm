@@ -73,6 +73,12 @@ export class FileSelection {
     // Whether the developer selected, or moved the cursor, since the filter's last edit: then the keys are about the
     // listing's entries again and not about the text.
     taken = false;
+    // The filter was cleared by the trash key while the cursor was on this entry (null: on none): the cursor is put back on
+    // it by its path when the full listing is shown, since its index in the filtered listing is another entry's there.
+    anchor: { path: string } = null;
+    // The entry the cursor was on is not in the listing that followed, so the cursor's place there is nobody's choice: the
+    // trash key waits for the developer to move the cursor or to select.
+    lost = false;
     setState: (state: Selection) => void;
     setDropped: (count: number) => void;
 
@@ -104,8 +110,31 @@ export class FileSelection {
         this.setDropped(dropped);
     }
 
-    moveFocus(index: number) {
+    // The developer's own gesture: the cursor's place is theirs again.
+    take() {
         this.taken = true;
+        this.lost = false;
+        this.anchor = null;
+    }
+
+    moveFocus(index: number) {
+        this.take();
+        this.opts.focusIndex = index;
+        this.opts.setFocusIndex(index);
+    }
+
+    // The cursor goes to the entry it was on, in the listing that followed the clearing of the filter. Nobody moved it.
+    settleAnchor() {
+        if (this.anchor == null) {
+            return;
+        }
+        const path = this.anchor.path;
+        this.anchor = null;
+        const index = path == null ? -1 : this.rows.findIndex((row) => row.path === path);
+        if (index < 0) {
+            this.lost = true;
+            return;
+        }
         this.opts.focusIndex = index;
         this.opts.setFocusIndex(index);
     }
@@ -127,7 +156,10 @@ export class FileSelection {
     //   - on macOS, while the filter holds text, Command+Backspace is what a text field takes it for, "erase to the
     //     start": it clears the filter and trashes nothing;
     //   - elsewhere, while the filter holds text, Delete is the text's (at the end of a text it does nothing) and trashes
-    //     nothing, unless the developer has selected or moved the cursor since the filter's last edit.
+    //     nothing, unless the developer has selected or moved the cursor since the filter's last edit;
+    //   - the clearing of the filter keeps the cursor on the entry it was on, by its path (settleAnchor): its index in the
+    //     filtered listing is another entry's in the full one. When that entry is not in the listing that follows, the key
+    //     waits until the developer moves the cursor or selects, and trashes nobody's pick.
     handleTrashKey(e: WaveKeyboardEvent): boolean {
         if (this.opts.remove == null) {
             return false;
@@ -137,12 +169,17 @@ export class FileSelection {
         }
         if (this.typing) {
             if (this.mac) {
+                this.anchor = { path: this.rows[this.focus]?.path ?? null };
+                this.lost = false;
                 this.opts.clearFilter?.();
                 return true;
             }
             if (!this.taken) {
                 return true;
             }
+        }
+        if (this.lost) {
+            return true;
         }
         if (this.rows.length === 0) {
             return true;
@@ -166,7 +203,7 @@ export class FileSelection {
         if (key.kind === "trash") {
             return this.handleTrashKey(e);
         }
-        this.taken = true;
+        this.take();
         if (key.kind === "escape") {
             const next = collapse(this.state, this.rows, this.focus);
             if (next == null) {
@@ -198,6 +235,8 @@ export class FileSelection {
 
     reset() {
         this.lastFilterKey = this.opts.filterKey;
+        this.anchor = null;
+        this.lost = false;
         this.commit(NoSelection);
     }
 
@@ -206,6 +245,7 @@ export class FileSelection {
         if (this.opts.loading) {
             return;
         }
+        this.settleAnchor();
         const { selection, dropped } = prune(this.state, this.rows);
         const filterChanged = this.lastFilterKey !== this.opts.filterKey;
         this.lastFilterKey = this.opts.filterKey;

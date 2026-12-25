@@ -43,7 +43,7 @@ import {
 } from "../../../moltenterm-shell/file-select/file-remove-views"; // MOLTENTERM-PATCH (#2899)
 import { actionsFor, SelectionActions } from "../../../moltenterm-shell/file-select/selection-actions"; // MOLTENTERM-PATCH (#2899)
 import { SelectionBar } from "../../../moltenterm-shell/file-select/selection-bar"; // MOLTENTERM-PATCH (#2899)
-import { listingFacts, useRemovalState } from "../../../moltenterm-shell/file-select/use-file-remove"; // MOLTENTERM-PATCH (#2899)
+import { coversListing, listingFacts, useRemovalState } from "../../../moltenterm-shell/file-select/use-file-remove"; // MOLTENTERM-PATCH (#2899)
 import {
     FileSelection,
     selectionAnnouncement,
@@ -117,6 +117,7 @@ interface DirectoryTableProps {
     truncated: boolean; // MOLTENTERM-PATCH (#1625)
     focusIndex: number;
     selection: FileSelection; // MOLTENTERM-PATCH (#2899): holds the cursor's setter, the clicks and the keys
+    inert?: boolean; // MOLTENTERM-PATCH (#2899): a question or a report stands over the listing
     setSearch: (_: string) => void;
     setSelectedPath: (_: string) => void;
     setRefreshVersion: React.Dispatch<React.SetStateAction<number>>;
@@ -135,6 +136,7 @@ function DirectoryTable({
     truncated, // MOLTENTERM-PATCH (#1625)
     focusIndex,
     selection, // MOLTENTERM-PATCH (#2899)
+    inert, // MOLTENTERM-PATCH (#2899)
     setSearch,
     setSelectedPath,
     setRefreshVersion,
@@ -334,6 +336,7 @@ function DirectoryTable({
             style={{ ...columnSizeVars }}
             ref={osRef}
             data-scroll-height={scrollHeight}
+            inert={inert} // MOLTENTERM-PATCH (#2899)
         >
             <div className="dir-table-head">
                 {table.getHeaderGroups().map((headerGroup) => (
@@ -783,7 +786,11 @@ function DirectoryPreview({ model }: DirectoryPreviewProps) {
             ready: !(recursiveKey != null && !recursiveReady),
         });
     const removalState = useRemovalState(removal);
+    const listingCovered = coversListing(removalState); // MOLTENTERM-PATCH (#2899)
     useEffect(() => () => removal.viewGone(), []);
+    // MOLTENTERM-PATCH (#2899): the connection can change on the same path, which keeps this view (it is keyed by path):
+    // the question asked for the connection before is Cancel
+    useEffect(() => removal.shownFolder(folderKey), [folderKey]);
     const clearFilter = useCallback(() => {
         setSearchText("");
         globalStore.set(model.directorySearchActive, false);
@@ -1067,6 +1074,7 @@ function DirectoryPreview({ model }: DirectoryPreviewProps) {
                     truncated={truncated} // MOLTENTERM-PATCH (#1625)
                     focusIndex={focusIndex}
                     selection={selection} // MOLTENTERM-PATCH (#2899)
+                    inert={listingCovered} // MOLTENTERM-PATCH (#2899)
                     setSearch={setSearchText}
                     setSelectedPath={setSelectedPath}
                     setRefreshVersion={setRefreshVersion}
@@ -1085,6 +1093,7 @@ function DirectoryPreview({ model }: DirectoryPreviewProps) {
                         context={() => selection.context()}
                         note={selection.dropped > 0 ? tc("fileSelect.hiddenLeft", selection.dropped) : undefined}
                         onClear={() => selection.clear()}
+                        inert={listingCovered} // MOLTENTERM-PATCH (#2899)
                     />
                 )}
                 {/* MOLTENTERM-PATCH (#2899): a run that takes a while shows its line where the bar was, with Stop */}

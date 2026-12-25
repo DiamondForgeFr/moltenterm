@@ -16381,6 +16381,16 @@
             "copyList": "Copier la liste",
             "copied": "Copié"
         },
+        "closed": {
+            "titleTrash": "Mise à la corbeille interrompue",
+            "titleDelete": "Suppression interrompue",
+            "trash": "Le panneau de fichiers a été fermé. Mis à la corbeille\u00a0: {done} sur {total}. Non mis à la corbeille\u00a0: {rest}.",
+            "delete": "Le panneau de fichiers a été fermé. Supprimés\u00a0: {done} sur {total}. Non supprimés\u00a0: {rest}.",
+            "noAnswer": {
+                "one": "{count} n'a pas répondu à temps et peut encore aboutir.",
+                "other": "{count} n'ont pas répondu à temps et peuvent encore aboutir."
+            }
+        },
         "why": {
             "denied": "Permission refusée",
             "missing": "Introuvable\u00a0: supprimé entre-temps",

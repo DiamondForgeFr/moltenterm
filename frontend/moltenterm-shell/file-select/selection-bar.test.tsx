@@ -48,6 +48,13 @@ describe("the bar", () => {
         expect(html).toContain('data-testid="file-select-clear"');
     });
 
+    // #2899 round 2 (item 1): a question or a report of the panel stands over the bar, which is out of reach until it is gone.
+    it("is held out of reach while a question or a report stands over it, and only then", () => {
+        expect(bar({ inert: true })).toMatch(/<div[^>]*role="toolbar"[^>]*\binert=""/);
+        expect(bar()).not.toContain("inert");
+        expect(bar({ inert: false })).not.toContain("inert");
+    });
+
     it("gives every button an accessible name and a tip, and the tips are data-tip, never title", () => {
         const html = bar();
         expect(html).toContain('aria-label="Copy paths"');

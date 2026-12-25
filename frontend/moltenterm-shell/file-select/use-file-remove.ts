@@ -45,6 +45,13 @@ export type RemovalState =
 
 export const IdleRemoval: RemovalState = { phase: "idle" };
 
+// The question and the report stand over the listing: while one is open, the listing under it, its bar and its line are
+// out of reach (inert) for the keyboard, the pointer and assistive technology, and the focus goes back to it once it is
+// gone. The panel's header, the other panels and the window's shortcuts stay live, so the dialog is not modal.
+export function coversListing(state: RemovalState): boolean {
+    return state.phase === "asking" || state.phase === "report";
+}
+
 // How long Stop waits for the entry in progress before it stops waiting: an entry that answers quickly is reported as it
 // went, one that never answers is reported as unknown and the panel is released.
 export const StopGraceMs = 4000;
@@ -84,6 +91,10 @@ export class FileRemove {
     graceTimer: ReturnType<typeof setTimeout> = null;
     // The run that began last, which a test waits for. It never rejects: a run reports what went wrong by its report.
     settled: Promise<void> = Promise.resolve();
+    // The panel was closed: no view will show a report, so a run that ends tells the developer by the app's own notice.
+    closed = false;
+    // The connection and folder the panel shows now, as the view of the folder last said (shownFolder).
+    shown: string = null;
 
     constructor(services: RemoveServices, graceMs: number = StopGraceMs) {
         this.services = services;
@@ -165,6 +176,13 @@ export class FileRemove {
             this.running = null;
             this.clearGrace();
         }
+        if (this.closed) {
+            this.commit(IdleRemoval);
+            if (report != null) {
+                this.services.closedRun?.(plan, report);
+            }
+            return;
+        }
         if (report == null || hasNothingToReport(report)) {
             this.commit(IdleRemoval);
             return;
@@ -177,6 +195,18 @@ export class FileRemove {
         this.graceTimer = null;
     }
 
+    // After this long without an answer the entry in progress is given up on, which ends the run. One timer at most: a Stop
+    // that was pressed before the panel was closed keeps its own.
+    armGrace(cancel: BulkCancel) {
+        if (this.graceTimer != null || cancel == null) {
+            return;
+        }
+        this.graceTimer = setTimeout(() => {
+            this.graceTimer = null;
+            cancel.abandon();
+        }, this.graceMs);
+    }
+
     // Stop: the entry in progress is waited for a little, the ones after it are not touched. An entry that does not answer
     // by then is given up on: it is reported as unknown, and whatever it answers later changes nothing.
     stop() {
@@ -187,11 +217,7 @@ export class FileRemove {
         const cancel = this.running;
         cancel?.cancel();
         this.commit({ ...current, stopping: true });
-        this.clearGrace();
-        this.graceTimer = setTimeout(() => {
-            this.graceTimer = null;
-            cancel?.abandon();
-        }, this.graceMs);
+        this.armGrace(cancel);
     }
 
     dismissReport() {
@@ -206,10 +232,24 @@ export class FileRemove {
         this.cancelQuestion();
     }
 
-    // The panel is gone: nobody can answer or watch. A question is Cancel, a run stops between two entries.
+    // The view of the folder says which connection and folder the panel shows: a question asked for the one before is Cancel,
+    // the connection included (the same path on another connection keeps the same view, so nothing else would end it). A run
+    // and a report stay.
+    shownFolder(key: string) {
+        if (key === this.shown) {
+            return;
+        }
+        this.shown = key;
+        this.cancelQuestion();
+    }
+
+    // The panel is gone: nobody can answer or watch. A question is Cancel, a run stops between two entries, and its end is
+    // told by the app's own notice since no report will be read. The grace of a Stop already pressed is kept, and one is
+    // started when there was none, so an entry that never answers does not leave the run, and its notice, hanging.
     endAll() {
-        this.clearGrace();
+        this.closed = true;
         this.running?.cancel();
+        this.armGrace(this.running);
         this.cancelQuestion();
     }
 

@@ -178,10 +178,16 @@ function messageOfError(e: unknown): string {
     return (e instanceof Error ? e.message : String((e as { message?: string })?.message ?? e ?? "")).trim();
 }
 
-// A request that got no answer in time (the window's or the backend's wait ran out): the entry may still be going. The
-// text is the transport's own ("EC-TIME: timeout waiting for response", a Go "context deadline exceeded").
+// How a request that got no answer in time ends: the window's own wait ("EC-TIME: timeout waiting for response", also what
+// the backend's call to the connection says), a Go deadline, and a socket's. Only the end of the message counts, as a
+// clause of its own: the backend wraps every cause after the path ("cannot delete file "/srv/a": <cause>"), and the words
+// are also in a path ("timeout-cases"), so a refusal that names such a folder is a refusal, not a silence.
+const NoAnswerEnding =
+    /(?:^|: )(?:EC-TIME: timeout waiting for response|context deadline exceeded|i\/o timeout|(?:operation|connection) timed out)$/i;
+
+// A request that got no answer in time (the window's or the backend's wait ran out): the entry may still be going.
 export function isNoAnswer(e: unknown): boolean {
-    return /EC-TIME|timeout|timed out|deadline exceeded/i.test(messageOfError(e));
+    return NoAnswerEnding.test(messageOfError(e));
 }
 
 // Why a connection's delete failed: the backend's error, in the words of the panel when it is a known one. Any other is
@@ -216,14 +222,17 @@ export type RemoveServices = {
     // The backend's delete of a connection, for the entry's own path (a link is unlinked, a folder goes with its content).
     deleteOnConnection: (entry: SelectionEntry, conn: string) => Promise<void>;
     refresh: () => void;
+    // A run that was going on when the panel was closed ended: the app tells the developer, since no report is shown.
+    closedRun?: (plan: RemovePlan, report: BulkReport<SelectionEntry>) => void;
 };
 
 // What the services are made of where the panel lives: the window's trash call, the backend's delete call (with the wait
-// each hop is given) and the listing's refresh.
+// each hop is given), the listing's refresh and the notice of a run that ended after the panel was closed.
 export type RemoveIo = {
     trashItem: (path: string) => Promise<TrashResult>;
     deleteFile: (data: { path: string; recursive: boolean }, opts: { timeout: number }) => Promise<void>;
     refresh: () => void;
+    closedRun?: (plan: RemovePlan, report: BulkReport<SelectionEntry>) => void;
 };
 
 export function makeRemoveServices(io: RemoveIo): RemoveServices {
@@ -232,6 +241,7 @@ export function makeRemoveServices(io: RemoveIo): RemoveServices {
         deleteOnConnection: (entry, conn) =>
             io.deleteFile(connectionDeleteData(entry, conn), { timeout: DeleteWindowTimeoutMs }),
         refresh: () => io.refresh(),
+        closedRun: io.closedRun,
     };
 }
 
@@ -358,4 +368,27 @@ export function reportText(
 // through in full says nothing more than the listing, which has refreshed.
 export function hasNothingToReport(report: BulkReport<SelectionEntry>): boolean {
     return report.failed.length === 0 && report.unknown.length === 0 && report.left.length === 0;
+}
+
+export type ClosedNotice = { title: string; message: string };
+
+// The panel was closed while a run went on, so nobody is there to read its report: the app's own notice says how many
+// went through and how many did not (the entries left alone, the ones that failed and the ones that did not answer, which
+// may still be going). Nothing when everything went through.
+export function closedNotice(plan: RemovePlan, report: BulkReport<SelectionEntry>, say: Say): ClosedNotice | null {
+    const total = plan.entries.length;
+    const done = report.done.length;
+    const rest = total - done;
+    if (rest <= 0) {
+        return null;
+    }
+    const trash = plan.mode === "trash";
+    const sentences = [say.t(trash ? "fileRemove.closed.trash" : "fileRemove.closed.delete", { done, total, rest })];
+    if (report.unknown.length > 0) {
+        sentences.push(say.tc("fileRemove.closed.noAnswer", report.unknown.length));
+    }
+    return {
+        title: say.t(trash ? "fileRemove.closed.titleTrash" : "fileRemove.closed.titleDelete"),
+        message: sentences.join(" "),
+    };
 }
