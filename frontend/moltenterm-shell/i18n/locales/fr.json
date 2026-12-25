@@ -13076,13 +13076,13 @@
             }
         },
         "filegive": {
-            "noinstruction": "Écrivez ce que l'agent doit faire de ces fichiers : rien n'a été tapé.",
-            "nofiles": "Aucun de ces fichiers ne peut être nommé à un agent : rien n'a été tapé.",
-            "toolong": "Le message ferait {count} caractères, au-delà des {limit} qu'on peut donner à un agent d'un coup : raccourcissez la consigne ou confiez moins de fichiers. Rien n'a été tapé.",
-            "unsafe": "Le message contient ce qui ne peut pas être tapé : rien n'a été tapé.",
-            "error": "{agent} s'est arrêté sur une erreur : rien n'a été tapé.",
-            "othertab": "Cet agent n'est pas dans cette vue : rien n'a été tapé.",
-            "noadapter": "MoltenTerm ne sait pas encore taper dans {agent} : rien n'a été tapé."
+            "noinstruction": "Écrivez ce que l'agent doit faire de ces fichiers : rien n'a été tapé.",
+            "nofiles": "Aucun de ces fichiers ne peut être nommé à un agent : rien n'a été tapé.",
+            "toolong": "Le message ferait {count} caractères, au-delà des {limit} qu'on peut donner à un agent d'un coup : raccourcissez la consigne ou confiez moins de fichiers. Rien n'a été tapé.",
+            "unsafe": "Le message contient ce qui ne peut pas être tapé : rien n'a été tapé.",
+            "error": "{agent} s'est arrêté sur une erreur : rien n'a été tapé.",
+            "othertab": "Cet agent n'est pas dans cette vue : rien n'a été tapé.",
+            "noadapter": "MoltenTerm ne sait pas encore taper dans {agent} : rien n'a été tapé."
         },
         "mission": {
             "launch": {
