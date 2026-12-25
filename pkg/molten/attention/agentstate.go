@@ -35,7 +35,8 @@ import (
 //     said the turn ended (#2871).
 // An agent that started, or that the user answered, may as well sit at its prompt, and nothing would end a guessed
 // working state (no turn ends after `/clear`): working comes from a hook, or from output that ends it by stopping.
-// Enter typed in a pane whose agent waits (or is done) means the user answered: the dot goes back to idle. Nothing is
+// Enter typed in a pane whose agent waits (or is done) means the user answered: the dot goes back to idle; a request
+// Claude Code's user cancelled ends on its transcript's record of the interruption (agentcancel.go). Nothing is
 // read from the screen: the output activity uses only when output comes, never what it says. States live in memory
 // only: a restart starts over, as the agents' processes do.
 
@@ -150,6 +151,12 @@ type agentRecord struct {
 	pidStart int64
 	// fromActivity: the working state came from the pane's output activity (agentactivity.go), which also ends it.
 	fromActivity bool
+	// waitTranscript, waitOffset: the main session's transcript a hook's waiting named, and its size then; cancelUntil:
+	// until when (Unix milliseconds) the keys typed during that wait have it read for the request's cancellation
+	// (agentcancel.go, #3101). All three belong to the waiting state and go with it.
+	waitTranscript string
+	waitOffset     int64
+	cancelUntil    int64
 	// endedTurns: hook turns whose Stop already came; a late event of one cannot reopen its waiting state.
 	endedTurns map[string]bool
 	// settings: the run's model and effort level as the agent reported them (#549); a new record starts without.
@@ -332,6 +339,7 @@ func (a *agentStates) setStateLocked(blockId string, rec *agentRecord, state str
 		a.stateSeq++
 		rec.stateSeq = a.stateSeq
 		rec.fromActivity = false
+		rec.waitTranscript, rec.waitOffset, rec.cancelUntil = "", 0, 0
 	}
 	rec.state = state
 	rec.message = message
@@ -466,6 +474,7 @@ func (a *agentStates) input(blockId string, data []byte) {
 	a.lock.Lock()
 	defer a.lock.Unlock()
 	a.typedLocked(blockId, now)
+	a.typedInWaitLocked(blockId, now)
 	if isInterruptKey(data) {
 		a.interruptedLocked(blockId, now)
 		return
@@ -527,6 +536,10 @@ func (a *agentStates) report(req molten.AgentStateRequest) (*AttentionSignal, st
 	if req.BackgroundTask != "" && req.Subagent == "" {
 		startSize = transcriptSize(req.Transcript)
 	}
+	waitSize := int64(-1)
+	if req.State == molten.AgentStateWaiting && req.Subagent == "" {
+		waitSize = transcriptSize(req.Transcript)
+	}
 	a.ensureNames()
 	a.lock.Lock()
 	defer a.lock.Unlock()
@@ -583,6 +596,7 @@ func (a *agentStates) report(req molten.AgentStateRequest) (*AttentionSignal, st
 		a.subagentLocked(req.BlockId, rec, req.Subagent, req.State)
 		return nil, "", nil
 	}
+	guessed := rec.fromActivity && previous == molten.AgentStateWorking
 	rec.fromActivity = false
 	if req.Start || subagentsTurnEnd(req.State) {
 		a.forgetSubagentsLocked(req.BlockId, rec)
@@ -594,10 +608,14 @@ func (a *agentStates) report(req molten.AgentStateRequest) (*AttentionSignal, st
 	released := a.applyCommandEndsLocked(req.BlockId, rec, ends)
 	if req.Start && (previous == molten.AgentStateWorking || previous == molten.AgentStateWaiting) {
 		// A session started again in the middle of a turn (Codex's /clear while it works, a resume racing the first
-		// prompt): the start only makes the states precise.
+		// prompt): the start only makes the states precise. A working state only the output guessed (#3101: Claude Code
+		// drawing its first screen before its SessionStart hook ran) keeps the end it had: quiet output, which an agent at
+		// its prompt soon gives, or a hook. It said nothing of a turn, and its hooks report the turns from now on.
+		rec.fromActivity = guessed
 		return nil, "", nil
 	}
 	a.setStateLocked(req.BlockId, rec, req.State, message)
+	a.waitedLocked(rec, req, waitSize)
 	if (previous == req.State && !released) || (req.State != molten.AgentStateWaiting && req.State != molten.AgentStateDone) {
 		return nil, "", nil
 	}

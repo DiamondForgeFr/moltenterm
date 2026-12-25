@@ -203,5 +203,6 @@ func (a *agentStates) runSettle() {
 	defer ticker.Stop()
 	for range ticker.C {
 		a.settleActivity()
+		a.settleCancelled()
 	}
 }
