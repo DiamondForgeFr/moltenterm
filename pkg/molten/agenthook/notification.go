@@ -78,6 +78,6 @@ func ClaudeNotificationWaits(input HookInput) bool {
 // StateReport applies --stdin to a report of `molten agent state`: the message the input gives when --message did
 // not, and send false for a waiting report from a notification that waits for nothing (the state stays as it is).
 func StateReport(state string, message string, stdin io.Reader) (string, bool) {
-	message, _, send := StateRequestFrom(state, message, true, stdin)
-	return message, send
+	f, send := StateRequestFrom(state, message, true, stdin)
+	return f.Message, send
 }

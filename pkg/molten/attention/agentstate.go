@@ -35,7 +35,8 @@ import (
 //     said the turn ended (#2871).
 // An agent that started, or that the user answered, may as well sit at its prompt, and nothing would end a guessed
 // working state (no turn ends after `/clear`): working comes from a hook, or from output that ends it by stopping.
-// Enter typed in a pane whose agent waits (or is done) means the user answered: the dot goes back to idle. Nothing is
+// Enter typed in a pane whose agent waits (or is done) means the user answered: the dot goes back to idle; a request
+// Claude Code's user cancelled ends on its transcript's record of the interruption (agentcancel.go). Nothing is
 // read from the screen: the output activity uses only when output comes, never what it says. States live in memory
 // only: a restart starts over, as the agents' processes do.
 
@@ -150,6 +151,34 @@ type agentRecord struct {
 	pidStart int64
 	// fromActivity: the working state came from the pane's output activity (agentactivity.go), which also ends it.
 	fromActivity bool
+	// noTurn: the session started (a Start report: a launch, /clear, a resume) and no report of a turn came since. It
+	// has no background job of its own yet, so no turn can start unannounced (#2871): its output, maybe an animated
+	// welcome screen that never goes quiet, never means working (#3101).
+	noTurn bool
+	// waitTranscript, waitOffset: the main session's transcript a report of the wait named, and where an interruption
+	// may be written from; cancelUntil: until when (Unix milliseconds) the keys typed during that wait have it read for
+	// the request's cancellation; waitTyped: a key typed before a report named it; waitDisarmed: a report of another
+	// dialog came (agentcancel.go, #3101). They belong to the waiting state and go with it.
+	waitTranscript string
+	waitOffset     int64
+	cancelUntil    int64
+	waitTyped      int64
+	waitDisarmed   bool
+	// waitSince: from when an interruption counts for the wait (Unix milliseconds): its start, or the start of the turn
+	// it came out of when its first report came late. cancelKeyAt: when a key that may cancel a dialog was last typed.
+	// hookTurnAt: when the working stretch a hook reported began; an interrupt guessed from a key or the output does
+	// not end it, the main session's next report of another state does. waitBack: the wait's read goes back before its
+	// first report, so it holds only when no turn follows the interruption.
+	waitSince   int64
+	cancelKeyAt int64
+	hookTurnAt  int64
+	waitBack    bool
+	// cancelledPath, cancelledEnd, cancelledAt: the request the transcript said was cancelled, where its interruption
+	// ends and when it was read; a late report of that wait does not bring it back. Until the state changes, or the
+	// main session reports again.
+	cancelledPath string
+	cancelledEnd  int64
+	cancelledAt   int64
 	// endedTurns: hook turns whose Stop already came; a late event of one cannot reopen its waiting state.
 	endedTurns map[string]bool
 	// settings: the run's model and effort level as the agent reported them (#549); a new record starts without.
@@ -344,6 +373,8 @@ func (a *agentStates) setStateLocked(blockId string, rec *agentRecord, state str
 		rec.stateSeq = a.stateSeq
 		rec.fromActivity = false
 		rec.byHook, rec.answered = false, false
+		rec.waitTranscript, rec.waitOffset, rec.cancelUntil, rec.waitTyped, rec.waitDisarmed, rec.waitSince, rec.waitBack = "", 0, 0, 0, false, 0, false
+		rec.cancelledPath, rec.cancelledEnd, rec.cancelledAt = "", 0, 0
 	}
 	rec.state = state
 	rec.message = message
@@ -458,6 +489,11 @@ func (a *agentStates) attention(blockId string, signal AttentionSignal) {
 		return
 	}
 	state := molten.AttentionAgentState(signal.Title, signal.Message)
+	if state == molten.AgentStateWaiting && rec.cancelledPath != "" && a.now().UnixMilli()-rec.cancelledAt <= lateWaitWindow.Milliseconds() {
+		// The terminal's own notification of the request the developer cancelled comes as late as its hook; a new
+		// request is the hooks' to report, with the transcript that tells them apart (agentcancel.go).
+		return
+	}
 	p := a.panes[blockId]
 	// Kimi falls back to BEL for completion when OSC 9 is unavailable; the same BEL may mean an approval or question.
 	if signal.TitleCode == molten.NotificationTitleBell && rec.agent == molten.AgentIdKimi && p != nil && p.hookedAgent == rec.agent && rec.state != molten.AgentStateWaiting {
@@ -481,6 +517,7 @@ func (a *agentStates) input(blockId string, data []byte) {
 	if rec := a.records[blockId]; rec != nil && rec.running && rec.state == molten.AgentStateWaiting {
 		typedInWaitLocked(rec, data)
 	}
+	a.armCancelReadLocked(blockId, now, data)
 	if isInterruptKey(data) {
 		a.interruptedLocked(blockId, now)
 		return
@@ -583,10 +620,40 @@ func (a *agentStates) report(req molten.AgentStateRequest) (*AttentionSignal, st
 	if req.BackgroundTask != "" && req.Subagent == "" {
 		startSize = transcriptSize(req.Transcript)
 	}
+	waitSize := int64(-1)
+	if req.State == molten.AgentStateWaiting && req.Subagent == "" && req.WaitFor == "" {
+		waitSize = transcriptSize(req.Transcript)
+	}
 	a.ensureNames()
+	// Whether a wait is the late one of a cancelled request is read off the lock; a cancellation that came meanwhile
+	// has it read again, once (agentcancel.go).
+	late := a.lateWait(req)
+	signal, kind, stale, err := a.reportLocked(req, message, ends, startSize, waitSize, late, true)
+	if !stale {
+		return signal, kind, err
+	}
+	late = a.lateWait(req)
+	signal, kind, _, err = a.reportLocked(req, message, ends, startSize, waitSize, late, false)
+	return signal, kind, err
+}
+
+// reportLocked applies a report with what was read of the transcripts. stale: the cancellation late was read against
+// changed before the lock was taken, and nothing was applied; with retry false, the wait is then taken as not late.
+func (a *agentStates) reportLocked(req molten.AgentStateRequest, message string, ends *commandEnds, startSize int64, waitSize int64, late lateRead, retry bool) (*AttentionSignal, string, bool, error) {
 	a.lock.Lock()
 	defer a.lock.Unlock()
 	rec := a.records[req.BlockId]
+	if late.checked && !late.matches(rec) {
+		if retry {
+			return nil, "", true, nil
+		}
+		late.late = false
+	}
+	signal, kind, err := a.applyReportLocked(req, rec, message, ends, startSize, waitSize, late.late)
+	return signal, kind, false, err
+}
+
+func (a *agentStates) applyReportLocked(req molten.AgentStateRequest, rec *agentRecord, message string, ends *commandEnds, startSize int64, waitSize int64, late bool) (*AttentionSignal, string, error) {
 	if rec == nil {
 		if req.Agent == "" {
 			return nil, "", fmt.Errorf("no agent is known in this terminal: name it with --agent")
@@ -638,6 +705,10 @@ func (a *agentStates) report(req molten.AgentStateRequest) (*AttentionSignal, st
 			a.agentHookedLocked(rec.agent)
 		}
 	}
+	guessed := rec.fromActivity && previous == molten.AgentStateWorking
+	// A start that finds a turn its hooks reported (a resume racing the first prompt) has had its turn; any other
+	// report is a turn's.
+	rec.noTurn = req.Start && req.Subagent == "" && (guessed || (previous != molten.AgentStateWorking && previous != molten.AgentStateWaiting))
 	if req.Subagent != "" {
 		a.subagentLocked(req.BlockId, rec, req.Subagent, req.State)
 		return nil, "", nil
@@ -652,15 +723,34 @@ func (a *agentStates) report(req molten.AgentStateRequest) (*AttentionSignal, st
 	}
 	a.backgroundCommandLocked(req.BlockId, rec, req, startSize)
 	released := a.applyCommandEndsLocked(req.BlockId, rec, ends)
-	if req.Start && (previous == molten.AgentStateWorking || previous == molten.AgentStateWaiting) {
+	if req.Start && (previous == molten.AgentStateWorking || previous == molten.AgentStateWaiting) && !guessed {
 		// A session started again in the middle of a turn (Codex's /clear while it works, a resume racing the first
-		// prompt): the start only makes the states precise.
+		// prompt): the start only makes the states precise. A working state only the output guessed (#3101: Claude Code
+		// drawing its first screen, maybe animated, before its SessionStart hook ran) said nothing of a turn: the start
+		// shows idle at once, and the session's first turn is its hooks' to report (noTurn).
 		return nil, "", nil
+	}
+	if late && rec.state == molten.AgentStateIdle && rec.cancelledPath == req.Transcript {
+		// Claude Code's Notification for the request the developer already cancelled (agentcancel.go).
+		return nil, "", nil
+	}
+	if req.State != molten.AgentStateWaiting {
+		rec.cancelledPath, rec.cancelledEnd, rec.cancelledAt = "", 0, 0
+	}
+	entered := waitEntry{entered: previous != molten.AgentStateWaiting, turnSince: rec.hookTurnAt}
+	switch {
+	case req.State == molten.AgentStateWorking:
+		if previous != molten.AgentStateWorking || guessed || rec.hookTurnAt == 0 {
+			rec.hookTurnAt = a.now().UnixMilli()
+		}
+	case req.State != molten.AgentStateWaiting:
+		rec.hookTurnAt = 0
 	}
 	a.setStateLocked(req.BlockId, rec, req.State, message)
 	if !req.TurnEnd {
 		rec.byHook, rec.answered = true, false
 	}
+	a.waitedLocked(rec, req, waitSize, entered)
 	if (previous == req.State && !released) || (req.State != molten.AgentStateWaiting && req.State != molten.AgentStateDone) {
 		return nil, "", nil
 	}

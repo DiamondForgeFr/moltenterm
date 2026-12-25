@@ -61,6 +61,9 @@ type permissionHookInput struct {
 	ToolInput      map[string]any `json:"tool_input"`
 	// The rules the agent offers for "always allow" (Claude Code), kept as it sent them.
 	PermissionSuggestions []any `json:"permission_suggestions"`
+	// TranscriptPath and AgentId say whose the wait is (agenthook.WaitOf, #3101).
+	TranscriptPath string `json:"transcript_path"`
+	AgentId        string `json:"agent_id"`
 }
 
 type permissionHookDecision struct {
@@ -83,19 +86,31 @@ type permissionHookOutput struct {
 
 // readPermissionRequest turns the hook's input into the request wavesrv answers; ok is false when it is not one.
 func readPermissionRequest(r io.Reader, blockId string, agent string) (keepawake.PermissionRequest, bool) {
+	input, ok := readPermissionInput(r, blockId)
+	if !ok {
+		return keepawake.PermissionRequest{}, false
+	}
+	return permissionRequestOf(input, blockId, agent), true
+}
+
+func readPermissionInput(r io.Reader, blockId string) (permissionHookInput, bool) {
+	var input permissionHookInput
 	data, err := io.ReadAll(io.LimitReader(r, moltenAgentPermissionMaxStdin+1))
 	if err != nil || len(data) > moltenAgentPermissionMaxStdin {
-		return keepawake.PermissionRequest{}, false
+		return input, false
 	}
-	var input permissionHookInput
 	if json.Unmarshal(data, &input) != nil || input.ToolName == "" || blockId == "" {
-		return keepawake.PermissionRequest{}, false
+		return input, false
 	}
+	return input, true
+}
+
+func permissionRequestOf(input permissionHookInput, blockId string, agent string) keepawake.PermissionRequest {
 	return keepawake.PermissionRequest{
 		BlockId: blockId, Agent: agent, SessionId: input.SessionId, Cwd: input.Cwd, PermissionMode: input.PermissionMode,
 		ToolName: input.ToolName, ToolInput: input.ToolInput, Suggestions: input.PermissionSuggestions,
 		HoldMs: permissionHoldMs(agent, os.Getenv(molten.OwnSessionEnvVar) == "1"), Pid: int32(os.Getpid()),
-	}, true
+	}
 }
 
 // permissionHoldMs is how long wavesrv may keep the request for the developer's answer: the hook's budget less a
@@ -118,25 +133,33 @@ func permissionHoldMs(agent string, ownSession bool) int64 {
 
 // reportPermissionWaiting tells the pane its agent now waits on its own prompt (#988): Codex has no Notification
 // event, so a request the hook leaves to the developer is its waiting signal; Claude Code's Notification says the
-// same. A test replaces it.
-var reportPermissionWaiting = func(blockId string, agent string) {
+// same, seconds later. This report comes first, so it says whose the wait is and names the main session's transcript,
+// where a request the developer cancels at once is told (#3101). A test replaces it.
+var reportPermissionWaiting = func(req agenthook.AgentStateRequest) {
 	token := os.Getenv(wshutil.WaveJwtTokenVarName)
 	if token == "" {
 		return
 	}
-	agenthook.SendAgentState(token, agenthook.AgentStateRequest{BlockId: blockId, State: molten.AgentStateWaiting, Agent: agent})
+	agenthook.SendAgentState(token, req)
+}
+
+// permissionWaiting is the waiting report of a request left to the developer.
+func permissionWaiting(input permissionHookInput, blockId string, agent string) agenthook.AgentStateRequest {
+	req := agenthook.AgentStateRequest{BlockId: blockId, State: molten.AgentStateWaiting, Agent: agent, Opened: true}
+	agenthook.WaitOf(&req, input.AgentId, input.TranscriptPath)
+	return req
 }
 
 // runAgentPermission prints the hook's allow decision when wavesrv approves, nothing otherwise; the agent then asks
 // the developer, and the pane shows it waiting.
 func runAgentPermission(r io.Reader, w io.Writer, blockId string, agent string, send func(keepawake.PermissionRequest) (keepawake.PermissionAnswer, error)) {
-	req, ok := readPermissionRequest(r, blockId, agent)
+	input, ok := readPermissionInput(r, blockId)
 	if !ok {
 		return
 	}
-	answer, err := send(req)
+	answer, err := send(permissionRequestOf(input, blockId, agent))
 	if err != nil || (answer.Decision != keepawake.PermissionAllow && answer.Decision != keepawake.PermissionDeny) {
-		reportPermissionWaiting(blockId, agent)
+		reportPermissionWaiting(permissionWaiting(input, blockId, agent))
 		return
 	}
 	decision := permissionHookDecision{Behavior: answer.Decision, UpdatedPermissions: answer.Updated, Message: answer.Message}

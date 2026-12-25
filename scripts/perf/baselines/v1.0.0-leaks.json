@@ -1,0 +1,295 @@
+{
+ "meta": {
+  "id": "v1.0.0-leaks",
+  "commit": null,
+  "dirty": false,
+  "harnessCommit": "2976fff1",
+  "packaged": {
+   "executable": "/private/tmp/claude-501/s/542484314273/scratchpad/v1.0.0-app/MoltenTerm.app/Contents/MacOS/MoltenTerm",
+   "bundle": "/private/tmp/claude-501/s/542484314273/scratchpad/v1.0.0-app/MoltenTerm.app",
+   "version": "1.0.0"
+  },
+  "profile": "audit",
+  "scenarios": [
+   "leaks"
+  ],
+  "background": true,
+  "startedAt": "2026-12-24T16:37:53.437Z",
+  "durationS": 59,
+  "machine": {
+   "platform": "darwin",
+   "arch": "arm64",
+   "cpu": "Apple M1 Max",
+   "cores": 10,
+   "memGB": 64,
+   "loadAvg": "7.44 5.24 5.59",
+   "ci": false
+  },
+  "electron": null,
+  "memoryMethod": "footprint",
+  "settings": {
+   "scenarios": [
+    "bundle",
+    "startup",
+    "session",
+    "leaks",
+    "load",
+    "mods",
+    "working",
+    "transcripts",
+    "hiddenviews",
+    "webviews",
+    "restart"
+   ],
+   "transcripts": {
+    "size": "full",
+    "settleS": 20,
+    "windowS": 600,
+    "askEveryS": 15,
+    "commitEveryS": 30,
+    "pprofS": 30
+   },
+   "hiddenViews": {
+    "counts": [
+     3,
+     2,
+     0
+    ],
+    "workspaces": 6,
+    "settleS": 60,
+    "gpuTerminals": 20,
+    "gpuHiddenWaitS": 15
+   },
+   "webviews": {
+    "discardMin": 1,
+    "shownSettleS": 10,
+    "frozenWaitS": 10,
+    "discardTimeoutS": 180,
+    "tickWindowS": 3
+   },
+   "restart": {
+    "size": "full",
+    "settleS": 30,
+    "exitTimeoutS": 30,
+    "liveTimeoutS": 120,
+    "askEveryS": 15,
+    "commitEveryS": 30
+   },
+   "windowStates": {
+    "states": [
+     "focused",
+     "unfocused",
+     "hidden",
+     "minimised"
+    ],
+    "workspaces": [
+     1,
+     6
+    ],
+    "settleS": 10,
+    "reachTimeoutS": 10
+   },
+   "coldRuns": 3,
+   "warmRuns": 5,
+   "settleS": 60,
+   "samples": 12,
+   "intervalS": 5,
+   "minimisedSettleS": 10,
+   "switchRounds": 2,
+   "deletes": 4,
+   "loops": 20,
+   "loadProcs": 12,
+   "loadTimeoutS": 30,
+   "modsSettleS": 30,
+   "workingSettleS": 30,
+   "modsMany": 10,
+   "modsWorkspaces": 6,
+   "traceS": 5
+  }
+ },
+ "metrics": {
+  "leak.viewsAfterDeletes": {
+   "value": 0,
+   "stat": "value",
+   "n": 1
+  },
+  "leak.viewsAfterLoops": {
+   "value": 0,
+   "stat": "value",
+   "n": 1
+  },
+  "leak.memGrowthPerLoopMB": {
+   "value": 0.8,
+   "stat": "value",
+   "n": 1
+  },
+  "ws.createP95Ms": {
+   "value": 75.25,
+   "stat": "p95",
+   "n": 24,
+   "median": 57,
+   "p95": 75.25,
+   "min": 41,
+   "max": 138,
+   "spreadPct": 47.1,
+   "spreadAbs": 35.45,
+   "samples": [
+    43,
+    76,
+    60,
+    63,
+    43,
+    44,
+    68,
+    46,
+    69,
+    52,
+    57,
+    41,
+    49,
+    46,
+    63,
+    41,
+    57,
+    66,
+    50,
+    71,
+    62,
+    138,
+    54,
+    64
+   ]
+  },
+  "ws.deleteP95Ms": {
+   "value": 135.55,
+   "stat": "p95",
+   "n": 24,
+   "median": 105,
+   "p95": 135.55,
+   "min": 31,
+   "max": 151,
+   "spreadPct": 4.6,
+   "spreadAbs": 6.2,
+   "samples": [
+    31,
+    35,
+    32,
+    36,
+    105,
+    105,
+    110,
+    104,
+    151,
+    85,
+    96,
+    108,
+    101,
+    105,
+    132,
+    96,
+    111,
+    136,
+    108,
+    99,
+    113,
+    89,
+    108,
+    133
+   ]
+  },
+  "ws.failedOps": {
+   "value": 0,
+   "stat": "value",
+   "n": 1
+  }
+ },
+ "details": {
+  "leaks": {
+   "afterDeletes": {
+    "deleted": 4,
+    "tabViews": 2,
+    "spares": 1,
+    "unresponsive": 0,
+    "leaked": 0,
+    "webviews": 1
+   },
+   "gatedLoops": {
+    "loops": 5,
+    "tabViews": 2,
+    "spares": 1,
+    "unresponsive": 0,
+    "leaked": 0,
+    "webviews": 1
+   },
+   "loops": {
+    "loops": 20,
+    "tabViews": 2,
+    "spares": 1,
+    "unresponsive": 0,
+    "leaked": 0,
+    "webviews": 1,
+    "memBeforeMB": 809.5,
+    "memAfterMB": 825
+   }
+  },
+  "workspaces": {
+   "samples": {
+    "create": [
+     43,
+     76,
+     60,
+     63,
+     43,
+     44,
+     68,
+     46,
+     69,
+     52,
+     57,
+     41,
+     49,
+     46,
+     63,
+     41,
+     57,
+     66,
+     50,
+     71,
+     62,
+     138,
+     54,
+     64
+    ],
+    "switchNew": [],
+    "switchVisited": [],
+    "delete": [
+     31,
+     35,
+     32,
+     36,
+     105,
+     105,
+     110,
+     104,
+     151,
+     85,
+     96,
+     108,
+     101,
+     105,
+     132,
+     96,
+     111,
+     136,
+     108,
+     99,
+     113,
+     89,
+     108,
+     133
+    ]
+   }
+  }
+ },
+ "errors": []
+}
