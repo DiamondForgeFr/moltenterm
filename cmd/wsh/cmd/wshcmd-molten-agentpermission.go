@@ -144,7 +144,7 @@ var reportPermissionWaiting = func(req agenthook.AgentStateRequest) {
 
 // permissionWaiting is the waiting report of a request left to the developer.
 func permissionWaiting(input permissionHookInput, blockId string, agent string) agenthook.AgentStateRequest {
-	req := agenthook.AgentStateRequest{BlockId: blockId, State: molten.AgentStateWaiting, Agent: agent}
+	req := agenthook.AgentStateRequest{BlockId: blockId, State: molten.AgentStateWaiting, Agent: agent, Opened: true}
 	agenthook.WaitOf(&req, input.AgentId, input.TranscriptPath)
 	return req
 }

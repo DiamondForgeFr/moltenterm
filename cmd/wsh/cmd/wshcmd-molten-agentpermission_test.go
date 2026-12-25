@@ -100,8 +100,9 @@ func TestAgentPermissionReportsWaiting(t *testing.T) {
 	if strings.Join(waits, ",") != "block-1/codex,block-1/claude" {
 		t.Fatalf("waiting reports %v", waits)
 	}
-	// #3101: the first report of the wait names the main session's transcript, a sub-agent's names the sub-agent.
-	if r := reports[1]; r.State != molten.AgentStateWaiting || r.Transcript != "/Users/me/.claude/projects/x/abc123.jsonl" || r.WaitFor != "" {
+	// #3101: the first report of the wait names the main session's transcript, a sub-agent's names the sub-agent; it
+	// opens the dialog, so it is never taken for a cancelled request's late report.
+	if r := reports[1]; r.State != molten.AgentStateWaiting || r.Transcript != "/Users/me/.claude/projects/x/abc123.jsonl" || r.WaitFor != "" || !r.Opened {
 		t.Fatalf("the main session's wait %+v", r)
 	}
 	reports = nil

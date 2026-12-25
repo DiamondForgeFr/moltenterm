@@ -366,6 +366,9 @@ type AgentStateRequest struct {
 	// main session's own; it never names the main session's transcript, and the pane's wait is then not ended by the
 	// main session's interruption alone (#3101). A waiting report of the main session carries its Transcript.
 	WaitFor string `json:"waitfor,omitempty"`
+	// Opened: a waiting report from the hook that runs as the dialog opens (PermissionRequest, `molten agent
+	// permission`): a new request, never the late notification of one already cancelled.
+	Opened bool `json:"opened,omitempty"`
 }
 
 // AgentStateSeenRequest: the window showed the block's done agent, at Version of its state.

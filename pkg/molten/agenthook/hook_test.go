@@ -102,10 +102,11 @@ func TestKimiHooksCarryTurnId(t *testing.T) {
 	for _, tc := range []struct {
 		event string
 		state string
+		extra string
 	}{
-		{"PermissionRequest", AgentStateWaiting},
-		{"PermissionResult", AgentStateWorking},
-		{"Stop", AgentStateDone},
+		{"PermissionRequest", AgentStateWaiting, `,"opened":true`},
+		{"PermissionResult", AgentStateWorking, ""},
+		{"Stop", AgentStateDone, ""},
 	} {
 		t.Run(tc.event, func(t *testing.T) {
 			var calls []hookCall
@@ -113,7 +114,7 @@ func TestKimiHooksCarryTurnId(t *testing.T) {
 			if err := RunHookEvent(ReadHookInput(strings.NewReader(input)), "kimi", "b", recordCalls(&calls)); err != nil {
 				t.Fatal(err)
 			}
-			if len(calls) != 1 || calls[0].data != `{"blockid":"b","state":"`+tc.state+`","agent":"kimi","turnid":"turn-1"}` {
+			if len(calls) != 1 || calls[0].data != `{"blockid":"b","state":"`+tc.state+`","agent":"kimi","turnid":"turn-1"`+tc.extra+`}` {
 				t.Fatalf("calls %+v", calls)
 			}
 		})

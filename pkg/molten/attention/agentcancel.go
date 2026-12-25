@@ -51,6 +51,10 @@ const (
 	// (longer lines are tool outputs, skipped).
 	cancelReadMax = 4 * 1024 * 1024
 	cancelLineMax = 64 * 1024
+	// lateWaitWindow: how long after a cancellation a Notification (or the terminal's signal) may be the request's
+	// late one. Claude Code sends it some seconds after the dialog opened; a request cancelled at once is read within
+	// a second or two.
+	lateWaitWindow = 15 * time.Second
 )
 
 var (
@@ -58,11 +62,23 @@ var (
 	claudeInterruptMarker = []byte("[Request interrupted by user")
 )
 
+// isCancelKey: a key typed alone that may cancel a dialog (Escape, Ctrl-C, the digit of "No").
+func isCancelKey(data []byte) bool {
+	return isInterruptKey(data) || (len(data) == 1 && data[0] >= '0' && data[0] <= '9')
+}
+
 // armCancelReadLocked: the developer typed in a pane whose agent waits for an answer; its transcript is read for the
-// request's cancellation from now for cancelReadWindow, or from when a report names it.
-func (a *agentStates) armCancelReadLocked(blockId string, now time.Time) {
+// request's cancellation from now for cancelReadWindow, or from when a report names it. A key that may cancel a dialog
+// is noted whatever the state: the dialog may be open before any report of its wait came.
+func (a *agentStates) armCancelReadLocked(blockId string, now time.Time, data []byte) {
 	rec := a.records[blockId]
-	if rec == nil || !rec.running || rec.state != molten.AgentStateWaiting || rec.waitDisarmed {
+	if rec == nil || !rec.running {
+		return
+	}
+	if isCancelKey(data) {
+		rec.cancelKeyAt = now.UnixMilli()
+	}
+	if rec.state != molten.AgentStateWaiting || rec.waitDisarmed {
 		return
 	}
 	if rec.waitTranscript == "" {
@@ -76,11 +92,30 @@ func disarmCancelLocked(rec *agentRecord) {
 	rec.waitDisarmed, rec.cancelUntil, rec.waitTyped = true, 0, 0
 }
 
-// waitedLocked notes whose wait a report of the waiting state is. entered: the report started the wait, so the
-// transcript's size then is where an interruption may be written from.
-func (a *agentStates) waitedLocked(rec *agentRecord, req molten.AgentStateRequest, size int64, entered bool) {
+// waitEntry is what a waiting report found: whether it started the wait, and when the working stretch its hooks
+// reported before it began (0: none).
+type waitEntry struct {
+	entered   bool
+	turnSince int64
+}
+
+// waitedLocked notes whose wait a report of the waiting state is. A report that opens the dialog (Opened) and starts
+// the wait has the transcript's size then as where an interruption may be written from, and the wait's start as its
+// earliest date. Any other first report may come seconds after the dialog opened (a Notification where no
+// PermissionRequest hook runs: a review session, hooks set by hand), maybe after it was cancelled: the read then goes
+// back over the end of the file, from the start of the turn the wait came out of, and a cancel key typed since that
+// start arms it at once.
+func (a *agentStates) waitedLocked(rec *agentRecord, req molten.AgentStateRequest, size int64, e waitEntry) {
 	if rec.state != molten.AgentStateWaiting || req.Subagent != "" {
 		return
+	}
+	// keyedBefore: a cancel key came before this first report, so the interruption may be written already.
+	keyedBefore := false
+	if e.entered {
+		rec.waitSince = rec.since
+		if !req.Opened && e.turnSince != 0 && rec.cancelKeyAt >= e.turnSince {
+			rec.waitSince, rec.waitTyped, rec.waitBack, keyedBefore = e.turnSince, rec.cancelKeyAt, true, true
+		}
 	}
 	if req.WaitFor != "" {
 		disarmCancelLocked(rec)
@@ -97,7 +132,7 @@ func (a *agentStates) waitedLocked(rec *agentRecord, req molten.AgentStateReques
 	}
 	rec.waitTranscript = req.Transcript
 	rec.waitOffset = size
-	if !entered {
+	if !e.entered || keyedBefore {
 		rec.waitOffset = max(size-cancelReadMax, 0)
 	}
 	if rec.waitTyped != 0 {
@@ -105,27 +140,48 @@ func (a *agentStates) waitedLocked(rec *agentRecord, req molten.AgentStateReques
 	}
 }
 
-// lateWait tells whether a main session's wait report comes after its request was cancelled, for the same session,
-// with no turn in the transcript since the interruption: Claude Code's late Notification for that request.
-func (a *agentStates) lateWait(req molten.AgentStateRequest) bool {
-	if req.State != molten.AgentStateWaiting || req.Subagent != "" || req.WaitFor != "" || !validTranscript(req.Transcript) {
-		return false
-	}
-	path, end := a.cancelledAt(req.BlockId)
-	if path != req.Transcript {
-		return false
-	}
-	return !claudeTurnAfter(path, end)
+// lateRead is what lateWait read: whether it looked (checked), the cancellation it read against (path, end, at), and
+// whether the report is the late one.
+type lateRead struct {
+	checked bool
+	late    bool
+	path    string
+	end     int64
+	at      int64
 }
 
-func (a *agentStates) cancelledAt(blockId string) (string, int64) {
+// matches: the record still holds the cancellation the read was made against.
+func (l lateRead) matches(rec *agentRecord) bool {
+	if rec == nil {
+		return l.path == "" && l.end == 0 && l.at == 0
+	}
+	return rec.cancelledPath == l.path && rec.cancelledEnd == l.end && rec.cancelledAt == l.at
+}
+
+// lateWait tells whether a main session's wait report is Claude Code's late Notification for a request already
+// cancelled: it comes within lateWaitWindow of the cancellation, for the same session, and the transcript holds no
+// turn since the interruption. A report of the hook that opens a dialog (Opened) is a new request, never late: a turn
+// may start by itself after the cancellation (#2871, with no hook) and ask, with nothing in the transcript yet.
+func (a *agentStates) lateWait(req molten.AgentStateRequest) lateRead {
+	if req.State != molten.AgentStateWaiting || req.Subagent != "" || req.WaitFor != "" || req.Opened || !validTranscript(req.Transcript) {
+		return lateRead{}
+	}
+	l := a.cancelledAt(req.BlockId)
+	if l.path != req.Transcript || a.now().UnixMilli()-l.at > lateWaitWindow.Milliseconds() {
+		return l
+	}
+	l.late = !claudeTurnAfter(l.path, l.end)
+	return l
+}
+
+func (a *agentStates) cancelledAt(blockId string) lateRead {
 	a.lock.Lock()
 	defer a.lock.Unlock()
-	rec := a.records[blockId]
-	if rec == nil {
-		return "", 0
+	l := lateRead{checked: true}
+	if rec := a.records[blockId]; rec != nil {
+		l.path, l.end, l.at = rec.cancelledPath, rec.cancelledEnd, rec.cancelledAt
 	}
-	return rec.cancelledPath, rec.cancelledEnd
+	return l
 }
 
 type cancelCheck struct {
@@ -134,6 +190,7 @@ type cancelCheck struct {
 	offset  int64
 	since   int64
 	seq     int64
+	back    bool
 }
 
 // settleCancelled sends back to idle the Claude Code panes whose transcript says the request they wait on was
@@ -142,6 +199,11 @@ func (a *agentStates) settleCancelled() {
 	for _, c := range a.cancelChecks() {
 		found, end := claudeInterruptedAfter(c.path, c.offset, c.since)
 		if !found {
+			continue
+		}
+		// A read from before the wait's first report may find an older request's interruption, with a turn started
+		// since (#2871, by itself) that now asks.
+		if c.back && claudeTurnAfter(c.path, end) {
 			continue
 		}
 		a.cancelled(c, end)
@@ -161,7 +223,11 @@ func (a *agentStates) cancelChecks() []cancelCheck {
 			rec.cancelUntil = 0
 			continue
 		}
-		rtn = append(rtn, cancelCheck{blockId: blockId, path: rec.waitTranscript, offset: rec.waitOffset, since: rec.since, seq: rec.stateSeq})
+		since := rec.since
+		if rec.waitSince != 0 {
+			since = rec.waitSince
+		}
+		rtn = append(rtn, cancelCheck{blockId: blockId, path: rec.waitTranscript, offset: rec.waitOffset, since: since, seq: rec.stateSeq, back: rec.waitBack})
 	}
 	return rtn
 }
@@ -178,24 +244,21 @@ func (a *agentStates) cancelled(c cancelCheck, end int64) {
 	// The interrupted turn's sub-agents may never report their stop (#1771), as after an interrupt while working.
 	a.forgetSubagentsLocked(c.blockId, rec)
 	a.setStateLocked(c.blockId, rec, molten.AgentStateIdle, "")
-	rec.cancelledPath, rec.cancelledEnd = c.path, end
+	rec.cancelledPath, rec.cancelledEnd, rec.cancelledAt = c.path, end, a.now().UnixMilli()
 }
 
-// openTranscript opens a regular transcript file at offset; a FIFO or a device is never opened, so a read never blocks
-// the settle ticker.
+// openTranscript opens a regular transcript file at offset. It opens without blocking (openNoBlock) and checks the file
+// it opened, so a FIFO or a device put in a transcript's place, even between a check and the open, never blocks the
+// settle ticker.
 func openTranscript(path string, offset int64) (*os.File, int64, bool) {
 	if !validTranscript(path) || offset < 0 {
 		return nil, 0, false
 	}
-	fi, err := os.Stat(path)
-	if err != nil || !fi.Mode().IsRegular() {
-		return nil, 0, false
-	}
-	f, err := os.Open(path)
+	f, err := openNoBlock(path)
 	if err != nil {
 		return nil, 0, false
 	}
-	fi, err = f.Stat()
+	fi, err := f.Stat()
 	if err != nil || !fi.Mode().IsRegular() || fi.Size() < offset {
 		f.Close()
 		return nil, 0, false

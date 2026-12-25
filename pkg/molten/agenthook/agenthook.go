@@ -55,6 +55,8 @@ type AgentStateRequest struct {
 	// WaitFor: a waiting report is a sub-agent's question (its agent_id), shown in the pane like the main session's
 	// own (#3101); its Transcript is left empty.
 	WaitFor string `json:"waitfor,omitempty"`
+	// Opened: the wait comes from the hook that runs as the dialog opens (PermissionRequest), never late.
+	Opened bool `json:"opened,omitempty"`
 }
 
 // ValidAgentState and ValidAgentId accept what molten.ValidAgentState and molten.ValidAgentId accept, without a

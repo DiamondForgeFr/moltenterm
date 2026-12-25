@@ -175,7 +175,8 @@ func RunHookEvent(input HookInput, agent string, blockId string, call HookCaller
 		return call(AgentStateSetCommand, AgentStatesRoute, AgentStateRequest{BlockId: blockId, State: s, Agent: agent, Subagent: input.AgentId})
 	}
 	waiting := func() error {
-		req := AgentStateRequest{BlockId: blockId, State: AgentStateWaiting, Agent: agent, Message: input.Message, TurnId: input.TurnId}
+		req := AgentStateRequest{BlockId: blockId, State: AgentStateWaiting, Agent: agent, Message: input.Message, TurnId: input.TurnId,
+			Opened: input.HookEventName == HookEventPermissionRequest}
 		WaitOf(&req, input.AgentId, input.TranscriptPath)
 		return call(AgentStateSetCommand, AgentStatesRoute, req)
 	}
