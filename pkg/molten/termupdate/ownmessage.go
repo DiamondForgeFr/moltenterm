@@ -196,7 +196,27 @@ func (u *Updater) typeOwnMessage(ctx context.Context, blockId string, text strin
 			return r
 		}
 	}
-	if r := send(pasteStart + text + pasteEnd); r.Result != "" {
+	// The prompt is empty now, but Claude Code's Ctrl+C keeps the shell mode a "!" opened (#3094): read again after the
+	// clear, so that Codex's Ctrl+C, which leaves it, counts.
+	in = u.inputState(blockId)
+	entry, r := makePromptEntry(agent, name, text, true, in)
+	if r.Result != "" {
+		return base(r)
+	}
+	for _, key := range entry.leave {
+		// Asked again right before the key, like every other: a human's text typed meanwhile would lose a character.
+		if r := atRest(); r.Result != "" {
+			return r
+		}
+		if u.inputState(blockId).Foreign {
+			return base(refused(InputReasonHumanDraft, uimsg.Make("termupdate.line.humandraft", "agent", name),
+				fmt.Sprintf("Text typed in %s's terminal waits in its prompt: nothing was typed.", name)))
+		}
+		if r := send(key); r.Result != "" {
+			return r
+		}
+	}
+	if r := send(entry.paste); r.Result != "" {
 		return r
 	}
 	// Not at rest any more: the line stays as MoltenTerm's own, which the next try empties first.

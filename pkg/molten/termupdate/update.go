@@ -481,7 +481,14 @@ const (
 // clears an unsent draft, and types the exit command. Shared with FR-CONT-010.
 func (u *Updater) StopAgent(blockId string, adapter agentcontinuity.AgentAdapter, agent molten.AgentProcess, shellPid int32) string {
 	exit := adapter.Exit()
-	sent, err := u.sendToForegroundAgent(blockId, agent, shellPid, []string{keyEscape, keyClearLine, exit.Command, "\r"})
+	// Typed into the shell mode, the exit command would run as a shell command (#3094). For an agent whose mode no key
+	// leaves, the keys stay as they were: the agent then does not exit, which StopStuck reports.
+	clear, ok := clearLineKeys(agent.Agent, u.inputState(blockId))
+	if !ok {
+		clear = []string{keyClearLine}
+	}
+	keys := append([]string{keyEscape}, clear...)
+	sent, err := u.sendToForegroundAgent(blockId, agent, shellPid, append(keys, exit.Command, "\r"))
 	if !sent {
 		return StopChanged
 	}

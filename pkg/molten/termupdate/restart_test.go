@@ -32,7 +32,7 @@ func TestRestartResumesTheSessionOfACurrentShell(t *testing.T) {
 	if out.Status != StatusRestarted || out.Command != want || out.Guessed {
 		t.Fatalf("restart: %+v", out)
 	}
-	if strings.Join(f.input, "|") != "\x1b|\x15|/exit|\r|"+want+"\r" {
+	if strings.Join(f.input, "|") != "\x1b|\x15|\x7f|/exit|\r|"+want+"\r" {
 		t.Errorf("typed %q", f.input)
 	}
 	if len(f.replaced) != 1 || f.replaced[0] != "/work/agent" {

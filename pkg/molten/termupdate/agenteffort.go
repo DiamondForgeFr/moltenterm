@@ -42,7 +42,11 @@ func (u *Updater) setEffort(req AgentInputRequest, st shellState, cmd agentconti
 
 func (u *Updater) typeEffortCommand(req AgentInputRequest, st shellState, cmd agentcontinuity.AgentCommand, name string, target string) AgentInputResult {
 	text := cmd.Text + " " + target
-	sent, err := u.sendToForegroundAgent(req.BlockId, st.agent, st.shell.Pid, []string{keyClearLine, text, "\r"})
+	clear, ok := clearLineKeys(st.agent.Agent, u.inputState(req.BlockId))
+	if !ok {
+		return refusedShellMode(name)
+	}
+	sent, err := u.sendToForegroundAgent(req.BlockId, st.agent, st.shell.Pid, append(clear, text, "\r"))
 	if err != nil {
 		return refusedNotTaken(err)
 	}

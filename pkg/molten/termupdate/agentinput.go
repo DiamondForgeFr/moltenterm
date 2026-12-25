@@ -138,6 +138,10 @@ type AgentInputState struct {
 	Own     bool
 	Known   bool
 	Precise bool
+	// Shell: the watch saw the prompt's shell mode open ("!" first) and no key leave it; ShellKnown: it followed the mode
+	// since a key that settles it, so a shell mode it did not see open is ruled out (#3094, shellmode.go).
+	Shell      bool
+	ShellKnown bool
 }
 
 // AgentInputInfo is what the panel shows before a command: the mode and whether a draft may be cleared.
@@ -271,11 +275,17 @@ func (u *Updater) AgentInput(ctx context.Context, req AgentInputRequest) AgentIn
 	shown := text
 	interrupt := false
 	switch {
-	case cmd.Action == agentcontinuity.ActionQuit:
-		text = st.adapter.Exit().Command
-		steps, shown = []string{keyClearLine, text, "\r"}, text
-	case cmd.Kind == agentcontinuity.CommandSlash:
-		steps = []string{keyClearLine, text, "\r"}
+	case cmd.Action == agentcontinuity.ActionQuit || cmd.Kind == agentcontinuity.CommandSlash:
+		if cmd.Action == agentcontinuity.ActionQuit {
+			text = st.adapter.Exit().Command
+			shown = text
+		}
+		// A command typed into the shell mode would run as a shell command (#3094).
+		clear, ok := clearLineKeys(agent, in)
+		if !ok {
+			return base(refusedShellMode(name))
+		}
+		steps = append(clear, text, "\r")
 	case cmd.Kind == agentcontinuity.CommandInterrupt:
 		shown, interrupt = "the interrupt key", true
 	}

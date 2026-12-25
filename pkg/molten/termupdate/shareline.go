@@ -158,7 +158,23 @@ func (u *Updater) typeTextUpTo(ctx context.Context, blockId string, line string,
 				fmt.Sprintf("%s is working: wait for its turn to end.", name)))
 		}
 	}
-	steps := []string{pasteStart + line + pasteEnd}
+	in := u.inputState(blockId)
+	// A prompt believed empty may still be in the shell mode (#3094): what leaves it goes first, never where a draft
+	// may be, whose last character it would delete.
+	entry, r := makePromptEntry(agent, name, line, !in.Draft, in)
+	if r.Result != "" {
+		return base(r)
+	}
+	if len(entry.leave) > 0 {
+		sent, err := u.sendToForegroundAgent(blockId, st.agent, st.shell.Pid, entry.leave)
+		if err != nil {
+			return base(refusedNotTaken(err))
+		}
+		if !sent {
+			return base(refusedGone(name))
+		}
+	}
+	steps := []string{entry.paste}
 	enter := submit && !u.inputState(blockId).Draft
 	if enter {
 		steps = append(steps, "\r")
