@@ -407,6 +407,72 @@ func TestCodexPlanDialogWaits(t *testing.T) {
 	})
 }
 
+// The turn's done read before its end record (the fourth trial: "Idle" for 0.6 to 1 s before "Waiting for you"): with the
+// plan known, the done opens the wait at once and the pane never shows a rest in between, in any state it publishes.
+func TestCodexPlanDoneBeforeTheEndRecord(t *testing.T) {
+	published := func(h *agentHarness, from int) []string {
+		h.states.flush()
+		var rtn []string
+		for _, info := range h.published[from:] {
+			if info.BlockId == "b1" {
+				rtn = append(rtn, info.State)
+			}
+		}
+		return rtn
+	}
+	noRest := func(t *testing.T, states []string) {
+		t.Helper()
+		if len(states) == 0 {
+			t.Fatal("no state was published: nothing to look at")
+		}
+		for _, s := range states {
+			if s != molten.AgentStateWorking && s != molten.AgentStateWaiting {
+				t.Fatalf("a rest was published before the plan's dialog: %v", states)
+			}
+		}
+	}
+	notify := molten.AgentStateRequest{State: molten.AgentStateDone, TurnId: "turn-1", TurnEnd: true}
+	for _, read := range []string{"the plan read by a tick", "the plan written just before the done"} {
+		t.Run(read, func(t *testing.T) {
+			h, r := codexPane(t)
+			codexTurnStarted(t, h, r, "turn-1")
+			from := len(h.published)
+			r.write(codexPlanItem(h.clock, "turn-1"))
+			if read == "the plan read by a tick" {
+				h.settle(time.Second)
+			}
+			codexReport(t, h, notify)
+			wantCodexState(t, h, molten.AgentStateWaiting, "the done opens the plan's dialog at once")
+			states := published(h, from)
+			r.write(codexEvent(h.clock, "task_complete", "turn-1"))
+			settleFor(h, 10*time.Second)
+			wantCodexState(t, h, molten.AgentStateWaiting, "the end record holds it")
+			noRest(t, append(states, published(h, len(h.published))...))
+		})
+	}
+	t.Run("then turn_aborted", func(t *testing.T) {
+		h, r := codexPane(t)
+		codexTurnStarted(t, h, r, "turn-1")
+		r.write(codexPlanItem(h.clock, "turn-1"))
+		codexReport(t, h, notify)
+		wantCodexState(t, h, molten.AgentStateWaiting, "the done opens it")
+		r.write(codexAborted(h.clock, "turn-1"))
+		h.settle(time.Second)
+		wantCodexState(t, h, molten.AgentStateIdle, "an aborted turn ends at rest")
+	})
+	t.Run("no plan", func(t *testing.T) {
+		h, r := codexPane(t)
+		codexTurnStarted(t, h, r, "turn-1")
+		codexReport(t, h, notify)
+		wantCodexState(t, h, molten.AgentStateDone, "a turn with no plan rests on its done, as before")
+		r.write(codexEvent(h.clock, "task_complete", "turn-1"))
+		h.settle(time.Second)
+		if s := h.state("b1"); !atRest(s) {
+			t.Fatalf("and stays at rest: %q", s)
+		}
+	})
+}
+
 // A sub-agent's dialog is not of the main session's turn (the second review's 1): the main turn's end does not end it, a
 // report of it after that end is not late, and it still ends: on Enter, a lone Escape, or a report of that sub-agent.
 func TestCodexSubagentDialog(t *testing.T) {
