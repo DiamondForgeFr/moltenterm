@@ -2290,6 +2290,10 @@
             "shownWaiting": "Answer it in the terminal: the field comes back once you have.",
             "shownMenu": "{name} opened a menu. Use it in the terminal, then come back to write.",
             "shownOff": "What you write here does not reach {name}'s session. Write in the terminal.",
+            "shownWaitingReadonly": "Answer it in the terminal: this conversation goes on once you have.",
+            "shownMenuReadonly": "{name} opened a menu. Use it in the terminal: this conversation goes on from there.",
+            "readonlyTitle": "Written in the terminal",
+            "readonly": "This conversation shows {name}'s session as it goes. Writing to {name} from here is not available yet: write in its terminal.",
             "shownKept": "Your text is kept.",
             "shownExpired": "{name} asks in its terminal now: the time to answer here has passed.",
             "shownCut": "{name} asks a question that is too long to show in full here. Answer it in the terminal.",
@@ -13279,6 +13283,7 @@
             "conversation": {
                 "toolong": "This message is longer than {max} characters: shorten it. Nothing was typed.",
                 "notyet": "Writing to {agent} from the conversation is not available yet: write in its terminal. Nothing was typed.",
+                "stopnotyet": "Stopping {agent} from the conversation is not available yet: stop it in its terminal. Nothing was typed.",
                 "slashstart": "A message that starts with / is read by {agent} as a command: write one of its commands alone on one line, or start the message with a word. Nothing was typed.",
                 "modestart": "A message that starts with ! # or & is not read by {agent} as a message: start it with a word. Nothing was typed.",
                 "mentionend": "A message that ends with an @ mention is completed by {agent} instead of sent: add a word after it. Nothing was typed.",

@@ -18,7 +18,7 @@ import { MoltenButton } from "../../suite/button";
 import { Callout } from "../../suite/labels";
 import { DominoLoader } from "../../suite/suite";
 import { holdDraftField } from "../conversation-draft";
-import type { ConversationState } from "../conversation-model";
+import { waitingQuestions, type ConversationState } from "../conversation-model";
 import { AddMenu } from "./composer-add";
 import { cardInSlot, questionsShownWhole } from "./composer-ask";
 import { ContextChip, ModelChip } from "./composer-chips";
@@ -222,21 +222,35 @@ const ShownKeys: Record<ShownLine, string> = {
     cut: "conversation.composer.shownCut",
 };
 
-// In the field's place: what the agent shows in its terminal, with the way there. The text being written stays.
+// The words for a session whose field never comes back (the view writes nothing to its terminal): "the field comes back" and
+// "come back to write" are not true of it, so these say what is: the conversation goes on from the terminal.
+const ShownReadonlyKeys: Partial<Record<ShownLine, string>> = {
+    waiting: "conversation.composer.shownWaitingReadonly",
+    menu: "conversation.composer.shownMenuReadonly",
+};
+
+// In the field's place: what the agent shows in its terminal, with the way there. The text being written stays. For a session
+// with no field to write in, what the agent asks (questions: the record's whole text of them) is drawn here, since no card can
+// answer it and the step of the timeline only holds a cut of it.
 function Shown({
     why,
     name,
     kept,
+    readonly = false,
+    questions = [],
     onGoToTerminal,
     onBack,
 }: {
     why: ShownLine;
     name: string;
     kept: boolean;
+    readonly?: boolean;
+    questions?: string[];
     onGoToTerminal: () => void;
     onBack?: () => void;
 }) {
     const t = useT();
+    const key = (readonly ? ShownReadonlyKeys[why] : null) ?? ShownKeys[why];
     return (
         <Callout
             tone="info"
@@ -248,8 +262,17 @@ function Shown({
         >
             <span className="mt-composer-shown-text">
                 <span className="mt-composer-shown-title">{t("conversation.composer.shownTitle")}</span>
+                {questions.length > 0 ? (
+                    <span className="mt-composer-shown-questions" data-testid="composer-shown-questions">
+                        {questions.map((question, i) => (
+                            <span key={i} className="mt-composer-shown-question">
+                                {question}
+                            </span>
+                        ))}
+                    </span>
+                ) : null}
                 <span>
-                    {t(ShownKeys[why], { name })}
+                    {t(key, { name })}
                     {kept ? ` ${t("conversation.composer.shownKept")}` : ""}
                 </span>
             </span>
@@ -263,13 +286,53 @@ function Shown({
                 >
                     {t("conversation.composer.goToTerminal")}
                 </MoltenButton>
-                {why === "menu" || why === "off" ? (
+                {(why === "menu" || why === "off") && !readonly ? (
                     <MoltenButton type="button" variant="ghost" size="sm" onClick={onBack} data-testid="composer-back">
                         {t("conversation.composer.back")}
                     </MoltenButton>
                 ) : null}
             </span>
         </Callout>
+    );
+}
+
+// The field of an agent whose terminal takes nothing from here: the box keeps its foot (the model and the share of the context the
+// session says), and its words say where the writer writes. Nothing here types, sends or stops.
+function ReadonlyBox({
+    name,
+    model,
+    percent,
+    onModel,
+    onGoToTerminal,
+}: {
+    name: string;
+    model: string;
+    percent: number;
+    onModel: () => void;
+    onGoToTerminal: () => void;
+}) {
+    const t = useT();
+    return (
+        <div className="mt-composer-box mt-composer-readonly" role="status" data-testid="composer-readonly">
+            <span className="mt-composer-readonly-text">
+                <span className="mt-composer-shown-title">{t("conversation.composer.readonlyTitle")}</span>
+                <span>{t("conversation.composer.readonly", { name })}</span>
+            </span>
+            <div className="mt-composer-tools">
+                <ModelChip model={model} onClick={onModel} />
+                {percent != null ? <ContextChip percent={percent} /> : null}
+                <span className="mt-composer-spacer" />
+                <MoltenButton
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={onGoToTerminal}
+                    data-testid="composer-readonly-goto"
+                >
+                    {t("conversation.composer.goToTerminal")}
+                </MoltenButton>
+            </div>
+        </div>
     );
 }
 
@@ -551,11 +614,21 @@ export function ComposerView({ model, state }: { model: ComposerModel; state: Co
                         cardRef={card}
                         onGoToTerminal={onGoToTerminalClick}
                     />
+                ) : slot === "readonly" ? (
+                    <ReadonlyBox
+                        name={name}
+                        model={facts.model || state?.session?.model || ""}
+                        percent={state?.context?.percent}
+                        onModel={onModelClick}
+                        onGoToTerminal={onGoToTerminalClick}
+                    />
                 ) : slot !== "" ? (
                     <Shown
                         why={slot}
                         name={name}
-                        kept={draft.trim() !== ""}
+                        kept={facts.readonly !== true && draft.trim() !== ""}
+                        readonly={facts.readonly === true}
+                        questions={slot === "waiting" && facts.readonly === true ? waitingQuestions(state) : []}
                         onGoToTerminal={onGoToTerminalClick}
                         onBack={onBackClick}
                     />

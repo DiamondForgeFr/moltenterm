@@ -80,5 +80,5 @@ export function listConversationCommands(blockId: string): Promise<SlashResult> 
 
 // Resolves to null when wavesrv could not be reached.
 export function interruptAgent(blockId: string, agent: string): Promise<StopResult> {
-    return AgentInputs.getInstance().send({ blockid: blockId, agent, action: InterruptAction });
+    return AgentInputs.getInstance().send({ blockid: blockId, agent, action: InterruptAction, fromconversation: true });
 }

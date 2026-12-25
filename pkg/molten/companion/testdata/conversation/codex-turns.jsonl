@@ -1,0 +1,24 @@
+{"timestamp":"2026-12-01T10:00:00.000Z","type":"session_meta","payload":{"id":"0199c0de-0000-7000-8000-000000000001","timestamp":"2026-12-01T10:00:00.000Z","cwd":"/work/demo","originator":"codex_cli_rs","cli_version":"0.163.0","source":"cli"}}
+{"timestamp":"2026-12-01T10:00:01.000Z","type":"event_msg","payload":{"type":"task_started","turn_id":"turn-1","model_context_window":258400}}
+{"timestamp":"2026-12-01T10:00:01.050Z","type":"turn_context","payload":{"turn_id":"turn-1","cwd":"/work/demo","approval_policy":"on-request","model":"gpt-5.5-codex","effort":"high"}}
+{"timestamp":"2026-12-01T10:00:01.100Z","type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"<environment_context>\n  <cwd>/work/demo</cwd>\n</environment_context>"}]}}
+{"timestamp":"2026-12-01T10:00:01.200Z","type":"event_msg","payload":{"type":"user_message","message":"Add a greeting to hello.go, then run the tests","kind":"plain"}}
+{"timestamp":"2026-12-01T10:00:02.000Z","type":"response_item","payload":{"type":"message","role":"assistant","phase":"commentary","content":[{"type":"output_text","text":"I will read the file first.\n\nThen I will **edit** it."}]}}
+{"timestamp":"2026-12-01T10:00:02.100Z","type":"event_msg","payload":{"type":"agent_message","message":"I will read the file first.\n\nThen I will **edit** it.","phase":"commentary"}}
+{"timestamp":"2026-12-01T10:00:02.500Z","type":"response_item","payload":{"type":"reasoning","summary":[],"encrypted_content":"x"}}
+{"timestamp":"2026-12-01T10:00:03.000Z","type":"response_item","payload":{"type":"function_call","name":"exec_command","arguments":"{\"cmd\":\"sed -n 1,40p hello.go\",\"workdir\":\"/work/demo\"}","call_id":"call_read"}}
+{"timestamp":"2026-12-01T10:00:03.100Z","type":"event_msg","payload":{"type":"exec_command_begin","call_id":"call_read","command":["sed","-n","1,40p","hello.go"],"cwd":"/work/demo"}}
+{"timestamp":"2026-12-01T10:00:03.900Z","type":"event_msg","payload":{"type":"exec_command_end","call_id":"call_read","exit_code":0}}
+{"timestamp":"2026-12-01T10:00:04.000Z","type":"response_item","payload":{"type":"function_call_output","call_id":"call_read","output":"Chunk ID: c1\nWall time: 0.0100 seconds\nProcess exited with code 0\nOriginal token count: 9\nOutput:\npackage main\n\nfunc main() {\n\tprintln(\"hi\")\n}\n"}}
+{"timestamp":"2026-12-01T10:00:05.000Z","type":"response_item","payload":{"type":"custom_tool_call","name":"apply_patch","input":"*** Begin Patch\n*** Update File: /work/demo/hello.go\n@@\n-\tprintln(\"hi\")\n+\tprintln(\"hello\")\n*** End Patch\n","call_id":"call_patch","status":"completed"}}
+{"timestamp":"2026-12-01T10:00:05.100Z","type":"event_msg","payload":{"type":"patch_apply_begin","call_id":"call_patch","turn_id":"turn-1","auto_approved":true,"changes":{"/work/demo/hello.go":{"update":{"unified_diff":"@@ -3,3 +3,3 @@\n func main() {\n-\tprintln(\"hi\")\n+\tprintln(\"hello\")\n }\n"}}}}}
+{"timestamp":"2026-12-01T10:00:05.200Z","type":"event_msg","payload":{"type":"patch_apply_end","call_id":"call_patch","success":true}}
+{"timestamp":"2026-12-01T10:00:06.000Z","type":"response_item","payload":{"type":"custom_tool_call_output","call_id":"call_patch","output":"Success. Updated the following files:\nM /work/demo/hello.go\n"}}
+{"timestamp":"2026-12-01T10:00:07.000Z","type":"response_item","payload":{"type":"function_call","name":"exec_command","arguments":"{\"cmd\":\"go test ./...\\necho done\",\"workdir\":\"/work/demo\",\"yield_time_ms\":1000}","call_id":"call_test"}}
+{"timestamp":"2026-12-01T10:00:09.000Z","type":"response_item","payload":{"type":"function_call_output","call_id":"call_test","output":"Chunk ID: c2\nWall time: 1.2000 seconds\nProcess exited with code 1\nOutput:\n\u001b[31mFAIL\u001b[0m\tdemo\t0.012s\n\u001b]0;evil title\u0007done\n"}}
+{"timestamp":"2026-12-01T10:00:10.000Z","type":"response_item","payload":{"type":"message","role":"assistant","phase":"final_answer","content":[{"type":"output_text","text":"Done. The greeting prints, but one test fails.\n\n- `hello.go` changed\n- run it with `go run hello.go`"}]}}
+{"timestamp":"2026-12-01T10:00:10.200Z","type":"event_msg","payload":{"type":"token_count","info":null,"rate_limits":null}}
+{"timestamp":"2026-12-01T10:00:10.500Z","type":"event_msg","payload":{"type":"task_complete","turn_id":"turn-1","last_agent_message":"Done."}}
+{"timestamp":"2026-12-01T10:01:00.000Z","type":"event_msg","payload":{"type":"task_started","turn_id":"turn-2","model_context_window":258400}}
+{"timestamp":"2026-12-01T10:01:00.100Z","type":"event_msg","payload":{"type":"user_message","message":"Now delete notes.md\nand tell me what is left","kind":"plain"}}
+{"timestamp":"2026-12-01T10:01:01.000Z","type":"response_item","payload":{"type":"function_call","name":"shell","arguments":"{\"command\":[\"bash\",\"-lc\",\"rm notes.md\"],\"workdir\":\"/work/demo\"}","call_id":"call_rm"}}

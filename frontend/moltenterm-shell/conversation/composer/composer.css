@@ -109,6 +109,19 @@
     font-weight: var(--mt-weight-semibold);
 }
 
+.mt-composer-shown-questions {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    max-height: 30vh;
+    overflow-y: auto;
+}
+
+.mt-composer-shown-question {
+    color: var(--mt-text-1);
+    overflow-wrap: anywhere;
+}
+
 .mt-composer-box {
     border: 1px solid var(--mt-line-2);
     border-radius: var(--mt-radius-bubble);
@@ -178,6 +191,17 @@
 
 .mt-composer-box[data-dragging] {
     border-color: var(--mt-accent);
+}
+
+/* The field of an agent whose terminal takes nothing from here: its words, then the same foot as the field (model, context). */
+.mt-composer-readonly-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 14px 16px 4px;
+    color: var(--mt-text-2);
+    font-size: var(--mt-text-13);
+    line-height: 1.5;
 }
 
 .mt-composer-drop {

@@ -30,7 +30,7 @@ var codexResponseTypes = map[string]bool{
 }
 
 var codexQuietTypes = map[string]bool{
-	"turn_context": true, "compacted": true, "world_state": true, "token_usage_record": true,
+	"turn_context": true, "world_state": true, "token_usage_record": true,
 	"inter_agent_communication_metadata": true,
 }
 
@@ -331,6 +331,9 @@ func (a *CodexAdapter) Parse(rec map[string]any, s *Session) bool {
 	case "event_msg":
 		a.parseEvent(payload, s, at)
 		return true
+	case "compacted":
+		s.NoteCompact(at)
+		return true
 	}
 	if codexQuietTypes[kind] {
 		return true
@@ -339,15 +342,19 @@ func (a *CodexAdapter) Parse(rec map[string]any, s *Session) bool {
 	if kind == "" && str(rec, "id") != "" && rec["instructions"] != nil {
 		return true
 	}
+	// Known to Parse (a record with a type and a payload counts as known) is not known to the conversation.
+	s.NoteUnknown("record", kind, at)
 	return kind != "" && payload != nil
 }
 
 func (a *CodexAdapter) parseItem(item map[string]any, s *Session, at int64) {
-	switch str(item, "type") {
+	kind := str(item, "type")
+	switch kind {
 	case "message":
 		if str(item, "role") != "assistant" {
 			return
 		}
+		a.noteCallId(s, "msg", str(item, "id"))
 		for _, c := range arr(item, "content") {
 			block := asObj(c)
 			switch str(block, "type") {
@@ -358,13 +365,20 @@ func (a *CodexAdapter) parseItem(item map[string]any, s *Session, at int64) {
 	case "function_call":
 		name := str(item, "name")
 		args := str(item, "arguments")
+		callId := codexCallId(item)
 		var parsed map[string]any
 		_ = json.Unmarshal([]byte(args), &parsed)
+		shown := parsed
 		if str(item, "namespace") == codexCollaboration {
+			shown = codexCollaborationKept(parsed)
 			args = codexCollaborationArgs(parsed)
-			a.parseCollaboration(codexCallId(item), name, parsed, s, at)
+			a.parseCollaboration(callId, name, parsed, s, at)
 		}
-		s.AddToolCall(codexCallId(item), name, args, at)
+		a.noteCallId(s, "call", callId)
+		s.AddToolCall(callId, name, args, at)
+		if shown != nil {
+			s.NoteToolInput(callId, shown)
+		}
 		s.NoteActivity(name, activityTarget(parsed), at)
 		if codexShellTools[name] {
 			s.NoteShellCommand(shellLine(parsed))
@@ -376,24 +390,49 @@ func (a *CodexAdapter) parseItem(item map[string]any, s *Session, at int64) {
 			}
 		}
 	case "custom_tool_call":
-		s.AddToolCall(codexCallId(item), str(item, "name"), compactJSON(item["input"]), at)
+		callId := codexCallId(item)
+		a.noteCallId(s, "call", callId)
+		s.AddToolCall(callId, str(item, "name"), compactJSON(item["input"]), at)
+		if s.Timeline() != nil {
+			s.NoteToolInput(callId, map[string]any{"input": item["input"]})
+		}
 		s.NoteActivity(str(item, "name"), "", at)
 		if input, ok := item["input"].(string); ok && (codexShellTools[str(item, "name")] || str(item, "name") == "exec") {
 			s.NoteShellCommand(input)
 		}
 	case "local_shell_call":
-		s.AddToolCall(codexCallId(item), "shell", argsJSON(item["action"]), at)
+		callId := codexCallId(item)
+		a.noteCallId(s, "call", callId)
+		s.AddToolCall(callId, "shell", argsJSON(item["action"]), at)
+		if action := obj(item, "action"); action != nil {
+			s.NoteToolInput(callId, action)
+		}
 		s.NoteActivity("shell", activityTarget(obj(item, "action")), at)
 		s.NoteShellCommand(shellLine(obj(item, "action")))
 	case "function_call_output", "custom_tool_call_output":
-		s.ResolveTool(codexCallId(item))
+		callId := codexCallId(item)
+		a.noteCallId(s, "out", callId)
+		s.ResolveTool(callId)
+		if s.Timeline() != nil {
+			content := codexOutputContent(item["output"])
+			s.NoteToolResult(callId, content, codexOutputFailed(content))
+		}
 		if output, ok := item["output"].(string); ok && strings.HasPrefix(output, `{"task_name"`) {
 			var result struct {
 				TaskName string `json:"task_name"`
 			}
 			if json.Unmarshal([]byte(output), &result) == nil {
-				s.SetSubagentPath(codexCallId(item), result.TaskName)
+				s.SetSubagentPath(callId, result.TaskName)
 			}
+		}
+	case "web_search_call":
+		a.noteCallId(s, "search", str(item, "id"))
+		s.NoteShownCall("web_search", obj(item, "action"), at)
+	case "compaction", "compaction_summary":
+		s.NoteCompact(at)
+	default:
+		if !codexQuietItems[kind] {
+			s.NoteUnknown("item", kind, at)
 		}
 	}
 }
@@ -430,18 +469,32 @@ func (a *CodexAdapter) parseEvent(ev map[string]any, s *Session, at int64) {
 		// A version that writes the prompt both as user_message and as a UserMessage item counts it once.
 		if clean := cleanTitleText(text); !s.PromptInTurn(clean) {
 			s.AddPrompt(clean, at)
+			if s.Timeline() != nil {
+				s.NoteTaskMessage(text, codexConvImages(text, at), at)
+			}
 		}
 		return
 	}
-	switch str(ev, "type") {
+	kind := str(ev, "type")
+	switch kind {
 	case "thread_settings_applied":
 		if settings, ok := codexThreadSettings(ev, s.Id); ok {
 			s.SetModelEffort(settings.Model, settings.Effort)
 		}
 	case "task_started", "turn_started":
+		s.NoteTaskStart(str(ev, "turn_id"), at)
 		s.StartTurn(at)
-	case "task_complete", "turn_complete", "turn_aborted":
+	case "task_complete", "turn_complete":
 		s.EndTurn()
+		s.NoteTaskEnd()
+	case "turn_aborted":
+		if str(ev, "reason") == "interrupted" {
+			s.NoteInterrupted(at)
+		}
+		s.EndTurn()
+		s.NoteTaskEnd()
+	case "context_compacted":
+		s.NoteCompact(at)
 	case "exec_approval_request":
 		s.MarkApproval(str(ev, "call_id"), "exec", argsJSON(ev["command"]), at)
 	case "apply_patch_approval_request":
@@ -452,33 +505,53 @@ func (a *CodexAdapter) parseEvent(ev map[string]any, s *Session, at int64) {
 		callId := str(ev, "call_id")
 		s.ResolveTool(callId)
 		if !s.EditSeen(callId) {
+			s.NoteEditCall(callId, at)
 			a.parseChanges(obj(ev, "changes"), s, at)
 		}
 	case "plan_update":
 		s.SetTodos(codexPlan(arr(ev, "plan")))
 	case "token_count":
 		s.AddCodexRateLimits(ev["rate_limits"], at)
+		a.noteContext(ev, s)
 	case "item_completed":
-		item := obj(ev, "item")
-		switch str(item, "type") {
-		case "FileChange":
-			switch str(item, "status") {
-			case "declined", "failed":
+		a.parseCompletedItem(obj(ev, "item"), s, at)
+	default:
+		if !codexQuietEvents[kind] {
+			s.NoteUnknown("event", kind, at)
+		}
+	}
+}
+
+func (a *CodexAdapter) parseCompletedItem(item map[string]any, s *Session, at int64) {
+	kind := str(item, "type")
+	switch kind {
+	case "FileChange":
+		switch str(item, "status") {
+		case "declined", "failed":
+			return
+		}
+		if !s.EditSeen(str(item, "id")) {
+			s.NoteEditCall(str(item, "id"), at)
+			a.parseChanges(obj(item, "changes"), s, at)
+		}
+	case "SubAgentActivity":
+		a.parseSubagentActivity(item, s, at)
+	case "TodoList", "todo_list", "todoList", "Plan":
+		// A plan-mode Plan item holds the plan as text ({id, text}), with no steps: it leaves the list as it is.
+		for _, field := range []string{"items", "plan"} {
+			if _, ok := item[field]; ok {
+				s.SetTodos(codexPlan(arr(item, field)))
 				return
 			}
-			if !s.EditSeen(str(item, "id")) {
-				a.parseChanges(obj(item, "changes"), s, at)
-			}
-		case "SubAgentActivity":
-			a.parseSubagentActivity(item, s, at)
-		case "TodoList", "todo_list", "todoList", "Plan":
-			// A plan-mode Plan item holds the plan as text ({id, text}), with no steps: it leaves the list as it is.
-			for _, field := range []string{"items", "plan"} {
-				if _, ok := item[field]; ok {
-					s.SetTodos(codexPlan(arr(item, field)))
-					return
-				}
-			}
+		}
+		if kind == "Plan" {
+			s.NoteUnknown("item", kind, at)
+		}
+	case "ContextCompaction":
+		s.NoteCompact(at)
+	default:
+		if !codexQuietCompleted[kind] {
+			s.NoteUnknown("item", kind, at)
 		}
 	}
 }

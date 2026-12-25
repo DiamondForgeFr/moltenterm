@@ -85,8 +85,9 @@ func (s *service) answerPermission(ctx context.Context, req PermissionRequest) P
 	if !found || info.Remote || info.Review {
 		return PermissionAnswer{}
 	}
-	// The hook ran, so the agent runs it: Codex only does once the developer trusted it.
-	s.hooks.mark(req.Agent)
+	// The hook ran, so the agent runs it: Codex only does once the developer trusted it. Only for the run that is in the
+	// terminal and only for its own hook: the hook of another run, or of one it started, tells nothing of this one.
+	s.noteHookRun(req)
 	// Brokk's own session asks the developer in his layer, and is never approved by a coffee (#2257).
 	if asker := getOwnSessionAsker(); asker != nil {
 		ownCtx, cancelOwn := context.WithTimeout(ctx, permissionTimeout(req))
@@ -195,7 +196,7 @@ func (s *service) sessions(ctx context.Context, wsIds []string) []AutoApproveSes
 			continue
 		}
 		report, hasReport := s.integration(run.BlockId)
-		approved, reason, text := SessionApprovalText(run.Agent, info.Remote, report, hasReport, s.lostReport(run.BlockId, hasReport), s.hooks.ran(run.Agent))
+		approved, reason, text := SessionApprovalText(run.Agent, info.Remote, report, hasReport, s.lostReport(run.BlockId, hasReport), s.hookRan(run.BlockId))
 		if info.Review {
 			approved, reason, text = false, ReasonReviewSession, uimsg.Make("keepawake.session.review")
 		}

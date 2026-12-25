@@ -23,7 +23,8 @@ vi.mock("../agent-state-store", () => ({ AgentStates: { getInstance: () => ({ bl
 const Blk = "b1";
 const Claude = runKey({ agent: "claude", started: 1, hooked: true });
 const ClaudeAgain = runKey({ agent: "claude", started: 2, hooked: true });
-const Codex = runKey({ agent: "codex", started: 1, hooked: true });
+// An agent whose session the view does not read (the compatibility matrix's conversation cell is none for it).
+const Unread = runKey({ agent: "kimi", started: 1, hooked: true });
 
 const available: Availability = { blockid: Blk, status: "available" };
 const searching: Availability = {
@@ -142,11 +143,25 @@ describe("when wavesrv is asked about a terminal's session", () => {
         stop();
     });
 
+    // FR-CONV-004: the question is the same whichever agent the terminal runs, and so is what is shown of the answer.
+    it("asks once when the terminal watched runs Codex, and shows what it answered as for Claude Code", async () => {
+        const f = makeFixture();
+        globalStore.set(f.run, runKey({ agent: "codex", started: 1, hooked: true }));
+        const stop = f.store.watch(Blk);
+        expect(f.questions.map((q) => [q.command, q.data])).toEqual([
+            ["moltenconversationavailable", { blockid: Blk }],
+        ]);
+        await answerNext(f, available);
+        globalStore.set(f.chosen, "conversation");
+        expect(f.store.state(Blk)).toMatchObject({ shown: true, displayed: "conversation", conversationEnabled: true });
+        stop();
+    });
+
     it("asks nothing while the preview is off, for an agent that is not read or with no agent at all", () => {
         const f = makeFixture();
         globalStore.set(f.preview, false);
         const stop = f.store.watch(Blk);
-        globalStore.set(f.run, Codex);
+        globalStore.set(f.run, Unread);
         globalStore.set(f.run, "");
         expect(f.questions).toHaveLength(0);
         expect(f.store.state(Blk).shown).toBe(false);
@@ -184,7 +199,7 @@ describe("when wavesrv is asked about a terminal's session", () => {
         const f = makeFixture();
         const stop = f.store.watch(Blk);
         globalStore.set(f.chosen, "conversation");
-        globalStore.set(f.run, Codex);
+        globalStore.set(f.run, Unread);
         await answerNext(f, available);
         expect(f.store.state(Blk).displayed).toBe("terminal");
         expect(f.store.state(Blk).shown).toBe(false);
@@ -704,7 +719,7 @@ describe("the developer's choice", () => {
         globalStore.set(f.connection, "user@host");
         expect(f.store.nextLook(Blk)).toBeNull();
         globalStore.set(f.connection, "");
-        globalStore.set(f.run, Codex);
+        globalStore.set(f.run, Unread);
         expect(f.store.nextLook(Blk)).toBeNull();
         stop();
     });

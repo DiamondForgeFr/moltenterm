@@ -102,10 +102,10 @@ func TestConversationAvailableSaysWhyNot(t *testing.T) {
 		}
 	})
 	t.Run("an agent the view does not read", func(t *testing.T) {
-		f := makeAvailabilityFixture(t, "codex")
+		f := makeAvailabilityFixture(t, "kimi")
 		a := f.ask(t)
 		if a.Status != ConvAgentUnread || a.MessageText == nil || a.MessageText.Code != "conversation.agent" || a.Choose {
-			t.Fatalf("codex: %+v", a)
+			t.Fatalf("kimi: %+v", a)
 		}
 	})
 	t.Run("a remote terminal", func(t *testing.T) {

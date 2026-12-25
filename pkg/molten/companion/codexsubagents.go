@@ -79,6 +79,10 @@ func codexAgentName(path string, nickname string) string {
 // codexCollaborationArgs keeps a collaboration call's arguments without the message it sends the agent, which Codex
 // encrypts: it is never shown, nor decoded.
 func codexCollaborationArgs(parsed map[string]any) string {
+	return compactJSON(codexCollaborationKept(parsed))
+}
+
+func codexCollaborationKept(parsed map[string]any) map[string]any {
 	kept := make(map[string]any, len(parsed))
 	for k, v := range parsed {
 		if k == "message" || k == "items" {
@@ -86,7 +90,7 @@ func codexCollaborationArgs(parsed map[string]any) string {
 		}
 		kept[k] = v
 	}
-	return compactJSON(kept)
+	return kept
 }
 
 func (a *CodexAdapter) parseCollaboration(callId string, name string, args map[string]any, s *Session, at int64) {

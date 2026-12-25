@@ -40,11 +40,50 @@ func (s *Session) NoteRecordId(id string) {
 	}
 }
 
+// NoteRecordPart tells the id of one part of the record being parsed, within its kind ("call", "out"): a transcript that
+// carries over the records of another (a forked or resumed Codex session) shows each call once. The key is made here, once a
+// timeline wants it.
+func (s *Session) NoteRecordPart(kind string, id string) {
+	if s.tl != nil && id != "" {
+		s.tl.seen(kind + ":" + id)
+	}
+}
+
 // NoteUserMessage shows a message of the developer, with the images it holds; viaQueue: it reached the agent in the
 // middle of its turn.
 func (s *Session) NoteUserMessage(text string, images []ConvImage, at int64, viaQueue bool) {
 	if s.tl != nil {
 		s.tl.userMessage(text, images, at, viaQueue)
+	}
+}
+
+// NoteTaskStart: a task of the agent begins, in a transcript that records where its tasks begin and end (Codex's turns).
+// turnId is the task's own id: a task already shown is read again as a copy of history and shown once.
+func (s *Session) NoteTaskStart(turnId string, at int64) {
+	if s.tl != nil {
+		s.tl.taskStart(turnId, at)
+	}
+}
+
+// NoteTaskEnd: the record that ends a task has been read.
+func (s *Session) NoteTaskEnd() {
+	if s.tl != nil {
+		s.tl.taskEnd()
+	}
+}
+
+// NoteTaskMessage shows a message of the developer that a task of the agent records: the first one of the task opens its
+// turn, another one in a task still at work reached the agent in the middle of it.
+func (s *Session) NoteTaskMessage(text string, images []ConvImage, at int64) {
+	if s.tl != nil {
+		s.tl.taskMessage(text, images, at)
+	}
+}
+
+// NoteEditCall tells that the file edits of this record are the ones of the call id.
+func (s *Session) NoteEditCall(id string, at int64) {
+	if s.tl != nil {
+		s.tl.editCall(id, at)
 	}
 }
 
@@ -94,6 +133,14 @@ func (s *Session) NoteToolInput(id string, input map[string]any) {
 func (s *Session) NoteToolResult(id string, content any, isError bool) {
 	if s.tl != nil {
 		s.tl.toolResult(id, content, isError)
+	}
+}
+
+// NoteShownCall shows a call the transcript records as one finished record, with no call of the session to match it
+// (Codex's web search): its name, its input and its target, done.
+func (s *Session) NoteShownCall(name string, input map[string]any, at int64) {
+	if s.tl != nil {
+		s.tl.shownCall(name, input, at)
 	}
 }
 

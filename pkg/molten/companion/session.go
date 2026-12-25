@@ -191,10 +191,29 @@ type Session struct {
 	materialSink func(MaterialSignal)
 	// tl: the conversation, only while a conversation view holds the session (timeline.go).
 	tl *Timeline
+	// ctxShare: the share of its context window the session uses, whole percent, once its transcript says it (Codex's
+	// token_count).
+	ctxShare int
+	ctxKnown bool
 }
 
 func MakeSession() *Session {
 	return &Session{files: map[string]*fileChange{}, editedCalls: map[string]bool{}}
+}
+
+// SetContextShare keeps the share of its context window the session uses, as its transcript says it. It does not change
+// Version: the companion view does not show it, and the conversation's key reads it.
+func (s *Session) SetContextShare(percent int) {
+	s.ctxShare, s.ctxKnown = min(max(percent, 0), 100), true
+}
+
+// ContextShare is the share of its context window the session's own transcript says it uses; nil when the transcript says
+// none (Claude Code's comes from its status line, contextuse.go).
+func (s *Session) ContextShare() *ConversationContext {
+	if !s.ctxKnown {
+		return nil
+	}
+	return &ConversationContext{Percent: s.ctxShare}
 }
 
 // MakeLeanSession is a session that keeps no diff: the files changed are counted, their hunks dropped.

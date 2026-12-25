@@ -70,6 +70,11 @@ func (a *ClaudeAdapter) Id() string {
 	return molten.AgentIdClaude
 }
 
+// ReadsConversation: the conversation view shows a Claude Code session (agentcontinuity: the conversation feature).
+func (a *ClaudeAdapter) ReadsConversation() bool {
+	return true
+}
+
 func (a *ClaudeAdapter) Roots() []string {
 	return a.roots
 }

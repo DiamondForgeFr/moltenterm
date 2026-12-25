@@ -250,6 +250,13 @@ type Timeline struct {
 	callId      string
 	unknownSeen bool
 
+	// A transcript that records where each task of the agent begins and ends (Codex): fresh, a task began and the first
+	// thing it records opens its turn; taskUser, the task has its message of the developer already; replay, a task this
+	// read showed already is being read again, and every record of it is skipped until it ends.
+	fresh    bool
+	taskUser bool
+	replay   bool
+
 	calls     map[string]*ConvItem
 	callOrder []string
 	queued    []*ConvItem
@@ -305,7 +312,7 @@ func (tl *Timeline) beginRecord(off int64) {
 	}
 	tl.off = off
 	tl.sub = 0
-	tl.skip = false
+	tl.skip = tl.replay
 	tl.callId = ""
 	tl.unknownSeen = false
 }
@@ -362,6 +369,7 @@ func (tl *Timeline) turnKey() string {
 
 func (tl *Timeline) openTurn(at int64) *convTurn {
 	turn := &convTurn{key: tl.turnKey(), start: at}
+	tl.fresh = false
 	tl.turns = append(tl.turns, turn)
 	// An unknown record of the turn before is not joined by the first one of this.
 	tl.lastUnknown = nil
@@ -387,6 +395,7 @@ func (tl *Timeline) agentTurn(at int64) {
 // startTurn opens the turn of a message of the developer: the turn before it is over, ended or not (the agent's end of
 // turn record is not in every version).
 func (tl *Timeline) startTurn(at int64) {
+	tl.fresh = false
 	cur := tl.current()
 	if cur != nil && len(cur.items) == 0 {
 		if at > 0 {
@@ -428,6 +437,63 @@ func (tl *Timeline) interrupt(at int64) {
 	tl.touch(cur, nil)
 }
 
+// taskStart: a task of the agent begins, the turn before it is over, ended or not. The first thing the task records
+// opens its turn (the message of the developer, or the agent's own work when nobody wrote one). turnId tells the task
+// apart: a task this read showed already is a copy of history (a forked or resumed session, a transcript read twice) and
+// is skipped to its end.
+func (tl *Timeline) taskStart(turnId string, at int64) {
+	// A copy cut short never reaches its end: the next task start is read afresh.
+	tl.replay, tl.skip = false, false
+	if turnId != "" {
+		tl.seen("task:" + turnId)
+	}
+	if tl.skip {
+		tl.replay = true
+		return
+	}
+	if cur := tl.current(); cur != nil && !cur.ended && len(cur.items) > 0 {
+		cur.ended = true
+		tl.touch(cur, nil)
+	}
+	tl.fresh, tl.taskUser = true, false
+}
+
+// taskEnd: the record that ends a task is read. A skipped copy of a task ends here too: the records after it are read again.
+func (tl *Timeline) taskEnd() {
+	tl.replay = false
+}
+
+// taskMessage shows the message of the developer a task records. The first one of a task opens its turn; another one in
+// a task still at work reached the agent in the middle of it, so it belongs to that turn.
+func (tl *Timeline) taskMessage(text string, images []ConvImage, at int64) {
+	cur := tl.current()
+	viaQueue := tl.taskUser && cur != nil && !cur.ended
+	tl.userMessage(text, images, at, viaQueue)
+	if !tl.skip {
+		tl.taskUser = true
+	}
+}
+
+// editCall makes the file edits that follow the ones of the call id. A call this read never saw (it was before the
+// read began, or its record was too large) is shown as the edit it made.
+func (tl *Timeline) editCall(id string, at int64) {
+	if tl.skip || id == "" {
+		return
+	}
+	if tl.calls[id] == nil {
+		item := tl.add(ConvTool, at)
+		if item == nil {
+			return
+		}
+		item.Id = cutString(id, 200)
+		item.Tool = &ConvToolCall{Name: convEditCall, Family: ConvFamilyEdit, Done: true}
+		tl.calls[item.Id] = item
+		tl.callOrder = append(tl.callOrder, item.Id)
+		tl.settle(item)
+	}
+	tl.callId = id
+}
+
 // add makes the next item of the record, in the current turn (an implicit one when the transcript starts without a
 // message of the developer). nil for a record the timeline skips.
 func (tl *Timeline) add(kind string, at int64) *ConvItem {
@@ -438,7 +504,10 @@ func (tl *Timeline) add(kind string, at int64) *ConvItem {
 	if turn == nil {
 		turn = tl.openTurn(at)
 		turn.partial = tl.firstOff > 0
+	} else if tl.fresh && turn.ended && len(turn.items) > 0 {
+		turn = tl.openTurn(at)
 	}
+	tl.fresh = false
 	item := &ConvItem{Key: tl.itemKey(), Kind: kind, At: at, turn: turn}
 	turn.items = append(turn.items, item)
 	if kind != ConvUnknown {
@@ -639,6 +708,21 @@ func (tl *Timeline) toolCall(id string, name string, args string, at int64) {
 			delete(tl.calls, tl.callOrder[0])
 			tl.callOrder = tl.callOrder[1:]
 		}
+	}
+	tl.settle(item)
+}
+
+// shownCall shows a call whose one record is also its result, which nothing else refers to.
+func (tl *Timeline) shownCall(name string, input map[string]any, at int64) {
+	item := tl.add(ConvTool, at)
+	if item == nil {
+		return
+	}
+	name = cutString(termtext.RevealHidden(termtext.Plain(name)), 200)
+	item.Tool = &ConvToolCall{Name: name, Family: convFamily(name), Done: true}
+	if input != nil {
+		item.Tool.Input, item.Tool.InputCut = cutConvText(termtext.RevealHidden(compactJSON(input)), convInputBytes)
+		item.Tool.Target = convTarget(name, input)
 	}
 	tl.settle(item)
 }
@@ -969,7 +1053,7 @@ func (tl *Timeline) unknown(label string, at int64) {
 		return
 	}
 	item.Count = 1
-	item.Text = cutRunes(oneLine(termtext.Plain(label)), convLabelRunes)
+	item.Text = cutRunes(termtext.RevealHidden(oneLine(termtext.Plain(label))), convLabelRunes)
 	tl.lastUnknown = item
 	tl.settle(item)
 }
@@ -1107,7 +1191,8 @@ func headTail(text string, head int, tail int) (string, bool) {
 	return text[:start] + "\n…\n" + text[end:], true
 }
 
-// convResultText reads a tool result's content: a string, or a list of blocks whose texts are joined.
+// convResultText reads a tool result's content: a string, or a list of blocks whose texts are joined (Claude Code's
+// text and image blocks, Codex's input_text and input_image ones).
 func convResultText(content any) string {
 	switch v := content.(type) {
 	case string:
@@ -1117,9 +1202,9 @@ func convResultText(content any) string {
 		for _, item := range v {
 			block := asObj(item)
 			switch str(block, "type") {
-			case "text":
+			case "text", "input_text", "output_text":
 				parts = append(parts, str(block, "text"))
-			case "image":
+			case "image", "input_image":
 				parts = append(parts, "[image]")
 			}
 		}
@@ -1128,22 +1213,26 @@ func convResultText(content any) string {
 	return ""
 }
 
-// convFamily groups a tool by what it does, for its icon.
+// convEditCall names an edit the timeline shows with no call of its own: the call that made it was not read.
+const convEditCall = "apply_patch"
+
+// convFamily groups a tool by what it does, for its icon. The names are the agents' own tools: Claude Code's, then
+// Codex's (shell commands, apply_patch, the sub-agent tools and the question tool).
 func convFamily(name string) string {
 	switch name {
-	case "Read", "NotebookRead":
+	case "Read", "NotebookRead", "view_image", "read_file":
 		return ConvFamilyRead
-	case "Edit", "MultiEdit", "Write", "NotebookEdit":
+	case "Edit", "MultiEdit", "Write", "NotebookEdit", convEditCall:
 		return ConvFamilyEdit
-	case "Bash", "BashOutput", "KillShell", "KillBash":
+	case "Bash", "BashOutput", "KillShell", "KillBash", "shell", "shell_command", "exec_command", "container.exec", "local_shell", "write_stdin", "exec":
 		return ConvFamilyCommand
-	case "Grep", "Glob", "LS":
+	case "Grep", "Glob", "LS", "grep_files", "list_dir":
 		return ConvFamilySearch
-	case "WebFetch", "WebSearch":
+	case "WebFetch", "WebSearch", "web_search":
 		return ConvFamilyWeb
-	case "Task", "Agent":
+	case "Task", "Agent", "spawn_agent", "wait_agent", "send_input", "close_agent", "resume_agent":
 		return ConvFamilyAgent
-	case "AskUserQuestion":
+	case "AskUserQuestion", "request_user_input":
 		return ConvFamilyAsk
 	}
 	return ConvFamilyOther
@@ -1151,14 +1240,43 @@ func convFamily(name string) string {
 
 // convTarget is what a call works on, in one short line: the file, the command's first line, the pattern.
 func convTarget(name string, input map[string]any) string {
-	keys := []string{"file_path", "notebook_path", "pattern", "url", "query", "path", "description", "command", "prompt"}
-	if convFamily(name) == ConvFamilyCommand {
-		keys = []string{"command", "description"}
+	keys := []string{"file_path", "notebook_path", "pattern", "url", "query", "path", "description", "command", "prompt", "task_name"}
+	switch convFamily(name) {
+	case ConvFamilyCommand:
+		if line := shellLine(input); strings.TrimSpace(line) != "" {
+			return convTargetLine(line)
+		}
+		if script, ok := input["input"].(string); ok && strings.TrimSpace(script) != "" {
+			return convTargetLine(script)
+		}
+		keys = []string{"description"}
+	case ConvFamilyEdit:
+		for _, key := range []string{"input", "patch"} {
+			if path := patchTarget(str(input, key)); path != "" {
+				return convTargetLine(path)
+			}
+		}
 	}
 	for _, key := range keys {
 		if text, ok := input[key].(string); ok && strings.TrimSpace(text) != "" {
-			line, _, _ := strings.Cut(strings.TrimSpace(termtext.Plain(text)), "\n")
-			return cutRunes(termtext.RevealHidden(line), convTargetRunes)
+			return convTargetLine(text)
+		}
+	}
+	return ""
+}
+
+func convTargetLine(text string) string {
+	line, _, _ := strings.Cut(strings.TrimSpace(termtext.Plain(text)), "\n")
+	return cutRunes(termtext.RevealHidden(line), convTargetRunes)
+}
+
+// patchTarget is the first file an apply_patch text names ("*** Update File: path", Add or Delete as well).
+func patchTarget(patch string) string {
+	for _, line := range strings.Split(patch, "\n") {
+		for _, mark := range []string{"*** Add File: ", "*** Update File: ", "*** Delete File: "} {
+			if path, ok := strings.CutPrefix(strings.TrimRight(line, "\r"), mark); ok && strings.TrimSpace(path) != "" {
+				return strings.TrimSpace(path)
+			}
 		}
 	}
 	return ""
