@@ -35,7 +35,8 @@ export type ConversationSendRequest = {
 export type ConversationKind = "" | "slash" | "menu";
 
 // must match ConversationResult in pkg/molten/termupdate/conversation.go. submitted: Enter was pressed, so the message counts
-// as sent only once the session shows it. typed: the text is in the agent's prompt but Enter was not pressed.
+// as sent only once the session shows it. typed: the text is in the agent's prompt but Enter was not pressed. pasted: what was
+// pasted for the images is, or may be, in the prompt; a refusal whose own words say what is there sets neither.
 export type ConversationSendResult = {
     result: "sent" | "refused";
     reason?: string;
@@ -49,6 +50,7 @@ export type ConversationSendResult = {
     kind?: ConversationKind;
     sentat?: number;
     typed?: boolean;
+    pasted?: boolean;
 };
 
 // What the interrupt answers: the command panel's result, of which the window reads the refusal.

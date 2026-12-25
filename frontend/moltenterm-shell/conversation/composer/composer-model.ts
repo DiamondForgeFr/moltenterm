@@ -148,6 +148,9 @@ export type ComposerNotice = {
     offer: NoticeOffer;
     // The text was typed into the agent's prompt, where it waits, but not sent.
     typed: boolean;
+    // What was pasted for the images is, or may be, in the prompt too, and the next send is not a plain replacement of it: the
+    // watch no longer follows that prompt, so a send asks for the writer's gesture until it is seen emptied.
+    pasted: boolean;
     // The run the refusal was about. A refusal is shown only while that run is the terminal's agent: what it offers (to clear
     // the prompt) was made for that run's prompt, never for another's.
     run?: string;
@@ -260,6 +263,7 @@ export class ComposerModel {
                     localKey,
                     offer: reason === "gone" ? "" : "goto",
                     typed: false,
+                    pasted: false,
                     run: this.read(deps.facts).run,
                 }),
             live: () => !this.disposed,
@@ -268,7 +272,7 @@ export class ComposerModel {
             deps: deps.attach ?? NoAttach,
             readDraft: () => draftOf(blockId),
             writeDraft: (text) => this.edit(text),
-            say: (said) => this.say({ ...said, offer: "", typed: false }),
+            say: (said) => this.say({ ...said, offer: "", typed: false, pasted: false }),
         });
         this.controlAtom = atom((get) => {
             const busy = get(this.busyAtom) || get(this.stoppingAtom);
@@ -419,6 +423,7 @@ export class ComposerModel {
                 messagetext: { code: "termupdate.conversation.toolong", vars: { max: String(MaxMessageChars) } },
                 offer: "",
                 typed: false,
+                pasted: false,
                 run: facts.run,
             });
             return;
@@ -469,6 +474,7 @@ export class ComposerModel {
                 messagetext: result.messagetext,
                 offer: offerOf(result.offer),
                 typed: result.typed === true,
+                pasted: result.pasted === true,
                 run: message.run,
             });
             return;
@@ -572,6 +578,7 @@ export class ComposerModel {
                 localKey: "conversation.composer.unreachable",
                 offer: "",
                 typed: false,
+                pasted: false,
                 run: facts.run,
             });
             return;
@@ -582,6 +589,7 @@ export class ComposerModel {
             messagetext: result.messagetext,
             offer: offerOf(result.offer),
             typed: false,
+            pasted: false,
             run: facts.run,
         });
     }
