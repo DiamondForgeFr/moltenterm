@@ -262,7 +262,7 @@ func (p *paneInput) stringTail(data []byte) []byte {
 		c := data[j]
 		switch {
 		case p.strEsc && c == '\\', !p.strEsc && c == 0x07:
-			p.strOpen, p.strEsc, p.str = false, false, nil
+			p.strOpen, p.strEsc, p.str, p.strLater = false, false, nil, false
 			return data[j+1:]
 		case p.strEsc:
 			return p.dropString(append([]byte{0x1b}, data[j:]...))
@@ -272,6 +272,7 @@ func (p *paneInput) stringTail(data []byte) []byte {
 			return p.dropString(data[j:])
 		default:
 			p.str = append(p.str, c)
+			p.strLater = true
 		}
 	}
 	return nil
@@ -280,7 +281,7 @@ func (p *paneInput) stringTail(data []byte) []byte {
 // dropString: what an earlier chunk started as a string was none; its content is input, followed by rest.
 func (p *paneInput) dropString(rest []byte) []byte {
 	replay := append(p.str, rest...)
-	p.strOpen, p.strEsc, p.str = false, false, nil
+	p.strOpen, p.strEsc, p.str, p.strLater = false, false, nil, false
 	return replay
 }
 
@@ -588,6 +589,10 @@ type paneInput struct {
 	strOpen bool
 	strEsc  bool
 	str     []byte
+	// strLater: the open string holds bytes that came in a later chunk than its start. A terminal's answer cut in two ends
+	// within milliseconds; keys typed after Alt+], Alt+P, Alt+_, Alt+X or Alt+^ are a person's text until they end it (point 2
+	// of the third independent review of #3102).
+	strLater bool
 }
 
 // The kinds of menu a submitted line may open (menuOpening).
@@ -1172,7 +1177,7 @@ func (w *inputWatch) inputLocked(blockId string, run molten.AgentRunInfo, data [
 	data = p.stringTail(data)
 	content, esc, open := openString(data)
 	if open {
-		p.strOpen, p.strEsc, p.str = true, esc, content
+		p.strOpen, p.strEsc, p.str, p.strLater = true, esc, content, false
 	}
 	// Codex asks for the terminal's colours each time the focus comes back: read as text, the answer would refuse the
 	// next command, and the focus leaving for the command panel would drop the proof of a draft (#3152).
@@ -1237,9 +1242,12 @@ func (w *inputWatch) inputLocked(blockId string, run molten.AgentRunInfo, data [
 		}
 		if len(submitted) > 0 && bytes.ContainsAny(data, "\r\n") {
 			// A command known to open a menu starts no turn: the key that closes the menu puts nothing back (point 10 of the
-			// review of #3102). A command MoltenTerm does not know may be a prompt of the developer's own: the hook tells.
-			kind := menuOpening(run.Agent, submitted[len(submitted)-1])
-			p.turnLine, p.turnForeign, p.turnHooked = kind != menuSingle && kind != menuDeep, lineForeign, run.HookedAt
+			// review of #3102), and neither does one that answers at once (/clear, /context: point 1 of the third independent
+			// review). A command MoltenTerm does not know may be a prompt of the developer's own: the hook tells.
+			last := submitted[len(submitted)-1]
+			kind := menuOpening(run.Agent, last)
+			turn := kind != menuSingle && kind != menuDeep && !startsNoTurn(run.Agent, last)
+			p.turnLine, p.turnForeign, p.turnHooked = turn, lineForeign, run.HookedAt
 		}
 	case len(submitted) > 0 && bytes.ContainsAny(data, "\r\n"):
 		p.queued += len(submitted)
@@ -1464,8 +1472,8 @@ func (w *inputWatch) state(blockId string) AgentInputState {
 		Mode:            p.mode,
 		Modes:           append([]string(nil), p.modes...),
 		Draft:           p.draft || !precise || p.strOpen,
-		Foreign:         p.draft && p.foreign,
-		Own:             p.draft && !p.foreign,
+		Foreign:         (p.draft && p.foreign) || (p.strOpen && p.strLater),
+		Own:             p.draft && !p.foreign && !(p.strOpen && p.strLater),
 		Known:           p.known && !mayAsk && !p.strOpen,
 		Precise:         precise,
 		Shell:           p.shell,
