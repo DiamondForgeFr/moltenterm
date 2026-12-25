@@ -189,7 +189,7 @@ describe("what is asked of wavesrv", () => {
         void model.open(Paths, "build-box");
         written(model, "Compare these");
         await model.send(Choice);
-        const req: GiveRequest = give.mock.calls[0][0];
+        const req: GiveRequest = vi.mocked(give).mock.calls[0][0];
         expect(req).toEqual({
             panelblockid: "panel-1",
             agentblockid: "agent-1",

@@ -266,7 +266,7 @@ function LiveDialog({ scope, onClosed }: { scope: FileConfineScope; onClosed: (l
     );
     const draft = useAtomValue(model.draftAtom, { store });
     React.useEffect(() => {
-        void model.open(Paths, "").then((done) => onClosed(done?.done ?? ""));
+        void model.open(Paths, "").then((done) => onClosed(done ? done.done : ""));
     }, [model]);
     if (draft == null) {
         return null;
