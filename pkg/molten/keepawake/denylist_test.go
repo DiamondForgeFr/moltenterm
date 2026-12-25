@@ -1217,6 +1217,7 @@ func TestDenyListTools(t *testing.T) {
 		{"Read", map[string]any{"file_path": "/Users/me/work/app/main.go"}, ""},
 		{"AskUserQuestion", map[string]any{}, reasonQuestion},
 		{"ExitPlanMode", map[string]any{}, reasonQuestion},
+		{"request_user_input", map[string]any{}, reasonQuestion},
 		{"WebFetch", map[string]any{"url": "https://example.com/.env"}, ""},
 		{"mcp__molten__open", map[string]any{"path": "/x"}, ""},
 	}
