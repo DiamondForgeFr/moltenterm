@@ -279,10 +279,11 @@ func freshTerm(t *testing.T) (*inputTerm, *inputWatch, *Updater) {
 	f.setRun(func(run *molten.AgentRunInfo) {
 		run.StartKnown = true
 		run.SessionStartAt = run.Started + 1000
-		// Its process started while the watch listened too, so its prompt is in the normal mode (#3094).
-		run.PidStartMs = run.Started
 	})
 	w.since = f.run.Started - 10
+	// Its process is older than the watch (a new session in it): one the watch saw start has its prompt known empty without
+	// this rule (#3102), and the mode of this one is not known, so Backspace leaves it before the first message (#3094).
+	f.setRun(func(run *molten.AgentRunInfo) { run.PidStartMs = w.since - 1 })
 	u.env.ConversationRest = restOf(companion.RestAtRest)
 	return f, w, u
 }
@@ -292,7 +293,7 @@ func TestConversationFirstMessageOfAFreshRunNeedsNoClear(t *testing.T) {
 		f, _, u := freshTerm(t)
 		u.env.ConversationRest = restOf(rest)
 		out := convSend(u, "hello")
-		if out.Result != InputSent || typedKeys(f) != pasteStart+"hello"+pasteEnd+"|\r" {
+		if out.Result != InputSent || typedKeys(f) != keyBackspace+"|"+pasteStart+"hello"+pasteEnd+"|\r" {
 			t.Fatalf("transcript %q: got %+v, typed %q", rest, out, typedKeys(f))
 		}
 	}

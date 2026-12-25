@@ -196,6 +196,8 @@ type ConvItem struct {
 
 	turn  *convTurn
 	bytes int
+	// taken: a queued message the CLI dequeued, which waits no more and stays where it is until its own record comes.
+	taken bool
 }
 
 // ConvTurn is a message of the developer and what the agent did until the next one. In a delta, Items holds the items
@@ -536,6 +538,9 @@ func (tl *Timeline) add(kind string, at int64) *ConvItem {
 // the order they were typed in; one that moves to another turn is changed, so the window gets it there.
 func (tl *Timeline) keepQueuedLast(turn *convTurn) {
 	for _, q := range tl.queued {
+		if q.taken {
+			continue
+		}
 		old := q.turn
 		if i := slices.Index(old.items, q); i >= 0 {
 			old.items = slices.Delete(old.items, i, i+1)
@@ -673,9 +678,11 @@ func takenQueued(norm string, queued []*ConvItem) []*ConvItem {
 }
 
 // queue follows the CLI's queue of the developer's messages: a message typed while the agent works waits there. The
-// message itself comes as a record of its own when the CLI takes it (userMessage), which is why a dequeue or a removal
-// changes nothing here: a line that stays is a message the terminal still holds, a line that goes too early is one the
-// developer would not find.
+// message itself comes as a record of its own when the CLI takes it (userMessage), which is why a dequeue keeps its line:
+// a line that goes too early is one the developer would not find. A dequeued line waits no more, though, so it stays where
+// it is (taken). A removal takes the message out of the queue without sending it: its line goes, or it would follow every
+// later turn as waiting for the agent (point 5 of the review of #3102). Both act on the oldest message waiting, the CLI's
+// queue being first in, first out; a removal that names its text takes that one.
 func (tl *Timeline) queue(op string, text string, at int64) {
 	if tl.skip {
 		return
@@ -706,7 +713,33 @@ func (tl *Timeline) queue(op string, text string, at int64) {
 			tl.drop(q)
 			tl.touch(turn, nil)
 		}
+	case "dequeue":
+		if q := tl.waitingQueued(""); q != nil {
+			q.taken = true
+		}
+	case "remove":
+		if q := tl.waitingQueued(normalizeConvText(termtext.Plain(text))); q != nil {
+			turn := q.turn
+			tl.drop(q)
+			tl.touch(turn, nil)
+		}
 	}
+}
+
+// waitingQueued: the oldest queued message that still waits, the one whose words are norm when norm is not empty.
+func (tl *Timeline) waitingQueued(norm string) *ConvItem {
+	for _, q := range tl.queued {
+		if q.taken {
+			continue
+		}
+		if norm == "" || normalizeConvText(q.Text) == norm {
+			return q
+		}
+	}
+	if norm != "" {
+		return tl.waitingQueued("")
+	}
+	return nil
 }
 
 func (tl *Timeline) agentText(text string, at int64) {

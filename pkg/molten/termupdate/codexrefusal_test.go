@@ -101,13 +101,13 @@ func TestAKeyAroundCodexsStartProvesNothing(t *testing.T) {
 			t.Errorf("%q before the record: %+v", keys, s)
 		}
 	}
-	// Claude Code and Kimi Code keep what they had: the mode, not the empty prompt.
+	// Claude Code and Kimi Code have their own rule: a process the watch saw start has its prompt known empty (#3102).
 	for _, agent := range []string{molten.AgentIdClaude, molten.AgentIdKimi} {
 		q := makeQuitTerm(t, agent)
 		q.w.since = 10
 		q.w.launched["b1"] = true
 		q.run.Pid, q.run.PidStartMs = 200, 20
-		if s := q.w.state("b1"); s.Known || !s.ShellKnown {
+		if s := q.w.state("b1"); !s.Known || !s.ShellKnown {
 			t.Errorf("%s: %+v", agent, s)
 		}
 	}

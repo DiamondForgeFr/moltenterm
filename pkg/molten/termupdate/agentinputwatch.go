@@ -28,16 +28,19 @@ import (
 // Claude Code's footer, by mode; "? for shortcuts" shows only in the default mode, which newer versions (2.1.358) name
 // "manual mode on". Claude Code redraws only the cells that changed, so a footer may come cut by cursor moves and match none
 // of these: a mode drawn that way is not seen, and the end of a menu is never read from them alone (menuTrack.hooked).
+// weak: the mark tells the mode but never ends a menu's footer by itself (#3097): "manual mode on" is plain words, which a
+// text the agent quotes may hold anywhere on the screen.
 var claudeModeMarks = []struct {
 	text []byte
 	mode string
+	weak bool
 }{
-	{[]byte("plan mode on"), ModePlan},
-	{[]byte("accept edits on"), ModeAcceptEdits},
-	{[]byte("bypass permissions on"), ModeBypassPermissions},
-	{[]byte("auto mode on"), ModeAuto},
-	{[]byte("? for shortcuts"), ModeDefault},
-	{[]byte("manual mode on"), ModeDefault},
+	{[]byte("plan mode on"), ModePlan, false},
+	{[]byte("accept edits on"), ModeAcceptEdits, false},
+	{[]byte("bypass permissions on"), ModeBypassPermissions, false},
+	{[]byte("auto mode on"), ModeAuto, false},
+	{[]byte("? for shortcuts"), ModeDefault, false},
+	{[]byte("manual mode on"), ModeDefault, true},
 }
 
 // Cheap first test on the raw output: most chunks carry none of the marks.
@@ -61,14 +64,15 @@ var claudeMenuHints = [][]byte{[]byte("sc to"), []byte("nter to"), []byte("to na
 
 // ParseClaudeMode finds the permission mode a chunk of Claude Code's output draws last, "" for none.
 func ParseClaudeMode(data []byte) string {
-	mode, _, _ := scanClaudeScreen(data)
+	mode, _, _, _ := scanClaudeScreen(data)
 	return mode
 }
 
 // scanClaudeScreen reads what a chunk of Claude Code's output draws: the permission mode of its prompt's footer (the last
 // one, "" for none) and where it stands in the text (-1 for none), and where the last footer of a menu stands (-1 for
-// none). A footer of a menu after the prompt's means the screen ends with the menu.
-func scanClaudeScreen(data []byte) (mode string, modeAt int, menuAt int) {
+// none). A footer of a menu after the prompt's means the screen ends with the menu. strongAt: where the last mark that may
+// end a menu's footer stands (not a weak one), -1 for none.
+func scanClaudeScreen(data []byte) (mode string, modeAt int, menuAt int, strongAt int) {
 	hintedMode, hintedMenu := false, false
 	for _, hint := range claudeModeHints {
 		if bytes.Contains(data, hint) {
@@ -83,14 +87,18 @@ func scanClaudeScreen(data []byte) (mode string, modeAt int, menuAt int) {
 		}
 	}
 	if !hintedMode && !hintedMenu {
-		return "", -1, -1
+		return "", -1, -1, -1
 	}
 	text := bytes.ToLower(stripEscapes(data))
-	modeAt, menuAt = -1, -1
+	modeAt, menuAt, strongAt = -1, -1, -1
 	if hintedMode {
 		for _, m := range claudeModeMarks {
-			if i := bytes.LastIndex(text, m.text); i > modeAt {
+			i := bytes.LastIndex(text, m.text)
+			if i > modeAt {
 				mode, modeAt = m.mode, i
+			}
+			if !m.weak && i > strongAt {
+				strongAt = i
 			}
 		}
 	}
@@ -101,7 +109,7 @@ func scanClaudeScreen(data []byte) (mode string, modeAt int, menuAt int) {
 			}
 		}
 	}
-	return mode, modeAt, menuAt
+	return mode, modeAt, menuAt, strongAt
 }
 
 // ScanDraft follows the input line through what is typed: printable text (a paste included) makes a draft; Enter (a
@@ -351,8 +359,9 @@ type paneInput struct {
 	draft      bool
 	inPaste    bool
 	pasteFirst bool
-	// shell, shellKnown: the prompt's shell mode as the keys and Claude Code's footer show it (#3094). The mode
-	// belongs to the agent's process: pid and pidStart carry it over a new run record of the same process.
+	// shell, shellKnown: the prompt's shell mode as the keys and Claude Code's footer show it (#3094). The prompt
+	// belongs to the agent's process: pid and pidStart carry it, its mode included, over a new run record of the same
+	// process.
 	shell      bool
 	shellKnown bool
 	pid        int32
@@ -414,8 +423,8 @@ const (
 
 // menuTrack follows the agent's menus (M2, S5 of the review of #3088). A command that opens one was submitted, and the
 // keys that follow go to the menu, not to the prompt, until the prompt is seen back. text: the last footer the agent drew
-// is a menu's, not its prompt's (scanClaudeScreen); it only refuses. textHooked: the run's HookedAt when that footer was
-// seen, which a later report of the agent's own hook that it is not waiting ends (#3097).
+// is a menu's, not its prompt's (scanClaudeScreen); it only refuses. textHooked and textAnswered: the run's HookedAt and
+// Answered when that footer was seen, which a proof that the dialog closed after it ends (menuTrack.hooked, #3097).
 type menuTrack struct {
 	isOpen bool
 	kind   string
@@ -426,6 +435,7 @@ type menuTrack struct {
 	closedHooked int64
 	text         bool
 	textHooked   int64
+	textAnswered int
 }
 
 // maxTrackedLine bounds what is kept of the line being typed: a command's name and a few arguments.
@@ -721,14 +731,23 @@ func (w *inputWatch) paneLocked(blockId string, run molten.AgentRunInfo) *paneIn
 	}
 	next := &paneInput{run: run.Started, pid: run.Pid, pidStart: run.PidStartMs}
 	switch {
-	case codex && w.followsCodexLocked(blockId, run):
-		next.known, next.shellKnown = true, true
+	case codex:
+		// Only its own proof makes its composer known empty: a line typed ahead waits for it (#3152). Its mode keeps the rule of
+		// #3094: a process that started while the watch saw every key is in the normal mode.
+		next.known = w.followsCodexLocked(blockId, run)
+		next.shellKnown = next.known || (run.PidStartMs > w.since && run.PidStartMs > w.blind[blockId])
 	case p != nil && run.Pid != 0 && p.pid == run.Pid && p.pidStart == run.PidStartMs:
-		// A new run record of the same process: its prompt keeps its mode.
+		// A new run record of the same process (a new session in it): its prompt is the one the watch followed, its mode
+		// included.
+		next.draft, next.inPaste, next.pasteFirst, next.foreign, next.known = p.draft, p.inPaste, p.pasteFirst, p.foreign, p.known
 		next.shell, next.shellKnown = p.shell, p.shellKnown
-	case run.PidStartMs > 0 && run.PidStartMs > w.since && run.PidStartMs > w.blind[blockId]:
-		// The process started while the watch saw every key of this terminal: it starts in the normal mode.
-		next.shellKnown = true
+		next.counted, next.chars, next.lines = p.counted, p.chars, p.lines
+	case run.PidStartMs > 0 && run.PidStartMs > w.since && run.PidStartMs > w.blind[blockId] &&
+		(p == nil || w.heard[blockId] < run.PidStartMs):
+		// The process started while the watch saw every key of this terminal: its prompt starts empty and in the normal mode,
+		// and every key it got since is followed (point 11 of the review of #3102, #3094). Facts of another record that the
+		// watch cannot tie to this process (no pid then) count only when no key came since it started.
+		next.known, next.shellKnown = true, true
 	}
 	w.panes[blockId] = next
 	return next
@@ -985,20 +1004,29 @@ func (w *inputWatch) inputLocked(blockId string, run molten.AgentRunInfo, data [
 		p.queued, p.queuedForeign = 0, false
 		p.turnEnded(run)
 		if len(submitted) > 0 && bytes.ContainsAny(data, "\r\n") {
-			p.turnLine, p.turnForeign, p.turnHooked = true, lineForeign, run.HookedAt
+			// A command known to open a menu starts no turn: the key that closes the menu puts nothing back (point 10 of the
+			// review of #3102). A command MoltenTerm does not know may be a prompt of the developer's own: the hook tells.
+			kind := menuOpening(run.Agent, submitted[len(submitted)-1])
+			p.turnLine, p.turnForeign, p.turnHooked = kind != menuSingle && kind != menuDeep, lineForeign, run.HookedAt
 		}
 	case len(submitted) > 0 && bytes.ContainsAny(data, "\r\n"):
 		p.queued += len(submitted)
 		p.queuedForeign = p.queuedForeign || !own
 	case isStopKey(data) && p.queued > 0:
+		// The queue comes back in the prompt, after the turn's own message when the agent had not answered it yet: whose the
+		// prompt is counts that message too (point 2 of the review of #3102), so a person's is never cleared.
 		draft = true
-		p.draft, p.known, p.foreign = true, false, p.queuedForeign
+		p.draft, p.known, p.foreign = true, false, p.queuedForeign || (p.turnLine && p.turnForeign)
+		if p.turnLine {
+			p.restored, p.restoredForeign = true, p.turnForeign
+			stopping = true
+		}
 		p.queued, p.queuedForeign = 0, false
 		// The text put back came with no key the watch followed, like a line of the history: its shell mode is not known
 		// (#3094), and nothing proves that the prompt holds text (#3152).
 		p.shellKnown, p.counted, p.holds = false, false, false
 		p.turnLine = false
-	case isStopKey(data) && p.turnLine:
+	case isStopKey(data) && p.turnStarted(run):
 		// The draft and what the watch knows of it stay: the prompt is as it was unless the agent put the stopped message back,
 		// which only its transcript tells (conversation.go, restoredText). The Ctrl+C that stops proves no empty prompt then.
 		p.restored, p.restoredForeign = true, p.turnForeign
@@ -1006,6 +1034,8 @@ func (w *inputWatch) inputLocked(blockId string, run molten.AgentRunInfo, data [
 		stopping = true
 		// A message the agent may put back comes with no key the watch followed either (#3094).
 		p.shellKnown, p.counted, p.holds = false, false, false
+	case isStopKey(data):
+		p.turnLine = false
 	}
 	emptied := false
 	switch {
@@ -1063,6 +1093,13 @@ func (p *paneInput) turnEnded(run molten.AgentRunInfo) {
 	}
 }
 
+// turnStarted: the line submitted at the prompt started a turn, which the agent's own hook said after it (the agent works by
+// its hook's report since). A line with no such sign, a slash command among them, started none, and a stop then puts nothing
+// back (point 10 of the review of #3102).
+func (p *paneInput) turnStarted(run molten.AgentRunInfo) bool {
+	return p.turnLine && run.State == molten.AgentStateWorking && run.StateByHook && run.HookedAt > p.turnHooked
+}
+
 // isStopKey: the keys that stop an agent's turn, typed alone (an arrow key also starts with Escape).
 func isStopKey(data []byte) bool {
 	return len(data) == 1 && (data[0] == 0x1b || data[0] == 0x03)
@@ -1089,13 +1126,14 @@ func (m *menuTrack) close(hookedAt int64) {
 // hooked: the run's hook reported (HookedAt). After the key that closed a menu, it says the agent is back at its prompt; a
 // command MoltenTerm does not know needs no such key, since a prompt of the developer's own is answered by the hook at once.
 //
-// A menu's footer seen on the screen is ended by a report of the agent's own hook after it that says the agent does not wait
-// for an answer: a dialog of a question or a permission closes when it is answered, and the agent's next hook (the call's end,
-// the turn's) tells so, whereas the footer of its prompt may never come whole again, Claude Code redrawing only the cells that
-// changed (#3097). It ends only what the screen showed: a menu a submitted command opened stays open under its own rule, and a
-// dialog that waits is still refused by the agent's state (check 3) and by the request in flight (check 6).
+// A menu's footer seen on the screen is ended only by a proof, after it, that the dialog closed (#3097): the agent's own hook
+// ended the turn (EndedAt), or confirmed an answer a person typed in the dialog (Answered), while the agent does not wait.
+// The footer of its prompt may never come whole again, Claude Code redrawing only the cells that changed, so the hook is the
+// proof; a hook that only says the agent works is none, since a parallel call reports while a dialog is still open. It ends
+// only what the screen showed: a menu a submitted command opened stays open under its own rule.
 func (m *menuTrack) hooked(run molten.AgentRunInfo) {
-	if m.text && run.HookedAt > m.textHooked && run.StateByHook && !run.StateAnswered && run.State != molten.AgentStateWaiting {
+	closedAfter := run.EndedAt > m.textHooked || run.Answered > m.textAnswered
+	if m.text && closedAfter && run.StateByHook && run.State != molten.AgentStateWaiting {
 		m.text = false
 	}
 	if !m.isOpen {
@@ -1108,7 +1146,7 @@ func (m *menuTrack) hooked(run molten.AgentRunInfo) {
 
 func (w *inputWatch) output(blockId string, data []byte) {
 	w.notePlaceholders(blockId, data)
-	mode, modeAt, menuAt := scanClaudeScreen(data)
+	mode, modeAt, menuAt, strongAt := scanClaudeScreen(data)
 	shell := ShowsClaudeShellMode(data)
 	if modeAt < 0 && menuAt < 0 && !shell {
 		return
@@ -1130,10 +1168,11 @@ func (w *inputWatch) output(blockId string, data []byte) {
 			p.modes = append(p.modes, mode)
 		}
 	}
+	// A weak mark (strongAt) tells the mode and nothing of a menu: a menu's footer after it is still the screen's end.
 	switch {
-	case menuAt > modeAt:
-		p.menu.text, p.menu.textHooked = true, run.HookedAt
-	case modeAt >= 0:
+	case menuAt > strongAt:
+		p.menu.text, p.menu.textHooked, p.menu.textAnswered = true, run.HookedAt, run.Answered
+	case strongAt >= 0:
 		// The agent drew its prompt's footer after anything of a menu: the prompt is back, once the key that closed the menu
 		// was seen.
 		p.menu.text = false
