@@ -19,7 +19,11 @@
 //   - A name that is taken is not overwritten unless the caller said replace, and the write itself looks again: a file
 //     that appeared after the check is a clash. Replace swaps with one atomic rename. A folder over a folder merges
 //     (the destination keeps what only it holds; a file with the same name is replaced, one by one, with the old
-//     version kept until the whole entry is in place, and put back if anything fails).
+//     version kept until the whole entry is in place, and put back if anything fails). The merge walks its
+//     destination through the folders it opens, never by path, so a folder swapped for a link while it runs is refused
+//     and what was done is taken back; where the platform has no call for that, a folder is not merged.
+//   - A copy takes the files that are there when it opens them; a move that has to copy stops when a file changed, and
+//     refuses a mounted volume (a folder on another device than the folder that holds it) that it would empty.
 //   - A folder is never copied or moved into itself or into one of its children, and an entry is never written onto
 //     itself; both are decided by the identity of the files (device and inode), not by the text of the paths, so a
 //     link or another case of a name does not get round them.
@@ -53,6 +57,9 @@ const (
 	pointWaiting   = "waiting"
 	pointLocked    = "locked"
 	pointPublished = "published"
+	// pointReleased is the moment right after an entry gave up the lock of its name, before the entry ends: what it wrote
+	// is recorded already, which only the record made under the lock guarantees.
+	pointReleased = "released"
 )
 
 // Local is the engine of this process's own file system.
@@ -202,6 +209,9 @@ func (pl *plan) replaceCode() string {
 	if pl.holdsSource {
 		return CodeHoldsSource
 	}
+	if pl.kind == KindFolder && !safeMerge {
+		return CodeUnsupported
+	}
 	return ""
 }
 
@@ -215,12 +225,34 @@ func clashResult(pl *plan, taken string, ours bool) Result {
 	return res
 }
 
+// heldByOp tells whether the entry that is at taken (existing is what it is now) is the work of an entry of the operation.
+// Two names are the same name when the destination reaches the same file by both, not when they fold alike: Readme.md and
+// README.md are one file on a volume that does not tell case apart and two on one that does, and only the first is the
+// operation's own work to protect. The folded form only picks the names to look at.
+func (e *Engine) heldByOp(op string, taken string, existing fs.FileInfo) bool {
+	if existing == nil {
+		return false
+	}
+	for _, written := range e.ops.candidates(op, taken) {
+		info, err := e.fs.Lstat(written)
+		if err != nil {
+			continue
+		}
+		if os.SameFile(info, existing) {
+			return true
+		}
+	}
+	return false
+}
+
 func replaceRefusal(code string, pl *plan, taken string) string {
 	switch code {
 	case CodeOnItself:
 		return fmt.Sprintf("%q cannot replace itself", pl.src)
 	case CodeHoldsSource:
 		return fmt.Sprintf("%q cannot replace %q: that folder holds %q, so merging them would write into the entry's own source", pl.src, taken, pl.src)
+	case CodeUnsupported:
+		return fmt.Sprintf("%q cannot replace %q: this platform cannot merge a folder into another without following links", pl.src, taken)
 	}
 	return fmt.Sprintf("%q cannot replace %q: a folder and a file never replace each other", pl.src, taken)
 }
@@ -264,7 +296,7 @@ func (e *Engine) transfer(ctx context.Context, req Request) Result {
 	replace := false
 	if pl.existing != nil {
 		taken := filepath.Join(destReal, name)
-		ours := e.ops.wrote(req.Op, taken)
+		ours := e.heldByOp(req.Op, taken, pl.existing)
 		switch req.OnClash {
 		case "":
 			return clashResult(pl, taken, ours)
@@ -309,10 +341,13 @@ func (e *Engine) tryRename(ctx context.Context, req Request, pl *plan, name stri
 	keep := req.OnClash == ClashKeepBoth
 	for attempt := 0; attempt < 100; attempt++ {
 		final := filepath.Join(pl.destReal, name)
-		err := e.fs.RenameNoReplace(pl.src, final)
+		err := e.renameClaiming(ctx, req.Op, pl.src, final)
 		switch {
 		case err == nil:
+			e.at(pointReleased)
 			return Result{Status: StatusDone, Dest: final, Method: MethodRename}, name, true
+		case isCanceled(err):
+			return e.failed(ctx, err), name, true
 		case errors.Is(err, fs.ErrExist):
 			if !keep {
 				return e.clashAppeared(final), name, true
@@ -331,6 +366,22 @@ func (e *Engine) tryRename(ctx context.Context, req Request, pl *plan, name stri
 	return e.failed(ctx, failWith(CodeIO, pl.destReal, "no free name for %q", pl.name)), name, true
 }
 
+// renameClaiming is the rename of a move on one volume, done under the lock of the name it takes and recorded for the
+// operation before the lock is released: an entry of the same operation that replaces that name next looks under the
+// same lock (see publishLocked), so it finds the name recorded and never replaces it.
+func (e *Engine) renameClaiming(ctx context.Context, op string, src string, final string) error {
+	release, err := destLocks.acquire(ctx, final, nil)
+	if err != nil {
+		return err
+	}
+	defer release()
+	err = e.fs.RenameNoReplace(src, final)
+	if err == nil {
+		e.ops.record(op, final)
+	}
+	return err
+}
+
 func (e *Engine) clashAppeared(path string) Result {
 	res := Result{Status: StatusClash, Path: path}
 	if info, err := e.fs.Lstat(path); err == nil {
@@ -344,7 +395,7 @@ func (e *Engine) clashAppeared(path string) Result {
 func (e *Engine) failed(ctx context.Context, err error) Result {
 	var clash *clashError
 	if errors.As(err, &clash) {
-		return Result{Status: StatusClash, ClashKind: clash.kind, Path: clash.path}
+		return Result{Status: StatusClash, ClashKind: clash.kind, Path: clash.path, Code: clash.code}
 	}
 	if isCanceled(err) || (ctx.Err() != nil && errors.Is(err, ctx.Err())) {
 		return Result{Status: StatusCanceled, Code: CodeCanceled, Message: err.Error()}

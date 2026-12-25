@@ -69,8 +69,8 @@ const (
 	// CodeSameOperation: the name is held by an entry that the same operation wrote a moment ago. Replace never settles
 	// it (an operation does not overwrite its own work); Keep both does.
 	CodeSameOperation = "sameoperation"
-	// CodeMounted: the folder holds a folder or a file of another device (a mounted volume), which a copy never walks
-	// into.
+	// CodeMounted: a move that has to copy would carry a mounted volume away (the folder holds a folder of another
+	// device than its own, or is itself the root of a mount), which it would empty. A copy is never refused for a mount.
 	CodeMounted = "mounted"
 	// CodeUnsupported: this platform cannot walk a folder without following the links it is swapped for.
 	CodeUnsupported = "unsupported"

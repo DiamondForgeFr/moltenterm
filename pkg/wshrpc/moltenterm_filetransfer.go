@@ -72,7 +72,10 @@ type CommandFileTransferData struct {
 	// OnClash is replace, keepboth or skip; the empty value writes nothing and reports the clash.
 	OnClash string `json:"onclash,omitempty"`
 	// Op names the whole paste or drop: the same value on every entry of it. An entry never replaces what another entry
-	// of the same Op wrote (status clash, code "sameoperation"); only keepboth settles that.
+	// of the same Op wrote (status clash, code "sameoperation"); only keepboth settles that. The host remembers what an
+	// Op wrote until 128 other Ops have written something, so the caller sends a fresh random value for each gesture
+	// (never a fixed one, never one shared by two gestures): a reused Op would make a later gesture's replace refuse
+	// names that an earlier one wrote.
 	Op string `json:"op,omitempty"`
 	// Bound and OutsideApproved: with a Bound, a destination outside of it is refused (code "outside") unless the
 	// developer approved it for this call. The bound is decided on the destination folder as the engine resolved it,
@@ -133,7 +136,8 @@ type CommandRemoteFileTransferData struct {
 	DestDir string `json:"destdir"`
 	Move    bool   `json:"move,omitempty"`
 	OnClash string `json:"onclash,omitempty"`
-	Op      string `json:"op,omitempty"`
+	// Op: see CommandFileTransferData.
+	Op string `json:"op,omitempty"`
 	// Token names the call so that remotefiletransfercancel can stop it: the router only flags a cancelled call, and the
 	// cancel of a call drops its answer, which a move that already published must never lose.
 	Token string `json:"token,omitempty"`

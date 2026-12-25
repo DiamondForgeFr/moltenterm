@@ -29,10 +29,12 @@ func (e *stepError) Unwrap() error {
 	return e.err
 }
 
-// clashError: the name was free when the entry was planned and is taken now. Nothing was overwritten.
+// clashError: the name was free when the entry was planned and is taken now, or was held by an old entry when the entry
+// was planned and is held by the operation's own work now (code CodeSameOperation). Nothing was overwritten.
 type clashError struct {
 	path string
 	kind string
+	code string
 }
 
 func (e *clashError) Error() string {
