@@ -4,6 +4,7 @@
 package termupdate
 
 import (
+	"context"
 	"encoding/base64"
 	"fmt"
 	"sync"
@@ -570,22 +571,67 @@ func TestJoinedADialogStillOpenDuringAParallelCallIsRefused(t *testing.T) {
 	}
 }
 
-// Refused (test 1 of the fourth round): a question still open, then Claude Code's book-keeping records (ai-title,
-// last-prompt) written after its footer. They change the transcript's file, and say nothing of the dialog.
-func TestJoinedBookKeepingAfterTheFooterEndsNoDialog(t *testing.T) {
+// Point 1 of the third independent review: a command that answers at once and starts no turn, submitted in the terminal, then
+// Escape: nothing was put back, and the next message goes alone. A command that makes the agent work (/init) stays a turn's
+// line: stopped before the agent wrote anything, it is refused as a message put back.
+func TestJoinedACommandThatStartsNoTurnThenEscape(t *testing.T) {
 	t.Parallel()
-	forBothRedraws(t, func(t *testing.T, cut bool) {
-		j := joinedTerm(t)
-		j.started(false)
-		j.asksQuestion()
-		j.transcript(companion.RestTurn)
-		j.transcript(companion.RestTurn)
-		if cut {
-			j.out(jPromptCut)
-		}
-		j.quiet()
-		j.refuses("book-keeping records after the footer", "Now the receipts", InputReasonMenuOpen)
-	})
+	for _, command := range []string{"/clear", "/context", "/cost", "/vim", "/release-notes", "/init"} {
+		t.Run(command, func(t *testing.T) {
+			t.Parallel()
+			forBothRedraws(t, func(t *testing.T, cut bool) {
+				j := joinedTerm(t)
+				j.started(false)
+				j.hook(molten.AgentStateWorking)
+				j.finishes(false)
+				j.key(command)
+				j.key("\r")
+				// What the transcript then tells is no proof: /clear starts a session not written yet, and a command's records
+				// may not be read (the review's case). Only the watch rules the line out.
+				if command == "/clear" {
+					j.transcript(companion.RestNone)
+				} else {
+					j.transcript(companion.RestUnknown)
+				}
+				j.out("\x1b[14;1H⎿ done")
+				j.key("\x1b")
+				j.redraws(cut)
+				j.quiet()
+				if command == "/init" {
+					j.transcript(companion.RestUnanswered)
+					j.refuses("after "+command+" then Escape", "Now the receipts", InputReasonHumanDraft)
+					return
+				}
+				j.sendsAlone("after "+command+" then Escape", "Now the receipts")
+			})
+		})
+	}
+}
+
+// Point 2 of the third independent review: text typed after Alt+] (and the other keys that start a terminal string) is a
+// person's while the string stays open: refused, and never cleared, even with the writer's gesture. A terminal's answer cut
+// in two that ends is no text (TestJoinedTheTerminalsAnswersAreNeverText).
+func TestJoinedTextAfterAnOpenStringIsAPersons(t *testing.T) {
+	t.Parallel()
+	for _, start := range []string{"\x1b]", "\x1bP", "\x1b_", "\x1bX", "\x1b^"} {
+		t.Run(fmt.Sprintf("%q", start), func(t *testing.T) {
+			t.Parallel()
+			j := joinedTerm(t)
+			j.started(false)
+			j.hook(molten.AgentStateWorking)
+			j.finishes(false)
+			j.key(start)
+			j.key("and the vat")
+			j.refuses("text after "+fmt.Sprintf("%q", start), "Now the receipts", InputReasonHumanDraft)
+			j.f.lock.Lock()
+			j.f.input = nil
+			j.f.lock.Unlock()
+			out := j.u.typeConversation(context.Background(), ConversationRequest{BlockId: "b1", Agent: "claude", Text: "Now the receipts", ClearConfirmed: true})
+			if out.Result == InputSent || out.Reason != InputReasonHumanDraft || typedKeys(j.f) != "" {
+				t.Fatalf("clear and send after %q: got %s %s, typed %q", start, out.Result, out.Reason, typedKeys(j.f))
+			}
+		})
+	}
 }
 
 // Test 3 of the fourth round: "No" or Escape in a question the transcript held no call of, and the interruption is written:

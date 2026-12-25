@@ -125,6 +125,19 @@ var inlineCommands = map[string][]string{
 	},
 }
 
+// noTurnCommands: the inline commands that answer at once and start no turn of the agent, so that a stop key after them puts
+// nothing back in the prompt (point 1 of the third independent review of #3102). The others of inlineCommands (/init, /compact,
+// /review...) make the agent work, and a line MoltenTerm does not know may be a prompt: both stay a turn's line.
+var noTurnCommands = map[string][]string{
+	molten.AgentIdClaude: {"/context", "/cost", "/vim", "/release-notes", "/clear"},
+}
+
+// startsNoTurn tells whether line, as typed and submitted, is a command alone on its line that starts no turn (noTurnCommands).
+func startsNoTurn(agent string, line string) bool {
+	line = strings.ToLower(strings.TrimSpace(line))
+	return commandAlone.MatchString(line) && slices.Contains(noTurnCommands[agent], line)
+}
+
 var menuCommands = map[string][]string{
 	molten.AgentIdClaude: {
 		"/model", "/resume", "/config", "/permissions", "/mcp", "/agents", "/hooks", "/memory", "/status", "/theme",
