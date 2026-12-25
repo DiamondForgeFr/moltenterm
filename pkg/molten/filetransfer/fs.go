@@ -28,7 +28,6 @@ type FS interface {
 	Create(path string, perm fs.FileMode) (WriteFile, error)
 	Mkdir(path string, perm fs.FileMode) error
 	Symlink(target string, path string) error
-	Link(oldpath string, newpath string) error
 	// Rename replaces a file or a link that is at newpath (POSIX rename); it never replaces a folder.
 	Rename(oldpath string, newpath string) error
 	// RenameNoReplace fails with an error that satisfies errors.Is(err, fs.ErrExist) when newpath exists.
@@ -95,8 +94,6 @@ func (osFS) Create(path string, perm fs.FileMode) (WriteFile, error) {
 func (osFS) Mkdir(path string, perm fs.FileMode) error { return os.Mkdir(path, perm) }
 
 func (osFS) Symlink(target string, path string) error { return os.Symlink(target, path) }
-
-func (osFS) Link(oldpath string, newpath string) error { return os.Link(oldpath, newpath) }
 
 func (osFS) Rename(oldpath string, newpath string) error { return os.Rename(oldpath, newpath) }
 

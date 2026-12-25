@@ -107,18 +107,31 @@ func makeTree(items []*item) *tree {
 	return t
 }
 
-// scan looks at the whole tree before anything is written. It refuses what a copy never walks into: a folder or a file
-// that lives on another device than the folder that holds it (a mounted volume), and a platform that cannot walk
-// without following links. A move that is one rename needs no walk and is not scanned.
+// scan looks at what a move that has to copy would do, before anything is written. A copy reads what it reads: a
+// volume mounted in a folder is walked like any folder (a copy empties nothing), and only a platform that cannot walk
+// without following links is refused. A move removes what it copied, which would empty a mounted volume of its files
+// while the folder that holds the mount point stays, so a folder that lives on another device than the folder that holds
+// it (a mounted volume) stops it, and so does the moved folder when it is itself a mount root. Folders are compared,
+// never files: a file system that gives its files another device than its folders (overlay, btrfs subvolumes, ZFS
+// datasets) is not a mount. A move that is one rename needs no walk and is not scanned.
 func (c *copier) scan(root source, info fs.FileInfo) error {
 	if kindOf(info.Mode()) != KindFolder {
 		return nil
 	}
-	dev, known := c.e.device(info)
-	return c.scanFolder(root, info, dev, known)
+	if !c.move {
+		return c.scanFolder(root, info, false)
+	}
+	if dev, known := c.e.device(info); known {
+		if parent, err := c.e.fs.Stat(filepath.Dir(root.path)); err == nil {
+			if parentDev, ok := c.e.device(parent); ok && parentDev != dev {
+				return refuseWith(CodeMounted, root.path, "%q is the root of a mounted volume: moving it would empty that volume, so nothing was moved", root.path)
+			}
+		}
+	}
+	return c.scanFolder(root, info, true)
 }
 
-func (c *copier) scanFolder(src source, info fs.FileInfo, dev uint64, known bool) error {
+func (c *copier) scanFolder(src source, info fs.FileInfo, deep bool) error {
 	if err := c.ctx.Err(); err != nil {
 		return err
 	}
@@ -134,6 +147,10 @@ func (c *copier) scanFolder(src source, info fs.FileInfo, dev uint64, known bool
 		return err
 	}
 	defer d.Close()
+	if !deep {
+		return nil
+	}
+	dev, known := c.e.device(info)
 	entries, err := d.ReadDir()
 	if err != nil {
 		return wrap(src.path, err)
@@ -147,15 +164,15 @@ func (c *copier) scanFolder(src source, info fs.FileInfo, dev uint64, known bool
 			}
 			return wrap(child.path, err)
 		}
-		if known {
-			if childDev, ok := c.e.device(childInfo); ok && childDev != dev {
-				return refuseWith(CodeMounted, child.path, "%q is on another volume than the folder that holds it: a volume mounted in a folder is never walked into, so nothing was copied or moved", child.path)
-			}
-		}
 		if kindOf(childInfo.Mode()) != KindFolder {
 			continue
 		}
-		if err := c.scanFolder(child, childInfo, dev, known); err != nil {
+		if known {
+			if childDev, ok := c.e.device(childInfo); ok && childDev != dev {
+				return refuseWith(CodeMounted, child.path, "%q is on another volume than the folder that holds it: a volume mounted in a folder is never moved, so nothing was moved", child.path)
+			}
+		}
+		if err := c.scanFolder(child, childInfo, true); err != nil {
 			return err
 		}
 	}

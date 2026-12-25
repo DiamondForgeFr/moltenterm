@@ -38,11 +38,54 @@ func (a *afterFS) RenameNoReplace(oldpath string, newpath string) error {
 	return err
 }
 
-// dirFS runs a function before the engine opens a folder to walk it, the entry's own and every folder of its tree, and
-// another before it removes an entry through an opened folder (the full path of the entry, as the engine names it).
+// OpenDir hands back folders whose renames run the function too: a merge moves its entries through the folders it opens,
+// and the function gets the paths the engine names them by.
+func (a *afterFS) OpenDir(path string) (Dir, error) {
+	d, err := a.FS.OpenDir(path)
+	if err != nil {
+		return nil, err
+	}
+	return &afterDir{Dir: d, fs: a}, nil
+}
+
+type afterDir struct {
+	Dir
+	fs *afterFS
+}
+
+func (d *afterDir) Rename(oldName string, to Dir, newName string) error {
+	err := d.Dir.Rename(oldName, to, newName)
+	d.fs.ran(err, filepath.Join(d.Path(), oldName), filepath.Join(to.Path(), newName))
+	return err
+}
+
+func (d *afterDir) RenameNoReplace(oldName string, to Dir, newName string) error {
+	err := d.Dir.RenameNoReplace(oldName, to, newName)
+	d.fs.ran(err, filepath.Join(d.Path(), oldName), filepath.Join(to.Path(), newName))
+	return err
+}
+
+func (d *afterDir) OpenDir(name string) (Dir, error) {
+	sub, err := d.Dir.OpenDir(name)
+	if err != nil {
+		return nil, err
+	}
+	return &afterDir{Dir: sub, fs: d.fs}, nil
+}
+
+func (a *afterFS) ran(err error, oldpath string, newpath string) {
+	if err == nil && a.after != nil {
+		a.after(oldpath, newpath)
+	}
+}
+
+// dirFS runs a function before the engine opens a folder to walk it, the entry's own and every folder of its tree, one
+// before it opens a file of the tree to read it, and another before it removes an entry through an opened folder (the
+// full path of the entry, as the engine names it).
 type dirFS struct {
 	FS
 	beforeOpen   func(path string)
+	beforeRead   func(path string)
 	beforeRemove func(path string)
 }
 
@@ -67,6 +110,13 @@ func (w *watchedDir) Remove(name string) error {
 		w.fs.beforeRemove(filepath.Join(w.Path(), name))
 	}
 	return w.Dir.Remove(name)
+}
+
+func (w *watchedDir) OpenRead(name string) (ReadFile, error) {
+	if w.fs.beforeRead != nil {
+		w.fs.beforeRead(filepath.Join(w.Path(), name))
+	}
+	return w.Dir.OpenRead(name)
 }
 
 func (w *watchedDir) OpenDir(name string) (Dir, error) {

@@ -18,13 +18,15 @@ import (
 // promised (neither unix nor Windows) a folder is refused.
 
 // The walk of a folder opens each of its folders four times at most, in this order: the look before anything is written
-// (scan), the copy, the check of the source that a move makes, and its removal. A test swaps the folder at the open it
-// wants to try.
+// (scan, which a copy makes of the entry itself only), the copy, the check of the source that a move makes, and its
+// removal. A test swaps the folder at the open it wants to try.
 const (
 	openOfTheScan    = 1
 	openOfTheCopy    = 2
 	openOfTheCheck   = 3
 	openOfTheRemoval = 4
+	// openOfACopy: a copy looks at the entry itself only, so the first time it opens a folder of the tree is the copy.
+	openOfACopy = 1
 )
 
 // swapForALink makes the engine meet a link, to where, at the open-th time it opens the folder sub of the entry.
@@ -50,9 +52,9 @@ func swapForALink(t *testing.T, f *fixture, open int, to string) *dirFS {
 func TestAFolderSwappedForALinkWhileTheTreeIsWalkedIsNeverFollowed(t *testing.T) {
 	t.Parallel()
 	for _, move := range []bool{false, true} {
-		opens := []int{openOfTheScan, openOfTheCopy}
+		opens := []int{openOfACopy}
 		if move {
-			opens = append(opens, openOfTheCheck)
+			opens = []int{openOfTheScan, openOfTheCopy, openOfTheCheck}
 		}
 		for _, open := range opens {
 			for _, where := range []string{"outside", "inside"} {

@@ -127,6 +127,11 @@ func (e *Engine) copyEntry(ctx context.Context, req Request, pl *plan, name stri
 	if len(c.items) == 0 {
 		return fail(failWith(CodeMissing, pl.src, "%q is gone", pl.src))
 	}
+	// What the staged entry is, kept to tell later that a folder opened by the merge is the one that holds it.
+	stageInfo, err := e.fs.Lstat(stage)
+	if err != nil {
+		return fail(wrap(stage, err))
+	}
 	c.tree = makeTree(c.items)
 	e.at(pointStaged)
 	if err := c.verifyStage(stage); err != nil {
@@ -144,10 +149,11 @@ func (e *Engine) copyEntry(ctx context.Context, req Request, pl *plan, name stri
 
 	// From here the entry is published: only the removal of the source follows, and it is not interrupted, because
 	// stopping half way would leave the same files in two places.
-	pub, err := e.publishLocked(ctx, c, pl, stage, name, req, replace)
+	pub, err := e.publishLocked(ctx, c, pl, stage, stageInfo, name, req, replace)
 	if err != nil {
 		return fail(err)
 	}
+	e.at(pointReleased)
 	cleanStage()
 
 	res := Result{Status: StatusDone, Dest: pub.final, Method: MethodCopy, Merged: replace && pl.kind == KindFolder}
@@ -273,8 +279,14 @@ func (c *copier) copyFile(from source, dst string, rel string, info fs.FileInfo)
 	if err != nil {
 		return wrap(src, err)
 	}
-	if !os.SameFile(info, opened) {
-		return failWith(CodeChanged, src, "%q was replaced while it was being copied", src)
+	// A move removes only what it copied, so a file replaced since it was listed stops it. A copy takes what is there when
+	// the file is opened (a regular file reached through the opened folder, which the open has checked): an editor that
+	// saves, or a build, replaces files all the time, and the copy of a tree is not the tree of a moment.
+	if c.move && !os.SameFile(info, opened) {
+		return failWith(CodeChanged, src, "%q was replaced while it was being moved, so nothing was moved", src)
+	}
+	if !c.move {
+		info = opened
 	}
 	out, err := c.e.fs.Create(dst, 0o600)
 	if err != nil {
