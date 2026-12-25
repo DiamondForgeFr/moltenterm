@@ -24,6 +24,7 @@ import {
     outsideCount,
     sendableTexts,
     sendBlock,
+    splitName,
     visibleMessage,
     visibleText,
     type GiveCheck,
@@ -73,12 +74,23 @@ describe("the message, as wavesrv builds it", () => {
         );
     });
 
-    it("never carries a key: nothing a message holds is a control character but its own line breaks", () => {
+    it("never carries a key: nothing a message holds is a control character but its own line breaks and tabs", () => {
         const hostile = "x\u001b[201~y\u0003z\r\u0000\u007f\u0085\ttail";
         const message = composeMessage(hostile, ["/a/b"]);
         // eslint-disable-next-line no-control-regex
-        expect(message).not.toMatch(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/);
+        expect(message).not.toMatch(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/);
         expect(message).not.toContain("\r");
+        expect(message).toContain("\ttail");
+    });
+
+    it("splits a line or paragraph separator inside the instruction into line feeds, like wavesrv", () => {
+        expect(cleanInstruction("a\u2028b\u2029c")).toBe("a\nb\nc");
+        expect(composeMessage("a\u2028b", ["/a/b"])).toBe("a\nb\nFiles:\n/a/b");
+    });
+
+    it("keeps a tab as text, and trims one at the edges like any other white space", () => {
+        expect(cleanInstruction("a\tb")).toBe("a\tb");
+        expect(cleanInstruction("\t a\tb \t")).toBe("a\tb");
     });
 });
 
@@ -95,6 +107,25 @@ describe("what a name looks like in the dialog", () => {
             "a\u27e8U+200B\u27e9b\u27e8U+FEFF\u27e9c\u27e8U+0085\u27e9d"
         );
     });
+
+    it("shows every character that draws nothing, as the code point, the astral ones included", () => {
+        expect(visibleText("ta\u{e0067}g")).toBe("ta\u27e8U+E0067\u27e9g");
+        expect(visibleText("v\u{e0100}")).toBe("v\u27e8U+E0100\u27e9");
+        expect(visibleText("a\u3164b")).toBe("a\u27e8U+3164\u27e9b");
+        expect(visibleText("co\u00adop")).toBe("co\u27e8U+00AD\u27e9op");
+        expect(visibleText("a\u061cb")).toBe("a\u27e8U+061C\u27e9b");
+        expect(visibleText("\u2764\ufe0f")).toBe("\u2764\u27e8U+FE0F\u27e9");
+        expect(visibleText("\ud83d\udc68\u200d\ud83d\udc69")).toBe("\ud83d\udc68\u27e8U+200D\u27e9\ud83d\udc69");
+        expect(visibleText("a\u2028b\u2029c")).toBe("a\u27e8U+2028\u27e9b\u27e8U+2029\u27e9c");
+    });
+
+    for (const c of Golden.files) {
+        if ("shown" in c) {
+            it(`golden: ${c.name}`, () => {
+                expect(visibleText(c.path)).toBe(c.shown);
+            });
+        }
+    }
 
     it("leaves ordinary text as it is, accents and emoji included", () => {
         expect(visibleText("Éléonore – résumé 日本語 \ud83d\udc4d.md")).toBe(
@@ -115,6 +146,29 @@ describe("the files of the list", () => {
         expect(isFolderPath("/home/sam/atlas/docs/")).toBe(true);
         expect(isFolderPath("/home/sam/atlas/docs/a.md")).toBe(false);
         expect(isFolderPath("/")).toBe(false);
+    });
+
+    it("cuts a long name in the middle: its end shows as well as its start", () => {
+        expect(splitName("api-notes.md")).toEqual(["api-notes.md", ""]);
+        expect(splitName("x".repeat(24))).toEqual(["x".repeat(24), ""]);
+        const long = `${"quarterly-report-".repeat(3)}final-draft.docx`;
+        const [head, tail] = splitName(long);
+        expect(head + tail).toBe(long);
+        expect(tail).toBe(long.slice(-12));
+        expect(tail.endsWith(".docx")).toBe(true);
+        const [emojiHead, emojiTail] = splitName("\ud83d\udc4d".repeat(30));
+        expect(Array.from(emojiTail)).toHaveLength(12);
+        expect(emojiHead + emojiTail).toBe("\ud83d\udc4d".repeat(30));
+    });
+
+    it("lists a path of the home folder as the panel sends it, with its ~", () => {
+        expect(fileName("~/atlas/docs/api-notes.md")).toBe("api-notes.md");
+        expect(fileName("~/atlas/docs/")).toBe("docs");
+        expect(isFolderPath("~/atlas/docs/")).toBe(true);
+        expect(fileFolder("~/atlas/docs/api-notes.md", "/home/sam", false)).toBe("~/atlas/docs");
+        expect(fileFolder("~/api-notes.md", "/home/sam", false)).toBe("~");
+        expect(fileFolder("~/atlas/api-notes.md", "/home/sam", true)).toBe("~/atlas");
+        expect(visibleText("~/atlas/a\u202eb.md")).toBe("~/atlas/a\u27e8U+202E\u27e9b.md");
     });
 
     it("shows the folder with the home folder as ~, never for another computer", () => {
@@ -204,8 +258,18 @@ describe("the agents of the dialog", () => {
 });
 
 describe("when Send is on", () => {
-    const ready = giveAgentRows([agent("b1", "Albane")], null)[0];
+    const answered = check({
+        agents: [{ blockid: "b1", status: "ready", agent: "claude", started: 1700, sessionid: "s1" }],
+    });
+    const ready = giveAgentRows([agent("b1", "Albane")], answered)[0];
     const busy = giveAgentRows([agent("b2", "Hector", "working")], null)[0];
+
+    it("waits for the run wavesrv saw in the pane: the giving names it, and nothing else", () => {
+        const unnamed = giveAgentRows([agent("b1", "Albane")], null)[0];
+        expect(unnamed.pin).toBeNull();
+        expect(sendBlock("Compare these", unnamed, check(), 4000)).toBe("checking");
+        expect(ready.pin).toEqual({ agent: "claude", started: 1700, sessionid: "s1" });
+    });
 
     it("waits for words: an empty instruction, or one that cleans to nothing, is no instruction", () => {
         expect(sendBlock("", ready, check(), 4000)).toBe("need");

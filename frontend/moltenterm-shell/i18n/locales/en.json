@@ -13037,6 +13037,10 @@
                 "unknownprompt": "{agent}'s prompt may hold text MoltenTerm did not see: nothing was typed.",
                 "shellmode": "{agent}'s prompt is in its shell mode (!), where the text would run as a command: nothing was typed. Press Ctrl+C in {agent}'s terminal to leave it, or empty the prompt from MoltenTerm.",
                 "typedshell": "Typed in {agent}'s prompt without Enter: MoltenTerm cannot tell whether it is in its shell mode (!). Check it, then press Enter.",
+                "typedwaiting": "Typed in {agent}'s prompt without Enter: it asked for an answer while the message was on its way. Check it, then press Enter.",
+                "typedworking": "Typed in {agent}'s prompt without Enter: it started a turn while the message was on its way. Check it, then press Enter.",
+                "typedgone": "{agent} left the terminal while the message was on its way: it was typed there without Enter. Check the terminal.",
+                "typedenter": "Typed in {agent}'s prompt, but the terminal did not take Enter: {detail}",
                 "shelltext": "The text starts with \"!\", which {agent} would run as a shell command: nothing was typed.",
                 "typed": "Typed in {agent}'s prompt: add what to do and press Enter."
             },
@@ -13082,7 +13086,8 @@
             "unsafe": "The message holds what cannot be typed: nothing was typed.",
             "error": "{agent} stopped on an error: nothing was typed.",
             "othertab": "This agent is not in this view: nothing was typed.",
-            "noadapter": "MoltenTerm cannot type into {agent} yet: nothing was typed."
+            "noadapter": "MoltenTerm cannot type into {agent} yet: nothing was typed.",
+            "changed": "The agent in this panel is not the one this window showed: nothing was typed. Close this window and give the files again."
         },
         "mission": {
             "launch": {
@@ -16467,9 +16472,12 @@
             },
             "left": {
                 "control": "Not sent: its name holds control characters",
-                "space": "Not sent: its name starts or ends with a space",
+                "space": "Not sent: its name ends with a space",
                 "invalid": "Not sent: its name is not valid text",
-                "relative": "Not sent: it has no full path"
+                "relative": "Not sent: it has no full path",
+                "hidden": "Not sent: its name holds characters that cannot be seen",
+                "mention": "Not sent: its name has a space followed by @, which an agent may read as another file",
+                "backslash": "Not sent: its name ends with a backslash, which an agent may read as a line that goes on"
             },
             "outside": {
                 "project": {
@@ -16487,7 +16495,7 @@
             },
             "receives": "What the agent receives",
             "send": "Send",
-            "sendHint": "Typed into {name}'s prompt, then submitted once.",
+            "sendHint": "Typed into the prompt of {name}, and sent once if it is free. If not, it stays typed there and you are told.",
             "need": "Write what the agent should do, and pick an agent",
             "checking": "Checking the files and the agents",
             "noFiles": "None of these files can be named to an agent.",

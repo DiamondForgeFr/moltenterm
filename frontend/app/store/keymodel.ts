@@ -29,6 +29,7 @@ import { registerBrowserHistoryKeys, windowHistoryKey } from "../../moltenterm-s
 import { blockIdOfPage, browserPageKeys, routeBrowserPageKey } from "../../moltenterm-shell/browser/browser-keys"; // MOLTENTERM-PATCH (#1722, #1742)
 import { registerEqualizeKeys } from "../../moltenterm-shell/equalize/equalize-actions"; // MOLTENTERM-PATCH (#825)
 import { visibleTabIds } from "../../moltenterm-shell/hidden-tabs"; // MOLTENTERM-PATCH (#758)
+import { modalHoldsFocus } from "../../moltenterm-shell/modal-open"; // MOLTENTERM-PATCH (#2899)
 import { openNewPanel } from "../../moltenterm-shell/newpanel/new-panel"; // MOLTENTERM-PATCH (#1241)
 import { placementFallbackBlockId, runWithKeyOrigin } from "../../moltenterm-shell/newpanel/new-panel-focus"; // MOLTENTERM-PATCH (#1742, #1759)
 import { installPointerTracker } from "../../moltenterm-shell/newpanel/pointer-tracker"; // MOLTENTERM-PATCH (#1241)
@@ -129,6 +130,11 @@ function enableGlobalKeybindings() {
 
 function shouldDispatchToBlock(e: WaveKeyboardEvent): boolean {
     if (globalStore.get(atoms.modalOpen)) {
+        return false;
+    }
+    // MOLTENTERM-PATCH (#2899): the focus is in one of our modals (a button of its own is no input), so the key is not
+    // the focused panel's: Enter on a dialog's button opened a file of the panel behind it.
+    if (modalHoldsFocus()) {
         return false;
     }
     const activeElem = document.activeElement;

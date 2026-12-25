@@ -34,13 +34,18 @@ func route(giver *Giver) localroute.Route {
 	return localroute.Route{
 		Id:     RouteId,
 		Policy: localroute.Policy{Default: localroute.AllowWindow},
-		Handler: func(ctx context.Context, command string, _ localroute.Caller, data any) (any, error) {
-			return handle(ctx, giver, command, data)
+		Handler: func(ctx context.Context, command string, caller localroute.Caller, data any) (any, error) {
+			return handle(ctx, giver, caller, command, data)
 		},
 	}
 }
 
-func handle(ctx context.Context, giver *Giver, command string, data any) (any, error) {
+// handle answers a window of one tab: the panel and the agents are those of that tab, and the request never says which
+// tab it is (the router proves it).
+func handle(ctx context.Context, giver *Giver, caller localroute.Caller, command string, data any) (any, error) {
+	if !caller.IsWindow || caller.TabId == "" {
+		return nil, fmt.Errorf("only a window gives files, from the tab it shows")
+	}
 	switch command {
 	case CheckCommand:
 		var req CheckRequest
@@ -50,6 +55,7 @@ func handle(ctx context.Context, giver *Giver, command string, data any) (any, e
 		if req.PanelBlockId == "" {
 			return nil, fmt.Errorf("a check of files to give needs the panel's block")
 		}
+		req.CallerTab = caller.TabId
 		ctx, cancel := context.WithTimeout(ctx, checkTimeout)
 		defer cancel()
 		return giver.Check(ctx, req), nil
@@ -61,6 +67,7 @@ func handle(ctx context.Context, giver *Giver, command string, data any) (any, e
 		if req.PanelBlockId == "" || req.AgentBlockId == "" {
 			return nil, fmt.Errorf("giving files needs the panel's block and the agent's")
 		}
+		req.CallerTab = caller.TabId
 		ctx, cancel := context.WithTimeout(ctx, giveTimeout)
 		defer cancel()
 		return giver.Give(ctx, req), nil

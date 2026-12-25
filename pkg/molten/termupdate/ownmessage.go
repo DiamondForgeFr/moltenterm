@@ -141,14 +141,8 @@ func (u *Updater) typeOwnMessage(ctx context.Context, blockId string, text strin
 	// The agent at rest, asked again right before each key that could cut or answer something: a turn a background
 	// task started meanwhile is never interrupted, and a question it asks is never answered.
 	atRest := func() AgentInputResult {
-		if run, ok := u.env.AgentRun(blockId); ok && run.Running {
-			switch run.State {
-			case molten.AgentStateWaiting:
-				return base(refusedWaiting(name))
-			case molten.AgentStateWorking:
-				return base(refused(InputReasonWorking, uimsg.Make("termupdate.line.working", "agent", name),
-					fmt.Sprintf("%s is working: wait for its turn to end.", name)))
-			}
+		if r := u.busyResult(blockId, name); r.Result != "" {
+			return base(r)
 		}
 		if !u.inputState(blockId).Precise && (facts.AtRest == nil || !facts.AtRest()) {
 			return base(refused(InputReasonUnsettled, uimsg.Make("termupdate.line.unsettled", "agent", name),

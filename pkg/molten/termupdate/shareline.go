@@ -83,12 +83,17 @@ func CleanMessage(line string) string {
 
 // cleanMessage keeps the line breaks the developer typed (Shift+Enter, #2237) as line feeds inside the paste, where
 // the agent takes them as text: no other control character, so nothing can end the paste or press a key. A carriage
-// return would submit, so it becomes a line feed.
+// return would submit, so it becomes a line feed. The line and paragraph separators of Unicode (U+2028, U+2029) end a
+// line for some prompts and not for others: they are line feeds too, so that every prompt reads the same lines
+// (#2899). A tab is text like the rest: inside a bracketed paste the prompt receives a character, and presses no Tab
+// (the input watch reads it so too, TestControlKeysTheWatchDoesNotFollowMarkADraft).
 func cleanMessage(text string) string {
 	text = strings.ReplaceAll(text, "\r\n", "\n")
 	text = strings.ReplaceAll(text, "\r", "\n")
+	text = strings.ReplaceAll(text, "\u2028", "\n")
+	text = strings.ReplaceAll(text, "\u2029", "\n")
 	return strings.TrimSpace(strings.Map(func(r rune) rune {
-		if r != '\n' && unicode.IsControl(r) {
+		if r != '\n' && r != '\t' && unicode.IsControl(r) {
 			return -1
 		}
 		return r
@@ -128,6 +133,57 @@ func (u *Updater) typeLine(ctx context.Context, blockId string, line string, sub
 	return u.typeTextUpTo(ctx, blockId, cleanTypedLine(line), submit, maxTypedLine)
 }
 
+// busyResult is the refusal for an agent that is waiting for an answer or working a turn, the two states a typed line
+// would answer or cut; the empty result when it is neither. Every path that types text asks it before the keys that
+// could cut or answer something, and asks it again right before each of them.
+func (u *Updater) busyResult(blockId string, name string) AgentInputResult {
+	run, ok := u.env.AgentRun(blockId)
+	if !ok || !run.Running {
+		return AgentInputResult{}
+	}
+	switch run.State {
+	case molten.AgentStateWaiting:
+		return refusedWaiting(name)
+	case molten.AgentStateWorking:
+		return refused(InputReasonWorking, uimsg.Make("termupdate.line.working", "agent", name),
+			fmt.Sprintf("%s is working: wait for its turn to end.", name))
+	}
+	return AgentInputResult{}
+}
+
+// pressEnter submits the text just pasted, after a second look at the agent: the paste takes a moment to reach the
+// terminal (exitEnterDelay), and in that moment the agent may have left, so that the shell reads the Enter and may run
+// the text, or asked a question, which Enter would answer. When the second look fails nothing more is typed and the
+// result says the text waits in the prompt, without Enter.
+func (u *Updater) pressEnter(blockId string, agent molten.AgentProcess, shellPid int32, name string) AgentInputResult {
+	if r := u.busyResult(blockId, name); r.Result != "" {
+		switch r.Reason {
+		case InputReasonWaiting:
+			return typedNotSent(uimsg.Make("termupdate.line.typedwaiting", "agent", name),
+				fmt.Sprintf("Typed in %s's prompt without Enter: it asked for an answer while the message was on its way. Check it, then press Enter.", name))
+		}
+		return typedNotSent(uimsg.Make("termupdate.line.typedworking", "agent", name),
+			fmt.Sprintf("Typed in %s's prompt without Enter: it started a turn while the message was on its way. Check it, then press Enter.", name))
+	}
+	sent, err := u.sendToForegroundAgent(blockId, agent, shellPid, []string{"\r"})
+	if err != nil {
+		return typedNotSent(uimsg.Make("termupdate.line.typedenter", "agent", name, "detail", uimsg.Detail(err)),
+			fmt.Sprintf("Typed in %s's prompt, but the terminal did not take Enter: %v", name, err))
+	}
+	if !sent {
+		return typedNotSent(uimsg.Make("termupdate.line.typedgone", "agent", name),
+			fmt.Sprintf("%s left the terminal while the message was on its way: it was typed there without Enter. Check the terminal.", name))
+	}
+	rtn := sentResult(uimsg.Make("termupdate.line.sent", "agent", name), fmt.Sprintf("Sent to %s.", name))
+	rtn.Submitted = true
+	return rtn
+}
+
+// typedNotSent: the text was typed and Enter was not pressed, for a reason the second look found.
+func typedNotSent(text *uimsg.Text, message string) AgentInputResult {
+	return sentResult(text, message)
+}
+
 // typeTextUpTo types an already cleaned text of at most limit characters.
 func (u *Updater) typeTextUpTo(ctx context.Context, blockId string, line string, submit bool, limit int) AgentInputResult {
 	if line == "" || utf8.RuneCountInString(line) > limit {
@@ -155,14 +211,8 @@ func (u *Updater) typeTextUpTo(ctx context.Context, blockId string, line string,
 	if blocker := u.foregroundBlocker(st.agent, st.shell.Pid); blocker != "" {
 		return base(refusedBlocked(blocker, name))
 	}
-	if run, ok := u.env.AgentRun(blockId); ok && run.Running {
-		switch run.State {
-		case molten.AgentStateWaiting:
-			return base(refusedWaiting(name))
-		case molten.AgentStateWorking:
-			return base(refused(InputReasonWorking, uimsg.Make("termupdate.line.working", "agent", name),
-				fmt.Sprintf("%s is working: wait for its turn to end.", name)))
-		}
+	if r := u.busyResult(blockId, name); r.Result != "" {
+		return base(r)
 	}
 	in := u.inputState(blockId)
 	// A prompt believed empty may still be in the shell mode (#3094): what leaves it goes first, never where a draft
@@ -180,13 +230,9 @@ func (u *Updater) typeTextUpTo(ctx context.Context, blockId string, line string,
 			return base(refusedGone(name))
 		}
 	}
-	steps := []string{entry.paste}
 	empty := !u.inputState(blockId).Draft
 	enter := submit && empty && entry.enter
-	if enter {
-		steps = append(steps, "\r")
-	}
-	sent, err := u.sendToForegroundAgent(blockId, st.agent, st.shell.Pid, steps)
+	sent, err := u.sendToForegroundAgent(blockId, st.agent, st.shell.Pid, []string{entry.paste})
 	if err != nil {
 		return base(refusedNotTaken(err))
 	}
@@ -194,9 +240,7 @@ func (u *Updater) typeTextUpTo(ctx context.Context, blockId string, line string,
 		return base(refusedGone(name))
 	}
 	if enter {
-		rtn := sentResult(uimsg.Make("termupdate.line.sent", "agent", name), fmt.Sprintf("Sent to %s.", name))
-		rtn.Submitted = true
-		return base(rtn)
+		return base(u.pressEnter(blockId, st.agent, st.shell.Pid, name))
 	}
 	if submit && empty {
 		return base(typedShellUnknown(name))

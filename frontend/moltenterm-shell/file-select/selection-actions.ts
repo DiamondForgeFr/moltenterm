@@ -25,7 +25,10 @@ export type SelectionActionContext = {
     // report (use-file-remove.ts).
     remove: (entries: readonly SelectionEntry[]) => void;
     // Opens the dialog that gives the selection to an agent, which the panel hosts; it answers once the dialog is closed.
-    give?: (paths: string[], conn: string) => Promise<ActionDone | void>;
+    // `attended` tells whether the bar that asked is still there to say what happened, which the dialog says itself when
+    // it is not.
+    give?: (paths: string[], conn: string, attended?: () => boolean) => Promise<ActionDone | void>;
+    attended?: () => boolean;
 };
 
 export type SelectionActionDecl = {
@@ -125,7 +128,7 @@ export const GiveAction: SelectionActionDecl = {
     tipKey: "fileSelect.giveTip",
     icon: Bot,
     menuKey: "fileSelect.menu.give",
-    run: (ctx) => (ctx.give != null && ctx.paths.length > 0 ? ctx.give(ctx.paths, ctx.conn) : false),
+    run: (ctx) => (ctx.give != null && ctx.paths.length > 0 ? ctx.give(ctx.paths, ctx.conn, ctx.attended) : false),
 };
 
 export const SelectionActions: SelectionActionDecl[] = orderedActions([TrashAction, CopyPathsAction, GiveAction]);

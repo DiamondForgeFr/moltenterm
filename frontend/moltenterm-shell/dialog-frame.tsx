@@ -90,8 +90,9 @@ export function DialogFrame({
     // Undefined keeps Escape blocked while a confirmation is busy.
     onEscape?: () => void;
     // A cross at the header's right, for a dialog the developer may want to leave in one click (Manage contexts, #2534).
-    // It answers like the dialog's cancel; the label names it for assistive tech.
-    closeButton?: { label: string; onClick: () => void; testId?: string };
+    // It answers like the dialog's cancel; the label names it for assistive tech. `disabled` while the dialog cannot be
+    // left (a message is being typed), as Escape is.
+    closeButton?: { label: string; onClick: () => void; testId?: string; disabled?: boolean };
     // The DiamondForge suite frame (#658): room for its section blocks' chips and corner icons.
     suite?: boolean;
     // Every open dialog carries the suite's turning light (#890). Opt out only for a reason worth writing at the call
@@ -177,6 +178,7 @@ export function DialogFrame({
                                 data-tip={closeButton.label}
                                 data-testid={closeButton.testId}
                                 className="-mt-0.5 -mr-1 rounded-4"
+                                disabled={closeButton.disabled}
                                 onClick={closeButton.onClick}
                             >
                                 <X className="h-4 w-4" aria-hidden />

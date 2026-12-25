@@ -46,11 +46,14 @@ const (
 	FilesHeading = "Files:"
 
 	// What a file would do: ok, or why it is left out of the message.
-	FileOk       = "ok"
-	FileControl  = "control"
-	FileSpace    = "space"
-	FileInvalid  = "invalid"
-	FileRelative = "relative"
+	FileOk        = "ok"
+	FileControl   = "control"
+	FileSpace     = "space"
+	FileInvalid   = "invalid"
+	FileRelative  = "relative"
+	FileHidden    = "hidden"
+	FileMention   = "mention"
+	FileBackslash = "backslash"
 
 	// What an agent of the panel's view would do.
 	AgentReady     = "ready"
@@ -71,6 +74,7 @@ const (
 	CodeNoFiles       = "nofiles"
 	CodeTooLong       = "toolong"
 	CodeUnsafe        = "unsafe"
+	CodeChanged       = "changed"
 )
 
 // Env is what the give needs from wavesrv; tests replace it.
@@ -104,6 +108,9 @@ type CheckRequest struct {
 	Conn          string   `json:"conn,omitempty"`
 	Project       string   `json:"project,omitempty"`
 	AgentBlockIds []string `json:"agentblockids"`
+	// CallerTab is the tab of the window that asked, as the router proves it: set by the route, never read from the
+	// request. The panel and the agents must be in it.
+	CallerTab string `json:"-"`
 }
 
 // FileCheck: what the agent would receive for Path (Text, "" when the file is left out) or why it is left out.
@@ -114,9 +121,15 @@ type FileCheck struct {
 	Outside bool   `json:"outside,omitempty"`
 }
 
+// AgentCheck: what the agent of BlockId would do now, and which agent it is (its provider, the run and the session it
+// reported): the window sends them back with the giving, so that another agent started in the same panel between the
+// dialog and Send never receives what the developer meant for this one.
 type AgentCheck struct {
-	BlockId string `json:"blockid"`
-	Status  string `json:"status"`
+	BlockId   string `json:"blockid"`
+	Status    string `json:"status"`
+	Agent     string `json:"agent,omitempty"`
+	Started   int64  `json:"started,omitempty"`
+	SessionId string `json:"sessionid,omitempty"`
 }
 
 type CheckResult struct {
@@ -134,6 +147,12 @@ type GiveRequest struct {
 	Instruction  string   `json:"instruction"`
 	Paths        []string `json:"paths"`
 	Conn         string   `json:"conn,omitempty"`
+	// Agent, Started and SessionId name the agent the dialog showed (AgentCheck): another one in the same pane is
+	// refused. A session the dialog did not know yet (SessionId "") is not compared.
+	Agent     string `json:"agent"`
+	Started   int64  `json:"started,omitempty"`
+	SessionId string `json:"sessionid,omitempty"`
+	CallerTab string `json:"-"`
 }
 
 // GiveResult: sent (typed in the agent's prompt) or refused (nothing typed). A sent message that is not Submitted was
@@ -190,10 +209,42 @@ func Length(message string) int {
 	return utf8.RuneCountInString(message)
 }
 
+// hiddenInName: characters that draw nothing and have no ordinary use in a name. A model reads them as text (tag
+// characters spell a sentence, variation selectors and Hangul fillers carry bytes), the developer reads nothing, so a name
+// that holds one is left out. The other characters that draw nothing (the joiners, U+FE0F, direction marks, a soft
+// hyphen) stay: emoji and Persian names need them, and the dialog shows each as its code point.
+func hiddenInName(r rune) bool {
+	switch {
+	case r >= 0xE0000 && r <= 0xE007F: // tag characters
+		return true
+	case r >= 0xE0100 && r <= 0xE01EF: // supplementary variation selectors
+		return true
+	case r == 0x115F || r == 0x1160 || r == 0x3164 || r == 0xFFA0: // Hangul fillers
+		return true
+	}
+	return false
+}
+
+// mentionsAFile: an agent reads "@" after white space as the start of a file to load, so such a name would make it
+// load another file than the one named. Precautionary: no real agent was tried with it.
+func mentionsAFile(text string) bool {
+	var prev rune
+	runes := []rune(text)
+	for i, r := range runes {
+		if r == '@' && i > 0 && unicode.IsSpace(prev) && i+1 < len(runes) && !unicode.IsSpace(runes[i+1]) {
+			return true
+		}
+		prev = r
+	}
+	return false
+}
+
 // fileStatus tells whether text can be one line of the message. A control character (a key, the end of the paste, a
-// line break inside a name) and the line and paragraph separators leave it out; so does text that is not valid, and one
-// whose edge the message's trim would move, which would name another file. Direction marks and other format characters
-// are kept: they press no key and end nothing, and the dialog shows them.
+// line break inside a name) and the line and paragraph separators leave it out; so does text that is not valid, one
+// that holds characters nothing shows (hiddenInName), one whose edge the message's trim would move, which would name
+// another file, one that ends with a backslash (the agent takes it for a line that goes on and swallows the Enter) and
+// one with a mention of a file inside. Direction marks and the other format characters that have a use are kept: they
+// press no key and end nothing, and the dialog shows them.
 func fileStatus(local bool, text string) string {
 	if !utf8.ValidString(text) || strings.ContainsRune(text, utf8.RuneError) {
 		return FileInvalid
@@ -203,11 +254,22 @@ func fileStatus(local bool, text string) string {
 			return FileControl
 		}
 	}
+	for _, r := range text {
+		if hiddenInName(r) {
+			return FileHidden
+		}
+	}
 	if strings.TrimSpace(text) != text {
 		return FileSpace
 	}
 	if local && !strings.HasPrefix(text, "/") && !filepath.IsAbs(text) {
 		return FileRelative
+	}
+	if strings.HasSuffix(text, `\`) {
+		return FileBackslash
+	}
+	if mentionsAFile(text) {
+		return FileMention
 	}
 	return FileOk
 }
@@ -246,30 +308,44 @@ func sendable(conn string, paths []string) ([]string, int) {
 // Check tells what each file and each of the view's agents would do now.
 func (g *Giver) Check(ctx context.Context, req CheckRequest) CheckResult {
 	rtn := CheckResult{Files: g.checkFiles(req), Agents: make([]AgentCheck, 0, len(req.AgentBlockIds)), Limit: termupdate.MaxTypedMessage}
-	tab, err := g.env.TabOf(ctx, req.PanelBlockId)
+	tab, ok := g.callersPanelTab(ctx, req.PanelBlockId, req.CallerTab)
 	for _, blockId := range req.AgentBlockIds {
-		status := AgentOtherTab
-		if err == nil && tab != "" {
-			status, _ = g.agentStatus(ctx, tab, blockId)
+		check := AgentCheck{BlockId: blockId, Status: AgentOtherTab}
+		if ok {
+			var run molten.AgentRunInfo
+			check.Status, _, run = g.agentStatus(ctx, tab, blockId)
+			if run.Running {
+				check.Agent, check.Started, check.SessionId = run.Agent, run.Started, run.SessionId
+			}
 		}
-		rtn.Agents = append(rtn.Agents, AgentCheck{BlockId: blockId, Status: status})
+		rtn.Agents = append(rtn.Agents, check)
 	}
 	return rtn
 }
 
-// agentStatus tells whether the agent of blockId can receive a message from a panel of tab, and the agent's name when
-// it is known. It is read again at the moment of sending: a state the dialog showed is never trusted.
-func (g *Giver) agentStatus(ctx context.Context, tab string, blockId string) (string, string) {
+// callersPanelTab is the tab of the panel, and whether it is the tab of the window that asked: a window gives files of
+// its own tab to the agents of that tab, and no other.
+func (g *Giver) callersPanelTab(ctx context.Context, panelBlockId string, callerTab string) (string, bool) {
+	tab, err := g.env.TabOf(ctx, panelBlockId)
+	if err != nil || tab == "" || callerTab == "" || tab != callerTab {
+		return "", false
+	}
+	return tab, true
+}
+
+// agentStatus tells whether the agent of blockId can receive a message from a panel of tab, the agent's name when it is
+// known, and its run. It is read again at the moment of sending: a state the dialog showed is never trusted.
+func (g *Giver) agentStatus(ctx context.Context, tab string, blockId string) (string, string, molten.AgentRunInfo) {
 	agentTab, err := g.env.TabOf(ctx, blockId)
 	if err != nil || agentTab == "" {
-		return AgentGone, ""
+		return AgentGone, "", molten.AgentRunInfo{}
 	}
 	if agentTab != tab {
-		return AgentOtherTab, ""
+		return AgentOtherTab, "", molten.AgentRunInfo{}
 	}
 	block, job, err := g.env.LoadJob(ctx, blockId)
 	if err != nil || block == nil {
-		return AgentGone, ""
+		return AgentGone, "", molten.AgentRunInfo{}
 	}
 	run, ok := g.env.AgentRun(blockId)
 	name := ""
@@ -278,23 +354,31 @@ func (g *Giver) agentStatus(ctx context.Context, tab string, blockId string) (st
 	}
 	isCommand := block.Meta.GetString(waveobj.MetaKey_Cmd, "") != ""
 	if !termupdate.IsLocalShellJob(job, isCommand) {
-		return AgentNotLocal, name
+		return AgentNotLocal, name, run
 	}
 	if !ok || !run.Running {
-		return AgentNoAgent, name
+		return AgentNoAgent, name, run
 	}
 	if !g.env.HasAdapter(run.Agent) {
-		return AgentNoAdapter, name
+		return AgentNoAdapter, name, run
 	}
 	switch run.State {
 	case molten.AgentStateWorking:
-		return AgentWorking, name
+		return AgentWorking, name, run
 	case molten.AgentStateWaiting:
-		return AgentWaiting, name
+		return AgentWaiting, name, run
 	case molten.AgentStateError:
-		return AgentError, name
+		return AgentError, name, run
 	}
-	return AgentReady, name
+	return AgentReady, name, run
+}
+
+// sameAgent: the run in the pane is the one the dialog showed, whichever state it is in now.
+func sameAgent(req GiveRequest, run molten.AgentRunInfo) bool {
+	if req.Agent == "" || req.Agent != run.Agent || req.Started != run.Started {
+		return false
+	}
+	return req.SessionId == "" || req.SessionId == run.SessionId
 }
 
 func refused(code string, name string, text *uimsg.Text, english string) GiveResult {
@@ -358,11 +442,15 @@ func (g *Giver) Give(ctx context.Context, req GiveRequest) GiveResult {
 		return refused(CodeUnsafe, "", uimsg.Make("filegive.unsafe"),
 			"The message holds what cannot be typed: nothing was typed.")
 	}
-	tab, err := g.env.TabOf(ctx, req.PanelBlockId)
-	if err != nil || tab == "" {
+	tab, ok := g.callersPanelTab(ctx, req.PanelBlockId, req.CallerTab)
+	if !ok {
 		return refusalOf(AgentOtherTab, "")
 	}
-	status, name := g.agentStatus(ctx, tab, req.AgentBlockId)
+	status, name, run := g.agentStatus(ctx, tab, req.AgentBlockId)
+	if run.Running && !sameAgent(req, run) {
+		return refused(CodeChanged, name, uimsg.Make("filegive.changed"),
+			"The agent in this panel is not the one the dialog showed: nothing was typed. Close the window and give the files again.")
+	}
 	if status != AgentReady {
 		return refusalOf(status, name)
 	}

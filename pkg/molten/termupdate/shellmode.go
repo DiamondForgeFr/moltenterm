@@ -22,8 +22,11 @@ import (
 //     refuses; a mode it did not follow (the process ran before the watch) gets the text without Enter. Its Ctrl+C
 //     resets the composer and its mode (rust-v0.180.0, chat_composer.rs: clear_for_ctrl_c), so where MoltenTerm
 //     empties the prompt anyway it does it with Ctrl+C;
+//   - Kimi Code opens the same mode with "!" (its documentation) and is treated as Claude Code: the watch follows the
+//     mode and a Backspace goes first. That key is not measured on Kimi Code (#2899, review of the file panel's give);
 //   - a text that itself starts with "!" never opens the mode (promptText);
-//   - other agents: no key is added; a text starting with "!" is refused, since what their "!" does is not known.
+//   - an agent whose mode the watch does not follow: no key is added and the text is typed without Enter; a text
+//     starting with "!" is refused, since what its "!" does is not known.
 //
 // makePromptEntry and clearLineKeys are the one way into a prompt: a new path that types text calls them rather than
 // rebuilding the steps.
@@ -51,7 +54,7 @@ type shellExit struct {
 func leaveShellMode(agent string, in AgentInputState) shellExit {
 	ruledOut := in.ShellKnown && !in.Shell
 	switch agent {
-	case molten.AgentIdClaude:
+	case molten.AgentIdClaude, molten.AgentIdKimi:
 		if ruledOut {
 			return shellExit{enter: true}
 		}
@@ -62,7 +65,8 @@ func leaveShellMode(agent string, in AgentInputState) shellExit {
 		}
 		return shellExit{enter: ruledOut}
 	}
-	return shellExit{enter: true}
+	// An agent whose mode the watch does not follow: the text waits, and the developer presses Enter.
+	return shellExit{}
 }
 
 // promptText returns text as it is pasted so that the agent reads it as a message; ok false: the agent would run it
