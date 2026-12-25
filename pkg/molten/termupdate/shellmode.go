@@ -120,7 +120,7 @@ func clearLineKeys(agent string, in AgentInputState, atRest bool) ([]string, boo
 	switch agent {
 	case molten.AgentIdClaude:
 		clear := keyClearLine
-		if atRest && (in.Own || in.Foreign || !in.Known) {
+		if atRest && (in.Own || in.Foreign || !in.Known || in.Restored) {
 			clear = keyClearInput
 		}
 		return append([]string{clear}, leaveShellMode(agent, in).keys...), true

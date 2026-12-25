@@ -187,7 +187,7 @@ func (w *watcher) syncConversation() {
 		return
 	}
 	held := h.timelineHeld()
-	if !w.convWanted {
+	if !w.convWanted.Load() {
 		if held {
 			h.releaseTimeline()
 		}
@@ -204,8 +204,11 @@ func (w *watcher) syncConversation() {
 // conversationKey changes with what a conversation view shows: the watcher's state, the timeline's revision and what the
 // strip of sub-agents holds. A sub-agent ends, is found quiet or starts waiting with no record in the transcript, so no
 // turn changes: the session's version and the lead work's revision are the ones that move then.
+//
+// In the app only the loop calls it, after it wrote convWanted; a test calls it from its own goroutine while the loop runs,
+// which is why convWanted is atomic (the race detector found the plain field, #3097).
 func (w *watcher) conversationKey() (string, int64) {
-	if !w.convWanted {
+	if !w.convWanted.Load() {
 		return "", 0
 	}
 	w.lock.Lock()
@@ -255,6 +258,12 @@ func (w *watcher) conversation(since int64) ConversationView {
 		// The loop found the agent's run and has not yet looked for its session: "not found" is not the answer yet, and a
 		// view that took it for one would put the terminal back for a moment that is over by its next question.
 		v.Status = ConvStatusLoading
+		return v
+	}
+	if w.newSession && w.path == "" && w.hasRun && !w.ended && w.agent != "" && w.m.readsConversation(w.agent) {
+		// The agent's own hook reported, for this terminal and this run, a session it has not written yet (Claude Code writes
+		// its transcript with the first message): the conversation is empty, and its first message may be written here (#3097).
+		v.Status, v.Rev, v.Session = ConvStatusReady, w.newSessionRev, &ConversationSession{}
 		return v
 	}
 	if text, message := w.conversationReason(); text != nil {

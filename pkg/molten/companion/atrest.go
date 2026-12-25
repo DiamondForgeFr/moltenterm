@@ -17,6 +17,10 @@ const (
 	// RestTurn: no call waits, but the last turn's end is not recorded (an agent that writes none looks like this when it
 	// rests, so only a run without hooks takes it for work).
 	RestTurn = "turn"
+	// RestUnanswered: the last turn holds the developer's message and nothing the agent wrote for it yet. It is the look of a
+	// turn the agent has just begun, and of one stopped before it wrote anything, after which Claude Code puts the message
+	// back in its prompt (#3097). A reader that does not tell it apart takes it as RestTurn.
+	RestUnanswered = "unanswered"
 	// RestNone: the transcript is the pane's for certain and the agent has not written it yet (Claude Code runs
 	// SessionStart before it writes the first record): it shows no call.
 	RestNone = "none"
@@ -35,8 +39,14 @@ const (
 // hooks report no states, that the agent is not in the middle of something, and a veto for a run whose hooks do (a call
 // that waits for its result is a dialog that may be open). The answer is read to the end of the transcript, never from a
 // part of it.
+//
+// A session the agent's own hook reported for this run and that it has not written yet (a new session, #3097) is looked at
+// too: it shows RestNone until its first record.
 func ConversationRest(blockId string) string {
 	agent, path, ok := LinkedSession(blockId)
+	if !ok || path == "" {
+		agent, path, ok = PendingSession(blockId)
+	}
 	if !ok || path == "" {
 		return RestUnknown
 	}
@@ -134,6 +144,8 @@ func restOfReader(r *SessionReader) string {
 	switch {
 	case r.PendingCalls() > 0:
 		return RestPending
+	case r.TurnOpen() && r.TurnUnanswered():
+		return RestUnanswered
 	case r.TurnOpen():
 		return RestTurn
 	}

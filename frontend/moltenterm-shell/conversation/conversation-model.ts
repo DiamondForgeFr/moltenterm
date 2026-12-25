@@ -71,6 +71,8 @@ export type ConvItem = {
     kind: ConvItemKind;
     at?: number;
     id?: string;
+    // The agent's message a call was made in: the calls of one message are steps of their own.
+    msgid?: string;
     text?: string;
     tool?: ConvToolCall;
     images?: ConvImage[];
@@ -374,6 +376,14 @@ export function waitingQuestions(state: ConversationState): string[] {
         }
     }
     return [];
+}
+
+// The last turn holds messages the agent queued and has not taken yet: stopping the agent sends them to it at once (the real
+// trials of #3070), which the stop says before it is pressed (#3097).
+export function holdsQueued(state: ConversationState): boolean {
+    const turns = state?.turns ?? [];
+    const last = turns[turns.length - 1];
+    return (last?.items ?? []).some((item) => item.kind === "queued");
 }
 
 // What a call's row says of its outcome, never more than the transcript shows: a call with no result in a turn that went

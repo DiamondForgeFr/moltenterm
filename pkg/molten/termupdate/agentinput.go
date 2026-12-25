@@ -166,6 +166,12 @@ type AgentInputState struct {
 	// since: its prompt is empty if the agent says its session started and rests (conversation.go, "the first message of a
 	// fresh run").
 	Fresh bool
+	// Restored: the agent was stopped while it worked on the line submitted last, and the prompt has not been seen emptied
+	// since: Claude Code puts a message it was stopped on before it wrote anything back in its prompt (#3097), which its
+	// transcript tells (conversation.go). RestoredForeign: that line was typed, at least in part, by someone other than
+	// MoltenTerm.
+	Restored        bool
+	RestoredForeign bool
 }
 
 // AgentInputInfo is what the panel shows before a command: the mode and whether a draft may be cleared.
@@ -198,7 +204,8 @@ func (u *Updater) AgentInputInfo(blockId string) AgentInputInfo {
 		return rtn
 	}
 	in := u.inputState(blockId)
-	rtn.Agent, rtn.Mode, rtn.Modes, rtn.Draft = run.Agent, in.Mode, in.Modes, in.Draft
+	restored, _ := u.restoredText(blockId, in)
+	rtn.Agent, rtn.Mode, rtn.Modes, rtn.Draft = run.Agent, in.Mode, in.Modes, in.Draft || restored
 	rtn.Effort = run.Settings.Effort
 	rtn.Efforts = u.offeredEfforts(run)
 	rtn.Models = agentcontinuity.ModelAliases(run.Agent)
@@ -291,6 +298,7 @@ func (u *Updater) AgentInput(ctx context.Context, req AgentInputRequest) AgentIn
 		}
 	}
 	in := u.inputState(req.BlockId)
+	restored, _ := u.restoredText(req.BlockId, in)
 	// A command typed into the shell mode, or after a line Ctrl+U left, would run as a shell command (#3094). Asked before
 	// the confirmation: the user never agrees to a clear that cannot be done (#3152).
 	clear, ok := clearLineKeys(agent, in, in.Precise)
@@ -301,7 +309,7 @@ func (u *Updater) AgentInput(ctx context.Context, req AgentInputRequest) AgentIn
 		}
 		return base(refusedClear(name, in, in.Precise))
 	}
-	if cmd.ClearsLine() && !req.ConfirmedDraft && in.Draft {
+	if cmd.ClearsLine() && !req.ConfirmedDraft && (in.Draft || restored) {
 		return base(refused(InputReasonDraft, uimsg.Make("termupdate.input.draft", "agent", name),
 			fmt.Sprintf("An unsent message in %s will be cleared.", name)))
 	}
