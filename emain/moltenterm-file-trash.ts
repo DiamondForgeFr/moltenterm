@@ -9,21 +9,26 @@
 // `wsh` and `molten`, which speak to the backend, and neither has this channel. The page's own preload is a different
 // preload that exposes none of this.
 //
-// What it does with a path. It checks it (checkedTrashPath), looks at it without following a link (lstat), and hands that
-// very path to the system trash, which moves the entry, a link included, as itself. It never deletes: there is no
-// unlink, rm or rename in this file, and when the trash refuses an entry, the entry stays where it is and the caller is
-// told so. A permanent deletion is a different, asked action, on a connection only.
+// What it does with a path. It reads a leading "~/" as this computer's home folder (the listing names every entry below
+// it that way), checks the path (checkedTrashPath), looks at it without following a link (lstat), and hands that very
+// path to the system trash, which moves the entry, a link included, as itself. It never deletes: there is no unlink, rm
+// or rename in this file, and when the trash refuses an entry, the entry stays where it is and the caller is told so. A
+// permanent deletion is a different, asked action, on a connection only.
 
 import * as electron from "electron";
 import { lstat, realpath } from "node:fs/promises";
 import os from "node:os";
 import nodePath from "node:path";
 import type { TrashResult } from "../frontend/util/moltenterm-file-trash";
+import { expandNativeHome } from "./moltenterm-home-path";
 import { handleAppIpc } from "./moltenterm-privileged-ipc";
 
 // must match the channel in emain/preload.ts
 const TrashItemChannel = "moltenterm-trash-item";
 const MaxPathLength = 4096;
+
+// What looking at an entry tells that identifies it on its volume: the device and the inode (the file index on Windows).
+export type EntryIdentity = { dev?: number | bigint; ino?: number | bigint };
 
 export type FileTrashDeps = {
     // The path rules of the platform the paths come from (the host's own by default).
@@ -31,7 +36,7 @@ export type FileTrashDeps = {
     platform: string;
     homeDir: () => string;
     // Looks at the path without following a final link; rejects with the system's error when nothing is there.
-    lstat: (target: string) => Promise<unknown>;
+    lstat: (target: string) => Promise<EntryIdentity>;
     realpath: (target: string) => Promise<string>;
     trashItem: (target: string) => Promise<void>;
 };
@@ -41,16 +46,19 @@ function makeDefaultDeps(): FileTrashDeps {
         path: nodePath,
         platform: process.platform,
         homeDir: () => os.homedir(),
-        lstat,
+        lstat: (target) => lstat(target, { bigint: true }),
         realpath,
         trashItem: (target) => electron.shell.trashItem(target),
     };
 }
 
-// Names that are the same on a volume that ignores case (Windows, and macOS by default): a refusal compares them folded,
-// which is the safe side on a volume that does not.
+// Names that are the same on a volume that ignores case (Windows, and macOS by default) and, on macOS, that ignore the
+// Unicode form of an accent: a refusal compares them folded, which is the safe side on a volume that does not.
 function fold(platform: string, value: string): string {
-    return platform === "win32" || platform === "darwin" ? value.toLowerCase() : value;
+    if (platform === "darwin") {
+        return value.normalize("NFC").toLowerCase();
+    }
+    return platform === "win32" ? value.toLowerCase() : value;
 }
 
 // Whether trashing `target` would take `home` with it: it is the home folder, or a folder that holds it.
@@ -60,9 +68,20 @@ function coversHome(target: string, home: string, deps: Pick<FileTrashDeps, "pat
     return rel === "" || (!outside && !deps.path.isAbsolute(rel));
 }
 
-// The cleaned absolute path of an entry the window names, or null. Only an absolute path of this computer passes: "~"
-// and relative paths would depend on a folder the window does not control, a ".." segment is refused rather than
-// resolved (it is never what a listing shows), and a root, the home folder and a folder that holds it are never trashed.
+// Windows reads a device prefix as another way to write the same path, and drops a dot or a space that ends a name: both
+// would name the home folder by a path the comparison by name does not see. A listing never shows either.
+function hasWindowsAlias(value: string): boolean {
+    if (/^[\\/]{2}[?.][\\/]/.test(value)) {
+        return true;
+    }
+    return value.split(/[\\/]/).some((segment) => segment !== "." && segment !== ".." && /[. ]$/.test(segment));
+}
+
+// The cleaned absolute path of an entry the window names, or null. The listing of this computer names an entry below
+// the home folder "~/...": that is read as the home folder's path first, and the same rules apply to it. Only an
+// absolute path of this computer passes: "~" alone is the home folder, which is never trashed, relative paths would
+// depend on a folder the window does not control, a ".." segment is refused rather than resolved (it is never what a
+// listing shows), and a root, the home folder and a folder that holds it are never trashed.
 export function checkedTrashPath(
     value: unknown,
     deps: Pick<FileTrashDeps, "path" | "platform" | "homeDir"> = makeDefaultDeps()
@@ -70,19 +89,23 @@ export function checkedTrashPath(
     if (typeof value !== "string" || value === "" || value.length > MaxPathLength || value.includes("\0")) {
         return null;
     }
+    const home = deps.homeDir();
+    const expanded = expandNativeHome(value, home, deps.platform);
+    if (expanded == null) {
+        return null;
+    }
     const { path } = deps;
     const windows = path.sep === "\\";
-    if (!path.isAbsolute(value) || (windows && path.parse(value).root.length < 2)) {
+    if (!path.isAbsolute(expanded) || (windows && (path.parse(expanded).root.length < 2 || hasWindowsAlias(expanded)))) {
         return null;
     }
-    if (value.split(windows ? /[\\/]/ : "/").includes("..")) {
+    if (expanded.split(windows ? /[\\/]/ : "/").includes("..")) {
         return null;
     }
-    const resolved = path.resolve(value);
+    const resolved = path.resolve(expanded);
     if (path.parse(resolved).root === resolved) {
         return null;
     }
-    const home = deps.homeDir();
     if (home !== "" && coversHome(resolved, path.resolve(home), deps)) {
         return null;
     }
@@ -102,6 +125,52 @@ async function namesHomeByAlias(target: string, deps: FileTrashDeps): Promise<bo
     } catch {
         return false;
     }
+}
+
+// A name for a thing on its volume that no spelling changes: its device and its inode. A volume that gives no inode (or a
+// zero one, as some network shares and FAT do) identifies nothing, so nothing is compared.
+function identityOf(stat: EntryIdentity): string | null {
+    if (stat == null || stat.dev == null || stat.ino == null || String(stat.ino) === "0") {
+        return null;
+    }
+    return `${stat.dev}:${stat.ino}`;
+}
+
+// The identities of the home folder and of every folder above it, by the path it is given and by its real place: what
+// trashing any of them would take with it, whatever the entry's path calls it (another spelling of an accent, a short
+// name, a link, a mount).
+async function homeAndParentsIdentities(deps: FileTrashDeps): Promise<Set<string>> {
+    const home = deps.homeDir();
+    const found = new Set<string>();
+    if (home === "") {
+        return found;
+    }
+    const starts = [deps.path.resolve(home)];
+    try {
+        starts.push(await deps.realpath(home));
+    } catch {
+        // The home folder's real place is another name for it; without it the given path still counts.
+    }
+    const names = new Set<string>();
+    for (const start of starts) {
+        for (let dir = start; !names.has(dir); dir = deps.path.dirname(dir)) {
+            names.add(dir);
+            if (deps.path.dirname(dir) === dir) {
+                break;
+            }
+        }
+    }
+    for (const name of names) {
+        try {
+            const id = identityOf(await deps.lstat(name));
+            if (id != null) {
+                found.add(id);
+            }
+        } catch {
+            // A folder that cannot be looked at cannot be compared; the other names still are.
+        }
+    }
+    return found;
 }
 
 function codeOf(e: unknown): string {
@@ -135,10 +204,15 @@ export async function trashFile(value: unknown, deps: FileTrashDeps = makeDefaul
     if (target == null || (await namesHomeByAlias(target, deps))) {
         return "invalid";
     }
+    let seen: EntryIdentity;
     try {
-        await deps.lstat(target);
+        seen = await deps.lstat(target);
     } catch (e) {
         return resultOfError(e);
+    }
+    const id = identityOf(seen);
+    if (id != null && (await homeAndParentsIdentities(deps)).has(id)) {
+        return "invalid";
     }
     try {
         await deps.trashItem(target);

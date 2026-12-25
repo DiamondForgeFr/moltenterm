@@ -16368,6 +16368,10 @@
                 "one": "{count} not deleted",
                 "other": "{count} not deleted"
             },
+            "unknown": {
+                "one": "{count} without an answer",
+                "other": "{count} without an answer"
+            },
             "stopped": "Stopped after {done} of {total}",
             "othersWent": "The others went through.",
             "left": {
@@ -16383,6 +16387,7 @@
             "busy": "In use by another app",
             "invalid": "This path cannot be moved to the trash",
             "refused": "The trash did not take it",
+            "noAnswer": "No answer in time, it may still be running",
             "other": "It could not be removed"
         }
     },

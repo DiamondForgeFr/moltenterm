@@ -49,12 +49,13 @@ function writeToClipboard(text: string): Promise<void> {
 
 export async function copyPaths(
     ctx: Pick<SelectionActionContext, "paths" | "conn">,
-    write: ClipboardWriter = writeToClipboard
+    write: ClipboardWriter = writeToClipboard,
+    home?: string
 ): Promise<boolean> {
     if (ctx.paths.length === 0) {
         return false;
     }
-    await write(pathsText(ctx.paths, ctx.conn));
+    await write(pathsText(ctx.paths, ctx.conn, home));
     return true;
 }
 

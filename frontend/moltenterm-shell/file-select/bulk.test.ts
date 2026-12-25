@@ -46,7 +46,14 @@ describe("runBulk", () => {
             "refresh",
         ]);
         expect(maxInFlight).toBe(1);
-        expect(report).toEqual({ total: 4, done: ["a", "b", "c", "d"], failed: [], left: [], cancelled: false });
+        expect(report).toEqual({
+            total: 4,
+            done: ["a", "b", "c", "d"],
+            failed: [],
+            unknown: [],
+            left: [],
+            cancelled: false,
+        });
     });
 
     it("keeps going after a failure and reports each failed entry with its reason", async () => {
@@ -140,7 +147,7 @@ describe("runBulk", () => {
         const refresh = vi.fn();
         const report = await runBulk({ items: ["a", "b"], cancel, run, refresh });
         expect(run).not.toHaveBeenCalled();
-        expect(report).toEqual({ total: 2, done: [], failed: [], left: ["a", "b"], cancelled: true });
+        expect(report).toEqual({ total: 2, done: [], failed: [], unknown: [], left: ["a", "b"], cancelled: true });
         expect(refresh).toHaveBeenCalledTimes(1);
     });
 
@@ -157,7 +164,121 @@ describe("runBulk", () => {
                 return Ok;
             },
         });
-        expect(report).toEqual({ total: 2, done: ["a", "b"], failed: [], left: [], cancelled: false });
+        expect(report).toEqual({ total: 2, done: ["a", "b"], failed: [], unknown: [], left: [], cancelled: false });
+    });
+
+    // #2899 review (item 6): an entry that never answers must not hold the run, or the panel, for ever.
+    describe("an entry that never answers", () => {
+        it("ends the run once the caller gives up waiting: that entry is unknown, the rest are left alone", async () => {
+            const cancel = makeBulkCancel();
+            const never = new Promise<BulkOutcome>(() => {});
+            const started: string[] = [];
+            const refresh = vi.fn();
+            const running = runBulk({
+                items: ["a", "b", "c", "d"],
+                cancel,
+                refresh,
+                unknownReason: () => "no answer",
+                run: (item) => {
+                    started.push(item);
+                    return item === "b" ? never : Promise.resolve(Ok);
+                },
+            });
+            await vi.waitFor(() => expect(started).toEqual(["a", "b"]), Deadline);
+            expect(refresh).not.toHaveBeenCalled();
+            cancel.abandon();
+            const report = await running;
+            expect(started).toEqual(["a", "b"]);
+            expect(report.done).toEqual(["a"]);
+            expect(report.failed).toEqual([]);
+            expect(report.unknown).toEqual([{ item: "b", reason: "no answer" }]);
+            expect(report.left).toEqual(["c", "d"]);
+            expect(report.cancelled).toBe(true);
+            expect(refresh).toHaveBeenCalledTimes(1);
+        });
+
+        it("changes nothing when the abandoned entry answers later, and nothing rejects unhandled", async () => {
+            const cancel = makeBulkCancel();
+            const gate = makeGate();
+            const refresh = vi.fn();
+            let late: Promise<BulkOutcome>;
+            const running = runBulk({
+                items: ["a", "b"],
+                cancel,
+                refresh,
+                run: (item) => {
+                    if (item !== "a") {
+                        return Promise.resolve(Ok);
+                    }
+                    late = gate.promise.then(() => {
+                        throw new Error("answered too late");
+                    });
+                    return late;
+                },
+            });
+            cancel.abandon();
+            const report = await running;
+            const before = JSON.stringify(report);
+            gate.open();
+            await late.catch(() => {});
+            await Promise.resolve();
+            expect(JSON.stringify(report)).toBe(before);
+            expect(report.unknown.map((entry) => entry.item)).toEqual(["a"]);
+            expect(report.left).toEqual(["b"]);
+            expect(refresh).toHaveBeenCalledTimes(1);
+        });
+
+        it("counts an entry that says it got no answer as unknown, neither done nor failed, and goes on", async () => {
+            const report = await runBulk({
+                items: ["a", "b", "c"],
+                refresh: () => {},
+                run: async (item) => (item === "b" ? { ok: false, unknown: true, reason: "late" } : Ok),
+            });
+            expect(report.done).toEqual(["a", "c"]);
+            expect(report.failed).toEqual([]);
+            expect(report.unknown).toEqual([{ item: "b", reason: "late" }]);
+            expect(report.cancelled).toBe(false);
+        });
+
+        it("waits as before for an entry that answers while it is only cancelled, not abandoned", async () => {
+            const cancel = makeBulkCancel();
+            const gate = makeGate();
+            const running = runBulk({
+                items: ["a", "b"],
+                cancel,
+                refresh: () => {},
+                run: async (item) => {
+                    if (item === "a") {
+                        await gate.promise;
+                    }
+                    return Ok;
+                },
+            });
+            cancel.cancel();
+            gate.open();
+            const report = await running;
+            expect(report.done).toEqual(["a"]);
+            expect(report.unknown).toEqual([]);
+            expect(report.left).toEqual(["b"]);
+        });
+    });
+
+    it("keeps the system's own words apart from ours: a reason and the detail under it", async () => {
+        const report = await runBulk({
+            items: ["a", "b"],
+            refresh: () => {},
+            describeError: (e) => ({ reason: "It could not be removed", detail: String((e as Error).message) }),
+            run: async (item) => {
+                if (item === "a") {
+                    throw new Error("device or resource busy");
+                }
+                return { ok: false, reason: "ours", detail: "theirs" };
+            },
+        });
+        expect(report.failed).toEqual([
+            { item: "a", reason: "It could not be removed", detail: "device or resource busy" },
+            { item: "b", reason: "ours", detail: "theirs" },
+        ]);
     });
 
     it("refreshes the listing exactly once, whatever the ending", async () => {

@@ -28,6 +28,7 @@ import {
     fileConfineHeaderElems,
 } from "../../../moltenterm-shell/file-confine/file-confine";
 import { FileCopyModel } from "../../../moltenterm-shell/file-copy/file-copy"; // MOLTENTERM-PATCH (#2115)
+import { makePreviewFileRemove } from "./preview-file-remove"; // MOLTENTERM-PATCH (#2899)
 import { FileFilterModel } from "../../../moltenterm-shell/file-filter/file-filter"; // MOLTENTERM-PATCH (#1625)
 import { lazyViewComponent } from "../../../moltenterm-shell/lazy/view-lazy"; // MOLTENTERM-PATCH (#2846)
 import { makeDirectoryDefaultMenuItems } from "./preview-directory-utils";
@@ -187,6 +188,7 @@ export class PreviewModel implements ViewModel {
     refreshVersion: PrimitiveAtom<number>;
     directorySearchActive: PrimitiveAtom<boolean>;
     refreshCallback: () => void;
+    fileRemove = makePreviewFileRemove(this); // MOLTENTERM-PATCH (#2899): outlives the view of a folder
     directoryKeyDownHandler: (waveEvent: WaveKeyboardEvent) => boolean;
     codeEditKeyDownHandler: (waveEvent: WaveKeyboardEvent) => boolean;
     env: PreviewEnv;
