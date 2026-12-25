@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -48,7 +49,21 @@ const (
 	apiRequestTimeout = 10 * time.Minute
 	// The time a call's or a launch's record and its process take to show, and a Monitor's last report to land.
 	evidenceSlack = time.Minute
+	// How long every file a follow holds was left unchanged before it is called dead (#3095): a writer outside the lead's
+	// processes, which cannot be seen, is given that long to write again.
+	deadFollowQuiet = SubagentQuietAfter
+	// How deep a follow's processes are looked for under its command's shell.
+	maxFollowDepth = 16
 )
+
+// The processes a follow is made of (#3095): the follow itself, the filters a pipe gives its lines to and the shells
+// that run them, by the kernel's short name. Any other process in the command is work.
+var followNames = map[string]bool{"tail": true}
+
+var followHelperNames = map[string]bool{
+	"grep": true, "egrep": true, "fgrep": true, "head": true, "sed": true, "awk": true, "cut": true, "tr": true,
+	"sh": true, "bash": true, "zsh": true, "dash": true,
+}
 
 // envMs is a duration in milliseconds an environment variable sets, def when it is absent or not a number.
 func envMs(name string, def time.Duration) int64 {
@@ -69,9 +84,12 @@ type workEvidence struct {
 	leadCwd   string
 	cwd       func(pid int32) string
 	openFiles func(pid int32) []string
-	cwds      map[int32]string
-	files     map[int32][]string
-	resolved  map[string]string
+	// modTime: a file's last change in Unix milliseconds, false when it cannot be read; nil reads none, so that no
+	// follow is called dead (#3095).
+	modTime  func(path string) (int64, bool)
+	cwds     map[int32]string
+	files    map[int32][]string
+	resolved map[string]string
 	// shared: the folders more than one listed sub-agent works in, which prove nothing of either.
 	shared map[string]bool
 }
@@ -85,22 +103,144 @@ func makeWorkEvidence(now int64, table *proctree.Table, lead int32, leadStartMs 
 		return nil
 	}
 	return &workEvidence{
-		now: now, table: table, lead: lead, cwd: cwd, openFiles: openFiles,
+		now: now, table: table, lead: lead, cwd: cwd, openFiles: openFiles, modTime: fileModTime,
 		cwds: map[int32]string{}, files: map[int32][]string{}, resolved: map[string]string{}, shared: map[string]bool{},
 	}
 }
 
+// fileModTime is a file's last change, read from its metadata only.
+func fileModTime(path string) (int64, bool) {
+	info, err := os.Stat(path)
+	if err != nil || !info.Mode().IsRegular() {
+		return 0, false
+	}
+	return info.ModTime().UnixMilli(), true
+}
+
 // load walks the lead's processes the first time a sub-agent needs them: none does when every one finished cleanly.
+// The commands that only follow files nobody writes any more are left out (deadFollows): they are no work.
 func (e *workEvidence) load() {
 	if e.loaded {
 		return
 	}
 	e.loaded = true
 	e.procs = e.table.Descendants(e.lead)
-	if len(e.procs) > maxEvidenceProcs {
+	whole := len(e.procs) <= maxEvidenceProcs
+	if !whole {
 		e.procs = e.procs[:maxEvidenceProcs]
 	}
 	e.leadCwd = e.folder(e.cwd(e.lead))
+	if !whole {
+		return
+	}
+	if dead := e.deadFollows(); len(dead) > 0 {
+		e.procs = slices.DeleteFunc(e.procs, func(p *proctree.Proc) bool { return dead[p.Pid] })
+	}
+}
+
+// A wait that cannot end (#3095). A sub-agent waited for its tests with `tail -f run.output | grep -m 1 done`; the run
+// ended without the line, the log never grew again, and the follow never exits: its process wrote the task's output
+// and the sub-agent read "waiting for its command" for 22 hours, at work for every surface and in the agents' budget.
+// A command is such a follow, on evidence, when every process of it (the lead's child that runs it and everything
+// under that) is a follow (tail) or a filter or shell around it, at least one follows, and every file they hold is held
+// by no other process of the lead and unchanged for deadFollowQuiet. A writer of the lead (the tests, `molten ci run`)
+// holds its file however quiet it is, so a long run keeps counting; a file whose change cannot be read, a process whose
+// files cannot be read, or a tree cut at maxEvidenceProcs leaves the command alive. Nothing is stopped: it is only no
+// longer counted as work.
+func (e *workEvidence) deadFollows() map[int32]bool {
+	if e.modTime == nil {
+		return nil
+	}
+	commands := map[int32][]*proctree.Proc{}
+	for _, p := range e.procs {
+		if root := e.commandRoot(p); root > 0 {
+			commands[root] = append(commands[root], p)
+		}
+	}
+	held := map[string]map[int32]bool{}
+	heldBy := func(path string) map[int32]bool {
+		if h, ok := held[path]; ok {
+			return h
+		}
+		h := map[int32]bool{}
+		for _, p := range e.procs {
+			if slices.Contains(e.filesOf(p.Pid), path) {
+				h[p.Pid] = true
+			}
+		}
+		held[path] = h
+		return h
+	}
+	var dead map[int32]bool
+	for _, procs := range commands {
+		if !e.followOnly(procs, heldBy) {
+			continue
+		}
+		if dead == nil {
+			dead = map[int32]bool{}
+		}
+		for _, p := range procs {
+			dead[p.Pid] = true
+		}
+	}
+	return dead
+}
+
+// commandRoot is the lead's child a process runs under: the command's own shell, 0 when the chain is not the lead's.
+func (e *workEvidence) commandRoot(p *proctree.Proc) int32 {
+	for depth := 0; p != nil && depth < maxFollowDepth; depth++ {
+		if p.Ppid == e.lead {
+			return p.Pid
+		}
+		p = e.table.Get(p.Ppid)
+	}
+	return 0
+}
+
+// followOnly tells whether a command's processes only follow files nobody writes any more (deadFollows).
+func (e *workEvidence) followOnly(procs []*proctree.Proc, heldBy func(string) map[int32]bool) bool {
+	in := make(map[int32]bool, len(procs))
+	follows := false
+	for _, p := range procs {
+		if !followNames[p.Name] && !followHelperNames[p.Name] {
+			return false
+		}
+		follows = follows || followNames[p.Name]
+		in[p.Pid] = true
+	}
+	if !follows {
+		return false
+	}
+	for _, p := range procs {
+		files := e.filesOf(p.Pid)
+		if followNames[p.Name] && len(e.followedFiles(files)) == 0 {
+			return false
+		}
+		for _, f := range e.followedFiles(files) {
+			changed, ok := e.modTime(f)
+			if !ok || e.now-changed < deadFollowQuiet.Milliseconds() {
+				return false
+			}
+			for pid := range heldBy(f) {
+				if !in[pid] {
+					return false
+				}
+			}
+		}
+	}
+	return true
+}
+
+// followedFiles are the files a process holds, its terminal and the system's devices left out.
+func (e *workEvidence) followedFiles(files []string) []string {
+	var rtn []string
+	for _, f := range files {
+		if f == "" || !filepath.IsAbs(f) || strings.HasPrefix(f, "/dev/") {
+			continue
+		}
+		rtn = append(rtn, f)
+	}
+	return rtn
 }
 
 // folder is an absolute folder, cleaned and with its symbolic links resolved (/tmp is /private/tmp on macOS): a

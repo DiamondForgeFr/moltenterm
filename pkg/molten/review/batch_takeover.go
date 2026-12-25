@@ -54,7 +54,8 @@ func (b *BatchRunner) takenOverOf(run BatchRun) []int {
 
 // workingOnPr: a panel or a sub-agent works on the PR, or waits for the developer on it, on the index's evidence (the
 // launchers' gate, owners.go). A background agent is only a guess from the worktree's activity, and the queue's own
-// terminal is the attempt whose failure is being answered: neither counts.
+// terminal is the attempt whose failure is being answered: neither counts, nor does a sub-agent that waits only on its
+// own background commands (#3095).
 func (r *Restarter) workingOnPr(ctx context.Context, run BatchRun, it BatchItem) bool {
 	g, ok := r.gateKnown(ctx, RestartRequest{PrKey: PrKey{Repo: run.Repo, Number: it.Number}, Dir: run.Dir, HeadRef: it.HeadRef,
 		Ticket: it.Ticket})
@@ -69,7 +70,7 @@ func (r *Restarter) workingOnPr(ctx context.Context, run BatchRun, it BatchItem)
 		case mission.UpcomingAgentPanel:
 			return row.agent.BlockId != "" && row.agent.BlockId != run.BlockId
 		case mission.UpcomingAgentSubagent:
-			return true
+			return !row.agent.Waiting
 		}
 		return false
 	})

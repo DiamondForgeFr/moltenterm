@@ -264,6 +264,8 @@ export function AgentBar({
     const said = facts.held != null || !!work || !!elsewhere;
     // A finished sub-agent says its state once, with its time: "finished 13 min ago".
     const finishedLine = !taskShown && !said && subagent && facts.subState === "done" ? barTime : "";
+    // #3095: a sub-agent whose turn ended and that waits only on its own background commands says so, never dominoes.
+    const waitsOnWork = subagent && facts.subState === "running" && !!facts.leftover;
     const stateText = taskShown
         ? task.text
         : work
@@ -274,16 +276,18 @@ export function AgentBar({
               ? serverText(facts.held.text, facts.held.english)
               : finishedLine
                 ? finishedLine
-                : subagent
-                  ? t(`reviewsAgents.subagent.state.${facts.subState ?? "running"}`)
-                  : signedBackground
-                    ? t("reviewsAgents.state.signed")
-                    : barStateText(t, facts.state);
+                : waitsOnWork
+                  ? t("reviewsAgents.subagent.state.waiting")
+                  : subagent
+                    ? t(`reviewsAgents.subagent.state.${facts.subState ?? "running"}`)
+                    : signedBackground
+                      ? t("reviewsAgents.state.signed")
+                      : barStateText(t, facts.state);
     const timeText = finishedLine ? "" : barTime;
     const signed = signersSuffix(t, signers, facts.name);
     const rail = stuck ? "waiting" : facts.state;
     // A working agent shows the dominoes in place of the word, which stays its accessible name (#1060).
-    const dominoOnly = !taskShown && !said && !finishedLine && facts.state === "working";
+    const dominoOnly = !taskShown && !said && !finishedLine && !waitsOnWork && facts.state === "working";
     const goTo = (e: React.MouseEvent, blockId: string) => {
         e.stopPropagation();
         fireAndForget(() => showPanel(blockId));
@@ -357,7 +361,7 @@ export function AgentBar({
                     {stateText}
                 </span>
             )}
-            {!dominoOnly && !stuck && (facts.state === "working" || facts.state === "background") ? (
+            {!dominoOnly && !stuck && !waitsOnWork && (facts.state === "working" || facts.state === "background") ? (
                 <DominoLoader
                     className={facts.state === "working" ? "text-[var(--mt-state-working)]" : "text-secondary"}
                 />

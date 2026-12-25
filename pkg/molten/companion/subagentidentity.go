@@ -55,6 +55,9 @@ type SubagentIdentity struct {
 	// Waiting: its last turn ended on background work of its own that has not reported yet (#2498): it runs on,
 	// although its meta says finished, and goes quiet only after SubagentWaitingQuietAfter of silence.
 	Waiting bool
+	// Awaiting: one of its own sub-agents runs, and it waits on it (holdAwaitedParents, #2587). That is work of its own,
+	// unlike a wait on its background commands alone (#3095).
+	Awaiting bool
 	// Jobs: the background commands and monitors its transcript started and has not seen end, the oldest first (#2502).
 	Jobs []molten.BackgroundJob
 	// FirstWrite: when its transcript began, in Unix milliseconds, 0 when unknown (#2502): the age a window shows.
@@ -483,7 +486,11 @@ func holdAwaitedParents(ids []SubagentIdentity) {
 	}
 	for i := range ids {
 		id := &ids[i]
-		if awaited[id.AgentId] && id.State != SubagentRunning {
+		if !awaited[id.AgentId] {
+			continue
+		}
+		id.Awaiting = true
+		if id.State != SubagentRunning {
 			id.Finished, id.Ended, id.Waiting, id.State = false, 0, true, SubagentRunning
 		}
 	}

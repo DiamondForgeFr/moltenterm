@@ -287,9 +287,10 @@ const QuietKinds = new Set<CardStateKind>([
 ]);
 
 // agentLineMoves: an agent line shows the dominoes (reviews-agent-bar.tsx) while its agent works or runs in the
-// background, unless it tells a stopped task. The card reads the same so it never shows a second animation.
+// background, unless it tells a stopped task or a sub-agent's wait on its own background commands (#3095). The card
+// reads the same so it never shows a second animation.
 export function agentLineMoves(agent: AgentBarFacts, stoppedTask: boolean): boolean {
-    if (agent == null || stoppedTask) {
+    if (agent == null || stoppedTask || (agent.kind === "subagent" && agent.leftover)) {
         return false;
     }
     return agent.state === "working" || agent.state === "background";
@@ -423,10 +424,17 @@ export function launchTakenOver(input: CardInput): boolean {
 // leftoverWorkOnly: no agent said to work on the branch works on the pull request itself, on evidence. Each is a
 // background agent, which wavesrv guesses from its worktree's recent changes (BackgroundActivityWindow, #2879), or a
 // panel whose own turn ended and whose work is only what that turn left running, none of it tied to the branch (#2902,
-// leftoverWork): a count of background tasks proves no work on this pull request.
+// leftoverWork): a count of background tasks proves no work on this pull request. #3095: so is a sub-agent whose turn
+// ended and that waits only on its own background commands; one in its turn, or waiting on its own sub-agents, works.
 function leftoverWorkOnly(agents: AgentBarFacts[]): boolean {
     const working = agents.filter(isWorking);
-    return working.length > 0 && working.every((a) => a.kind === "background" || (a.kind === "panel" && a.leftover));
+    return working.length > 0 && working.every(isLeftover);
+}
+
+function isLeftover(agent: AgentBarFacts): boolean {
+    return (
+        agent?.kind === "background" || ((agent?.kind === "panel" || agent?.kind === "subagent") && !!agent.leftover)
+    );
 }
 
 // The states where the pull request is the developer's to merge now.
@@ -510,10 +518,9 @@ function pickKind(input: CardInput, waiting: AgentBarFacts, working: AgentBarFac
     // #2879: a guess never outranks the pull request's own state. A ready pull request GitHub can merge, its checks
     // green, is the developer's to merge even while its worktree changed lately: the agent's line still shows under the
     // card, but the card is no longer "In progress". #2902: so is one whose lead's turn ended, whatever its background
-    // tasks claim. A panel in its turn, a sub-agent at work on it or a task's runner, on evidence, keeps it (#2712,
-    // #1796, #2890).
-    const leftover = working?.kind === "background" || (working?.kind === "panel" && working.leftover);
-    if (leftover && !pr.draft && working !== taskRunner(input) && leftoverWorkOnly(input.agents ?? [])) {
+    // tasks claim, and one whose sub-agent's turn ended on its own background commands (#3095). A panel in its turn, a
+    // sub-agent at work on it or a task's runner, on evidence, keeps it (#2712, #1796, #2890).
+    if (isLeftover(working) && !pr.draft && working !== taskRunner(input) && leftoverWorkOnly(input.agents ?? [])) {
         const own = pickKind(input, null, null);
         if (MergeKinds.has(own)) {
             return own;

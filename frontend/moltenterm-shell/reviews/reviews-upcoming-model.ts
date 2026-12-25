@@ -82,6 +82,8 @@ export type BranchAgent = {
     effort?: string;
     description?: string;
     state?: SubagentState;
+    // #3095: a running sub-agent whose turn ended and that waits only on background commands of its own.
+    waiting?: boolean;
     // #1955: a sub-agent's id in its CLI, which its lead continues it by.
     agentid?: string;
     // #1603: a background agent named by its work's signature; agentname is its CLI as signed, blockid the signer's
@@ -196,7 +198,8 @@ export type AgentBarFacts = {
     // A panel whose session only passed through the branch's worktree (#1841): idle here, its line says so.
     visiting?: boolean;
     // A panel at work only through what its ended turn left running, none of it tied to this branch (#2902,
-    // leftoverWork): its line still says what it claims, but it is no evidence of work on the branch.
+    // leftoverWork), or a sub-agent whose turn ended and that waits only on its own background commands (#3095): its
+    // line still says what it claims, but it is no evidence of work on the branch.
     leftover?: boolean;
     // The stop this panel made for a decision was settled by its lead or the developer (#1876): it is idle, and this
     // says who settled it and why. by is "" for the developer.
@@ -584,7 +587,8 @@ export function busyElsewhere(
 // leftoverWork (#2902): a panel on the branch whose main session's turn ended, at work only through what that turn left
 // running (its sub-agents, its background commands), with nothing that ties that work to this branch: none of its
 // running sub-agents is placed on the branch or the ticket, nor names the ticket or the PR in its task. Its count alone
-// is no evidence of work here; a lead kept "2 background tasks running" for a day on a pull request ready to merge.
+// is no evidence of work here; a lead kept "2 background tasks running" for a day on a pull request ready to merge. A
+// sub-agent that waits only on its own background commands (#3095) is such leftover work too, wherever it is placed.
 function leftoverWork(
     upcoming: UpcomingAnswer,
     info: AgentStateInfo,
@@ -601,6 +605,7 @@ function leftoverWork(
             a.kind === "subagent" &&
             a.parentblockid === info.blockid &&
             a.state !== "done" &&
+            !a.waiting &&
             worksOnBranchOrTicket(a, branch, own, prBranches, delivery)
     );
 }
@@ -723,6 +728,7 @@ function subagentFacts(a: BranchAgent, states: AgentStatesData): AgentBarFacts {
         effort: a.effort,
         description: a.description,
         subState,
+        ...(subState === "running" && a.waiting === true ? { leftover: true } : {}),
     };
 }
 
