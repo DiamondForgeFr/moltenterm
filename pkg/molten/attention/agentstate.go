@@ -175,10 +175,11 @@ type agentRecord struct {
 	waitBack    bool
 	// cancelledPath, cancelledEnd, cancelledAt: the request the transcript said was cancelled, where its interruption
 	// ends and when it was read; a late report of that wait does not bring it back. Until the state changes, or the
-	// main session reports again.
+	// main session reports again. interruptedAt: the interruption record's own date, when the turn ended.
 	cancelledPath string
 	cancelledEnd  int64
 	cancelledAt   int64
+	interruptedAt int64
 	// endedTurns: hook turns whose Stop already came; a late event of one cannot reopen its waiting state.
 	endedTurns map[string]bool
 	// settings: the run's model and effort level as the agent reported them (#549); a new record starts without.
@@ -374,7 +375,7 @@ func (a *agentStates) setStateLocked(blockId string, rec *agentRecord, state str
 		rec.fromActivity = false
 		rec.byHook, rec.answered = false, false
 		rec.waitTranscript, rec.waitOffset, rec.cancelUntil, rec.waitTyped, rec.waitDisarmed, rec.waitSince, rec.waitBack = "", 0, 0, 0, false, 0, false
-		rec.cancelledPath, rec.cancelledEnd, rec.cancelledAt = "", 0, 0
+		rec.cancelledPath, rec.cancelledEnd, rec.cancelledAt, rec.interruptedAt = "", 0, 0, 0
 	}
 	rec.state = state
 	rec.message = message
@@ -676,6 +677,8 @@ func (a *agentStates) applyReportLocked(req molten.AgentStateRequest, rec *agent
 		rec.settings = molten.AgentSettings{}
 		rec.subagents = nil
 		rec.endedTurns = nil
+		rec.hookTurnAt, rec.cancelKeyAt = 0, 0
+		rec.cancelledPath, rec.cancelledEnd, rec.cancelledAt, rec.interruptedAt = "", 0, 0, 0
 		a.forgetCommandsLocked(req.BlockId, rec)
 		a.markDirtyLocked(req.BlockId)
 	}
@@ -737,7 +740,7 @@ func (a *agentStates) applyReportLocked(req molten.AgentStateRequest, rec *agent
 		return nil, "", nil
 	}
 	if req.State != molten.AgentStateWaiting {
-		rec.cancelledPath, rec.cancelledEnd, rec.cancelledAt = "", 0, 0
+		rec.cancelledPath, rec.cancelledEnd, rec.cancelledAt, rec.interruptedAt = "", 0, 0, 0
 	}
 	entered := waitEntry{entered: previous != molten.AgentStateWaiting, turnSince: rec.hookTurnAt}
 	switch {

@@ -197,7 +197,7 @@ type cancelCheck struct {
 // cancelled.
 func (a *agentStates) settleCancelled() {
 	for _, c := range a.cancelChecks() {
-		found, end := claudeInterruptedAfter(c.path, c.offset, c.since)
+		found, end, at := claudeInterruptedAfter(c.path, c.offset, c.since)
 		if !found {
 			continue
 		}
@@ -206,7 +206,7 @@ func (a *agentStates) settleCancelled() {
 		if c.back && claudeTurnAfter(c.path, end) {
 			continue
 		}
-		a.cancelled(c, end)
+		a.cancelled(c, end, at)
 	}
 }
 
@@ -234,7 +234,7 @@ func (a *agentStates) cancelChecks() []cancelCheck {
 
 // cancelled applies a read interruption, unless the wait moved meanwhile: a hook reported a state, or a report of
 // another dialog came (a sub-agent's question, another transcript).
-func (a *agentStates) cancelled(c cancelCheck, end int64) {
+func (a *agentStates) cancelled(c cancelCheck, end int64, interruptedAt int64) {
 	a.lock.Lock()
 	defer a.lock.Unlock()
 	rec := a.records[c.blockId]
@@ -245,7 +245,10 @@ func (a *agentStates) cancelled(c cancelCheck, end int64) {
 	a.forgetSubagentsLocked(c.blockId, rec)
 	a.setStateLocked(c.blockId, rec, molten.AgentStateIdle, "")
 	now := a.now().UnixMilli()
-	rec.cancelledPath, rec.cancelledEnd, rec.cancelledAt = c.path, end, now
+	rec.cancelledPath, rec.cancelledEnd, rec.cancelledAt, rec.interruptedAt = c.path, end, now, interruptedAt
+	// The interrupted stretch is over, and so are the keys typed in it: a later wait never reads back to this
+	// interruption, already applied.
+	rec.hookTurnAt, rec.cancelKeyAt = 0, 0
 	// The interruption ends the turn as a Stop hook would (#3097): the requests the gate followed end with it
 	// (keepawake/flight.go), and so does the dialog the screen showed (termupdate); the key that cancelled answers nothing,
 	// and the rest is the transcript's proof, as good as a hook's.
@@ -278,16 +281,17 @@ func openTranscript(path string, offset int64) (*os.File, int64, bool) {
 }
 
 // claudeInterruptedAfter tells whether a Claude Code transcript holds, past offset, the record of the user
-// interrupting the turn, dated at or after since (Unix milliseconds), and where that record's line ends.
-func claudeInterruptedAfter(path string, offset int64, since int64) (bool, int64) {
+// interrupting the turn, dated at or after since (Unix milliseconds), where that record's line ends, and the record's
+// own date.
+func claudeInterruptedAfter(path string, offset int64, since int64) (bool, int64, int64) {
 	// A file shorter than at the wait's start is not the one the wait was read from.
 	f, _, ok := openTranscript(path, offset)
 	if !ok {
-		return false, 0
+		return false, 0, 0
 	}
 	defer f.Close()
-	found, read := transcriptInterrupted(io.LimitReader(f, cancelReadMax), since)
-	return found, offset + read
+	found, read, at := transcriptInterrupted(io.LimitReader(f, cancelReadMax), since)
+	return found, offset + read, at
 }
 
 // transcriptLines calls fn with each JSON Lines record of r, and with nil for a line longer than cancelLineMax, until
@@ -317,10 +321,29 @@ func transcriptLines(r io.Reader, fn func(line []byte) bool) (bool, int64) {
 }
 
 // transcriptInterrupted reads JSON Lines records for the interruption; a line longer than cancelLineMax is skipped.
-func transcriptInterrupted(r io.Reader, since int64) (bool, int64) {
-	return transcriptLines(r, func(line []byte) bool {
-		return line != nil && isInterruptRecord(line, since)
+func transcriptInterrupted(r io.Reader, since int64) (bool, int64, int64) {
+	var at int64
+	found, end := transcriptLines(r, func(line []byte) bool {
+		if line == nil || !isInterruptRecord(line, since) {
+			return false
+		}
+		at = recordDate(line)
+		return true
 	})
+	return found, end, at
+}
+
+// recordDate: a transcript record's own date (Unix milliseconds), 0 when it has none.
+func recordDate(line []byte) int64 {
+	var rec claudeTranscriptRecord
+	if json.Unmarshal(line, &rec) != nil {
+		return 0
+	}
+	at, err := time.Parse(time.RFC3339Nano, rec.Timestamp)
+	if err != nil {
+		return 0
+	}
+	return at.UnixMilli()
 }
 
 // claudeTurnAfter tells whether the transcript holds a turn's record (the user's or the assistant's) past end: a turn
