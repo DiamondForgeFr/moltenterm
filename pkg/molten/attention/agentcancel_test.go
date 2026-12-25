@@ -262,11 +262,11 @@ func TestASubagentsDialogKeepsThePaneWaiting(t *testing.T) {
 		t.Fatalf("one check, got %v", checks)
 	}
 	h.lateNotification(t, s, "sub-7")
-	found, end := claudeInterruptedAfter(checks[0].path, checks[0].offset, checks[0].since)
+	found, end, at := claudeInterruptedAfter(checks[0].path, checks[0].offset, checks[0].since)
 	if !found {
 		t.Fatal("the record is there")
 	}
-	h.states.cancelled(checks[0], end)
+	h.states.cancelled(checks[0], end, at)
 	if got := h.runState("b1"); got != molten.AgentStateWaiting {
 		t.Fatalf("a sub-agent's report between the read and its result keeps the pane waiting, got %q", got)
 	}
@@ -282,11 +282,11 @@ func TestAReportBetweenTheReadAndItsResultWins(t *testing.T) {
 	checks := h.states.cancelChecks()
 	h.hookEvent(t, "b1", "claude", agenthook.HookInput{HookEventName: agenthook.HookEventPostToolUse, SessionId: "s1", TranscriptPath: s.path})
 	h.permissionReport(t, "b1", "", s.path)
-	found, end := claudeInterruptedAfter(checks[0].path, checks[0].offset, checks[0].since)
+	found, end, at := claudeInterruptedAfter(checks[0].path, checks[0].offset, checks[0].since)
 	if !found {
 		t.Fatal("the record is there")
 	}
-	h.states.cancelled(checks[0], end)
+	h.states.cancelled(checks[0], end, at)
 	if got := h.runState("b1"); got != molten.AgentStateWaiting {
 		t.Fatalf("the new wait stands, got %q", got)
 	}
@@ -444,7 +444,7 @@ func TestTranscriptInterruptedSkipsLongLines(t *testing.T) {
 	t.Parallel()
 	at := time.Unix(1_000_000, 0)
 	interrupted := func(s string) bool {
-		found, _ := transcriptInterrupted(strings.NewReader(s), at.UnixMilli())
+		found, _, _ := transcriptInterrupted(strings.NewReader(s), at.UnixMilli())
 		return found
 	}
 	long := `{"type":"user","message":{"role":"user","content":"` + strings.Repeat("x", 2*cancelLineMax) + ` [Request interrupted by user]"},"timestamp":"` + stamp(at) + `"}`
@@ -464,7 +464,7 @@ func TestTranscriptInterruptedSkipsLongLines(t *testing.T) {
 	// Where the record ends is where a late report's turn is looked for from.
 	first := userPrompt(at, "Run it") + "\n"
 	record := userText(at, interruptedForTool) + "\n"
-	if found, end := transcriptInterrupted(strings.NewReader(first+record+userPrompt(at, "Next")+"\n"), at.UnixMilli()); !found || end != int64(len(first+record)) {
+	if found, end, _ := transcriptInterrupted(strings.NewReader(first+record+userPrompt(at, "Next")+"\n"), at.UnixMilli()); !found || end != int64(len(first+record)) {
 		t.Fatalf("found %v, ends at %d, want %d", found, end, len(first+record))
 	}
 }
@@ -476,10 +476,10 @@ func TestCancelReadsAreBounded(t *testing.T) {
 	s := makeClaudeSession(t)
 	at := time.Unix(1_000_000, 0)
 	s.write(userText(at, interruptedForTool))
-	if found, _ := claudeInterruptedAfter(s.path, 1<<20, at.UnixMilli()); found {
+	if found, _, _ := claudeInterruptedAfter(s.path, 1<<20, at.UnixMilli()); found {
 		t.Fatal("a file shorter than the size kept at the wait's start is not read")
 	}
-	if found, _ := claudeInterruptedAfter(s.path, 0, at.UnixMilli()); !found {
+	if found, _, _ := claudeInterruptedAfter(s.path, 0, at.UnixMilli()); !found {
 		t.Fatal("the same file from its start holds the record")
 	}
 	// The file holds no turn record past its first line: only its being shorter than the end read can make it a turn.
@@ -500,7 +500,7 @@ func TestCancelReadsAreBounded(t *testing.T) {
 	}
 	big.write(lines...)
 	big.write(userText(at, interruptedForTool))
-	if found, _ := claudeInterruptedAfter(big.path, 0, at.UnixMilli()); found {
+	if found, _, _ := claudeInterruptedAfter(big.path, 0, at.UnixMilli()); found {
 		t.Fatal("a record past 4 MiB of the wait's start is not read")
 	}
 	// Filler alone, past 4 MiB and with no turn record: only the bound can make it a turn.
@@ -713,6 +713,31 @@ func TestAQuickCancelWithoutThePermissionHookSettles(t *testing.T) {
 	h.settle(time.Minute)
 	if got := h.runState("b1"); got != molten.AgentStateIdle {
 		t.Fatalf("stays at rest, got %q", got)
+	}
+}
+
+// The last review of #3101: once a cancellation read back is applied, a later wait entered by a Notification (a new
+// dialog, before any record of its turn) never reads back to that interruption again.
+func TestAnAppliedCancellationEndsNoLaterWait(t *testing.T) {
+	t.Parallel()
+	h, s := claudeWorking(t)
+	h.clock = h.clock.Add(2 * time.Second)
+	h.states.input("b1", []byte("\x1b"))
+	s.write(rejectedCall(h.clock), userText(h.clock, interruptedForTool))
+	h.clock = h.clock.Add(3 * time.Second)
+	h.lateNotification(t, s, "")
+	h.settle(time.Second)
+	if got := h.runState("b1"); got != molten.AgentStateIdle {
+		t.Fatalf("cancelled: at rest, got %q", got)
+	}
+	if h.states.records["b1"].interruptedAt == 0 {
+		t.Fatal("the interruption record's own date is kept")
+	}
+	h.clock = h.clock.Add(lateWaitWindow + time.Second)
+	h.lateNotification(t, s, "")
+	h.settle(time.Second)
+	if got := h.runState("b1"); got != molten.AgentStateWaiting {
+		t.Fatalf("a later dialog waits, got %q", got)
 	}
 }
 

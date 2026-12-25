@@ -20,7 +20,7 @@ func TestCancelReadsSkipAFifo(t *testing.T) {
 	if err := syscall.Mkfifo(fifo, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if found, _ := claudeInterruptedAfter(fifo, 0, at.UnixMilli()); found {
+	if found, _, _ := claudeInterruptedAfter(fifo, 0, at.UnixMilli()); found {
 		t.Fatal("a FIFO is no transcript")
 	}
 	if !claudeTurnAfter(fifo, 0) {
