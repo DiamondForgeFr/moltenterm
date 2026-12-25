@@ -344,7 +344,7 @@ func (u *Updater) typeConversation(ctx context.Context, req ConversationRequest)
 			r.Offer = OfferGoto
 			return refuse(r)
 		}
-		if in.Menu {
+		if in.Menu && !u.menuEndedByTranscript(blockId, in) {
 			r := refused(InputReasonMenuOpen, uimsg.Make("termupdate.conversation.menuopen", "agent", name),
 				fmt.Sprintf("%s shows a menu in its terminal: close it there first. Enter was not pressed.", name))
 			r.Offer = OfferGoto
@@ -507,6 +507,22 @@ func (u *Updater) rest(blockId string) string {
 		return companion.RestUnknown
 	}
 	return u.env.ConversationRest(blockId)
+}
+
+// menuEndedByTranscript tells whether the dialog whose footer the screen showed last has closed by what the transcript wrote
+// after the footer was seen (C of the third round of #3097): a "No" or an Escape in the dialog, an interrupted turn, end it
+// with no hook at all, and the transcript records the interruption or the call's result. It is that sign only when it was
+// written after the footer (its file's time) and shows no call waiting. A menu a submitted command opened is never ended this
+// way, and a transcript whose time is not known proves nothing.
+func (u *Updater) menuEndedByTranscript(blockId string, in AgentInputState) bool {
+	if !in.MenuShown || in.MenuShownAt <= 0 || u.env.TranscriptWritten == nil {
+		return false
+	}
+	if u.env.TranscriptWritten(blockId) <= in.MenuShownAt {
+		return false
+	}
+	rest := u.rest(blockId)
+	return rest == companion.RestAtRest || rest == companion.RestTurn
 }
 
 // restoredText tells whether the agent's prompt may hold the message it was stopped on (#3097), and whether a person typed

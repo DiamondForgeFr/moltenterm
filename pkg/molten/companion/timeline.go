@@ -726,7 +726,9 @@ func (tl *Timeline) queue(op string, text string, at int64) {
 	}
 }
 
-// waitingQueued: the oldest queued message that still waits, the one whose words are norm when norm is not empty.
+// waitingQueued: the oldest queued message that still waits, the one whose words are norm when norm is not empty. A named text
+// that matches none is no message of the timeline's (a background task's notice is queued too, and never shown): nothing is
+// taken for it (third round of #3097).
 func (tl *Timeline) waitingQueued(norm string) *ConvItem {
 	for _, q := range tl.queued {
 		if q.taken {
@@ -735,9 +737,6 @@ func (tl *Timeline) waitingQueued(norm string) *ConvItem {
 		if norm == "" || normalizeConvText(q.Text) == norm {
 			return q
 		}
-	}
-	if norm != "" {
-		return tl.waitingQueued("")
 	}
 	return nil
 }

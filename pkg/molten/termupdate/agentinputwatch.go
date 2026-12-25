@@ -40,6 +40,56 @@ var claudeModeMarks = []struct {
 	{[]byte("manual mode on"), ModeDefault, true},
 }
 
+// claudeFooterGlyph: the mark Claude Code draws before the words of its prompt's footer ("⏸ manual mode on"). The words with
+// it, drawn as one, are the footer and nothing else: a text the agent quotes does not come with it, and a footer cut by cursor
+// moves comes without it (C of the third round of #3097).
+var claudeFooterGlyph = []byte("⏸")
+
+// drawnWithGlyph: the weak mark words, at index at of the chunk's text, is drawn with the footer's glyph before it, as one: in
+// the raw output the glyph is followed by the words with nothing but spaces and colours between (no cursor move).
+func drawnWithGlyph(data []byte, text []byte, at int, words []byte) bool {
+	before := bytes.TrimRight(text[:at], " \ufe0f")
+	if !bytes.HasSuffix(before, claudeFooterGlyph) {
+		return false
+	}
+	lower := bytes.ToLower(data)
+	for from := 0; ; {
+		g := bytes.Index(lower[from:], claudeFooterGlyph)
+		if g < 0 {
+			return false
+		}
+		j := skipBlanksAndColours(lower, from+g+len(claudeFooterGlyph))
+		if bytes.HasPrefix(lower[j:], words) {
+			return true
+		}
+		from = j
+	}
+}
+
+// skipBlanksAndColours: the index of the first byte from j that is no space, variation selector or colour (SGR) sequence.
+func skipBlanksAndColours(data []byte, j int) int {
+	for j < len(data) {
+		switch {
+		case data[j] == ' ':
+			j++
+		case bytes.HasPrefix(data[j:], []byte("\ufe0f")):
+			j += len("\ufe0f")
+		case data[j] == 0x1b && j+1 < len(data) && data[j+1] == '[':
+			k := j + 2
+			for k < len(data) && (data[k] < 0x40 || data[k] > 0x7e) {
+				k++
+			}
+			if k >= len(data) || data[k] != 'm' {
+				return j
+			}
+			j = k + 1
+		default:
+			return j
+		}
+	}
+	return j
+}
+
 // Cheap first test on the raw output: most chunks carry none of the marks.
 var claudeModeHints = [][]byte{[]byte(" on"), []byte("shortcuts")}
 
@@ -97,6 +147,9 @@ func scanClaudeScreen(data []byte) (mode string, modeAt int, menuAt int, strongA
 			if !m.weak && i > strongAt {
 				strongAt = i
 			}
+			if m.weak && i > strongAt && drawnWithGlyph(data, text, i, m.text) {
+				strongAt = i
+			}
 		}
 	}
 	if hintedMenu {
@@ -109,8 +162,117 @@ func scanClaudeScreen(data []byte) (mode string, modeAt int, menuAt int, strongA
 	return mode, modeAt, menuAt, strongAt
 }
 
+// The strings a terminal sends back on the input path when its program asks (#3097): an OSC (a colour, "ESC]11;rgb:…"), a
+// DCS (a setting, a capability), an APC or a PM, each ended by BEL or ST (ESC \). Claude Code asks the window for its colours
+// when a menu opens, and the answers come between the keys a person types: they are never text. A string holds no control
+// character: one that comes before its end makes it no string, and what followed its start is read as input (Alt+] then
+// text is text).
+func isStringStart(c byte) bool {
+	return c == ']' || c == 'P' || c == '_' || c == '^' || c == 'X'
+}
+
+const (
+	escapeNone   = ""
+	escapeString = "string"
+	// escapeOpen: a string the chunk ends before its end; the next chunk may end it (inputWatch.input).
+	escapeOpen = "open"
+)
+
+// stringEnd reads a terminal string whose content starts at data[from]: the index of its last byte, and whether it ended in
+// the chunk (escapeString), runs to the chunk's end (escapeOpen), or is no string (escapeNone, a control character came
+// first).
+func stringEnd(data []byte, from int) (int, string) {
+	for j := from; j < len(data); j++ {
+		c := data[j]
+		switch {
+		case c == 0x07:
+			return j, escapeString
+		case c == 0x1b && j+1 >= len(data):
+			return j, escapeOpen
+		case c == 0x1b && data[j+1] == '\\':
+			return j + 1, escapeString
+		case c < 0x20 || c == 0x7f:
+			return j, escapeNone
+		}
+	}
+	return len(data) - 1, escapeOpen
+}
+
+// skipString: data[i] is an ESC that starts a terminal string; it returns the index of the string's last byte, or i when it is
+// no string.
+func skipString(data []byte, i int) int {
+	if i+1 >= len(data) || !isStringStart(data[i+1]) {
+		return i
+	}
+	end, kind := stringEnd(data, i+2)
+	if kind == escapeNone {
+		return i
+	}
+	return end
+}
+
+// openString: the content of a terminal string that the chunk starts and does not end, and whether its last byte is the ESC
+// of a ST cut in two; ok false when the chunk ends no string.
+func openString(data []byte) (content []byte, esc bool, ok bool) {
+	for i := 0; i < len(data); i++ {
+		if data[i] != 0x1b || i+1 >= len(data) || !isStringStart(data[i+1]) {
+			continue
+		}
+		end, kind := stringEnd(data, i+2)
+		switch kind {
+		case escapeOpen:
+			body := data[i+2:]
+			esc = len(body) > 0 && body[len(body)-1] == 0x1b
+			if esc {
+				body = body[:len(body)-1]
+			}
+			return append([]byte(nil), body...), esc, true
+		case escapeString:
+			i = end
+		}
+	}
+	return nil, false, false
+}
+
+// maxOpenString bounds what is kept of a terminal string a chunk did not end; a longer one is read as input.
+const maxOpenString = 512
+
+// stringTail: the end of a terminal string an earlier chunk started (paneInput.str). It returns the input after the string's
+// end, nil when the chunk ends inside it still; a control character before the end makes it no string, and its content is read
+// as input before the chunk.
+func (p *paneInput) stringTail(data []byte) []byte {
+	if !p.strOpen {
+		return data
+	}
+	for j := 0; j < len(data); j++ {
+		c := data[j]
+		switch {
+		case p.strEsc && c == '\\', !p.strEsc && c == 0x07:
+			p.strOpen, p.strEsc, p.str = false, false, nil
+			return data[j+1:]
+		case p.strEsc:
+			return p.dropString(append([]byte{0x1b}, data[j:]...))
+		case c == 0x1b:
+			p.strEsc = true
+		case c < 0x20 || c == 0x7f || len(p.str) >= maxOpenString:
+			return p.dropString(data[j:])
+		default:
+			p.str = append(p.str, c)
+		}
+	}
+	return nil
+}
+
+// dropString: what an earlier chunk started as a string was none; its content is input, followed by rest.
+func (p *paneInput) dropString(rest []byte) []byte {
+	replay := append(p.str, rest...)
+	p.strOpen, p.strEsc, p.str = false, false, nil
+	return replay
+}
+
 // ScanDraft follows the input line through what is typed: printable text (a paste included) makes a draft; Enter
-// sends it, Ctrl+U and Ctrl+C clear it. A newline inside a bracketed paste, or Alt+Enter, is part of the draft.
+// sends it, Ctrl+U and Ctrl+C clear it. A newline inside a bracketed paste, or Alt+Enter, is part of the draft. A string the
+// terminal sends back is no text (isStringStart).
 func ScanDraft(data []byte, draft bool, inPaste bool) (bool, bool) {
 	for i := 0; i < len(data); i++ {
 		c := data[i]
@@ -123,6 +285,10 @@ func ScanDraft(data []byte, draft bool, inPaste bool) (bool, bool) {
 			if next == '\r' || next == '\n' {
 				draft = true
 				i++
+				continue
+			}
+			if end := skipString(data, i); end > i {
+				i = end
 				continue
 			}
 			if next != '[' && next != 'O' {
@@ -197,6 +363,11 @@ type paneInput struct {
 	imageMax int
 	own      int
 	drawn    map[int]struct{}
+	// strOpen: the last chunk started a string of the terminal's and did not end it (stringTail); str its content so far, and
+	// strEsc: that chunk ended on the ESC of its ST. Until it ends, the prompt is not known.
+	strOpen bool
+	strEsc  bool
+	str     []byte
 }
 
 // The kinds of menu a submitted line may open (menuOpening).
@@ -215,7 +386,8 @@ const (
 // menuTrack follows the agent's menus (M2, S5 of the review of #3088). A command that opens one was submitted, and the
 // keys that follow go to the menu, not to the prompt, until the prompt is seen back. text: the last footer the agent drew
 // is a menu's, not its prompt's (scanClaudeScreen); it only refuses. textHooked and textAnswered: the run's HookedAt and
-// Answered when that footer was seen, which a proof that the dialog closed after it ends (menuTrack.hooked, #3097).
+// Answered when that footer was seen, which a sign that the dialog closed after it ends (menuTrack.hooked, #3097); textAt:
+// when it was seen (Unix milliseconds), which the transcript written after it may end (conversation.go).
 type menuTrack struct {
 	isOpen bool
 	kind   string
@@ -227,6 +399,7 @@ type menuTrack struct {
 	text         bool
 	textHooked   int64
 	textAnswered int
+	textAt       int64
 }
 
 // maxTrackedLine bounds what is kept of the line being typed: a command's name and a few arguments.
@@ -282,6 +455,10 @@ func (t *lineTracker) feed(data []byte, now time.Time) (submitted []string, clos
 			if next == '\r' || next == '\n' {
 				t.add(' ')
 				i++
+				continue
+			}
+			if end := skipString(data, i); end > i {
+				i = end
 				continue
 			}
 			if next != '[' && next != 'O' {
@@ -370,8 +547,9 @@ func makeInputWatch(runOf func(string) (molten.AgentRunInfo, bool), precise func
 }
 
 // terminalChatter is the terminal's own talk, which a person did not type: focus reports, answers to the agent's queries
-// of the terminal (cursor position, device attributes), a colour answer. It writes nothing in a prompt.
-var terminalChatter = regexp.MustCompile(`^(\x1b\[(I|O|\?[0-9;]*c|>[0-9;]*c|[0-9]+;[0-9]+R|\?[0-9;]*\$y)|\x1b\][^\x07\x1b]*(\x07|\x1b\\))+$`)
+// of the terminal (cursor position, device attributes), a colour answer or another string (OSC, DCS, APC, PM). It writes
+// nothing in a prompt.
+var terminalChatter = regexp.MustCompile(`^(\x1b\[(I|O|\?[0-9;]*c|>[0-9;]*c|[0-9]+;[0-9]+R|\?[0-9;]*\$y)|\x1b[\]P_^X][^\x00-\x1f\x7f]*(\x07|\x1b\\))+$`)
 
 // noteTouched keeps when a terminal last got input that a person may have typed.
 func (w *inputWatch) noteTouched(blockId string, data []byte) {
@@ -459,6 +637,10 @@ func writesText(data []byte) bool {
 	for i := 0; i < len(data); i++ {
 		c := data[i]
 		if c == 0x1b {
+			if end := skipString(data, i); end > i {
+				i = end
+				continue
+			}
 			if i+1 < len(data) && (data[i+1] == '[' || data[i+1] == 'O') {
 				j := i + 2
 				for j < len(data) && (data[j] < 0x40 || data[j] > 0x7e) {
@@ -481,22 +663,37 @@ func writesText(data []byte) bool {
 func (w *inputWatch) paneLocked(blockId string, run molten.AgentRunInfo) *paneInput {
 	p := w.panes[blockId]
 	if p != nil && p.run == run.Started {
+		if p.pid == 0 && run.Pid != 0 {
+			// The process tree found the agent after the watch made this record (300 ms to 1 s later, #3097): the proof
+			// below is read with it now.
+			p.pid, p.pidStart = run.Pid, run.PidStartMs
+			if w.followedSince(blockId, run, true) {
+				p.known = true
+			}
+		}
 		return p
 	}
-	next := &paneInput{run: run.Started, pid: run.Pid, pidStart: run.PidStartMs}
-	switch {
-	case p != nil && run.Pid != 0 && p.pid == run.Pid && p.pidStart == run.PidStartMs:
-		// A new run record of the same process (a new session in it): its prompt is the one the watch followed.
-		next.draft, next.inPaste, next.foreign, next.known = p.draft, p.inPaste, p.foreign, p.known
-	case run.PidStartMs > 0 && run.PidStartMs > w.since && run.PidStartMs > w.blind[blockId] &&
-		(p == nil || w.touched[blockId] < run.PidStartMs):
-		// The process started while the watch saw every key of this terminal: its prompt starts empty, and every key it got
-		// since is followed (point 11 of the review of #3102, the proof #3094 uses for the shell mode). Facts of another
-		// record that the watch cannot tie to this process (no pid then) count only when no key came since it started.
-		next.known = true
+	if p != nil && run.Pid != 0 && p.pid == run.Pid && p.pidStart == run.PidStartMs {
+		// A new run record of the same process (a new session in it): its prompt, its menus and its queue are the ones the
+		// watch followed.
+		next := *p
+		next.run = run.Started
+		w.panes[blockId] = &next
+		return &next
 	}
+	next := &paneInput{run: run.Started, pid: run.Pid, pidStart: run.PidStartMs}
+	next.known = w.followedSince(blockId, run, p != nil)
 	w.panes[blockId] = next
 	return next
+}
+
+// followedSince: the agent's process started while the watch saw every key of this terminal, so its prompt started empty and
+// every key it got since is followed (point 11 of the review of #3102, the proof #3094 uses for the shell mode). other: the
+// watch holds facts it could not tie to this process (a record with no pid then), which count only when no key came since it
+// started.
+func (w *inputWatch) followedSince(blockId string, run molten.AgentRunInfo, other bool) bool {
+	return run.PidStartMs > 0 && run.PidStartMs > w.since && run.PidStartMs > w.blind[blockId] &&
+		(!other || w.touched[blockId] < run.PidStartMs)
 }
 
 // forget drops what the watch knew of a terminal where no agent runs; the key it took there is one it could not follow,
@@ -510,6 +707,11 @@ func (w *inputWatch) forget(blockId string) {
 }
 
 func (w *inputWatch) input(blockId string, data []byte) {
+	// The terminal's own answers are no key at all: they neither make a key the watch could not follow (blind) nor change a
+	// prompt (#3097).
+	if len(data) == 0 || terminalChatter.Match(data) {
+		return
+	}
 	// Before the run is looked at: what is typed before the agent's record exists still came after its process started.
 	w.noteTouched(blockId, data)
 	run, ok := w.runOf(blockId)
@@ -529,6 +731,15 @@ func (w *inputWatch) inputLocked(blockId string, run molten.AgentRunInfo, data [
 	defer w.lock.Unlock()
 	own := w.takeOwnLocked(blockId, data)
 	p := w.paneLocked(blockId, run)
+	// A string of the terminal's cut between two chunks is no text either: its end is taken off this chunk, and a chunk that
+	// ends inside one leaves it for the next.
+	data = p.stringTail(data)
+	if content, esc, open := openString(data); open {
+		p.strOpen, p.strEsc, p.str = true, esc, content
+	}
+	if len(data) == 0 {
+		return nil, false
+	}
 	draft, inPaste := ScanDraft(data, p.draft, p.inPaste)
 	p.inPaste = inPaste
 	// Keys typed while the agent waits answer its own question ("1", "y" pick a choice without Enter): they leave the
@@ -561,6 +772,13 @@ func (w *inputWatch) inputLocked(blockId string, run molten.AgentRunInfo, data [
 	case run.State != molten.AgentStateWorking:
 		p.queued, p.queuedForeign = 0, false
 		p.turnEnded(run)
+		if isStopKey(data) && p.turnLine {
+			// Stopped before the agent's hook said it works (D of the third round): the line may have started a turn all the
+			// same, and the agent may put it back; the transcript decides (restoredText).
+			p.restored, p.restoredForeign = true, p.turnForeign
+			p.turnLine = false
+			stopping = true
+		}
 		if len(submitted) > 0 && bytes.ContainsAny(data, "\r\n") {
 			// A command known to open a menu starts no turn: the key that closes the menu puts nothing back (point 10 of the
 			// review of #3102). A command MoltenTerm does not know may be a prompt of the developer's own: the hook tells.
@@ -581,9 +799,10 @@ func (w *inputWatch) inputLocked(blockId string, run molten.AgentRunInfo, data [
 		}
 		p.queued, p.queuedForeign = 0, false
 		p.turnLine = false
-	case isStopKey(data) && p.turnStarted(run):
+	case isStopKey(data) && p.turnLine:
 		// The draft and what the watch knows of it stay: the prompt is as it was unless the agent put the stopped message back,
-		// which only its transcript tells (conversation.go, restoredText). The Ctrl+C that stops proves no empty prompt then.
+		// which only its transcript tells (conversation.go, restoredText), whether its hook said the turn started or not yet (D
+		// of the third round). The Ctrl+C that stops proves no empty prompt then.
 		p.restored, p.restoredForeign = true, p.turnForeign
 		p.turnLine = false
 		stopping = true
@@ -616,19 +835,17 @@ func (w *inputWatch) inputLocked(blockId string, run molten.AgentRunInfo, data [
 	return nil, false
 }
 
-// turnEnded: the agent's hook said, after the line was submitted, that it does not work: the turn of that line ended, and a
-// stop after this is on a turn of its own. The transcript still decides when this is not seen (restoredText).
+// turnEnded: the agent's hook said, after the line was submitted, that the turn of that line ended, and a stop after this is
+// on a turn of its own: its Stop hook (EndedAt, which stays the hook's fact when a window's look turns its done into idle, A of
+// the third round), or a state of the hook's own that is not working. The transcript still decides when this is not seen
+// (restoredText).
 func (p *paneInput) turnEnded(run molten.AgentRunInfo) {
-	if p.turnLine && run.State != molten.AgentStateWorking && run.StateByHook && run.HookedAt > p.turnHooked {
+	if !p.turnLine || run.State == molten.AgentStateWorking {
+		return
+	}
+	if run.EndedAt > p.turnHooked || (run.StateByHook && run.HookedAt > p.turnHooked) {
 		p.turnLine = false
 	}
-}
-
-// turnStarted: the line submitted at the prompt started a turn, which the agent's own hook said after it (the agent works by
-// its hook's report since). A line with no such sign, a slash command among them, started none, and a stop then puts nothing
-// back (point 10 of the review of #3102).
-func (p *paneInput) turnStarted(run molten.AgentRunInfo) bool {
-	return p.turnLine && run.State == molten.AgentStateWorking && run.StateByHook && run.HookedAt > p.turnHooked
 }
 
 // isStopKey: the keys that stop an agent's turn, typed alone (an arrow key also starts with Escape).
@@ -657,14 +874,17 @@ func (m *menuTrack) close(hookedAt int64) {
 // hooked: the run's hook reported (HookedAt). After the key that closed a menu, it says the agent is back at its prompt; a
 // command MoltenTerm does not know needs no such key, since a prompt of the developer's own is answered by the hook at once.
 //
-// A menu's footer seen on the screen is ended only by a proof, after it, that the dialog closed (#3097): the agent's own hook
-// ended the turn (EndedAt), or confirmed an answer a person typed in the dialog (Answered), while the agent does not wait.
-// The footer of its prompt may never come whole again, Claude Code redrawing only the cells that changed, so the hook is the
-// proof; a hook that only says the agent works is none, since a parallel call reports while a dialog is still open. It ends
-// only what the screen showed: a menu a submitted command opened stays open under its own rule.
+// A menu's footer seen on the screen is ended by a sign, after it, that the dialog closed (#3097): the agent's own hook ended
+// the turn (EndedAt), or confirmed an answer a person typed in a dialog (Answered), while the agent does not wait. The footer
+// of its prompt may never come whole again, Claude Code redrawing only the cells that changed, so the hook is the sign; a hook
+// that only says the agent works is none, since a parallel call reports while a dialog is still open. Both are facts of the
+// hook by themselves: the state they left may since be another's (a window's look turns done into idle, the states' own), so
+// the state is not asked to be the hook's (A of the third round). Answered says that a dialog closed, not which: one drawn
+// right after it (an MCP request after a permission) is not told apart. It ends only what the screen showed: a menu a
+// submitted command opened stays open under its own rule.
 func (m *menuTrack) hooked(run molten.AgentRunInfo) {
 	closedAfter := run.EndedAt > m.textHooked || run.Answered > m.textAnswered
-	if m.text && closedAfter && run.StateByHook && run.State != molten.AgentStateWaiting {
+	if m.text && closedAfter && run.State != molten.AgentStateWaiting {
 		m.text = false
 	}
 	if !m.isOpen {
@@ -698,6 +918,7 @@ func (w *inputWatch) output(blockId string, data []byte) {
 	switch {
 	case menuAt > strongAt:
 		p.menu.text, p.menu.textHooked, p.menu.textAnswered = true, run.HookedAt, run.Answered
+		p.menu.textAt = w.now().UnixMilli()
 	case strongAt >= 0:
 		// The agent drew its prompt's footer after anything of a menu: the prompt is back, once the key that closed the menu
 		// was seen.
@@ -733,12 +954,14 @@ func (w *inputWatch) state(blockId string) AgentInputState {
 		Fresh:           w.freshRun(blockId, run),
 		Mode:            p.mode,
 		Modes:           append([]string(nil), p.modes...),
-		Draft:           p.draft || !precise,
+		Draft:           p.draft || !precise || p.strOpen,
 		Foreign:         p.draft && p.foreign,
 		Own:             p.draft && !p.foreign,
-		Known:           p.known,
+		Known:           p.known && !p.strOpen,
 		Precise:         precise,
 		Menu:            p.menu.isOpen || p.menu.text,
+		MenuShown:       p.menu.text && !p.menu.isOpen,
+		MenuShownAt:     p.menu.textAt,
 		Restored:        p.restored,
 		RestoredForeign: p.restored && p.restoredForeign,
 	}

@@ -105,20 +105,36 @@ func TestAWorkingHookDoesNotEndADialog(t *testing.T) {
 }
 
 // Point 8 of the review of #3102: "manual mode on" are plain words a quoted text may hold: they tell the mode, never the end
-// of a dialog's footer by themselves. The footer of another mode, drawn whole, still does.
+// of a dialog's footer by themselves, nor cut from their glyph by a cursor move. Drawn as one with the glyph of the prompt's
+// footer, they are that footer and end the dialog's (C of the third round). The footer of another mode, drawn whole, still
+// does.
 func TestManualModeWordsDoNotEndADialog(t *testing.T) {
-	_, w, _ := menuTerm(t)
-	w.output("b1", []byte(menuFooter))
-	w.output("b1", []byte("\x1b[38;2;168;168;168m⏸ manual mode on · esc to interrupt"))
-	if !menuOf(w) {
-		t.Fatal("the words of the manual mode ended the dialog's footer")
+	for _, drawn := range []string{
+		"\x1b[38;2;168;168;168mthe footer says manual mode on · esc to interrupt",
+		"⏸\x1b[31;5Hmanual mode on",
+		"⏸ x manual mode on",
+	} {
+		_, w, _ := menuTerm(t)
+		w.output("b1", []byte(menuFooter))
+		w.output("b1", []byte(drawn))
+		if !menuOf(w) {
+			t.Fatalf("%q ended the dialog's footer", drawn)
+		}
+		if st := w.state("b1"); st.Mode != ModeDefault {
+			t.Fatalf("the manual mode is the default one: %+v", st)
+		}
 	}
-	if st := w.state("b1"); st.Mode != ModeDefault {
-		t.Fatalf("the manual mode is the default one: %+v", st)
-	}
-	w.output("b1", []byte("? for shortcuts"))
-	if menuOf(w) {
-		t.Fatal("the prompt's own footer did not end the dialog's")
+	for _, footer := range []string{
+		"? for shortcuts",
+		"\x1b[38;2;168;168;168m⏸ manual mode on · esc to interrupt",
+		"⏸ \x1b[2mmanual mode on (shift+tab to cycle)\x1b[0m",
+	} {
+		_, w, _ := menuTerm(t)
+		w.output("b1", []byte(menuFooter))
+		w.output("b1", []byte(footer))
+		if menuOf(w) {
+			t.Fatalf("the prompt's own footer %q did not end the dialog's", footer)
+		}
 	}
 }
 
@@ -279,8 +295,8 @@ func TestAStopWithAQueueNeverClearsAPersonsMessage(t *testing.T) {
 }
 
 // Point 10 of the review of #3102 (the second real trials): /model typed in the terminal and closed with Escape started no turn,
-// so nothing was put back and the next message is sent. A line with no hook of the agent after it started none either. Where
-// the hook said the turn started, the stop is still a restored message.
+// so nothing was put back and the next message is sent. A line that opens no menu may have started a turn, whether the hook said
+// so or not yet (D of the third round): its stop is a restored message, which the transcript decides.
 func TestALineThatStartedNoTurnPutsNothingBack(t *testing.T) {
 	f, w, u := menuTerm(t)
 	u.env.ConversationRest = restOf(companion.RestUnanswered)
@@ -319,8 +335,13 @@ func TestALineThatStartedNoTurnPutsNothingBack(t *testing.T) {
 	f.setRun(func(run *molten.AgentRunInfo) { run.State, run.StateByHook = molten.AgentStateWorking, false })
 	w.input("b1", []byte("\x1b"))
 	f.setRun(func(run *molten.AgentRunInfo) { run.State = molten.AgentStateIdle })
-	if st := w.state("b1"); st.Restored {
+	// D of the third round: a line that opens no menu, stopped before the agent's hook said anything, may have started a turn
+	// all the same; the transcript, which shows the message alone, says the agent may have put it back.
+	if st := w.state("b1"); !st.Restored || !st.RestoredForeign {
 		t.Fatalf("a line with no hook after it: %+v", st)
+	}
+	if out := convSend(u, "hello"); out.Result == InputSent || out.Reason != InputReasonHumanDraft || typedKeys(f) != "" {
+		t.Fatalf("a line with no hook after it: got %+v, typed %q", out, typedKeys(f))
 	}
 
 	f, w, u = menuTerm(t)
@@ -415,6 +436,74 @@ func TestAProcessWithKeysTheWatchCouldNotFollowIsUnknown(t *testing.T) {
 	f.setRun(func(run *molten.AgentRunInfo) { run.PidStartMs, run.Started = w.since-1, w.since-1 })
 	if st := w.state("b1"); st.Known {
 		t.Fatalf("a process older than the watch: %+v", st)
+	}
+}
+
+// E of the third round: the process tree finds the agent after the watch made its record. The proof is read once the pid
+// comes, with the same conditions: no key since the process started.
+func TestAProcessFoundAfterTheRecordIsReadWhenItsPidComes(t *testing.T) {
+	f, w, u := newProcessTerm(t, nil)
+	pidStart := w.since + 60_000
+	f.setRun(func(run *molten.AgentRunInfo) { run.Pid, run.PidStartMs = 0, 0 })
+	if st := w.state("b1"); st.Known {
+		t.Fatalf("before the pid: %+v", st)
+	}
+	f.setRun(func(run *molten.AgentRunInfo) { run.Pid, run.PidStartMs = 4242, pidStart })
+	if st := w.state("b1"); !st.Known || st.Draft {
+		t.Fatalf("once the pid came: %+v", st)
+	}
+	if out := convSend(u, "hello"); out.Result != InputSent || typedKeys(f) != keys(pasteStart+"hello"+pasteEnd, "\r") {
+		t.Fatalf("got %+v, typed %q", out, typedKeys(f))
+	}
+
+	// A key since the process started, before its pid came: still unknown.
+	f, w, _ = newProcessTerm(t, nil)
+	f.setRun(func(run *molten.AgentRunInfo) { run.Pid, run.PidStartMs = 0, 0 })
+	w.now = func() time.Time { return time.UnixMilli(pidStart + 500) }
+	w.input("b1", []byte("half"))
+	f.setRun(func(run *molten.AgentRunInfo) { run.Pid, run.PidStartMs = 4242, pidStart })
+	if st := w.state("b1"); st.Known {
+		t.Fatalf("a key before the pid came: %+v", st)
+	}
+}
+
+// F of the third round: a new run record of the same process keeps everything the watch followed, not only the draft: the
+// message a stop put back, the menus, the queue.
+func TestANewRecordOfTheSameProcessKeepsWhatTheWatchFollowed(t *testing.T) {
+	f, w, u := menuTerm(t)
+	u.env.ConversationRest = restOf(companion.RestUnanswered)
+	f.setRun(func(run *molten.AgentRunInfo) { run.Pid, run.PidStartMs = 4242, run.Started })
+	w.input("b1", []byte("fix the title"))
+	w.input("b1", []byte("\r"))
+	f.setRun(func(run *molten.AgentRunInfo) { run.State = molten.AgentStateWorking; run.HookedAt++ })
+	w.input("b1", []byte("/config"))
+	w.input("b1", []byte("\r"))
+	w.input("b1", []byte("\x1b"))
+	before := w.state("b1")
+	if !before.Restored || !before.RestoredForeign {
+		t.Fatalf("before: %+v", before)
+	}
+	f.setRun(func(run *molten.AgentRunInfo) { run.Started++ })
+	if after := w.state("b1"); after.Restored != before.Restored || after.RestoredForeign != before.RestoredForeign ||
+		after.Known != before.Known || after.Menu != before.Menu {
+		t.Fatalf("a new record of the same process: before %+v, after %+v", before, after)
+	}
+}
+
+// B of the third round: the terminal's answers taken while no agent runs there are no key the watch could not follow.
+func TestTheTerminalsAnswersAreNoBlindKey(t *testing.T) {
+	f, w, u := newProcessTerm(t, func(f *inputTerm, w *inputWatch) {
+		w.now = func() time.Time { return time.UnixMilli(w.since + 90_000) }
+		w.input("b1", []byte("\x1b]11;rgb:0000/0000/0000\x1b\\"))
+		w.input("b1", []byte("\x1b[?1;2c"))
+		w.input("b1", []byte("\x1bP1$r0m\x1b\\"))
+		w.input("b1", []byte("\x1b[I"))
+	})
+	if st := w.state("b1"); !st.Known {
+		t.Fatalf("answers taken before the process: %+v", st)
+	}
+	if out := convSend(u, "hello"); out.Result != InputSent {
+		t.Fatalf("got %+v, typed %q", out, typedKeys(f))
 	}
 }
 

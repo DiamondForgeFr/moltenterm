@@ -145,6 +145,10 @@ type AgentInputState struct {
 	// closes it, and for a menu with levels the agent's footer drawn again or its hook reporting), or the last footer the
 	// agent drew is a menu's: the next key may land on a menu entry, not on the prompt (conversation.go).
 	Menu bool
+	// MenuShown: the menu is only the screen's, a footer the agent drew (no command of a menu is open), seen at MenuShownAt
+	// (Unix milliseconds); the transcript written after it may end it (conversation.go, menuEndedByTranscript).
+	MenuShown   bool
+	MenuShownAt int64
 	// Fresh: the run began while the watch heard the terminals, with a start of its own, and nothing was typed in the terminal
 	// since: its prompt is empty if the agent says its session started and rests (conversation.go, "the first message of a
 	// fresh run").
