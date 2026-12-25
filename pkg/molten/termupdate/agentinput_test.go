@@ -53,7 +53,8 @@ func (f *inputTerm) env() Env {
 func claudeInputTerm() *inputTerm {
 	f := agentTerm()
 	f.exitOn = ""
-	return &inputTerm{fakeTerm: f}
+	// The normal case: the watch followed the prompt's shell mode and saw it off (#3094), so no key is added.
+	return &inputTerm{fakeTerm: f, state: AgentInputState{ShellKnown: true}}
 }
 
 func ask(f *inputTerm, req AgentInputRequest) AgentInputResult {
@@ -289,7 +290,7 @@ func TestStopAgentStillTypesItsExit(t *testing.T) {
 	f := agentTerm()
 	u := MakeUpdater(f.env())
 	agent := molten.AgentProcess{Agent: "claude", Pid: 200, StartMs: 4000}
-	if got := u.StopAgent("b1", agentcontinuity.Find("claude"), agent, 100); got != StopExited || strings.Join(f.input, "") != "\x1b\x15/exit\r" {
+	if got := u.StopAgent("b1", agentcontinuity.Find("claude"), agent, 100); got != StopExited || strings.Join(f.input, "") != "\x1b\x15\x7f/exit\r" {
 		t.Fatalf("got %q, typed %q", got, f.input)
 	}
 }
@@ -323,7 +324,11 @@ func TestScanDraft(t *testing.T) {
 		{"sent", []string{"hello", "\r"}, false},
 		{"cleared", []string{"hello\x15"}, false},
 		{"ctrl+c", []string{"hello", "\x03"}, false},
-		{"arrows only", []string{"\x1b[A\x1b[B\x1bOA"}, false},
+		{"left and right", []string{"\x1b[C\x1b[D\x1bOC"}, false},
+		// #3094: Up and Down may bring back a line of the agent's history.
+		{"history", []string{"\x1b[A"}, true},
+		{"history, application keys", []string{"\x1bOB"}, true},
+		{"a modified arrow", []string{"\x1b[1;5A"}, false},
 		{"shift+tab", []string{"\x1b[Z"}, false},
 		{"paste with a newline", []string{"\x1b[200~line1\nline2\x1b[201~"}, true},
 		{"alt+enter", []string{"a", "\x1b\r"}, true},

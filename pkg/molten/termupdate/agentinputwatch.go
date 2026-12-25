@@ -91,8 +91,61 @@ func ParseClaudeMode(data []byte) string {
 }
 
 // ScanDraft follows the input line through what is typed: printable text (a paste included) makes a draft; Enter
-// sends it, Ctrl+U and Ctrl+C clear it. A newline inside a bracketed paste, or Alt+Enter, is part of the draft.
+// sends it, Ctrl+U and Ctrl+C clear it. A newline inside a bracketed paste, or Alt+Enter, is part of the draft. Up and
+// Down may put a line of the agent's history in the prompt (#3094): the watch cannot tell, so it counts as a draft.
 func ScanDraft(data []byte, draft bool, inPaste bool) (bool, bool) {
+	s := scanPrompt(data, promptScan{draft: draft, inPaste: inPaste}, scanContext{})
+	return s.draft, s.inPaste
+}
+
+// The shell mode of an agent's prompt (#3094): Claude Code and Codex open it when "!" is the first character of the
+// line, typed or at the start of a bracketed paste, and then run what is submitted as a shell command. Ctrl+C and
+// Ctrl+U empty Claude Code's line but stay in that mode, so an emptied prompt is not a prompt that takes a message.
+// What leaves it, as measured on Claude Code 2.1.358 and read in Codex's composer (rust-v0.180.0,
+// codex-rs/tui/src/bottom_pane/chat_composer.rs):
+//   - Enter that submits a line (both);
+//   - Backspace on the emptied line (both; on an empty prompt in the normal mode it changes nothing);
+//   - Ctrl+C at the prompt (Codex only: it resets the composer with its mode; Claude Code keeps the mode).
+
+// scanContext is what the scan needs to know of the agent and of the prompt besides the keys.
+type scanContext struct {
+	agent string
+	// atPrompt: the agent is not working, so Ctrl+C acts on its line rather than interrupting a turn.
+	atPrompt bool
+	// known: the watch saw this prompt emptied, so a line it believes empty is empty.
+	known bool
+}
+
+// promptScan is what the watch follows of an input line as keys come in.
+type promptScan struct {
+	draft   bool
+	inPaste bool
+	// first: the paste in progress started on a line believed empty, so its first character is the line's first.
+	first bool
+	// shell: a "!" typed first opened the shell mode, and no key seen since left it; shellKnown: the watch followed the
+	// mode since a key that sets it for sure, so a shell mode it did not see open is ruled out.
+	shell      bool
+	shellKnown bool
+	// recalled: the keys may have put a line of the agent's history in the prompt (Up, Down).
+	recalled bool
+}
+
+// hasShellMode: the agents whose shell mode the watch follows; another agent's keys never change the two flags.
+func hasShellMode(agent string) bool {
+	return agent == molten.AgentIdClaude || agent == molten.AgentIdCodex
+}
+
+func scanPrompt(data []byte, s promptScan, ctx scanContext) promptScan {
+	shellAgent := hasShellMode(ctx.agent)
+	s.recalled = false
+	printable := func(c byte) {
+		opens := c == '!' && ((!s.inPaste && !s.draft) || (s.inPaste && s.first))
+		s.first = false
+		if opens && shellAgent {
+			s.shell, s.shellKnown = true, true
+		}
+		s.draft = true
+	}
 	for i := 0; i < len(data); i++ {
 		c := data[i]
 		switch {
@@ -102,7 +155,7 @@ func ScanDraft(data []byte, draft bool, inPaste bool) (bool, bool) {
 			}
 			next := data[i+1]
 			if next == '\r' || next == '\n' {
-				draft = true
+				s.draft = true
 				i++
 				continue
 			}
@@ -114,26 +167,45 @@ func ScanDraft(data []byte, draft bool, inPaste bool) (bool, bool) {
 			for j < len(data) && (data[j] < 0x40 || data[j] > 0x7e) {
 				j++
 			}
-			if next == '[' && j < len(data) && data[j] == '~' {
-				switch string(data[i+2 : j]) {
-				case "200":
-					inPaste = true
-				case "201":
-					inPaste = false
+			if j < len(data) {
+				params := string(data[i+2 : j])
+				switch {
+				case next == '[' && data[j] == '~' && params == "200":
+					s.inPaste = true
+					s.first = !s.draft
+				case next == '[' && data[j] == '~' && params == "201":
+					s.inPaste = false
+				case !s.inPaste && params == "" && (data[j] == 'A' || data[j] == 'B'):
+					// A recalled "!…" line may also bring its shell mode back.
+					s.draft, s.recalled, s.shellKnown = true, true, false
 				}
 			}
 			i = j
 		case c == '\r' || c == '\n':
-			if !inPaste {
-				draft = false
+			if s.inPaste {
+				printable(c)
+				continue
 			}
-		case c == 0x15 || c == 0x03:
-			draft = false
-		case c >= 0x20 && c != 0x7f:
-			draft = true
+			if s.draft && shellAgent {
+				s.shell, s.shellKnown = false, true
+			}
+			s.draft = false
+		case c == 0x15:
+			s.draft = false
+		case c == 0x03:
+			if ctx.agent == molten.AgentIdCodex && ctx.atPrompt {
+				s.shell, s.shellKnown = false, true
+			}
+			s.draft = false
+		case c == 0x7f || c == 0x08:
+			if !s.draft && ctx.known && shellAgent {
+				s.shell, s.shellKnown = false, true
+			}
+		case c >= 0x20:
+			printable(c)
 		}
 	}
-	return draft, inPaste
+	return s
 }
 
 // Whose text the draft is (#2257): what MoltenTerm types into its own session tells the watch the exact bytes first
@@ -143,11 +215,15 @@ func ScanDraft(data []byte, draft bool, inPaste bool) (bool, bool) {
 
 type paneInput struct {
 	// run: the agent run these facts belong to (its start), so a new agent starts with nothing known.
-	run     int64
-	draft   bool
-	inPaste bool
-	mode    string
-	modes   []string
+	run        int64
+	draft      bool
+	inPaste    bool
+	pasteFirst bool
+	// shell, shellKnown: the prompt's shell mode as the keys and Claude Code's footer show it (#3094).
+	shell      bool
+	shellKnown bool
+	mode       string
+	modes      []string
 	// foreign: some of the draft was typed by someone other than MoltenTerm.
 	foreign bool
 	// known: the watch saw this prompt emptied.
@@ -305,14 +381,17 @@ func (w *inputWatch) inputLocked(blockId string, run molten.AgentRunInfo, data [
 	defer w.lock.Unlock()
 	own := w.takeOwnLocked(blockId, data)
 	p := w.paneLocked(blockId, run.Started)
-	draft, inPaste := ScanDraft(data, p.draft, p.inPaste)
-	p.inPaste = inPaste
+	s := scanPrompt(data, promptScan{
+		draft: p.draft, inPaste: p.inPaste, first: p.pasteFirst, shell: p.shell, shellKnown: p.shellKnown,
+	}, scanContext{agent: run.Agent, atPrompt: run.State != molten.AgentStateWorking, known: p.known})
+	p.inPaste, p.pasteFirst = s.inPaste, s.first
 	// Keys typed while the agent waits answer its own question ("1", "y" pick a choice without Enter): they leave the
 	// prompt as it was, so a handoff to an empty prompt is still sent with Enter (#790).
 	if run.State == molten.AgentStateWaiting {
 		return nil, false
 	}
-	p.draft = draft
+	draft := s.draft
+	p.draft, p.shell, p.shellKnown = draft, s.shell, s.shellKnown
 	was := p.foreign
 	emptied := false
 	switch {
@@ -323,7 +402,7 @@ func (w *inputWatch) inputLocked(blockId string, run molten.AgentRunInfo, data [
 			p.known = true
 			emptied = true
 		}
-	case !own && writesText(data):
+	case !own && (s.recalled || writesText(data)):
 		p.foreign = true
 	}
 	tell := w.ownWatch[blockId]
@@ -339,7 +418,8 @@ func (w *inputWatch) inputLocked(blockId string, run molten.AgentRunInfo, data [
 
 func (w *inputWatch) output(blockId string, data []byte) {
 	mode := ParseClaudeMode(data)
-	if mode == "" {
+	shell := ShowsClaudeShellMode(data)
+	if mode == "" && !shell {
 		return
 	}
 	run, ok := w.runOf(blockId)
@@ -349,10 +429,34 @@ func (w *inputWatch) output(blockId string, data []byte) {
 	w.lock.Lock()
 	defer w.lock.Unlock()
 	p := w.paneLocked(blockId, run.Started)
+	if shell {
+		// Only ever a sign that the mode is on: a footer drawn late, or in pieces, never proves it off.
+		p.shell, p.shellKnown = true, true
+	}
+	if mode == "" {
+		return
+	}
 	p.mode = mode
 	if !slices.Contains(p.modes, mode) {
 		p.modes = append(p.modes, mode)
 	}
+}
+
+// Claude Code's footer while its prompt is in the shell mode ("! for shell mode"; "bash mode" in older versions).
+var claudeShellMarks = [][]byte{[]byte("for shell mode"), []byte("for bash mode")}
+
+// ShowsClaudeShellMode tells whether a chunk of Claude Code's output draws the footer of its shell mode.
+func ShowsClaudeShellMode(data []byte) bool {
+	if !bytes.Contains(data, []byte(" mode")) {
+		return false
+	}
+	text := bytes.ToLower(stripEscapes(data))
+	for _, mark := range claudeShellMarks {
+		if bytes.Contains(text, mark) {
+			return true
+		}
+	}
+	return false
 }
 
 func (w *inputWatch) state(blockId string) AgentInputState {
@@ -365,12 +469,14 @@ func (w *inputWatch) state(blockId string) AgentInputState {
 	defer w.lock.Unlock()
 	p := w.paneLocked(blockId, run.Started)
 	return AgentInputState{
-		Mode:    p.mode,
-		Modes:   append([]string(nil), p.modes...),
-		Draft:   p.draft || !precise,
-		Foreign: p.draft && p.foreign,
-		Own:     p.draft && !p.foreign,
-		Known:   p.known,
-		Precise: precise,
+		Mode:       p.mode,
+		Modes:      append([]string(nil), p.modes...),
+		Draft:      p.draft || !precise,
+		Foreign:    p.draft && p.foreign,
+		Own:        p.draft && !p.foreign,
+		Known:      p.known,
+		Precise:    precise,
+		Shell:      p.shell,
+		ShellKnown: p.shellKnown,
 	}
 }

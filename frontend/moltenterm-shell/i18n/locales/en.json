@@ -13031,6 +13031,8 @@
                 "humandraft": "Text typed in {agent}'s terminal waits in its prompt: nothing was typed.",
                 "unsettled": "{agent}'s state is not known yet: nothing was typed.",
                 "unknownprompt": "{agent}'s prompt may hold text MoltenTerm did not see: nothing was typed.",
+                "shellmode": "{agent}'s prompt is in its shell mode (!), where the text would run as a command: nothing was typed. Leave it with Backspace in {agent}'s terminal.",
+                "shelltext": "The text starts with \"!\", which {agent} would run as a shell command: nothing was typed.",
                 "typed": "Typed in {agent}'s prompt: add what to do and press Enter."
             },
             "update": {

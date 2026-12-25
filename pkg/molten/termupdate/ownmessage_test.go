@@ -26,8 +26,8 @@ func TestOwnMessageIsSubmitted(t *testing.T) {
 		state AgentInputState
 		facts OwnPromptFacts
 	}{
-		{"a prompt the watch saw emptied", AgentInputState{Known: true, Precise: true}, OwnPromptFacts{}},
-		{"the agent this message started", AgentInputState{Precise: true}, OwnPromptFacts{Fresh: true}},
+		{"a prompt the watch saw emptied", AgentInputState{Known: true, Precise: true, ShellKnown: true}, OwnPromptFacts{}},
+		{"the agent this message started", AgentInputState{Precise: true, ShellKnown: true}, OwnPromptFacts{Fresh: true}},
 	} {
 		f := claudeInputTerm()
 		f.state = tc.state
@@ -41,7 +41,7 @@ func TestOwnMessageIsSubmitted(t *testing.T) {
 // #2257: what MoltenTerm left in a prompt the watch followed is emptied first, so a retry never stacks the message.
 func TestOwnMessageClearsWhatMoltenTermLeft(t *testing.T) {
 	f := claudeInputTerm()
-	f.state = AgentInputState{Draft: true, Own: true, Known: true, Precise: true}
+	f.state = AgentInputState{Draft: true, Own: true, Known: true, Precise: true, ShellKnown: true}
 	out := ownMessage(f, "again", OwnPromptFacts{})
 	if out.Result != InputSent || strings.Join(f.input, "|") != keyClearInput+"|"+pasteStart+"again"+pasteEnd+"|\r" {
 		t.Fatalf("got %+v, typed %q", out, f.input)
@@ -60,7 +60,8 @@ func TestOwnMessageNeverClearsAnUnknownPromptOnAGuess(t *testing.T) {
 	g := claudeInputTerm()
 	g.state = AgentInputState{Known: false, Precise: true}
 	out = ownMessage(g, "hello", OwnPromptFacts{ClearConfirmed: true})
-	if out.Result != InputSent || strings.Join(g.input, "|") != keyClearInput+"|"+pasteStart+"hello"+pasteEnd+"|\r" {
+	// #3094: a prompt nobody followed may be in the shell mode too, which Ctrl+C keeps: Backspace leaves it.
+	if out.Result != InputSent || strings.Join(g.input, "|") != keyClearInput+"|"+keyBackspace+"|"+pasteStart+"hello"+pasteEnd+"|\r" {
 		t.Fatalf("the developer's clear: %+v, typed %q", out, g.input)
 	}
 }
@@ -121,7 +122,7 @@ func TestOwnMessageWaitsForAnAgentAtRest(t *testing.T) {
 // Enter: the line stays, as MoltenTerm's own, for the next try to empty.
 func TestOwnMessageAsksAgainBeforeEnter(t *testing.T) {
 	f := claudeInputTerm()
-	f.state = AgentInputState{Known: true, Precise: true}
+	f.state = AgentInputState{Known: true, Precise: true, ShellKnown: true}
 	env := f.env()
 	send := env.SendInput
 	env.SendInput = func(blockId string, data []byte) error {
@@ -275,12 +276,17 @@ func TestOwnMessageFollowsWhoseTextIsInThePrompt(t *testing.T) {
 	if out := say("third", OwnPromptFacts{}); out.Result != InputRefused || out.Reason != InputReasonHumanDraft || len(f.input) != 0 {
 		t.Fatalf("a human's text was touched: %+v, typed %q", out, f.input)
 	}
-	// Arrow keys and terminal answers write no text.
+	// Terminal answers write no text; Up may recall a line of the history, and its shell mode with it (#3094).
 	w.input("b1", []byte("\x1b[A\x1b[I"))
-	// They clear it themselves.
+	// They clear it themselves: Ctrl+U keeps a shell mode, so Backspace goes first.
 	w.input("b1", []byte("\x15"))
-	if out := say("fourth", OwnPromptFacts{}); out.Result != InputSent || strings.Join(f.input, "|") != pasteStart+"fourth"+pasteEnd+"|\r" {
+	if out := say("fourth", OwnPromptFacts{}); out.Result != InputSent || strings.Join(f.input, "|") != keyBackspace+"|"+pasteStart+"fourth"+pasteEnd+"|\r" {
 		t.Fatalf("an emptied prompt: %+v, typed %q", out, f.input)
+	}
+	// The message's Enter settled the mode: the next one goes as before.
+	f.input = nil
+	if out := say("fifth", OwnPromptFacts{}); out.Result != InputSent || strings.Join(f.input, "|") != pasteStart+"fifth"+pasteEnd+"|\r" {
+		t.Fatalf("a settled prompt: %+v, typed %q", out, f.input)
 	}
 	if !strings.Contains(boolList(told), "true,false") {
 		t.Fatalf("the owner was told %v, want the human's text coming in, then the prompt emptied", told)
