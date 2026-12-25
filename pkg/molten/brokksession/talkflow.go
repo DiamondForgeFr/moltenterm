@@ -351,7 +351,7 @@ func (t *Talk) follow(tr *tracked, state TalkState) {
 }
 
 func sameState(a TalkState, b TalkState) bool {
-	if a.Phase != b.Phase || a.Reason != b.Reason || a.AgentName != b.AgentName || a.Started != b.Started || a.Reply != b.Reply {
+	if a.Phase != b.Phase || a.Reason != b.Reason || a.AgentName != b.AgentName || a.Started != b.Started || a.Restarted != b.Restarted || a.Reply != b.Reply {
 		return false
 	}
 	if (a.Where == nil) != (b.Where == nil) {

@@ -189,14 +189,119 @@ func TestSayWaitsForTheAgentJustStartedToShowInItsTerminal(t *testing.T) {
 	}
 }
 
-func TestSayDoesNotWaitForAnAgentThatEnded(t *testing.T) {
-	f := &fake{found: &Found{BlockId: "block-9"}, answers: []TypeOutcome{{NoAgent: true}}}
-	got := MakeService(f.env()).Say(context.Background(), Request{Text: "hello"})
-	if got.Status != StatusFailed || got.Reason != ReasonNoAgent {
-		t.Fatalf("got %+v, want a failure saying no agent runs in his terminal", got)
+// retiring records the terminals Say retired (#3106).
+func retiring(f *fake, env Env) (Env, *[]string) {
+	var retired []string
+	env.Retire = func(_ context.Context, blockId string) error {
+		f.lock.Lock()
+		defer f.lock.Unlock()
+		retired = append(retired, blockId)
+		return nil
 	}
-	if len(f.typed) != 1 || f.sleeps != 0 || len(f.closed) != 0 {
-		t.Errorf("tried %d times, waited %d times, closed %v: want one try, no wait and his terminal left alone", len(f.typed), f.sleeps, f.closed)
+	return env, &retired
+}
+
+// #3106: his agent ended in his terminal, whose shell waits at its prompt. Nothing is typed there: his agent starts
+// again in a new terminal of his, the old one is retired and left open, and the message goes once.
+func TestSayStartsHisAgentAgainWhenItEnded(t *testing.T) {
+	f := &fake{agent: "claude", folder: "/data/brokk", found: &Found{BlockId: "block-9", TabId: "tab-9", WorkspaceId: "ws-9"},
+		answers: []TypeOutcome{{NoAgent: true}, {Sent: true}}}
+	env, retired := retiring(f, f.env())
+	got := MakeService(env).Say(context.Background(), Request{Text: "hello"})
+	if got.Status != StatusSent || !got.Started || !got.Restarted || got.BlockId != "block-1" {
+		t.Fatalf("got %+v, want the message sent to a session started again", got)
+	}
+	if len(f.typed) != 2 || f.typed[0] != "block-9:hello" || f.typed[1] != "block-1:hello" {
+		t.Errorf("typed %v, want one look at the old terminal and the message once in the new one", f.typed)
+	}
+	if len(f.tabs) != 1 || f.tabs[0] != "ws-9/Brokk" || len(f.opened) != 1 || f.opened[0] != "tab-1:claude" {
+		t.Errorf("tabs %v, terminals %v: want one new tab where his tab was, his agent started as the first time", f.tabs, f.opened)
+	}
+	meta := f.openedMet[0]
+	if meta[BlockMetaKey] != true || meta[waveobj.MetaKey_CmdCwd] != "/data/brokk" || meta[StartedMetaKey] == nil {
+		t.Errorf("the new terminal's metadata was %v, want his marker, his folder and its start", meta)
+	}
+	if len(*retired) != 1 || (*retired)[0] != "block-9" || len(f.closed) != 0 {
+		t.Errorf("retired %v, closed %v: want the old terminal retired and left open", *retired, f.closed)
+	}
+	if !f.opts[1].Fresh {
+		t.Errorf("the new session was typed into with %+v, want it known as fresh", f.opts[1])
+	}
+}
+
+// #3106: a command runs in his old terminal, or a human's text waits at its prompt: no coding agent there. Nothing is
+// typed in it, and the message still gets a session.
+func TestSayLeavesAProgramInHisOldTerminalAlone(t *testing.T) {
+	f := &fake{agent: "claude", found: &Found{BlockId: "block-9", WorkspaceId: "ws-9"},
+		answers: []TypeOutcome{{Retry: true, OtherProgram: true}, {Sent: true}}}
+	env, retired := retiring(f, f.env())
+	got := MakeService(env).Say(context.Background(), Request{Text: "hello"})
+	if got.Status != StatusSent || !got.Restarted || len(*retired) != 1 || len(f.opened) != 1 {
+		t.Fatalf("got %+v, retired %v, terminals %v: want a new session and the old terminal retired", got, *retired, f.opened)
+	}
+	if len(f.typed) != 2 || f.typed[1] != "block-1:hello" {
+		t.Errorf("typed %v, want the message in the new terminal only", f.typed)
+	}
+}
+
+// #3106: the agent started again ends at once. One start for this message, then the failure; the next message (the way
+// out, Try again) starts it once more rather than meeting the same refusal.
+func TestSayStartsAnAgentThatEndsAtOnceOncePerMessage(t *testing.T) {
+	f := &fake{agent: "claude", found: &Found{BlockId: "block-9", WorkspaceId: "ws-9"}, answers: []TypeOutcome{{NoAgent: true}}}
+	env, retired := retiring(f, f.env())
+	env.Ready = func(string) bool { return false }
+	env.AgentEnded = func(blockId string) bool { return blockId == "block-1" }
+	svc := MakeService(env)
+	got := svc.Say(context.Background(), Request{Text: "hello"})
+	if got.Status != StatusFailed || got.Reason != ReasonAgentEnded || !got.Restarted {
+		t.Fatalf("got %+v, want the failure of an agent that did not stay", got)
+	}
+	if len(f.opened) != 1 || f.sleeps != 0 || len(f.typed) != 1 {
+		t.Errorf("terminals %v, %d waits, typed %v: want one start, no wait for an agent that ended, nothing typed in it", f.opened, f.sleeps, f.typed)
+	}
+	again := svc.Say(context.Background(), Request{WorkspaceId: "ws-1", Text: "hello"})
+	if again.Status != StatusFailed || again.Reason != ReasonAgentEnded || len(f.opened) != 2 || len(*retired) != 2 {
+		t.Errorf("the retry got %+v with terminals %v: want one more start, not the same dead end", again, f.opened)
+	}
+}
+
+// #3106: without its run record, an agent that never shows fails the message once startWait is over: a queue trying it
+// again would otherwise start one more terminal on every try.
+func TestSayFailsAFreshAgentThatNeverShows(t *testing.T) {
+	f := &fake{agent: "claude", answers: []TypeOutcome{{NoAgent: true}}}
+	got := MakeService(f.env()).Say(context.Background(), Request{WorkspaceId: "ws-1", Text: "hello"})
+	if got.Status != StatusFailed || got.Reason != ReasonAgentEnded || !got.Started {
+		t.Fatalf("got %+v, want the failure of an agent that did not stay", got)
+	}
+}
+
+// #3106: two messages at once to an ended agent start one agent.
+func TestTwoMessagesAtOnceStartOneAgent(t *testing.T) {
+	entered := make(chan struct{})
+	release := make(chan struct{})
+	f := &fake{agent: "claude", found: &Found{BlockId: "block-9", WorkspaceId: "ws-9"}}
+	env, _ := retiring(f, f.env())
+	var once sync.Once
+	env.Type = func(_ context.Context, blockId string, _ string, _ TypeOptions) TypeOutcome {
+		if blockId == "block-9" {
+			once.Do(func() { close(entered) })
+			<-release
+			return TypeOutcome{NoAgent: true}
+		}
+		return TypeOutcome{Sent: true}
+	}
+	svc := MakeService(env)
+	done := make(chan Result)
+	go func() { done <- svc.Say(context.Background(), Request{Text: "first"}) }()
+	<-entered
+	second := svc.Say(context.Background(), Request{Text: "second"})
+	close(release)
+	first := <-done
+	if second.Status != StatusBusy || second.Reason != ReasonInProgress {
+		t.Errorf("the second message got %+v, want busy while the first starts his agent", second)
+	}
+	if first.Status != StatusSent || !first.Restarted || len(f.opened) != 1 {
+		t.Errorf("the first got %+v with terminals %v, want one agent started", first, f.opened)
 	}
 }
 
@@ -253,11 +358,21 @@ func TestSayNeedsAWorkspaceToStartAndATextToSend(t *testing.T) {
 	}
 }
 
+// #3106: his terminal's shell ended: the message starts his session again rather than failing for good.
 func TestSayToATerminalThatIsGone(t *testing.T) {
-	f := &fake{found: &Found{BlockId: "block-9"}, answers: []TypeOutcome{{Gone: true}}}
+	f := &fake{agent: "claude", found: &Found{BlockId: "block-9", WorkspaceId: "ws-9"}, answers: []TypeOutcome{{Gone: true}, {Sent: true}}}
 	got := MakeService(f.env()).Say(context.Background(), Request{Text: "hello"})
-	if got.Status != StatusFailed || got.Reason != ReasonGone {
-		t.Fatalf("got %+v, want the failure of a closed terminal", got)
+	if got.Status != StatusSent || !got.Restarted || got.BlockId != "block-1" {
+		t.Fatalf("got %+v, want the message sent to a session started again", got)
+	}
+}
+
+// A fresh session whose terminal is gone at once is not started again in the same call.
+func TestSayDoesNotRestartAFreshTerminalThatIsGone(t *testing.T) {
+	f := &fake{agent: "claude", answers: []TypeOutcome{{Gone: true}}}
+	got := MakeService(f.env()).Say(context.Background(), Request{WorkspaceId: "ws-1", Text: "hello"})
+	if got.Status != StatusFailed || got.Reason != ReasonGone || len(f.opened) != 1 {
+		t.Fatalf("got %+v with terminals %v, want one start and the failure", got, f.opened)
 	}
 }
 

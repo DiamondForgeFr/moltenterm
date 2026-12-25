@@ -54,19 +54,53 @@ func liveFind(ctx context.Context) (Found, bool, error) {
 	if err != nil {
 		return Found{}, false, err
 	}
+	block := pickSession(blocks)
+	if block == nil {
+		return Found{}, false, nil
+	}
+	tabId, _ := wstore.DBFindTabForBlockId(ctx, block.OID)
+	workspaceId := ""
+	if tabId != "" {
+		workspaceId, _ = wstore.DBFindWorkspaceForTabId(ctx, tabId)
+	}
+	watchHumanDraft(block.OID)
+	return Found{BlockId: block.OID, TabId: tabId, WorkspaceId: workspaceId, Brief: block.Meta.GetString(BriefMetaKey, "")}, true, nil
+}
+
+// pickSession is his session among the blocks: marked as his and not retired; of two, the one started last, then the
+// smaller id, so that every lookup gives the same answer whatever order the store lists them in (#3106). Two are left
+// marked only when a restart could not retire the old one.
+func pickSession(blocks []*waveobj.Block) *waveobj.Block {
+	var best *waveobj.Block
 	for _, block := range blocks {
-		if block == nil || block.Meta[BlockMetaKey] != true {
+		if block == nil || block.Meta[BlockMetaKey] != true || block.Meta.GetBool(RetiredMetaKey, false) {
 			continue
 		}
-		tabId, _ := wstore.DBFindTabForBlockId(ctx, block.OID)
-		workspaceId := ""
-		if tabId != "" {
-			workspaceId, _ = wstore.DBFindWorkspaceForTabId(ctx, tabId)
+		if best == nil {
+			best = block
+			continue
 		}
-		watchHumanDraft(block.OID)
-		return Found{BlockId: block.OID, TabId: tabId, WorkspaceId: workspaceId, Brief: block.Meta.GetString(BriefMetaKey, "")}, true, nil
+		at, bestAt := block.Meta.GetFloat(StartedMetaKey, 0), best.Meta.GetFloat(StartedMetaKey, 0)
+		if at > bestAt || (at == bestAt && block.OID < best.OID) {
+			best = block
+		}
 	}
-	return Found{}, false, nil
+	return best
+}
+
+// liveRetire marks the terminal whose agent ended as no longer his (#3106): his marker stays, so that it keeps out of the
+// lists of agents, and so does everything else in it.
+func liveRetire(ctx context.Context, blockId string) error {
+	ctx, cancel := context.WithTimeout(ctx, findTimeout)
+	defer cancel()
+	termupdate.WatchOwnPrompt(blockId, nil)
+	return wstore.UpdateObjectMeta(ctx, waveobj.MakeORef(waveobj.OType_Block, blockId), waveobj.MetaMapType{RetiredMetaKey: true}, false)
+}
+
+// liveAgentEnded: an agent ran in the block and its run record says it ended.
+func liveAgentEnded(blockId string) bool {
+	run, ok := attention.AgentRun(blockId)
+	return ok && !run.Running
 }
 
 var humanDrafts = makeDraftRecorder(writeHumanDraft)
@@ -239,7 +273,11 @@ func (a *answerReader) liveType(ctx context.Context, blockId string, line string
 		return TypeOutcome{Sent: true, Unsubmitted: !out.Submitted, Message: out.Message}
 	}
 	switch out.Reason {
-	case termupdate.InputReasonWorking, termupdate.InputReasonWaiting, termupdate.InputReasonBusy, termupdate.InputReasonNotForeground:
+	case termupdate.InputReasonNotForeground:
+		// With no agent named, no coding agent runs in the terminal and out.Program holds its shell (#3106); with one, a
+		// program the agent runs holds it, or the agent left the foreground while the line was typed.
+		return TypeOutcome{Retry: true, OtherProgram: out.Agent == "" && out.Program != "", Message: out.Message}
+	case termupdate.InputReasonWorking, termupdate.InputReasonWaiting, termupdate.InputReasonBusy:
 		return TypeOutcome{Retry: true, Message: out.Message}
 	case termupdate.InputReasonUnsettled:
 		return TypeOutcome{Retry: true, Unsettled: true, Message: out.Message}
@@ -300,6 +338,8 @@ func Live() *Service {
 		Type:       reader.liveType,
 		Brief:      liveBrief,
 		MarkBrief:  liveMarkBrief,
+		Retire:     liveRetire,
+		AgentEnded: liveAgentEnded,
 		Ready:      termupdate.AgentTakesLine,
 		Sleep:      liveSleep,
 		ReadAnswer: reader.read,

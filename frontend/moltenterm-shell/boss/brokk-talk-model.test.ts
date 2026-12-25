@@ -80,6 +80,7 @@ describe("what a message does (FR-BOSS-009, AC15)", () => {
             reason: "",
             agentName: "Claude Code",
             started: true,
+            restarted: false,
             reply: "Two.",
             where: { workspaceid: "w", tabid: "t", blockid: "b" },
         });
@@ -158,6 +159,8 @@ describe("what a message does (FR-BOSS-009, AC15)", () => {
             [{ status: "failed", reason: "lookup" }, "boss.panel.talk.lookupFailed", "retry"],
             [{ status: "failed", reason: "gone" }, "boss.panel.talk.gone", "retry"],
             [{ status: "failed", reason: "noagent", ...where }, "boss.panel.talk.agentStopped", "retry"],
+            // #3106: Try again starts his agent once more, in a new terminal of his.
+            [{ status: "failed", reason: "agentended", ...where }, "boss.panel.talk.agentEnded", "retry"],
             [{ status: "failed", reason: "notsubmitted", ...where }, "boss.panel.talk.notSubmitted", "retry"],
             [{ status: "failed", reason: "humandraft", ...where }, "boss.panel.talk.humanDraft", "clearAndSend"],
             [{ status: "failed", reason: "unknownprompt", ...where }, "boss.panel.talk.unknownPrompt", "clearAndSend"],
@@ -178,8 +181,24 @@ describe("what a message does (FR-BOSS-009, AC15)", () => {
                 expect(text, `${lang} ${key}`).not.toMatch(/injoignable|could not be reached/);
             }
         }
-        expect(new Set(causes.map(([, key]) => key)).size).toBe(12);
+        expect(new Set(causes.map(([, key]) => key)).size).toBe(13);
         expect(talkStateOf(null).reason).toBe(UnreachableReason);
+    });
+
+    // #3106: his agent had ended; the message started a new session, and his window says it holds no earlier exchange.
+    it("says once that a new session started when his agent had ended (#3106)", () => {
+        const restarted = talkStateOfWire({ phase: "answering", started: true, restarted: true });
+        expect(restarted.restarted).toBe(true);
+        expect(talkNoteKey(restarted)).toBe("boss.panel.talk.thinkingRestarted");
+        expect(talkNoteKey(talkStateOfWire({ phase: "answering", started: true }))).toBe("boss.panel.talk.thinking");
+        expect(talkNoteKey({ ...restarted, phase: "answered" })).toBeNull();
+        for (const texts of [En, Fr]) {
+            expect(textAt(texts, "boss.panel.talk.thinkingRestarted")).toMatch(/\{name\}/);
+        }
+        const where = { workspaceid: "w", tabid: "t", blockid: "b" };
+        const ended = talkStateOfWire({ phase: "failed", reason: "agentended", where });
+        expect(talkWayOut(ended)).toBe("retry");
+        expect(talkTerminalAside(ended)).toBe(true);
     });
 
     it("gives every failure a way out (#2028)", () => {
