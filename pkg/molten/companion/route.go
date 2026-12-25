@@ -361,6 +361,7 @@ func Start() {
 	m.planDir = planDirUnder(wavebase.GetWaveDataDir())
 	m.runOf = attention.AgentRun
 	m.setSettings = attention.SetAgentSettings
+	m.setRollout = attention.SetAgentRollout
 	m.integrationOf = attention.AgentIntegration
 	m.allRuns = attention.AgentRuns
 	m.blockInfo = readBlockInfo

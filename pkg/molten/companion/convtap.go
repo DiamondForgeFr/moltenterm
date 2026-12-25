@@ -152,6 +152,13 @@ func (s *Session) NoteToolAnswers(id string, answers map[string]any) {
 	}
 }
 
+// NoteToolAnswersById gives a call of the question tool the answers its result record keys by each question's id.
+func (s *Session) NoteToolAnswersById(id string, answers map[string]string) {
+	if s.tl != nil && answers != nil {
+		s.tl.toolAnswersById(id, answers)
+	}
+}
+
 // NoteToolTooLarge ends a call whose result record was too large to be read.
 func (s *Session) NoteToolTooLarge(id string) {
 	if s.tl != nil {
