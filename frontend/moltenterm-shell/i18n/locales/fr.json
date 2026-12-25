@@ -13295,6 +13295,7 @@
                 "working": "{agent} travaille et ne peut pas le prendre maintenant : envoyez-le quand il aura fini, ou arrêtez-le. Rien n'a été tapé.",
                 "requestpending": "{agent} demande peut-être une autorisation dans son terminal : répondez-y d'abord. Entrée n'a pas été pressée.",
                 "menuopen": "{agent} affiche un menu dans son terminal : fermez-le d'abord. Entrée n'a pas été pressée.",
+                "menuworking": "{agent} travaille, et une fenêtre de choix qu'il a affichée est peut-être encore ouverte dans son terminal\u202f: répondez-y si c'est le cas, ou envoyez votre message à la fin de son tour. Entrée n'a pas été pressée.",
                 "humandraft": "Un texte attend dans l'invite du terminal de {agent} : envoyez-le ou effacez-le là-bas. Rien n'a été tapé.",
                 "leftover": "Un message précédent de MoltenTerm est encore dans l'invite de {agent} : attendez que {agent} ait fini, puis envoyez à nouveau. Rien n'a été tapé.",
                 "image": {

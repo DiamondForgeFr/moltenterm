@@ -13295,6 +13295,7 @@
                 "working": "{agent} is working and cannot take this now: send it when it has finished, or stop it. Nothing was typed.",
                 "requestpending": "{agent} may be asking for permission in its terminal: answer it there first. Enter was not pressed.",
                 "menuopen": "{agent} shows a menu in its terminal: close it there first. Enter was not pressed.",
+                "menuworking": "{agent} is working, and a dialog it showed may still be open in its terminal: answer it there if it is, or send your message once its turn has ended. Enter was not pressed.",
                 "humandraft": "Text is waiting in {agent}'s terminal prompt: send or clear it there. Nothing was typed.",
                 "leftover": "An earlier message of MoltenTerm is still in {agent}'s prompt: wait for {agent} to finish, then send again. Nothing was typed.",
                 "image": {

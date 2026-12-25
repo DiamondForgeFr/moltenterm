@@ -41,7 +41,6 @@ func chainedTerm(t *testing.T) *chained {
 	adapter := companion.MakeClaudeAdapter([]string{root})
 	c.g = keepawake.MakeGate(keepawake.GateEnv{Now: j.r.Now, AgentRun: j.r.Run})
 	j.u.env.RequestInFlight = c.g.RequestInFlight
-	j.u.env.RequestDecided = c.g.RequestDecided
 	j.u.env.RequestsFollowed = func() bool { return true }
 	j.u.env.ConversationRest = func(string) string { return companion.TranscriptLookOf(adapter, c.path).Rest }
 	j.u.env.TranscriptLook = func(string) companion.TranscriptLook { return companion.TranscriptLookOf(adapter, c.path) }

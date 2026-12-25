@@ -396,7 +396,8 @@ func TestJoinedThePromptOrTheTranscriptEndsADialogWithNoHook(t *testing.T) {
 				j.sendsAlone("after No, "+tc.name, "Now the receipts")
 				return
 			}
-			j.refuses("after No, "+tc.name, "Now the receipts", InputReasonMenuOpen)
+			// The hook's "working" stays until the next hook ("No" runs none): the footer's refusal is the working one.
+			j.refuses("after No, "+tc.name, "Now the receipts", InputReasonWorking)
 		})
 	}
 }
@@ -565,7 +566,8 @@ func TestJoinedADialogStillOpenDuringAParallelCallIsRefused(t *testing.T) {
 					j.out(jPromptCut)
 				}
 				j.quiet()
-				j.refuses(fmt.Sprintf("a dialog still open during a parallel call (question %v)", question), "Now the receipts", InputReasonMenuOpen)
+				// The agent works: the footer's refusal says the dialog may be open, or the message waits for the turn's end.
+				j.refuses(fmt.Sprintf("a dialog still open during a parallel call (question %v)", question), "Now the receipts", InputReasonWorking)
 			})
 		})
 	}
@@ -681,7 +683,8 @@ func TestJoinedARecordDatedBeforeTheFooterEndsNoDialog(t *testing.T) {
 				if cut {
 					j.out(jPromptCut)
 				}
-				j.refuses("a record dated before the footer ("+kind+")", "Now the receipts", InputReasonMenuOpen)
+				// The agent works (the question its hooks do not hold): the footer's refusal is the working one.
+				j.refuses("a record dated before the footer ("+kind+")", "Now the receipts", InputReasonWorking)
 			})
 		})
 	}

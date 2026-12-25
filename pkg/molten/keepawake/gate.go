@@ -336,8 +336,6 @@ type Gate struct {
 	// numbers them.
 	flights   map[string]*flight
 	flightSeq int64
-	// decided: the latest request of each terminal that an allow or a deny went back for (flight.go, RequestDecided).
-	decided map[string]flightDecision
 
 	saveLock sync.Mutex
 	saveSeq  int64
@@ -362,7 +360,6 @@ func MakeGate(env GateEnv) *Gate {
 	g := &Gate{
 		env: env, pending: map[string]*gateEntry{}, parked: map[string]*gateEntry{}, modes: map[string]*gateMode{},
 		claims: map[string]map[string]claim{}, seen: map[string]RunRef{}, flights: map[string]*flight{},
-		decided: map[string]flightDecision{},
 	}
 	if env.LoadAlways != nil {
 		g.loadAlways(env.LoadAlways())
@@ -997,7 +994,6 @@ func (g *Gate) ForgetBlock(blockId string) {
 	delete(g.claims, blockId)
 	delete(g.seen, blockId)
 	delete(g.flights, blockId)
-	delete(g.decided, blockId)
 	persist := false
 	for key, m := range g.modes {
 		if m.view.BlockId == blockId {

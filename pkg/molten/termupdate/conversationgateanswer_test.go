@@ -12,8 +12,9 @@ import (
 )
 
 // The real trial of #3102's sixth round (findings-3097-7): a permission allowed in the view, then a message while the same
-// turn goes on. And the fourth review (findings-3097-8): the signs the input watch notes after a cancellation are compared
-// with its end, not with the hook before it. Through the whole chain, as in conversationcancel_test.go.
+// turn goes on, which waits for the turn's end since the fifth review (findings-3097-9). And the fourth review
+// (findings-3097-8): the signs the input watch notes after a cancellation are compared with its end, not with the hook before
+// it. Through the whole chain, as in conversationcancel_test.go.
 
 // callsTool: the turn calls a tool that needs a permission; its record is written.
 func (c *chained) callsTool(id string) {
@@ -44,8 +45,23 @@ func (c *chained) runsOn(id string) {
 	c.out(jPromptCut)
 }
 
-// The trial: allowed 1.5 s after the call, the result written 1 s after, the message 1 s after that while the agent works:
-// sent, and queued by the agent.
+// waitsForTheTurn sends a message from the view and expects it refused by the dialog's footer while the agent works: the
+// message waits for the end of the turn (termupdate.conversation.menuworking), with nothing typed.
+func (c *chained) waitsForTheTurn(what string) {
+	c.t.Helper()
+	c.f.lock.Lock()
+	c.f.input = nil
+	c.f.lock.Unlock()
+	out := convSend(c.u, "Now the receipts")
+	if out.Result == InputSent || out.Reason != InputReasonWorking || out.MessageText == nil ||
+		out.MessageText.Code != "termupdate.conversation.menuworking" || typedKeys(c.f) != "" {
+		c.t.Fatalf("%s: got %s %s %+v, typed %q (run %+v, prompt %+v)", what, out.Result, out.Reason, out.MessageText, typedKeys(c.f), c.run(), c.w.state("b1"))
+	}
+}
+
+// The trial, after the fifth review (findings-3097-9): allowed 1.5 s after the call, the result written 1 s after, the message
+// 1 s after that while the agent works. The screen cannot tie the footer it saw to the request the gate answered, so the
+// message waits for the end of the turn, and is sent once the turn ended.
 func TestChainedAPermissionAllowedInTheViewThenAMessage(t *testing.T) {
 	t.Parallel()
 	c := chainedTerm(t)
@@ -58,10 +74,55 @@ func TestChainedAPermissionAllowedInTheViewThenAMessage(t *testing.T) {
 	if run := c.run(); run.State != molten.AgentStateWorking {
 		t.Fatalf("the turn goes on: %+v", run)
 	}
-	c.sendsAlone("a message while the turn goes on after an allow in the view", "Now the receipts")
+	c.waitsForTheTurn("a message while the turn goes on after an allow in the view")
+	c.out("\x1b[12;1H⏺ The tests pass.")
+	c.hook(molten.AgentStateDone)
+	c.out(jPromptCut)
+	c.sendsAlone("a message once the turn ended", "Now the receipts")
 }
 
-// A question of the same turn still open, held or handed back to the terminal: it is a request in flight, refused.
+// A dialog that runs no hook (an MCP server's question) whose footer shows 1 s before the request the gate answers, while it
+// is in flight, or after its decision, and one with a later automatic allow of another request: while the agent works, each
+// waits for the end of the turn (the rule that tied a footer to the gate's answer by time was removed).
+func TestChainedADialogWithNoHookAroundAnAllow(t *testing.T) {
+	t.Parallel()
+	for _, when := range []string{"1 s before the request", "while it is in flight", "after its decision", "with a later automatic allow"} {
+		t.Run(when, func(t *testing.T) {
+			t.Parallel()
+			c := chainedTerm(t)
+			c.started()
+			c.hook(molten.AgentStateWorking)
+			if when == "1 s before the request" {
+				c.out(jDialogWhole)
+				c.r.Advance(time.Second)
+			}
+			c.callsTool("toolu_1")
+			seq := c.holds(jPermWhole)
+			if when == "while it is in flight" {
+				c.r.Advance(500 * time.Millisecond)
+				c.out(jDialogWhole)
+			}
+			c.r.Advance(time.Second)
+			c.g.DecideRequest("b1", seq)
+			c.hook(molten.AgentStateWorking)
+			if when == "after its decision" || when == "with a later automatic allow" {
+				c.out(jDialogWhole)
+			}
+			c.runsOn("toolu_1")
+			if when == "with a later automatic allow" {
+				c.callsTool("toolu_2")
+				c.g.DecideRequest("b1", c.g.BeginRequest("b1"))
+				c.hook(molten.AgentStateWorking)
+				c.runsOn("toolu_2")
+			}
+			c.r.Advance(time.Second)
+			c.waitsForTheTurn("a dialog with no hook, " + when)
+		})
+	}
+}
+
+// Check 6, before the footer is read: a question of the same turn still open, held or handed back to the terminal, is a
+// request in flight, refused.
 func TestChainedAnAllowWithAParallelQuestionStillOpen(t *testing.T) {
 	t.Parallel()
 	c := chainedTerm(t)
@@ -75,7 +136,8 @@ func TestChainedAnAllowWithAParallelQuestionStillOpen(t *testing.T) {
 	c.refuses("a question still open", "Now the receipts", InputReasonRequestPending)
 }
 
-// A sub-agent's dialog open when the main session's request is allowed: its own request is in flight, and it waits.
+// Check 6, before the footer is read: a sub-agent's dialog open when the main session's request is allowed is a request in
+// flight, refused.
 func TestChainedAnAllowWithASubagentsDialogOpen(t *testing.T) {
 	t.Parallel()
 	c := chainedTerm(t)
@@ -90,7 +152,8 @@ func TestChainedAnAllowWithASubagentsDialogOpen(t *testing.T) {
 	c.refuses("a sub-agent's dialog open", "Now the receipts", InputReasonRequestPending)
 }
 
-// The permission hook not active: a message while the agent works is refused, as before.
+// The working check, before the footer is read: with the permission hook not active, a message while the agent works is
+// refused, as before.
 func TestChainedAnAllowWithThePermissionHookNotActive(t *testing.T) {
 	t.Parallel()
 	c := chainedTerm(t)
@@ -104,40 +167,6 @@ func TestChainedAnAllowWithThePermissionHookNotActive(t *testing.T) {
 	c.refuses("the permission hook not active", "Now the receipts", InputReasonWorking)
 }
 
-// A dialog that runs no hook (an MCP server's question) drawn after the allow, before the result: its footer is not the
-// request's, refused.
-func TestChainedADialogDrawnAfterTheAllow(t *testing.T) {
-	t.Parallel()
-	c := chainedTerm(t)
-	c.started()
-	c.callsTool("toolu_1")
-	seq := c.holds(jPermWhole)
-	c.r.Advance(1500 * time.Millisecond)
-	c.g.DecideRequest("b1", seq)
-	c.hook(molten.AgentStateWorking)
-	c.out(jDialogWhole)
-	c.r.Advance(500 * time.Millisecond)
-	c.write(`"type":"user","uuid":"r-toolu_1","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_1","content":"ok"}]}`)
-	c.r.Advance(time.Second)
-	c.refuses("a dialog drawn after the allow", "Now the receipts", InputReasonMenuOpen)
-}
-
-// A dialog that runs no hook, last drawn well before the request the gate decided began: its footer is not the request's,
-// refused.
-func TestChainedADialogDrawnBeforeTheRequest(t *testing.T) {
-	t.Parallel()
-	c := chainedTerm(t)
-	c.started()
-	c.hook(molten.AgentStateWorking)
-	c.out(jDialogWhole)
-	c.r.Advance(3 * time.Second)
-	c.callsTool("toolu_1")
-	seq := c.g.BeginRequest("b1")
-	c.hook(molten.AgentStateWorking)
-	c.allowed(seq, "toolu_1")
-	c.r.Advance(time.Second)
-	c.refuses("a dialog drawn before the request", "Now the receipts", InputReasonMenuOpen)
-}
 
 // Points 1 and 2 of findings-3097-8, and 3 through them: after a cancellation, what the watch notes is compared with the
 // cancellation's end, not with the hook before it.

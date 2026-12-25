@@ -110,9 +110,6 @@ type Env struct {
 	// RequestsFollowed tells whether permission requests are followed at all (keepawake.RequestsFollowed): a message typed
 	// while the agent works needs it. nil: they are not.
 	RequestsFollowed func() bool
-	// RequestDecided tells when the latest permission request of the terminal's agent that an allow or a deny of the gate
-	// went back for began and was decided (keepawake.RequestDecided): the agent drew no dialog for it after. nil: none was.
-	RequestDecided func(blockId string) (began int64, decided int64)
 	// Integration is the agent hookup report of a terminal's run: whether its permission hook is active (check 4 of the
 	// conversation view). nil: it is not known to be.
 	Integration func(blockId string) (molten.AgentIntegrationReport, bool)
