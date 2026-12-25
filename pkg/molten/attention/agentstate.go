@@ -163,6 +163,9 @@ type agentRecord struct {
 	// waitFor: the waiting state is a sub-agent's dialog (the report's WaitFor), not the main session's: the main
 	// session's turn neither ends it nor makes it late (codexrollout.go, rule 6).
 	waitFor string
+	// planWait: the waiting state is Codex's "Implement this plan?" dialog, after the turn of that id completed a plan
+	// (codexrollout.go, rule 7).
+	planWait string
 	// noTurn: the session started (a Start report: a launch, /clear, a resume) and no report of a turn came since. It
 	// has no background job of its own yet, so no turn can start unannounced (#2871): its output, maybe an animated
 	// welcome screen that never goes quiet, never means working (#3101).
@@ -385,7 +388,7 @@ func (a *agentStates) setStateLocked(blockId string, rec *agentRecord, state str
 		a.stateSeq++
 		rec.stateSeq = a.stateSeq
 		rec.fromActivity = false
-		rec.fromRollout, rec.rolloutTurn, rec.rolloutTurnAt, rec.waitFor = false, "", 0, ""
+		rec.fromRollout, rec.rolloutTurn, rec.rolloutTurnAt, rec.waitFor, rec.planWait = false, "", 0, "", ""
 		rec.byHook, rec.answered = false, false
 		rec.waitTranscript, rec.waitOffset, rec.cancelUntil, rec.waitTyped, rec.waitDisarmed, rec.waitSince, rec.waitBack = "", 0, 0, 0, false, 0, false
 		rec.cancelledPath, rec.cancelledEnd, rec.cancelledAt, rec.interruptedAt = "", 0, 0, 0
@@ -550,7 +553,7 @@ func (a *agentStates) input(blockId string, data []byte) {
 	switch rec.state {
 	case molten.AgentStateWaiting:
 		// A Codex wait whose turn its rollout shows open goes on with that turn (codexrollout.go, rule 3).
-		if a.subagentWaitClosedLocked(blockId, rec) || a.rolloutAnsweredLocked(blockId, rec) {
+		if a.planAnsweredLocked(blockId, rec) || a.subagentWaitClosedLocked(blockId, rec) || a.rolloutAnsweredLocked(blockId, rec) {
 			break
 		}
 		// The idle that stands for an answer is not a rest: the agent goes on, or asks the next question, and no hook said so.

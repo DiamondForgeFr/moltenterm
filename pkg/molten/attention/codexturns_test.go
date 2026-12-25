@@ -319,6 +319,94 @@ func TestCodexEnterAnswersIntoItsTurn(t *testing.T) {
 	})
 }
 
+func codexPlanItem(at time.Time, turn string) string {
+	return fmt.Sprintf(`{"timestamp":%q,"type":"event_msg","payload":{"type":"item_completed","thread_id":"t1","turn_id":%q,"item":{"type":"Plan","id":"%s-plan","text":"# Demo plan\n\n1. Change hello.go"}}}`, stamp(at), turn, turn)
+}
+
+// A turn that completed a plan leaves Codex's "Implement this plan?" dialog open once it ends (the third trial's 1): the
+// pane waits, so nothing is typed into it, until the next turn, Enter or Escape.
+func TestCodexPlanDialogWaits(t *testing.T) {
+	planTurn := func(t *testing.T) (*agentHarness, *codexRollout) {
+		h, r := codexPane(t)
+		codexTurnStarted(t, h, r, "turn-1")
+		r.write(codexPlanItem(h.clock, "turn-1"), codexEvent(h.clock, "task_complete", "turn-1"))
+		h.settle(time.Second)
+		wantCodexState(t, h, molten.AgentStateWaiting, "the plan's dialog is open")
+		if run, _ := h.states.runOf("b1"); run.State != molten.AgentStateWaiting {
+			t.Fatalf("the published run waits, so the typers refuse it: %+v", run)
+		}
+		return h, r
+	}
+	t.Run("it stands through quiet, and the turn's own done", func(t *testing.T) {
+		h, _ := planTurn(t)
+		codexReport(t, h, molten.AgentStateRequest{State: molten.AgentStateDone, TurnId: "turn-1", TurnEnd: true})
+		codexReport(t, h, molten.AgentStateRequest{State: molten.AgentStateDone})
+		settleFor(h, 60*time.Second)
+		wantCodexState(t, h, molten.AgentStateWaiting, "nothing but the developer closes it")
+	})
+	t.Run("the hook's done read before the end record", func(t *testing.T) {
+		h, r := codexPane(t)
+		codexTurnStarted(t, h, r, "turn-1")
+		r.write(codexPlanItem(h.clock, "turn-1"))
+		h.settle(time.Second)
+		codexReport(t, h, molten.AgentStateRequest{State: molten.AgentStateDone, TurnId: "turn-1"})
+		r.write(codexEvent(h.clock, "task_complete", "turn-1"))
+		h.settle(time.Second)
+		wantCodexState(t, h, molten.AgentStateWaiting, "the end record opens it all the same")
+	})
+	t.Run("Enter on Yes: the next turn works", func(t *testing.T) {
+		h, r := planTurn(t)
+		h.states.input("b1", []byte("\r"))
+		wantCodexState(t, h, molten.AgentStateWorking, "Enter accepts the plan: working from the key, never at rest before its turn")
+		codexTurnStarted(t, h, r, "turn-2")
+		r.write(codexEvent(h.clock, "task_complete", "turn-2"))
+		h.settle(time.Second)
+		wantCodexState(t, h, molten.AgentStateIdle, "a turn with no plan opens no dialog, and the old one not again")
+	})
+	t.Run("Enter on No: the output's quiet ends the work", func(t *testing.T) {
+		h, _ := planTurn(t)
+		h.states.input("b1", []byte("\r"))
+		wantCodexState(t, h, molten.AgentStateWorking, "Enter closes the dialog")
+		settleFor(h, rolloutTieGrace+activityQuiet+2*time.Second)
+		wantCodexState(t, h, molten.AgentStateIdle, "no turn started: quiet ends it")
+	})
+	t.Run("Escape goes back to the prompt", func(t *testing.T) {
+		h, _ := planTurn(t)
+		h.states.input("b1", []byte{0x1b})
+		wantCodexState(t, h, molten.AgentStateIdle, "Escape closes the dialog")
+		settleFor(h, 5*time.Second)
+		wantCodexState(t, h, molten.AgentStateIdle, "and it does not open again")
+	})
+	t.Run("the next turn's start, with no key seen", func(t *testing.T) {
+		h, r := planTurn(t)
+		codexTurnStarted(t, h, r, "turn-2")
+	})
+	t.Run("the next turn read with the plan's end", func(t *testing.T) {
+		h, r := codexPane(t)
+		codexTurnStarted(t, h, r, "turn-1")
+		r.write(codexPlanItem(h.clock, "turn-1"), codexEvent(h.clock, "task_complete", "turn-1"), codexEvent(h.clock.Add(time.Second), "task_started", "turn-2"))
+		h.settle(2 * time.Second)
+		wantCodexState(t, h, molten.AgentStateWorking, "the dialog closed already: the plan is being implemented")
+	})
+	t.Run("a refused plan turn opens nothing", func(t *testing.T) {
+		h, r := codexPane(t)
+		codexTurnStarted(t, h, r, "turn-1")
+		r.write(codexPlanItem(h.clock, "turn-1"), codexAborted(h.clock, "turn-1"))
+		h.settle(time.Second)
+		wantCodexState(t, h, molten.AgentStateIdle, "turn_aborted is no completed plan")
+	})
+	t.Run("a plan turn from before the run opens nothing", func(t *testing.T) {
+		h := makeAgentHarness()
+		r := makeCodexRollout(t)
+		old := h.clock.Add(-time.Hour)
+		r.write(codexEvent(old, "task_started", "turn-old"), codexPlanItem(old, "turn-old"), codexEvent(old, "task_complete", "turn-old"))
+		h.states.processAgent("b1", molten.AgentProcess{Agent: molten.AgentIdCodex, Pid: codexTestPid, StartMs: h.clock.UnixMilli()}, true)
+		h.states.setRollout("b1", molten.AgentIdCodex, codexTestPid, h.clock.UnixMilli(), r.path)
+		h.settle(time.Second)
+		wantCodexState(t, h, molten.AgentStateIdle, "an old plan's dialog is not this run's")
+	})
+}
+
 // A sub-agent's dialog is not of the main session's turn (the second review's 1): the main turn's end does not end it, a
 // report of it after that end is not late, and it still ends: on Enter, a lone Escape, or a report of that sub-agent.
 func TestCodexSubagentDialog(t *testing.T) {
