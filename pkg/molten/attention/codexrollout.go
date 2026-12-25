@@ -13,36 +13,69 @@ import (
 	"github.com/wavetermdev/waveterm/pkg/molten"
 )
 
-// Codex's turns, read from its rollout (#3104). Until the developer trusts its hooks in /hooks, a Codex pane reports
-// nothing of its turns: its waiting state comes from the terminal's own signal, its working state from the pane's output
-// (agentactivity.go). The real trial (codex-cli 0.167.0) showed both wrong: "Waiting for you" after a permission refused
-// with Escape, which runs no hook and sends no signal, until the next message; "Idle" for the first seconds of a turn,
-// before its output was long enough to count. Codex writes as they happen, in the rollout, the records of its turns:
-// event_msg task_started (turn_id) as a turn begins, task_complete or turn_aborted (turn_id) as it ends, an Escape at a
-// permission included.
+// Codex's turns, read from its rollout (#3104), and how they make one state with its hooks.
 //
-// Those records are the sign for a pane whose hooks do not report; a pane whose hooks report keeps their word, and the
-// rollout is not read for it. The rollout is the pane's own only by proof: the files the run's process holds open
-// (companion/processlink.go names it, for this process and its start), never a guess from the folder, so two Codex in one
-// folder never read each other's file. A new process, or a record that is not Codex's, drops it.
+// Codex writes the records of its turns as they happen: event_msg task_started (turn_id) as a turn begins, task_complete
+// or turn_aborted (turn_id) as it ends, an Escape at a permission included. Its hooks are trusted one by one (/hooks): the
+// real trial had PostToolUse, PermissionRequest and the sub-agents' hooks trusted, not SessionStart and UserPromptSubmit,
+// so a pane can be hooked and still hear nothing of a turn's start; and even with every hook trusted, an Escape at a
+// permission runs none. A hook that reported is no proof that the hooks tell the turns, so the rollout of a Codex pane is
+// always read, hooked or not, and the two make one state by these rules.
 //
-//   - Working starts on a turn that has no end, when the pane was at rest before the turn began: a rest dated after its
-//     start (an old turn of a resumed session, a done Codex's notify sent before the end was written) stands. It ends on
-//     that turn's end, and on nothing else: quiet output and an interrupt key do not end it.
-//   - A wait ends on the end of its own turn (the turn open when the wait began), dated at or after the wait: the dialog
-//     cannot stay open once its turn is over. A turn that runs is no proof that nothing waits: a turn's records never take
-//     a pane from waiting to working, and nothing in the rollout says a dialog is open.
-//   - A working state the output guessed ends on the end of a turn dated at or after the guess.
+// Whose rollout: the pane's own only by proof, the file the run's process holds open (companion/processlink.go names it,
+// for this process and its start), never a guess from the folder. A new process, or a record that is not Codex's, drops it.
+//
+// The turns. A turn is open from its start to its end. Codex runs one turn at a time in a session, so a turn's start also
+// ends an older one still open (its end was not read). An end without a turn id ends the open turn begun at or before it.
+// A hook's or the notify's done or error that names a known turn ends it (its end record may come later). One turn may hold
+// several messages, permissions and waits: a message typed while Codex works joins the running turn.
+//
+// A state's turn. A working or waiting state is of the turn its report named (a hook's turn_id), or the turn the rollout
+// or an answer put it on, when the rollout knows that turn; else of the turn open when the state began (begun at or
+// before it, and not ended before it); else, for working only, of a turn begun after it (a hook, or a guess from the
+// output, that came before the turn's start was read).
+//
+//  1. A turn's end ends the working or waiting state of that turn, whatever set it (a hook, the terminal's signal, the
+//     output, an answer): the pane is at rest, dated at the end record (never before the state began, never after now), so
+//     a turn that starts right after it still counts. Quiet output and an interrupt key never end a state whose turn is
+//     open: the Escape that closes one of Codex's menus is no end.
+//  2. A turn's start gives working from rest (idle, done, error), hooked or not, when it began at or after the rest did.
+//     A rest dated after the open turn's start (Codex's notify said done before the end record was written, or a late done
+//     of the previous turn) stands for rolloutRestGrace; if the turn is still open then, it works. A turn begun before the
+//     run (an old turn of a resumed session) never gives working. Nothing in the rollout says a dialog is open, so a turn's
+//     records never take a pane from waiting to working.
+//  3. Enter in a wait whose turn is open goes on with that turn: working, not the answered idle. A refusal ends it by its
+//     own record (turn_aborted).
+//  4. A hook's report applies at once, and the two orders are safe. A late report of a turn known ended (PostToolUse or
+//     PermissionRequest after its end) is dropped: it would bring back a state that nothing ends. A done or error of an
+//     earlier turn while the state is of a later turn, open, is dropped too. A report of the next turn read before the
+//     previous end is not of the previous turn: by its turn id, else by its date (it came after that end), the end leaves
+//     it. A late report with no turn id makes a working state of no turn: it is left to the output's judgement once it has
+//     stood rolloutTieGrace while the rollout tells turns (its next start ties it again).
+//  5. Every working state has a way out: its turn's end, the next turn's start, an end without an id, a read that could not
+//     see a stretch of the file (the file shrank, grew past the bound, or held one record longer than the read), which
+//     leaves it to the output, the process's end, and for a working of no turn the output's quiet.
+//
+// Who reads "hooked" (paneActivity.hookedAgent) keeps its meaning: the output activity ignores a hooked pane's chunks
+// while its hooks' state goes on (a state of an open turn is held by the rollout anyway); turnEndRedundant drops the
+// notify's done only when the pane's Stop hook already reported one; precise (termwatch.go), read by the conversation
+// view and the review session to trust typing into the pane, still means the hooks reported, and a state the rollout set
+// is never a hook's (byHook false, answered false), so whatever trusts a hook's own word finds none; the hook setup offer
+// reads the app-wide list of hooked agents, which the rollout never touches.
 //
 // The rollout is read once a settle tick, off the states' lock: opened without blocking, a regular file only, at most
-// rolloutReadMax past where the previous read ended, records longer than rolloutLineMax skipped. What a read could not
-// see (the file shrank, or grew past the bound) is forgotten, and a working state it started is left to the output.
+// rolloutReadMax past where the previous read ended. Only the fields a turn needs are kept of a record, whatever its length.
 
 const (
 	rolloutReadMax   = 4 * 1024 * 1024
-	rolloutLineMax   = 64 * 1024
 	rolloutTurnsKept = 8
 	rolloutTurnIdMax = 200
+	// rolloutRestGrace: how long a rest dated after the open turn's start stands. Longer than the gap between Codex's
+	// notify and its end record being read (a settle tick, and its write), short enough that a late done of the previous
+	// turn does not hide a turn at work.
+	rolloutRestGrace = 3 * time.Second
+	// rolloutTieGrace: how long a working state of no turn waits for the turn's start record, before the output judges it.
+	rolloutTieGrace = 5 * time.Second
 )
 
 var (
@@ -52,7 +85,7 @@ var (
 )
 
 // rolloutTurn is one turn the rollout told of: its id and the dates (Unix milliseconds) of its start and its end, 0 while
-// not read.
+// not known.
 type rolloutTurn struct {
 	id         string
 	start, end int64
@@ -68,6 +101,9 @@ type rolloutFollow struct {
 }
 
 func (f *rolloutFollow) turn(id string) *rolloutTurn {
+	if id == "" {
+		return nil
+	}
 	for i := len(f.turns) - 1; i >= 0; i-- {
 		if f.turns[i].id == id {
 			return &f.turns[i]
@@ -76,17 +112,23 @@ func (f *rolloutFollow) turn(id string) *rolloutTurn {
 	return nil
 }
 
-func (f *rolloutFollow) latest() *rolloutTurn {
-	if len(f.turns) == 0 {
-		return nil
+// open is the turn that runs: begun, and not ended. A start ends the older ones, so there is one at most.
+func (f *rolloutFollow) open() *rolloutTurn {
+	for i := len(f.turns) - 1; i >= 0; i-- {
+		if t := &f.turns[i]; t.start != 0 && t.end == 0 {
+			return t
+		}
 	}
-	return &f.turns[len(f.turns)-1]
+	return nil
 }
 
-// turnAt is the turn open at a moment: the latest one whose start was read and came at or before it.
+// turnAt is the turn open at a moment: the latest one begun at or before it, if it had not ended before it.
 func (f *rolloutFollow) turnAt(at int64) *rolloutTurn {
 	for i := len(f.turns) - 1; i >= 0; i-- {
 		if t := &f.turns[i]; t.start != 0 && t.start <= at {
+			if t.end != 0 && t.end < at {
+				return nil
+			}
 			return t
 		}
 	}
@@ -94,23 +136,34 @@ func (f *rolloutFollow) turnAt(at int64) *rolloutTurn {
 }
 
 func (f *rolloutFollow) note(ev rolloutEvent) {
+	if ev.id == "" {
+		if t := f.open(); ev.end && t != nil && t.start <= ev.at {
+			t.end = ev.at
+		}
+		return
+	}
 	t := f.turn(ev.id)
 	if t == nil {
 		f.turns = append(f.turns, rolloutTurn{id: ev.id})
 		if len(f.turns) > rolloutTurnsKept {
 			f.turns = f.turns[len(f.turns)-rolloutTurnsKept:]
 		}
-		t = f.latest()
+		t = &f.turns[len(f.turns)-1]
 	}
 	switch {
 	case ev.end && t.end == 0:
 		t.end = ev.at
 	case !ev.end && t.start == 0:
 		t.start = ev.at
+		for i := range f.turns {
+			if o := &f.turns[i]; o != t && o.start != 0 && o.end == 0 && o.start <= ev.at {
+				o.end = ev.at
+			}
+		}
 	}
 }
 
-// rolloutEvent is a turn's start or end, as a record of the rollout gives it.
+// rolloutEvent is a turn's start or end, as a record of the rollout gives it; id is empty for an end that names no turn.
 type rolloutEvent struct {
 	id  string
 	at  int64
@@ -118,7 +171,7 @@ type rolloutEvent struct {
 }
 
 // rolloutChunk is what a read gave: the turns' records, where the next read starts, and reset when what the read could
-// not see may hold some (the file shrank, or grew past the bound).
+// not see may hold some (the file shrank, grew past the bound, or held a record longer than the read).
 type rolloutChunk struct {
 	ok     bool
 	reset  bool
@@ -171,10 +224,10 @@ func readRollout(path string, offset int64) rolloutChunk {
 	}
 	end := bytes.LastIndexByte(data, '\n') + 1
 	if end == 0 {
-		// A record being written; one longer than the whole read is skipped.
+		// A record being written; one longer than the whole read is skipped, and what it held is not known.
 		c.next = start
 		if int64(len(data)) >= rolloutReadMax {
-			c.next = size
+			c.next, c.reset = size, true
 		}
 		return c
 	}
@@ -191,10 +244,11 @@ func readRollout(path string, offset int64) rolloutChunk {
 }
 
 // rolloutTurnEvent reads a turn's start or end from a record: {"timestamp", "type": "event_msg", "payload": {"type":
-// "task_started" | "turn_started" | "task_complete" | "turn_complete" | "turn_aborted", "turn_id"}}. A record without its
-// turn's id or its date tells nothing.
+// "task_started" | "turn_started" | "task_complete" | "turn_complete" | "turn_aborted", "turn_id"}}. Only those fields are
+// kept, so an end that carries a long last message is read like any other. A record without its date tells nothing; a
+// start without its turn's id tells nothing either, an end without one ends the open turn (rolloutFollow.note).
 func rolloutTurnEvent(line []byte) (rolloutEvent, bool) {
-	if len(line) > rolloutLineMax || !bytes.Contains(line, rolloutEventMarker) || !(bytes.Contains(line, rolloutTaskMarker) || bytes.Contains(line, rolloutTurnMarker)) {
+	if !bytes.Contains(line, rolloutEventMarker) || !(bytes.Contains(line, rolloutTaskMarker) || bytes.Contains(line, rolloutTurnMarker)) {
 		return rolloutEvent{}, false
 	}
 	var rec struct {
@@ -217,7 +271,7 @@ func rolloutTurnEvent(line []byte) (rolloutEvent, bool) {
 		return rolloutEvent{}, false
 	}
 	id := strings.TrimSpace(rec.Payload.TurnId)
-	if id == "" || len(id) > rolloutTurnIdMax {
+	if len(id) > rolloutTurnIdMax || (id == "" && !end) {
 		return rolloutEvent{}, false
 	}
 	at, err := time.Parse(time.RFC3339Nano, rec.Timestamp)
@@ -241,21 +295,33 @@ func (a *agentStates) setRollout(blockId string, agent string, pid int32, pidSta
 	if f := rec.rollout; f != nil && f.path == path && f.pid == pid && f.pidStart == pidStart {
 		return
 	}
-	a.dropRolloutLocked(rec)
+	a.dropRolloutLocked(blockId, rec)
 	rec.rollout = &rolloutFollow{path: path, pid: pid, pidStart: pidStart}
 }
 
-// dropRolloutLocked forgets what a rollout said; a working state one of its turns started is left to the output.
-func (a *agentStates) dropRolloutLocked(rec *agentRecord) {
+// dropRolloutLocked forgets what a rollout said; a working state it held is left to the output.
+func (a *agentStates) dropRolloutLocked(blockId string, rec *agentRecord) {
 	rec.rollout = nil
-	leaveRolloutWorkLocked(rec)
+	a.leaveRolloutWorkLocked(blockId, rec)
+	rec.rolloutTurn, rec.rolloutTurnAt = "", 0
 }
 
-func leaveRolloutWorkLocked(rec *agentRecord) {
+// leaveRolloutWorkLocked: the rollout no longer holds a working state; the turn it is of is still known by its id, whose
+// end, read later, still ends it.
+func (a *agentStates) leaveRolloutWorkLocked(blockId string, rec *agentRecord) {
 	if rec.fromRollout && rec.state == molten.AgentStateWorking {
-		rec.fromActivity = true
+		a.leaveToOutputLocked(blockId, rec)
 	}
-	rec.fromRollout, rec.rolloutTurn = false, ""
+	rec.fromRollout = false
+}
+
+// leaveToOutputLocked hands a working state to the output activity, as an interrupt key does: it stays while the pane
+// draws a spinner, and settles once the pane stays quiet.
+func (a *agentStates) leaveToOutputLocked(blockId string, rec *agentRecord) {
+	rec.fromActivity = true
+	p := a.paneLocked(blockId)
+	p.lastOut = a.now()
+	p.stoppedChunks = 0
 }
 
 type rolloutRead struct {
@@ -265,7 +331,7 @@ type rolloutRead struct {
 	offset  int64
 }
 
-// settleRollouts reads the rollouts of the Codex panes whose hooks do not report, and applies their turns.
+// settleRollouts reads the rollouts of the Codex panes, and applies their turns.
 func (a *agentStates) settleRollouts() {
 	for _, r := range a.rolloutReads() {
 		a.applyRollout(r, readRollout(r.path, r.offset))
@@ -282,21 +348,12 @@ func (a *agentStates) rolloutReads() []rolloutRead {
 			continue
 		}
 		if !rec.running || rec.agent != molten.AgentIdCodex || rec.pid != f.pid || rec.pidStart != f.pidStart {
-			a.dropRolloutLocked(rec)
-			continue
-		}
-		if a.rolloutHookedLocked(blockId, rec) {
+			a.dropRolloutLocked(blockId, rec)
 			continue
 		}
 		rtn = append(rtn, rolloutRead{blockId: blockId, follow: f, path: f.path, offset: f.offset})
 	}
 	return rtn
-}
-
-// rolloutHookedLocked: the pane's hooks report this agent's states, and keep the last word.
-func (a *agentStates) rolloutHookedLocked(blockId string, rec *agentRecord) bool {
-	p := a.panes[blockId]
-	return p != nil && p.hookedAgent == rec.agent
 }
 
 // applyRollout applies a read, unless the rollout it was read from is no longer the pane's or another read moved it.
@@ -311,63 +368,159 @@ func (a *agentStates) applyRollout(r rolloutRead, c rolloutChunk) {
 	f.offset = c.next
 	if c.reset {
 		f.turns = nil
-		leaveRolloutWorkLocked(rec)
+		a.leaveRolloutWorkLocked(r.blockId, rec)
 	}
 	for _, ev := range c.events {
 		f.note(ev)
 	}
-	if a.rolloutHookedLocked(r.blockId, rec) {
-		return
-	}
 	a.rolloutStateLocked(r.blockId, rec, f)
+}
+
+// stateTurn is the turn a working or waiting state is of, by the rules at the top of this file; nil when the rollout
+// knows none.
+func (f *rolloutFollow) stateTurn(rec *agentRecord) *rolloutTurn {
+	if t := f.turn(rec.rolloutTurn); t != nil {
+		return t
+	}
+	at := stateTurnAt(rec)
+	if t := f.turnAt(at); t != nil {
+		return t
+	}
+	if rec.state != molten.AgentStateWorking {
+		return nil
+	}
+	if t := f.latestBegun(); t != nil && t.start > at {
+		return t
+	}
+	return nil
+}
+
+// stateTurnAt is when the state was last told of its turn: when it began, or when a report named a turn the rollout has
+// not told yet (a hook of the next turn, read before the previous turn's end: that end is older, and leaves it).
+func stateTurnAt(rec *agentRecord) int64 {
+	if rec.rolloutTurn != "" {
+		return max(rec.since, rec.rolloutTurnAt)
+	}
+	return rec.since
+}
+
+// latestBegun is the latest turn whose start was read.
+func (f *rolloutFollow) latestBegun() *rolloutTurn {
+	for i := len(f.turns) - 1; i >= 0; i-- {
+		if t := &f.turns[i]; t.start != 0 {
+			return t
+		}
+	}
+	return nil
+}
+
+func atRest(state string) bool {
+	return state == molten.AgentStateIdle || state == molten.AgentStateDone || state == molten.AgentStateError
 }
 
 // rolloutStateLocked sets the state the rollout's turns give, by the rules at the top of this file.
 func (a *agentStates) rolloutStateLocked(blockId string, rec *agentRecord, f *rolloutFollow) {
-	switch rec.state {
-	case molten.AgentStateWorking:
-		ended := false
+	now := a.now().UnixMilli()
+	if rec.state == molten.AgentStateWorking || rec.state == molten.AgentStateWaiting {
+		t := f.stateTurn(rec)
 		switch {
-		case rec.fromRollout:
-			t := f.turn(rec.rolloutTurn)
-			ended = t != nil && t.end != 0
-		case rec.fromActivity:
-			t := f.latest()
-			ended = t != nil && t.end != 0 && t.end >= rec.since
+		case t == nil:
+			// Rule 4: a working state of no turn, while the rollout tells turns, is the output's to judge.
+			// The turn it named, if any, still ties it again once its records are read.
+			if rec.state == molten.AgentStateWorking && !rec.fromActivity && len(f.turns) > 0 && now-stateTurnAt(rec) >= rolloutTieGrace.Milliseconds() {
+				rec.fromRollout = false
+				a.leaveToOutputLocked(blockId, rec)
+			}
+			return
+		case t.end == 0:
+			// Its turn runs: the rollout holds the state, which neither quiet output nor an interrupt key ends.
+			if rec.state == molten.AgentStateWorking {
+				rec.fromActivity = false
+				rec.fromRollout, rec.rolloutTurn, rec.rolloutTurnAt = true, t.id, 0
+			}
+			return
 		}
-		if ended {
-			a.rolloutRestLocked(blockId, rec)
-		}
-	case molten.AgentStateWaiting:
-		if t := f.turnAt(rec.since); t != nil && t.end != 0 && t.end >= rec.since {
-			a.rolloutRestLocked(blockId, rec)
-		}
+		a.rolloutRestLocked(blockId, rec, t.end)
 	}
-	if rec.state != molten.AgentStateIdle && rec.state != molten.AgentStateDone {
+	if !atRest(rec.state) {
 		return
 	}
-	// A rest newer than the turn's start knows more than the start does: Codex's notify said done before the end record
-	// was written, Enter answered a dialog, or the turn is an old one of a resumed session (the run's first state is
-	// never older than the run).
-	t := f.latest()
-	if t == nil || t.start == 0 || t.end != 0 || t.start < rec.since {
+	t := f.open()
+	if t == nil || t.start < rec.started {
+		return
+	}
+	if t.start < rec.since && now-rec.since < rolloutRestGrace.Milliseconds() {
 		return
 	}
 	a.setStateLocked(blockId, rec, molten.AgentStateWorking, "")
-	rec.fromRollout, rec.rolloutTurn = true, t.id
-	if p := a.panes[blockId]; p != nil {
-		p.chunks = 0
-	}
+	rec.fromRollout, rec.rolloutTurn, rec.rolloutTurnAt = true, t.id, 0
 }
 
-// rolloutRestLocked: the turn the state stood for is over. The dialog of a wait closed with it, so the key typed in it
+// rolloutRestLocked: the turn the state stood for ended at end. The dialog of a wait closed with it, so the key typed in it
 // answers nothing more; the rest is the rollout's, not a hook's.
-func (a *agentStates) rolloutRestLocked(blockId string, rec *agentRecord) {
+func (a *agentStates) rolloutRestLocked(blockId string, rec *agentRecord, end int64) {
+	began := rec.since
 	a.forgetSubagentsLocked(blockId, rec)
 	a.setStateLocked(blockId, rec, molten.AgentStateIdle, "")
+	rec.since = min(rec.since, max(began, end))
 	rec.answerPending, rec.answerChar, rec.waitText = false, false, false
-	if p := a.panes[blockId]; p != nil {
-		p.chunks = 0
+}
+
+// rolloutOpenTurnLocked is the open turn the pane's working or waiting state is of, nil when the rollout knows none.
+func rolloutOpenTurnLocked(rec *agentRecord) *rolloutTurn {
+	f := rec.rollout
+	if f == nil || (rec.state != molten.AgentStateWorking && rec.state != molten.AgentStateWaiting) {
+		return nil
+	}
+	if t := f.stateTurn(rec); t != nil && t.end == 0 {
+		return t
+	}
+	return nil
+}
+
+// rolloutAnsweredLocked: Enter in a wait whose turn runs goes on with that turn (rule 3).
+func (a *agentStates) rolloutAnsweredLocked(blockId string, rec *agentRecord) bool {
+	t := rolloutOpenTurnLocked(rec)
+	if t == nil || rec.state != molten.AgentStateWaiting {
+		return false
+	}
+	a.setStateLocked(blockId, rec, molten.AgentStateWorking, "")
+	rec.fromRollout, rec.rolloutTurn, rec.rolloutTurnAt = true, t.id, 0
+	return true
+}
+
+// rolloutLateReportLocked tells whether a hook's or the notify's report of the main session is a late one of a turn the
+// rollout knows is over (rule 4): it is dropped.
+func rolloutLateReportLocked(rec *agentRecord, req molten.AgentStateRequest) bool {
+	f := rec.rollout
+	if f == nil || req.Subagent != "" || req.Start || req.TurnId == "" {
+		return false
+	}
+	t := f.turn(req.TurnId)
+	if t == nil {
+		return false
+	}
+	if req.State == molten.AgentStateWorking || req.State == molten.AgentStateWaiting {
+		return t.end != 0
+	}
+	cur := rolloutOpenTurnLocked(rec)
+	return cur != nil && cur.id != t.id
+}
+
+// rolloutReportedLocked keeps what an applied report says of its turn: a working or waiting state is of the turn it names,
+// and a done or error ends that turn, whose end record may come later.
+func (a *agentStates) rolloutReportedLocked(rec *agentRecord, req molten.AgentStateRequest) {
+	f := rec.rollout
+	if f == nil || req.Subagent != "" || req.Start || req.TurnId == "" {
+		return
+	}
+	switch req.State {
+	case molten.AgentStateWorking, molten.AgentStateWaiting:
+		rec.rolloutTurn, rec.rolloutTurnAt = req.TurnId, a.now().UnixMilli()
+	case molten.AgentStateDone, molten.AgentStateError:
+		if t := f.turn(req.TurnId); t != nil && t.end == 0 {
+			t.end = a.now().UnixMilli()
+		}
 	}
 }
 

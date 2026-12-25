@@ -97,6 +97,33 @@ func TestCodexExecStepShowsTheCommand(t *testing.T) {
 	}
 }
 
+// The output of a step is the command's, without code mode's wrapping ("Script completed / Wall time / Output:", the
+// trial's point 4), when the wrapping is the exact shape; any other first part is kept, being the output itself.
+func TestCodexExecOutputDropsTheScriptWrapping(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "rollout.jsonl")
+	writeCodexLines(t, path,
+		codexTurnOpen,
+		codexPromptLine("Three commands"),
+		codexScriptCall("2026-12-01T10:00:02.000Z", "call_a", codexSimpleScript("ls")),
+		codexExecOutput("2026-12-01T10:00:02.300Z", "call_a", "hello.go\n"),
+		codexScriptCall("2026-12-01T10:00:03.000Z", "call_b", codexSimpleScript("pwd")),
+		`{"timestamp":"2026-12-01T10:00:03.300Z","type":"response_item","payload":{"type":"custom_tool_call_output","call_id":"call_b","output":"Script completed\nWall time 12 seconds\nOutput:\n/tmp/demo\n"}}`,
+		codexScriptCall("2026-12-01T10:00:04.000Z", "call_c", codexSimpleScript("cat notes.txt")),
+		`{"timestamp":"2026-12-01T10:00:04.300Z","type":"response_item","payload":{"type":"custom_tool_call_output","call_id":"call_c","output":[{"type":"input_text","text":"Script completed\nWall time soon\nOutput:\n"},{"type":"input_text","text":"notes\n"}]}}`,
+	)
+	turns := allTurns(t, readCodexConversation(t, path))
+	a, b, c := turns[0].Items[1].Tool, turns[0].Items[2].Tool, turns[0].Items[3].Tool
+	if strings.Contains(a.Result, "Script completed") || strings.TrimSpace(a.Result) != "hello.go" {
+		t.Errorf("a list's header part is dropped: %q", a.Result)
+	}
+	if strings.Contains(b.Result, "Wall time") || strings.TrimSpace(b.Result) != "/tmp/demo" {
+		t.Errorf("a text's header is dropped: %q", b.Result)
+	}
+	if !strings.Contains(c.Result, "Wall time soon") {
+		t.Errorf("another shape is kept as it is: %q", c.Result)
+	}
+}
+
 func TestCodexExecStepFailsOnItsExitCode(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "rollout.jsonl")
 	writeCodexLines(t, path,
@@ -117,6 +144,34 @@ func TestCodexExecStepFailsOnItsExitCode(t *testing.T) {
 	}
 	if !vet.Done || vet.Error || vet.Target != "go vet ./..." {
 		t.Errorf("the other command did not: %+v", vet)
+	}
+}
+
+// Two calls open at once on the same command: which one an exit code is of is not known, so neither gets a failed mark
+// from it (the review's E); each keeps its own output. One open alone, after them, is paired again.
+func TestCodexSameCommandTwiceGetsNoGuessedExit(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "rollout.jsonl")
+	writeCodexLines(t, path,
+		codexTurnOpen,
+		codexPromptLine("Run it twice"),
+		codexScriptCall("2026-12-01T10:00:02.000Z", "call_a", codexSimpleScript("make check")),
+		codexScriptCall("2026-12-01T10:00:02.010Z", "call_b", codexSimpleScript("make check")),
+		codexExecution("2026-12-01T10:00:03.000Z", "make check", "", "2"),
+		codexExecution("2026-12-01T10:00:03.500Z", "make check", "", "0"),
+		codexExecOutput("2026-12-01T10:00:04.100Z", "call_a", "ok\n"),
+		codexExecOutput("2026-12-01T10:00:04.200Z", "call_b", "ok\n"),
+		codexScriptCall("2026-12-01T10:00:05.000Z", "call_c", codexSimpleScript("make check")),
+		codexExecution("2026-12-01T10:00:06.000Z", "make check", "", "2"),
+		codexExecOutput("2026-12-01T10:00:06.100Z", "call_c", "fail\n"),
+	)
+	turns := allTurns(t, readCodexConversation(t, path))
+	for i, item := range turns[0].Items[1:3] {
+		if !item.Tool.Done || item.Tool.Error {
+			t.Errorf("call %d: no failed mark from an exit that may be the other's: %+v", i, item.Tool)
+		}
+	}
+	if c := turns[0].Items[3].Tool; !c.Done || !c.Error {
+		t.Errorf("a call open alone is paired with its exit: %+v", c)
 	}
 }
 

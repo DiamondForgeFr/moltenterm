@@ -173,8 +173,8 @@ func isInterruptKey(data []byte) bool {
 // draws its spinner and returns it to idle once the pane stays quiet. A hook reporting again takes it back.
 func (a *agentStates) interruptedLocked(blockId string, now time.Time) {
 	rec := a.records[blockId]
-	// A turn the rollout follows ends on its own record (codexrollout.go): Escape may only close one of Codex's menus.
-	if rec == nil || !rec.running || rec.state != molten.AgentStateWorking || rec.fromActivity || rec.fromRollout {
+	// A turn the rollout shows open ends on its own record (codexrollout.go): Escape may only close one of Codex's menus.
+	if rec == nil || !rec.running || rec.state != molten.AgentStateWorking || rec.fromActivity || rolloutOpenTurnLocked(rec) != nil {
 		return
 	}
 	rec.fromActivity = true

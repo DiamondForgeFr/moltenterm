@@ -1,0 +1,341 @@
+// Copyright 2026, DiamondForge
+// SPDX-License-Identifier: AGPL-3.0-only
+
+package attention
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/wavetermdev/waveterm/pkg/molten"
+)
+
+// #3104, second round: Codex's hooks and its rollout make one state (the rules at the top of codexrollout.go). Codex trusts
+// its hooks one by one, so each one may report alone; the hooks and the records may come in either order.
+
+func codexReport(t *testing.T, h *agentHarness, req molten.AgentStateRequest) {
+	t.Helper()
+	req.BlockId, req.Agent = "b1", molten.AgentIdCodex
+	if _, _, err := h.states.report(req); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func wantCodexState(t *testing.T, h *agentHarness, want string, why string) {
+	t.Helper()
+	if got := h.state("b1"); got != want {
+		t.Fatalf("%s: %q, want %q", why, got, want)
+	}
+}
+
+// settleFor runs the settle ticks for a while, one a second.
+func settleFor(h *agentHarness, d time.Duration) {
+	for range int(d / time.Second) {
+		h.settle(time.Second)
+	}
+}
+
+// codexTurnStarted: the rollout tells a turn's start, and the next tick reads it.
+func codexTurnStarted(t *testing.T, h *agentHarness, r *codexRollout, turn string) {
+	t.Helper()
+	h.clock = h.clock.Add(5 * time.Second)
+	r.write(codexEvent(h.clock, "task_started", turn))
+	h.settle(time.Second)
+	wantCodexState(t, h, molten.AgentStateWorking, "a turn's start gives working")
+}
+
+// Each hook Codex may trust alone, with the rollout: the state follows the turns, whichever hooks report.
+func TestCodexEachTrustedHookAlone(t *testing.T) {
+	t.Run("PostToolUse", func(t *testing.T) {
+		h, r := codexPane(t)
+		codexTurnStarted(t, h, r, "turn-1")
+		codexReport(t, h, molten.AgentStateRequest{State: molten.AgentStateWorking, TurnId: "turn-1"})
+		r.write(codexEvent(h.clock, "task_complete", "turn-1"))
+		h.settle(time.Second)
+		wantCodexState(t, h, molten.AgentStateIdle, "the turn's end ends the hook's working")
+		// The trial: once a PostToolUse reported, the next turn still shows from its start.
+		codexTurnStarted(t, h, r, "turn-2")
+		r.write(codexEvent(h.clock, "task_complete", "turn-2"))
+		h.settle(time.Second)
+		wantCodexState(t, h, molten.AgentStateIdle, "the second turn's end")
+	})
+	t.Run("PermissionRequest", func(t *testing.T) {
+		h, r := codexPane(t)
+		codexTurnStarted(t, h, r, "turn-1")
+		codexReport(t, h, molten.AgentStateRequest{State: molten.AgentStateWaiting, TurnId: "turn-1", Message: "Approve date > second.txt"})
+		wantCodexState(t, h, molten.AgentStateWaiting, "the hook's wait")
+		h.states.input("b1", []byte{0x1b})
+		settleFor(h, 3*time.Second)
+		wantCodexState(t, h, molten.AgentStateWaiting, "Escape alone proves nothing")
+		r.write(codexAborted(h.clock, "turn-1"))
+		h.settle(time.Second)
+		wantCodexState(t, h, molten.AgentStateIdle, "the turn's abort ends the hook's wait, though no hook said so")
+	})
+	t.Run("the sub-agents' hooks", func(t *testing.T) {
+		h, r := codexPane(t)
+		codexTurnStarted(t, h, r, "turn-1")
+		codexReport(t, h, molten.AgentStateRequest{State: molten.AgentStateWorking, Subagent: "sub-1"})
+		settleFor(h, 10*time.Second)
+		wantCodexState(t, h, molten.AgentStateWorking, "the turn runs while a sub-agent works")
+		r.write(codexEvent(h.clock, "task_complete", "turn-1"))
+		h.settle(time.Second)
+		wantCodexState(t, h, molten.AgentStateIdle, "the turn's end")
+	})
+	for _, notify := range []bool{false, true} {
+		name := "Stop"
+		if notify {
+			name = "the notify"
+		}
+		t.Run(name, func(t *testing.T) {
+			h, r := codexPane(t)
+			codexTurnStarted(t, h, r, "turn-1")
+			codexReport(t, h, molten.AgentStateRequest{State: molten.AgentStateDone, TurnId: "turn-1", TurnEnd: notify})
+			settleFor(h, 2*rolloutRestGrace)
+			wantCodexState(t, h, molten.AgentStateDone, "a done that names the open turn ends it, before its record")
+			r.write(codexEvent(h.clock, "task_complete", "turn-1"))
+			settleFor(h, 2*time.Second)
+			wantCodexState(t, h, molten.AgentStateDone, "its record comes after")
+			codexTurnStarted(t, h, r, "turn-2")
+		})
+	}
+}
+
+// Every hook trusted, and an Escape at a permission: Codex runs no hook then, and its record ends the wait.
+func TestCodexFullTrustEscapeAtAPermission(t *testing.T) {
+	h, r := codexPane(t)
+	codexReport(t, h, molten.AgentStateRequest{State: molten.AgentStateIdle, Start: true})
+	h.clock = h.clock.Add(5 * time.Second)
+	r.write(codexEvent(h.clock, "task_started", "turn-1"))
+	codexReport(t, h, molten.AgentStateRequest{State: molten.AgentStateWorking, TurnId: "turn-1"})
+	h.settle(time.Second)
+	codexReport(t, h, molten.AgentStateRequest{State: molten.AgentStateWorking, TurnId: "turn-1"})
+	codexReport(t, h, molten.AgentStateRequest{State: molten.AgentStateWaiting, TurnId: "turn-1", Message: "Approve rm demo.txt"})
+	h.out("b1", "\x1b]9;Approval requested: rm demo.txt\x07")
+	settleFor(h, 3*time.Second)
+	wantCodexState(t, h, molten.AgentStateWaiting, "the permission waits")
+	h.states.input("b1", []byte{0x1b})
+	h.clock = h.clock.Add(300 * time.Millisecond)
+	r.write(codexAborted(h.clock, "turn-1"))
+	h.settle(time.Second)
+	wantCodexState(t, h, molten.AgentStateIdle, "the refused permission rests within a tick")
+	codexTurnStarted(t, h, r, "turn-2")
+}
+
+// The hooks and the records come in either order: a late report never brings back a state that nothing ends, and a report
+// of the next turn is never ended by the previous turn's end.
+func TestCodexHookAndRecordOrders(t *testing.T) {
+	t.Run("a late PostToolUse after its turn's end", func(t *testing.T) {
+		h, r := codexPane(t)
+		codexTurnStarted(t, h, r, "turn-1")
+		r.write(codexEvent(h.clock, "task_complete", "turn-1"))
+		h.settle(time.Second)
+		codexReport(t, h, molten.AgentStateRequest{State: molten.AgentStateWorking, TurnId: "turn-1"})
+		wantCodexState(t, h, molten.AgentStateIdle, "a report of a turn known ended is dropped")
+		codexReport(t, h, molten.AgentStateRequest{State: molten.AgentStateWaiting, TurnId: "turn-1"})
+		wantCodexState(t, h, molten.AgentStateIdle, "so is a late wait of it")
+	})
+	t.Run("a late PostToolUse with no turn id", func(t *testing.T) {
+		h, r := codexPane(t)
+		codexTurnStarted(t, h, r, "turn-1")
+		r.write(codexEvent(h.clock, "task_complete", "turn-1"))
+		h.settle(time.Second)
+		codexReport(t, h, molten.AgentStateRequest{State: molten.AgentStateWorking})
+		wantCodexState(t, h, molten.AgentStateWorking, "a report with no id applies at once")
+		settleFor(h, rolloutTieGrace+activityQuiet+2*time.Second)
+		wantCodexState(t, h, molten.AgentStateIdle, "a working of no turn is the output's, and quiet ends it")
+	})
+	t.Run("the next turn's hook before the previous end", func(t *testing.T) {
+		h, r := codexPane(t)
+		codexTurnStarted(t, h, r, "turn-1")
+		end1, start2 := h.clock, h.clock.Add(50*time.Millisecond)
+		h.clock = h.clock.Add(time.Second)
+		codexReport(t, h, molten.AgentStateRequest{State: molten.AgentStateWorking, TurnId: "turn-2"})
+		r.write(codexEvent(end1, "task_complete", "turn-1"))
+		h.settle(time.Second)
+		wantCodexState(t, h, molten.AgentStateWorking, "the previous turn's end leaves the next turn's working")
+		r.write(codexEvent(start2, "task_started", "turn-2"))
+		settleFor(h, rolloutTieGrace+activityQuiet+2*time.Second)
+		wantCodexState(t, h, molten.AgentStateWorking, "the next turn holds it")
+		r.write(codexEvent(h.clock, "task_complete", "turn-2"))
+		h.settle(time.Second)
+		wantCodexState(t, h, molten.AgentStateIdle, "its own end ends it")
+	})
+	t.Run("the next turn's hook with no id, read with both records", func(t *testing.T) {
+		h, r := codexPane(t)
+		codexTurnStarted(t, h, r, "turn-1")
+		end1, start2 := h.clock, h.clock.Add(50*time.Millisecond)
+		h.clock = h.clock.Add(time.Second)
+		codexReport(t, h, molten.AgentStateRequest{State: molten.AgentStateWorking})
+		r.write(codexEvent(end1, "task_complete", "turn-1"), codexEvent(start2, "task_started", "turn-2"))
+		h.settle(time.Second)
+		wantCodexState(t, h, molten.AgentStateWorking, "the next turn works")
+	})
+	t.Run("a late done of the previous turn", func(t *testing.T) {
+		h, r := codexPane(t)
+		codexTurnStarted(t, h, r, "turn-1")
+		r.write(codexEvent(h.clock, "task_complete", "turn-1"), codexEvent(h.clock.Add(50*time.Millisecond), "task_started", "turn-2"))
+		h.settle(time.Second)
+		wantCodexState(t, h, molten.AgentStateWorking, "the next turn works")
+		codexReport(t, h, molten.AgentStateRequest{State: molten.AgentStateDone, TurnId: "turn-1"})
+		codexReport(t, h, molten.AgentStateRequest{State: molten.AgentStateDone, TurnId: "turn-1", TurnEnd: true})
+		wantCodexState(t, h, molten.AgentStateWorking, "a late done of the previous turn is dropped")
+	})
+	t.Run("a late done with no turn id", func(t *testing.T) {
+		h, r := codexPane(t)
+		codexTurnStarted(t, h, r, "turn-1")
+		r.write(codexEvent(h.clock, "task_complete", "turn-1"), codexEvent(h.clock.Add(50*time.Millisecond), "task_started", "turn-2"))
+		h.settle(time.Second)
+		h.clock = h.clock.Add(300 * time.Millisecond)
+		codexReport(t, h, molten.AgentStateRequest{State: molten.AgentStateDone, TurnEnd: true})
+		h.settle(time.Second)
+		wantCodexState(t, h, molten.AgentStateDone, "a done of no id stands a while: it may be the open turn's")
+		settleFor(h, rolloutRestGrace)
+		wantCodexState(t, h, molten.AgentStateWorking, "the turn still open after that works")
+	})
+}
+
+// A turn that starts right after another one ends is at work (the review's A): the rest is dated at the end record.
+func TestCodexTurnRightAfterAnother(t *testing.T) {
+	for _, gap := range []time.Duration{50 * time.Millisecond, 200 * time.Millisecond} {
+		t.Run(fmt.Sprintf("%v, in one read", gap), func(t *testing.T) {
+			h, r := codexPane(t)
+			codexTurnStarted(t, h, r, "turn-1")
+			r.write(codexEvent(h.clock, "task_complete", "turn-1"), codexEvent(h.clock.Add(gap), "task_started", "turn-2"))
+			h.clock = h.clock.Add(gap + 10*time.Millisecond)
+			h.settle(900 * time.Millisecond)
+			wantCodexState(t, h, molten.AgentStateWorking, "the second turn works")
+		})
+		t.Run(fmt.Sprintf("%v, read apart", gap), func(t *testing.T) {
+			h, r := codexPane(t)
+			codexTurnStarted(t, h, r, "turn-1")
+			end := h.clock
+			r.write(codexEvent(end, "task_complete", "turn-1"))
+			h.settle(900 * time.Millisecond)
+			wantCodexState(t, h, molten.AgentStateIdle, "the first turn's end")
+			if run, _ := h.states.runOf("b1"); run.StateSince != end.UnixMilli() {
+				t.Fatalf("the rest is dated at its end record: %d, want %d", run.StateSince, end.UnixMilli())
+			}
+			r.write(codexEvent(end.Add(gap), "task_started", "turn-2"))
+			h.settle(time.Second)
+			wantCodexState(t, h, molten.AgentStateWorking, "a start written after the read, dated before it")
+		})
+	}
+}
+
+// A turn whose end is not read as such still has a way out (the review's B).
+func TestCodexLostEndHasAWayOut(t *testing.T) {
+	t.Run("an end with a long last message", func(t *testing.T) {
+		h, r := codexPane(t)
+		codexTurnStarted(t, h, r, "turn-1")
+		r.write(fmt.Sprintf(`{"timestamp":%q,"type":"event_msg","payload":{"type":"task_complete","turn_id":"turn-1","last_agent_message":%q}}`, stamp(h.clock), strings.Repeat("a", 200*1024)))
+		h.settle(time.Second)
+		wantCodexState(t, h, molten.AgentStateIdle, "an end is read whatever its length")
+	})
+	t.Run("an end with no turn id", func(t *testing.T) {
+		h, r := codexPane(t)
+		codexTurnStarted(t, h, r, "turn-1")
+		r.write(fmt.Sprintf(`{"timestamp":%q,"type":"event_msg","payload":{"type":"turn_aborted","reason":"interrupted"}}`, stamp(h.clock)))
+		h.settle(time.Second)
+		wantCodexState(t, h, molten.AgentStateIdle, "an end with no id ends the open turn")
+	})
+	t.Run("an end with no turn id, dated before the open turn", func(t *testing.T) {
+		h, r := codexPane(t)
+		codexTurnStarted(t, h, r, "turn-1")
+		r.write(fmt.Sprintf(`{"timestamp":%q,"type":"event_msg","payload":{"type":"task_complete"}}`, stamp(h.clock.Add(-time.Minute))))
+		settleFor(h, 3*time.Second)
+		wantCodexState(t, h, molten.AgentStateWorking, "it is no end of a turn begun after it")
+	})
+	t.Run("an end never read, then the next turn", func(t *testing.T) {
+		h, r := codexPane(t)
+		codexTurnStarted(t, h, r, "turn-1")
+		r.write(`{"timestamp":"cut short","type":"event_msg","payload":{"type":"task_complete","turn_id":"turn-1"`)
+		settleFor(h, 3*time.Second)
+		wantCodexState(t, h, molten.AgentStateWorking, "nothing ended the turn yet")
+		codexTurnStarted(t, h, r, "turn-2")
+		r.write(codexEvent(h.clock, "task_complete", "turn-2"))
+		settleFor(h, 2*rolloutRestGrace)
+		wantCodexState(t, h, molten.AgentStateIdle, "the next turn's start ended the first: nothing stays open")
+	})
+}
+
+// Quiet output and an interrupt key never end a working state whose turn is open, whoever set it.
+func TestCodexOpenTurnHoldsItsWork(t *testing.T) {
+	t.Run("a guess of the output", func(t *testing.T) {
+		h, r := codexPane(t)
+		h.clock = h.clock.Add(5 * time.Second)
+		r.write(codexEvent(h.clock.Add(-time.Second), "task_started", "turn-1"))
+		h.stream("b1", 100*time.Millisecond, 3*time.Second)
+		wantCodexState(t, h, molten.AgentStateWorking, "the output guessed the turn")
+		for range 12 {
+			h.settle(time.Second)
+			wantCodexState(t, h, molten.AgentStateWorking, "its open turn holds it, though the output is quiet")
+		}
+	})
+	t.Run("an interrupt key", func(t *testing.T) {
+		h, r := codexPane(t)
+		codexTurnStarted(t, h, r, "turn-1")
+		codexReport(t, h, molten.AgentStateRequest{State: molten.AgentStateWorking})
+		h.states.input("b1", []byte{0x1b})
+		h.clock = h.clock.Add(2 * activityQuiet)
+		h.states.settleActivity()
+		wantCodexState(t, h, molten.AgentStateWorking, "Escape may close a menu: only the turn's record ends it")
+	})
+}
+
+// Enter that answers a dialog goes on with its turn (the trial's point 3, the review's C).
+func TestCodexEnterAnswersIntoItsTurn(t *testing.T) {
+	for _, refused := range []bool{false, true} {
+		t.Run(fmt.Sprintf("refused %v", refused), func(t *testing.T) {
+			h, r := codexPane(t)
+			codexTurnStarted(t, h, r, "turn-1")
+			h.out("b1", "\x1b]9;Approval requested: date > second.txt\x07")
+			wantCodexState(t, h, molten.AgentStateWaiting, "the permission waits")
+			h.states.input("b1", []byte("\r"))
+			wantCodexState(t, h, molten.AgentStateWorking, "Enter goes on with the open turn, never at rest")
+			if run, _ := h.states.runOf("b1"); run.StateAnswered {
+				t.Fatal("working is no answered idle")
+			}
+			settleFor(h, 10*time.Second)
+			wantCodexState(t, h, molten.AgentStateWorking, "the turn holds it")
+			if refused {
+				r.write(codexAborted(h.clock, "turn-1"))
+			} else {
+				r.write(codexEvent(h.clock, "task_complete", "turn-1"))
+			}
+			h.settle(time.Second)
+			wantCodexState(t, h, molten.AgentStateIdle, "the turn's own record ends it")
+		})
+	}
+	t.Run("a wait of no known turn", func(t *testing.T) {
+		h, _ := codexPane(t)
+		h.out("b1", "\x1b]9;Approval requested\x07")
+		h.states.input("b1", []byte("\r"))
+		wantCodexState(t, h, molten.AgentStateIdle, "the answered idle, as without a rollout")
+		if run, _ := h.states.runOf("b1"); !run.StateAnswered {
+			t.Fatal("it is the answered idle")
+		}
+	})
+}
+
+// A pane a run hooked keeps that mark for the next run (paneActivity outlives the record): the next run still reads its
+// own rollout (the review's D).
+func TestCodexLaterRunInTheSamePane(t *testing.T) {
+	h, r := codexPane(t)
+	codexReport(t, h, molten.AgentStateRequest{State: molten.AgentStateIdle, Start: true})
+	h.states.processAgent("b1", molten.AgentProcess{}, false)
+	wantCodexState(t, h, "", "the first run ended")
+	next := makeCodexRollout(t)
+	h.clock = h.clock.Add(time.Minute)
+	h.states.processAgent("b1", molten.AgentProcess{Agent: molten.AgentIdCodex, Pid: codexTestPid + 1, StartMs: h.clock.UnixMilli()}, true)
+	h.states.setRollout("b1", molten.AgentIdCodex, codexTestPid+1, h.clock.UnixMilli(), next.path)
+	h.states.lock.Lock()
+	hooked := h.states.panes["b1"] != nil && h.states.panes["b1"].hookedAgent == molten.AgentIdCodex
+	h.states.lock.Unlock()
+	if !hooked {
+		t.Fatal("the pane is still marked hooked by the first run")
+	}
+	r.write(codexEvent(h.clock, "task_started", "turn-old"))
+	codexTurnStarted(t, h, next, "turn-1")
+}

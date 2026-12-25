@@ -24,12 +24,15 @@ import (
 // each turn's end with a JSON payload appended as the last argument ({type: agent-turn-complete, thread-id, turn-id,
 // cwd, input-messages, last-assistant-message}). The user's own notify starts first, with exactly the argument Codex
 // gives it, so it is never delayed; then the pane gets the session link and the done state (the thread id, nothing of
-// the prompts or answers). Whatever fails on MoltenTerm's side, the user's program runs, and its exit code is ours.
+// the prompts or answers, the turn id). Whatever fails on MoltenTerm's side, the user's program runs, and its exit code is ours.
 
 // The pane's reports never hold the wrapper longer than this; Codex does not wait for notify anyway.
 const moltenAgentNotifyReportTimeout = 2 * time.Second
 
 const moltenAgentNotifyTurnComplete = "agent-turn-complete"
+
+// moltenNotifyTurnIdMax: a longer turn id is no id (the states read the same bound in the rollout).
+const moltenNotifyTurnIdMax = 200
 
 var moltenAgentNotifyCmd = &cobra.Command{
 	Use:   "notify --agent codex [--session-only] -- [your notify program and its arguments] <payload>",
@@ -132,10 +135,22 @@ func moltenNotifyCommand(program []string, payload string) *exec.Cmd {
 	return child
 }
 
-// moltenNotifyPayload is what the wrapper reads of Codex's payload: the event and the thread id, nothing else.
+// moltenNotifyPayload is what the wrapper reads of Codex's payload: the event, the thread id and the turn id, nothing
+// else. The turn id tells the states which turn ended (attention/codexrollout.go), so a late done of an earlier turn
+// does not hide a turn at work.
 type moltenNotifyPayload struct {
 	Type     string `json:"type"`
 	ThreadId string `json:"thread-id"`
+	TurnId   string `json:"turn-id"`
+}
+
+// notifyTurnId is the turn id of a payload, or none when it is too long to be an id.
+func notifyTurnId(id string) string {
+	id = strings.TrimSpace(id)
+	if len(id) > moltenNotifyTurnIdMax {
+		return ""
+	}
+	return id
 }
 
 // reportMoltenAgentNotify links the turn's session, then tells the pane that the agent's turn ended, within the time
@@ -173,7 +188,7 @@ func reportMoltenAgentNotify(args moltenNotifyArgs, getenv func(string) string) 
 			return
 		}
 		left := max(int64(time.Until(deadline)/time.Millisecond), 1)
-		state := molten.AgentStateRequest{BlockId: blockId, State: molten.AgentStateDone, Agent: args.agent, TurnEnd: true}
+		state := molten.AgentStateRequest{BlockId: blockId, State: molten.AgentStateDone, Agent: args.agent, TurnEnd: true, TurnId: notifyTurnId(event.TurnId)}
 		RpcClient.SendRpcRequest(molten.AgentStateSetCommand, state, &wshrpc.RpcOpts{Route: molten.AgentStatesRoute, Timeout: left})
 	}()
 	select {
