@@ -152,15 +152,15 @@ func TestRestIsReadAgainOnlyWhenTheTranscriptChanged(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rest, ok := cachedRest(resolved, key); !ok || rest != RestPending {
-		t.Fatalf("the look of an unchanged transcript is not kept: %q %v", rest, ok)
+	if look, ok := cachedLook(resolved, key); !ok || look.Rest != RestPending {
+		t.Fatalf("the look of an unchanged transcript is not kept: %q %v", look.Rest, ok)
 	}
 	// Planted: the transcript is not read while its size and time are the cached ones.
-	keepRest(resolved, key, RestAtRest)
+	keepLook(resolved, key, TranscriptLook{Rest: RestAtRest})
 	if got := restOfAdapter(adapter, path); got != RestAtRest {
 		t.Fatalf("an unchanged transcript was read again: %q", got)
 	}
-	keepRest(resolved, key, RestPending)
+	keepLook(resolved, key, TranscriptLook{Rest: RestPending})
 	appendRecords(t, path,
 		`{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_9","content":"a.txt"}]},"sessionId":"`+atRestSession+`","timestamp":"2026-10-04T10:05:02.000Z"}`,
 		`{"type":"system","subtype":"turn_duration","durationMs":2000,"sessionId":"`+atRestSession+`","timestamp":"2026-10-04T10:05:04.000Z"}`,
