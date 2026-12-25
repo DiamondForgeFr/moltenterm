@@ -27,6 +27,10 @@ type item struct {
 	target string // the text of a link
 	sum    [sha256.Size]byte
 	hasSum bool
+	// ident is what the source entry was when it was copied (its Lstat). A move removes an entry only when it is still
+	// this one: the same file (device and inode, or what the system calls the same), not just one that has the same kind,
+	// size and time.
+	ident fs.FileInfo
 }
 
 func (it *item) abs(root string) string {
@@ -41,6 +45,7 @@ type copier struct {
 	ctx     context.Context
 	move    bool
 	items   []*item
+	tree    *tree
 	skipped []string
 	skipN   int
 	warn    []string
@@ -108,18 +113,27 @@ func (e *Engine) copyEntry(ctx context.Context, req Request, pl *plan, name stri
 		return res
 	}
 
-	if err := c.copyItem(pl.src, stage, ".", pl.srcInfo); err != nil {
+	root := source{e: e, path: pl.src}
+	if err := c.scan(root, pl.srcInfo); err != nil {
+		var ref *refusal
+		if errors.As(err, &ref) {
+			return refusedResult(ref)
+		}
+		return fail(err)
+	}
+	if err := c.copyItem(root, stage, ".", pl.srcInfo); err != nil {
 		return fail(err)
 	}
 	if len(c.items) == 0 {
 		return fail(failWith(CodeMissing, pl.src, "%q is gone", pl.src))
 	}
+	c.tree = makeTree(c.items)
 	e.at(pointStaged)
 	if err := c.verifyStage(stage); err != nil {
 		return fail(err)
 	}
 	if req.Move {
-		if err := c.verifySource(pl.src); err != nil {
+		if err := c.verifySource(root); err != nil {
 			return fail(err)
 		}
 	}
@@ -130,19 +144,17 @@ func (e *Engine) copyEntry(ctx context.Context, req Request, pl *plan, name stri
 
 	// From here the entry is published: only the removal of the source follows, and it is not interrupted, because
 	// stopping half way would leave the same files in two places.
-	pub, err := e.publish(c, pl, stage, name, req.OnClash == ClashKeepBoth, replace)
+	pub, err := e.publishLocked(ctx, c, pl, stage, name, req, replace)
 	if err != nil {
 		return fail(err)
 	}
-	e.at(pointPublished)
-	c.applyFolderModes(pub)
 	cleanStage()
 
 	res := Result{Status: StatusDone, Dest: pub.final, Method: MethodCopy, Merged: replace && pl.kind == KindFolder}
 	c.count(&res)
 	if req.Move {
 		res.Method = MethodCopyRemove
-		c.removeSource(pl.src)
+		c.removeSource(root)
 	}
 	res.Skipped, res.SkippedCount = c.skipped, c.skipN
 	res.Warnings, res.WarningCount = c.warn, c.warnN
@@ -165,7 +177,7 @@ func (c *copier) count(res *Result) {
 }
 
 // copyItem copies one entry of the source into the staging tree. info is the Lstat of src taken just before.
-func (c *copier) copyItem(src string, dst string, rel string, info fs.FileInfo) error {
+func (c *copier) copyItem(src source, dst string, rel string, info fs.FileInfo) error {
 	if err := c.ctx.Err(); err != nil {
 		return err
 	}
@@ -178,48 +190,56 @@ func (c *copier) copyItem(src string, dst string, rel string, info fs.FileInfo) 
 		return c.copyFolder(src, dst, rel, info)
 	}
 	if c.move {
-		return failWith(CodeSpecial, src, "%q is a socket, a device or a pipe: it cannot be moved across volumes, so nothing was moved", src)
+		return failWith(CodeSpecial, src.path, "%q is a socket, a device or a pipe: it cannot be moved across volumes, so nothing was moved", src.path)
 	}
 	c.skipN++
 	if len(c.skipped) < MaxListed {
-		c.skipped = append(c.skipped, src)
+		c.skipped = append(c.skipped, src.path)
 	}
 	return nil
 }
 
-func (c *copier) copyLink(src string, dst string, rel string, info fs.FileInfo) error {
-	target, err := c.e.fs.Readlink(src)
+func (c *copier) copyLink(src source, dst string, rel string, info fs.FileInfo) error {
+	target, err := src.readlink()
 	if err != nil {
-		return c.vanished(src, err)
+		return c.vanished(src.path, err)
 	}
 	if err := c.e.fs.Symlink(target, dst); err != nil {
 		return wrap(dst, err)
 	}
-	c.items = append(c.items, &item{rel: rel, kind: KindLink, mtime: info.ModTime(), target: target})
+	c.items = append(c.items, &item{rel: rel, kind: KindLink, mtime: info.ModTime(), target: target, ident: info})
 	return nil
 }
 
-func (c *copier) copyFolder(src string, dst string, rel string, info fs.FileInfo) error {
+func (c *copier) copyFolder(src source, dst string, rel string, info fs.FileInfo) error {
+	d, err := src.openFolder(info)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return c.vanished(src.path, err)
+		}
+		return wrap(src.path, err)
+	}
+	defer d.Close()
 	// The staged folder is writable by its owner whatever the source's mode is, so that it can be filled and, if the
 	// entry fails, removed; the mode of the source is given back once the entry is in place.
 	if err := c.e.fs.Mkdir(dst, info.Mode().Perm()|0o700); err != nil {
 		return wrap(dst, err)
 	}
-	c.items = append(c.items, &item{rel: rel, kind: KindFolder, perm: info.Mode().Perm(), mtime: info.ModTime()})
-	entries, err := c.e.fs.ReadDir(src)
+	c.items = append(c.items, &item{rel: rel, kind: KindFolder, perm: info.Mode().Perm(), mtime: info.ModTime(), ident: info})
+	entries, err := d.ReadDir()
 	if err != nil {
-		return c.vanished(src, err)
+		return c.vanished(src.path, err)
 	}
 	for _, entry := range entries {
-		childSrc := filepath.Join(src, entry.Name())
-		childInfo, err := c.e.fs.Lstat(childSrc)
+		child := src.child(d, entry.Name())
+		childInfo, err := child.lstat()
 		if err != nil {
-			if err := c.vanished(childSrc, err); err != nil {
+			if err := c.vanished(child.path, err); err != nil {
 				return err
 			}
 			continue
 		}
-		if err := c.copyItem(childSrc, filepath.Join(dst, entry.Name()), path.Join(rel, entry.Name()), childInfo); err != nil {
+		if err := c.copyItem(child, filepath.Join(dst, entry.Name()), path.Join(rel, entry.Name()), childInfo); err != nil {
 			return err
 		}
 	}
@@ -239,10 +259,11 @@ func (c *copier) vanished(src string, err error) error {
 	return wrap(src, err)
 }
 
-func (c *copier) copyFile(src string, dst string, rel string, info fs.FileInfo) (err error) {
-	in, err := c.e.fs.OpenRead(src)
+func (c *copier) copyFile(from source, dst string, rel string, info fs.FileInfo) (err error) {
+	src := from.path
+	in, err := from.openRead()
 	if err != nil {
-		if errors.Is(err, errNotRegular) {
+		if errors.Is(err, errNotRegular) || errors.Is(err, errChanged) {
 			return failWith(CodeChanged, src, "%q is not the file it was a moment ago", src)
 		}
 		return c.vanished(src, err)
@@ -252,8 +273,8 @@ func (c *copier) copyFile(src string, dst string, rel string, info fs.FileInfo) 
 	if err != nil {
 		return wrap(src, err)
 	}
-	if c.move && !os.SameFile(info, opened) {
-		return failWith(CodeChanged, src, "%q was replaced while the folder was being moved, so nothing was moved", src)
+	if !os.SameFile(info, opened) {
+		return failWith(CodeChanged, src, "%q was replaced while it was being copied", src)
 	}
 	out, err := c.e.fs.Create(dst, 0o600)
 	if err != nil {
@@ -297,7 +318,7 @@ func (c *copier) copyFile(src string, dst string, rel string, info fs.FileInfo) 
 	if err := c.e.fs.Chtimes(dst, opened.ModTime(), opened.ModTime()); err != nil {
 		c.warning("the modification time of %s was not kept: %v", dst, err)
 	}
-	it := &item{rel: rel, kind: KindFile, perm: opened.Mode().Perm(), mtime: opened.ModTime(), size: n}
+	it := &item{rel: rel, kind: KindFile, perm: opened.Mode().Perm(), mtime: opened.ModTime(), size: n, ident: info}
 	if c.move {
 		copy(it.sum[:], hasher.Sum(nil))
 		it.hasSum = true

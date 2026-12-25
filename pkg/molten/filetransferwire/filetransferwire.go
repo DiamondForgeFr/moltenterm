@@ -106,8 +106,9 @@ func RunCheck(ctx context.Context, e *filetransfer.Engine, data wshrpc.CommandRe
 }
 
 // RunTransfer copies or moves one entry of this host. It stops when ctx ends, when the caller cancels the call, or when
-// reg is asked to cancel data.Token. A token that is already in flight is refused.
-func RunTransfer(ctx context.Context, e *filetransfer.Engine, reg *Registry, data wshrpc.CommandRemoteFileTransferData) *wshrpc.FileTransferRtnData {
+// reg is asked to cancel data.Token. A token that is already in flight is refused. guard, when it is not nil, decides on
+// the destination folder as the engine resolved it (see filetransfer.Request.Guard).
+func RunTransfer(ctx context.Context, e *filetransfer.Engine, reg *Registry, data wshrpc.CommandRemoteFileTransferData, guard filetransfer.Guard) *wshrpc.FileTransferRtnData {
 	runCtx, stop := WithRpcCancel(ctx)
 	defer stop()
 	if data.Token != "" {
@@ -122,6 +123,8 @@ func RunTransfer(ctx context.Context, e *filetransfer.Engine, reg *Registry, dat
 		DestDir: hostPath(data.DestDir),
 		Move:    data.Move,
 		OnClash: data.OnClash,
+		Op:      data.Op,
+		Guard:   guard,
 	})
 	return ResultToWire(res)
 }

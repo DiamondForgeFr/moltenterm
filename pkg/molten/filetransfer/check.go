@@ -21,9 +21,11 @@ func (e *Engine) Check(ctx context.Context, req CheckRequest) CheckResult {
 		rtn.DestCode, rtn.DestMessage = ref.code, ref.message
 	}
 	rtn.DestPath = destReal
+	// Two names that differ only by case or by the Unicode form of a letter are one name on many volumes, so they are told
+	// to clash whatever this volume does: what the panel asks once for the whole operation must hold on any of them.
 	names := map[string]int{}
 	for _, src := range req.Srcs {
-		names[filepath.Base(filepath.Clean(src))]++
+		names[foldPath(filepath.Base(filepath.Clean(src)))]++
 	}
 	for _, src := range req.Srcs {
 		entry := CheckEntry{Src: src, Name: filepath.Base(filepath.Clean(src))}
@@ -32,7 +34,7 @@ func (e *Engine) Check(ctx context.Context, req CheckRequest) CheckResult {
 			rtn.Entries = append(rtn.Entries, entry)
 			continue
 		}
-		entry.SameName = names[entry.Name] > 1
+		entry.SameName = names[foldPath(entry.Name)] > 1
 		e.checkEntry(&entry, destReal, ref, req.Move)
 		if entry.Clash {
 			rtn.Clashes++

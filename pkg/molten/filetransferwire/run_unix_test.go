@@ -80,7 +80,7 @@ func TestATransferRunsTheEngineAndAnswersOnTheWire(t *testing.T) {
 	mustMkdir(t, filepath.Join(root, "to"))
 	res := RunTransfer(t.Context(), filetransfer.Local, MakeRegistry(), wshrpc.CommandRemoteFileTransferData{
 		Src: filepath.Join(root, "from", "album"), DestDir: filepath.Join(root, "to"), Move: true,
-	})
+	}, nil)
 	if res.Status != filetransfer.StatusDone || res.DestPath != filepath.Join(root, "to", "album") || res.Method != filetransfer.MethodRename {
 		t.Fatalf("%+v", res)
 	}
@@ -89,7 +89,7 @@ func TestATransferRunsTheEngineAndAnswersOnTheWire(t *testing.T) {
 	}
 	clash := RunTransfer(t.Context(), filetransfer.Local, MakeRegistry(), wshrpc.CommandRemoteFileTransferData{
 		Src: filepath.Join(root, "to", "album", "a.txt"), DestDir: filepath.Join(root, "to", "album"), OnClash: "overwrite",
-	})
+	}, nil)
 	if clash.Status != filetransfer.StatusRefused || clash.Code != filetransfer.CodeInvalid {
 		t.Fatalf("%+v", clash)
 	}
@@ -113,7 +113,7 @@ func TestATokenInFlightIsRefused(t *testing.T) {
 	}
 	res := RunTransfer(t.Context(), filetransfer.Local, reg, wshrpc.CommandRemoteFileTransferData{
 		Src: filepath.Join(root, "from", "a.txt"), DestDir: filepath.Join(root, "to"), Token: "same",
-	})
+	}, nil)
 	if res.Status != filetransfer.StatusRefused || res.Code != filetransfer.CodeInvalid {
 		t.Fatalf("%+v", res)
 	}
@@ -154,7 +154,7 @@ func TestACancelByTokenStopsATransferInTheMiddle(t *testing.T) {
 	go func() {
 		answer <- RunTransfer(t.Context(), filetransfer.MakeEngine(fsys), reg, wshrpc.CommandRemoteFileTransferData{
 			Src: filepath.Join(root, "from", "album"), DestDir: filepath.Join(root, "to"), Token: "run-1", OnClash: filetransfer.ClashKeepBoth,
-		})
+		}, nil)
 	}()
 	<-fsys.started
 	if !reg.Cancel("run-1") {
