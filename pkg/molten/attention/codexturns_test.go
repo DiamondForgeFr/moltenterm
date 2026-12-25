@@ -407,30 +407,44 @@ func TestCodexPlanDialogWaits(t *testing.T) {
 	})
 }
 
+// published flushes the states and gives every state published for the pane since from.
+func published(h *agentHarness, from int) []string {
+	h.states.flush()
+	var rtn []string
+	for _, info := range h.published[from:] {
+		if info.BlockId == "b1" {
+			rtn = append(rtn, info.State)
+		}
+	}
+	return rtn
+}
+
+// planMessage is the message of the pane's state.
+func planMessage(h *agentHarness) string {
+	for _, info := range h.states.snapshot() {
+		if info.BlockId == "b1" {
+			return info.Message
+		}
+	}
+	return ""
+}
+
+// noRest: no rest among the published states, and something was published.
+func noRest(t *testing.T, states []string) {
+	t.Helper()
+	if len(states) == 0 {
+		t.Fatal("no state was published: nothing to look at")
+	}
+	for _, s := range states {
+		if s != molten.AgentStateWorking && s != molten.AgentStateWaiting {
+			t.Fatalf("a rest was published while a dialog was open: %v", states)
+		}
+	}
+}
+
 // The turn's done read before its end record (the fourth trial: "Idle" for 0.6 to 1 s before "Waiting for you"): with the
 // plan known, the done opens the wait at once and the pane never shows a rest in between, in any state it publishes.
 func TestCodexPlanDoneBeforeTheEndRecord(t *testing.T) {
-	published := func(h *agentHarness, from int) []string {
-		h.states.flush()
-		var rtn []string
-		for _, info := range h.published[from:] {
-			if info.BlockId == "b1" {
-				rtn = append(rtn, info.State)
-			}
-		}
-		return rtn
-	}
-	noRest := func(t *testing.T, states []string) {
-		t.Helper()
-		if len(states) == 0 {
-			t.Fatal("no state was published: nothing to look at")
-		}
-		for _, s := range states {
-			if s != molten.AgentStateWorking && s != molten.AgentStateWaiting {
-				t.Fatalf("a rest was published before the plan's dialog: %v", states)
-			}
-		}
-	}
 	notify := molten.AgentStateRequest{State: molten.AgentStateDone, TurnId: "turn-1", TurnEnd: true}
 	for _, read := range []string{"the plan read by a tick", "the plan written just before the done"} {
 		t.Run(read, func(t *testing.T) {
@@ -448,6 +462,42 @@ func TestCodexPlanDoneBeforeTheEndRecord(t *testing.T) {
 			settleFor(h, 10*time.Second)
 			wantCodexState(t, h, molten.AgentStateWaiting, "the end record holds it")
 			noRest(t, append(states, published(h, len(h.published))...))
+		})
+	}
+	t.Run("the plan and the end record written just before the done", func(t *testing.T) {
+		h, r := codexPane(t)
+		codexTurnStarted(t, h, r, "turn-1")
+		from := len(h.published)
+		r.write(codexPlanItem(h.clock, "turn-1"), codexEvent(h.clock, "task_complete", "turn-1"))
+		codexReport(t, h, notify)
+		wantCodexState(t, h, molten.AgentStateWaiting, "the done, reading both, opens the plan's dialog at once")
+		noRest(t, published(h, from))
+	})
+	for _, ended := range []string{"the end record after the done", "the end record before the done"} {
+		t.Run("the terminal's plan notification first, "+ended, func(t *testing.T) {
+			h, r := codexPane(t)
+			codexTurnStarted(t, h, r, "turn-1")
+			from := len(h.published)
+			r.write(codexPlanItem(h.clock, "turn-1"))
+			h.out("b1", "\x1b]9;Implement this plan?\x07")
+			wantCodexState(t, h, molten.AgentStateWaiting, "the notification opens the plan's dialog")
+			if msg := planMessage(h); msg != rolloutPlanMessage {
+				t.Fatalf("the notification's wait is the plan's dialog, with the plan read at once: %q", msg)
+			}
+			if ended == "the end record before the done" {
+				r.write(codexEvent(h.clock, "task_complete", "turn-1"))
+				h.settle(time.Second)
+				wantCodexState(t, h, molten.AgentStateWaiting, "the end record, read by a tick, leaves it")
+			}
+			codexReport(t, h, notify)
+			codexReport(t, h, molten.AgentStateRequest{State: molten.AgentStateWorking, TurnId: "turn-1"})
+			codexReport(t, h, molten.AgentStateRequest{State: molten.AgentStateWorking})
+			r.write(codexEvent(h.clock, "task_complete", "turn-1"))
+			settleFor(h, 10*time.Second)
+			wantCodexState(t, h, molten.AgentStateWaiting, "the done, and a late working of the plan's turn or of no turn, leave it")
+			noRest(t, published(h, from))
+			h.states.input("b1", []byte{0x1b})
+			wantCodexState(t, h, molten.AgentStateIdle, "it is the plan's dialog: Escape closes it")
 		})
 	}
 	t.Run("then turn_aborted", func(t *testing.T) {
@@ -473,8 +523,9 @@ func TestCodexPlanDoneBeforeTheEndRecord(t *testing.T) {
 	})
 }
 
-// A sub-agent's dialog is not of the main session's turn (the second review's 1): the main turn's end does not end it, a
-// report of it after that end is not late, and it still ends: on Enter, a lone Escape, or a report of that sub-agent.
+// A sub-agent's dialog is not of the main session's turn (the second review's 1, the third's 2 and 3): neither the main
+// turn's end nor its done or Stop ends it, a report of it after that end is not late, no other report of the sub-agent
+// closes it, and it still ends: on Enter or a lone Escape, one dialog each, or on the sub-agent's own stop.
 func TestCodexSubagentDialog(t *testing.T) {
 	subWait := molten.AgentStateRequest{State: molten.AgentStateWaiting, WaitFor: "sub-1", TurnId: "turn-1", Message: "Approve rm demo.txt"}
 	t.Run("the main turn ends while it is open", func(t *testing.T) {
@@ -482,9 +533,68 @@ func TestCodexSubagentDialog(t *testing.T) {
 		codexTurnStarted(t, h, r, "turn-1")
 		codexReport(t, h, molten.AgentStateRequest{State: molten.AgentStateWorking, Subagent: "sub-1"})
 		codexReport(t, h, subWait)
+		from := len(h.published)
+		for _, done := range []molten.AgentStateRequest{
+			{State: molten.AgentStateDone, TurnId: "turn-1", TurnEnd: true},
+			{State: molten.AgentStateDone, TurnId: "turn-1"},
+		} {
+			done.BlockId, done.Agent = "b1", molten.AgentIdCodex
+			if signal, _, err := h.states.report(done); err != nil || signal != nil {
+				t.Fatalf("the main turn's done is dropped, and notifies nothing, while the dialog is open: %v %v", signal, err)
+			}
+		}
 		r.write(codexEvent(h.clock, "task_complete", "turn-1"))
 		settleFor(h, 10*time.Second)
-		wantCodexState(t, h, molten.AgentStateWaiting, "the main turn's end leaves the sub-agent's dialog")
+		wantCodexState(t, h, molten.AgentStateWaiting, "the main turn's end, its notify and its Stop leave the sub-agent's dialog")
+		noRest(t, append([]string{molten.AgentStateWaiting}, published(h, from)...))
+	})
+	t.Run("the main session works on, then its turn ends", func(t *testing.T) {
+		h, r := codexPane(t)
+		codexTurnStarted(t, h, r, "turn-1")
+		codexReport(t, h, subWait)
+		from := len(h.published)
+		codexReport(t, h, molten.AgentStateRequest{State: molten.AgentStateWorking, TurnId: "turn-1"})
+		r.write(codexEvent(h.clock, "task_complete", "turn-1"))
+		settleFor(h, 10*time.Second)
+		wantCodexState(t, h, molten.AgentStateWaiting, "the dialog is still open")
+		noRest(t, published(h, from))
+	})
+	t.Run("a late report of the sub-agent closes nothing, its stop does", func(t *testing.T) {
+		h, r := codexPane(t)
+		codexTurnStarted(t, h, r, "turn-1")
+		r.write(codexEvent(h.clock, "task_complete", "turn-1"))
+		h.settle(time.Second)
+		codexReport(t, h, subWait)
+		codexReport(t, h, molten.AgentStateRequest{State: molten.AgentStateWorking, Subagent: "sub-1"})
+		codexReport(t, h, molten.AgentStateRequest{State: molten.AgentStateDone, Subagent: "sub-2"})
+		wantCodexState(t, h, molten.AgentStateWaiting, "a late PostToolUse, or another sub-agent's stop, proves nothing")
+		codexReport(t, h, molten.AgentStateRequest{State: molten.AgentStateDone, Subagent: "sub-1"})
+		wantCodexState(t, h, molten.AgentStateIdle, "a stopped sub-agent asks nothing more")
+	})
+	t.Run("two dialogs: one Enter each", func(t *testing.T) {
+		h, r := codexPane(t)
+		codexTurnStarted(t, h, r, "turn-1")
+		r.write(codexEvent(h.clock, "task_complete", "turn-1"))
+		h.settle(time.Second)
+		codexReport(t, h, subWait)
+		second := subWait
+		second.WaitFor = "sub-2"
+		codexReport(t, h, second)
+		h.states.input("b1", []byte("\r"))
+		wantCodexState(t, h, molten.AgentStateWaiting, "the second dialog is still open")
+		h.states.input("b1", []byte("\r"))
+		wantCodexState(t, h, molten.AgentStateIdle, "both answered")
+	})
+	t.Run("a turn begun after it closes it", func(t *testing.T) {
+		h, r := codexPane(t)
+		codexTurnStarted(t, h, r, "turn-1")
+		r.write(codexEvent(h.clock, "task_complete", "turn-1"))
+		h.settle(time.Second)
+		codexReport(t, h, subWait)
+		codexTurnStarted(t, h, r, "turn-2")
+		r.write(codexEvent(h.clock, "task_complete", "turn-2"))
+		h.settle(time.Second)
+		wantCodexState(t, h, molten.AgentStateIdle, "the terminal took a prompt: no dialog was open")
 	})
 	t.Run("it opens after the main turn's end", func(t *testing.T) {
 		h, r := codexPane(t)
@@ -509,15 +619,6 @@ func TestCodexSubagentDialog(t *testing.T) {
 		h.settle(time.Second)
 		wantCodexState(t, h, molten.AgentStateIdle, "and ends on its record")
 	})
-	t.Run("answered from the view: the sub-agent runs again", func(t *testing.T) {
-		h, r := codexPane(t)
-		codexTurnStarted(t, h, r, "turn-1")
-		codexReport(t, h, subWait)
-		codexReport(t, h, molten.AgentStateRequest{State: molten.AgentStateWorking, Subagent: "sub-2"})
-		wantCodexState(t, h, molten.AgentStateWaiting, "another sub-agent's report closes nothing")
-		codexReport(t, h, molten.AgentStateRequest{State: molten.AgentStateWorking, Subagent: "sub-1"})
-		wantCodexState(t, h, molten.AgentStateWorking, "its own report closes it")
-	})
 }
 
 // A turn left open before the run's process started is over (the second review's 2): Codex killed in a turn, then resumed.
@@ -537,6 +638,18 @@ func TestCodexOldUnfinishedTurnHoldsNothing(t *testing.T) {
 	settleFor(h, activityQuiet+2*time.Second)
 	wantCodexState(t, h, molten.AgentStateIdle, "the old turn holds no guess either")
 	codexTurnStarted(t, h, r, "turn-1")
+}
+
+// A run whose process start is unknown (a wavesrv restarted while a turn runs) counts no turn older than the run on the
+// record's own start alone (the third review's 5): the open turn still works.
+func TestCodexUnknownProcessStartKeepsTheLiveTurn(t *testing.T) {
+	h := makeAgentHarness()
+	r := makeCodexRollout(t)
+	r.write(codexEvent(h.clock.Add(-10*time.Second), "task_started", "turn-1"))
+	h.states.processAgent("b1", molten.AgentProcess{Agent: molten.AgentIdCodex, Pid: codexTestPid}, true)
+	h.states.setRollout("b1", molten.AgentIdCodex, codexTestPid, 0, r.path)
+	settleFor(h, rolloutRestGrace+2*time.Second)
+	wantCodexState(t, h, molten.AgentStateWorking, "the live turn works, once the run's first rest has stood its grace")
 }
 
 // A done that names no turn, during a wait whose turn is open, is dropped (the second review's 3): it would hide the dialog.
