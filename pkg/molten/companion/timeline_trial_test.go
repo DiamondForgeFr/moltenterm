@@ -156,6 +156,20 @@ func TestTimelineQueuedMessageRemovedOrTakenDoesNotFollow(t *testing.T) {
 		"1 queued and add a test",
 		"2 user Now the docs",
 	)
+
+	// A remove that names a text no queued message holds (a background task's notice, queued too) takes nothing of the
+	// developer's (third round of #3097).
+	lines = []string{
+		trialRecord(`"type":"user","message":{"role":"user","content":"Write the parser"},"uuid":"q1"`),
+		trialRecord(`"type":"queue-operation","operation":"enqueue","content":"and add a test"`),
+		trialRecord(`"type":"queue-operation","operation":"remove","content":"<task-notification>build finished</task-notification>"`),
+		trialRecord(`"type":"assistant","message":{"id":"m1","role":"assistant","content":[{"type":"text","text":"The parser reads lines."}]},"uuid":"q2"`),
+	}
+	wantShape(t, allTurns(t, readConversation(t, trialTranscript(t, lines...))),
+		"1 user Write the parser",
+		"1 text The parser reads lines.",
+		"1 queued and add a test",
+	)
 }
 
 // The same, read as it comes: the delta of the turn gives the order of its items with the queued message last, which is the

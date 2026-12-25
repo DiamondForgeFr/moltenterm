@@ -188,6 +188,9 @@ func TestAShellModeTheWatchDidNotSeeIsLeftToo(t *testing.T) {
 		}
 		st = makeShellTerm(t, molten.AgentIdClaude)
 		st.human("!ls\r")
+		// The hook said the line's turn ended: the Ctrl+C below stops nothing, which MoltenTerm's own message needs (#3097,
+		// TestBrokksMessageAfterAStopBeforeAnyAnswer).
+		st.run.EndedAt = st.run.HookedAt + 1
 		// A recalled "!ls", emptied: the recall wrote nothing the watch could read.
 		st.human("\x1b[A")
 		st.sim.text, st.sim.shell = "ls", true
