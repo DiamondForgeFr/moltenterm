@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"unicode/utf8"
 )
 
 const (
@@ -20,6 +21,9 @@ const (
 	// maxKeepBoth bounds the search for a free "name (N)": a folder that holds this many copies of one name is not a
 	// real folder, and an endless loop on a file system that answers "taken" for everything is worse.
 	maxKeepBoth = 10000
+	// maxNameBytes is the longest name the common file systems take (255 bytes, or 255 UTF-16 units, which is never
+	// more bytes than that in UTF-8 for the characters that matter). Keep both shortens the stem to stay within it.
+	maxNameBytes = 255
 )
 
 var copySuffix = regexp.MustCompile(` \((\d+)\)$`)
@@ -57,7 +61,25 @@ func numberedName(name string, dir bool, n int) string {
 	if loc := copySuffix.FindStringIndex(stem); loc != nil && loc[0] > 0 {
 		stem = stem[:loc[0]]
 	}
-	return fmt.Sprintf("%s (%d)%s", stem, n, ext)
+	number := fmt.Sprintf(" (%d)", n)
+	if room := maxNameBytes - len(number) - len(ext); len(stem) > room {
+		stem = cutAtRune(stem, room)
+	}
+	return stem + number + ext
+}
+
+// cutAtRune shortens s to at most n bytes without cutting a character in two.
+func cutAtRune(s string, n int) string {
+	if n <= 0 {
+		return ""
+	}
+	if n >= len(s) {
+		return s
+	}
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
+	}
+	return s[:n]
 }
 
 // freeName is the first "name (N)", N from 2, that nothing holds in dir (a dangling link holds its name).

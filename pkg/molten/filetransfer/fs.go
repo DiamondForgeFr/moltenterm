@@ -37,6 +37,9 @@ type FS interface {
 	Chmod(path string, mode fs.FileMode) error
 	Chtimes(path string, atime time.Time, mtime time.Time) error
 	EvalSymlinks(path string) (string, error)
+	// OpenDir opens a folder to walk its tree from (see Dir). The source of an entry is read and removed only through
+	// the folders opened this way.
+	OpenDir(path string) (Dir, error)
 }
 
 type ReadFile interface {
@@ -110,3 +113,5 @@ func (osFS) Chtimes(path string, atime time.Time, mtime time.Time) error {
 }
 
 func (osFS) EvalSymlinks(path string) (string, error) { return filepath.EvalSymlinks(path) }
+
+func (osFS) OpenDir(path string) (Dir, error) { return openOSDir(path) }

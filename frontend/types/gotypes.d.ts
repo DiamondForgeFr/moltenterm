@@ -429,6 +429,7 @@ declare global {
         desturi: string;
         move?: boolean;
         onclash?: string;
+        op?: string;
         bound?: string;
         outsideapproved?: boolean;
         token?: string;
@@ -595,6 +596,7 @@ declare global {
         destdir: string;
         move?: boolean;
         onclash?: string;
+        op?: string;
         token?: string;
     };
 

@@ -28,16 +28,20 @@ package filetransfer
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 )
 
-// Engine copies and moves on one file system. It keeps nothing between two entries: any number of calls may run at
-// once.
+// Engine copies and moves on one file system. Any number of calls may run at once; the only thing it keeps between two
+// entries is the names each operation (Request.Op) wrote, to tell an entry that would replace its sibling's work.
 type Engine struct {
 	fs      FS
 	bufSize int
+	ops     *opNames
+	// device tells the volume an entry lives on; a test replaces it to tell a mounted volume.
+	device func(fs.FileInfo) (uint64, bool)
 	// hook is called at fixed points of an entry, for a test that has to change the disk at that moment.
 	hook func(point string)
 }
@@ -46,6 +50,8 @@ type Engine struct {
 const (
 	pointStaged    = "staged"
 	pointVerified  = "verified"
+	pointWaiting   = "waiting"
+	pointLocked    = "locked"
 	pointPublished = "published"
 )
 
@@ -53,7 +59,7 @@ const (
 var Local = MakeEngine(OSFS())
 
 func MakeEngine(fsys FS) *Engine {
-	return &Engine{fs: fsys, bufSize: 256 * 1024}
+	return &Engine{fs: fsys, bufSize: 256 * 1024, ops: makeOpNames(), device: deviceOf}
 }
 
 func (e *Engine) at(point string) {
@@ -70,6 +76,9 @@ type plan struct {
 	destReal string
 	existing fs.FileInfo
 	self     bool
+	// holdsSource: the folder that holds the name is the folder the entry lies in, or one above it, so merging the entry
+	// into it would write into the entry's own source.
+	holdsSource bool
 }
 
 func (e *Engine) planDest(destDir string) (string, *refusal) {
@@ -136,6 +145,18 @@ func (e *Engine) planEntry(src string, destReal string, move bool) (*plan, *refu
 	if move && pl.self {
 		return nil, refuseWith(CodeOnItself, src, "%q is already in that folder", src)
 	}
+	if kind == KindFolder && isDirKind(pl.existing) && !pl.self {
+		// the folders the entry really lies in, not the ones its path names: a link in the path leads elsewhere
+		parent, err := e.fs.EvalSymlinks(filepath.Dir(src))
+		if err != nil {
+			return nil, refuseWith(codeOf(err), src, "%q cannot be resolved: %v", filepath.Dir(src), err)
+		}
+		holds, err := e.within(pl.existing, parent)
+		if err != nil {
+			return nil, refuseWith(codeOf(err), src, "%q cannot be checked: %v", parent, err)
+		}
+		pl.holdsSource = holds
+	}
 	return pl, nil
 }
 
@@ -178,7 +199,30 @@ func (pl *plan) replaceCode() string {
 	if (pl.kind == KindFolder) != isDirKind(pl.existing) {
 		return CodeTypeMismatch
 	}
+	if pl.holdsSource {
+		return CodeHoldsSource
+	}
 	return ""
+}
+
+// clashResult is the answer for a taken name that nothing was told to settle. Code says when the name is held by an entry
+// that the same operation wrote, which only Keep both settles.
+func clashResult(pl *plan, taken string, ours bool) Result {
+	res := Result{Status: StatusClash, ClashKind: kindOf(pl.existing.Mode()), Path: taken}
+	if ours {
+		res.Code = CodeSameOperation
+	}
+	return res
+}
+
+func replaceRefusal(code string, pl *plan, taken string) string {
+	switch code {
+	case CodeOnItself:
+		return fmt.Sprintf("%q cannot replace itself", pl.src)
+	case CodeHoldsSource:
+		return fmt.Sprintf("%q cannot replace %q: that folder holds %q, so merging them would write into the entry's own source", pl.src, taken, pl.src)
+	}
+	return fmt.Sprintf("%q cannot replace %q: a folder and a file never replace each other", pl.src, taken)
 }
 
 // Transfer copies or moves one entry. It returns no error: what happened is the Result.
@@ -187,6 +231,9 @@ func (e *Engine) Transfer(ctx context.Context, req Request) Result {
 	if res.Status == StatusClash && req.OnClash == ClashSkip {
 		// the name was free when the entry was planned and taken when it was written: skip means skip
 		res.Status = StatusSkipped
+	}
+	if res.Status == StatusDone {
+		e.ops.record(req.Op, res.Dest)
 	}
 	return res
 }
@@ -204,6 +251,11 @@ func (e *Engine) transfer(ctx context.Context, req Request) Result {
 	if ref != nil {
 		return refusedResult(ref)
 	}
+	if req.Guard != nil {
+		if code, message := req.Guard(destReal); code != "" {
+			return refusedResult(refuseWith(code, destReal, "%s", message))
+		}
+	}
 	pl, ref := e.planEntry(req.Src, destReal, req.Move)
 	if ref != nil {
 		return refusedResult(ref)
@@ -212,9 +264,10 @@ func (e *Engine) transfer(ctx context.Context, req Request) Result {
 	replace := false
 	if pl.existing != nil {
 		taken := filepath.Join(destReal, name)
+		ours := e.ops.wrote(req.Op, taken)
 		switch req.OnClash {
 		case "":
-			return Result{Status: StatusClash, ClashKind: kindOf(pl.existing.Mode()), Path: taken}
+			return clashResult(pl, taken, ours)
 		case ClashSkip:
 			return Result{Status: StatusSkipped, ClashKind: kindOf(pl.existing.Mode()), Path: taken}
 		case ClashKeepBoth:
@@ -224,16 +277,23 @@ func (e *Engine) transfer(ctx context.Context, req Request) Result {
 			}
 			name = free
 		case ClashReplace:
+			if ours {
+				return clashResult(pl, taken, ours)
+			}
 			if code := pl.replaceCode(); code != "" {
+				at := taken
 				if code == CodeOnItself {
-					return refusedResult(refuseWith(code, pl.src, "%q cannot replace itself", pl.src))
+					at = pl.src
 				}
-				return refusedResult(refuseWith(code, taken, "%q cannot replace %q: a folder and a file never replace each other", pl.src, taken))
+				return refusedResult(refuseWith(code, at, "%s", replaceRefusal(code, pl, taken)))
 			}
 			replace = true
 		}
 	}
 	if req.Move && !replace {
+		if err := e.recheckDest(destReal, req.Guard); err != nil {
+			return e.failed(ctx, err)
+		}
 		res, chosen, done := e.tryRename(ctx, req, pl, name)
 		if done {
 			return res

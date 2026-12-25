@@ -534,3 +534,99 @@ func TestAwaitGivesUpOnAHostThatNeverAnswers(t *testing.T) {
 		t.Fatalf("%+v %v %v", res, err, gaveUp)
 	}
 }
+
+// The bound is judged on the folder the engine writes to, the one it resolved, never on the path the caller wrote (review
+// of #2899): a path that is a link is not the folder it leads to, and a guard that is asked about it says so.
+func TestTheBoundIsJudgedOnTheFolderTheEngineResolved(t *testing.T) {
+	root := transferRoot(t)
+	project := filepath.Join(root, "project")
+	writeTestFile(t, filepath.Join(project, "inside", "keep.txt"), "k")
+	writeTestFile(t, filepath.Join(root, "outside", "keep.txt"), "k")
+	way := filepath.Join(project, "way-out")
+	if err := os.Symlink(filepath.Join(root, "outside"), way); err != nil {
+		t.Fatal(err)
+	}
+
+	if moltenBoundGuard("", false) != nil || moltenBoundGuard("", true) != nil {
+		t.Fatal("a call with no project folder is judged by nothing")
+	}
+	for _, c := range []struct {
+		name     string
+		approved bool
+		dest     string
+		want     string
+	}{
+		{"inside", false, filepath.Join(project, "inside"), ""},
+		{"the project folder itself", false, project, ""},
+		{"outside, not approved", false, filepath.Join(root, "outside"), filetransfer.CodeOutside},
+		{"outside, approved by the window", true, filepath.Join(root, "outside"), ""},
+		{"a link that leads outside, as written", false, way, filetransfer.CodeChanged},
+		{"a link that leads outside, as written, approved", true, way, filetransfer.CodeChanged},
+	} {
+		code, message := moltenBoundGuard(project, c.approved)(c.dest)
+		if code != c.want || (code != "" && message == "") {
+			t.Errorf("%s: %q %q, want %q", c.name, code, message, c.want)
+		}
+	}
+}
+
+// swappingFS puts a link in place of the destination folder once the entry is staged and before it is published.
+type swappingFS struct {
+	filetransfer.FS
+	to, away, outside string
+	staged            atomic.Bool
+	swapped           atomic.Bool
+	t                 *testing.T
+}
+
+func (s *swappingFS) Create(path string, perm fs.FileMode) (filetransfer.WriteFile, error) {
+	s.staged.Store(true)
+	return s.FS.Create(path, perm)
+}
+
+func (s *swappingFS) EvalSymlinks(path string) (string, error) {
+	if s.staged.Load() && path == s.to && s.swapped.CompareAndSwap(false, true) {
+		if err := os.Rename(s.to, s.away); err != nil {
+			s.t.Error(err)
+		}
+		if err := os.Symlink(s.outside, s.to); err != nil {
+			s.t.Error(err)
+		}
+	}
+	return s.FS.EvalSymlinks(path)
+}
+
+// The destination folder that is swapped for a link to a folder outside the project, after the check and after the
+// staging, is not written to: the engine looks at the folder again just before it publishes.
+func TestADestinationSwappedForALinkBeforeThePublishIsNotWrittenTo(t *testing.T) {
+	transferSeams(t)
+	root := transferRoot(t)
+	project := filepath.Join(root, "project")
+	writeTestFile(t, filepath.Join(project, "from", "a.txt"), "new")
+	if err := os.MkdirAll(filepath.Join(project, "to"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(root, "outside"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	fsys := &swappingFS{FS: filetransfer.OSFS(), to: filepath.Join(project, "to"), away: filepath.Join(project, "to-moved-away"), outside: filepath.Join(root, "outside"), t: t}
+	filetransfer.Local = filetransfer.MakeEngine(fsys)
+	ws := &WshServer{}
+
+	res, err := ws.FileTransferCommand(context.Background(), wshrpc.CommandFileTransferData{
+		SrcUri: localUri(filepath.Join(project, "from", "a.txt")), DestUri: localUri(filepath.Join(project, "to")), Bound: project,
+	})
+
+	if err != nil || !fsys.swapped.Load() {
+		t.Fatalf("%+v %v swapped %v", res, err, fsys.swapped.Load())
+	}
+	if res.Status != filetransfer.StatusFailed || res.Code != filetransfer.CodeChanged {
+		t.Fatalf("%+v", res)
+	}
+	if entries, _ := os.ReadDir(filepath.Join(root, "outside")); len(entries) != 0 {
+		t.Fatalf("the folder outside the project holds %d entries", len(entries))
+	}
+	if _, err := os.Stat(filepath.Join(project, "from", "a.txt")); err != nil {
+		t.Fatal("the source is gone")
+	}
+}

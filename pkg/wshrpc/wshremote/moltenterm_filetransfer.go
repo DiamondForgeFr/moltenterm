@@ -25,7 +25,7 @@ func (impl *ServerImpl) RemoteFileTransferCheckCommand(ctx context.Context, data
 // when the call's context does, when the caller cancels the call or when RemoteFileTransferCancelCommand names its
 // token.
 func (impl *ServerImpl) RemoteFileTransferCommand(ctx context.Context, data wshrpc.CommandRemoteFileTransferData) (*wshrpc.FileTransferRtnData, error) {
-	return filetransferwire.RunTransfer(ctx, filetransfer.Local, moltenTransfers, data), nil
+	return filetransferwire.RunTransfer(ctx, filetransfer.Local, moltenTransfers, data, nil), nil
 }
 
 // RemoteFileTransferCancelCommand stops the transfer of a token, and says whether one was running.
