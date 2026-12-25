@@ -167,7 +167,6 @@ func TestChainedAnAllowWithThePermissionHookNotActive(t *testing.T) {
 	c.refuses("the permission hook not active", "Now the receipts", InputReasonWorking)
 }
 
-
 // Points 1 and 2 of findings-3097-8, and 3 through them: after a cancellation, what the watch notes is compared with the
 // cancellation's end, not with the hook before it.
 
