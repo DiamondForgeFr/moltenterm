@@ -18,6 +18,9 @@ func giveData() map[string]any {
 		"agentblockid": agentBlock,
 		"instruction":  "Read them",
 		"paths":        []string{"/a/b"},
+		"agent":        "claude",
+		"started":      agentStarted,
+		"sessionid":    agentSession,
 	}
 }
 
@@ -79,24 +82,69 @@ func TestPolicyAdmitsTheWindowAlone(t *testing.T) {
 	}
 }
 
+// windowCaller is the window of the tab the world's panel and agent are in, as the router proves it.
+var windowCaller = localroute.Caller{IsWindow: true, TabId: panelTab}
+
 func TestHandleRefusesWhatItDoesNotKnow(t *testing.T) {
 	t.Parallel()
 	g := makeWorld().giver()
-	if _, err := handle(context.Background(), g, "other", nil); err == nil {
+	if _, err := handle(context.Background(), g, windowCaller, "other", nil); err == nil {
 		t.Error("an unknown command is refused")
 	}
-	if _, err := handle(context.Background(), g, GiveCommand, map[string]any{"instruction": "x", "paths": []string{"/a"}}); err == nil {
+	if _, err := handle(context.Background(), g, windowCaller, GiveCommand, map[string]any{"instruction": "x", "paths": []string{"/a"}}); err == nil {
 		t.Error("a give with no panel and no agent is refused")
 	}
-	if _, err := handle(context.Background(), g, CheckCommand, map[string]any{"paths": []string{"/a"}}); err == nil {
+	if _, err := handle(context.Background(), g, windowCaller, CheckCommand, map[string]any{"paths": []string{"/a"}}); err == nil {
 		t.Error("a check with no panel is refused")
+	}
+	for _, caller := range []localroute.Caller{{}, {IsWindow: true}, {IsElectron: true, TabId: panelTab}} {
+		if _, err := handle(context.Background(), g, caller, CheckCommand, checkData()); err == nil {
+			t.Errorf("%+v: a caller with no tab of its own is refused", caller)
+		}
+	}
+}
+
+// A window gives the files of its own tab to the agents of that tab. A panel or an agent of another tab is no one's
+// to type into from this window, however the request names it: the request never says which tab it comes from, the
+// router does (#2899, review of slice 5).
+func TestAWindowGivesOnlyInItsOwnTab(t *testing.T) {
+	t.Parallel()
+	other := localroute.Caller{IsWindow: true, TabId: "tab-elsewhere"}
+
+	w := makeWorld()
+	rtn, err := handle(context.Background(), w.giver(), other, GiveCommand, giveData())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res := rtn.(GiveResult); res.Result != ResultRefused || res.Code != AgentOtherTab || len(w.typedCalls()) != 0 {
+		t.Fatalf("a window of another tab gave: %+v, typed %+v", res, w.typedCalls())
+	}
+
+	data := checkData()
+	data["callertab"] = panelTab
+	data["tab"] = panelTab
+	rtn, err = handle(context.Background(), w.giver(), other, CheckCommand, data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := rtn.(CheckResult)
+	if len(check.Agents) != 1 || check.Agents[0].Status != AgentOtherTab || check.Agents[0].Agent != "" {
+		t.Fatalf("a window of another tab was offered an agent: %+v", check.Agents)
+	}
+
+	rtn, err = handle(context.Background(), w.giver(), windowCaller, CheckCommand, checkData())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if check = rtn.(CheckResult); check.Agents[0].Status != AgentReady {
+		t.Fatalf("the window of the tab is not offered its agent: %+v", check.Agents)
 	}
 }
 
 func TestAnAnswerOfTheRouteIsAGiveResult(t *testing.T) {
 	t.Parallel()
 	w := makeWorld()
-	rtn, err := handle(context.Background(), w.giver(), GiveCommand, giveData())
+	rtn, err := handle(context.Background(), w.giver(), windowCaller, GiveCommand, giveData())
 	if err != nil {
 		t.Fatal(err)
 	}

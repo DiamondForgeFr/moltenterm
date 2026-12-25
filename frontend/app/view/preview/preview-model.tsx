@@ -30,6 +30,7 @@ import {
 import { FileCopyModel } from "../../../moltenterm-shell/file-copy/file-copy"; // MOLTENTERM-PATCH (#2115)
 import { makePreviewFileRemove } from "./preview-file-remove"; // MOLTENTERM-PATCH (#2899)
 import { FileFilterModel } from "../../../moltenterm-shell/file-filter/file-filter"; // MOLTENTERM-PATCH (#1625)
+import { GiveHostModel } from "../../../moltenterm-shell/file-select/give-host-model"; // MOLTENTERM-PATCH (#2899)
 import { lazyViewComponent } from "../../../moltenterm-shell/lazy/view-lazy"; // MOLTENTERM-PATCH (#2846)
 import { makeDirectoryDefaultMenuItems } from "./preview-directory-utils";
 import type { PreviewEnv } from "./previewenv";
@@ -195,6 +196,7 @@ export class PreviewModel implements ViewModel {
     confine: FileConfineGate; // MOLTENTERM-PATCH (#1624)
     fileFilter: FileFilterModel; // MOLTENTERM-PATCH (#1625)
     fileCopy: FileCopyModel; // MOLTENTERM-PATCH (#2115)
+    give: GiveHostModel; // MOLTENTERM-PATCH (#2899): the dialog that gives a selection to an agent outlives the listing
 
     constructor({ blockId, nodeModel, tabModel, waveEnv }: ViewModelInitType) {
         this.viewType = "preview";
@@ -234,6 +236,7 @@ export class PreviewModel implements ViewModel {
             platform: () => PLATFORM,
             hasUnsaved: () => globalStore.get(this.newFileContent) != null,
         });
+        this.give = new GiveHostModel(blockId); // MOLTENTERM-PATCH (#2899)
         this.markdownShowToc = atom(false);
         this.filterOutNowsh = atom(true);
         this.monacoRef = createRef();
@@ -574,6 +577,7 @@ export class PreviewModel implements ViewModel {
         this.confine.dispose();
         this.fileFilter.dispose(); // MOLTENTERM-PATCH (#1625)
         this.fileCopy.dispose(); // MOLTENTERM-PATCH (#2115)
+        this.give.dispose(); // MOLTENTERM-PATCH (#2899)
     }
 
     // MOLTENTERM-PATCH (#2115): the file the panel shows now, read when the button or the menu is used

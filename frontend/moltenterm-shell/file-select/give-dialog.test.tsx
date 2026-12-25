@@ -18,7 +18,8 @@ vi.mock("react-dom", async (importOriginal) => {
 import type { AgentStateInfo, AgentStatesData } from "../agent-state-model";
 import { I18nModel } from "../i18n/i18n";
 import type { GiveClient } from "./give-client";
-import { GiveDialog, GiveDialogView, type GiveViewProps } from "./give-dialog";
+import { GiveDialog, GiveDialogView, ignoreRepeat, type GiveViewProps } from "./give-dialog";
+import { GiveHostModel } from "./give-host-model";
 import { composeMessage, giveAgentRows, tabAgentsAtom, visibleMessage, type GiveFileStatus } from "./give-model";
 
 beforeAll(() => {
@@ -83,20 +84,28 @@ function sendButton(markup: string): string {
 describe("the dialog when it opens", () => {
     const client: GiveClient = { check: vi.fn(), give: vi.fn() };
 
-    function opened(agents: AgentStateInfo[]): string {
+    function opened(agents: AgentStateInfo[], paths = [`${Docs}/api-notes.md`, `${Docs}/changelog.md`]): string {
+        const model = new GiveHostModel("panel-1", { store: createStore(), loadClient: async () => client });
+        void model.open(paths, "");
         return renderToStaticMarkup(
             <GiveDialog
-                panelBlockId="panel-1"
-                paths={[`${Docs}/api-notes.md`, `${Docs}/changelog.md`]}
-                conn=""
+                model={model}
+                draft={model.draft}
                 scope={null}
                 agents={agents}
                 home="/home/sam"
                 client={client}
-                onClose={Noop}
             />
         );
     }
+
+    it("lists the files as the panel sends them, with the home folder as ~", () => {
+        const markup = opened([agent("b1", "Albane")], ["~/atlas/docs/api-notes.md", "~/atlas/docs/"]);
+        expect(markup).toContain("api-notes.md");
+        expect(markup).toContain("~/atlas/docs");
+        expect(markup.match(/data-testid="give-file"/g)).toHaveLength(2);
+        expect(markup).toContain('data-tip="~/atlas/docs/api-notes.md"');
+    });
 
     it("is empty and chooses nothing for the developer, even with a single agent that can receive", () => {
         const markup = opened([agent("b1", "Albane")]);
@@ -164,9 +173,12 @@ describe("the filled dialog", () => {
         expect(markup).not.toContain("Write what the agent should do, and pick an agent");
     });
 
-    it("says where it will be typed and that it is submitted once", () => {
+    it("says where it will be typed, and promises only what is known: sent once when the prompt is free", () => {
         const markup = renderToStaticMarkup(<GiveDialogView {...filled} />);
-        expect(markup).toContain("Typed into Albane&#x27;s prompt, then submitted once.");
+        expect(markup).toContain(
+            "Typed into the prompt of Albane, and sent once if it is free. If not, it stays typed there and you are told."
+        );
+        expect(markup).not.toContain("then submitted once");
     });
 
     it("folds what the agent receives, and shows exactly that text when opened", () => {
@@ -271,15 +283,62 @@ describe("the files", () => {
         expect(markup).toContain("notes\u241b[2K.md");
         expect(markup).not.toContain("\u001b");
         expect(markup).toContain("Not sent: its name holds control characters");
-        expect(markup).toContain("Not sent: its name starts or ends with a space");
+        expect(markup).toContain("Not sent: its name ends with a space");
+        expect(markup).not.toContain("starts or ends");
         expect(markup.match(/data-status="control"/g)).toHaveLength(1);
-        expect(markup).toMatch(/line-through[^>]*>notes\u241b\[2K\.md</);
+        expect(markup).toMatch(/line-through[^>]*><span[^>]*>notes\u241b\[2K\.md</);
+    });
+
+    it("says why a name that draws nothing, mentions a file or ends with a backslash is not sent", () => {
+        const left = [
+            { path: `${Docs}/ta\u{e0067}g.md`, status: "hidden" as GiveFileStatus },
+            { path: `${Docs}/my @notes.md`, status: "mention" as GiveFileStatus },
+            { path: `${Docs}/a\\`, status: "backslash" as GiveFileStatus },
+        ];
+        const markup = html({ files: left });
+        expect(markup).toContain("Not sent: its name holds characters that cannot be seen");
+        expect(markup).toContain(
+            "Not sent: its name has a space followed by @, which an agent may read as another file"
+        );
+        expect(markup).toContain(
+            "Not sent: its name ends with a backslash, which an agent may read as a line that goes on"
+        );
+        expect(markup).toContain("ta\u27e8U+E0067\u27e9g.md");
+        expect(markup).not.toContain("\u{e0067}");
+        expect(markup.match(/line-through/g)).toHaveLength(3);
     });
 
     it("shows a name with a direction mark as its code point, so it cannot pass for another", () => {
         const markup = html({ files: [{ path: `${Docs}/invoice\u202efdp.exe`, status: "ok" }] });
         expect(markup).toContain("invoice\u27e8U+202E\u27e9fdp.exe");
         expect(markup).not.toContain("\u202e");
+    });
+
+    it("shows every other character that draws nothing as its code point, in the name and in the tip", () => {
+        const path = `${Docs}/co\u00adop\u200d\ufe0f.md`;
+        const markup = html({ files: [{ path, status: "ok" }] });
+        expect(markup).toContain("co\u27e8U+00AD\u27e9op\u27e8U+200D\u27e9\u27e8U+FE0F\u27e9.md");
+        for (const hidden of ["\u00ad", "\u200d", "\ufe0f"]) {
+            expect(markup).not.toContain(hidden);
+        }
+        expect(markup).toContain(`data-tip="${Docs}/co\u27e8U+00AD\u27e9op\u27e8U+200D\u27e9\u27e8U+FE0F\u27e9.md"`);
+    });
+
+    it("keeps the end of a long name as well as its start: the start is what a short line cuts", () => {
+        const name = `${"quarterly-report-".repeat(3)}final-draft.docx`;
+        const markup = html({ files: [{ path: `${Docs}/${name}`, status: "ok" }] });
+        const head = markup.match(/data-testid="give-file-head"[^>]*>([^<]*)</)[1];
+        const tail = markup.match(/data-testid="give-file-tail"[^>]*>([^<]*)</)[1];
+        expect(head + tail).toBe(name);
+        expect(tail).toBe("l-draft.docx".slice(-12));
+        expect(markup).toMatch(/class="truncate"[^>]*data-testid="give-file-head"/);
+        expect(markup).toMatch(/class="shrink-0 whitespace-pre"[^>]*data-testid="give-file-tail"/);
+    });
+
+    it("draws a short name in one piece", () => {
+        const markup = html({ files: files("api-notes.md") });
+        expect(markup).toContain('data-testid="give-file-head"');
+        expect(markup).not.toContain('data-testid="give-file-tail"');
     });
 
     it("keeps the files of another computer under their own folder, never the home of this one", () => {
@@ -363,18 +422,58 @@ describe("typed, not sent", () => {
         expect(markup).not.toContain('data-testid="give-send"');
         expect(markup).not.toContain('data-testid="give-cancel"');
     });
-});
 
-describe("while it types", () => {
-    it("keeps Send off and the field fixed, so nothing is sent twice", () => {
+    it("gives the answer the focus the Send button had: a held Enter would otherwise close it unread", () => {
+        const markup = renderToStaticMarkup(<GiveDialogView {...typed} />);
+        const notice = markup.match(/<div[^>]*data-testid="give-notice"[^>]*>/)[0];
+        expect(notice).toContain('tabindex="-1"');
+        expect(markup.indexOf("give-notice")).toBeLessThan(markup.indexOf("give-typed"));
+    });
+
+    it("lets a repeated Enter pass the Close button by: only a new press answers", () => {
+        const repeated = { repeat: true, preventDefault: vi.fn() };
+        ignoreRepeat(repeated);
+        expect(repeated.preventDefault).toHaveBeenCalledTimes(1);
+        const fresh = { repeat: false, preventDefault: vi.fn() };
+        ignoreRepeat(fresh);
+        expect(fresh.preventDefault).not.toHaveBeenCalled();
+    });
+
+    it("says that it went out when the bar that would say so is gone, and offers Close alone", () => {
         const markup = html({
-            sending: true,
             instruction: "Compare these",
             chosenId: "b1",
             blocked: null,
+            sent: { text: "Given to Albane", name: "Albane" },
         });
+        expect(markup).toContain('data-testid="give-sent"');
+        expect(markup).toContain("Given to Albane");
+        expect(markup).toMatch(/<textarea[^>]*readonly=""/i);
+        expect(markup).toContain('data-testid="give-done"');
+        expect(markup).not.toContain('data-testid="give-send"');
+        expect(markup).not.toContain('data-testid="give-cancel"');
+    });
+});
+
+describe("while it types", () => {
+    const sending = () => html({ sending: true, instruction: "Compare these", chosenId: "b1", blocked: null });
+
+    it("keeps Send off and the field fixed, so nothing is sent twice", () => {
+        const markup = sending();
         expect(sendButton(markup)).toContain("disabled");
         expect(markup).toMatch(/<textarea[^>]*readonly=""/i);
+    });
+
+    it("turns Cancel and the cross off, as Escape is: the answer would have nowhere to go", () => {
+        const markup = sending();
+        expect(markup.match(/<button[^>]*data-testid="give-cancel"[^>]*>/)[0]).toContain("disabled");
+        expect(markup.match(/<button[^>]*data-testid="give-close"[^>]*>/)[0]).toContain("disabled");
+    });
+
+    it("leaves Cancel and the cross on while nothing is typed", () => {
+        const markup = html({ instruction: "Compare these", chosenId: "b1", blocked: null });
+        expect(markup.match(/<button[^>]*data-testid="give-cancel"[^>]*>/)[0]).not.toContain("disabled");
+        expect(markup.match(/<button[^>]*data-testid="give-close"[^>]*>/)[0]).not.toContain("disabled");
     });
 });
 
@@ -386,7 +485,9 @@ describe("the French dialog", () => {
         expect(markup).toContain("Confier 3 éléments à un agent");
         expect(markup).toContain("Que doit faire l&#x27;agent avec ces fichiers\u00a0?");
         expect(markup).toContain("en attente d&#x27;une saisie");
-        expect(markup).toContain("Tapé dans l&#x27;invite d&#x27;Albane, puis envoyé une fois.");
+        expect(markup).toContain(
+            "Tapé dans l&#x27;invite de l&#x27;agent Albane, et envoyé une fois si elle est libre. Sinon il y reste tapé, et vous en êtes informé."
+        );
         expect(markup).toContain("Envoyer");
         expect(markup).not.toContain("What should the agent");
     });

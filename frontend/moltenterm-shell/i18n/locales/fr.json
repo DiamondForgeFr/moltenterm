@@ -13031,6 +13031,10 @@
                 "none": "Il n'y a pas de ligne à taper : rien n'a été tapé.",
                 "working": "{agent} travaille : attendez la fin de son tour.",
                 "sent": "Envoyé à {agent}.",
+                "typedwaiting": "Tapé dans l'invite de {agent} sans Entrée : il a demandé une réponse pendant que le message était en route. Vérifiez-le, puis appuyez sur Entrée.",
+                "typedworking": "Tapé dans l'invite de {agent} sans Entrée : il a commencé un tour pendant que le message était en route. Vérifiez-le, puis appuyez sur Entrée.",
+                "typedgone": "{agent} a quitté le terminal pendant que le message était en route : il y a été tapé sans Entrée. Vérifiez le terminal.",
+                "typedenter": "Tapé dans l'invite de {agent}, mais le terminal n'a pas pris Entrée : {detail}",
                 "humandraft": "Un texte tapé dans le terminal de {agent} attend dans son invite : rien n'a été tapé.",
                 "unsettled": "L'état de {agent} n'est pas encore connu : rien n'a été tapé.",
                 "unknownprompt": "L'invite de {agent} contient peut-être un texte que MoltenTerm n'a pas vu : rien n'a été tapé.",
@@ -13082,6 +13086,7 @@
             "unsafe": "Le message contient ce qui ne peut pas être tapé : rien n'a été tapé.",
             "error": "{agent} s'est arrêté sur une erreur : rien n'a été tapé.",
             "othertab": "Cet agent n'est pas dans cette vue : rien n'a été tapé.",
+            "changed": "L'agent de ce panneau n'est pas celui que cette fenêtre montrait : rien n'a été tapé. Fermez cette fenêtre et redonnez les fichiers.",
             "noadapter": "MoltenTerm ne sait pas encore taper dans {agent} : rien n'a été tapé."
         },
         "mission": {
@@ -16467,9 +16472,12 @@
             },
             "left": {
                 "control": "Non envoyé : son nom contient des caractères de contrôle",
-                "space": "Non envoyé : son nom commence ou finit par une espace",
+                "space": "Non envoyé : son nom finit par une espace",
                 "invalid": "Non envoyé : son nom n'est pas un texte valide",
-                "relative": "Non envoyé : il n'a pas de chemin complet"
+                "relative": "Non envoyé : il n'a pas de chemin complet",
+                "hidden": "Non envoyé : son nom contient des caractères qu'on ne peut pas voir",
+                "mention": "Non envoyé : son nom a une espace suivie d'un @, qu'un agent peut lire comme un autre fichier",
+                "backslash": "Non envoyé : son nom finit par une barre oblique inverse, qu'un agent peut lire comme une ligne qui continue"
             },
             "outside": {
                 "project": {
@@ -16487,7 +16495,7 @@
             },
             "receives": "Ce que reçoit l'agent",
             "send": "Envoyer",
-            "sendHint": "Tapé dans l'invite de {name}, puis envoyé une fois.",
+            "sendHint": "Tapé dans l'invite de l'agent {name}, et envoyé une fois si elle est libre. Sinon il y reste tapé, et vous en êtes informé.",
             "need": "Écrivez ce que l'agent doit faire, et choisissez un agent",
             "checking": "Vérification des fichiers et des agents",
             "noFiles": "Aucun de ces fichiers ne peut être nommé à un agent.",

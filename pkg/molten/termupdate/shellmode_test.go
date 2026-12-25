@@ -243,21 +243,21 @@ func TestMoltenTermsOwnClearLeavesTheShellMode(t *testing.T) {
 // #3094 AC-3: once the watch followed the mode and saw it off, the keys are those of before; an agent without a shell
 // mode MoltenTerm knows gets no new key.
 func TestTheNormalCaseKeepsItsKeys(t *testing.T) {
-	for _, path := range submitPaths {
-		st := makeShellTerm(t, molten.AgentIdClaude)
-		st.human("a first message\r")
-		st.f.input = nil
-		if out := path.send(st, "hello"); out.Result != InputSent || strings.Join(st.f.input, "|") != pasteStart+"hello"+pasteEnd+"|\r" {
-			t.Errorf("%s: %+v, typed %q", path.name, out, st.f.input)
-		}
-	}
-	for _, agent := range []string{molten.AgentIdCodex, molten.AgentIdKimi} {
+	for _, agent := range []string{molten.AgentIdClaude, molten.AgentIdKimi} {
 		for _, path := range submitPaths {
 			st := makeShellTerm(t, agent)
-			st.human("\x03")
+			st.human("a first message\r")
+			st.f.input = nil
 			if out := path.send(st, "hello"); out.Result != InputSent || strings.Join(st.f.input, "|") != pasteStart+"hello"+pasteEnd+"|\r" {
 				t.Errorf("%s, %s: %+v, typed %q", agent, path.name, out, st.f.input)
 			}
+		}
+	}
+	for _, path := range submitPaths {
+		st := makeShellTerm(t, molten.AgentIdCodex)
+		st.human("\x03")
+		if out := path.send(st, "hello"); out.Result != InputSent || strings.Join(st.f.input, "|") != pasteStart+"hello"+pasteEnd+"|\r" {
+			t.Errorf("codex, %s: %+v, typed %q", path.name, out, st.f.input)
 		}
 	}
 	// Backspace on an empty prompt in the normal mode changes nothing: the message is the same.
@@ -410,7 +410,9 @@ func TestTheWatchFollowsTheShellMode(t *testing.T) {
 		{"history", "claude", []string{"x\r", "\x1b[A", "\x15"}, false, false},
 		{"Codex's Ctrl+C", "codex", []string{"\x15", "!ls", "\x03"}, false, true},
 		{"Codex's Ctrl+U", "codex", []string{"\x15", "!ls", "\x15"}, true, true},
-		{"another agent", "kimi", []string{"\x15", "!ls", "\x15"}, false, false},
+		{"Kimi's mode is followed like Claude Code's", "kimi", []string{"\x15", "!ls", "\x15"}, true, true},
+		{"Kimi's Backspace on the emptied line", "kimi", []string{"\x15", "!ls", "\x03", "\x7f"}, false, true},
+		{"another agent", "gemini", []string{"\x15", "!ls", "\x15"}, false, false},
 	} {
 		run := molten.AgentRunInfo{BlockId: "b1", Agent: tc.agent, Running: true, Started: 1, State: molten.AgentStateIdle}
 		w := makeInputWatch(func(string) (molten.AgentRunInfo, bool) { return run, true }, func(string) bool { return true })

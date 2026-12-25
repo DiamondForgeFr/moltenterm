@@ -6,10 +6,12 @@
 // empty, has no placeholder and no suggestion, no agent is chosen for them, and Send waits for both. What is typed is
 // built by wavesrv from the instruction and the paths (give-model.ts shows the same text under "What the agent
 // receives"); wavesrv reads the agent's state again at the moment of sending, so a state this dialog showed is never
-// trusted. GiveDialogView draws what it is given; GiveDialog holds the state and talks to wavesrv.
+// trusted. GiveDialogView draws what it is given; GiveDialog draws the draft the panel's model keeps (give-host-model.ts)
+// and asks the model to send.
 
+import { cn } from "@/util/util";
 import { Bot, ChevronDown, ChevronRight, FileText, Folder } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { AgentStateInfo } from "../agent-state-model";
 import { agentCallName, agentStateLabel, agentStateMark, agentToolName } from "../agent-state-model";
 import { DialogFrame } from "../dialog-frame";
@@ -25,6 +27,7 @@ import { GroupHeader } from "../suite/group-header";
 import { Callout } from "../suite/labels";
 import { OptionList, RadioDot } from "../suite/suite";
 import { RpcGiveClient, type GiveClient } from "./give-client";
+import type { GiveDraft, GiveHostModel, GiveNotice } from "./give-host-model";
 import {
     agentsKey,
     canReceive,
@@ -39,6 +42,7 @@ import {
     outsideCount,
     sendableTexts,
     sendBlock,
+    splitName,
     visibleMessage,
     visibleText,
     type GiveAgentRow,
@@ -46,8 +50,15 @@ import {
     type GiveFileStatus,
     type SendBlock,
 } from "./give-model";
-import { GiveSession } from "./give-session";
-import type { ActionDone } from "./selection-actions";
+
+export type { GiveNotice };
+
+// A key held down repeats Enter on whatever has the focus: a button that appears under a held key must not answer it.
+export function ignoreRepeat(e: { repeat?: boolean; preventDefault: () => void }) {
+    if (e.repeat) {
+        e.preventDefault();
+    }
+}
 
 type Translate = (key: string, vars?: Record<string, string>) => string;
 
@@ -142,6 +153,7 @@ function FileRow({
     const t = useT();
     const left = status !== "ok";
     const Icon = isFolderPath(path) ? Folder : FileText;
+    const [head, tail] = splitName(fileName(path));
     return (
         <li
             className="flex min-w-0 items-center gap-2 border-t border-border/60 py-1.5 first:border-t-0"
@@ -150,10 +162,17 @@ function FileRow({
         >
             <Icon size={13} className="shrink-0 text-secondary" aria-hidden="true" />
             <span
-                className={left ? "min-w-0 truncate text-muted line-through" : "min-w-0 truncate text-primary"}
+                className={cn("flex min-w-0", left ? "text-muted line-through" : "text-primary")}
                 data-tip={visibleText(path)}
             >
-                {visibleText(fileName(path))}
+                <span className="truncate" data-testid="give-file-head">
+                    {visibleText(head)}
+                </span>
+                {tail !== "" ? (
+                    <span className="shrink-0 whitespace-pre" data-testid="give-file-tail">
+                        {visibleText(tail)}
+                    </span>
+                ) : null}
             </span>
             <span className="ml-auto shrink-0 whitespace-nowrap pl-2 text-muted">
                 {left ? t(leftOutKey(status)) : visibleText(fileFolder(path, home, remote))}
@@ -161,8 +180,6 @@ function FileRow({
         </li>
     );
 }
-
-export type GiveNotice = { text: string; name?: string };
 
 export type GiveViewProps = {
     count: number;
@@ -185,9 +202,11 @@ export type GiveViewProps = {
     preview: string;
     open: boolean;
     sending: boolean;
-    // wavesrv's sentence when it typed nothing, and the one when it typed without Enter.
+    // wavesrv's sentence when it typed nothing, the one when it typed without Enter, and the one when the message went
+    // out while the panel's bar, which says so otherwise, is gone.
     refusal: GiveNotice;
     typed: GiveNotice;
+    sent?: GiveNotice;
     inputRef?: React.Ref<HTMLTextAreaElement>;
     onInstruction: (text: string) => void;
     onChoose: (blockId: string) => void;
@@ -202,6 +221,15 @@ export function GiveDialogView(props: GiveViewProps) {
     const inputId = useId();
     const previewId = useId();
     const { blocked, typed, sending, chosenId, rows } = props;
+    const answered = typed != null || props.sent != null;
+    const noticeRef = useRef<HTMLDivElement>(null);
+    // The answer takes the focus the Send button had: the dialog would give it to the Close button that replaces it, and
+    // an Enter pressed twice would close the answer before it was read.
+    useLayoutEffect(() => {
+        if (answered) {
+            noticeRef.current?.focus();
+        }
+    }, [answered]);
     const chosen = rows.find((row) => row.blockId === chosenId);
     const needTip =
         blocked === "need"
@@ -214,21 +242,27 @@ export function GiveDialogView(props: GiveViewProps) {
             role="file-give"
             title={tc("fileSelect.giveDialog.title", props.count)}
             widthClass="w-[520px]"
-            closeButton={{ label: t("fileSelect.giveDialog.close"), onClick: props.onClose, testId: "give-close" }}
+            closeButton={{
+                label: t("fileSelect.giveDialog.close"),
+                onClick: props.onClose,
+                testId: "give-close",
+                disabled: sending,
+            }}
             onEscape={sending ? undefined : props.onClose}
             buttons={
                 <>
                     <span className="mr-auto text-11 text-muted" data-testid="give-hint">
-                        {chosen != null && typed == null
+                        {chosen != null && !answered
                             ? t("fileSelect.giveDialog.sendHint", { name: agentCallName(chosen.info) })
                             : ""}
                     </span>
-                    {typed == null ? (
+                    {!answered ? (
                         <>
                             <MoltenButton
                                 variant="secondary"
                                 type="button"
                                 data-testid="give-cancel"
+                                disabled={sending}
                                 onClick={props.onClose}
                             >
                                 {t("fileSelect.giveDialog.cancel")}
@@ -248,7 +282,13 @@ export function GiveDialogView(props: GiveViewProps) {
                             </span>
                         </>
                     ) : (
-                        <MoltenButton variant="primary" type="button" data-testid="give-done" onClick={props.onClose}>
+                        <MoltenButton
+                            variant="primary"
+                            type="button"
+                            data-testid="give-done"
+                            onKeyDown={ignoreRepeat}
+                            onClick={props.onClose}
+                        >
                             {t("fileSelect.giveDialog.close")}
                         </MoltenButton>
                     )}
@@ -282,7 +322,7 @@ export function GiveDialogView(props: GiveViewProps) {
                     spellCheck
                     autoComplete="off"
                     value={props.instruction}
-                    readOnly={sending || typed != null}
+                    readOnly={sending || answered}
                     data-testid="give-instruction"
                     onChange={(e) => props.onInstruction(e.target.value)}
                 />
@@ -338,10 +378,18 @@ export function GiveDialogView(props: GiveViewProps) {
                     {props.refusal.text}
                 </Callout>
             ) : null}
-            {typed != null ? (
-                <Callout tone="warning" flat role="status" data-testid="give-typed">
-                    {typed.text}
-                </Callout>
+            {answered ? (
+                <div ref={noticeRef} tabIndex={-1} className="outline-none" data-testid="give-notice">
+                    {typed != null ? (
+                        <Callout tone="warning" flat role="status" data-testid="give-typed">
+                            {typed.text}
+                        </Callout>
+                    ) : (
+                        <Callout tone="info" flat role="status" data-testid="give-sent">
+                            {props.sent.text}
+                        </Callout>
+                    )}
+                </div>
             ) : null}
             <div>
                 <MoltenButton
@@ -377,47 +425,25 @@ export function GiveDialogView(props: GiveViewProps) {
 }
 
 export type GiveDialogProps = {
-    // The panel the files are listed in: wavesrv takes its tab from it, and offers the agents of that tab alone.
-    panelBlockId: string;
-    paths: string[];
-    conn: string;
+    // The panel's give model and the draft it keeps: the files (the panel they are listed in, whose tab wavesrv takes,
+    // and offers the agents of that tab alone), the words, the agent chosen and the answers. The dialog holds nothing
+    // of its own, so that it opens again as it was whenever its window is drawn again.
+    model: GiveHostModel;
+    draft: GiveDraft;
     // The bound the panel is confined to, null when it has none.
     scope: FileConfineScope;
     // The agents of the panel's tab, as the window knows them.
     agents: AgentStateInfo[];
     home: string;
     client?: GiveClient;
-    // The label for the bar when the files were typed, nothing when the dialog was closed without giving.
-    onClose: (done?: ActionDone) => void;
 };
 
 type Checked = { key: string; check: GiveCheck };
 
-export function GiveDialog({
-    panelBlockId,
-    paths,
-    conn,
-    scope,
-    agents,
-    home,
-    client = RpcGiveClient,
-    onClose,
-}: GiveDialogProps) {
-    const t = useT();
-    const [instruction, setInstruction] = useState("");
-    const [chosenId, setChosenId] = useState<string>(null);
+export function GiveDialog({ model, draft, scope, agents, home, client = RpcGiveClient }: GiveDialogProps) {
+    const { panelBlockId, paths, conn, instruction, chosenId, open, sending, refusal, typed, sent, round } = draft;
     const [checked, setChecked] = useState<Checked>(null);
     const [checkFailed, setCheckFailed] = useState(false);
-    const [round, setRound] = useState(0);
-    const [open, setOpen] = useState(false);
-    const [sending, setSending] = useState(false);
-    const [refusal, setRefusal] = useState<GiveNotice>(null);
-    const [typed, setTyped] = useState<GiveNotice>(null);
-    const sessionRef = useRef<GiveSession>(null);
-    if (sessionRef.current == null) {
-        sessionRef.current = new GiveSession(client, panelBlockId, paths, conn);
-    }
-    const session = sessionRef.current;
     const inputRef = useRef<HTMLTextAreaElement>(null);
     const key = agentsKey(agents);
     const root = scope?.root ?? "";
@@ -464,37 +490,16 @@ export function GiveDialog({
     const texts = sendableTexts(checked?.check);
 
     useEffect(() => {
-        if (chosenId != null && chosen == null) {
-            setChosenId(null);
+        if (chosenId != null && chosen == null && !sending && typed == null && sent == null) {
+            model.patch({ chosenId: null });
         }
-    }, [chosenId, chosen]);
+    }, [model, chosenId, chosen, sending, typed, sent]);
 
-    const close = () => {
-        onClose(typed != null ? { done: t("fileSelect.giveTyped", { name: typed.name }) } : undefined);
-    };
-
-    const send = async () => {
-        if (blocked != null || chosen == null || typed != null) {
+    const send = () => {
+        if (blocked != null || chosen == null || typed != null || sent != null) {
             return;
         }
-        const name = agentCallName(chosen.info);
-        setSending(true);
-        setRefusal(null);
-        const verdict = await session.give(chosen.blockId, instruction);
-        if (verdict == null) {
-            return;
-        }
-        setSending(false);
-        switch (verdict.kind) {
-            case "sent":
-                onClose({ done: t("fileSelect.given", { name }) });
-                return;
-            case "typed":
-                setTyped({ text: verdict.text, name });
-                return;
-        }
-        setRefusal({ text: verdict.text });
-        setRound((n) => n + 1);
+        void model.send({ blockId: chosen.blockId, pin: chosen.pin, name: agentCallName(chosen.info) });
     };
 
     return (
@@ -517,12 +522,13 @@ export function GiveDialog({
             sending={sending}
             refusal={refusal}
             typed={typed}
+            sent={sent}
             inputRef={inputRef}
-            onInstruction={setInstruction}
-            onChoose={setChosenId}
-            onToggle={() => setOpen((value) => !value)}
-            onSend={() => void send()}
-            onClose={close}
+            onInstruction={(text) => model.patch({ instruction: text })}
+            onChoose={(blockId) => model.patch({ chosenId: blockId })}
+            onToggle={() => model.patch({ open: !open })}
+            onSend={send}
+            onClose={() => model.close()}
         />
     );
 }

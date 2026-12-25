@@ -142,7 +142,7 @@ type promptScan struct {
 
 // hasShellMode: the agents whose shell mode the watch follows; another agent's keys never change the two flags.
 func hasShellMode(agent string) bool {
-	return agent == molten.AgentIdClaude || agent == molten.AgentIdCodex
+	return agent == molten.AgentIdClaude || agent == molten.AgentIdCodex || agent == molten.AgentIdKimi
 }
 
 func scanPrompt(data []byte, s promptScan, ctx scanContext) promptScan {

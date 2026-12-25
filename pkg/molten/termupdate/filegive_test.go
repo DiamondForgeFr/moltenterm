@@ -8,8 +8,10 @@ import (
 	"encoding/json"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 
+	"github.com/wavetermdev/waveterm/pkg/molten"
 	"github.com/wavetermdev/waveterm/pkg/molten/agentcontinuity"
 )
 
@@ -167,5 +169,124 @@ func TestGivenFilesAreNeverTypedIntoAnAgentWithoutAnAdapter(t *testing.T) {
 		if out.Result != InputRefused || len(f.input) != 0 {
 			t.Errorf("%s has no adapter, yet: %+v, typed %q", p.Id, out, f.input)
 		}
+	}
+}
+
+// The paste takes a moment to reach the terminal, and the agent may change in that moment (#2899, review of slice 5): it
+// leaves, so that the shell would read Enter and may run the paths, or it asks a question, which Enter would answer. The
+// agent is looked at again right before Enter, and when the second look fails nothing more is typed: the result says the
+// text waits in the prompt.
+func typedNotSentBecause(t *testing.T, label string, out AgentInputResult, input []string, code string) {
+	t.Helper()
+	if len(input) > 0 && input[len(input)-1] == "\r" {
+		t.Errorf("%s: Enter was sent: %+v, typed %q", label, out, input)
+	}
+	if out.Result != InputSent || out.Submitted || out.MessageText == nil || out.MessageText.Code != code {
+		t.Errorf("%s: want typed, not sent, %s: %+v, typed %q", label, code, out, input)
+	}
+}
+
+func TestEnterIsNotSentAfterTheAgentLeftTheForeground(t *testing.T) {
+	message := giveMessages(t)[0]
+	for _, a := range agentcontinuity.Default().Adapters() {
+		f := givenTerm(a.Id(), a.Executable())
+		f.exitOn = pasteStart + message + pasteEnd
+		setRunningUpdater(MakeUpdater(f.env()))
+		out := TypeMessageLine(context.Background(), "b1", message)
+		setRunningUpdater(nil)
+		typedNotSentBecause(t, a.Id()+" left", out, f.input, "termupdate.line.typedgone")
+	}
+}
+
+func TestEnterIsNotSentWhenTheAgentChangesStateMeanwhile(t *testing.T) {
+	message := giveMessages(t)[0]
+	for _, tc := range []struct{ state, code string }{
+		{molten.AgentStateWaiting, "termupdate.line.typedwaiting"},
+		{molten.AgentStateWorking, "termupdate.line.typedworking"},
+	} {
+		for _, a := range agentcontinuity.Default().Adapters() {
+			f := givenTerm(a.Id(), a.Executable())
+			env := f.env()
+			var lock sync.Mutex
+			state := molten.AgentStateIdle
+			run := f.run
+			env.AgentRun = func(blockId string) (molten.AgentRunInfo, bool) {
+				lock.Lock()
+				defer lock.Unlock()
+				r := run
+				r.State = state
+				return r, true
+			}
+			send := env.SendInput
+			env.SendInput = func(blockId string, data []byte) error {
+				if err := send(blockId, data); err != nil {
+					return err
+				}
+				if strings.HasPrefix(string(data), pasteStart) {
+					lock.Lock()
+					state = tc.state
+					lock.Unlock()
+				}
+				return nil
+			}
+			setRunningUpdater(MakeUpdater(env))
+			out := TypeMessageLine(context.Background(), "b1", message)
+			setRunningUpdater(nil)
+			typedNotSentBecause(t, a.Id()+" "+tc.state, out, f.input, tc.code)
+		}
+	}
+}
+
+// The hand-off's path is the same one: it asks again too.
+func TestAHandoffAsksAgainRightBeforeEnter(t *testing.T) {
+	f := givenTerm("claude", "claude")
+	f.exitOn = pasteStart + "do it" + pasteEnd
+	setRunningUpdater(MakeUpdater(f.env()))
+	out := TypeHandoffLine(context.Background(), "b1", "do it")
+	setRunningUpdater(nil)
+	typedNotSentBecause(t, "hand-off", out, f.input, "termupdate.line.typedgone")
+}
+
+// An agent that is working or waiting before the paste still gets nothing typed.
+func TestNothingIsTypedBeforeThePasteIntoABusyAgent(t *testing.T) {
+	message := giveMessages(t)[0]
+	for _, state := range []string{molten.AgentStateWaiting, molten.AgentStateWorking} {
+		f := givenTerm("claude", "claude")
+		f.run.State = state
+		setRunningUpdater(MakeUpdater(f.env()))
+		out := TypeMessageLine(context.Background(), "b1", message)
+		setRunningUpdater(nil)
+		if out.Result != InputRefused || len(f.input) != 0 {
+			t.Errorf("%s: %+v, typed %q", state, out, f.input)
+		}
+	}
+}
+
+// Kimi Code opens a shell mode with "!" like Claude Code: the watch follows it and the message goes in after a Backspace.
+// An agent whose mode is not followed gets the text without Enter.
+func TestKimiIsTreatedAsClaudeCodeForTheShellMode(t *testing.T) {
+	message := giveMessages(t)[0]
+	st := makeShellTerm(t, molten.AgentIdKimi)
+	st.human("\x15")
+	st.human("!")
+	st.human("\x15")
+	if s := st.w.state("b1"); !s.Shell || !s.ShellKnown {
+		t.Fatalf("the watch did not follow Kimi's shell mode: %+v", s)
+	}
+	setRunningUpdater(st.u)
+	out := TypeMessageLine(context.Background(), "b1", message)
+	setRunningUpdater(nil)
+	if out.Result != InputSent || !out.Submitted || st.f.input[0] != keyBackspace {
+		t.Fatalf("%+v, typed %q", out, st.f.input)
+	}
+	if got := st.lastSubmitted(t); got.shell || got.text != message {
+		t.Fatalf("the message ran as a shell command: %+v", got)
+	}
+}
+
+func TestAnAgentWhoseShellModeIsNotFollowedGetsTheTextWithoutEnter(t *testing.T) {
+	entry, r := makePromptEntry("another", "Another", "hello", true, AgentInputState{Known: true, Precise: true})
+	if r.Result != "" || entry.enter || len(entry.leave) != 0 {
+		t.Fatalf("entry %+v, result %+v", entry, r)
 	}
 }

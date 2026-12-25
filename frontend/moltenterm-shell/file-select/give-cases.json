@@ -24,11 +24,18 @@
             "message": "ok[201~ [200~\nnext\nFiles:\n/a/b"
         },
         {
-            "name": "tabs, null, delete and the C1 controls are dropped",
+            "name": "a tab stays, as text; null, delete and the C1 controls are dropped",
             "instruction": "a\tb\u0000c\u007fd\u0085e",
             "texts": ["/a/b"],
-            "cleaned": "abcde",
-            "message": "abcde\nFiles:\n/a/b"
+            "cleaned": "a\tbcde",
+            "message": "a\tbcde\nFiles:\n/a/b"
+        },
+        {
+            "name": "a tab at an edge is white space like the others",
+            "instruction": "\t a\tb \t\n",
+            "texts": ["/a/b"],
+            "cleaned": "a\tb",
+            "message": "a\tb\nFiles:\n/a/b"
         },
         {
             "name": "direction marks are kept: they press no key and end nothing",
@@ -38,11 +45,11 @@
             "message": "before \u202eevil\u202c \u2066x\u2069 \u200f after\nFiles:\n/a/b"
         },
         {
-            "name": "a byte order mark and a line separator inside are text",
-            "instruction": "\ufeffhello\u2028world",
+            "name": "a byte order mark is text; a line or paragraph separator inside is a line feed",
+            "instruction": "\ufeffhello\u2028world\u2029again",
             "texts": ["/a/b"],
-            "cleaned": "\ufeffhello\u2028world",
-            "message": "\ufeffhello\u2028world\nFiles:\n/a/b"
+            "cleaned": "\ufeffhello\nworld\nagain",
+            "message": "\ufeffhello\nworld\nagain\nFiles:\n/a/b"
         },
         {
             "name": "white space of any kind at the edges is trimmed",
@@ -158,6 +165,171 @@
             "conn": "",
             "path": "/home/sam/my notes.md",
             "text": "/home/sam/my notes.md",
+            "status": "ok"
+        },
+        {
+            "name": "a file of the home folder, as the panel sends it: wavesrv names it by its full path",
+            "conn": "",
+            "path": "~/atlas/docs/a.md",
+            "text": "{home}/atlas/docs/a.md",
+            "status": "ok",
+            "shown": "~/atlas/docs/a.md"
+        },
+        { "name": "the home folder itself", "conn": "", "path": "~", "text": "{home}", "status": "ok" },
+        {
+            "name": "a home path of another computer keeps the form the panel shows",
+            "conn": "build-box",
+            "path": "~/atlas/a.md",
+            "text": "wsh://build-box/~/atlas/a.md",
+            "status": "ok"
+        },
+        {
+            "name": "another user's home is no home path: it is not a full path",
+            "conn": "",
+            "path": "~sam/a.md",
+            "text": "",
+            "status": "relative"
+        },
+        {
+            "name": "a tag character spells text nobody sees: not sent, and shown as its code point",
+            "conn": "",
+            "path": "/home/sam/ta\udb40\udc67g.md",
+            "text": "",
+            "status": "hidden",
+            "shown": "/home/sam/ta\u27e8U+E0067\u27e9g.md"
+        },
+        {
+            "name": "a supplementary variation selector carries bytes nobody sees: not sent",
+            "conn": "",
+            "path": "/home/sam/v\udb40\udd00.md",
+            "text": "",
+            "status": "hidden",
+            "shown": "/home/sam/v\u27e8U+E0100\u27e9.md"
+        },
+        {
+            "name": "the last supplementary variation selector is one too",
+            "conn": "",
+            "path": "/home/sam/v\udb40\uddef.md",
+            "text": "",
+            "status": "hidden",
+            "shown": "/home/sam/v\u27e8U+E01EF\u27e9.md"
+        },
+        {
+            "name": "a Hangul filler draws nothing: not sent",
+            "conn": "",
+            "path": "/home/sam/a\u3164b.md",
+            "text": "",
+            "status": "hidden",
+            "shown": "/home/sam/a\u27e8U+3164\u27e9b.md"
+        },
+        {
+            "name": "the other Hangul fillers too",
+            "conn": "",
+            "path": "/home/sam/\u115f\u1160\uffa0.md",
+            "text": "",
+            "status": "hidden",
+            "shown": "/home/sam/\u27e8U+115F\u27e9\u27e8U+1160\u27e9\u27e8U+FFA0\u27e9.md"
+        },
+        {
+            "name": "a soft hyphen draws nothing but is a character of names: sent, and shown",
+            "conn": "",
+            "path": "/home/sam/co\u00adop.md",
+            "text": "/home/sam/co\u00adop.md",
+            "status": "ok",
+            "shown": "/home/sam/co\u27e8U+00AD\u27e9op.md"
+        },
+        {
+            "name": "joiners are sent and shown: emoji and Persian names need them",
+            "conn": "",
+            "path": "/home/sam/\ud83d\udc68\u200d\ud83d\udc69\u200c.md",
+            "text": "/home/sam/\ud83d\udc68\u200d\ud83d\udc69\u200c.md",
+            "status": "ok",
+            "shown": "/home/sam/\ud83d\udc68\u27e8U+200D\u27e9\ud83d\udc69\u27e8U+200C\u27e9.md"
+        },
+        {
+            "name": "the emoji presentation selector is sent and shown",
+            "conn": "",
+            "path": "/home/sam/\u2764\ufe0f.md",
+            "text": "/home/sam/\u2764\ufe0f.md",
+            "status": "ok",
+            "shown": "/home/sam/\u2764\u27e8U+FE0F\u27e9.md"
+        },
+        {
+            "name": "an Arabic letter mark is sent and shown",
+            "conn": "",
+            "path": "/home/sam/a\u061cb.md",
+            "text": "/home/sam/a\u061cb.md",
+            "status": "ok",
+            "shown": "/home/sam/a\u27e8U+061C\u27e9b.md"
+        },
+        {
+            "name": "a mention after a space: an agent would load another file",
+            "conn": "",
+            "path": "/home/sam/my @notes.md",
+            "text": "",
+            "status": "mention"
+        },
+        {
+            "name": "a mention after a no-break space is one too",
+            "conn": "",
+            "path": "/home/sam/my\u00a0@notes.md",
+            "text": "",
+            "status": "mention"
+        },
+        {
+            "name": "a mention in a file of another computer",
+            "conn": "build-box",
+            "path": "/srv/my @notes.md",
+            "text": "",
+            "status": "mention"
+        },
+        {
+            "name": "an @ inside a word is a name",
+            "conn": "",
+            "path": "/home/sam/a@b.md",
+            "text": "/home/sam/a@b.md",
+            "status": "ok"
+        },
+        {
+            "name": "an @ after a slash is a name",
+            "conn": "",
+            "path": "/home/sam/@scope/a.md",
+            "text": "/home/sam/@scope/a.md",
+            "status": "ok"
+        },
+        {
+            "name": "an @ followed by a space mentions nothing",
+            "conn": "",
+            "path": "/home/sam/team @ notes.md",
+            "text": "/home/sam/team @ notes.md",
+            "status": "ok"
+        },
+        {
+            "name": "an @ at the end mentions nothing",
+            "conn": "",
+            "path": "/home/sam/team @",
+            "text": "/home/sam/team @",
+            "status": "ok"
+        },
+        {
+            "name": "a name that ends with a backslash would join the next line and swallow Enter",
+            "conn": "",
+            "path": "/home/sam/a\\",
+            "text": "",
+            "status": "backslash"
+        },
+        {
+            "name": "a folder whose name ends with a backslash, listed with its separator",
+            "conn": "",
+            "path": "/home/sam/dir\\/",
+            "text": "",
+            "status": "backslash"
+        },
+        {
+            "name": "a backslash inside a name is a name",
+            "conn": "",
+            "path": "/home/sam/a\\b.md",
+            "text": "/home/sam/a\\b.md",
             "status": "ok"
         }
     ]

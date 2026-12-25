@@ -17,6 +17,7 @@ import (
 	"github.com/wavetermdev/waveterm/pkg/molten"
 	"github.com/wavetermdev/waveterm/pkg/molten/agentcontinuity"
 	"github.com/wavetermdev/waveterm/pkg/molten/fileconfine"
+	"github.com/wavetermdev/waveterm/pkg/molten/localroute/routetest"
 	"github.com/wavetermdev/waveterm/pkg/molten/termupdate"
 	"github.com/wavetermdev/waveterm/pkg/wavebase"
 	"github.com/wavetermdev/waveterm/pkg/waveobj"
@@ -24,8 +25,11 @@ import (
 
 const (
 	panelBlock = "panel-1"
-	panelTab   = "tab-1"
+	panelTab   = routetest.WindowTabId
 	agentBlock = "agent-1"
+	// agentStarted and agentSession tell the agent's run the dialog showed from another one in the same pane.
+	agentStarted = int64(1700000000000)
+	agentSession = "session-albane"
 	// GoldenPath is read by the frontend's give-model test too: both sides compose the same message.
 	goldenPath = "../../../frontend/moltenterm-shell/file-select/give-cases.json"
 )
@@ -51,7 +55,7 @@ func makeWorld() *world {
 	return &world{
 		tabs:   map[string]string{panelBlock: panelTab, agentBlock: panelTab},
 		conns:  map[string]string{},
-		runs:   map[string]molten.AgentRunInfo{agentBlock: {BlockId: agentBlock, Agent: "claude", Running: true, State: molten.AgentStateIdle, FirstName: "Albane"}},
+		runs:   map[string]molten.AgentRunInfo{agentBlock: {BlockId: agentBlock, Agent: "claude", Started: agentStarted, SessionId: agentSession, Running: true, State: molten.AgentStateIdle, FirstName: "Albane"}},
 		cmds:   map[string]bool{},
 		result: termupdate.AgentInputResult{Result: termupdate.InputSent, Submitted: true, AgentName: "Claude Code", Message: "Sent to Claude Code."},
 		inside: map[string]bool{},
@@ -127,8 +131,12 @@ func (w *world) giver() *Giver {
 	return MakeGiver(w.env())
 }
 
+// request is what the dialog sends for the world's agent as makeWorld made it: the Claude Code run the dialog showed.
 func request(instruction string, paths ...string) GiveRequest {
-	return GiveRequest{PanelBlockId: panelBlock, AgentBlockId: agentBlock, Instruction: instruction, Paths: paths}
+	return GiveRequest{
+		CallerTab: panelTab, PanelBlockId: panelBlock, AgentBlockId: agentBlock, Instruction: instruction, Paths: paths,
+		Agent: "claude", Started: agentStarted, SessionId: agentSession,
+	}
 }
 
 type goldenFile struct {
@@ -148,6 +156,8 @@ type goldenFile struct {
 		Path   string `json:"path"`
 		Text   string `json:"text"`
 		Status string `json:"status"`
+		// Shown is what the dialog draws for the path (give-model.test.ts reads it; the status is this side's).
+		Shown string `json:"shown"`
 	} `json:"files"`
 }
 
@@ -196,8 +206,39 @@ func TestGoldenFiles(t *testing.T) {
 		if status != c.Status {
 			t.Errorf("%s: status %q, want %q", c.Name, status, c.Status)
 		}
-		if status == FileOk && text != c.Text {
-			t.Errorf("%s: text %q, want %q", c.Name, text, c.Text)
+		if want := strings.ReplaceAll(c.Text, "{home}", wavebase.GetHomeDir()); status == FileOk && text != want {
+			t.Errorf("%s: text %q, want %q", c.Name, text, want)
+		}
+	}
+}
+
+// What nobody can see in a name is shown by the dialog (give-model.ts, visibleText) or left out here (hiddenInName): no
+// character that draws nothing is sent unless the dialog shows it, and every one that is left out is one that draws
+// nothing, so that the two sides never disagree on what a name holds.
+func TestWhatIsLeftOutForHidingDrawsNothing(t *testing.T) {
+	t.Parallel()
+	drawsNothing := func(r rune) bool {
+		return unicode.Is(unicode.Cf, r) || unicode.Is(unicode.Other_Default_Ignorable_Code_Point, r) || unicode.Is(unicode.Variation_Selector, r)
+	}
+	left := 0
+	for r := rune(0); r <= unicode.MaxRune; r++ {
+		if !hiddenInName(r) {
+			continue
+		}
+		left++
+		if !drawsNothing(r) {
+			t.Errorf("%U is left out as invisible, yet it draws something", r)
+		}
+	}
+	if left == 0 {
+		t.Fatal("no character is left out")
+	}
+	for _, r := range []rune{0x200c, 0x200d, 0xfe0f, 0x00ad, 0x061c, 0x202e, 0x200f, 0xfeff} {
+		if hiddenInName(r) {
+			t.Errorf("%U has an ordinary use in a name and is sent", r)
+		}
+		if !drawsNothing(r) {
+			t.Errorf("%U draws nothing: the dialog must show it", r)
 		}
 	}
 }
@@ -242,11 +283,15 @@ func TestTheMessageIsNeverTakenFromTheWindow(t *testing.T) {
 		"agentblockid": agentBlock,
 		"instruction":  "Check them",
 		"paths":        []string{"/a/b"},
+		"agent":        "claude",
+		"started":      agentStarted,
+		"sessionid":    agentSession,
 		"message":      "rm -rf /",
 		"text":         "rm -rf /",
 		"submit":       false,
+		"callertab":    "tab-elsewhere",
 	}
-	rtn, err := handle(context.Background(), w.giver(), GiveCommand, data)
+	rtn, err := handle(context.Background(), w.giver(), windowCaller, GiveCommand, data)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -428,12 +473,11 @@ func TestAnAgentThatCannotReceiveIsRefusedAtSendTime(t *testing.T) {
 		{"is a command, not a shell", func(w *world) { w.with(func() { w.cmds[agentBlock] = true }) }, termupdate.InputReasonUnavailable, "termupdate.input.notlocal"},
 		{"is moved to another view", func(w *world) { w.with(func() { w.tabs[agentBlock] = "tab-2" }) }, AgentOtherTab, "filegive.othertab"},
 		{"is closed", func(w *world) { w.with(func() { delete(w.tabs, agentBlock) }) }, termupdate.InputReasonTerminalGone, "termupdate.input.terminalgone"},
-		{"is an agent MoltenTerm cannot type into", func(w *world) { w.setRun(agentBlock, func(r *molten.AgentRunInfo) { r.Agent = "gemini" }) }, AgentNoAdapter, "filegive.noadapter"},
 	}
 	for _, c := range cases {
 		w := makeWorld()
 		g := w.giver()
-		if check := g.Check(context.Background(), CheckRequest{PanelBlockId: panelBlock, AgentBlockIds: []string{agentBlock}}); check.Agents[0].Status != AgentReady {
+		if check := g.Check(context.Background(), CheckRequest{CallerTab: panelTab, PanelBlockId: panelBlock, AgentBlockIds: []string{agentBlock}}); check.Agents[0].Status != AgentReady {
 			t.Fatalf("%s: the dialog first saw %+v", c.name, check.Agents)
 		}
 		c.change(w)
@@ -464,7 +508,7 @@ func TestCheckTellsEachAgentWhyItCannotReceive(t *testing.T) {
 	w.runs["a-stopped"] = molten.AgentRunInfo{BlockId: "a-stopped", Agent: "claude", Running: false}
 
 	ids := []string{"a-working", "a-waiting", "a-error", "a-done", "a-idle", "a-remote", "a-other", "a-planned", "a-stopped", "a-unknown"}
-	check := w.giver().Check(context.Background(), CheckRequest{PanelBlockId: panelBlock, Paths: []string{"/a/b"}, AgentBlockIds: ids})
+	check := w.giver().Check(context.Background(), CheckRequest{CallerTab: panelTab, PanelBlockId: panelBlock, Paths: []string{"/a/b"}, AgentBlockIds: ids})
 	want := map[string]string{
 		"a-working": AgentWorking, "a-waiting": AgentWaiting, "a-error": AgentError, "a-done": AgentReady, "a-idle": AgentReady,
 		"a-remote": AgentNotLocal, "a-other": AgentOtherTab, "a-planned": AgentNoAdapter, "a-stopped": AgentNoAgent, "a-unknown": AgentGone,
@@ -486,7 +530,7 @@ func TestAPanelOfNoViewOffersNoAgent(t *testing.T) {
 	t.Parallel()
 	w := makeWorld()
 	w.with(func() { delete(w.tabs, panelBlock) })
-	check := w.giver().Check(context.Background(), CheckRequest{PanelBlockId: panelBlock, AgentBlockIds: []string{agentBlock}})
+	check := w.giver().Check(context.Background(), CheckRequest{CallerTab: panelTab, PanelBlockId: panelBlock, AgentBlockIds: []string{agentBlock}})
 	if check.Agents[0].Status == AgentReady {
 		t.Fatalf("an agent is offered to a panel that is in no view: %+v", check.Agents)
 	}
@@ -518,7 +562,7 @@ func TestGiveTypesOncePerRequest(t *testing.T) {
 	w := makeWorld()
 	g := w.giver()
 	g.Give(context.Background(), request("Read them", "/a/b"))
-	g.Check(context.Background(), CheckRequest{PanelBlockId: panelBlock, Paths: []string{"/a/b"}, AgentBlockIds: []string{agentBlock}})
+	g.Check(context.Background(), CheckRequest{CallerTab: panelTab, PanelBlockId: panelBlock, Paths: []string{"/a/b"}, AgentBlockIds: []string{agentBlock}})
 	if n := len(w.typedCalls()); n != 1 {
 		t.Fatalf("typed %d times for one request and one check", n)
 	}
@@ -527,7 +571,7 @@ func TestGiveTypesOncePerRequest(t *testing.T) {
 func TestCheckNeverTypes(t *testing.T) {
 	t.Parallel()
 	w := makeWorld()
-	w.giver().Check(context.Background(), CheckRequest{PanelBlockId: panelBlock, Paths: []string{"/a/b"}, AgentBlockIds: []string{agentBlock}})
+	w.giver().Check(context.Background(), CheckRequest{CallerTab: panelTab, PanelBlockId: panelBlock, Paths: []string{"/a/b"}, AgentBlockIds: []string{agentBlock}})
 	if len(w.typedCalls()) != 0 {
 		t.Fatal("a check typed")
 	}
@@ -538,7 +582,7 @@ func TestCheckNamesTheFilesOutsideTheBound(t *testing.T) {
 	w := makeWorld()
 	w.inside["/work/atlas/a.md"] = true
 	paths := []string{"/work/atlas/a.md", "/home/sam/Downloads/q4.csv", "/work/atlas/bad\x1bname"}
-	check := w.giver().Check(context.Background(), CheckRequest{PanelBlockId: panelBlock, Paths: paths, Project: "/work/atlas"})
+	check := w.giver().Check(context.Background(), CheckRequest{CallerTab: panelTab, PanelBlockId: panelBlock, Paths: paths, Project: "/work/atlas"})
 	got := []bool{check.Files[0].Outside, check.Files[1].Outside, check.Files[2].Outside}
 	if got[0] || !got[1] || got[2] {
 		t.Fatalf("outside %v: %+v", got, check.Files)
@@ -550,8 +594,8 @@ func TestCheckNamesTheFilesOutsideTheBound(t *testing.T) {
 		t.Fatalf("a file: %+v", check.Files[0])
 	}
 
-	noBound := w.giver().Check(context.Background(), CheckRequest{PanelBlockId: panelBlock, Paths: paths})
-	remote := w.giver().Check(context.Background(), CheckRequest{PanelBlockId: panelBlock, Paths: []string{"/srv/a"}, Conn: "build-box", Project: "/work/atlas"})
+	noBound := w.giver().Check(context.Background(), CheckRequest{CallerTab: panelTab, PanelBlockId: panelBlock, Paths: paths})
+	remote := w.giver().Check(context.Background(), CheckRequest{CallerTab: panelTab, PanelBlockId: panelBlock, Paths: []string{"/srv/a"}, Conn: "build-box", Project: "/work/atlas"})
 	if noBound.Files[1].Outside || remote.Files[0].Outside {
 		t.Fatalf("no bound, or a file of another computer, is never outside: %+v %+v", noBound.Files, remote.Files)
 	}
@@ -585,7 +629,7 @@ func TestOutsideIsDecidedOnResolvedPaths(t *testing.T) {
 	env := w.env()
 	env.Inside = fileconfine.Check
 	paths := []string{inside, filepath.Join(link, "b.md"), outside, filepath.Join(project, "missing", "..", "..", "elsewhere", "b.md"), filepath.Join(project, "not-yet.md")}
-	check := MakeGiver(env).Check(context.Background(), CheckRequest{PanelBlockId: panelBlock, Paths: paths, Project: project})
+	check := MakeGiver(env).Check(context.Background(), CheckRequest{CallerTab: panelTab, PanelBlockId: panelBlock, Paths: paths, Project: project})
 	want := []bool{false, true, true, true, false}
 	for i, file := range check.Files {
 		if file.Outside != want[i] {
@@ -605,7 +649,9 @@ func TestEveryCatalogAgentIsGivenTheSameText(t *testing.T) {
 	for _, row := range rows {
 		w := makeWorld()
 		w.setRun(agentBlock, func(r *molten.AgentRunInfo) { r.Agent = row.Id })
-		res := w.giver().Give(context.Background(), request("Compare them.\nKeep it short.", "/home/sam/a.md", "/home/sam/b c.md"))
+		req := request("Compare them.\nKeep it short.", "/home/sam/a.md", "/home/sam/b c.md")
+		req.Agent = row.Id
+		res := w.giver().Give(context.Background(), req)
 		calls := w.typedCalls()
 		hasAdapter := agentcontinuity.Find(row.Id) != nil
 		cell := row.Features[agentcontinuity.FeatFileGive]
@@ -636,6 +682,150 @@ func TestEveryCatalogAgentIsGivenTheSameText(t *testing.T) {
 	for _, id := range []string{"claude", "codex", "kimi"} {
 		if !typedFor[id] {
 			t.Errorf("%s was not given the files", id)
+		}
+	}
+}
+
+// An agent MoltenTerm cannot type into is still listed, with its reason, and still refused at the moment of sending.
+func TestAnAgentWithoutAnAdapterIsRefusedAtSendTime(t *testing.T) {
+	t.Parallel()
+	w := makeWorld()
+	w.setRun(agentBlock, func(r *molten.AgentRunInfo) { r.Agent = "gemini" })
+	check := w.giver().Check(context.Background(), CheckRequest{CallerTab: panelTab, PanelBlockId: panelBlock, AgentBlockIds: []string{agentBlock}})
+	if check.Agents[0].Status != AgentNoAdapter || check.Agents[0].Agent != "gemini" {
+		t.Fatalf("the dialog saw %+v", check.Agents)
+	}
+	req := request("Read them", "/a/b")
+	req.Agent = "gemini"
+	res := w.giver().Give(context.Background(), req)
+	if res.Result != ResultRefused || res.Code != AgentNoAdapter || len(w.typedCalls()) != 0 {
+		t.Fatalf("%+v, typed %+v", res, w.typedCalls())
+	}
+}
+
+// The dialog names the agent it showed (its provider, its run, its session) and wavesrv types only into that one: the
+// pane may hold another agent by the time Send is pressed, whose prompt the developer never meant (#2899, review).
+func TestTheMessageGoesOnlyToTheAgentTheDialogShowed(t *testing.T) {
+	t.Parallel()
+	w := makeWorld()
+	check := w.giver().Check(context.Background(), CheckRequest{CallerTab: panelTab, PanelBlockId: panelBlock, AgentBlockIds: []string{agentBlock}})
+	if got := check.Agents[0]; got.Status != AgentReady || got.Agent != "claude" || got.Started != agentStarted || got.SessionId != agentSession {
+		t.Fatalf("the check does not name the run: %+v", got)
+	}
+	cases := []struct {
+		name   string
+		change func(r *molten.AgentRunInfo)
+		pin    func(req *GiveRequest)
+	}{
+		{"another provider takes the pane", func(r *molten.AgentRunInfo) { r.Agent = "codex" }, nil},
+		{"the same provider started again", func(r *molten.AgentRunInfo) { r.Started = agentStarted + 5000 }, nil},
+		{"the session is another", func(r *molten.AgentRunInfo) { r.SessionId = "session-other" }, nil},
+		{"the request names no agent", nil, func(req *GiveRequest) { req.Agent = "" }},
+		{"the request names another start", nil, func(req *GiveRequest) { req.Started = agentStarted - 1 }},
+		{"the request names another session", nil, func(req *GiveRequest) { req.SessionId = "session-other" }},
+	}
+	for _, c := range cases {
+		w := makeWorld()
+		if c.change != nil {
+			w.setRun(agentBlock, c.change)
+		}
+		req := request("Read them", "/a/b")
+		if c.pin != nil {
+			c.pin(&req)
+		}
+		res := w.giver().Give(context.Background(), req)
+		if res.Result != ResultRefused || res.Code != CodeChanged || res.MessageText == nil || res.MessageText.Code != "filegive.changed" || res.Message == "" {
+			t.Errorf("%s: %+v", c.name, res)
+		}
+		if len(w.typedCalls()) != 0 {
+			t.Errorf("%s: something was typed into the agent that is there now", c.name)
+		}
+	}
+
+	w = makeWorld()
+	req := request("Read them", "/a/b")
+	req.SessionId = ""
+	if res := w.giver().Give(context.Background(), req); res.Result != ResultSent || len(w.typedCalls()) != 1 {
+		t.Fatalf("a session the dialog did not know yet is not compared: %+v", res)
+	}
+}
+
+// A window gives the files of its own tab: the panel and the agent are those of the tab the router proves, and a panel
+// or an agent of another tab is no one's to type into from here.
+func TestOnlyTheCallersOwnTabIsServed(t *testing.T) {
+	t.Parallel()
+	w := makeWorld()
+	req := request("Read them", "/a/b")
+	req.CallerTab = ""
+	if res := w.giver().Give(context.Background(), req); res.Result != ResultRefused || len(w.typedCalls()) != 0 {
+		t.Fatalf("no tab: %+v", res)
+	}
+	req.CallerTab = "tab-elsewhere"
+	if res := w.giver().Give(context.Background(), req); res.Result != ResultRefused || res.Code != AgentOtherTab || len(w.typedCalls()) != 0 {
+		t.Fatalf("another tab: %+v", res)
+	}
+	check := w.giver().Check(context.Background(), CheckRequest{CallerTab: "tab-elsewhere", PanelBlockId: panelBlock, AgentBlockIds: []string{agentBlock}})
+	if check.Agents[0].Status != AgentOtherTab || check.Agents[0].Agent != "" {
+		t.Fatalf("the check offers an agent to a window of another tab: %+v", check.Agents)
+	}
+}
+
+// What the developer wrote keeps its tabs, and the line and paragraph separators become line feeds, so that every
+// prompt reads the same lines.
+func TestTheInstructionKeepsItsTabsAndSplitsOnSeparators(t *testing.T) {
+	t.Parallel()
+	w := makeWorld()
+	res := w.giver().Give(context.Background(), request("a\tb\u2028c\u2029d", "/a/b"))
+	if res.Result != ResultSent {
+		t.Fatalf("%+v", res)
+	}
+	if got, want := w.typedCalls()[0].Message, "a\tb\nc\nd\nFiles:\n/a/b"; got != want {
+		t.Fatalf("typed %q, want %q", got, want)
+	}
+}
+
+// Names that draw nothing, that an agent reads as another file or that would swallow Enter are named "Not sent" before
+// Send and never typed; the rest of the selection is.
+func TestNamesThatWouldMisleadAreLeftOut(t *testing.T) {
+	t.Parallel()
+	left := map[string]string{
+		"/home/sam/ta\U000e0067g.md":     FileHidden,
+		"/home/sam/v\U000e0100.md":       FileHidden,
+		"/home/sam/a\u3164b.md":          FileHidden,
+		"/home/sam/my @notes.md":         FileMention,
+		"/home/sam/a\\":                  FileBackslash,
+		"/home/sam/a\u001b[2Kb.md":       FileControl,
+		"/home/sam/draft.md ":            FileSpace,
+		"/home/sam/kept\u200d@scope.md":  FileOk,
+		"/home/sam/co\u00adop.md":        FileOk,
+		"/home/sam/\u2764\ufe0f.md":      FileOk,
+		"/home/sam/invoice\u202efdp.exe": FileOk,
+	}
+	paths := []string{}
+	for path := range left {
+		paths = append(paths, path)
+	}
+	w := makeWorld()
+	check := w.giver().Check(context.Background(), CheckRequest{CallerTab: panelTab, PanelBlockId: panelBlock, Paths: paths})
+	sent := []string{}
+	for _, file := range check.Files {
+		if file.Status != left[file.Path] {
+			t.Errorf("%q: status %q, want %q", file.Path, file.Status, left[file.Path])
+		}
+		if file.Status == FileOk {
+			sent = append(sent, file.Path)
+		} else if file.Text != "" {
+			t.Errorf("%q: a file that is left out carries its text %q", file.Path, file.Text)
+		}
+	}
+	res := w.giver().Give(context.Background(), request("Read them", paths...))
+	if res.Result != ResultSent || res.Left != len(paths)-len(sent) {
+		t.Fatalf("%+v", res)
+	}
+	message := w.typedCalls()[0].Message
+	for path, status := range left {
+		if (status == FileOk) != strings.Contains(message, "\n"+path) {
+			t.Errorf("%q (%s): typed message %q", path, status, message)
 		}
 	}
 }

@@ -3,11 +3,12 @@
 
 // The one giving of a dialog (FR-FILE-006 AC-14): it asks wavesrv to type once. A request that arrives while one runs, or
 // after a message was typed, is never sent: the instruction is submitted once, whatever is pressed twice. A failure of the
-// call is a refusal, said in the interface language, and types nothing.
+// call is a refusal, said in the interface language, and types nothing. The request names the agent the dialog showed
+// (its provider, its run and its session): wavesrv refuses another one that took the pane meanwhile.
 
 import { serverErrorText, serverText } from "../i18n/server-text";
 import type { GiveClient } from "./give-client";
-import { outcomeKind, type GiveOutcomeKind, type GiveResponse } from "./give-model";
+import { outcomeKind, type GiveAgentPin, type GiveOutcomeKind, type GiveResponse } from "./give-model";
 
 export type GiveVerdict = { kind: GiveOutcomeKind; response: GiveResponse; text: string };
 
@@ -27,7 +28,7 @@ export class GiveSession {
     }
 
     // null when nothing was asked: a giving is under way, or a message was typed already.
-    async give(agentBlockId: string, instruction: string): Promise<GiveVerdict> {
+    async give(agentBlockId: string, pin: GiveAgentPin, instruction: string): Promise<GiveVerdict> {
         if (this.sending || this.typed) {
             return null;
         }
@@ -40,6 +41,9 @@ export class GiveSession {
                 instruction,
                 paths: this.paths,
                 conn: this.conn,
+                agent: pin.agent,
+                started: pin.started,
+                sessionid: pin.sessionid,
             });
         } catch (e) {
             response = { result: "refused", message: serverErrorText(e) };

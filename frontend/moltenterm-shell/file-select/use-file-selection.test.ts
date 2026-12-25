@@ -395,7 +395,22 @@ describe("giving the selection to an agent from the menu of a row", () => {
             .find((item) => item.label === "Give 2 items to an agent")
             .click();
         await vi.waitFor(() => expect(give).toHaveBeenCalledTimes(1), { timeout: 30000 });
-        expect(give).toHaveBeenLastCalledWith(["~/work/demo/bravo", "~/work/demo/echo"], "devbox");
+        expect(give).toHaveBeenLastCalledWith(["~/work/demo/bravo", "~/work/demo/echo"], "devbox", expect.any(Function));
+    });
+
+    // The dialog says what became of a giving on the bar that asked while that bar is there, and itself when it is not:
+    // it asks the selection, which is gone once its listing is (a folder change mounts the listing again).
+    it("tells the dialog whether the bar that asked is still there", async () => {
+        const give = vi.fn().mockResolvedValue(undefined);
+        const s = makeSelection(listing(), { give });
+        s.clickRow({ shiftKey: false, metaKey: false, ctrlKey: false }, 1);
+        s.clickRow({ shiftKey: false, metaKey: true, ctrlKey: false }, 2);
+        const GiveAction = SelectionActions.find((action) => action.id === "give");
+        await GiveAction.run(s.context());
+        const attended: () => boolean = give.mock.calls[0][2];
+        expect(attended()).toBe(true);
+        s.mounted = false;
+        expect(attended()).toBe(false);
     });
 
     it("gives nothing for a selection of nothing", async () => {

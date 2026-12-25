@@ -71,6 +71,8 @@ export class FileSelection {
     dropped = 0;
     rows: SelectionRow[] = [];
     opts: FileSelectionOptions;
+    // False once the listing that holds this selection is gone: its bar can no longer say what became of an action.
+    mounted = true;
     lastFilterKey: string = null;
     // Whether the developer selected, or moved the cursor, since the filter's last edit: then the keys are about the
     // listing's entries again and not about the text.
@@ -268,6 +270,7 @@ export class FileSelection {
             conn: this.opts.conn,
             remove: (entries) => this.remove(entries),
             give: this.opts.give,
+            attended: () => this.mounted,
         };
     }
 
@@ -318,6 +321,12 @@ export function useFileSelection(opts: FileSelectionOptions): FileSelection {
     selection.setDropped = setDropped;
     useEffect(() => selection.reset(), [opts.folderKey]);
     useEffect(() => selection.filterEdited(), [opts.filterText]);
+    useEffect(() => {
+        selection.mounted = true;
+        return () => {
+            selection.mounted = false;
+        };
+    }, [selection]);
     return selection;
 }
 

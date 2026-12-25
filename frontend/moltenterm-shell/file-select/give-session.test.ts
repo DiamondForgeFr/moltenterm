@@ -26,12 +26,13 @@ function session(give: GiveClient["give"]) {
 }
 
 const Sent: GiveResponse = { result: "sent", submitted: true, message: "Typed." };
+const Pin = { agent: "claude", started: 1700, sessionid: "session-albane" };
 
 describe("what is asked of wavesrv", () => {
-    it("is the instruction as typed, the paths, the panel and the agent, and no message", async () => {
+    it("is the instruction as typed, the paths, the panel and the agent it showed, and no message", async () => {
         const give = vi.fn().mockResolvedValue(Sent);
         const s = session(give);
-        await s.give("agent-1", "  Compare these\r\n");
+        await s.give("agent-1", Pin, "  Compare these\r\n");
         expect(give).toHaveBeenCalledTimes(1);
         const req: GiveRequest = give.mock.calls[0][0];
         expect(req).toEqual({
@@ -40,6 +41,9 @@ describe("what is asked of wavesrv", () => {
             instruction: "  Compare these\r\n",
             paths: ["/home/sam/atlas/a.md", "/home/sam/atlas/b.md"],
             conn: "",
+            agent: "claude",
+            started: 1700,
+            sessionid: "session-albane",
         });
         expect(Object.keys(req)).not.toContain("message");
         expect(Object.keys(req)).not.toContain("text");
@@ -51,8 +55,8 @@ describe("one giving", () => {
         const pending = later<GiveResponse>();
         const give = vi.fn().mockReturnValue(pending.promise);
         const s = session(give);
-        const first = s.give("agent-1", "Compare these");
-        const second = s.give("agent-1", "Compare these");
+        const first = s.give("agent-1", Pin, "Compare these");
+        const second = s.give("agent-1", Pin, "Compare these");
         expect(await second).toBeNull();
         pending.resolve(Sent);
         expect((await first).kind).toBe("sent");
@@ -63,8 +67,8 @@ describe("one giving", () => {
         for (const response of [Sent, { result: "sent", message: "Typed without Enter." }]) {
             const give = vi.fn().mockResolvedValue(response);
             const s = session(give);
-            await s.give("agent-1", "Compare these");
-            expect(await s.give("agent-1", "Compare these")).toBeNull();
+            await s.give("agent-1", Pin, "Compare these");
+            expect(await s.give("agent-1", Pin, "Compare these")).toBeNull();
             expect(give).toHaveBeenCalledTimes(1);
         }
     });
@@ -75,10 +79,10 @@ describe("one giving", () => {
             .mockResolvedValueOnce({ result: "refused", message: "Albane is working." })
             .mockResolvedValueOnce(Sent);
         const s = session(give);
-        const refused = await s.give("agent-1", "Compare these");
+        const refused = await s.give("agent-1", Pin, "Compare these");
         expect(refused.kind).toBe("refused");
         expect(refused.text).toBe("Albane is working.");
-        expect((await s.give("agent-1", "Compare these")).kind).toBe("sent");
+        expect((await s.give("agent-1", Pin, "Compare these")).kind).toBe("sent");
         expect(give).toHaveBeenCalledTimes(2);
     });
 });
@@ -92,7 +96,7 @@ describe("what comes back", () => {
                 messagetext: { code: "termupdate.line.typeddraft", vars: { agent: "Albane" } },
             })
         );
-        const verdict = await s.give("agent-1", "Compare these");
+        const verdict = await s.give("agent-1", Pin, "Compare these");
         expect(verdict.kind).toBe("typed");
         expect(verdict.text).toBe("Typed in Albane's prompt without Enter: you may have an unsent message there.");
     });
@@ -106,7 +110,7 @@ describe("what comes back", () => {
                 messagetext: { code: "termupdate.line.working", vars: { agent: "Hector" } },
             })
         );
-        const verdict = await s.give("agent-1", "Compare these");
+        const verdict = await s.give("agent-1", Pin, "Compare these");
         expect(verdict.kind).toBe("refused");
         expect(verdict.text).toContain("Hector");
         expect(verdict.text).not.toContain("termupdate.line.working");
@@ -114,7 +118,7 @@ describe("what comes back", () => {
 
     it("is a refusal when the call fails, with the failure's own words, and types nothing", async () => {
         const s = session(vi.fn().mockRejectedValue(new Error("the route is not there")));
-        const verdict = await s.give("agent-1", "Compare these");
+        const verdict = await s.give("agent-1", Pin, "Compare these");
         expect(verdict.kind).toBe("refused");
         expect(verdict.text).toBe("the route is not there");
         expect(s.typed).toBe(false);
@@ -122,7 +126,7 @@ describe("what comes back", () => {
 
     it("is a refusal when wavesrv answers nothing", async () => {
         const s = session(vi.fn().mockResolvedValue(null));
-        expect((await s.give("agent-1", "Compare these")).kind).toBe("refused");
+        expect((await s.give("agent-1", Pin, "Compare these")).kind).toBe("refused");
         expect(s.typed).toBe(false);
     });
 });

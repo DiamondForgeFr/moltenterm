@@ -18,7 +18,7 @@ export const GiveCommand = "moltenfilegive";
 export const FilesHeading = "Files:";
 export const DefaultMessageLimit = 4000;
 
-export type GiveFileStatus = "ok" | "control" | "space" | "invalid" | "relative";
+export type GiveFileStatus = "ok" | "control" | "space" | "invalid" | "relative" | "hidden" | "mention" | "backslash";
 
 export type GiveAgentStatus =
     | "ready"
@@ -33,7 +33,15 @@ export type GiveAgentStatus =
 
 export type GiveFileCheck = { path: string; text?: string; status: GiveFileStatus; outside?: boolean };
 
-export type GiveAgentCheck = { blockid: string; status: GiveAgentStatus };
+// agent, started and sessionid name the run wavesrv saw: the giving carries them back (GiveRequest), so that another
+// agent started in the same pane meanwhile never receives what was meant for this one.
+export type GiveAgentCheck = {
+    blockid: string;
+    status: GiveAgentStatus;
+    agent?: string;
+    started?: number;
+    sessionid?: string;
+};
 
 export type GiveCheck = { files: GiveFileCheck[]; agents: GiveAgentCheck[]; limit: number };
 
@@ -52,6 +60,9 @@ export type GiveRequest = {
     instruction: string;
     paths: string[];
     conn?: string;
+    agent: string;
+    started?: number;
+    sessionid?: string;
 };
 
 export type GiveResponse = {
@@ -66,16 +77,21 @@ export type GiveResponse = {
     left?: number;
 };
 
-// Same cleaning as termupdate.CleanMessage: line breaks are kept (a carriage return becomes one), every other control
-// character is dropped (a tab included), and the edges are trimmed the way Go trims white space, which is not the way
-// String.trim does (a byte order mark is not white space).
+// Same cleaning as termupdate.CleanMessage: line breaks are kept (a carriage return and the line and paragraph
+// separators become one), a tab stays (inside a bracketed paste it is a character), every other control character is
+// dropped, and the edges are trimmed the way Go trims white space, which is not the way String.trim does (a byte order
+// mark is not white space).
 // eslint-disable-next-line no-control-regex
-const ControlChars = /[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/g;
+const ControlChars = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g;
 const EdgeSpace =
-    /^[\n \u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]+|[\n \u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]+$/g;
+    /^[\t\n \u00a0\u1680\u2000-\u200a\u202f\u205f\u3000]+|[\t\n \u00a0\u1680\u2000-\u200a\u202f\u205f\u3000]+$/g;
 
 export function cleanInstruction(text: string): string {
-    return (text ?? "").replace(/\r\n?/g, "\n").replace(ControlChars, "").replace(EdgeSpace, "");
+    return (text ?? "")
+        .replace(/\r\n?/g, "\n")
+        .replace(/[\u2028\u2029]/g, "\n")
+        .replace(ControlChars, "")
+        .replace(EdgeSpace, "");
 }
 
 // The message wavesrv types: the cleaned instruction, the Files: line, one path as the message names it per line.
@@ -92,14 +108,15 @@ function hex(code: number): string {
     return code.toString(16).toUpperCase().padStart(4, "0");
 }
 
-function isHidden(code: number): boolean {
-    return (
-        (code >= 0x80 && code <= 0x9f) ||
-        (code >= 0x200b && code <= 0x200f) ||
-        (code >= 0x2028 && code <= 0x202e) ||
-        (code >= 0x2060 && code <= 0x2069) ||
-        code === 0xfeff
-    );
+// Every character that draws nothing or turns the text around: the format characters (Cf: direction marks, joiners, the
+// soft hyphen, tag characters, the byte order mark...) and the default ignorable ones (the variation selectors, the
+// Hangul fillers...), which no font shows. pkg/molten/filegive leaves out of the message the ones that have no ordinary
+// use in a name (hiddenInName); the others are sent and shown, so that a crafted name never passes for another one.
+const DrawsNothing = /^[\p{Cf}\p{Default_Ignorable_Code_Point}]$/u;
+
+function isHidden(ch: string): boolean {
+    const code = ch.codePointAt(0);
+    return (code >= 0x80 && code <= 0x9f) || code === 0x2028 || code === 0x2029 || DrawsNothing.test(ch);
 }
 
 // A name or a path as the developer can read it: a control character is its control picture (an escape is ␛), and a
@@ -113,7 +130,7 @@ export function visibleText(text: string): string {
             rtn += String.fromCodePoint(0x2400 + code);
         } else if (code === 0x7f) {
             rtn += "\u2421";
-        } else if (isHidden(code)) {
+        } else if (isHidden(ch)) {
             rtn += `\u27e8U+${hex(code)}\u27e9`;
         } else {
             rtn += ch;
@@ -142,6 +159,19 @@ export function fileName(path: string): string {
         return "/";
     }
     return clean.slice(clean.lastIndexOf("/") + 1);
+}
+
+// How many characters of a long name keep their place at its end when the line is too short for it.
+export const NameTail = 12;
+
+// A name in two parts, so that a line too short for it cuts the head and keeps the tail: its end (the extension, which
+// tells what a file is) shows as well as its start. A short name is one part.
+export function splitName(name: string, tail = NameTail): [string, string] {
+    const chars = Array.from(name ?? "");
+    if (chars.length <= tail * 2) {
+        return [name ?? "", ""];
+    }
+    return [chars.slice(0, chars.length - tail).join(""), chars.slice(chars.length - tail).join("")];
 }
 
 // The folder that holds the entry, with the home folder as ~ (a remote panel has no home of this computer).
@@ -180,7 +210,10 @@ export function tabAgentsAtom(tabAtom: Atom<Tab>, dataAtom: Atom<AgentStatesData
     return atom((get) => readAgentsOfBlocks(get, dataAtom, get(tabAtom)?.blockids ?? []));
 }
 
-export type GiveAgentRow = { blockId: string; info: AgentStateInfo; status: GiveAgentStatus };
+// pin: the run wavesrv saw in this pane (provider, start, session), which the giving names again.
+export type GiveAgentPin = { agent: string; started?: number; sessionid?: string };
+
+export type GiveAgentRow = { blockId: string; info: AgentStateInfo; status: GiveAgentStatus; pin?: GiveAgentPin };
 
 // What an agent's state says before wavesrv has answered; the answer replaces it.
 function statusOfState(info: AgentStateInfo): GiveAgentStatus {
@@ -198,10 +231,16 @@ function statusOfState(info: AgentStateInfo): GiveAgentStatus {
 // The agents of the panel's own tab, each with what wavesrv says of it. An agent that cannot receive is listed with its
 // reason and cannot be chosen.
 export function giveAgentRows(infos: AgentStateInfo[], check: GiveCheck): GiveAgentRow[] {
-    const answered = new Map<string, GiveAgentStatus>((check?.agents ?? []).map((a) => [a.blockid, a.status]));
+    const answered = new Map<string, GiveAgentCheck>((check?.agents ?? []).map((a) => [a.blockid, a]));
     return (infos ?? [])
         .filter((info) => info != null && !info.own)
-        .map((info) => ({ blockId: info.blockid, info, status: answered.get(info.blockid) ?? statusOfState(info) }));
+        .map((info) => {
+            const answer = answered.get(info.blockid);
+            const pin = answer?.agent
+                ? { agent: answer.agent, started: answer.started, sessionid: answer.sessionid }
+                : null;
+            return { blockId: info.blockid, info, status: answer?.status ?? statusOfState(info), pin };
+        });
 }
 
 export function canReceive(row: GiveAgentRow): boolean {
@@ -224,7 +263,7 @@ export function sendBlock(instruction: string, chosen: GiveAgentRow, check: Give
     if (cleanInstruction(instruction) === "" || chosen == null || !canReceive(chosen)) {
         return "need";
     }
-    if (check == null) {
+    if (check == null || chosen.pin == null) {
         return "checking";
     }
     const texts = sendableTexts(check);

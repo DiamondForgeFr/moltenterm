@@ -10,10 +10,14 @@
 // view's own props (a headless still is taken before a press has played); ?frame=<px> shows it in a frame that narrow.
 // Nothing is typed and nothing is read: the client below answers from the invented data, as wavesrv would.
 
+import { useAtomValue } from "jotai";
+import { createStore } from "jotai/vanilla";
 import * as React from "react";
 import type { AgentStateInfo } from "../../moltenterm-shell/agent-state-model";
+import type { FileConfineScope } from "../../moltenterm-shell/file-confine/file-confine";
 import type { GiveClient } from "../../moltenterm-shell/file-select/give-client";
 import { GiveDialog, GiveDialogView } from "../../moltenterm-shell/file-select/give-dialog";
+import { GiveHostModel } from "../../moltenterm-shell/file-select/give-host-model";
 import {
     composeMessage,
     giveAgentRows,
@@ -59,7 +63,13 @@ const Agents: AgentStateInfo[] =
 function pathsOf(scene: string): string[] {
     const base = [`${Docs}/api-notes.md`, `${Docs}/architecture.md`, `${Docs}/changelog.md`];
     if (scene === "crafted") {
-        return [...base, `${Docs}/notes\u001b[2K.md`, `${Docs}/invoice\u202efdp.exe`, `${Docs}/assets/`];
+        return [
+            ...base,
+            `${Docs}/notes\u001b[2K.md`,
+            `${Docs}/invoice\u202efdp.exe`,
+            `${Docs}/ta\u{e0067}g.md`,
+            `${Docs}/assets/`,
+        ];
     }
     if (scene === "outside") {
         return [...base, `${Home}/shared/brief.md`, `${Home}/shared/plan.md`];
@@ -70,6 +80,7 @@ function pathsOf(scene: string): string[] {
 const Paths = pathsOf(Scene);
 // eslint-disable-next-line no-control-regex
 const ControlChars = /[\u0000-\u001f\u007f-\u009f]/;
+const TagChars = /[\u{e0000}-\u{e007f}]/u;
 
 function statusOfAgent(info: AgentStateInfo): GiveCheck["agents"][number]["status"] {
     if (info.state === "working") {
@@ -87,13 +98,16 @@ function statusOfAgent(info: AgentStateInfo): GiveCheck["agents"][number]["statu
 const Client: GiveClient = {
     check: async (req) =>
         ({
-            files: req.paths.map((path) => ({
-                path,
-                text: ControlChars.test(path) ? "" : path,
-                status: ControlChars.test(path) ? "control" : "ok",
-                outside: !path.startsWith(`${Root}/`),
+            files: req.paths.map((path) => {
+                const status = ControlChars.test(path) ? "control" : TagChars.test(path) ? "hidden" : "ok";
+                return { path, text: status === "ok" ? path : "", status, outside: !path.startsWith(`${Root}/`) };
+            }),
+            agents: Agents.map((info) => ({
+                blockid: info.blockid,
+                status: statusOfAgent(info),
+                agent: info.agent,
+                started: 1,
             })),
-            agents: Agents.map((info) => ({ blockid: info.blockid, status: statusOfAgent(info) })),
             limit: 4000,
         }) as GiveCheck,
     give: async (_req: GiveRequest): Promise<GiveResponse> => {
@@ -242,6 +256,24 @@ function StillView({ kind }: { kind: string }) {
     );
 }
 
+// The panel's give model over the invented client, in a store of its own: it holds the draft the dialog draws and says,
+// once the dialog is closed, what the panel's bar would show.
+function LiveDialog({ scope, onClosed }: { scope: FileConfineScope; onClosed: (label: string) => void }) {
+    const store = React.useMemo(() => createStore(), []);
+    const model = React.useMemo(
+        () => new GiveHostModel("preview-panel", { store, loadClient: async () => Client }),
+        [store]
+    );
+    const draft = useAtomValue(model.draftAtom, { store });
+    React.useEffect(() => {
+        void model.open(Paths, "").then((done) => onClosed(done?.done ?? ""));
+    }, [model]);
+    if (draft == null) {
+        return null;
+    }
+    return <GiveDialog model={model} draft={draft} scope={scope} agents={Agents} home={Home} client={Client} />;
+}
+
 export default function GiveDialogPreview() {
     const [closed, setClosed] = React.useState<string>(null);
     const [round, setRound] = React.useState(0);
@@ -277,17 +309,7 @@ export default function GiveDialogPreview() {
                     </MoltenButton>
                 </div>
             ) : (
-                <GiveDialog
-                    key={round}
-                    panelBlockId="preview-panel"
-                    paths={Paths}
-                    conn=""
-                    scope={scope}
-                    agents={Agents}
-                    home={Home}
-                    client={Client}
-                    onClose={(done) => setClosed(done?.done ?? "")}
-                />
+                <LiveDialog key={round} scope={scope} onClosed={setClosed} />
             )}
         </div>
     );
