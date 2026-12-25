@@ -123,6 +123,24 @@
             ]
         },
         {
+            "id": "conversation",
+            "name": "Conversation view: the session read from its transcript, in the terminal's place",
+            "requires": [
+                "transcript"
+            ]
+        },
+        {
+            "id": "conversationanswer",
+            "name": "Conversation view: answering the agent's permission requests and questions",
+            "requires": [
+                "hooks"
+            ]
+        },
+        {
+            "id": "conversationwrite",
+            "name": "Conversation view: writing a message to the agent, typed into its terminal behind the checks of its state"
+        },
+        {
             "id": "runner",
             "name": "Agent that runs tasks (AI review, release notes, Mission Control)",
             "requires": [
@@ -192,6 +210,21 @@
                     "level": "native",
                     "note": "transcripts in ~/.claude/projects",
                     "adapter": "companion/adapter.go, companion/roots.go"
+                },
+                "conversation": {
+                    "level": "native",
+                    "note": "the transcript's records are the view's turns, read to their end and paged",
+                    "adapter": "companion/conversation.go, companion/timeline.go, companion/claude.go"
+                },
+                "conversationanswer": {
+                    "level": "native",
+                    "note": "a permission request and AskUserQuestion are held for the view by the PermissionRequest hook of the run, which the developer's answer or the terminal ends; 'Answer in the terminal' is always there",
+                    "adapter": "keepawake/gate.go, keepawake/gateroute.go, keepawake/approveroute.go"
+                },
+                "conversationwrite": {
+                    "level": "adapted",
+                    "note": "typed into the terminal behind six checks read again before each key (foreground run, state, no dialog, no work unless it queues, empty prompt, no request in flight or menu open); its commands are the table of its documentation, never run on a real session before experiment E5 of #3070",
+                    "adapter": "termupdate/conversation.go, termupdate/agentinputwatch.go"
                 },
                 "detect": {
                     "level": "native",
@@ -338,6 +371,24 @@
                     "level": "adapted",
                     "note": "$CODEX_HOME/sessions, whose rollout format is undocumented",
                     "adapter": "companion/adapter.go, companion/roots.go"
+                },
+                "conversation": {
+                    "level": "adapted",
+                    "note": "the rollout of $CODEX_HOME/sessions, whose format is undocumented: messages, answers, commands, patches, plan, images, interruptions, compaction, sub-agents, the model and the context share Codex's own meter leaves; a record it does not know shows as a line that says so, and what the rollout does not hold (a dialog, a menu, the message a sub-agent is given, an image's content) stays in the terminal",
+                    "adapter": "companion/conversation.go, companion/codex.go, companion/codexconv.go",
+                    "issue": "#3071"
+                },
+                "conversationanswer": {
+                    "level": "adapted",
+                    "note": "a permission request is answered from the view only through MoltenTerm's PermissionRequest hook, which Codex runs once the developer trusted it in /hooks (MoltenTerm never trusts it for them); without it the request shows in the terminal and the view says so with the way there; Codex's own questions (request_user_input) are never held and are answered in the terminal",
+                    "adapter": "keepawake/gate.go, keepawake/gateroute.go, agentlaunch/codexpermission.go",
+                    "issue": "#3071"
+                },
+                "conversationwrite": {
+                    "level": "none",
+                    "reason": "agentspecific",
+                    "note": "writing stays in the terminal: no menu or dialog of Codex's screen can be told open from MoltenTerm, a request is seen only if the developer trusted the hook, its documented slash commands are not listed, and what it does with a message typed while it works or with an image pasted was never tried on a real session",
+                    "issue": "#3071"
                 },
                 "detect": {
                     "level": "native",
@@ -486,6 +537,21 @@
                     "note": "read-only state.json, session index and internal wire.jsonl replay; incompatible records fall back to terminal-only",
                     "adapter": "companion/adapter.go, companion/kimi.go"
                 },
+                "conversation": {
+                    "level": "none",
+                    "reason": "agentspecific",
+                    "note": "the view reads the sessions of Claude Code and Codex; Kimi's wire.jsonl feeds the companion only, so its session stays in its terminal"
+                },
+                "conversationanswer": {
+                    "level": "none",
+                    "reason": "agentspecific",
+                    "note": "Kimi's PermissionRequest hook is observation-only: MoltenTerm reports waiting but never answers it"
+                },
+                "conversationwrite": {
+                    "level": "none",
+                    "reason": "agentspecific",
+                    "note": "no conversation view of Kimi's session to write from: its terminal takes the messages"
+                },
                 "detect": {
                     "level": "native",
                     "note": "process name and path hints of molten.AgentKinds, since #1680",
@@ -630,6 +696,18 @@
                     "level": "none",
                     "reason": "noadapter"
                 },
+                "conversation": {
+                    "level": "none",
+                    "reason": "noadapter"
+                },
+                "conversationanswer": {
+                    "level": "none",
+                    "reason": "noadapter"
+                },
+                "conversationwrite": {
+                    "level": "none",
+                    "reason": "noadapter"
+                },
                 "detect": {
                     "level": "process-only",
                     "reason": "noadapter",
@@ -763,6 +841,18 @@
                     "level": "none",
                     "reason": "noadapter"
                 },
+                "conversation": {
+                    "level": "none",
+                    "reason": "noadapter"
+                },
+                "conversationanswer": {
+                    "level": "none",
+                    "reason": "noadapter"
+                },
+                "conversationwrite": {
+                    "level": "none",
+                    "reason": "noadapter"
+                },
                 "detect": {
                     "level": "process-only",
                     "reason": "noadapter",
@@ -889,6 +979,18 @@
                     "reason": "noadapter"
                 },
                 "companion": {
+                    "level": "none",
+                    "reason": "noadapter"
+                },
+                "conversation": {
+                    "level": "none",
+                    "reason": "noadapter"
+                },
+                "conversationanswer": {
+                    "level": "none",
+                    "reason": "noadapter"
+                },
+                "conversationwrite": {
                     "level": "none",
                     "reason": "noadapter"
                 },
@@ -1023,6 +1125,18 @@
                     "level": "none",
                     "reason": "noadapter"
                 },
+                "conversation": {
+                    "level": "none",
+                    "reason": "noadapter"
+                },
+                "conversationanswer": {
+                    "level": "none",
+                    "reason": "noadapter"
+                },
+                "conversationwrite": {
+                    "level": "none",
+                    "reason": "noadapter"
+                },
                 "detect": {
                     "level": "process-only",
                     "reason": "noadapter",
@@ -1151,6 +1265,18 @@
                     "reason": "noadapter"
                 },
                 "companion": {
+                    "level": "none",
+                    "reason": "noadapter"
+                },
+                "conversation": {
+                    "level": "none",
+                    "reason": "noadapter"
+                },
+                "conversationanswer": {
+                    "level": "none",
+                    "reason": "noadapter"
+                },
+                "conversationwrite": {
                     "level": "none",
                     "reason": "noadapter"
                 },
@@ -1285,6 +1411,18 @@
                     "level": "none",
                     "reason": "noadapter"
                 },
+                "conversation": {
+                    "level": "none",
+                    "reason": "noadapter"
+                },
+                "conversationanswer": {
+                    "level": "none",
+                    "reason": "noadapter"
+                },
+                "conversationwrite": {
+                    "level": "none",
+                    "reason": "noadapter"
+                },
                 "detect": {
                     "level": "process-only",
                     "reason": "noadapter",
@@ -1416,6 +1554,18 @@
                     "level": "none",
                     "reason": "noadapter"
                 },
+                "conversation": {
+                    "level": "none",
+                    "reason": "noadapter"
+                },
+                "conversationanswer": {
+                    "level": "none",
+                    "reason": "noadapter"
+                },
+                "conversationwrite": {
+                    "level": "none",
+                    "reason": "noadapter"
+                },
                 "detect": {
                     "level": "process-only",
                     "reason": "noadapter",
@@ -1544,6 +1694,18 @@
                     "reason": "noadapter"
                 },
                 "companion": {
+                    "level": "none",
+                    "reason": "noadapter"
+                },
+                "conversation": {
+                    "level": "none",
+                    "reason": "noadapter"
+                },
+                "conversationanswer": {
+                    "level": "none",
+                    "reason": "noadapter"
+                },
+                "conversationwrite": {
                     "level": "none",
                     "reason": "noadapter"
                 },
@@ -1679,6 +1841,21 @@
                     "level": "native",
                     "note": "transcripts in ~/.claude/projects",
                     "adapter": "companion/adapter.go, companion/roots.go"
+                },
+                "conversation": {
+                    "level": "native",
+                    "note": "the transcript's records are the view's turns, read to their end and paged",
+                    "adapter": "companion/conversation.go, companion/timeline.go, companion/claude.go"
+                },
+                "conversationanswer": {
+                    "level": "native",
+                    "note": "a permission request and AskUserQuestion are held for the view by the PermissionRequest hook of the run, which the developer's answer or the terminal ends; 'Answer in the terminal' is always there",
+                    "adapter": "keepawake/gate.go, keepawake/gateroute.go, keepawake/approveroute.go"
+                },
+                "conversationwrite": {
+                    "level": "adapted",
+                    "note": "typed into the terminal behind six checks read again before each key (foreground run, state, no dialog, no work unless it queues, empty prompt, no request in flight or menu open); its commands are the table of its documentation, never run on a real session before experiment E5 of #3070",
+                    "adapter": "termupdate/conversation.go, termupdate/agentinputwatch.go"
                 },
                 "detect": {
                     "level": "native",
@@ -1822,6 +1999,21 @@
                     "level": "native",
                     "note": "transcripts in ~/.claude/projects",
                     "adapter": "companion/adapter.go, companion/roots.go"
+                },
+                "conversation": {
+                    "level": "native",
+                    "note": "the transcript's records are the view's turns, read to their end and paged",
+                    "adapter": "companion/conversation.go, companion/timeline.go, companion/claude.go"
+                },
+                "conversationanswer": {
+                    "level": "native",
+                    "note": "a permission request and AskUserQuestion are held for the view by the PermissionRequest hook of the run, which the developer's answer or the terminal ends; 'Answer in the terminal' is always there",
+                    "adapter": "keepawake/gate.go, keepawake/gateroute.go, keepawake/approveroute.go"
+                },
+                "conversationwrite": {
+                    "level": "adapted",
+                    "note": "typed into the terminal behind six checks read again before each key (foreground run, state, no dialog, no work unless it queues, empty prompt, no request in flight or menu open); its commands are the table of its documentation, never run on a real session before experiment E5 of #3070",
+                    "adapter": "termupdate/conversation.go, termupdate/agentinputwatch.go"
                 },
                 "detect": {
                     "level": "native",

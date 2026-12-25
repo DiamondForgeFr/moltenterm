@@ -56,6 +56,8 @@ var (
 	frontCommands  = refFrontend + "commands"
 	frontBusyClose = refFrontend + "busyclose"
 	onboardingConf = "pkg/molten/onboarding:TestInstallCatalogCoversTheAgents"
+	// The view reads an agent's session when its transcript adapter says so, and the matrix says the same (#3071).
+	conversationConf = refContinuity + "TestConversationCellsFollowTheAdapters"
 	// The molten browser commands carry every tool of the molten-browser server, so an agent whose server dropped drives
 	// the browser all the same (#3044), and the mt-browser skill carries what the server's instructions tell.
 	browserCommandsConf   = "pkg/molten/mcpbrowser:TestEveryToolOfTheServerHasACommand"
@@ -69,60 +71,65 @@ var (
 // name some too).
 var conformanceCases = map[string]map[string][]string{
 	molten.AgentIdClaude: {
-		FeatDetect:        {adapterConf, refMolten + "TestMatchAgentCommand", refMolten + "TestFindAgentProcess"},
-		FeatState:         {hookConf, launchConf},
-		FeatHooksOffer:    {refMolten + "TestClaudeHooksDetection", refMolten + "TestHookOfferRules"},
-		FeatLauncher:      {launchConf, refLaunch + "TestClaudePlanWritesNothingOfTheUsers"},
-		FeatUsage:         {adapterConf, "pkg/molten/usage:TestClaudeStatusLineSource"},
-		FeatStatusLine:    {launchConf, refHook + "TestStatusLineRelayHandsOffAlongsideTheCommand"},
-		FeatApprovals:     {launchConf, refLaunch + "TestClaudePlanCoffeeApprovalHook", "pkg/molten/keepawake:TestDecidePermission"},
-		FeatTurnNotify:    {hookConf, launchConf},
-		FeatBrowserMcp:    {launchConf, refLaunch + "TestClaudePlanAddsBrowser", browserCommandsConf},
-		FeatInstructions:  {launchConf, identityHookConf, identityHookWire, "pkg/molten/mcpbrowser:TestInitializeTellsTheAgentItsFirstName", guideConf, instructionsGuideConf},
-		FeatHandoff:       {"pkg/molten/agenthandoff:TestBriefFilesLinksAndSnapshots", "pkg/molten/agentnames:TestTakeGivesDistinctNames"},
-		FeatSignature:     {"pkg/molten/agentsign:TestTrailerRoundTrip"},
-		FeatMaterials:     {"pkg/molten/materials:TestClaudePublicationFixture"},
-		FeatFilePanel:     {"pkg/molten/mcpbrowser:TestAgentInstructionsMentionMoltenFiles", "cmd/wsh/cmd:TestMoltenFilesTextOutput"},
-		FeatGuides:        {guideConf},
-		FeatModParts:      {adapterConf, "pkg/molten/agentparts:TestPluginDirsValue"},
-		FeatResume:        {adapterConf, refContinuity + "TestFreshAndResumeArgs", "pkg/molten/companion:TestFindResumeSession"},
-		FeatBriefing:      {adapterConf},
-		FeatEffort:        {refContinuity + "TestClaudeEffortLevels", "pkg/molten/termupdate:TestClaudeEffortTypesTheSlashCommand"},
-		FeatCommands:      {frontCommands, "pkg/molten/termupdate:TestAgentInputTypesTheCommand"},
-		FeatCompanion:     {adapterConf, "pkg/molten/companion:TestClaudeSession"},
-		FeatRunner:        {"pkg/molten/agentchoice:TestPrintArgv"},
-		FeatReviewSession: {refLaunch + "TestClaudeReviewSessionPlan", "pkg/molten/reviewsession:TestClaudeReviewArgs"},
-		FeatOnboarding:    {onboardingConf},
-		FeatWorktreeName:  {adapterConf, "pkg/molten/mission:TestBackgroundAttributionOrder"},
-		FeatTermCopy:      {frontTermCopy},
-		FeatBusyClose:     {frontBusyClose},
+		FeatDetect:             {adapterConf, refMolten + "TestMatchAgentCommand", refMolten + "TestFindAgentProcess"},
+		FeatState:              {hookConf, launchConf},
+		FeatHooksOffer:         {refMolten + "TestClaudeHooksDetection", refMolten + "TestHookOfferRules"},
+		FeatLauncher:           {launchConf, refLaunch + "TestClaudePlanWritesNothingOfTheUsers"},
+		FeatUsage:              {adapterConf, "pkg/molten/usage:TestClaudeStatusLineSource"},
+		FeatStatusLine:         {launchConf, refHook + "TestStatusLineRelayHandsOffAlongsideTheCommand"},
+		FeatApprovals:          {launchConf, refLaunch + "TestClaudePlanCoffeeApprovalHook", "pkg/molten/keepawake:TestDecidePermission"},
+		FeatTurnNotify:         {hookConf, launchConf},
+		FeatBrowserMcp:         {launchConf, refLaunch + "TestClaudePlanAddsBrowser", browserCommandsConf},
+		FeatInstructions:       {launchConf, identityHookConf, identityHookWire, "pkg/molten/mcpbrowser:TestInitializeTellsTheAgentItsFirstName", guideConf, instructionsGuideConf},
+		FeatHandoff:            {"pkg/molten/agenthandoff:TestBriefFilesLinksAndSnapshots", "pkg/molten/agentnames:TestTakeGivesDistinctNames"},
+		FeatSignature:          {"pkg/molten/agentsign:TestTrailerRoundTrip"},
+		FeatMaterials:          {"pkg/molten/materials:TestClaudePublicationFixture"},
+		FeatFilePanel:          {"pkg/molten/mcpbrowser:TestAgentInstructionsMentionMoltenFiles", "cmd/wsh/cmd:TestMoltenFilesTextOutput"},
+		FeatGuides:             {guideConf},
+		FeatModParts:           {adapterConf, "pkg/molten/agentparts:TestPluginDirsValue"},
+		FeatResume:             {adapterConf, refContinuity + "TestFreshAndResumeArgs", "pkg/molten/companion:TestFindResumeSession"},
+		FeatBriefing:           {adapterConf},
+		FeatEffort:             {refContinuity + "TestClaudeEffortLevels", "pkg/molten/termupdate:TestClaudeEffortTypesTheSlashCommand"},
+		FeatCommands:           {frontCommands, "pkg/molten/termupdate:TestAgentInputTypesTheCommand"},
+		FeatCompanion:          {adapterConf, "pkg/molten/companion:TestClaudeSession"},
+		FeatConversation:       {conversationConf, "pkg/molten/companion:TestTimelineTurns", "pkg/molten/companion:TestConversationAvailableWhenTheSessionIsLinked"},
+		FeatConversationAnswer: {"pkg/molten/keepawake:TestGateAllowAnswersTheHook", "pkg/molten/keepawake:TestAQuestionIsAnsweredWithThePicksAndTheHookGetsTheAnswers"},
+		FeatConversationWrite:  {"pkg/molten/termupdate:TestConversationMessageIsSubmitted", "pkg/molten/termupdate:TestConversationRefusals", "pkg/molten/termupdate:TestTheWritingTableAgreesWithTheMatrix"},
+		FeatRunner:             {"pkg/molten/agentchoice:TestPrintArgv"},
+		FeatReviewSession:      {refLaunch + "TestClaudeReviewSessionPlan", "pkg/molten/reviewsession:TestClaudeReviewArgs"},
+		FeatOnboarding:         {onboardingConf},
+		FeatWorktreeName:       {adapterConf, "pkg/molten/mission:TestBackgroundAttributionOrder"},
+		FeatTermCopy:           {frontTermCopy},
+		FeatBusyClose:          {frontBusyClose},
 	},
 	molten.AgentIdCodex: {
-		FeatDetect:        {adapterConf, refMolten + "TestMatchAgentCommand"},
-		FeatState:         {hookConf, launchConf, refLaunch + "TestCodexPlanStateHooks"},
-		FeatHooksOffer:    {refMolten + "TestCodexHooksDetection", refMolten + "TestHookOfferRules"},
-		FeatLauncher:      {launchConf, refLaunch + "TestCodexOptionsAgainstHelp"},
-		FeatUsage:         {adapterConf, "pkg/molten/usage:TestRunCodexAppServerProtocol", "pkg/molten/usage:TestCodexTranscriptSnapshot"},
-		FeatApprovals:     {launchConf, refLaunch + "TestCodexPlanPermissionHook", "pkg/molten/keepawake:TestDenyListCodexPatch"},
-		FeatTurnNotify:    {launchConf, "cmd/wsh/cmd:TestRunMoltenAgentNotifyRunsTheUsersProgram"},
-		FeatBrowserMcp:    {launchConf, refLaunch + "TestCodexPlanStock", browserCommandsConf},
-		FeatInstructions:  {launchConf, identityHookConf, identityHookWire, "pkg/molten/mcpbrowser:TestInitializeTellsTheAgentItsFirstName", guideConf, instructionsGuideConf},
-		FeatHandoff:       {"pkg/molten/agenthandoff:TestBriefReplyLinePerReceiver", "pkg/molten/agentnames:TestTakeGivesDistinctNames"},
-		FeatSignature:     {"pkg/molten/agentsign:TestTrailerRoundTrip"},
-		FeatMaterials:     {"pkg/molten/materials:TestCodexPatchFixture"},
-		FeatFilePanel:     {"pkg/molten/mcpbrowser:TestAgentInstructionsMentionMoltenFiles", "cmd/wsh/cmd:TestMoltenFilesTextOutput"},
-		FeatGuides:        {guideConf},
-		FeatResume:        {adapterConf, refContinuity + "TestFreshAndResumeArgs", "pkg/molten/companion:TestCodexFindSession"},
-		FeatBriefing:      {adapterConf},
-		FeatEffort:        {refContinuity + "TestCodexEffortLevelsFollowTheShortcuts", "pkg/molten/termupdate:TestCodexEffortPressesTheKeysFromTheKnownLevel"},
-		FeatCommands:      {frontCommands, "pkg/molten/termupdate:TestAgentInputCodexTable"},
-		FeatCompanion:     {adapterConf, "pkg/molten/companion:TestCodexSession"},
-		FeatRunner:        {"pkg/molten/agentchoice:TestPrintArgv"},
-		FeatReviewSession: {refLaunch + "TestCodexReviewSessionPlan", "pkg/molten/reviewsession:TestCodexReviewArgs"},
-		FeatOnboarding:    {onboardingConf},
-		FeatWorktreeName:  {adapterConf},
-		FeatTermCopy:      {frontTermCopy},
-		FeatBusyClose:     {frontBusyClose},
+		FeatDetect:             {adapterConf, refMolten + "TestMatchAgentCommand"},
+		FeatState:              {hookConf, launchConf, refLaunch + "TestCodexPlanStateHooks"},
+		FeatHooksOffer:         {refMolten + "TestCodexHooksDetection", refMolten + "TestHookOfferRules"},
+		FeatLauncher:           {launchConf, refLaunch + "TestCodexOptionsAgainstHelp"},
+		FeatUsage:              {adapterConf, "pkg/molten/usage:TestRunCodexAppServerProtocol", "pkg/molten/usage:TestCodexTranscriptSnapshot"},
+		FeatApprovals:          {launchConf, refLaunch + "TestCodexPlanPermissionHook", "pkg/molten/keepawake:TestDenyListCodexPatch"},
+		FeatTurnNotify:         {launchConf, "cmd/wsh/cmd:TestRunMoltenAgentNotifyRunsTheUsersProgram"},
+		FeatBrowserMcp:         {launchConf, refLaunch + "TestCodexPlanStock", browserCommandsConf},
+		FeatInstructions:       {launchConf, identityHookConf, identityHookWire, "pkg/molten/mcpbrowser:TestInitializeTellsTheAgentItsFirstName", guideConf, instructionsGuideConf},
+		FeatHandoff:            {"pkg/molten/agenthandoff:TestBriefReplyLinePerReceiver", "pkg/molten/agentnames:TestTakeGivesDistinctNames"},
+		FeatSignature:          {"pkg/molten/agentsign:TestTrailerRoundTrip"},
+		FeatMaterials:          {"pkg/molten/materials:TestCodexPatchFixture"},
+		FeatFilePanel:          {"pkg/molten/mcpbrowser:TestAgentInstructionsMentionMoltenFiles", "cmd/wsh/cmd:TestMoltenFilesTextOutput"},
+		FeatGuides:             {guideConf},
+		FeatResume:             {adapterConf, refContinuity + "TestFreshAndResumeArgs", "pkg/molten/companion:TestCodexFindSession"},
+		FeatBriefing:           {adapterConf},
+		FeatEffort:             {refContinuity + "TestCodexEffortLevelsFollowTheShortcuts", "pkg/molten/termupdate:TestCodexEffortPressesTheKeysFromTheKnownLevel"},
+		FeatCommands:           {frontCommands, "pkg/molten/termupdate:TestAgentInputCodexTable"},
+		FeatCompanion:          {adapterConf, "pkg/molten/companion:TestCodexSession"},
+		FeatConversation:       {conversationConf, "pkg/molten/companion:TestCodexConversationTurns", "pkg/molten/companion:TestCodexConversationIsAvailableAndRead", "pkg/molten/companion:TestCodexConversationUnknownRecords", "pkg/molten/companion:TestCodexConversationShowsAForkedHistoryOnce"},
+		FeatConversationAnswer: {"pkg/molten/keepawake:TestGateHoldsACodexPermissionForTheViewAndAnswersItsHook", "pkg/molten/keepawake:TestACodexQuestionIsNeverHeldAndIsAnsweredInTheTerminal"},
+		FeatRunner:             {"pkg/molten/agentchoice:TestPrintArgv"},
+		FeatReviewSession:      {refLaunch + "TestCodexReviewSessionPlan", "pkg/molten/reviewsession:TestCodexReviewArgs"},
+		FeatOnboarding:         {onboardingConf},
+		FeatWorktreeName:       {adapterConf},
+		FeatTermCopy:           {frontTermCopy},
+		FeatBusyClose:          {frontBusyClose},
 	},
 	molten.AgentIdGemini: {
 		FeatDetect:     {refContinuity + "TestPlannedAgentConformance"},
@@ -568,11 +575,18 @@ var noneProofs = map[string]func(t *testing.T, id string, exe string){
 			t.Errorf("%s has a usage adapter", id)
 		}
 	},
-	FeatApprovals: func(t *testing.T, id string, exe string) {
-		if agentlaunch.FindAdapter(id) != nil || slices.ContainsFunc(molten.AgentStateHooks(id), func(h molten.AgentHookEntry) bool {
-			return strings.Contains(h.Command, "agent permission")
-		}) {
-			t.Errorf("%s has an automatic approval path", id)
+	FeatApprovals: noApprovalPath,
+	// A request is answered from the view only through the hook that answers the agent's permission requests.
+	FeatConversationAnswer: noApprovalPath,
+	FeatConversation: func(t *testing.T, id string, exe string) {
+		if companion.AgentReadsConversation(id) {
+			t.Errorf("%s's session is read by the conversation view", id)
+		}
+	},
+	// The table that decides which agent a message is typed to: it names Claude Code and no other agent.
+	FeatConversationWrite: func(t *testing.T, id string, exe string) {
+		if agentIdMentioned(t, id, "pkg/molten/termupdate/conversation.go", "ConversationWrites") {
+			t.Errorf("%s is written to from the conversation view", id)
 		}
 	},
 	FeatBrowserMcp: func(t *testing.T, id string, exe string) {
@@ -661,6 +675,36 @@ var noneProofs = map[string]func(t *testing.T, id string, exe string){
 			}
 		}
 	},
+}
+
+func noApprovalPath(t *testing.T, id string, exe string) {
+	if agentlaunch.FindAdapter(id) != nil || slices.ContainsFunc(molten.AgentStateHooks(id), func(h molten.AgentHookEntry) bool {
+		return strings.Contains(h.Command, "agent permission")
+	}) {
+		t.Errorf("%s has an automatic approval path", id)
+	}
+}
+
+// FR-CONV-004 (#3071, AC-3): the view reads an agent's session when the agent's transcript adapter says so, and the matrix says
+// the same for every agent it knows: a conversation cell that works with an adapter that does not read, or the other way round,
+// fails here, so that the view never needs to know an agent's name.
+func TestConversationCellsFollowTheAdapters(t *testing.T) {
+	for _, a := range Default().Matrix().Agents {
+		cell := a.Features[FeatConversation]
+		if cellWorks(cell) != companion.AgentReadsConversation(a.Id) {
+			t.Errorf("%s: the matrix says %s, the transcript adapter reads a conversation: %v", a.Id, cell.Level, companion.AgentReadsConversation(a.Id))
+		}
+		if cellWorks(cell) && !cellWorks(a.Features[FeatCompanion]) {
+			t.Errorf("%s: a conversation is read from the companion's transcript, which the matrix says does not work", a.Id)
+		}
+		if !cellWorks(cell) {
+			for _, feature := range []string{FeatConversationAnswer, FeatConversationWrite} {
+				if cellWorks(a.Features[feature]) {
+					t.Errorf("%s answers or writes from a conversation it does not read (%s)", a.Id, feature)
+				}
+			}
+		}
+	}
 }
 
 func noAdapterProof(t *testing.T, id string) {

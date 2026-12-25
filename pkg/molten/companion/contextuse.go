@@ -15,7 +15,9 @@ import (
 // The share of its context window a session uses (FR-CONV-003, AC-10, #3070). Claude Code gives it in the input of its status
 // line (context_window.used_percentage), which the status line relay hands over with the session's id. It is shown only for the
 // session the conversation view follows, and only as the agent gave it: a block that never reported it, or whose last report was
-// of another session or had none, shows no gauge. Nothing is computed from the transcript.
+// of another session or had none, shows no gauge. For Claude Code nothing is computed from the transcript. Codex gives no status
+// line: its transcript carries the tokens of the last request and the window (token_count), which codexconv.go turns into the
+// share with the formula of Codex's own screen, and the view takes it from the session when no status line gave one (#3071).
 
 // ConversationContext is what the view shows of the context window: whole percent used, 0 to 100.
 type ConversationContext struct {

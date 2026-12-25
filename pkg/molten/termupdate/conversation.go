@@ -134,10 +134,22 @@ var singleLevelMenus = map[string][]string{
 	molten.AgentIdClaude: {"/theme", "/resume", "/output-style", "/help", "/doctor", "/model", "/usage"},
 }
 
-// An agent the conversation view writes to, and whether it queues the messages typed while it works (what Claude Code's
-// documentation says, to be confirmed on a real session by experiment E4 of #3070; Codex waits for the same experiment).
-var conversationAgents = map[string]bool{molten.AgentIdClaude: true}
-var queuingAgents = map[string]bool{molten.AgentIdClaude: true}
+// ConversationWrites tells whether the conversation view writes to an agent, and queues whether the agent keeps the messages
+// typed while it works (what Claude Code's documentation says, to be confirmed on a real session by experiment E4 of #3070).
+// An agent is named here only when every check above has a real source of truth for its terminal (#3071): Codex has none for
+// check 6's open menu (nothing of its screen is read for one, and no hook of its tells), none for a request on its screen
+// unless the developer trusted MoltenTerm's PermissionRequest hook in /hooks (the report that the hook was added says
+// nothing of it), and no documented list of its slash commands; what it does with a message typed while it works, and with an
+// image pasted, was never tried on a real session. Its field stays read-only, with the way to its terminal, until someone
+// proves each of these on a real Codex and adds it here. The matrix's conversationwrite cell says the same (agentcontinuity),
+// and TestTheWritingTableAgreesWithTheMatrix keeps the two together.
+func ConversationWrites(agent string) (writes bool, queues bool) {
+	switch agent {
+	case molten.AgentIdClaude:
+		return true, true
+	}
+	return false, false
+}
 
 var slashName = regexp.MustCompile(`^/[A-Za-z][A-Za-z0-9_:.-]*(\s|$)`)
 var commandAlone = regexp.MustCompile(`^/[a-z][a-z0-9_:.-]*$`)
@@ -230,9 +242,12 @@ func (u *Updater) typeConversation(ctx context.Context, req ConversationRequest)
 	if req.Agent != "" && req.Agent != agent {
 		return convRefusal(base(refusedNotForeground(name, molten.AgentDisplayName(req.Agent))), false)
 	}
-	if !conversationAgents[agent] {
-		return convRefusal(base(refused(InputReasonNotYet, uimsg.Make("termupdate.conversation.notyet", "agent", name),
-			fmt.Sprintf("Writing to %s from the conversation is not available yet: write in its terminal. Nothing was typed.", name))), false)
+	writes, queuing := ConversationWrites(agent)
+	if !writes {
+		r := refused(InputReasonNotYet, uimsg.Make("termupdate.conversation.notyet", "agent", name),
+			fmt.Sprintf("Writing to %s from the conversation is not available yet: write in its terminal. Nothing was typed.", name))
+		r.Offer = OfferGoto
+		return convRefusal(base(r), false)
 	}
 	if text != "" && strings.ContainsRune(modeStartChars, rune(text[0])) {
 		spaced, allowed := modeStartText(text, ModeStartWithSpace)
@@ -268,7 +283,7 @@ func (u *Updater) typeConversation(ctx context.Context, req ConversationRequest)
 	// Only a message is queued by the agent while it works; a command typed then would run at once or be taken for text. An
 	// image is never typed then: its placeholder is awaited with the agent at rest, so that nothing else draws one meanwhile.
 	queues := func() bool {
-		return kind == KindMessage && len(paths) == 0 && queuingAgents[agent] && u.holdsApprovals(blockId, agent)
+		return kind == KindMessage && len(paths) == 0 && queuing && u.holdsApprovals(blockId, agent)
 	}
 
 	// gate reads checks 1 to 6 again; typed: the text is already in the prompt, which a refusal never empties.

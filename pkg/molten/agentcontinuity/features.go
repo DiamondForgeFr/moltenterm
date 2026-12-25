@@ -79,33 +79,37 @@ const (
 
 // The MoltenTerm features of the matrix (the rows of the #1681 audit).
 const (
-	FeatDetect        = "detect"
-	FeatState         = "state"
-	FeatHooksOffer    = "hooksoffer"
-	FeatLauncher      = "launcher"
-	FeatUsage         = "usage"
-	FeatStatusLine    = "statusline"
-	FeatApprovals     = "approvals"
-	FeatTurnNotify    = "turnnotify"
-	FeatBrowserMcp    = "browsermcp"
-	FeatInstructions  = "instructions"
-	FeatHandoff       = "handoff"
-	FeatSignature     = "signature"
-	FeatMaterials     = "materials"
-	FeatFilePanel     = "filepanel"
-	FeatGuides        = "guides"
-	FeatModParts      = "modparts"
-	FeatResume        = "resume"
-	FeatBriefing      = "briefing"
-	FeatEffort        = "effort"
-	FeatCommands      = "commands"
-	FeatCompanion     = "companion"
-	FeatRunner        = "runner"
-	FeatReviewSession = "reviewsession"
-	FeatOnboarding    = "onboarding"
-	FeatWorktreeName  = "worktreename"
-	FeatTermCopy      = "termcopy"
-	FeatBusyClose     = "busyclose"
+	FeatDetect       = "detect"
+	FeatState        = "state"
+	FeatHooksOffer   = "hooksoffer"
+	FeatLauncher     = "launcher"
+	FeatUsage        = "usage"
+	FeatStatusLine   = "statusline"
+	FeatApprovals    = "approvals"
+	FeatTurnNotify   = "turnnotify"
+	FeatBrowserMcp   = "browsermcp"
+	FeatInstructions = "instructions"
+	FeatHandoff      = "handoff"
+	FeatSignature    = "signature"
+	FeatMaterials    = "materials"
+	FeatFilePanel    = "filepanel"
+	FeatGuides       = "guides"
+	FeatModParts     = "modparts"
+	FeatResume       = "resume"
+	FeatBriefing     = "briefing"
+	FeatEffort       = "effort"
+	FeatCommands     = "commands"
+	FeatCompanion    = "companion"
+	// The conversation view (FR-CONV-001..004, epic #3067): reading the session, answering from it, writing from it.
+	FeatConversation       = "conversation"
+	FeatConversationAnswer = "conversationanswer"
+	FeatConversationWrite  = "conversationwrite"
+	FeatRunner             = "runner"
+	FeatReviewSession      = "reviewsession"
+	FeatOnboarding         = "onboarding"
+	FeatWorktreeName       = "worktreename"
+	FeatTermCopy           = "termcopy"
+	FeatBusyClose          = "busyclose"
 )
 
 var validLevels = []string{LevelNative, LevelAdapted, LevelProcessOnly, LevelNone}
@@ -141,6 +145,9 @@ var AllFeatures = []FeatureInfo{
 	{Id: FeatEffort, Name: "Effort and model", Requires: []string{CapModels}},
 	{Id: FeatCommands, Name: "Agent commands and permission modes"},
 	{Id: FeatCompanion, Name: "Companion (session, recap, sub-agents)", Requires: []string{CapTranscript}},
+	{Id: FeatConversation, Name: "Conversation view: the session read from its transcript, in the terminal's place", Requires: []string{CapTranscript}},
+	{Id: FeatConversationAnswer, Name: "Conversation view: answering the agent's permission requests and questions", Requires: []string{CapHooks}},
+	{Id: FeatConversationWrite, Name: "Conversation view: writing a message to the agent, typed into its terminal behind the checks of its state"},
 	{Id: FeatRunner, Name: "Agent that runs tasks (AI review, release notes, Mission Control)", Requires: []string{CapInitialPrompt}},
 	{Id: FeatReviewSession, Name: "Review session (molten-review MCP, read-only)", Requires: []string{CapMcp}},
 	{Id: FeatOnboarding, Name: "First-run card and install"},
@@ -310,63 +317,69 @@ var processWorktreeName = FeatureSupport{Level: LevelProcessOnly, Reason: Reason
 var shellBusyClose = FeatureSupport{Level: LevelProcessOnly, Reason: ReasonNoHooks, Note: "the shell integration's running command; works for any program", Adapter: "FS/busy-close-model.ts"}
 
 var claudeFeatures = map[string]FeatureSupport{
-	FeatDetect:        {Level: LevelNative, Note: "process name, versioned binary path", Adapter: "agentstate.go (AgentKinds), agentproc.go"},
-	FeatState:         {Level: LevelNative, Note: "SessionStart, UserPromptSubmit, PostToolUse, Notification, Stop and Subagent hooks", Adapter: "agentintegration.go, agenthook/hook.go"},
-	FeatHooksOffer:    {Level: LevelNative, Note: "snippet for ~/.claude/settings.json", Adapter: "agenthooks.go, attention/agenthookoffer.go"},
-	FeatLauncher:      {Level: LevelNative, Note: "--settings and --mcp-config for the run", Adapter: "agentlaunch/claude.go, agentlaunch/claudemcp.go"},
-	FeatUsage:         {Level: LevelNative, Note: "status line rate_limits, then OAuth usage", Adapter: "usage/claudestatusline.go, usage/adapters.go"},
-	FeatStatusLine:    {Level: LevelNative, Note: "statusLine wrapped by molten agent statusline -- <cmd>", Adapter: "agentstatusline.go, agentlaunch/claude.go"},
-	FeatApprovals:     {Level: LevelNative, Note: "PermissionRequest hook to molten agent permission", Adapter: "agentintegration.go, keepawake/approve.go"},
-	FeatTurnNotify:    {Level: LevelNative, Note: "Stop and Notification hooks", Adapter: "cmd/wsh/cmd/wshcmd-molten-agentnotify.go"},
-	FeatBrowserMcp:    {Level: LevelAdapted, Note: "stdio server molten mcp browser added for the run with --mcp-config; every tool is also a molten browser command, which carries on when the server dropped (a stdio server that stopped is not restarted)", Adapter: "mcpbrowser/agenttools.go, mcpbrowser/cli.go, agentlaunch/claudemcp.go"},
-	FeatInstructions:  {Level: LevelAdapted, Note: "who the agent is (its first name, read with molten agent whoami, and how it signs) is said by the SessionStart hook of the run's --settings at every start, with no MCP server and no skill to load; the name itself comes with the server's instructions, since it is given once the agent started; materials, files and bookmarks come with the server's instructions, or from the mt-browser skill when the server dropped; no hook when disableAllHooks or managed hooks only", Adapter: "agenthook/planreminder.go (IdentityReminder), agentlaunch/claude.go, mcpbrowser/agenttools.go (AgentInstructions), agentdocs/mt-browser.md"},
-	FeatHandoff:       {Level: LevelNative, Note: "send through the MCP or molten agent send; the brief is typed into the receiver's terminal", Adapter: "agenthandoff/brief.go, agentnames/agentnames.go"},
-	FeatSignature:     {Level: LevelAdapted, Note: "molten agent whoami --trailer and sign-pr, which the SessionStart hook tells the agent at every start; model and effort from the companion", Adapter: "agentsign/agentsign.go, agenthook/planreminder.go"},
-	FeatMaterials:     {Level: LevelAdapted, Note: "molten material add, known from the MCP instructions", Adapter: "materials/guard.go"},
-	FeatFilePanel:     {Level: LevelAdapted, Note: "molten files, known from the guides and the MCP instructions", Adapter: "cmd/wsh/cmd/wshcmd-molten-files.go, filesearch"},
-	FeatGuides:        {Level: LevelNative, Note: "Claude skills (/mt-morph)", Adapter: "agents.go, agentguides.go"},
-	FeatModParts:      {Level: LevelNative, Note: "CLAUDE_CODE_PLUGIN_DIRS, .claude-plugin", Adapter: "agentparts/agentparts.go"},
-	FeatResume:        {Level: LevelNative, Note: "--resume <id>, --continue", Adapter: "agentcontinuity/claude.go, companion/resume.go"},
-	FeatBriefing:      {Level: LevelNative, Note: "--append-system-prompt-file", Adapter: "agentcontinuity/claude.go"},
-	FeatEffort:        {Level: LevelNative, Note: "types /effort; Claude's models", Adapter: "agentcontinuity/effort.go, termupdate/agenteffort.go"},
-	FeatCommands:      {Level: LevelNative, Note: "command table and permission modes", Adapter: "FS/command-panel/agent-commands.ts, termupdate/agentinputwatch.go"},
-	FeatCompanion:     {Level: LevelNative, Note: "transcripts in ~/.claude/projects", Adapter: "companion/adapter.go, companion/roots.go"},
-	FeatRunner:        {Level: LevelNative, Note: "claude -p", Adapter: "agentchoice/agentchoice.go"},
-	FeatReviewSession: {Level: LevelNative, Note: "--strict-mcp-config, --allowedTools mcp__molten-review, --disallowedTools", Adapter: "reviewsession/command.go, agentlaunch/review.go"},
-	FeatOnboarding:    {Level: LevelNative, Note: "catalog entry from its guide profile", Adapter: "onboarding/agents.go"},
-	FeatWorktreeName:  {Level: LevelNative, Note: "its own .claude/worktrees folder", Adapter: "agentstate.go (WorktreesDir), mission/upcoming_attribution.go"},
-	FeatTermCopy:      {Level: LevelNative, Note: "margin glyphs, /copy", Adapter: "FS/term-copy/agent-copy-profiles.ts"},
-	FeatBusyClose:     {Level: LevelNative, Note: "the agent's state", Adapter: "FS/busy-close-model.ts"},
+	FeatDetect:             {Level: LevelNative, Note: "process name, versioned binary path", Adapter: "agentstate.go (AgentKinds), agentproc.go"},
+	FeatState:              {Level: LevelNative, Note: "SessionStart, UserPromptSubmit, PostToolUse, Notification, Stop and Subagent hooks", Adapter: "agentintegration.go, agenthook/hook.go"},
+	FeatHooksOffer:         {Level: LevelNative, Note: "snippet for ~/.claude/settings.json", Adapter: "agenthooks.go, attention/agenthookoffer.go"},
+	FeatLauncher:           {Level: LevelNative, Note: "--settings and --mcp-config for the run", Adapter: "agentlaunch/claude.go, agentlaunch/claudemcp.go"},
+	FeatUsage:              {Level: LevelNative, Note: "status line rate_limits, then OAuth usage", Adapter: "usage/claudestatusline.go, usage/adapters.go"},
+	FeatStatusLine:         {Level: LevelNative, Note: "statusLine wrapped by molten agent statusline -- <cmd>", Adapter: "agentstatusline.go, agentlaunch/claude.go"},
+	FeatApprovals:          {Level: LevelNative, Note: "PermissionRequest hook to molten agent permission", Adapter: "agentintegration.go, keepawake/approve.go"},
+	FeatTurnNotify:         {Level: LevelNative, Note: "Stop and Notification hooks", Adapter: "cmd/wsh/cmd/wshcmd-molten-agentnotify.go"},
+	FeatBrowserMcp:         {Level: LevelAdapted, Note: "stdio server molten mcp browser added for the run with --mcp-config; every tool is also a molten browser command, which carries on when the server dropped (a stdio server that stopped is not restarted)", Adapter: "mcpbrowser/agenttools.go, mcpbrowser/cli.go, agentlaunch/claudemcp.go"},
+	FeatInstructions:       {Level: LevelAdapted, Note: "who the agent is (its first name, read with molten agent whoami, and how it signs) is said by the SessionStart hook of the run's --settings at every start, with no MCP server and no skill to load; the name itself comes with the server's instructions, since it is given once the agent started; materials, files and bookmarks come with the server's instructions, or from the mt-browser skill when the server dropped; no hook when disableAllHooks or managed hooks only", Adapter: "agenthook/planreminder.go (IdentityReminder), agentlaunch/claude.go, mcpbrowser/agenttools.go (AgentInstructions), agentdocs/mt-browser.md"},
+	FeatHandoff:            {Level: LevelNative, Note: "send through the MCP or molten agent send; the brief is typed into the receiver's terminal", Adapter: "agenthandoff/brief.go, agentnames/agentnames.go"},
+	FeatSignature:          {Level: LevelAdapted, Note: "molten agent whoami --trailer and sign-pr, which the SessionStart hook tells the agent at every start; model and effort from the companion", Adapter: "agentsign/agentsign.go, agenthook/planreminder.go"},
+	FeatMaterials:          {Level: LevelAdapted, Note: "molten material add, known from the MCP instructions", Adapter: "materials/guard.go"},
+	FeatFilePanel:          {Level: LevelAdapted, Note: "molten files, known from the guides and the MCP instructions", Adapter: "cmd/wsh/cmd/wshcmd-molten-files.go, filesearch"},
+	FeatGuides:             {Level: LevelNative, Note: "Claude skills (/mt-morph)", Adapter: "agents.go, agentguides.go"},
+	FeatModParts:           {Level: LevelNative, Note: "CLAUDE_CODE_PLUGIN_DIRS, .claude-plugin", Adapter: "agentparts/agentparts.go"},
+	FeatResume:             {Level: LevelNative, Note: "--resume <id>, --continue", Adapter: "agentcontinuity/claude.go, companion/resume.go"},
+	FeatBriefing:           {Level: LevelNative, Note: "--append-system-prompt-file", Adapter: "agentcontinuity/claude.go"},
+	FeatEffort:             {Level: LevelNative, Note: "types /effort; Claude's models", Adapter: "agentcontinuity/effort.go, termupdate/agenteffort.go"},
+	FeatCommands:           {Level: LevelNative, Note: "command table and permission modes", Adapter: "FS/command-panel/agent-commands.ts, termupdate/agentinputwatch.go"},
+	FeatCompanion:          {Level: LevelNative, Note: "transcripts in ~/.claude/projects", Adapter: "companion/adapter.go, companion/roots.go"},
+	FeatConversation:       {Level: LevelNative, Note: "the transcript's records are the view's turns, read to their end and paged", Adapter: "companion/conversation.go, companion/timeline.go, companion/claude.go"},
+	FeatConversationAnswer: {Level: LevelNative, Note: "a permission request and AskUserQuestion are held for the view by the PermissionRequest hook of the run, which the developer's answer or the terminal ends; 'Answer in the terminal' is always there", Adapter: "keepawake/gate.go, keepawake/gateroute.go, keepawake/approveroute.go"},
+	FeatConversationWrite:  {Level: LevelAdapted, Note: "typed into the terminal behind six checks read again before each key (foreground run, state, no dialog, no work unless it queues, empty prompt, no request in flight or menu open); its commands are the table of its documentation, never run on a real session before experiment E5 of #3070", Adapter: "termupdate/conversation.go, termupdate/agentinputwatch.go"},
+	FeatRunner:             {Level: LevelNative, Note: "claude -p", Adapter: "agentchoice/agentchoice.go"},
+	FeatReviewSession:      {Level: LevelNative, Note: "--strict-mcp-config, --allowedTools mcp__molten-review, --disallowedTools", Adapter: "reviewsession/command.go, agentlaunch/review.go"},
+	FeatOnboarding:         {Level: LevelNative, Note: "catalog entry from its guide profile", Adapter: "onboarding/agents.go"},
+	FeatWorktreeName:       {Level: LevelNative, Note: "its own .claude/worktrees folder", Adapter: "agentstate.go (WorktreesDir), mission/upcoming_attribution.go"},
+	FeatTermCopy:           {Level: LevelNative, Note: "margin glyphs, /copy", Adapter: "FS/term-copy/agent-copy-profiles.ts"},
+	FeatBusyClose:          {Level: LevelNative, Note: "the agent's state", Adapter: "FS/busy-close-model.ts"},
 }
 
 var codexFeatures = map[string]FeatureSupport{
-	FeatDetect:        {Level: LevelNative, Note: "process name and path hints", Adapter: "agentstate.go (AgentKinds), agentproc.go"},
-	FeatState:         {Level: LevelAdapted, Note: "notify reports done; the state hooks given with -c hooks.* run once the developer trusted them in /hooks; waiting from the PermissionRequest hook and Codex's notifications", Adapter: "agentlaunch/codexhooks.go, agentintegration.go"},
-	FeatHooksOffer:    {Level: LevelNative, Note: "snippet for config.toml", Adapter: "agenthooks.go, attention/agenthookoffer.go"},
-	FeatLauncher:      {Level: LevelAdapted, Note: "-c notify, -c mcp_servers, -c hooks.* and -c tui.notifications for the run", Adapter: "agentlaunch/codex.go, agentlaunch/codexhooks.go"},
-	FeatUsage:         {Level: LevelAdapted, Note: "token_count of the session log, then codex app-server", Adapter: "usage/codexappserver.go, usage/adapters.go"},
-	FeatStatusLine:    {Level: LevelNone, Reason: ReasonAgentSpecific, Note: "the status line relay is Claude Code's; Codex's usage comes from its session log"},
-	FeatApprovals:     {Level: LevelAdapted, Note: "PermissionRequest hook given with -c, running once trusted in /hooks", Adapter: "agentlaunch/codexpermission.go, keepawake/approve.go"},
-	FeatTurnNotify:    {Level: LevelAdapted, Note: "notify payload", Adapter: "cmd/wsh/cmd/wshcmd-molten-agentnotify.go"},
-	FeatBrowserMcp:    {Level: LevelAdapted, Note: "-c mcp_servers.molten-browser for the run; every tool is also a molten browser command, which carries on when the server dropped", Adapter: "mcpbrowser/agenttools.go, mcpbrowser/cli.go, agentlaunch/codex.go"},
-	FeatInstructions:  {Level: LevelAdapted, Note: "who the agent is (its first name, read with molten agent whoami, and how it signs) is said by the SessionStart hook given with -c hooks.*, which Codex runs once the developer trusted it in /hooks, with no MCP server and no skill to load; before that trust, and with the hook off, only the server's instructions (name included) and the mt-browser skill carry it; materials, files and bookmarks come the same way", Adapter: "agenthook/planreminder.go (IdentityReminder), agentlaunch/codexhooks.go, mcpbrowser/agenttools.go (AgentInstructions), agentdocs/mt-browser.md"},
-	FeatHandoff:       {Level: LevelAdapted, Note: "send through the MCP or a reply line (sandbox); the brief is typed into the receiver's terminal", Adapter: "agenthandoff/brief.go, agentnames/agentnames.go"},
-	FeatSignature:     {Level: LevelAdapted, Note: "molten agent whoami --trailer and sign-pr, which the SessionStart hook tells the agent once trusted", Adapter: "agentsign/agentsign.go, agenthook/planreminder.go"},
-	FeatMaterials:     {Level: LevelAdapted, Note: "molten material add, known from the MCP instructions", Adapter: "materials/guard.go"},
-	FeatFilePanel:     {Level: LevelAdapted, Note: "molten files, known from the guides and the MCP instructions", Adapter: "cmd/wsh/cmd/wshcmd-molten-files.go, filesearch"},
-	FeatGuides:        {Level: LevelAdapted, Note: "skills in ~/.agents/skills, called $mt-morph", Adapter: "agents.go, agentguides.go"},
-	FeatModParts:      {Level: LevelNone, Reason: ReasonAgentSpecific, Note: "a mod's agent parts are Claude Code plugins"},
-	FeatResume:        {Level: LevelNative, Note: "codex resume <id>, codex fork", Adapter: "agentcontinuity/codex.go, companion/resume.go"},
-	FeatBriefing:      {Level: LevelNative, Note: "-c developer_instructions", Adapter: "agentcontinuity/codex.go"},
-	FeatEffort:        {Level: LevelAdapted, Note: "keyboard shortcuts, levels from the models cache", Adapter: "agentcontinuity/effort.go, termupdate/agenteffort.go"},
-	FeatCommands:      {Level: LevelAdapted, Note: "local command table, no permission modes", Adapter: "FS/command-panel/agent-commands.ts"},
-	FeatCompanion:     {Level: LevelAdapted, Note: "$CODEX_HOME/sessions, whose rollout format is undocumented", Adapter: "companion/adapter.go, companion/roots.go"},
-	FeatRunner:        {Level: LevelNative, Note: "codex exec -", Adapter: "agentchoice/agentchoice.go"},
-	FeatReviewSession: {Level: LevelAdapted, Note: "--sandbox read-only", Adapter: "reviewsession/command.go, agentlaunch/review.go"},
-	FeatOnboarding:    {Level: LevelNative, Note: "catalog entry from its guide profile", Adapter: "onboarding/agents.go"},
-	FeatWorktreeName:  {Level: LevelProcessOnly, Reason: ReasonAgentSpecific, Note: "Codex has no worktree folder of its own; named from its process", Adapter: "agentstate.go, mission/upcoming_attribution.go"},
-	FeatTermCopy:      {Level: LevelAdapted, Note: "margin glyphs of its profile", Adapter: "FS/term-copy/agent-copy-profiles.ts"},
-	FeatBusyClose:     {Level: LevelNative, Note: "the agent's state", Adapter: "FS/busy-close-model.ts"},
+	FeatDetect:             {Level: LevelNative, Note: "process name and path hints", Adapter: "agentstate.go (AgentKinds), agentproc.go"},
+	FeatState:              {Level: LevelAdapted, Note: "notify reports done; the state hooks given with -c hooks.* run once the developer trusted them in /hooks; waiting from the PermissionRequest hook and Codex's notifications", Adapter: "agentlaunch/codexhooks.go, agentintegration.go"},
+	FeatHooksOffer:         {Level: LevelNative, Note: "snippet for config.toml", Adapter: "agenthooks.go, attention/agenthookoffer.go"},
+	FeatLauncher:           {Level: LevelAdapted, Note: "-c notify, -c mcp_servers, -c hooks.* and -c tui.notifications for the run", Adapter: "agentlaunch/codex.go, agentlaunch/codexhooks.go"},
+	FeatUsage:              {Level: LevelAdapted, Note: "token_count of the session log, then codex app-server", Adapter: "usage/codexappserver.go, usage/adapters.go"},
+	FeatStatusLine:         {Level: LevelNone, Reason: ReasonAgentSpecific, Note: "the status line relay is Claude Code's; Codex's usage comes from its session log"},
+	FeatApprovals:          {Level: LevelAdapted, Note: "PermissionRequest hook given with -c, running once trusted in /hooks", Adapter: "agentlaunch/codexpermission.go, keepawake/approve.go"},
+	FeatTurnNotify:         {Level: LevelAdapted, Note: "notify payload", Adapter: "cmd/wsh/cmd/wshcmd-molten-agentnotify.go"},
+	FeatBrowserMcp:         {Level: LevelAdapted, Note: "-c mcp_servers.molten-browser for the run; every tool is also a molten browser command, which carries on when the server dropped", Adapter: "mcpbrowser/agenttools.go, mcpbrowser/cli.go, agentlaunch/codex.go"},
+	FeatInstructions:       {Level: LevelAdapted, Note: "who the agent is (its first name, read with molten agent whoami, and how it signs) is said by the SessionStart hook given with -c hooks.*, which Codex runs once the developer trusted it in /hooks, with no MCP server and no skill to load; before that trust, and with the hook off, only the server's instructions (name included) and the mt-browser skill carry it; materials, files and bookmarks come the same way", Adapter: "agenthook/planreminder.go (IdentityReminder), agentlaunch/codexhooks.go, mcpbrowser/agenttools.go (AgentInstructions), agentdocs/mt-browser.md"},
+	FeatHandoff:            {Level: LevelAdapted, Note: "send through the MCP or a reply line (sandbox); the brief is typed into the receiver's terminal", Adapter: "agenthandoff/brief.go, agentnames/agentnames.go"},
+	FeatSignature:          {Level: LevelAdapted, Note: "molten agent whoami --trailer and sign-pr, which the SessionStart hook tells the agent once trusted", Adapter: "agentsign/agentsign.go, agenthook/planreminder.go"},
+	FeatMaterials:          {Level: LevelAdapted, Note: "molten material add, known from the MCP instructions", Adapter: "materials/guard.go"},
+	FeatFilePanel:          {Level: LevelAdapted, Note: "molten files, known from the guides and the MCP instructions", Adapter: "cmd/wsh/cmd/wshcmd-molten-files.go, filesearch"},
+	FeatGuides:             {Level: LevelAdapted, Note: "skills in ~/.agents/skills, called $mt-morph", Adapter: "agents.go, agentguides.go"},
+	FeatModParts:           {Level: LevelNone, Reason: ReasonAgentSpecific, Note: "a mod's agent parts are Claude Code plugins"},
+	FeatResume:             {Level: LevelNative, Note: "codex resume <id>, codex fork", Adapter: "agentcontinuity/codex.go, companion/resume.go"},
+	FeatBriefing:           {Level: LevelNative, Note: "-c developer_instructions", Adapter: "agentcontinuity/codex.go"},
+	FeatEffort:             {Level: LevelAdapted, Note: "keyboard shortcuts, levels from the models cache", Adapter: "agentcontinuity/effort.go, termupdate/agenteffort.go"},
+	FeatCommands:           {Level: LevelAdapted, Note: "local command table, no permission modes", Adapter: "FS/command-panel/agent-commands.ts"},
+	FeatCompanion:          {Level: LevelAdapted, Note: "$CODEX_HOME/sessions, whose rollout format is undocumented", Adapter: "companion/adapter.go, companion/roots.go"},
+	FeatConversation:       {Level: LevelAdapted, Note: "the rollout of $CODEX_HOME/sessions, whose format is undocumented: messages, answers, commands, patches, plan, images, interruptions, compaction, sub-agents, the model and the context share Codex's own meter leaves; a record it does not know shows as a line that says so, and what the rollout does not hold (a dialog, a menu, the message a sub-agent is given, an image's content) stays in the terminal", Adapter: "companion/conversation.go, companion/codex.go, companion/codexconv.go", Issue: "#3071"},
+	FeatConversationAnswer: {Level: LevelAdapted, Note: "a permission request is answered from the view only through MoltenTerm's PermissionRequest hook, which Codex runs once the developer trusted it in /hooks (MoltenTerm never trusts it for them); without it the request shows in the terminal and the view says so with the way there; Codex's own questions (request_user_input) are never held and are answered in the terminal", Adapter: "keepawake/gate.go, keepawake/gateroute.go, agentlaunch/codexpermission.go", Issue: "#3071"},
+	FeatConversationWrite:  {Level: LevelNone, Reason: ReasonAgentSpecific, Note: "writing stays in the terminal: no menu or dialog of Codex's screen can be told open from MoltenTerm, a request is seen only if the developer trusted the hook, its documented slash commands are not listed, and what it does with a message typed while it works or with an image pasted was never tried on a real session", Issue: "#3071"},
+	FeatRunner:             {Level: LevelNative, Note: "codex exec -", Adapter: "agentchoice/agentchoice.go"},
+	FeatReviewSession:      {Level: LevelAdapted, Note: "--sandbox read-only", Adapter: "reviewsession/command.go, agentlaunch/review.go"},
+	FeatOnboarding:         {Level: LevelNative, Note: "catalog entry from its guide profile", Adapter: "onboarding/agents.go"},
+	FeatWorktreeName:       {Level: LevelProcessOnly, Reason: ReasonAgentSpecific, Note: "Codex has no worktree folder of its own; named from its process", Adapter: "agentstate.go, mission/upcoming_attribution.go"},
+	FeatTermCopy:           {Level: LevelAdapted, Note: "margin glyphs of its profile", Adapter: "FS/term-copy/agent-copy-profiles.ts"},
+	FeatBusyClose:          {Level: LevelNative, Note: "the agent's state", Adapter: "FS/busy-close-model.ts"},
 }
 
 var geminiFeatures = plannedFeatures(map[string]FeatureSupport{
@@ -381,33 +394,36 @@ var geminiFeatures = plannedFeatures(map[string]FeatureSupport{
 })
 
 var kimiFeatures = map[string]FeatureSupport{
-	FeatDetect:        {Level: LevelNative, Note: "process name and path hints of molten.AgentKinds, since #1680", Adapter: "agentstate.go (AgentKinds), agentproc.go", Issue: "#1680"},
-	FeatState:         {Level: LevelNative, Note: "managed or manual hooks for prompts, tools, permissions, stop, failure, interruption and sub-agents", Adapter: "agentintegration.go, agenthook/hook.go"},
-	FeatHooksOffer:    {Level: LevelNative, Note: "explicitly approved managed config.toml block qualified on Kimi Code 2.7.2, update/drift detection with the differences listed and safe removal; an unqualified version writes after confirmation, only a known incompatible one is read-only; manual TOML fallback", Adapter: "agenthooks.go, kimihooks.go, attention/agenthookoffer.go"},
-	FeatLauncher:      {Level: LevelNone, Reason: ReasonAgentSpecific, Note: "Kimi Code has no per-run hook injection; the qualified managed block is persistent and applies from the next Kimi start"},
-	FeatUsage:         {Level: LevelAdapted, Note: "experimental read of Kimi Code's official but undocumented managed-usage endpoint, verified 2.6.3 at 3cc88fad51f53796fa8db5db59cd283bc0de57db; official .com and .ai file-backed managed configurations", Adapter: "usage/kimioauth.go, usage/kimioauthfetch.go, usage/kimicredentials.go, usage/adapters.go"},
-	FeatStatusLine:    {Level: LevelNone, Reason: ReasonAgentSpecific, Note: "the status line relay is Claude Code's"},
-	FeatApprovals:     {Level: LevelNone, Reason: ReasonAgentSpecific, Note: "Kimi's PermissionRequest hook is observation-only; MoltenTerm reports waiting but never answers it"},
-	FeatTurnNotify:    {Level: LevelNative, Note: "Stop, StopFailure and Interrupt hooks", Adapter: "agenthook/hook.go, cmd/wsh/cmd/wshcmd-molten-agentnotify.go"},
-	FeatBrowserMcp:    {Level: LevelNone, Reason: ReasonAgentSpecific, Note: "MCP is documented, but no per-run molten-browser server is added and this Story does not write MCP configuration; Kimi Code drives the browser with the molten browser commands, which the mt-browser skill teaches"},
-	FeatInstructions:  {Level: LevelAdapted, Note: "no per-run injection: who the agent is (its first name, read with molten agent whoami, and how it signs) is said by the SessionStart hook of the managed hooks block, once the developer accepted the hooks offer; without it, nothing reaches an agent that does not load the mt-browser skill (/skill:mt-browser), which also carries materials, files and bookmarks", Adapter: "agenthook/planreminder.go (IdentityReminder), kimihooks.go, agentdocs/mt-browser.md, agents.go"},
-	FeatHandoff:       {Level: LevelAdapted, Note: "send with molten agent send; the brief is typed into the receiver's terminal", Adapter: "agenthandoff/brief.go, agentnames/agentnames.go"},
-	FeatSignature:     {Level: LevelAdapted, Note: "molten agent whoami --trailer and sign-pr, which the SessionStart hook tells the agent once the hooks offer is accepted; model and effort from the companion", Adapter: "agentsign/agentsign.go, agenthook/planreminder.go"},
-	FeatMaterials:     {Level: LevelAdapted, Note: "molten material add, known from the guides", Adapter: "materials/guard.go"},
-	FeatFilePanel:     {Level: LevelAdapted, Note: "molten files, known from the guides", Adapter: "cmd/wsh/cmd/wshcmd-molten-files.go, filesearch"},
-	FeatGuides:        {Level: LevelAdapted, Note: "Kimi skill (/skill:mt-morph)", Adapter: "agents.go, agentguides.go"},
-	FeatModParts:      {Level: LevelNone, Reason: ReasonAgentSpecific, Note: "generic mod agent parts are #1497, not this integration"},
-	FeatResume:        {Level: LevelNative, Note: "kimi --session <id>, kimi --continue", Adapter: "agentcontinuity/kimi.go, companion/resume.go"},
-	FeatBriefing:      {Level: LevelNone, Reason: ReasonAgentSpecific, Note: "no per-run briefing channel is wired; #333 owns briefing delivery"},
-	FeatEffort:        {Level: LevelAdapted, Note: "configured model aliases and -m; /model is Kimi's picker, effort is replayed but not set", Adapter: "agentcontinuity/kimi.go"},
-	FeatCommands:      {Level: LevelAdapted, Note: "verified local command table; /permission opens Kimi's own picker, no generic permission modes", Adapter: "FS/command-panel/agent-commands.ts, termupdate/agentinputwatch.go"},
-	FeatCompanion:     {Level: LevelAdapted, Note: "read-only state.json, session index and internal wire.jsonl replay; incompatible records fall back to terminal-only", Adapter: "companion/adapter.go, companion/kimi.go"},
-	FeatRunner:        {Level: LevelNone, Reason: ReasonAgentSpecific, Note: "kimi -p has stream-json but automatic permissions and automatic writes; no read-only PrintArgv or QuickPrintArgv"},
-	FeatReviewSession: {Level: LevelNone, Reason: ReasonAgentSpecific, Note: "no read-only non-interactive review command is wired; generic approved headless execution is #1488"},
-	FeatOnboarding:    {Level: LevelNative, Note: "catalog entry and current Kimi Code repository", Adapter: "onboarding/agents.go, onboarding/agentfacts.go"},
-	FeatWorktreeName:  {Level: LevelProcessOnly, Reason: ReasonAgentSpecific, Note: "Kimi has no worktree folder of its own; named from its process", Adapter: "agentstate.go, mission/upcoming_attribution.go"},
-	FeatTermCopy:      {Level: LevelNone, Reason: ReasonAgentSpecific, Note: "no Kimi terminal copy profile is declared"},
-	FeatBusyClose:     {Level: LevelNative, Note: "the agent's precise hook state", Adapter: "FS/busy-close-model.ts"},
+	FeatDetect:             {Level: LevelNative, Note: "process name and path hints of molten.AgentKinds, since #1680", Adapter: "agentstate.go (AgentKinds), agentproc.go", Issue: "#1680"},
+	FeatState:              {Level: LevelNative, Note: "managed or manual hooks for prompts, tools, permissions, stop, failure, interruption and sub-agents", Adapter: "agentintegration.go, agenthook/hook.go"},
+	FeatHooksOffer:         {Level: LevelNative, Note: "explicitly approved managed config.toml block qualified on Kimi Code 2.7.2, update/drift detection with the differences listed and safe removal; an unqualified version writes after confirmation, only a known incompatible one is read-only; manual TOML fallback", Adapter: "agenthooks.go, kimihooks.go, attention/agenthookoffer.go"},
+	FeatLauncher:           {Level: LevelNone, Reason: ReasonAgentSpecific, Note: "Kimi Code has no per-run hook injection; the qualified managed block is persistent and applies from the next Kimi start"},
+	FeatUsage:              {Level: LevelAdapted, Note: "experimental read of Kimi Code's official but undocumented managed-usage endpoint, verified 2.6.3 at 3cc88fad51f53796fa8db5db59cd283bc0de57db; official .com and .ai file-backed managed configurations", Adapter: "usage/kimioauth.go, usage/kimioauthfetch.go, usage/kimicredentials.go, usage/adapters.go"},
+	FeatStatusLine:         {Level: LevelNone, Reason: ReasonAgentSpecific, Note: "the status line relay is Claude Code's"},
+	FeatApprovals:          {Level: LevelNone, Reason: ReasonAgentSpecific, Note: "Kimi's PermissionRequest hook is observation-only; MoltenTerm reports waiting but never answers it"},
+	FeatTurnNotify:         {Level: LevelNative, Note: "Stop, StopFailure and Interrupt hooks", Adapter: "agenthook/hook.go, cmd/wsh/cmd/wshcmd-molten-agentnotify.go"},
+	FeatBrowserMcp:         {Level: LevelNone, Reason: ReasonAgentSpecific, Note: "MCP is documented, but no per-run molten-browser server is added and this Story does not write MCP configuration; Kimi Code drives the browser with the molten browser commands, which the mt-browser skill teaches"},
+	FeatInstructions:       {Level: LevelAdapted, Note: "no per-run injection: who the agent is (its first name, read with molten agent whoami, and how it signs) is said by the SessionStart hook of the managed hooks block, once the developer accepted the hooks offer; without it, nothing reaches an agent that does not load the mt-browser skill (/skill:mt-browser), which also carries materials, files and bookmarks", Adapter: "agenthook/planreminder.go (IdentityReminder), kimihooks.go, agentdocs/mt-browser.md, agents.go"},
+	FeatHandoff:            {Level: LevelAdapted, Note: "send with molten agent send; the brief is typed into the receiver's terminal", Adapter: "agenthandoff/brief.go, agentnames/agentnames.go"},
+	FeatSignature:          {Level: LevelAdapted, Note: "molten agent whoami --trailer and sign-pr, which the SessionStart hook tells the agent once the hooks offer is accepted; model and effort from the companion", Adapter: "agentsign/agentsign.go, agenthook/planreminder.go"},
+	FeatMaterials:          {Level: LevelAdapted, Note: "molten material add, known from the guides", Adapter: "materials/guard.go"},
+	FeatFilePanel:          {Level: LevelAdapted, Note: "molten files, known from the guides", Adapter: "cmd/wsh/cmd/wshcmd-molten-files.go, filesearch"},
+	FeatGuides:             {Level: LevelAdapted, Note: "Kimi skill (/skill:mt-morph)", Adapter: "agents.go, agentguides.go"},
+	FeatModParts:           {Level: LevelNone, Reason: ReasonAgentSpecific, Note: "generic mod agent parts are #1497, not this integration"},
+	FeatResume:             {Level: LevelNative, Note: "kimi --session <id>, kimi --continue", Adapter: "agentcontinuity/kimi.go, companion/resume.go"},
+	FeatBriefing:           {Level: LevelNone, Reason: ReasonAgentSpecific, Note: "no per-run briefing channel is wired; #333 owns briefing delivery"},
+	FeatEffort:             {Level: LevelAdapted, Note: "configured model aliases and -m; /model is Kimi's picker, effort is replayed but not set", Adapter: "agentcontinuity/kimi.go"},
+	FeatCommands:           {Level: LevelAdapted, Note: "verified local command table; /permission opens Kimi's own picker, no generic permission modes", Adapter: "FS/command-panel/agent-commands.ts, termupdate/agentinputwatch.go"},
+	FeatCompanion:          {Level: LevelAdapted, Note: "read-only state.json, session index and internal wire.jsonl replay; incompatible records fall back to terminal-only", Adapter: "companion/adapter.go, companion/kimi.go"},
+	FeatConversation:       {Level: LevelNone, Reason: ReasonAgentSpecific, Note: "the view reads the sessions of Claude Code and Codex; Kimi's wire.jsonl feeds the companion only, so its session stays in its terminal"},
+	FeatConversationAnswer: {Level: LevelNone, Reason: ReasonAgentSpecific, Note: "Kimi's PermissionRequest hook is observation-only: MoltenTerm reports waiting but never answers it"},
+	FeatConversationWrite:  {Level: LevelNone, Reason: ReasonAgentSpecific, Note: "no conversation view of Kimi's session to write from: its terminal takes the messages"},
+	FeatRunner:             {Level: LevelNone, Reason: ReasonAgentSpecific, Note: "kimi -p has stream-json but automatic permissions and automatic writes; no read-only PrintArgv or QuickPrintArgv"},
+	FeatReviewSession:      {Level: LevelNone, Reason: ReasonAgentSpecific, Note: "no read-only non-interactive review command is wired; generic approved headless execution is #1488"},
+	FeatOnboarding:         {Level: LevelNative, Note: "catalog entry and current Kimi Code repository", Adapter: "onboarding/agents.go, onboarding/agentfacts.go"},
+	FeatWorktreeName:       {Level: LevelProcessOnly, Reason: ReasonAgentSpecific, Note: "Kimi has no worktree folder of its own; named from its process", Adapter: "agentstate.go, mission/upcoming_attribution.go"},
+	FeatTermCopy:           {Level: LevelNone, Reason: ReasonAgentSpecific, Note: "no Kimi terminal copy profile is declared"},
+	FeatBusyClose:          {Level: LevelNative, Note: "the agent's precise hook state", Adapter: "FS/busy-close-model.ts"},
 }
 
 var qwenFeatures = plannedFeatures(map[string]FeatureSupport{
