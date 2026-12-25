@@ -365,11 +365,13 @@ func (a *ClaudeAdapter) Parse(rec map[string]any, s *Session) bool {
 		switch sub := str(rec, "subtype"); sub {
 		case "turn_duration", "stop_hook_summary":
 			s.NoteTurnEnd()
+			s.NoteDialogEnd(at)
 		case "compact_boundary":
 			s.NoteCompact(at)
 		case "local_command":
 			// A slash command's own echo and output: the trials of #3070 found it was noise, and the command shows in the
-			// terminal as it ran (#3097).
+			// terminal as it ran (#3097). It is the record of a command the prompt took, so no dialog was open then.
+			s.NoteDialogEnd(at)
 		default:
 			if claudeHoldsMessage(rec) || claudeSystemNotice(rec) {
 				s.NoteUnknown("system", sub, at)
@@ -440,6 +442,7 @@ func (a *ClaudeAdapter) parseUser(rec map[string]any, s *Session, at int64) {
 			return
 		}
 		s.NoteCommand(commandName(text))
+		claudeDialogEnd(s, text, isMeta, at)
 		unanswered := s.turnUnanswered
 		if !isMeta && !boolean(rec, "isCompactSummary") && cleanTitleText(text) != "" && !isCommandRecord(text) {
 			s.StartTurn(at)
@@ -451,6 +454,7 @@ func (a *ClaudeAdapter) parseUser(rec map[string]any, s *Session, at int64) {
 	}
 	prompt := false
 	callId := ""
+	closedKnown := false
 	images := 0
 	var texts []string
 	for _, item := range arr(msg, "content") {
@@ -460,6 +464,9 @@ func (a *ClaudeAdapter) parseUser(rec map[string]any, s *Session, at int64) {
 			id := str(block, "tool_use_id")
 			if callId == "" {
 				callId = id
+			}
+			if s.isPending(id) {
+				closedKnown = true
 			}
 			s.ResolveTool(id)
 			s.NoteToolResult(id, block["content"], boolean(block, "is_error"))
@@ -479,6 +486,7 @@ func (a *ClaudeAdapter) parseUser(rec map[string]any, s *Session, at int64) {
 				continue
 			}
 			s.NoteCommand(commandName(text))
+			claudeDialogEnd(s, text, isMeta, at)
 			if !isCommandRecord(text) && cleanTitleText(text) != "" {
 				prompt = true
 				texts = append(texts, text)
@@ -489,6 +497,9 @@ func (a *ClaudeAdapter) parseUser(rec map[string]any, s *Session, at int64) {
 		default:
 			s.NoteUnknown("user", str(block, "type"), at)
 		}
+	}
+	if callId != "" {
+		s.NoteResultEnd(at, closedKnown)
 	}
 	if prompt && !isMeta && callId == "" {
 		unanswered := s.turnUnanswered
@@ -657,6 +668,18 @@ var claudeInterruptRegex = regexp.MustCompile(`^\[Request interrupted by user[^\
 func claudeKeepUnanswered(s *Session, text string, unanswered bool) {
 	if claudeInterruptRegex.MatchString(strings.TrimSpace(cleanUserText(text))) {
 		s.turnUnanswered = unanswered
+	}
+}
+
+// claudeDialogEnd notes a record of the developer's that says a dialog of the agent's ended (Session.dialogEndAt): the mark
+// of an interruption ("No" or Escape in a dialog writes it), or the record of a command the prompt took. Claude Code's own
+// book-keeping (ai-title, last-prompt, mode, api-request-route...) never reaches here, and the CLI's meta records do not count.
+func claudeDialogEnd(s *Session, text string, isMeta bool, at int64) {
+	if isMeta {
+		return
+	}
+	if claudeInterruptRegex.MatchString(strings.TrimSpace(cleanUserText(text))) || isCommandRecord(text) {
+		s.NoteDialogEnd(at)
 	}
 }
 
