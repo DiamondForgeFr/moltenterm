@@ -252,9 +252,14 @@ func (a *agentStates) cancelled(c cancelCheck, end int64, interruptedAt int64) {
 	// The interruption ends the turn as a Stop hook would (#3097): the requests the gate followed end with it
 	// (keepawake/flight.go), and so does the dialog the screen showed (termupdate); the key that cancelled answers nothing,
 	// and the rest is the transcript's proof, as good as a hook's.
-	rec.endedAt = now
 	rec.answerPending, rec.answerChar, rec.waitText = false, false, false
 	rec.byHook, rec.answered = true, false
+	// The turn ended when the interruption was written, not when it was read: a request that began between the two is the
+	// next turn's, and stays in flight (point 4 of the fourth review of #3102). Never later than now. An interruption whose
+	// date is not known ends no request: its doubt refuses.
+	if interruptedAt > 0 {
+		rec.endedAt = max(rec.endedAt, min(interruptedAt, now))
+	}
 }
 
 // openTranscript opens a regular transcript file at offset. It opens without blocking (openNoBlock) and checks the file
