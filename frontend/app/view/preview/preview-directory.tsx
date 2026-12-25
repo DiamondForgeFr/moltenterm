@@ -35,7 +35,15 @@ import {
     searchFiles,
 } from "../../../moltenterm-shell/file-filter/file-filter"; // MOLTENTERM-PATCH (#1625)
 import { FileFilterBar } from "../../../moltenterm-shell/file-filter/file-filter-bar"; // MOLTENTERM-PATCH (#1625)
-import { t, useLocale, useT } from "../../../moltenterm-shell/i18n/i18n"; // MOLTENTERM-PATCH (#742)
+import { SelectionActions } from "../../../moltenterm-shell/file-select/selection-actions"; // MOLTENTERM-PATCH (#2899)
+import { SelectionBar } from "../../../moltenterm-shell/file-select/selection-bar"; // MOLTENTERM-PATCH (#2899)
+import {
+    FileSelection,
+    selectionAnnouncement,
+    useFileSelection,
+    useSelectionRows,
+} from "../../../moltenterm-shell/file-select/use-file-selection"; // MOLTENTERM-PATCH (#2899)
+import { t, useLocale, useT, useTCount } from "../../../moltenterm-shell/i18n/i18n"; // MOLTENTERM-PATCH (#742, #2899)
 import { resolveDirSort, sortColumnFromTableId, sortDirectoryEntries, tableColumnId } from "./directory-sort"; // MOLTENTERM-PATCH (#1626)
 import "./directorypreview.scss";
 import { EntryManagerOverlay, EntryManagerOverlayProps, EntryManagerType } from "./entry-manager";
@@ -55,8 +63,6 @@ import {
 } from "./preview-directory-utils";
 import { type PreviewModel } from "./preview-model";
 import type { PreviewEnv } from "./previewenv";
-
-const PageJumpSize = 20;
 
 interface DirectoryTableHeaderCellProps {
     header: Header<FileInfo, unknown>;
@@ -104,7 +110,7 @@ interface DirectoryTableProps {
     filter: FileFilter; // MOLTENTERM-PATCH (#1625)
     truncated: boolean; // MOLTENTERM-PATCH (#1625)
     focusIndex: number;
-    setFocusIndex: (_: number) => void;
+    selection: FileSelection; // MOLTENTERM-PATCH (#2899): holds the cursor's setter, the clicks and the keys
     setSearch: (_: string) => void;
     setSelectedPath: (_: string) => void;
     setRefreshVersion: React.Dispatch<React.SetStateAction<number>>;
@@ -122,7 +128,7 @@ function DirectoryTable({
     filter, // MOLTENTERM-PATCH (#1625)
     truncated, // MOLTENTERM-PATCH (#1625)
     focusIndex,
-    setFocusIndex,
+    selection, // MOLTENTERM-PATCH (#2899)
     setSearch,
     setSelectedPath,
     setRefreshVersion,
@@ -238,6 +244,11 @@ function DirectoryTable({
     const sort = resolveDirSort(blockMeta, defaultSort);
     const sortedData = useMemo(() => sortDirectoryEntries(data, sort), [data, sort.column, sort.desc]);
     const sorting = useMemo(() => [{ id: tableColumnId(sort.column), desc: sort.desc }], [sort.column, sort.desc]);
+    // MOLTENTERM-PATCH (#2899): the selection is keyed by path and reads the rows in the order shown
+    useSelectionRows(
+        selection,
+        useMemo(() => sortedData.map((entry) => ({ path: entry.path, up: entry.name === ".." })), [sortedData])
+    );
     const sortBy = useCallback(
         (columnId: string) => {
             const column = sortColumnFromTableId(columnId);
@@ -327,7 +338,7 @@ function DirectoryTable({
                 filter={filter} // MOLTENTERM-PATCH (#1625)
                 truncated={truncated} // MOLTENTERM-PATCH (#1625)
                 focusIndex={focusIndex}
-                setFocusIndex={setFocusIndex}
+                selection={selection} // MOLTENTERM-PATCH (#2899)
                 setSearch={setSearch}
                 setSelectedPath={setSelectedPath}
                 setRefreshVersion={setRefreshVersion}
@@ -346,7 +357,7 @@ interface TableBodyProps {
     filter: FileFilter; // MOLTENTERM-PATCH (#1625)
     truncated: boolean; // MOLTENTERM-PATCH (#1625)
     focusIndex: number;
-    setFocusIndex: (_: number) => void;
+    selection: FileSelection; // MOLTENTERM-PATCH (#2899)
     setSearch: (_: string) => void;
     setSelectedPath: (_: string) => void;
     setRefreshVersion: React.Dispatch<React.SetStateAction<number>>;
@@ -361,12 +372,13 @@ function TableBody({
     filter, // MOLTENTERM-PATCH (#1625)
     truncated, // MOLTENTERM-PATCH (#1625)
     focusIndex,
-    setFocusIndex,
+    selection, // MOLTENTERM-PATCH (#2899)
     setSearch,
     setRefreshVersion,
     osRef,
 }: TableBodyProps) {
     const searchActive = useAtomValue(model.directorySearchActive);
+    const tr = useT(); // MOLTENTERM-PATCH (#2899)
     const dummyLineRef = useRef<HTMLDivElement>(null);
     const warningBoxRef = useRef<HTMLDivElement>(null);
     const conn = useAtomValue(model.connection);
@@ -471,7 +483,8 @@ function TableBody({
                     click: () => handleFileDelete(model, finfo.path, false, setErrorMsg),
                 }
             );
-            ContextMenuModel.getInstance().showContextMenu(menu, e);
+            // MOLTENTERM-PATCH (#2899): on a selected row of several, Copy paths acts on all and the rest on this one
+            ContextMenuModel.getInstance().showContextMenu(selection.menuFor(finfo.path, fileName, menu), e);
         },
         [setRefreshVersion, conn]
     );
@@ -496,7 +509,13 @@ function TableBody({
                     />
                 </div>
             )}
-            <div className="dir-table-body-scroll-box">
+            {/* MOLTENTERM-PATCH (#2899): the rows say which of them are selected */}
+            <div
+                className="dir-table-body-scroll-box"
+                role="listbox"
+                aria-multiselectable="true"
+                aria-label={tr("fileSelect.list")}
+            >
                 <div className="dummy dir-table-body-row" ref={dummyLineRef}>
                     <div className="dir-table-body-cell">dummy-data</div>
                 </div>
@@ -504,8 +523,7 @@ function TableBody({
                     <TableRow
                         model={model}
                         row={dotdotRow}
-                        focusIndex={focusIndex}
-                        setFocusIndex={setFocusIndex}
+                        selection={selection}
                         setSearch={setSearch}
                         idx={0}
                         handleFileContextMenu={handleFileContextMenu}
@@ -516,8 +534,7 @@ function TableBody({
                     <TableRow
                         model={model}
                         row={row}
-                        focusIndex={focusIndex}
-                        setFocusIndex={setFocusIndex}
+                        selection={selection}
                         setSearch={setSearch}
                         idx={dotdotRow ? idx + 1 : idx}
                         handleFileContextMenu={handleFileContextMenu}
@@ -532,14 +549,13 @@ function TableBody({
 type TableRowProps = {
     model: PreviewModel;
     row: Row<FileInfo>;
-    focusIndex: number;
-    setFocusIndex: (_: number) => void;
+    selection: FileSelection; // MOLTENTERM-PATCH (#2899)
     setSearch: (_: string) => void;
     idx: number;
     handleFileContextMenu: (e: any, finfo: FileInfo) => Promise<void>;
 };
 
-function TableRow({ model, row, focusIndex, setFocusIndex, setSearch, idx, handleFileContextMenu }: TableRowProps) {
+function TableRow({ model, row, selection, setSearch, idx, handleFileContextMenu }: TableRowProps) {
     const dirPath = useAtomValue(model.statFilePath);
     const connection = useAtomValue(model.connection);
 
@@ -565,9 +581,18 @@ function TableRow({ model, row, focusIndex, setFocusIndex, setSearch, idx, handl
         [drag]
     );
 
+    const mark = selection.mark(idx); // MOLTENTERM-PATCH (#2899)
     return (
         <div
-            className={clsx("dir-table-body-row", { focused: focusIndex === idx })}
+            className={clsx("dir-table-body-row", {
+                focused: mark.focused,
+                "mt-fsel": mark.selected,
+                "mt-fsel-up": mark.joinUp,
+                "mt-fsel-down": mark.joinDown,
+                "mt-fcursor": mark.cursor,
+            })}
+            role="option"
+            aria-selected={mark.ariaSelected}
             data-rowindex={idx}
             onDoubleClick={() => {
                 const newFileName = row.getValue("path") as string;
@@ -575,7 +600,7 @@ function TableRow({ model, row, focusIndex, setFocusIndex, setSearch, idx, handl
                 // MOLTENTERM-PATCH (#1625): the filter stays for Back; opening another folder clears it (FR-FILE-002)
                 globalStore.set(model.directorySearchActive, false);
             }}
-            onClick={() => setFocusIndex(idx)}
+            onClick={(e) => selection.clickRow(e, idx)}
             onContextMenu={(e) => handleFileContextMenu(e, row.original)}
             ref={dragRef}
         >
@@ -706,6 +731,17 @@ function DirectoryPreview({ model }: DirectoryPreviewProps) {
     const recursiveReady = recursiveKey != null && recursiveResult?.key === recursiveKey;
     const truncated = recursiveReady && !!recursiveResult.truncated;
 
+    // MOLTENTERM-PATCH (#2899): the selection of several entries (FR-FILE-006), keyed by path; the cursor stays focusIndex
+    const tc = useTCount();
+    const selection = useFileSelection({
+        focusIndex,
+        setFocusIndex,
+        folderKey: `${conn ?? ""}\u0000${dirPath ?? ""}`,
+        filterKey: `${searchText}\u0000${fileFilter?.recursive ? "r" : ""}`,
+        loading: recursiveKey != null && !recursiveReady,
+        conn,
+    });
+
     const filteredData = useMemo(() => {
         if (recursiveKey != null) {
             return recursiveReady ? recursiveResult.matches : [];
@@ -730,26 +766,15 @@ function DirectoryPreview({ model }: DirectoryPreviewProps) {
                 globalStore.set(model.directorySearchActive, true);
                 return true;
             }
+            // MOLTENTERM-PATCH (#2899): the arrows, Page Up and Down, Home and End (alone, with Shift, or moving the cursor
+            // alone), the toggle key, select all and the first Escape of a selection of several
+            if (selection.handleKey(waveEvent)) {
+                return true;
+            }
             if (checkKeyPressed(waveEvent, "Escape")) {
                 setSearchText("");
                 globalStore.set(model.directorySearchActive, false);
                 return;
-            }
-            if (checkKeyPressed(waveEvent, "ArrowUp")) {
-                setFocusIndex((idx) => Math.max(idx - 1, 0));
-                return true;
-            }
-            if (checkKeyPressed(waveEvent, "ArrowDown")) {
-                setFocusIndex((idx) => Math.min(idx + 1, filteredData.length - 1));
-                return true;
-            }
-            if (checkKeyPressed(waveEvent, "PageUp")) {
-                setFocusIndex((idx) => Math.max(idx - PageJumpSize, 0));
-                return true;
-            }
-            if (checkKeyPressed(waveEvent, "PageDown")) {
-                setFocusIndex((idx) => Math.min(idx + PageJumpSize, filteredData.length - 1));
-                return true;
             }
             if (checkKeyPressed(waveEvent, "Enter")) {
                 if (filteredData.length == 0) {
@@ -959,7 +984,7 @@ function DirectoryPreview({ model }: DirectoryPreviewProps) {
         <Fragment>
             <div
                 ref={refs.setReference}
-                className="dir-table-container"
+                className={clsx("dir-table-container", { "mt-has-selbar": selection.count >= 2 })} // MOLTENTERM-PATCH (#2899)
                 onChangeCapture={(e) => {
                     const event = e as React.ChangeEvent<HTMLInputElement>;
                     if (!entryManagerProps) {
@@ -977,7 +1002,7 @@ function DirectoryPreview({ model }: DirectoryPreviewProps) {
                     filter={fileFilter} // MOLTENTERM-PATCH (#1625)
                     truncated={truncated} // MOLTENTERM-PATCH (#1625)
                     focusIndex={focusIndex}
-                    setFocusIndex={setFocusIndex}
+                    selection={selection} // MOLTENTERM-PATCH (#2899)
                     setSearch={setSearchText}
                     setSelectedPath={setSelectedPath}
                     setRefreshVersion={setRefreshVersion}
@@ -985,6 +1010,19 @@ function DirectoryPreview({ model }: DirectoryPreviewProps) {
                     newFile={newFile}
                     newDirectory={newDirectory}
                 />
+                {/* MOLTENTERM-PATCH (#2899): the count is announced whether or not the bar has room to show */}
+                <span className="sr-only" role="status" aria-live="polite">
+                    {selectionAnnouncement(selection.count, tc)}
+                </span>
+                {selection.count >= 2 && (
+                    <SelectionBar
+                        count={selection.count}
+                        actions={SelectionActions}
+                        context={() => selection.context()}
+                        note={selection.dropped > 0 ? tc("fileSelect.hiddenLeft", selection.dropped) : undefined}
+                        onClear={() => selection.clear()}
+                    />
+                )}
             </div>
             {entryManagerProps && (
                 <EntryManagerOverlay

@@ -1,0 +1,213 @@
+// Copyright 2026, DiamondForge
+// SPDX-License-Identifier: AGPL-3.0-only
+
+// The file panel's selection, held by its listing (FR-FILE-006, DS-FILE-012). The pure model is selection.ts; this
+// controller keeps the state, answers the listing's clicks and keys, and decides when the selection ends: it is cleared
+// when the panel shows another folder and pruned to what the listing shows whenever the listing changes. The cursor stays
+// the listing's own focus index, as it always was: the selection is what is added to it.
+//
+// The controller reads its state and its rows from fields it updates as it goes, so a key held down, or a handler
+// registered once, always sees the selection as it is now rather than as it was at the render that made the handler.
+
+import { isMacOS } from "@/util/platformutil";
+import { fireAndForget } from "@/util/util";
+import { useEffect, useRef, useState } from "react";
+import { t } from "../i18n/i18n";
+import "./file-select.css";
+import {
+    click,
+    collapse,
+    move,
+    NoSelection,
+    prune,
+    rowMark,
+    selectAll,
+    selectedCount,
+    selectedPaths,
+    toggleCursor,
+    type RowMark,
+    type Selection,
+    type SelectionRow,
+} from "./selection";
+import { SelectionActions, type SelectionActionContext, type SelectionActionDecl } from "./selection-actions";
+import { isTextField, platformMod, selectionKey, targetIndex } from "./selection-keys";
+
+export type FileSelectionOptions = {
+    focusIndex: number;
+    setFocusIndex: (index: number) => void;
+    // Changes when the panel shows another folder: the selection ends.
+    folderKey: string;
+    // Changes with the filter, so entries it hides are reported once.
+    filterKey: string;
+    // The listing is being computed (a recursive filter waiting for wavesrv): it shows nothing yet, which says nothing
+    // about the selection.
+    loading: boolean;
+    conn: string;
+    // The platform, for a test; the app's own by default.
+    mac?: boolean;
+};
+
+export class FileSelection {
+    state: Selection = NoSelection;
+    // The entries the filter hid from the selection, for the bar's note.
+    dropped = 0;
+    rows: SelectionRow[] = [];
+    opts: FileSelectionOptions;
+    lastFilterKey: string = null;
+    setState: (state: Selection) => void;
+    setDropped: (count: number) => void;
+
+    get count(): number {
+        return selectedCount(this.state);
+    }
+
+    get mac(): boolean {
+        return this.opts.mac ?? isMacOS();
+    }
+
+    get focus(): number {
+        return this.opts.focusIndex;
+    }
+
+    commit(next: Selection, dropped = 0) {
+        this.state = next;
+        this.dropped = dropped;
+        this.setState(next);
+        this.setDropped(dropped);
+    }
+
+    moveFocus(index: number) {
+        this.opts.focusIndex = index;
+        this.opts.setFocusIndex(index);
+    }
+
+    mark(index: number): RowMark {
+        return rowMark(this.state, this.rows, this.focus, index);
+    }
+
+    // A click on the row at `index`: Cmd/Ctrl adds or removes it, Shift takes the range, both add the range.
+    clickRow(e: { shiftKey: boolean; metaKey: boolean; ctrlKey: boolean }, index: number) {
+        const mods = { shift: e.shiftKey, mod: platformMod(this.mac, e) };
+        this.commit(click(this.state, this.rows, this.focus, index, mods));
+        this.moveFocus(index);
+    }
+
+    // True when the selection took the key. Keys typed into a real field (the new-entry name) are that field's.
+    handleKey(e: WaveKeyboardEvent): boolean {
+        if (typeof document !== "undefined" && isTextField(document.activeElement)) {
+            return false;
+        }
+        const key = selectionKey(e, this.mac);
+        if (key == null) {
+            return false;
+        }
+        if (key.kind === "escape") {
+            const next = collapse(this.state, this.rows, this.focus);
+            if (next == null) {
+                return false;
+            }
+            this.commit(next);
+            return true;
+        }
+        if (this.rows.length === 0) {
+            return true;
+        }
+        if (key.kind === "move") {
+            const target = targetIndex(key.to, this.focus, this.rows.length);
+            this.commit(move(this.state, this.rows, this.focus, target, key.how));
+            this.moveFocus(target);
+            return true;
+        }
+        if (key.kind === "toggle") {
+            this.commit(toggleCursor(this.state, this.rows, this.focus));
+            return true;
+        }
+        this.commit(selectAll(this.state, this.rows));
+        return true;
+    }
+
+    clear() {
+        this.commit(collapse(this.state, this.rows, this.focus) ?? this.state);
+    }
+
+    reset() {
+        this.lastFilterKey = this.opts.filterKey;
+        this.commit(NoSelection);
+    }
+
+    // The listing's rows changed: keep what it still shows, and say once how many a filter took out.
+    sync() {
+        if (this.opts.loading) {
+            return;
+        }
+        const { selection, dropped } = prune(this.state, this.rows);
+        const filterChanged = this.lastFilterKey !== this.opts.filterKey;
+        this.lastFilterKey = this.opts.filterKey;
+        // Typing a filter one letter at a time takes entries out one step after the other: the note adds them up until
+        // the developer's next gesture, which clears it.
+        const total = filterChanged ? this.dropped + dropped : this.dropped;
+        const note = selectedCount(selection) >= 2 ? total : 0;
+        if (selection === this.state && note === this.dropped) {
+            return;
+        }
+        this.commit(selection, note);
+    }
+
+    context(): SelectionActionContext {
+        return { paths: selectedPaths(this.state, this.rows), conn: this.opts.conn };
+    }
+
+    // The menu of a right click on a row. On a row of a selection of two or more, the actions that have a menu line act on
+    // the whole selection, in the bar's order, and the panel's own menu, whose lines act on that one row, goes under a
+    // line that says so: nothing in it reads as if it acted on every selected entry.
+    menuFor(
+        path: string,
+        name: string,
+        items: ContextMenuItem[],
+        actions: SelectionActionDecl[] = SelectionActions
+    ): ContextMenuItem[] {
+        if (this.count < 2 || !this.state.paths.has(path)) {
+            return items;
+        }
+        const wholeSelection: ContextMenuItem[] = actions
+            .filter((action) => action.menuKey != null)
+            .map((action) => ({
+                label: t(action.menuKey, { count: this.count }),
+                click: () => fireAndForget(async () => void (await action.run(this.context()))),
+            }));
+        return [
+            ...wholeSelection,
+            { type: "separator" },
+            { label: t("fileSelect.menu.only", { name }), submenu: items },
+        ];
+    }
+}
+
+export function useFileSelection(opts: FileSelectionOptions): FileSelection {
+    const [state, setState] = useState<Selection>(NoSelection);
+    const [dropped, setDropped] = useState(0);
+    const ref = useRef<FileSelection>(null);
+    if (ref.current == null) {
+        ref.current = new FileSelection();
+        ref.current.lastFilterKey = opts.filterKey;
+    }
+    const selection = ref.current;
+    selection.opts = opts;
+    selection.state = state;
+    selection.dropped = dropped;
+    selection.setState = setState;
+    selection.setDropped = setDropped;
+    useEffect(() => selection.reset(), [opts.folderKey]);
+    return selection;
+}
+
+// The listing hands its rows, in the order shown, to the selection it holds.
+export function useSelectionRows(selection: FileSelection, rows: SelectionRow[]) {
+    selection.rows = rows;
+    useEffect(() => selection.sync(), [rows, selection.opts.loading]);
+}
+
+// How the selection is told to assistive technology, whether or not the bar is drawn.
+export function selectionAnnouncement(count: number, tc: (key: string, count: number) => string): string {
+    return count >= 2 ? tc("fileSelect.announce", count) : "";
+}

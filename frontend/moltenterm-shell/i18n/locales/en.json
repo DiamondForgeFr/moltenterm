@@ -16304,6 +16304,32 @@
         "truncated": "Only the first {count} matches are listed",
         "clear": "Clear the filter"
     },
+    "fileSelect": {
+        "list": "Files and folders",
+        "bar": "Selection",
+        "selected": {
+            "one": "selected",
+            "other": "selected"
+        },
+        "announce": {
+            "one": "{count} entry selected",
+            "other": "{count} entries selected"
+        },
+        "hiddenLeft": {
+            "one": "{count} hidden by the filter left the selection",
+            "other": "{count} hidden by the filter left the selection"
+        },
+        "copyPaths": "Copy paths",
+        "copyPathsTip": "One full path per line",
+        "copied": "Copied",
+        "failed": "Could not copy",
+        "clear": "Clear the selection",
+        "clearTip": "Clear the selection (Esc)",
+        "menu": {
+            "copyPaths": "Copy {count} paths",
+            "only": "Only “{name}”"
+        }
+    },
     "agc": {
         "gate": {
             "thisAgent": "This agent",

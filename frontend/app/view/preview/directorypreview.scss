@@ -147,11 +147,12 @@
                         }
                     }
 
-                    &:nth-child(odd):not(.focused):not(:focus) {
+                    // MOLTENTERM-PATCH (#2899): a selected row (.mt-fsel, file-select.css) keeps its own fill
+                    &:nth-child(odd):not(.focused):not(:focus):not(.mt-fsel) {
                         background-color: var(--mt-line-1);
                     }
 
-                    &:hover:not(:focus):not(.focused) {
+                    &:hover:not(:focus):not(.focused):not(.mt-fsel) {
                         background-color: var(--mt-line-2);
                     }
 
