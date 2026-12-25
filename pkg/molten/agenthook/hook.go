@@ -174,13 +174,9 @@ func RunHookEvent(input HookInput, agent string, blockId string, call HookCaller
 	subagent := func(s string) error {
 		return call(AgentStateSetCommand, AgentStatesRoute, AgentStateRequest{BlockId: blockId, State: s, Agent: agent, Subagent: input.AgentId})
 	}
-	// The main session's transcript rides with its wait: a request cancelled at the terminal runs no hook, and only the
-	// transcript then says so (#3101).
 	waiting := func() error {
 		req := AgentStateRequest{BlockId: blockId, State: AgentStateWaiting, Agent: agent, Message: input.Message, TurnId: input.TurnId}
-		if input.AgentId == "" {
-			req.Transcript = absPath(input.TranscriptPath)
-		}
+		WaitOf(&req, input.AgentId, input.TranscriptPath)
 		return call(AgentStateSetCommand, AgentStatesRoute, req)
 	}
 	switch input.HookEventName {
@@ -272,6 +268,17 @@ func sessionStart(input HookInput, agent string, blockId string, call HookCaller
 		return fmt.Errorf("%s", strings.Join(errs, "; "))
 	}
 	return nil
+}
+
+// WaitOf says whose a waiting report is (#3101): the main session's carries its transcript, where a request cancelled
+// at the terminal, which runs no hook, is told; a sub-agent's question names that sub-agent instead. Every report of a
+// wait goes through it: this handler's, `molten agent state --stdin` and `molten agent permission`.
+func WaitOf(req *AgentStateRequest, agentId string, transcriptPath string) {
+	if agentId != "" {
+		req.WaitFor, req.Transcript = agentId, ""
+		return
+	}
+	req.Transcript = absPath(transcriptPath)
 }
 
 func absPath(path string) string {
