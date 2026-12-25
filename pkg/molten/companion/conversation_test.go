@@ -275,7 +275,7 @@ func TestConversationReasons(t *testing.T) {
 	f := makeConversationFixture(t, "claude-turns.jsonl")
 	m := f.m
 	f.env.lock.Lock()
-	f.env.runs["b-codex"] = molten.AgentRunInfo{BlockId: "b-codex", Agent: "codex", Running: true}
+	f.env.runs["b-codex"] = molten.AgentRunInfo{BlockId: "b-codex", Agent: "kimi", Running: true}
 	f.env.runs["b-remote"] = molten.AgentRunInfo{BlockId: "b-remote", Agent: "claude", Running: true}
 	f.env.runs["b-new"] = molten.AgentRunInfo{BlockId: "b-new", Agent: "claude", Started: time.Now().UnixMilli(), Running: true}
 	f.env.cwds["b-none"], f.env.cwds["b-codex"], f.env.cwds["b-remote"], f.env.cwds["b-new"] = t.TempDir(), t.TempDir(), t.TempDir(), t.TempDir()
@@ -351,7 +351,7 @@ func TestConversationIsLoadingBeforeTheFirstSearchForTheSession(t *testing.T) {
 	if v := waiting.conversation(0); v.Status != ConvStatusReason || v.MessageText.Code != "companion.newsession" {
 		t.Errorf("a session the agent has not written yet keeps its own words: %+v", v)
 	}
-	other := &watcher{hasRun: true, agent: "codex", status: StatusLoading}
+	other := &watcher{hasRun: true, agent: "kimi", status: StatusLoading}
 	if v := other.conversation(0); v.Status != ConvStatusReason || v.MessageText.Code != "conversation.agent" {
 		t.Errorf("an agent whose session is not read has its reason at once: %+v", v)
 	}

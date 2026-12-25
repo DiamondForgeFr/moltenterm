@@ -6,6 +6,7 @@ package companion
 import (
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -75,7 +76,8 @@ type ConversationView struct {
 	// state changes with no new turn.
 	Subagents []ConvSubagent `json:"subagents,omitempty"`
 	// Context: the share of the context window the agent says the session uses, only when it said so for this very session
-	// (contextuse.go); absent otherwise, and the view then shows no gauge.
+	// (contextuse.go), or its own transcript says it (Codex's token_count, codexconv.go); absent otherwise, and the view then
+	// shows no gauge.
 	Context *ConversationContext `json:"context,omitempty"`
 }
 
@@ -191,7 +193,7 @@ func (w *watcher) syncConversation() {
 		}
 		return
 	}
-	if held || w.adapter == nil || !conversationAgent(w.adapter.Id()) || w.m.now().Before(w.convRetryAt) {
+	if held || w.adapter == nil || !adapterReadsConversation(w.adapter) || w.m.now().Before(w.convRetryAt) {
 		return
 	}
 	if err := h.holdTimeline(); err != nil {
@@ -209,15 +211,18 @@ func (w *watcher) conversationKey() (string, int64) {
 	w.lock.Lock()
 	defer w.lock.Unlock()
 	defer w.lockSession()()
-	rev, sv := int64(0), int64(0)
+	rev, sv, own := int64(0), int64(0), "-"
 	if w.session != nil {
 		sv = w.session.Version
 		if tl := w.session.Timeline(); tl != nil {
 			rev = tl.Rev()
 		}
+		if c := w.session.ContextShare(); c != nil {
+			own = strconv.Itoa(c.Percent)
+		}
 	}
-	return fmt.Sprintf("%d/%d/%d/%d/%s", w.version, rev, sv, w.m.registry().Revision(w.blockId),
-		w.m.contexts.key(w.blockId, transcriptSessionId(w.path))), rev
+	return fmt.Sprintf("%d/%d/%d/%d/%s/%s", w.version, rev, sv, w.m.registry().Revision(w.blockId),
+		w.m.contexts.key(w.blockId, transcriptSessionId(w.path)), own), rev
 }
 
 func (w *watcher) publishConversationIfChanged() {
@@ -246,7 +251,7 @@ func (w *watcher) conversation(since int64) ConversationView {
 		v.Status = ConvStatusLoading
 		return v
 	}
-	if w.status == StatusLoading && w.path == "" && w.hasRun && w.messageText == nil && conversationAgent(w.agent) {
+	if w.status == StatusLoading && w.path == "" && w.hasRun && w.messageText == nil && w.m.readsConversation(w.agent) {
 		// The loop found the agent's run and has not yet looked for its session: "not found" is not the answer yet, and a
 		// view that took it for one would put the terminal back for a moment that is over by its next question.
 		v.Status = ConvStatusLoading
@@ -272,13 +277,16 @@ func (w *watcher) conversation(since int64) ConversationView {
 	v.Earlier = cut || tl.Earlier()
 	v.Subagents = convSubagents(w.m.withLeadWork(w.blockId, s.Subagents()))
 	v.Context = w.m.contexts.of(w.blockId, transcriptSessionId(w.path))
+	if v.Context == nil {
+		v.Context = s.ContextShare()
+	}
 	return v
 }
 
 // conversationReason tells why the block has no conversation to show, nil when it has one. The caller holds the lock.
 func (w *watcher) conversationReason() (*uimsg.Text, string) {
 	switch {
-	case w.agent != "" && !conversationAgent(w.agent):
+	case w.agent != "" && !w.m.readsConversation(w.agent):
 		return uimsg.Make("conversation.agent", "agent", molten.AgentDisplayName(w.agent)), "The conversation view is not available for this agent yet."
 	case w.status == StatusRemote:
 		return uimsg.Make("conversation.remote"), "The conversation view is not available for a remote terminal."
