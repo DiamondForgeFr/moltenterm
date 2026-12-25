@@ -25,10 +25,11 @@ func TestACancellationEndsTheTurnAsAHookWould(t *testing.T) {
 	if run.State != molten.AgentStateIdle || run.EndedAt == 0 || !run.StateByHook || run.StateAnswered {
 		t.Fatalf("the cancellation: %+v", run)
 	}
-	ended := run.EndedAt
+	ended, hooked := run.EndedAt, run.HookedAt
 	h.clock = h.clock.Add(3 * time.Second)
 	h.lateNotification(t, s, "")
-	if run, _ = h.states.runOf("b1"); run.State != molten.AgentStateIdle || run.EndedAt != ended || !run.StateByHook {
+	// HookedAt too: a hook noted after the cancellation would read as a sign that came after it (point 3 of findings-3097-8).
+	if run, _ = h.states.runOf("b1"); run.State != molten.AgentStateIdle || run.EndedAt != ended || !run.StateByHook || run.HookedAt != hooked {
 		t.Fatalf("the late report changed the run: %+v", run)
 	}
 	// The next turn's hooks confirm no answer: the Escape that cancelled answered nothing, and a request of that turn must

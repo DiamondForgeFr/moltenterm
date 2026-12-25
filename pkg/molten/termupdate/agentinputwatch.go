@@ -791,7 +791,7 @@ func (w *inputWatch) inputLocked(blockId string, run molten.AgentRunInfo, data [
 			last := submitted[len(submitted)-1]
 			kind := menuOpening(run.Agent, last)
 			turn := kind != menuSingle && kind != menuDeep && !startsNoTurn(run.Agent, last)
-			p.turnLine, p.turnForeign, p.turnHooked = turn, lineForeign, run.HookedAt
+			p.turnLine, p.turnForeign, p.turnHooked = turn, lineForeign, hookMark(run)
 		}
 	case len(submitted) > 0 && bytes.ContainsAny(data, "\r\n"):
 		p.queued += len(submitted)
@@ -854,6 +854,13 @@ func (p *paneInput) turnEnded(run molten.AgentRunInfo) {
 	if run.EndedAt > p.turnHooked || (run.StateByHook && run.HookedAt > p.turnHooked) {
 		p.turnLine = false
 	}
+}
+
+// hookMark is what a sign seen now is later compared with: the run's last hook, or the end of its turn when that came later.
+// A cancellation read in the transcript ends the turn with no hook (EndedAt, #3101), so a mark of HookedAt alone would take
+// that earlier end for a sign that came after (points 1 and 2 of the fourth review of #3102).
+func hookMark(run molten.AgentRunInfo) int64 {
+	return max(run.HookedAt, run.EndedAt)
 }
 
 // isStopKey: the keys that stop an agent's turn, typed alone (an arrow key also starts with Escape).
@@ -925,7 +932,7 @@ func (w *inputWatch) output(blockId string, data []byte) {
 	// A weak mark (strongAt) tells the mode and nothing of a menu: a menu's footer after it is still the screen's end.
 	switch {
 	case menuAt > strongAt:
-		p.menu.text, p.menu.textHooked, p.menu.textAnswered = true, run.HookedAt, run.Answered
+		p.menu.text, p.menu.textHooked, p.menu.textAnswered = true, hookMark(run), run.Answered
 		p.menu.textAt = w.now().UnixMilli()
 	case strongAt >= 0:
 		// The agent drew its prompt's footer after anything of a menu: the prompt is back, once the key that closed the menu

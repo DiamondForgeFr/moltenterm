@@ -357,7 +357,7 @@ func (u *Updater) typeConversation(ctx context.Context, req ConversationRequest)
 			r.Offer = OfferGoto
 			return refuse(r)
 		}
-		if in.Menu && !u.menuEndedByTranscript(blockId, in) {
+		if in.Menu && !u.menuEndedByTranscript(blockId, agent, in) {
 			r := refused(InputReasonMenuOpen, uimsg.Make("termupdate.conversation.menuopen", "agent", name),
 				fmt.Sprintf("%s shows a menu in its terminal: close it there first. Enter was not pressed.", name))
 			r.Offer = OfferGoto
@@ -530,7 +530,11 @@ func (u *Updater) rest(blockId string) string {
 // end, the interruption or a command's record; or the result of a call with no other call open, while the hooks of this run
 // say the agent does not work, since a parallel call's result is written while the question is still open. A menu a
 // submitted command opened is never ended this way, and whatever is not known proves nothing.
-func (u *Updater) menuEndedByTranscript(blockId string, in AgentInputState) bool {
+//
+// A result also ends the footer while the agent works when the gate answered the very request the footer stood for
+// (answeredByTheGate): the answer went through the permission hook, not the keyboard, so no key and no hook of the turn's
+// end tells it.
+func (u *Updater) menuEndedByTranscript(blockId string, agent string, in AgentInputState) bool {
 	if !in.MenuShown || in.MenuShownAt <= 0 || u.env.TranscriptLook == nil {
 		return false
 	}
@@ -544,10 +548,42 @@ func (u *Updater) menuEndedByTranscript(blockId string, in AgentInputState) bool
 	if look.ResultEndAt <= in.MenuShownAt {
 		return false
 	}
-	// The agent rests by a hook's own word: a state the agent states inferred (an Escape, then quiet) is a doubt, and refuses.
+	// The agent rests or works by a hook's own word: a state the agent states inferred (an Escape, then quiet) is a doubt,
+	// and refuses.
 	run, found := u.env.AgentRun(blockId)
-	return hooksTellTheState(in, run, found && run.Running) && run.StateByHook && run.State != molten.AgentStateWorking &&
-		run.State != molten.AgentStateWaiting
+	if !hooksTellTheState(in, run, found && run.Running) || !run.StateByHook || run.State == molten.AgentStateWaiting {
+		return false
+	}
+	if run.State != molten.AgentStateWorking {
+		return true
+	}
+	return u.answeredByTheGate(blockId, agent, in.MenuShownAt)
+}
+
+// dialogLead is how long before its PermissionRequest hook reaches wavesrv Claude Code may draw the dialog of that request:
+// it runs the hook and draws the dialog at the same time.
+const dialogLead = 2000
+
+// answeredByTheGate tells whether the dialog whose footer the screen showed last, at shownAt, was the request the gate
+// answered (the trial of #3102's sixth round: a permission allowed in the conversation view, then a message while the same
+// turn goes on). Every condition must hold:
+//  1. the permission hook of this run is active and its requests are followed (holdsApprovals): a dialog of the agent that
+//     goes through the hook, a permission or a question of the main session or of a sub-agent, is then a request in flight;
+//  2. no request of the terminal is in flight: none is on the screen, one handed back to the terminal included;
+//  3. the latest request an allow or a deny went back for was in flight when the footer was seen last (it began before it,
+//     give or take dialogLead) and was decided after it: the footer was that request's. A footer seen after the decision is
+//     another dialog's, and a footer seen before the request began is one that ran no hook (an MCP server's question).
+//
+// The caller also asks for a result written after the footer with no other call open (companion.TranscriptLook.ResultEndAt).
+func (u *Updater) answeredByTheGate(blockId string, agent string, shownAt int64) bool {
+	if u.env.RequestDecided == nil || u.env.RequestInFlight == nil || !u.holdsApprovals(blockId, agent) {
+		return false
+	}
+	if u.env.RequestInFlight(blockId) {
+		return false
+	}
+	began, decided := u.env.RequestDecided(blockId)
+	return began > 0 && began-dialogLead <= shownAt && decided > shownAt
 }
 
 // restoredText tells whether the agent's prompt may hold the message it was stopped on (#3097), and whether a person typed

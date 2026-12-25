@@ -55,7 +55,25 @@ type flight struct {
 	answered int
 }
 
+// flightDecision is the latest request of a terminal that an allow or a deny went back for: when it began and when it was
+// decided (Unix milliseconds), and the run it came from.
+type flightDecision struct {
+	began   int64
+	decided int64
+	run     RunRef
+}
+
 var activeGate atomic.Pointer[Gate]
+
+// RequestDecided tells when the latest request of the terminal's agent that an allow or a deny went back for began and was
+// decided (Gate.RequestDecided); zeros when the gate does not run.
+func RequestDecided(blockId string) (began int64, decided int64) {
+	g := activeGate.Load()
+	if g == nil {
+		return 0, 0
+	}
+	return g.RequestDecided(blockId)
+}
 
 // RequestInFlight tells whether a permission request of the terminal's agent may be on its screen now. False when the gate
 // does not run: no request is followed then (RequestsFollowed), and the caller decides what that allows.
@@ -151,9 +169,27 @@ func (g *Gate) DecideRequest(blockId string, seq int64) {
 			continue
 		}
 		f.entries = append(f.entries[:i:i], f.entries[i+1:]...)
+		g.decided[blockId] = flightDecision{began: e.at, decided: g.env.Now().UnixMilli(), run: f.run}
 		break
 	}
 	g.dropEmptyFlightLocked(blockId, f)
+}
+
+// RequestDecided tells when the latest request of the terminal's agent that an allow or a deny went back for began and was
+// decided: zeros when none was, or when it came from a run that no longer holds the terminal. Only the decision of the
+// request itself counts, by its number: a request that left the gate any other way is still on the agent's screen.
+func (g *Gate) RequestDecided(blockId string) (began int64, decided int64) {
+	signs := g.signsOf(blockId)
+	g.lock.Lock()
+	defer g.lock.Unlock()
+	d, ok := g.decided[blockId]
+	if !ok {
+		return 0, 0
+	}
+	if !signs.have || !signs.running || (d.run.Known() && signs.run.Known() && !SameRun(d.run, signs.run)) {
+		return 0, 0
+	}
+	return d.began, d.decided
 }
 
 func (g *Gate) dropEmptyFlightLocked(blockId string, f *flight) {

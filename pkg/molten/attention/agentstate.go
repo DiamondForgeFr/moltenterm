@@ -705,6 +705,12 @@ func (a *agentStates) applyReportLocked(req molten.AgentStateRequest, rec *agent
 			a.agentHookedLocked(rec.agent)
 		}
 	}
+	if late && req.Subagent == "" && rec.state == molten.AgentStateIdle && rec.cancelledPath == req.Transcript {
+		// Claude Code's Notification for the request the developer already cancelled (agentcancel.go). It is dropped before
+		// anything of the turn is noted (noTurn, HookedAt, the answer): its hook says nothing new, and a HookedAt it moved
+		// would read as a sign after the cancellation (point 3 of the fourth review of #3102).
+		return nil, "", nil
+	}
 	guessed := rec.fromActivity && previous == molten.AgentStateWorking
 	// A start that finds a turn its hooks reported (a resume racing the first prompt) has had its turn; any other
 	// report is a turn's.
@@ -728,10 +734,6 @@ func (a *agentStates) applyReportLocked(req molten.AgentStateRequest, rec *agent
 		// prompt): the start only makes the states precise. A working state only the output guessed (#3101: Claude Code
 		// drawing its first screen, maybe animated, before its SessionStart hook ran) said nothing of a turn: the start
 		// shows idle at once, and the session's first turn is its hooks' to report (noTurn).
-		return nil, "", nil
-	}
-	if late && rec.state == molten.AgentStateIdle && rec.cancelledPath == req.Transcript {
-		// Claude Code's Notification for the request the developer already cancelled (agentcancel.go).
 		return nil, "", nil
 	}
 	if req.State != molten.AgentStateWaiting {
