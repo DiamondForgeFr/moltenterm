@@ -2290,6 +2290,8 @@
             "shownWaiting": "Répondez dans le terminal : le champ revient dès que c'est fait.",
             "shownMenu": "{name} a ouvert un menu. Utilisez-le dans le terminal, puis revenez écrire.",
             "shownOff": "Ce que vous écrivez ici n'arrive pas dans la session de {name}. Écrivez dans le terminal.",
+            "shownWaitingReadonly": "Répondez dans le terminal\u00a0: la conversation reprend dès que c'est fait.",
+            "shownMenuReadonly": "{name} a ouvert un menu. Utilisez-le dans le terminal\u00a0: la conversation reprend ensuite.",
             "readonlyTitle": "À écrire dans le terminal",
             "readonly": "Cette conversation montre la session de {name} au fil de l'eau. Écrire à {name} d'ici n'est pas encore possible\u00a0: écrivez dans son terminal.",
             "shownKept": "Votre texte est gardé.",
@@ -13281,6 +13283,7 @@
             "conversation": {
                 "toolong": "Ce message dépasse {max} caractères : raccourcissez-le. Rien n'a été tapé.",
                 "notyet": "Écrire à {agent} depuis la conversation n'est pas encore possible : écrivez dans son terminal. Rien n'a été tapé.",
+                "stopnotyet": "Arrêter {agent} depuis la conversation n'est pas encore possible\u00a0: arrêtez-le dans son terminal. Rien n'a été tapé.",
                 "slashstart": "Un message qui commence par / est lu par {agent} comme une commande : écrivez l'une de ses commandes seule sur une ligne, ou commencez le message par un mot. Rien n'a été tapé.",
                 "modestart": "Un message qui commence par ! # ou & n'est pas lu par {agent} comme un message : commencez-le par un mot. Rien n'a été tapé.",
                 "mentionend": "Un message qui se termine par une mention @ est complété par {agent} au lieu d'être envoyé : ajoutez un mot après elle. Rien n'a été tapé.",

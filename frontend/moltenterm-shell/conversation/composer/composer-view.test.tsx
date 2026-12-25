@@ -371,6 +371,104 @@ describe("the field of an agent whose terminal takes nothing from here (FR-CONV-
         expect(html).toContain('data-testid="composer-field"');
     });
 
+    it("never promises the field comes back while the agent asks: nothing is written here, the conversation goes on", () => {
+        const { model } = makeModel({ ...Codex, waiting: true });
+        model.edit("a draft of the writer");
+        const html = draw(model);
+        expect(html).toContain('data-why="waiting"');
+        expect(html).toContain("Answer it in the terminal: this conversation goes on once you have.");
+        expect(html).not.toContain("the field comes back");
+        expect(html).not.toContain("Your text is kept.");
+        expect(html).not.toContain('data-testid="composer-back"');
+        expect(html).toContain('data-testid="composer-shown-goto"');
+    });
+
+    it("offers no way back to a field there is none of, even for a menu the terminal shows", () => {
+        const { model, facts } = makeModel(Codex);
+        globalStore.set(model.menuAtom, globalStore.get(facts).run);
+        const html = draw(model);
+        expect(html).toContain('data-why="menu"');
+        expect(html).toContain("Use it in the terminal: this conversation goes on from there.");
+        expect(html).not.toContain("come back to write");
+        expect(html).not.toContain('data-testid="composer-back"');
+    });
+
+    it("keeps the promise of the field for an agent the view writes to", () => {
+        const { model } = makeModel({ waiting: true });
+        expect(draw(model)).toContain("Answer it in the terminal: the field comes back once you have.");
+    });
+
+    it("says it in French, with the space before the colon", async () => {
+        const { model } = makeModel({ ...Codex, waiting: true });
+        I18nModel.getInstance().setLanguageSetting("fr");
+        await I18nModel.getInstance().whenReady();
+        const html = draw(model);
+        expect(html).toContain("Répondez dans le terminal\u00a0: la conversation reprend dès que c&#x27;est fait.");
+        expect(html).not.toContain("le champ revient");
+    });
+
+    describe("the question it waits on", () => {
+        const Asking = (...questions: string[]): ConversationState =>
+            Shown({
+                turns: [
+                    {
+                        key: "t1",
+                        rev: 1,
+                        items: [
+                            {
+                                key: "i1",
+                                rev: 1,
+                                kind: "tool",
+                                tool: {
+                                    name: "request_user_input",
+                                    family: "question",
+                                    approval: true,
+                                    asked: questions.map((question) => ({ question })),
+                                },
+                            },
+                        ],
+                    },
+                ],
+            });
+
+        it("draws the whole text of each question the record holds, above the way to the terminal", () => {
+            const { model } = makeModel({ ...Codex, waiting: true });
+            const whole = "Which of the two themes should the settings page follow when the system theme changes?";
+            const html = drawWith(model, Asking(whole, "Keep the old layout for the narrow window?"));
+            expect(html).toContain('data-testid="composer-shown-questions"');
+            expect(html).toContain(whole);
+            expect(html).toContain("Keep the old layout for the narrow window?");
+            expect(html.indexOf(whole)).toBeLessThan(html.indexOf('data-testid="composer-shown-goto"'));
+        });
+
+        it("draws nothing of it when the record holds no question", () => {
+            const { model } = makeModel({ ...Codex, waiting: true });
+            expect(draw(model)).not.toContain('data-testid="composer-shown-questions"');
+        });
+
+        it("draws nothing of it once the question has its answer, or for a turn that is over", () => {
+            const { model } = makeModel({ ...Codex, waiting: true });
+            const answered = Asking("Which theme?");
+            answered.turns[0].items[0].tool.done = true;
+            expect(drawWith(model, answered)).not.toContain('data-testid="composer-shown-questions"');
+            const ended = Asking("Which theme?");
+            ended.turns[0].ended = true;
+            expect(drawWith(model, ended)).not.toContain('data-testid="composer-shown-questions"');
+        });
+
+        it("is left out for an agent the view writes to: its card is the question", () => {
+            const { model } = makeModel({ waiting: true });
+            expect(drawWith(model, Asking("Which theme?"))).not.toContain('data-testid="composer-shown-questions"');
+        });
+
+        it("draws a question as text, never as markup", () => {
+            const { model } = makeModel({ ...Codex, waiting: true });
+            const html = drawWith(model, Asking("<img src=x onerror=alert(1)> which one?"));
+            expect(html).not.toContain("<img");
+            expect(html).toContain("&lt;img src=x onerror=alert(1)&gt; which one?");
+        });
+    });
+
     it("draws no native title and no word that names the machine, and is worded in French", async () => {
         const { model } = makeModel(Codex);
         expect(draw(model)).not.toMatch(/ title=/);

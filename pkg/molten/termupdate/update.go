@@ -113,6 +113,13 @@ type Env struct {
 	// Integration is the agent hookup report of a terminal's run: whether its permission hook is active (check 4 of the
 	// conversation view). nil: it is not known to be.
 	Integration func(blockId string) (molten.AgentIntegrationReport, bool)
+	// PermissionHookRan tells whether the permission hook of the terminal's run reached wavesrv (keepawake.PermissionHookRan):
+	// an agent that runs it only once the developer trusted it (molten.AgentHookNeedsTrust) has its hook active, in the
+	// report, before it runs it. nil: it did not.
+	PermissionHookRan func(blockId string) bool
+	// ConversationWrites says which agents the conversation view writes to, and which queue what is typed while they work.
+	// nil: ConversationWrites, the table; a test gives another to try an agent the table does not name yet.
+	ConversationWrites func(agent string) (writes bool, queues bool)
 	// ConversationRest: what the transcript of the terminal's agent shows (companion.ConversationRest): at rest, open (a
 	// call waits for its result, or a turn is open), none yet, or not known; nil: not known.
 	ConversationRest func(blockId string) string

@@ -151,6 +151,13 @@ func ConversationWrites(agent string) (writes bool, queues bool) {
 	return false, false
 }
 
+func (u *Updater) conversationWrites(agent string) (writes bool, queues bool) {
+	if u.env.ConversationWrites != nil {
+		return u.env.ConversationWrites(agent)
+	}
+	return ConversationWrites(agent)
+}
+
 var slashName = regexp.MustCompile(`^/[A-Za-z][A-Za-z0-9_:.-]*(\s|$)`)
 var commandAlone = regexp.MustCompile(`^/[a-z][a-z0-9_:.-]*$`)
 
@@ -242,7 +249,7 @@ func (u *Updater) typeConversation(ctx context.Context, req ConversationRequest)
 	if req.Agent != "" && req.Agent != agent {
 		return convRefusal(base(refusedNotForeground(name, molten.AgentDisplayName(req.Agent))), false)
 	}
-	writes, queuing := ConversationWrites(agent)
+	writes, queuing := u.conversationWrites(agent)
 	if !writes {
 		r := refused(InputReasonNotYet, uimsg.Make("termupdate.conversation.notyet", "agent", name),
 			fmt.Sprintf("Writing to %s from the conversation is not available yet: write in its terminal. Nothing was typed.", name))
@@ -514,11 +521,19 @@ func (u *Updater) agentWorking(blockId string) bool {
 
 // holdsApprovals tells whether the run's permission hook is active and the requests it makes are followed, so that a request
 // it makes while a message is typed is seen (check 4). Without the report, the hook is not known to run; without the gate,
-// no request is seen at all.
+// no request is seen at all. An agent that runs the hook only once the developer trusted it has it active in the report as
+// soon as it was added, so it also needs the sign that it ran in this run: a request that reached wavesrv. Without it, a
+// dialog the agent draws while the message waits is invisible.
 func (u *Updater) holdsApprovals(blockId string, agent string) bool {
 	if u.env.Integration == nil || u.env.RequestsFollowed == nil || !u.env.RequestsFollowed() {
 		return false
 	}
 	report, ok := u.env.Integration(blockId)
-	return ok && report.Agent == agent && report.CanHoldApprovals()
+	if !ok || report.Agent != agent || !report.CanHoldApprovals() {
+		return false
+	}
+	if molten.AgentHookNeedsTrust(agent) {
+		return u.env.PermissionHookRan != nil && u.env.PermissionHookRan(blockId)
+	}
+	return true
 }

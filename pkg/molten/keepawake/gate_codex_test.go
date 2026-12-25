@@ -40,6 +40,17 @@ func codexRequest(tool string, input map[string]any) PermissionRequest {
 	return req
 }
 
+// hookRanInTheRun is what the first request of a trusted hook leaves: the run now in the terminal is known to run it.
+func (g *gateService) hookRanInTheRun(blockId string) {
+	g.t.Helper()
+	run, ok := g.runs[blockId]
+	ref, tracked := runRefOf(run, ok)
+	if !tracked {
+		g.t.Fatalf("%s has no run to know a hook of", blockId)
+	}
+	g.s.hooks.mark(blockId, ref)
+}
+
 func codexPatch(lines ...string) map[string]any {
 	body := append([]string{"*** Begin Patch"}, lines...)
 	return map[string]any{"command": strings.Join(append(body, "*** End Patch"), "\n")}
@@ -92,6 +103,10 @@ func TestGateHoldsACodexPermissionForTheViewAndAnswersItsHook(t *testing.T) {
 		}
 		if d := g.timerAt(timersBefore).d; d != codexHoldMs*time.Millisecond {
 			t.Fatalf("%s: held for %v, the hook's budget is %v", shape.name, d, codexHoldMs*time.Millisecond)
+		}
+		// The countdown on the card is read from this field: it is the hook's own limit, never the 127 s of Claude Code's.
+		if want := g.gateFixture.env().Now().Add(codexHoldMs * time.Millisecond).UnixMilli(); shown.Deadline != want {
+			t.Fatalf("%s: the request goes back to the terminal at %d, the hook's budget ends at %d", shape.name, shown.Deadline, want)
 		}
 		if !g.inFlight() {
 			t.Fatalf("%s: a held request is not in flight", shape.name)
@@ -152,6 +167,78 @@ func TestGateAnswersACodexPermissionOnlyForItsRunAndItsTerminal(t *testing.T) {
 	if a := recvAnswer(t, out); a.Decision != "" {
 		t.Fatalf("the hook of a run that is gone was answered %+v", a)
 	}
+}
+
+// What one run's hook did says nothing of another's: Codex runs MoltenTerm's hook only once the developer trusted it, so the
+// sign that it runs is the first request of the run's own hook, and a Codex in another terminal, the same terminal after Codex
+// restarted, and a hook that is not the run's own are none. The view is told its requests are held only for a run seen to
+// run the hook. Claude Code never needs the sign, so its run is as available as it was.
+func TestACodexHookSeenInOneRunSaysNothingOfAnotherRun(t *testing.T) {
+	g := makeCodexGateService(t)
+	ctx := context.Background()
+	g.reports["block-2"] = molten.AgentIntegrationReport{
+		BlockId: "block-2", Agent: molten.AgentIdCodex, HoldsApprovals: true,
+		Added: []molten.IntegrationItem{{Kind: molten.IntegrationCoffeeApproval}},
+	}
+	g.runs["block-2"] = molten.AgentRunInfo{
+		BlockId: "block-2", Agent: molten.AgentIdCodex, Running: true, Pid: 5252, PidStartMs: gateAgentStart, SessionId: gateSession,
+	}
+	g.setBlock("block-2", BlockInfo{WorkspaceId: "ws-a"})
+	g.reports["block-3"] = claudeReport("block-3")
+	g.runs["block-3"] = molten.AgentRunInfo{
+		BlockId: "block-3", Agent: molten.AgentIdClaude, Running: true, Pid: 5353, PidStartMs: gateAgentStart, SessionId: gateSession,
+	}
+	g.setBlock("block-3", BlockInfo{WorkspaceId: "ws-a"})
+
+	untrusted := func(name string, block string) {
+		t.Helper()
+		got := g.s.watchFor(ctx, block, testView)
+		if got.Holds || got.Available || got.ReasonText == nil || got.ReasonText.Code != "keepawake.session.codexuntrusted" {
+			t.Fatalf("%s: %s is shown as trusted: %+v", name, block, got)
+		}
+	}
+	trusted := func(name string, block string) {
+		t.Helper()
+		if got := g.s.watchFor(ctx, block, testView); !got.Holds || !got.Available {
+			t.Fatalf("%s: %s is not shown as trusted: %+v", name, block, got)
+		}
+	}
+	shell := func() PermissionRequest { return codexRequest("Bash", map[string]any{"command": "ls"}) }
+
+	untrusted("no request yet", "block-1")
+	untrusted("no request yet", "block-2")
+	trusted("a Claude Code run never needs the sign", "block-3")
+
+	nested := shell()
+	nested.Pid = gateOtherHook
+	g.answerNow(nested)
+	untrusted("the hook of a run that the terminal's run started", "block-1")
+	elsewhere := shell()
+	elsewhere.FromBlock = false
+	g.answerNow(elsewhere)
+	untrusted("a request that is not from the terminal", "block-1")
+	anotherAgent := shell()
+	anotherAgent.Agent = molten.AgentIdClaude
+	g.answerNow(anotherAgent)
+	untrusted("a request of another agent than the run's", "block-1")
+
+	g.answerNow(shell())
+	trusted("the run's own hook", "block-1")
+	untrusted("a Codex in another terminal", "block-2")
+	trusted("a Claude Code run never needs the sign", "block-3")
+
+	run := g.runs["block-1"]
+	run.Pid, run.PidStartMs = gateOtherAgent, gateAgentStart+9100
+	g.runs["block-1"] = run
+	untrusted("the same terminal after Codex restarted", "block-1")
+	old := shell()
+	g.answerNow(old)
+	untrusted("the hook of the run that ended", "block-1")
+	restarted := shell()
+	restarted.Pid = gateOtherHook
+	g.answerNow(restarted)
+	trusted("the new run's own hook", "block-1")
+	untrusted("a Codex in another terminal", "block-2")
 }
 
 // What the developer cannot read in full is never allowed from a window, and the deny list's requests stay in the terminal with
@@ -264,7 +351,7 @@ func TestACodexQuestionIsNeverHeldAndIsAnsweredInTheTerminal(t *testing.T) {
 	}
 	for _, ask := range asks {
 		g := makeCodexGateService(t)
-		g.s.hooks.mark(molten.AgentIdCodex)
+		g.hookRanInTheRun("block-1")
 		g.s.watchFor(context.Background(), "block-1", testView)
 		req := codexRequest(ask.tool, ask.input)
 		if held, unread, handled := g.s.questionOf(req); held.Wait != "" || unread || handled {
@@ -291,7 +378,7 @@ func TestACodexQuestionIsNeverHeldAndIsAnsweredInTheTerminal(t *testing.T) {
 // No mode and no coffee answers a question of Codex either: an allow never reaches one.
 func TestNoModeAndNoCoffeeAnswersACodexQuestion(t *testing.T) {
 	g := makeCodexGateService(t)
-	g.s.hooks.mark(molten.AgentIdCodex)
+	g.hookRanInTheRun("block-1")
 	if result := g.autonomous(gateSession, ModeAlways, ""); result.Status != ModeSet {
 		t.Fatalf("mode %+v", result)
 	}

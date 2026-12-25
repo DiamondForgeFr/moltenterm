@@ -1053,7 +1053,7 @@ func (tl *Timeline) unknown(label string, at int64) {
 		return
 	}
 	item.Count = 1
-	item.Text = cutRunes(oneLine(termtext.Plain(label)), convLabelRunes)
+	item.Text = cutRunes(termtext.RevealHidden(oneLine(termtext.Plain(label))), convLabelRunes)
 	tl.lastUnknown = item
 	tl.settle(item)
 }

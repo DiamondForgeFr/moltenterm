@@ -4,8 +4,9 @@
 // The conversation of a Codex session (FR-CONV-004, #3071) on an invented session: the same host, list and field as Claude Code's
 // (conversation-composer.preview.tsx), with what the Codex adapter gives it: its own tools (exec_command, apply_patch, the plan
 // of update_plan, request_user_input), its model and the share of its context window from its transcript. Five frames: the agent
-// at work, a turn finished, a permission request held for the view, a question of Codex's own (which only its terminal can
-// answer, so the field gives way to the line that says so), and the field in the state it stays in for Codex: read-only, with
+// at work, a turn finished, a permission request held for the view (counting down from the 12 s of Codex's hook), a question
+// of Codex's own (which only its terminal can answer: the field gives way to the question as the record holds it, whole, and the
+// line that says where to answer), and the field in the state it stays in for Codex: read-only, with
 // its words and the way to the terminal, because every check of the write path has no source of truth for Codex's terminal yet.
 // There is no backend: the agent's state and the gate's request are set by hand, and nothing is typed anywhere.
 // ?frame=<name> shows one frame alone, ?lang=fr the French, ?theme=light the light theme, ?width=N the width (360 for the
@@ -46,6 +47,8 @@ const say = (en: string, fr: string) => (language === "fr" ? fr : en);
 const Width = Number(query.get("width")) || 760;
 const Height = Number(query.get("height")) || 560;
 const Only = query.get("frame");
+
+const CodexHookBudgetMs = 12_000;
 
 const T0 = Date.now() - 60_000;
 const sec = (n: number) => T0 + n * 1000;
@@ -138,13 +141,23 @@ const waitsForYou = ready([
     ]),
 ]);
 
-const question = say("Can a promo code also give free shipping?", "Un code promo peut-il aussi offrir la livraison ?");
+const question = say(
+    "Can a promo code also give free shipping, or is the free shipping threshold checked on the total before the code is taken off?",
+    "Un code promo peut-il aussi offrir la livraison, ou le seuil de livraison offerte se vérifie-t-il sur le total avant que le code soit déduit ?"
+);
+// What the adapter gives for the question tool: the questions of the call as the record holds them, and no target.
 const asksYou = ready([
     turn([
         ask(),
         said(say("I need to know one thing before I go on.", "J'ai besoin d'un renseignement avant de continuer."), 4),
         tool(20, { name: "apply_patch", family: "edit", target: "src/cart/total.ts", added: 2, removed: 3 }),
-        tool(30, { name: "request_user_input", family: "question", target: question, done: false, approval: true }),
+        tool(30, {
+            name: "request_user_input",
+            family: "question",
+            asked: [{ question }],
+            done: false,
+            approval: true,
+        }),
     ]),
 ]);
 
@@ -165,7 +178,9 @@ const permission = (blockId: string): PermitRequest => ({
     cwd: "/work/demo-shop",
     at: Date.now(),
     state: "held",
-    deadline: Date.now() + 112_000,
+    // Codex's hook may wait 12 s for an answer (its trust fixes the budget), so the card counts down from there: the limit is
+    // the request's own, which the gate computes from the hook's budget.
+    deadline: Date.now() + CodexHookBudgetMs,
 });
 
 const frames: Frame[] = [
@@ -208,6 +223,11 @@ globalStore.set(AgentStates.getInstance().dataAtom, {
 // gives for Codex: its terminal takes nothing from here.
 setComposerDeps((blockId): ComposerDeps => {
     const frame = frames.find((f) => blockOf(f) === blockId);
+    const request = atom(frame.request?.(blockId) ?? (null as PermitRequest));
+    if (frame.request != null) {
+        // A real request goes back to the terminal after its 12 s; the page keeps asking, so the frame stays on the card.
+        globalThis.setInterval(() => globalStore.set(request, frame.request(blockId)), CodexHookBudgetMs - 2_000);
+    }
     return {
         facts: atom(factsOf(infoOf(frame))),
         send: () => new Promise(() => {}),
@@ -215,7 +235,7 @@ setComposerDeps((blockId): ComposerDeps => {
         now: () => Date.now(),
         after: () => () => {},
         gotoTerminal: () => {},
-        request: atom(frame.request?.(blockId) ?? (null as PermitRequest)),
+        request,
         answer: () => new Promise(() => {}),
         watch: () => () => {},
     };

@@ -30,6 +30,7 @@ import {
     sessionTitle,
     toolState,
     visibleSubagents,
+    waitingQuestions,
 } from "./conversation-model";
 
 const item = (key: string, rev: number, extra: Partial<ConvItem> = {}): ConvItem => ({
@@ -401,6 +402,57 @@ describe("the lines a finished question leaves in the conversation (AC-12)", () 
         expect(askedLines(ask({ asked: undefined }))).toBeNull();
         expect(askedLines({ name: "Bash", family: "command", done: true, asked: [{ question: "x" }] })).toBeNull();
         expect(askedLines(null)).toBeNull();
+    });
+});
+
+describe("the question an agent waits on, as the record holds it", () => {
+    const waiting = (extra: Partial<ConvToolCall> = {}, turn: Partial<ConvTurn> = {}): ConversationState => ({
+        ...emptyConversation("ready"),
+        turns: [
+            {
+                key: "t1",
+                rev: 1,
+                ...turn,
+                items: [
+                    { key: "i0", rev: 1, kind: "text", text: "One thing first." },
+                    {
+                        key: "i1",
+                        rev: 2,
+                        kind: "tool",
+                        tool: {
+                            name: "request_user_input",
+                            family: "question",
+                            approval: true,
+                            asked: [{ question: "Which theme?" }, { question: "Keep the layout?" }],
+                            ...extra,
+                        },
+                    },
+                ],
+            },
+        ],
+    });
+
+    it("gives every question of the call that waits, in order", () => {
+        expect(waitingQuestions(waiting())).toEqual(["Which theme?", "Keep the layout?"]);
+    });
+
+    it("gives nothing once the call has its result, when the turn is over, or when the call asks nothing", () => {
+        expect(waitingQuestions(waiting({ done: true }))).toEqual([]);
+        expect(waitingQuestions(waiting({}, { ended: true }))).toEqual([]);
+        expect(waitingQuestions(waiting({ asked: [] }))).toEqual([]);
+        expect(waitingQuestions(waiting({ asked: undefined }))).toEqual([]);
+        expect(waitingQuestions(waiting({ family: "command" }))).toEqual([]);
+        expect(waitingQuestions(emptyConversation("ready"))).toEqual([]);
+        expect(waitingQuestions(null)).toEqual([]);
+    });
+
+    it("reads the last turn only", () => {
+        const state = waiting();
+        state.turns = [
+            { ...waiting({ asked: [{ question: "An old one?" }] }).turns[0], key: "t0", ended: true },
+            ...state.turns,
+        ];
+        expect(waitingQuestions(state)).toEqual(["Which theme?", "Keep the layout?"]);
     });
 });
 

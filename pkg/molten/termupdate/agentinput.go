@@ -101,6 +101,9 @@ type AgentInputRequest struct {
 	Effort string `json:"effort,omitempty"`
 	// Model: the model alias to switch to (model only, #573), "" to open the agent's own picker.
 	Model string `json:"model,omitempty"`
+	// FromConversation: the conversation view sends it (its stop button). It types into the terminal only for an agent the
+	// view writes to (ConversationWrites), whatever its window shows: the command panel's own commands carry no such mark.
+	FromConversation bool `json:"fromconversation,omitempty"`
 }
 
 type AgentInputResult struct {
@@ -236,6 +239,12 @@ func (u *Updater) AgentInput(ctx context.Context, req AgentInputRequest) AgentIn
 	base := func(r AgentInputResult) AgentInputResult {
 		r.Agent, r.AgentName = agent, name
 		return r
+	}
+	if writes, _ := u.conversationWrites(agent); req.FromConversation && !writes {
+		r := refused(InputReasonNotYet, uimsg.Make("termupdate.conversation.stopnotyet", "agent", name),
+			fmt.Sprintf("Stopping %s from the conversation is not available yet: stop it in its terminal. Nothing was typed.", name))
+		r.Offer = OfferGoto
+		return base(r)
 	}
 	cmd, ok := agentcontinuity.FindAgentCommand(agent, req.Action)
 	if !ok {

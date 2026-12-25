@@ -190,14 +190,15 @@ func makeService() *service {
 		ExpectOwn:   s.inputs.expectOwn,
 		WatchOwn:    s.inputs.watchOwn,
 		// A permission request of the agent that may be on its screen is the gate's own to know (keepawake/flight.go).
-		RequestInFlight:  keepawake.RequestInFlight,
-		RequestsFollowed: keepawake.RequestsFollowed,
-		Integration:      attention.AgentIntegration,
-		ConversationRest: companion.ConversationRest,
-		ImagePath:        s.images.PathOf,
-		ImageMax:         companion.ConversationImageMax,
-		Placeholders:     Placeholders{Floor: s.inputs.placeholderFloor, Watch: s.inputs.watchPlaceholders, Unknown: s.inputs.promptUnknown},
-		SessionCommands:  sessionCommands,
+		RequestInFlight:   keepawake.RequestInFlight,
+		RequestsFollowed:  keepawake.RequestsFollowed,
+		PermissionHookRan: keepawake.PermissionHookRan,
+		Integration:       attention.AgentIntegration,
+		ConversationRest:  companion.ConversationRest,
+		ImagePath:         s.images.PathOf,
+		ImageMax:          companion.ConversationImageMax,
+		Placeholders:      Placeholders{Floor: s.inputs.placeholderFloor, Watch: s.inputs.watchPlaceholders, Unknown: s.inputs.promptUnknown},
+		SessionCommands:   sessionCommands,
 		EffortLevels: func(agent string, model string) []string {
 			return agentcontinuity.EffortLevels(agentEnv(), agent, model)
 		},
