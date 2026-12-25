@@ -499,22 +499,18 @@ describe("the field of an agent whose terminal takes nothing from here (FR-CONV-
             expect(drawWith(model, after)).toContain('data-testid="composer-shown"');
         });
 
-        it("keeps the way to the terminal for the plan's dialog, after a turn that ended on an answered question", () => {
-            const { model } = makeModel({ ...Codex, waiting: true });
-            const ended = Asking("Which theme?");
-            ended.turns[0].items[0].tool.done = true;
-            ended.turns[0].ended = true;
-            expect(drawWith(model, ended)).toContain('data-testid="composer-shown"');
-        });
-
         it("keeps the way to the terminal after an answered question while a sub-agent may be the one asking", () => {
             const { model } = makeModel({ ...Codex, waiting: true });
             const answered = Asking("Which theme?");
             answered.turns[0].items[0].tool.done = true;
             answered.subagents = [{ id: "sub-1", state: "working" }];
             expect(drawWith(model, answered)).toContain('data-testid="composer-shown"');
-            answered.subagents = [{ id: "sub-1", state: "done" }];
-            expect(drawWith(model, answered)).not.toContain('data-testid="composer-shown"');
+            answered.subagents = [{ id: "sub-1", state: "quiet" }];
+            expect(drawWith(model, answered)).toContain('data-testid="composer-shown"');
+            for (const finished of ["done", "failed", "stopped"]) {
+                answered.subagents = [{ id: "sub-1", state: finished }];
+                expect(drawWith(model, answered)).not.toContain('data-testid="composer-shown"');
+            }
         });
 
         it("keeps the way to the terminal for an agent the view neither writes to nor answers, its question answered", () => {

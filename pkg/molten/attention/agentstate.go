@@ -160,12 +160,14 @@ type agentRecord struct {
 	fromRollout   bool
 	rolloutTurn   string
 	rolloutTurnAt int64
-	// waitFor: the waiting state is a sub-agent's dialog (the report's WaitFor), not the main session's: the main
-	// session's turn neither ends it nor makes it late (codexrollout.go, rule 6).
-	waitFor string
-	// planWait: the waiting state is Codex's "Implement this plan?" dialog, after the turn of that id completed a plan
-	// (codexrollout.go, rule 7).
-	planWait string
+	// The dialogs the pane is known to show and that nothing proved closed (codexdialogs.go): no rest is published while
+	// one is open. subWaits: the sub-agents whose dialog is open (their reports' WaitFor), oldest first; planWait: the turn
+	// whose "Implement this plan?" dialog is open; dialogAt: when the first of them opened; dialogMessage: what the wait
+	// says.
+	subWaits      []string
+	planWait      string
+	dialogAt      int64
+	dialogMessage string
 	// noTurn: the session started (a Start report: a launch, /clear, a resume) and no report of a turn came since. It
 	// has no background job of its own yet, so no turn can start unannounced (#2871): its output, maybe an animated
 	// welcome screen that never goes quiet, never means working (#3101).
@@ -380,6 +382,10 @@ func (a *agentStates) markDirtyLocked(blockId string) {
 }
 
 func (a *agentStates) setStateLocked(blockId string, rec *agentRecord, state string, message string) bool {
+	if atRest(state) && dialogOpen(rec) {
+		// The one check of codexdialogs.go: a rest is never set while a known dialog is not proved closed.
+		state, message = molten.AgentStateWaiting, rec.dialogMessage
+	}
 	if rec.state == state && rec.message == message {
 		return false
 	}
@@ -388,7 +394,11 @@ func (a *agentStates) setStateLocked(blockId string, rec *agentRecord, state str
 		a.stateSeq++
 		rec.stateSeq = a.stateSeq
 		rec.fromActivity = false
-		rec.fromRollout, rec.rolloutTurn, rec.rolloutTurnAt, rec.waitFor, rec.planWait = false, "", 0, "", ""
+		rec.fromRollout, rec.rolloutTurn, rec.rolloutTurnAt = false, "", 0
+		if state == molten.AgentStateWorking {
+			// Codex works again after its plan's dialog: the dialog closed (codexdialogs.go).
+			rec.planWait = ""
+		}
 		rec.byHook, rec.answered = false, false
 		rec.waitTranscript, rec.waitOffset, rec.cancelUntil, rec.waitTyped, rec.waitDisarmed, rec.waitSince, rec.waitBack = "", 0, 0, 0, false, 0, false
 		rec.cancelledPath, rec.cancelledEnd, rec.cancelledAt, rec.interruptedAt = "", 0, 0, 0
@@ -496,6 +506,10 @@ func (a *agentStates) applyShellMark(blockId string, mark ShellMark) {
 }
 
 func (a *agentStates) attention(blockId string, signal AttentionSignal) {
+	if molten.AttentionAgentState(signal.Title, signal.Message) == molten.AgentStateWaiting {
+		// A Codex wait may be its plan's dialog: the plan's record, written just before, is read first (codexdialogs.go).
+		a.readRolloutNow(blockId)
+	}
 	a.lock.Lock()
 	defer a.lock.Unlock()
 	rec := a.records[blockId]
@@ -517,6 +531,7 @@ func (a *agentStates) attention(blockId string, signal AttentionSignal) {
 		state = molten.AgentStateDone
 	}
 	a.setStateLocked(blockId, rec, state, "")
+	a.planDialogLocked(blockId, rec)
 }
 
 // input sees what the user types in a terminal: Enter in a pane whose agent waits (or is done) is an answer. The
@@ -535,8 +550,8 @@ func (a *agentStates) input(blockId string, data []byte) {
 		typedInWaitLocked(rec, data)
 	}
 	a.armCancelReadLocked(blockId, now, data)
-	if rec := a.records[blockId]; rec != nil && rec.running && len(data) == 1 && data[0] == 0x1b && a.subagentWaitClosedLocked(blockId, rec) {
-		// Escape refuses a Codex sub-agent's dialog, which no record of the pane's own rollout tells (codexrollout.go, rule 6).
+	if rec := a.records[blockId]; rec != nil && rec.running && len(data) == 1 && data[0] == 0x1b && a.dialogKeyLocked(blockId, rec, false) {
+		// Escape refuses the known dialog the pane shows, which no record of the pane's own rollout tells (codexdialogs.go).
 		return
 	}
 	if isInterruptKey(data) {
@@ -553,7 +568,7 @@ func (a *agentStates) input(blockId string, data []byte) {
 	switch rec.state {
 	case molten.AgentStateWaiting:
 		// A Codex wait whose turn its rollout shows open goes on with that turn (codexrollout.go, rule 3).
-		if a.planAnsweredLocked(blockId, rec) || a.subagentWaitClosedLocked(blockId, rec) || a.rolloutAnsweredLocked(blockId, rec) {
+		if a.dialogKeyLocked(blockId, rec, true) || a.rolloutAnsweredLocked(blockId, rec) {
 			break
 		}
 		// The idle that stands for an answer is not a rest: the agent goes on, or asks the next question, and no hook said so.
@@ -746,12 +761,17 @@ func (a *agentStates) applyReportLocked(req molten.AgentStateRequest, rec *agent
 		// nothing ends, so it is dropped before anything of it is noted, as the late wait above.
 		return nil, "", nil
 	}
+	if dialogReportDropped(rec, req) {
+		// A rest, or a report of the plan's own turn, while a known dialog is open (codexdialogs.go): it says nothing of
+		// the dialog, and notifies nothing.
+		return nil, "", nil
+	}
 	guessed := rec.fromActivity && previous == molten.AgentStateWorking
 	// A start that finds a turn its hooks reported (a resume racing the first prompt) has had its turn; any other
 	// report is a turn's.
 	rec.noTurn = req.Start && req.Subagent == "" && (guessed || (previous != molten.AgentStateWorking && previous != molten.AgentStateWaiting))
 	if req.Subagent != "" {
-		a.subagentReportedLocked(req.BlockId, rec, req.Subagent)
+		a.subagentStoppedLocked(req.BlockId, rec, req.Subagent, req.State)
 		a.subagentLocked(req.BlockId, rec, req.Subagent, req.State)
 		return nil, "", nil
 	}
@@ -794,6 +814,11 @@ func (a *agentStates) applyReportLocked(req molten.AgentStateRequest, rec *agent
 		rec.byHook, rec.answered = true, false
 	}
 	a.rolloutReportedLocked(rec, req)
+	if req.State == molten.AgentStateWaiting && req.WaitFor != "" && rec.rollout != nil {
+		a.openSubWaitLocked(rec, req.WaitFor, message)
+	} else if req.State == molten.AgentStateWaiting {
+		a.planDialogLocked(req.BlockId, rec)
+	}
 	a.waitedLocked(rec, req, waitSize, entered)
 	if (previous == req.State && !released) || (req.State != molten.AgentStateWaiting && req.State != molten.AgentStateDone) {
 		return nil, "", nil

@@ -58,19 +58,18 @@ import (
 //     see a stretch of the file (the file shrank, grew past the bound, or held one record longer than the read), which
 //     leaves it to the output, the process's end, and for a working of no turn the output's quiet.
 //  6. A sub-agent's dialog (a waiting report with WaitFor) is not of the main session's turn: the sub-agent runs in its
-//     own rollout, and the main turn may end while its dialog is open. Rules 1 and 4 leave it alone. It ends on Enter or a
-//     lone Escape typed in it (the dialog's answer or refusal), on a report of that sub-agent (it runs again, or stopped),
-//     on a report of the main session, and with the process: working when the main turn is open, else the answered idle.
+//     own rollout, and the main turn may end while its dialog is open. Rules 1 and 4 leave it alone. Several may be open
+//     at once, and each stays until a proof closes it (codexdialogs.go): no rest is published while one is left.
 //  7. A turn of this run that completed a plan (item_completed Plan) and then ended by its task_complete record, not a
 //     turn_aborted, leaves Codex's own "Implement this plan?" dialog open, which no record or hook names: the pane waits,
-//     once for that turn, and only while no turn began after it. The turn's own done (Stop, the notify) closes nothing;
-//     read before the end record, as it most often is, it reads the rollout at once and, the plan known, opens the wait
-//     itself, with no rest in between (the end record then holds it, a turn_aborted ends it at rest). It
-//     ends on the next turn's start (working), on Enter (working from the key, a working of no turn until the plan's
-//     turn starts, which the output's quiet ends when the answer was to stay in Plan mode), on a lone Escape (the answered
-//     idle), on a report of the main session's work, and with the process. A key
-//     that closes it otherwise (a number) leaves it waiting until one of those: the safe side, since nothing is typed into
-//     a waiting pane.
+//     once for that turn, and only while no turn began after it. Known from the end record, from the turn's done (read
+//     before the end record, as it most often is, it reads the rollout at once), or from the terminal's own notification
+//     of the dialog, which comes first: whichever comes first opens the wait, with no rest in between, and a turn_aborted
+//     ends it at rest. It ends on the next turn's start (working), on Enter (working from the key, a working of no turn
+//     until the plan's turn starts, which the output's quiet ends when the answer was to stay in Plan mode), on a lone
+//     Escape (the answered idle), and with the process.
+//  8. No rest is ever published while a dialog of rule 6 or 7 is not proved closed: one check, where a state is set
+//     (setStateLocked), turns any rest into the dialog's wait, and the proofs that close a dialog are in codexdialogs.go.
 //
 // Enter that does not close the dialog (the first question of two, a text field) shows working while the dialog stays open:
 // the safe side, since nothing is typed into a pane that works.
@@ -437,12 +436,14 @@ func (a *agentStates) applyRollout(r rolloutRead, c rolloutChunk) {
 	a.rolloutStateLocked(r.blockId, rec, f)
 }
 
-// runStart is when the run's process started: the rollout's proof names it, else the run's own start.
+// runStart is when the run's process started: the rollout's proof names it, else the process found. Never the record's own
+// start alone, which is when wavesrv heard of the run (a wavesrv restarted while a turn runs): 0 when the process's start
+// is unknown, so no turn is counted older than the run on that alone.
 func runStart(rec *agentRecord, f *rolloutFollow) int64 {
 	if f.pidStart > 0 {
 		return f.pidStart
 	}
-	return rec.started
+	return max(rec.pidStart, 0)
 }
 
 // endBefore ends the turns begun before at and left open: a process that started after them cannot be running them.
@@ -457,7 +458,7 @@ func (f *rolloutFollow) endBefore(at int64) {
 // stateTurn is the turn a working or waiting state is of, by the rules at the top of this file; nil when the rollout
 // knows none.
 func (f *rolloutFollow) stateTurn(rec *agentRecord) *rolloutTurn {
-	if rec.state == molten.AgentStateWaiting && rec.waitFor != "" {
+	if rec.state == molten.AgentStateWaiting && len(rec.subWaits) > 0 {
 		// Rule 6: a sub-agent's dialog is of none of the main session's turns.
 		return nil
 	}
@@ -503,18 +504,24 @@ func atRest(state string) bool {
 // rolloutStateLocked sets the state the rollout's turns give, by the rules at the top of this file.
 func (a *agentStates) rolloutStateLocked(blockId string, rec *agentRecord, f *rolloutFollow) {
 	now := a.now().UnixMilli()
-	if rec.state == molten.AgentStateWaiting && rec.planWait != "" {
-		// Rule 7: the plan's dialog closed on a next turn (the plan is being implemented).
-		if t := f.open(); t != nil && t.id != rec.planWait {
-			a.setStateLocked(blockId, rec, molten.AgentStateWorking, "")
-			rec.fromRollout, rec.rolloutTurn, rec.rolloutTurnAt = true, t.id, 0
+	if dialogOpen(rec) {
+		if t := f.open(); t != nil && t.id != rec.planWait && t.start > rec.dialogAt {
+			// A turn begun after the dialogs opened: the terminal took a prompt, none is open (codexdialogs.go).
+			closeDialogsLocked(rec)
+			if rec.state == molten.AgentStateWaiting {
+				a.setStateLocked(blockId, rec, molten.AgentStateWorking, "")
+				rec.fromRollout, rec.rolloutTurn, rec.rolloutTurnAt = true, t.id, 0
+				return
+			}
+		} else if t := f.turn(rec.planWait); t != nil && t.end != 0 && t.planEnd == 0 {
+			// Rule 7: a plan's wait the done or the terminal opened before the end record, and a turn_aborted ends it.
+			rec.planWait = ""
+			a.rolloutRestLocked(blockId, rec, t.end)
 			return
 		}
-		// A wait the done opened before the end record: a turn_aborted ends it at rest.
-		if t := f.turn(rec.planWait); t != nil && t.end != 0 && t.planEnd == 0 {
-			a.rolloutRestLocked(blockId, rec, t.end)
+		if rec.state == molten.AgentStateWaiting {
+			return
 		}
-		return
 	}
 	if rec.state == molten.AgentStateWorking || rec.state == molten.AgentStateWaiting {
 		t := f.stateTurn(rec)
@@ -561,9 +568,8 @@ func (a *agentStates) rolloutPlanWaitLocked(blockId string, rec *agentRecord, f 
 	if t == nil || !t.plan || t.planEnd == 0 || t.planShown || t.start < runStart(rec, f) {
 		return false
 	}
-	t.planShown = true
 	a.setStateLocked(blockId, rec, molten.AgentStateWaiting, rolloutPlanMessage)
-	rec.planWait = t.id
+	a.openPlanWaitLocked(rec, t)
 	return true
 }
 
@@ -579,19 +585,24 @@ func (a *agentStates) rolloutPlanDoneLocked(blockId string, rec *agentRecord, re
 	if req.TurnId == "" {
 		t = f.open()
 	}
+	// A turn whose end record was read with the done has its dialog from that read already (rolloutPlanWaitLocked).
 	if t == nil || !t.plan || t.planShown || t.end != 0 || t.start == 0 || t.start < runStart(rec, f) {
 		return false
 	}
-	t.planShown = true
 	a.forgetSubagentsLocked(blockId, rec)
 	a.setStateLocked(blockId, rec, molten.AgentStateWaiting, rolloutPlanMessage)
-	rec.planWait = t.id
+	a.openPlanWaitLocked(rec, t)
 	return true
 }
 
 // rolloutRestLocked: the turn the state stood for ended at end. The dialog of a wait closed with it, so the key typed in it
 // answers nothing more; the rest is the rollout's, not a hook's.
 func (a *agentStates) rolloutRestLocked(blockId string, rec *agentRecord, end int64) {
+	if dialogOpen(rec) {
+		// The turn ended with a dialog still open: its wait, which keeps the sub-agents it is of (codexdialogs.go).
+		a.setStateLocked(blockId, rec, molten.AgentStateIdle, "")
+		return
+	}
 	began := rec.since
 	a.forgetSubagentsLocked(blockId, rec)
 	a.setStateLocked(blockId, rec, molten.AgentStateIdle, "")
@@ -629,10 +640,6 @@ func rolloutLateReportLocked(rec *agentRecord, req molten.AgentStateRequest) boo
 	if f == nil || req.Subagent != "" || req.Start || req.WaitFor != "" {
 		return false
 	}
-	if rec.state == molten.AgentStateWaiting && rec.planWait != "" && req.State != molten.AgentStateWorking && req.State != molten.AgentStateWaiting {
-		// Rule 7: the plan turn's own done (the Stop hook, the notify) comes as its dialog opens, and closes nothing.
-		return true
-	}
 	if req.TurnId == "" {
 		return req.State == molten.AgentStateDone && rec.state == molten.AgentStateWaiting && rolloutOpenTurnLocked(rec) != nil
 	}
@@ -653,9 +660,6 @@ func (a *agentStates) rolloutReportedLocked(rec *agentRecord, req molten.AgentSt
 	if req.Subagent != "" || req.Start {
 		return
 	}
-	if req.State == molten.AgentStateWaiting {
-		rec.waitFor = req.WaitFor
-	}
 	f := rec.rollout
 	if f == nil || req.TurnId == "" || req.WaitFor != "" {
 		return
@@ -667,43 +671,6 @@ func (a *agentStates) rolloutReportedLocked(rec *agentRecord, req molten.AgentSt
 		if t := f.turn(req.TurnId); t != nil && t.end == 0 {
 			t.end = a.now().UnixMilli()
 		}
-	}
-}
-
-// subagentWaitClosedLocked ends a Codex sub-agent's dialog (rule 6), or the plan's (rule 7): working when the main turn is
-// open, else the answered idle. False when the pane's state is no such dialog.
-func (a *agentStates) subagentWaitClosedLocked(blockId string, rec *agentRecord) bool {
-	if rec.rollout == nil || rec.state != molten.AgentStateWaiting || (rec.waitFor == "" && rec.planWait == "") {
-		return false
-	}
-	if t := rec.rollout.open(); t != nil {
-		a.setStateLocked(blockId, rec, molten.AgentStateWorking, "")
-		rec.fromRollout, rec.rolloutTurn, rec.rolloutTurnAt = true, t.id, 0
-		return true
-	}
-	if a.setStateLocked(blockId, rec, molten.AgentStateIdle, "") {
-		rec.answered = true
-	}
-	return true
-}
-
-// planAnsweredLocked: Enter in the plan's dialog (rule 7) most often accepts the plan, whose turn starts a moment later.
-// The pane works from the key on, never at rest in between; a working of no turn, it is the output's to end when the
-// answer was "stay in Plan mode" (rule 4).
-func (a *agentStates) planAnsweredLocked(blockId string, rec *agentRecord) bool {
-	if rec.rollout == nil || rec.state != molten.AgentStateWaiting || rec.planWait == "" {
-		return false
-	}
-	a.setStateLocked(blockId, rec, molten.AgentStateWorking, "")
-	rec.fromRollout = true
-	return true
-}
-
-// subagentReportedLocked: a report of the sub-agent whose dialog the pane shows says it runs again, or stopped: the dialog
-// was answered (from the view's card too, which types nothing) or refused.
-func (a *agentStates) subagentReportedLocked(blockId string, rec *agentRecord, id string) {
-	if rec.waitFor == id {
-		a.subagentWaitClosedLocked(blockId, rec)
 	}
 }
 
