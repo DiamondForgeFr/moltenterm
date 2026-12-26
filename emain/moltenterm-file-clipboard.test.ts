@@ -207,7 +207,11 @@ describe("the moltenterm-copy-file channel", () => {
     });
 
     it("is registered once, as an application channel", () => {
-        expect([...handlers.keys()]).toEqual(["moltenterm-copy-file"]);
+        expect([...handlers.keys()]).toEqual([
+            "moltenterm-copy-file",
+            "moltenterm-copy-files",
+            "moltenterm-read-clipboard-files",
+        ]);
     });
 
     it("refuses a page, a webview or a subframe, and writes nothing", async () => {

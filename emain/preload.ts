@@ -129,6 +129,8 @@ contextBridge.exposeInMainWorld("api", {
     revealNativePath: (filePath: string) => ipcRenderer.send("reveal-native-path", filePath), // MOLTENTERM-PATCH (#1575)
     copyFileToClipboard: (filePath: string) => ipcRenderer.invoke("moltenterm-copy-file", filePath), // MOLTENTERM-PATCH (#2115): emain/moltenterm-file-clipboard.ts
     trashItem: (filePath: string) => ipcRenderer.invoke("moltenterm-trash-item", filePath), // MOLTENTERM-PATCH (#2899): emain/moltenterm-file-trash.ts
+    copyFilesToClipboard: (filePaths: string[]) => ipcRenderer.invoke("moltenterm-copy-files", filePaths), // MOLTENTERM-PATCH (#2899): emain/moltenterm-file-clipboard.ts
+    readClipboardFiles: () => ipcRenderer.invoke("moltenterm-read-clipboard-files"), // MOLTENTERM-PATCH (#2899): emain/moltenterm-file-clipboard.ts
     openThirdPartyNotices: () => ipcRenderer.invoke("moltenterm-open-third-party-notices"), // MOLTENTERM-PATCH (#2126)
     openWorkspaceWindow: (workspaceId: string) => ipcRenderer.invoke("moltenterm-open-workspace-window", workspaceId), // MOLTENTERM-PATCH (#2476): emain/moltenterm-contexts-ipc.ts
     captureScreenshot: (rect: Rectangle, opts?: { width?: number; flatSkipTop?: number }) =>

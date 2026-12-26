@@ -8,6 +8,8 @@ export type PreviewEnv = WaveEnvSubset<{
         onQuicklook: WaveEnv["electron"]["onQuicklook"];
         copyFileToClipboard: WaveEnv["electron"]["copyFileToClipboard"]; // MOLTENTERM-PATCH (#2115)
         trashItem: WaveEnv["electron"]["trashItem"]; // MOLTENTERM-PATCH (#2899)
+        copyFilesToClipboard: WaveEnv["electron"]["copyFilesToClipboard"]; // MOLTENTERM-PATCH (#2899)
+        readClipboardFiles: WaveEnv["electron"]["readClipboardFiles"]; // MOLTENTERM-PATCH (#2899)
     };
     rpc: {
         ConnEnsureCommand: WaveEnv["rpc"]["ConnEnsureCommand"];
