@@ -215,7 +215,7 @@ describe("the Integration list while a group merge runs (#2318)", () => {
         expect(list([33, 34])).toContain("Merge these 2 in this order…");
         const alone = list([34]);
         expect(alone).not.toContain(block);
-        expect(alone).toContain('data-testid="reviews-batch-banner"');
+        expect(alone).not.toContain('data-testid="reviews-batch-banner"');
     });
 
     it("leaves the block to a queue of validated pull requests, and to the other projects", () => {

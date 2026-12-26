@@ -1,14 +1,14 @@
 // Copyright 2026, DiamondForge
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// The merge queue block, the status line after a merge, and a card's place in the queue (#1062).
+// The merge queue block and a card's place in the queue (#1062). The message after a merge is reviews-report.test.tsx's.
 
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { I18nModel } from "../i18n/i18n";
 import { phrase } from "../i18n/phrase";
 import { ReviewCheck, ReviewPr } from "./reviews-model";
-import { AfterMergeLine, MergeQueueBlock, QueuedAskLine } from "./reviews-queue";
+import { MergeQueueBlock, QueuedAskLine } from "./reviews-queue";
 import type { MergeQueue } from "./reviews-queue-model";
 import { ReviewRow } from "./reviews-view";
 
@@ -143,36 +143,6 @@ describe("merge queue views (#1062)", () => {
             />
         );
         expect(html).not.toContain("reviews-queue-merge");
-    });
-
-    it("says what changed after a merge, with Hand the rebase over and Later", () => {
-        const html = renderToStaticMarkup(
-            <AfterMergeLine
-                after={{
-                    merged: [1206, 1201],
-                    needs: [{ number: 1202, after: 1201, paths: ["a"], pathcount: 1 }],
-                    read: 1,
-                }}
-                busy={false}
-                onHandOver={() => {}}
-                onClose={() => {}}
-            />
-        );
-        expect(html).toContain(
-            "✓ #1206 and #1201 merged. #1202 touches the same lines as #1201: it now needs a rebase."
-        );
-        expect(html).toContain("Hand the rebase over");
-        expect(html).toContain("Later");
-        const none = renderToStaticMarkup(
-            <AfterMergeLine
-                after={{ merged: [1206], needs: [], read: 1 }}
-                busy={false}
-                onHandOver={() => {}}
-                onClose={() => {}}
-            />
-        );
-        expect(none).toContain("✓ #1206 merged. No other pull request needs a rebase.");
-        expect(none).not.toContain("Hand the rebase over");
     });
 
     it("gives a queued card its rank and its place in the order; every step's Validate looks the same (#1108)", () => {

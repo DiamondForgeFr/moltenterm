@@ -9,7 +9,7 @@
 
 import type { AgentStatesData } from "../agent-state-model";
 import { batchWorkItem, withBatchAgent } from "./reviews-batch-agent";
-import { batchActive, batchLaunchFailed, batchRowMark, groupHoldOf, type BatchRun } from "./reviews-batch-model";
+import { batchLaunchFailed, batchRowMark, groupHoldOf, type BatchRun } from "./reviews-batch-model";
 import {
     CardInput,
     CardState,
@@ -206,14 +206,8 @@ export function sectionsByTurn(
     })).filter((s) => s.prs.length > 0);
 }
 
-// batchBannerTurn (#2141): where the merge queue's banner sits. A queue that runs holds every other merge, so its
-// banner, with Cancel, heads the list whatever the sort (null); an ended one stays in "In progress" until hidden.
-export function batchBannerTurn(run: BatchRun): CardTurn {
-    return batchActive(run) ? null : "waiting";
-}
-
-// withTurnShown: the sections with turn's present, empty when no card is in it, at its place in TurnOrder. The merge
-// queue's banner lives in "In progress" (#1123, #1876): the section shows while the queue does, cards or not.
+// withTurnShown: the sections with turn's present, empty when no card is in it, at its place in TurnOrder. The pointer
+// a finished merge queue leaves (#1128) lives in "In progress": the section shows while it does, cards or not.
 export function withTurnShown(sections: TurnSection[], turn: CardTurn, shown: boolean): TurnSection[] {
     if (!shown || sections.some((s) => s.turn === turn)) {
         return sections;
@@ -223,7 +217,7 @@ export function withTurnShown(sections: TurnSection[], turn: CardTurn, shown: bo
     return [...rtn, { turn, prs: [] }, ...sections.slice(rtn.length)];
 }
 
-// queueSectionOf (#1876): where the merge queue and the after-merge line sit. The queue is the merge action of the PRs
+// queueSectionOf (#1876): where the merge queue and the merge report's message (#3122) sit. The queue is the merge action of the PRs
 // the developer can merge now, so it heads "Ready to merge" (its call to action), not "Needs you", which holds what is
 // stuck. Without that section, at the top of "Needs you" when it comes first; null: above the sections.
 export function queueSectionOf(sections: readonly TurnSection[]): CardTurn {

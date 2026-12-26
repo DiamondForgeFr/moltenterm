@@ -10596,18 +10596,6 @@
                 "hidden": "↓ {pr}, in a folded section · {paths}",
                 "hiddenNoPaths": "↓ {pr}, in a folded section"
             },
-            "after": {
-                "aria": "What changed after the merge",
-                "mergedOne": "✓ {prs} merged.",
-                "merged": "✓ {prs} merged.",
-                "needs": "#{number} touches the same lines as #{after}: it now needs a rebase.",
-                "needsNoPaths": "#{number} conflicts with #{after}: it now needs a rebase.",
-                "nothing": "No other pull request needs a rebase.",
-                "handOver": "Hand the rebase over",
-                "handOverTitle": "Asks the agent of each pull request named to rebase it; nothing starts before this click.",
-                "later": "Later",
-                "close": "Close"
-            },
             "ask": {
                 "rebase": "Hand the rebase to {name} after its task",
                 "other": "Hand it to {name} after its task",
@@ -10623,6 +10611,61 @@
                 "noAgent": "{name} no longer works on the branch: the queued ask was not sent.",
                 "failed": "The queued ask could not reach {name}."
             }
+        },
+        "mergeReport": {
+            "aria": "What the merge did",
+            "merged": {
+                "one": "{prs} merged into {base}.",
+                "other": "{prs} merged into {base}."
+            },
+            "none": "no PR merged.",
+            "run": {
+                "group": {
+                    "done": "Group merge finished: {what}",
+                    "stopped": "Group merge stopped: {what}",
+                    "cancelled": "Group merge cancelled: {what}",
+                    "interrupted": "Group merge interrupted when MoltenTerm restarted: {what}"
+                },
+                "queue": {
+                    "done": "Merge queue finished: {what}",
+                    "stopped": "Merge queue stopped: {what}",
+                    "cancelled": "Merge queue cancelled: {what}",
+                    "interrupted": "Merge queue interrupted when MoltenTerm restarted: {what}"
+                }
+            },
+            "left": {
+                "stopped": "{pr} is not merged: {why}.",
+                "stoppedText": "{pr} is not merged. {why}",
+                "failed": "{pr} was not merged: {why}.",
+                "failedText": "{pr} was not merged. {why}",
+                "notReached": {
+                    "one": "{prs} was not reached.",
+                    "other": "{prs} were not reached."
+                }
+            },
+            "why": {
+                "failing": "checks failing ({names})",
+                "failingNoNames": "checks failing",
+                "blocked": "GitHub blocks the merge (a review or a rule)",
+                "conflict": "it still conflicts with {base} after the rebase",
+                "citimeout": "its checks did not finish in time",
+                "draft": "it is a draft",
+                "closed": "it was closed",
+                "headmoved": "its branch kept moving",
+                "pushed": "it was pushed after your validation and is back in review"
+            },
+            "needs": "{pr} touches the same lines as {after}: it now needs a rebase.",
+            "needsNoPaths": "{pr} conflicts with {after}: it now needs a rebase.",
+            "drafts": {
+                "one": "Draft now in conflict with {base}: {prs}.",
+                "other": "Drafts now in conflict with {base}: {prs}."
+            },
+            "handOver": "Hand the rebase over",
+            "handOverTitle": "Asks the agent of each pull request named to rebase it; nothing starts before this click.",
+            "later": "Later",
+            "close": "Close",
+            "closeMessage": "Close this message",
+            "goTo": "Go to {pr}"
         },
         "forecast": {
             "computing": "Forecasting conflicts…",

@@ -1,9 +1,10 @@
 // Copyright 2026, DiamondForge
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// What sits inside a framed surface, flat (#2753) on invented data: the merge queue in the "Ready to merge" block, and the
-// batch merge's rows of "In progress". ?form=card draws the queue and the ended banner as the cards they were inside a
-// block (what the rule replaced), ?form=flat (the default) as rows of the block. ?dialog=batch shows the batch merge's
+// What sits inside a framed surface, flat (#2753) on invented data: the merge queue and the merge report's message in the
+// "Ready to merge" block, the message of a stopped queue in "Needs you", and the pointer of "In progress"; the banner of a
+// running queue heads the panel, on its ground. ?form=card draws the queue and the messages as the cards they were
+// inside a block (what the rule replaced), ?form=flat (the default) as rows of the block. ?dialog=batch shows the batch merge's
 // confirmation and ?dialog=agent the agent choice, whose lists are flat in their dialog. ?lang=fr shows French, ?theme=light the light theme, ?w= the
 // width of the frame (640 px by default).
 
@@ -15,6 +16,7 @@ import type { BatchItem, BatchPlan, BatchRun } from "../../moltenterm-shell/revi
 import type { ReviewPr } from "../../moltenterm-shell/reviews/reviews-model";
 import { MergeQueueBlock } from "../../moltenterm-shell/reviews/reviews-queue";
 import type { MergeQueue } from "../../moltenterm-shell/reviews/reviews-queue-model";
+import { MergeReportMessage } from "../../moltenterm-shell/reviews/reviews-report";
 import { BlockCount, BlockRows, SectionBlock } from "../../moltenterm-shell/suite/suite";
 import { suiteIcon } from "../../moltenterm-shell/suite/suite-icons";
 import { installPreviewRpc } from "../mock/preview-rpc";
@@ -104,10 +106,13 @@ const Ended: BatchRun = {
     items: [item(415), item(412)],
 };
 
-const Stopped: BatchRun = {
+const Running: BatchRun = {
     ...Ended,
-    id: "stopped",
-    items: [item(415), item(412, { state: "failed", reason: "conflict" })],
+    id: "running",
+    state: "running",
+    current: 1,
+    endedat: undefined,
+    items: [item(415), item(412, { state: "rebasing" }), item(403, { state: "queued" })],
 };
 
 const Pointer: BatchRun = { ...Ended, id: "pointer", dismissed: true, blockid: "ada" };
@@ -165,6 +170,38 @@ export function NoFrameInFramePreview() {
             />
         );
     }
+    const merged = (
+        <MergeReportMessage
+            report={{ merged: [415, 412], needs: [], drafts: [], read: 0, base: "develop", seq: 1 }}
+            onHandOver={() => {}}
+            onClose={() => {}}
+            onGoTo={() => {}}
+        />
+    );
+    const stopped = (
+        <MergeReportMessage
+            report={{
+                merged: [415],
+                needs: [],
+                drafts: [],
+                read: 0,
+                base: "develop",
+                seq: 1,
+                run: {
+                    id: "stopped",
+                    base: "develop",
+                    group: true,
+                    state: "done",
+                    merged: [415],
+                    left: [item(412, { state: "failed", reason: "conflict" })],
+                    endedat: Now,
+                },
+            }}
+            onHandOver={() => {}}
+            onClose={() => {}}
+            onGoTo={() => {}}
+        />
+    );
     const queue = (
         <MergeQueueBlock
             queue={Queue}
@@ -182,41 +219,32 @@ export function NoFrameInFramePreview() {
     );
     return (
         <div className="df-tile-room flex flex-col gap-6 p-4" style={{ width }} data-testid="no-frame-in-frame-preview">
+            <BatchBanner run={Running} />
             <SectionBlock
                 icon={suiteIcon("release")}
                 title={text("Ready to merge", "Prêtes à fusionner")}
                 count={<BlockCount>3</BlockCount>}
                 summary={text("3 ready, CI green, nothing open", "3 prêtes, CI verte, rien d'ouvert")}
             >
-                {inBlock ? <BlockRows>{queue}</BlockRows> : queue}
-            </SectionBlock>
-            <SectionBlock
-                icon={suiteIcon("ci")}
-                title={text("In progress", "En cours")}
-                count={<BlockCount>2</BlockCount>}
-                summary={text("The group merge ended", "La fusion groupée est terminée")}
-            >
                 {inBlock ? (
                     <BlockRows>
-                        <BatchBanner run={Ended} inBlock />
+                        {merged}
+                        {queue}
                     </BlockRows>
                 ) : (
-                    <BatchBanner run={Ended} />
+                    <>
+                        {merged}
+                        {queue}
+                    </>
                 )}
             </SectionBlock>
             <SectionBlock
-                icon={suiteIcon("ci")}
-                title={text("In progress", "En cours")}
+                icon={suiteIcon("release")}
+                title={text("Needs you", "À vous")}
                 count={<BlockCount>1</BlockCount>}
                 summary={text("The group merge stopped on a PR", "La fusion groupée s'est arrêtée sur une PR")}
             >
-                {inBlock ? (
-                    <BlockRows>
-                        <BatchBanner run={Stopped} inBlock />
-                    </BlockRows>
-                ) : (
-                    <BatchBanner run={Stopped} />
-                )}
+                {inBlock ? <BlockRows>{stopped}</BlockRows> : stopped}
             </SectionBlock>
             <SectionBlock
                 icon={suiteIcon("ci")}

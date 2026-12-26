@@ -6,13 +6,11 @@ import { I18nModel } from "../i18n/i18n";
 import { wordPhrase } from "../i18n/phrase";
 import type { Forecast, ForecastRow } from "./reviews-forecast-model";
 import type { ReviewPr, ReviewsAnswer } from "./reviews-model";
+import { reportOfRead } from "./reviews-merge-report";
 import {
-    afterMergeOf,
-    afterMergeText,
     cardRelations,
     edgeLine,
     forgetMerged,
-    joinAfterMerge,
     keptOut,
     mergeQueue,
     queueCanMerge,
@@ -177,7 +175,7 @@ describe("merge queue (#1062)", () => {
         expect(wordPhrase(back.cards[1201].tag)).toBe("⇄ conflict with #1202 · src/theme.ts");
     });
 
-    it("says what changed after #1206 and #1201 merged, and strikes them through until the next read", () => {
+    it("finds the steps that merged, forgets them once reported, and strikes them through at the head of the queue", () => {
         const queue = mergeQueue(Shop, Ready, Listed);
         const memory = queueMemory(queue, Shop, Listed);
         const left = Listed.filter((p) => p.number !== 1206 && p.number !== 1201);
@@ -192,38 +190,33 @@ describe("merge queue (#1062)", () => {
             ],
             githubat: 42,
         };
-        const after = afterMergeOf(memory, answer, left);
-        expect({ ...after, ids: undefined }).toEqual({
+        const conflicting = left.map((p) => (p.number === 1202 ? { ...p, merge: "conflicts" as const } : p));
+        const report = reportOfRead(memory, answer, conflicting);
+        expect({ ...report, ids: undefined, titles: undefined }).toEqual({
             merged: [1206, 1201],
             needs: [{ number: 1202, after: 1201, paths: ["src/theme.ts"], pathcount: 1 }],
+            drafts: [],
             read: 42,
+            base: "",
+            seq: 1,
         });
-        expect(wordPhrase(afterMergeText(after))).toBe(
-            "✓ #1206 and #1201 merged. #1202 touches the same lines as #1201: it now needs a rebase."
-        );
         // The merge queue's own rebases are not handed over twice.
-        expect(afterMergeOf(memory, answer, left, (n) => n === 1202).needs).toEqual([]);
-        expect(wordPhrase(afterMergeText(afterMergeOf(memory, answer, left, (n) => n === 1202)))).toBe(
-            "✓ #1206 and #1201 merged. No other pull request needs a rebase."
-        );
+        expect(reportOfRead(memory, answer, conflicting, (n) => n === 1202).needs).toEqual([]);
         // Reported once: the forecast recomputes on the new base meanwhile.
-        expect(afterMergeOf(forgetMerged(memory, after.merged), answer, left)).toBeNull();
+        expect(reportOfRead(forgetMerged(memory, report.merged), answer, conflicting)).toBeNull();
         const struck = withMerged(
             mergeQueue(
                 Shop,
                 left.filter((p) => !p.draft),
                 left
             ),
-            after.merged
+            report.merged
         );
         expect(struck.steps.slice(0, 2).map((s) => [s.number, s.merged])).toEqual([
             [1206, true],
             [1201, true],
         ]);
         expect(queueRanks(struck)[1206]).toBeUndefined();
-        const joined = joinAfterMerge(after, { merged: [1203], needs: [], read: 43 });
-        expect(joined.merged).toEqual([1206, 1201, 1203]);
-        expect(joined.read).toBe(43);
     });
 
     it("recomputes the order, the ranks and the cost for the steps chosen for the group merge (#1108)", () => {
@@ -292,9 +285,14 @@ describe("merge queue (#1062)", () => {
             merged: [{ number: 1201, title: "", url: "", mergedat: "", ticket: 1101 } as never],
             githubat: 7,
         };
-        expect(wordPhrase(afterMergeText(afterMergeOf(memory, answer, left)))).toBe(
-            "✓ #1101 merged. #1102 touches the same lines as #1101: it now needs a rebase."
+        const report = reportOfRead(
+            memory,
+            answer,
+            left.map((p) => (p.number === 1202 ? { ...p, merge: "conflicts" as const } : p))
         );
+        expect(report.merged).toEqual([1201]);
+        expect(report.needs.map((n) => [n.number, n.after])).toEqual([[1202, 1201]]);
+        expect(report.ids[1201]).toBe(1101);
         const struck = withMerged(mergeQueue(Shop, answer.ready, left), [1201], memory.ids);
         expect(struck.ids[1201]).toBe(1101);
     });
