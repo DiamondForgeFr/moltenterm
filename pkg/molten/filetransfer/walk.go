@@ -11,58 +11,40 @@ import (
 	"path/filepath"
 )
 
-// source is an entry of the tree that is copied or moved. The entry the caller named is reached by its path (dir is
-// nil); every other one is reached through the opened folder that holds it, by its name alone, so that a folder which is
-// swapped for a link while the tree is walked is never followed.
+// source is an entry of the tree that is copied or moved, reached through the opened folder that holds it, by its name
+// alone, so that a folder which is swapped for a link while the tree is walked is never followed. The entry the caller
+// named is reached the same way, through the folder that holds it (see Engine.openSource): path only names it in messages
+// and in what a Result lists, nothing is opened by it.
 type source struct {
-	e    *Engine
 	dir  Dir
 	name string
 	path string
 }
 
 func (s source) child(d Dir, name string) source {
-	return source{e: s.e, dir: d, name: name, path: filepath.Join(s.path, name)}
+	return source{dir: d, name: name, path: filepath.Join(s.path, name)}
 }
 
 func (s source) lstat() (fs.FileInfo, error) {
-	if s.dir != nil {
-		return s.dir.Lstat(s.name)
-	}
-	return s.e.fs.Lstat(s.path)
+	return s.dir.Lstat(s.name)
 }
 
 func (s source) readlink() (string, error) {
-	if s.dir != nil {
-		return s.dir.Readlink(s.name)
-	}
-	return s.e.fs.Readlink(s.path)
+	return s.dir.Readlink(s.name)
 }
 
 func (s source) openRead() (ReadFile, error) {
-	if s.dir != nil {
-		return s.dir.OpenRead(s.name)
-	}
-	return s.e.fs.OpenRead(s.path)
+	return s.dir.OpenRead(s.name)
 }
 
 func (s source) remove() error {
-	if s.dir != nil {
-		return s.dir.Remove(s.name)
-	}
-	return s.e.fs.Remove(s.path)
+	return s.dir.Remove(s.name)
 }
 
 // openFolder opens the folder and checks it is the one that was listed (expect is its Lstat): a folder swapped for a link,
 // or for another folder, is a change, never followed.
 func (s source) openFolder(expect fs.FileInfo) (Dir, error) {
-	var d Dir
-	var err error
-	if s.dir != nil {
-		d, err = s.dir.OpenDir(s.name)
-	} else {
-		d, err = s.e.fs.OpenDir(s.path)
-	}
+	d, err := s.dir.OpenDir(s.name)
 	if err != nil {
 		switch {
 		case errors.Is(err, errChanged):
@@ -122,7 +104,7 @@ func (c *copier) scan(root source, info fs.FileInfo) error {
 		return c.scanFolder(root, info, false)
 	}
 	if dev, known := c.e.device(info); known {
-		if parent, err := c.e.fs.Stat(filepath.Dir(root.path)); err == nil {
+		if parent, err := root.dir.Stat(); err == nil {
 			if parentDev, ok := c.e.device(parent); ok && parentDev != dev {
 				return refuseWith(CodeMounted, root.path, "%q is the root of a mounted volume: moving it would empty that volume, so nothing was moved", root.path)
 			}
