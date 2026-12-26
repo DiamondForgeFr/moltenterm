@@ -2,16 +2,25 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import * as electron from "electron";
-import { stat } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { lstat, stat } from "node:fs/promises";
 import os from "node:os";
 import { posix } from "node:path";
-import { pathToFileURL } from "node:url";
-import { CopyFileResult, platformCopiesFiles } from "../frontend/util/moltenterm-file-clipboard";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import {
+    ClipboardFilesAnswer,
+    CopyFileResult,
+    CopyFilesAnswer,
+    MaxClipboardFiles,
+    platformCopiesFiles,
+} from "../frontend/util/moltenterm-file-clipboard";
 import { expandNativeHome } from "./moltenterm-home-path";
 import { handleAppIpc } from "./moltenterm-privileged-ipc";
 
-// must match the channel in emain/preload.ts
+// must match the channels in emain/preload.ts
 const CopyFileChannel = "moltenterm-copy-file";
+const CopyFilesChannel = "moltenterm-copy-files";
+const ReadFilesChannel = "moltenterm-read-clipboard-files";
 
 // Electron maps text/uri-list to the platform's copied-files format (NSFilenamesPboardType on macOS, where the system
 // adds public.file-url and the legacy file flavors by itself). Linux file managers of the GNOME family read
@@ -43,12 +52,17 @@ export function checkedFilePath(value: unknown, home: string = os.homedir()): st
 // The writes to try, richest first. All representations of an entry go in one write: a later write replaces the
 // clipboard, it does not add to it.
 export function fileRepresentations(filePath: string, platform: string): Record<string, string>[] {
-    const url = pathToFileURL(filePath, { windows: false }).href;
-    const uriList = { [UriListType]: url + "\r\n" };
+    return filesRepresentations([filePath], platform);
+}
+
+// The same for several entries: one item holds every one of them, so a file manager or a mail app receives them all.
+export function filesRepresentations(filePaths: string[], platform: string): Record<string, string>[] {
+    const urls = filePaths.map((filePath) => pathToFileURL(filePath, { windows: false }).href);
+    const uriList = { [UriListType]: urls.map((url) => url + "\r\n").join("") };
     if (platform !== "linux") {
         return [uriList];
     }
-    return [{ ...uriList, [GnomeCopiedFilesType]: "copy\n" + url }, uriList];
+    return [{ ...uriList, [GnomeCopiedFilesType]: "copy\n" + urls.join("\n") }, uriList];
 }
 
 // A link to a regular file counts as that file; a link to a folder, a device, a socket and a pipe do not.
@@ -92,6 +106,213 @@ export async function copyFileToClipboard(
     return "failed";
 }
 
+// Several files and folders (FR-FILE-006, #2899). What the platform carries, and what is read back from it, is the file
+// list only: the entries are never opened or read, only looked at without following a link (a link goes as the link).
+
+export type EntryKind = "file" | "folder" | "link" | "special";
+
+export type FileListClipboardDeps = {
+    platform: string;
+    homeDir: () => string;
+    // The entry's own kind, never its target's; null when nothing is at the path.
+    kindOf: (filePath: string) => Promise<EntryKind | null>;
+    write: (representations: Record<string, string>) => Promise<void>;
+    // The text of one clipboard format ("" when the clipboard has none), the formats it holds and its plain text.
+    readFormat: (format: string) => string;
+    availableFormats: () => string[];
+    readText: () => string;
+};
+
+// The platform's own names for the list of copied files.
+const MacFilenamesFormat = "NSFilenamesPboardType";
+const GnomeCopiedFilesFormat = "x-special/gnome-copied-files";
+
+export async function kindOfEntry(filePath: string): Promise<EntryKind | null> {
+    try {
+        const info = await lstat(filePath);
+        if (info.isSymbolicLink()) {
+            return "link";
+        }
+        if (info.isDirectory()) {
+            return "folder";
+        }
+        return info.isFile() ? "file" : "special";
+    } catch {
+        return null;
+    }
+}
+
+function makeListDeps(): FileListClipboardDeps {
+    return {
+        platform: process.platform,
+        homeDir: () => os.homedir(),
+        kindOf: kindOfEntry,
+        write: (representations) => electron.clipboard.write([new electron.ClipboardItem(representations)]),
+        readFormat: (format) => {
+            try {
+                return electron.clipboard.readBuffer(format).toString("utf8");
+            } catch {
+                return "";
+            }
+        },
+        availableFormats: () => electron.clipboard.availableFormats(),
+        readText: () => electron.clipboard.readText(),
+    };
+}
+
+function decodeXml(text: string): string {
+    return text
+        .replace(/&lt;/g, "<")
+        .replace(/&gt;/g, ">")
+        .replace(/&quot;/g, '"')
+        .replace(/&apos;/g, "'")
+        .replace(/&amp;/g, "&");
+}
+
+// The path of a file: URL of this computer, or null for any other address (another scheme, another host, a relative or an
+// unreadable one). The address is decoded as a whole: a "%2F" in a name is not a separator.
+export function pathOfFileUrl(url: string): string | null {
+    const text = url.trim();
+    if (!/^file:/i.test(text)) {
+        return null;
+    }
+    try {
+        const parsed = new URL(text);
+        if (parsed.host !== "" && parsed.host !== "localhost") {
+            return null;
+        }
+        const filePath = fileURLToPath(parsed, { windows: false });
+        return posix.isAbsolute(filePath) && !filePath.includes("\0") ? posix.resolve(filePath) : null;
+    } catch {
+        return null;
+    }
+}
+
+function pathsOfUrls(urls: string[]): string[] {
+    const seen = new Set<string>();
+    const paths: string[] = [];
+    for (const url of urls) {
+        const filePath = pathOfFileUrl(url);
+        if (filePath != null && !seen.has(filePath)) {
+            seen.add(filePath);
+            paths.push(filePath);
+        }
+    }
+    return paths;
+}
+
+// text/uri-list: one address per line, a line that starts with "#" is a comment.
+export function parseUriList(text: string): string[] {
+    return pathsOfUrls(text.split(/\r?\n/).filter((line) => line.trim() !== "" && !line.startsWith("#")));
+}
+
+// x-special/gnome-copied-files: a first line "copy" or "cut", then one address per line. Whether another application cut
+// the files is not read: MoltenTerm only ever copies what it did not cut itself.
+export function parseGnomeCopiedFiles(text: string): string[] {
+    const lines = text.split(/\r?\n/);
+    const first = lines[0]?.trim().toLowerCase();
+    return pathsOfUrls(first === "copy" || first === "cut" ? lines.slice(1) : lines);
+}
+
+// NSFilenamesPboardType: a property list whose array holds one path per <string>.
+export function parseFilenamesPlist(text: string): string[] {
+    const array = text.match(/<array>([\s\S]*?)<\/array>/);
+    if (array == null) {
+        return [];
+    }
+    const paths: string[] = [];
+    for (const m of array[1].matchAll(/<string>([\s\S]*?)<\/string>/g)) {
+        const filePath = decodeXml(m[1]);
+        if (posix.isAbsolute(filePath) && !filePath.includes("\0") && !paths.includes(posix.resolve(filePath))) {
+            paths.push(posix.resolve(filePath));
+        }
+    }
+    return paths;
+}
+
+// The files the clipboard carries now, as the platform lists them; none where the platform has no list that this file
+// can read, which is then "no files", never a guess.
+export function clipboardFilePaths(deps: Pick<FileListClipboardDeps, "platform" | "readFormat">): string[] {
+    if (deps.platform === "darwin") {
+        return parseFilenamesPlist(deps.readFormat(MacFilenamesFormat)).slice(0, MaxClipboardFiles);
+    }
+    if (deps.platform === "linux") {
+        const gnome = parseGnomeCopiedFiles(deps.readFormat(GnomeCopiedFilesFormat));
+        const files = gnome.length > 0 ? gnome : parseUriList(deps.readFormat(UriListType));
+        return files.slice(0, MaxClipboardFiles);
+    }
+    return [];
+}
+
+function markerOf(deps: FileListClipboardDeps, files: string[]): string {
+    try {
+        const parts = [deps.availableFormats().join("|"), deps.readText().slice(0, 4096), files.join("\n")];
+        return createHash("sha1").update(parts.join("\0")).digest("hex");
+    } catch {
+        return "";
+    }
+}
+
+// What the clipboard carries now and a marker that changes whenever the clipboard does: the window compares markers to know
+// that a copy it made is still what is on the clipboard.
+export async function readClipboardFiles(deps: FileListClipboardDeps = makeListDeps()): Promise<ClipboardFilesAnswer> {
+    let files: string[] = [];
+    try {
+        files = clipboardFilePaths(deps);
+    } catch (e) {
+        console.error("Failed to read the files of the clipboard:", e);
+    }
+    return { marker: markerOf(deps, files), files };
+}
+
+// Puts the entries themselves on the system clipboard, in one item. Nothing is written unless every one of them is an
+// absolute path of this computer (a leading "~/" is the home folder) that names an existing file, folder or link; a
+// socket, a device and a pipe are never offered. Only the paths go out.
+export async function copyFilesToClipboard(
+    value: unknown,
+    deps: FileListClipboardDeps = makeListDeps()
+): Promise<CopyFilesAnswer> {
+    // The marker is read after the write, so it names the clipboard as this copy left it.
+    const answer = async (result: CopyFilesAnswer["result"]): Promise<CopyFilesAnswer> => ({
+        result,
+        marker: (await readClipboardFiles(deps)).marker,
+    });
+    if (!platformCopiesFiles(deps.platform)) {
+        return answer("unsupported");
+    }
+    if (!Array.isArray(value) || value.length === 0 || value.length > MaxClipboardFiles) {
+        return answer("invalid");
+    }
+    const home = deps.homeDir();
+    const paths: string[] = [];
+    for (const item of value) {
+        const filePath = checkedFilePath(item, home);
+        if (filePath == null) {
+            return answer("invalid");
+        }
+        if (!paths.includes(filePath)) {
+            paths.push(filePath);
+        }
+    }
+    for (const filePath of paths) {
+        const kind = await deps.kindOf(filePath);
+        if (kind == null || kind === "special") {
+            return answer("invalid");
+        }
+    }
+    for (const representations of filesRepresentations(paths, deps.platform)) {
+        try {
+            await deps.write(representations);
+            return answer("copied");
+        } catch (e) {
+            console.error("Failed to put files on the clipboard:", e);
+        }
+    }
+    return answer("failed");
+}
+
 export function initFileClipboardIpc() {
     handleAppIpc(CopyFileChannel, (_event, value: unknown) => copyFileToClipboard(value));
+    handleAppIpc(CopyFilesChannel, (_event, value: unknown) => copyFilesToClipboard(value));
+    handleAppIpc(ReadFilesChannel, () => readClipboardFiles());
 }
