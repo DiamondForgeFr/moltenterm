@@ -4486,7 +4486,7 @@
             "edgeShow": "Voir",
             "crashed": "Un agent s'est arrêté sur une erreur",
             "crashedNamed": "{name} s'est arrêté sur une erreur",
-            "resumedLead": "Brainstorm repris : « {title} ».",
+            "resumedLead": "Brainstorm repris : « {title} ». Son brief est le fichier {file} de votre dossier.",
             "forked": "« {title} » a maintenant son propre dossier. On le commence.",
             "forgotTrash": "Oublié : « {title} » est dans la corbeille.",
             "forgotRemoved": "Oublié : « {title} » est supprimé définitivement.",
@@ -5039,6 +5039,9 @@
                 "notSubmitted": "Votre message attend dans le terminal de {name} : ouvrez-le et appuyez sur Entrée.",
                 "agentStopped": "L'agent de {name} ne tourne plus dans son terminal : renvoyez votre message pour le relancer.",
                 "agentEnded": "L'agent de {name} s'est arrêté aussitôt lancé, donc votre message n'est pas parti. Ouvrez son terminal pour voir pourquoi, ou réessayez.",
+                "terminalWaits": "L'agent de {name} n'a pas pu démarrer : son terminal semble attendre quelque chose, par exemple une question du démarrage de votre shell. Ouvrez son terminal pour voir quoi. Rien n'y a été tapé.",
+                "answerCut": "L'agent de {name} s'est arrêté avant d'avoir fini, donc cette réponse est coupée. Renvoyez votre message si vous en avez encore besoin.",
+                "sessionLeft": "Cette conversation a été fermée avant que votre message parte : rien n'a été envoyé. Votre texte est toujours là.",
                 "keys": "Entrée pour envoyer, Maj+Entrée pour un retour à la ligne",
                 "keysBrainstorm": "Entrée pour envoyer, Maj+Entrée pour un retour à la ligne, /brainstorm [idée] pour un brainstorm",
                 "commandHint": "/brainstorm [idée] : un brainstorm avec {name}, sur votre idée si vous la donnez",
@@ -15263,6 +15266,13 @@
         "searchQuery": "« {query} »",
         "start": "Démarrer",
         "add": "Ajouter",
+        "brainstorm": {
+            "with": "Brainstorm avec {name}",
+            "noIdea": "parler d'une idée",
+            "idea": "« {idea} »",
+            "where": "brainstorm",
+            "whereIdea": "nouveau brainstorm"
+        },
         "groups": {
             "views": "Vues de {name}",
             "agents": "Agents",

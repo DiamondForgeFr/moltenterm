@@ -93,8 +93,13 @@ vi.mock("../boss/brokk-session", async () => {
     const session = {
         listenAnswers: () => () => {},
         listenTaken: () => () => {},
+        setTagger: () => {},
+        attach: () => {},
+        leadResumeOf: () => "",
         addLocalLine: () => {},
         setLead: () => {},
+        leave: () => {},
+        saved: () => {},
         switchConversation: () => {},
         hasInFlight: () => false,
         returnWaiting: () => {},

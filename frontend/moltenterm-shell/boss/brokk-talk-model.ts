@@ -250,6 +250,9 @@ const FailedNoteKeys = new Map<string, string>([
     ["shellmode", "boss.panel.talk.shellMode"],
     ["noagent", "boss.panel.talk.agentStopped"],
     ["agentended", "boss.panel.talk.agentEnded"],
+    ["terminalwaits", "boss.panel.talk.terminalWaits"],
+    ["left", "boss.panel.talk.sessionLeft"],
+    ["cut", "boss.panel.talk.answerCut"],
     ["refused", "boss.panel.talk.refused"],
     ["terminal", "boss.panel.talk.noTerminal"],
     ["nospace", "boss.panel.talk.noSpace"],
@@ -344,6 +347,16 @@ export function talkWayOut(state: TalkState): TalkWayOut {
         case "busy":
             return "retry";
         case "failed":
+            // His terminal waits for something that is the developer's to answer (a start-up line of his shell): his
+            // terminal is the way out, first (#3108); nothing is typed in it.
+            if (state.reason === "terminalwaits" && state.where != null) {
+                return "openTerminal";
+            }
+            // The answer was cut: the note says so on the message, and the field takes the next one. Nothing sends it
+            // again by itself (#3108).
+            if (state.reason === "cut") {
+                return null;
+            }
             // Emptying the prompt also takes it out of its shell mode (#3094), which a retry never does.
             return ClearedByTheDeveloper.has(state.reason) ? "clearAndSend" : "retry";
         case "unread":
@@ -373,6 +386,7 @@ export function talkTerminalAside(state: TalkState): boolean {
             return (
                 state.reason === "noagent" ||
                 state.reason === "agentended" ||
+                state.reason === "cut" ||
                 state.reason === "notsubmitted" ||
                 state.reason === "refused" ||
                 ClearedByTheDeveloper.has(state.reason)

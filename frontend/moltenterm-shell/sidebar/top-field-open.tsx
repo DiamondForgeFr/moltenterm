@@ -51,6 +51,7 @@ import { SidebarModel } from "./sidebar-store";
 import { FocusFactsValue, homeDir, TypedText } from "./top-field";
 import {
     AddressMode,
+    brainstormCommandRow,
     enterRun,
     fieldHint,
     FieldKeys,
@@ -435,7 +436,7 @@ export function OpenField({
     const [selected, setSelected] = useState(0);
     const [loaded, setLoaded] = useState<LoadedSources>({ views: [], workspaces: [] });
     const agentData = useAtomValue(AgentStates.getInstance().dataAtom);
-    const { entries } = usePaletteEntries(null);
+    const { entries, brainstormName } = usePaletteEntries(null);
     const dir = readWorkspaceProject(ws).repo;
     const reviews = useListedReviewsAnswer(dir);
     const place = usePopoverPlace(boxRef, true);
@@ -507,8 +508,8 @@ export function OpenField({
         viewName: focus.viewName,
     };
     const res = useMemo(
-        () => fieldResults(query, rows, fieldFocus, wsName),
-        [query, rows, focus.isPage, focus.url, focus.viewName, wsName]
+        () => fieldResults(query, rows, fieldFocus, wsName, undefined, brainstormCommandRow(query, brainstormName)),
+        [query, rows, focus.isPage, focus.url, focus.viewName, wsName, brainstormName]
     );
     useEffect(() => {
         setSelected((s) => Math.min(s, Math.max(0, res.flat.length - 1)));

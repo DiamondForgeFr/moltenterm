@@ -21,6 +21,23 @@ func IsOwnSession(meta waveobj.MetaMapType) bool {
 	return meta[OwnSessionMetaKey] == true
 }
 
+// ReleasedSessionMetaKey marks a terminal that was Brokk's session and was given back to the developer (#3108): it is an
+// ordinary terminal in every list and view, but its agent started as his, and a request of that agent is never approved
+// by a coffee nor by an autonomous mode: the developer answers it in the terminal. A terminal cannot write it (the meta
+// guard refuses every molten:* key a terminal sets), so no program in the terminal can take it away.
+const ReleasedSessionMetaKey = "molten:brokkreleased"
+
+// IsReleasedSession tells whether a block's meta marks a terminal given back to the developer by Brokk's session.
+func IsReleasedSession(meta waveobj.MetaMapType) bool {
+	return meta[ReleasedSessionMetaKey] == true
+}
+
+// AsksTheDeveloper tells whether the requests of the agent in a terminal are the developer's alone to answer, in Brokk's
+// layer or in the terminal itself: Brokk's own session, and a terminal that was given back.
+func AsksTheDeveloper(meta waveobj.MetaMapType) bool {
+	return IsOwnSession(meta) || IsReleasedSession(meta)
+}
+
 // HideLeftOwnTab puts Brokk's tab among the hidden ones again once the developer has left it: he may have been shown it
 // on purpose (Open his terminal), but his tab never stays in the views. left is the tab that was active, now the
 // workspace shows next; true when the hidden list changed.

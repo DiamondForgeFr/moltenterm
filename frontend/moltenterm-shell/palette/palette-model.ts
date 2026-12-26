@@ -40,7 +40,8 @@ export type PaletteRun =
     // The foreman's Sessions card over the app (FR-BOSS-002), anchored to his bubble.
     | { kind: "bosscard" }
     // A brainstorm with him (FR-BOSS-010, #2246), and its scripted replay on dev and local builds.
-    | { kind: "brainstorm" }
+    // `idea`: `/brainstorm <idea>` typed in the search field starts a new brainstorm with that idea (#3108).
+    | { kind: "brainstorm"; idea?: string }
     | { kind: "brainstormreplay" }
     // The brainstorm last left, opened again where it was (#2284).
     | { kind: "brainstormresume" }

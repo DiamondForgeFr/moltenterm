@@ -120,6 +120,58 @@ func TestRestartSeesAnotherAgent(t *testing.T) {
 	}
 }
 
+// Review of #3108 (N1): a restart or an update is MoltenTerm's own action on the terminal. Each line it types, the keys that
+// make the agent exit and the command that starts it again, is declared to the input watch before it is sent, so that the
+// terminal of a session of Brokk's is never taken for one a human typed in; a line that could not be sent is taken back.
+func TestRestartDeclaresEveryLineItTypesAsMoltenTermsOwn(t *testing.T) {
+	f := agentTerm()
+	f.session = companion.ResumeSession{Path: "/h/.claude/projects/-work/" + sessionId + ".jsonl", LinkedBy: companion.LinkHook, Sure: true}
+	env := currentShellEnv(f)
+	var events []string
+	send := env.SendInput
+	env.ExpectOwn = func(blockId string, data []byte) func() {
+		events = append(events, "own:"+string(data))
+		return func() { events = append(events, "back:"+string(data)) }
+	}
+	env.SendInput = func(blockId string, data []byte) error {
+		events = append(events, "send:"+string(data))
+		return send(blockId, data)
+	}
+	out := MakeUpdater(env).RestartAgent(context.Background(), AgentRestartRequest{BlockId: "b1", Agent: "claude"})
+	want := "claude --resume " + sessionId
+	if out.Status != StatusRestarted || out.Command != want {
+		t.Fatalf("restart: %+v", out)
+	}
+	var expected []string
+	for _, line := range []string{"\x1b", "\x03", "\x7f", "/exit", "\r", want + "\r"} {
+		expected = append(expected, "own:"+line, "send:"+line)
+	}
+	if strings.Join(events, "|") != strings.Join(expected, "|") {
+		t.Errorf("events %q, want each line declared right before it is sent: %q", events, expected)
+	}
+
+	failed := agentTerm()
+	failed.session = f.session
+	failEnv := currentShellEnv(failed)
+	var back []string
+	failEnv.ExpectOwn = func(blockId string, data []byte) func() {
+		return func() { back = append(back, string(data)) }
+	}
+	sentOnce := false
+	forward := failEnv.SendInput
+	failEnv.SendInput = func(blockId string, data []byte) error {
+		if string(data) == want+"\r" {
+			sentOnce = true
+			return fmt.Errorf("no controller found for block %s", blockId)
+		}
+		return forward(blockId, data)
+	}
+	got := MakeUpdater(failEnv).RestartAgent(context.Background(), AgentRestartRequest{BlockId: "b1", Agent: "claude"})
+	if !sentOnce || got.Status != StatusFailed || len(back) != 1 || back[0] != want+"\r" {
+		t.Errorf("a line that could not be sent: %+v, taken back %q", got, back)
+	}
+}
+
 // A pane not opened since MoltenTerm started has no controller to type into: said so, nothing replaced.
 func TestRestartWhenTheTerminalTakesNoInput(t *testing.T) {
 	f := agentTerm()

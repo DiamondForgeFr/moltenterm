@@ -50,6 +50,7 @@ vi.mock("./brokk-session", async () => {
     const approvedAtom = atom([] as any[]);
     const queuedAtom = atom(null as any);
     const returnedAtom = atom(null as string);
+    const givenBackAtom = atom(null as string);
     const session = {
         stateAtom,
         exchangeAtom,
@@ -58,8 +59,10 @@ vi.mock("./brokk-session", async () => {
         approvedAtom,
         queuedAtom,
         returnedAtom,
+        givenBackAtom,
         cancelQueued: vi.fn(),
         takeReturned: vi.fn(() => null),
+        takeGivenBack: vi.fn(() => null),
         say: vi.fn(),
         permit: vi.fn(),
         clearNote: vi.fn(),
@@ -921,13 +924,27 @@ describe("the field to talk to him (FR-BOSS-009, AC9 and AC15)", () => {
         // The text as fieldAction reads it: trimmed, or the brainstorm's command where it exists (#2257).
         expect(source).toContain("const action = fieldAction(text, brainstormAllowed);");
         expect(source).toContain("await session.say(action.text, { clearPrompt })");
-        // The idea goes now only when no brainstorm of nearly that title is saved (#2248).
-        expect(source).toContain("const sendNow = await openBrainstorm(idea);");
-        expect(source).toContain('if (idea === "" || !sendNow) {');
+        // The idea goes now only when no brainstorm of nearly that title is saved (#2248); the search field's command takes
+        // the same path (#3108).
+        expect(source).toContain("const result = await startBrainstormCommand(idea);");
+        const boot = readFileSync(join(__dirname, "../brainstorm/brainstorm-boot.ts"), "utf8");
+        expect(boot).toContain("const sendNow = await openBrainstorm(idea);");
+        expect(boot).toContain('if (idea === "" || !sendNow) {');
         // The field empties only when it still holds what was sent (review of #2257).
         expect(source).toContain("setText(fieldAfterSend(action.text, draft, result));");
         // A text starting with a slash stays in the field with its note.
         expect(source).toContain('if (action.kind === "slash") {');
         expect(source).toContain('onTyping(text.trim() !== "")');
+    });
+
+    // Review of #3108: the idea of the search field's `/brainstorm idea` that his agent could not take is waiting for him
+    // in this field, before what he wrote meanwhile.
+    it("takes the idea the search field's /brainstorm gave back, before what he wrote meanwhile", () => {
+        const source = readFileSync(join(__dirname, "brokk-talk.tsx"), "utf8");
+        expect(source).toContain("const givenBack = useAtomValue(session.givenBackAtom, { store: globalStore });");
+        expect(source).toContain("const idea = session.takeGivenBack();");
+        expect(source).toContain("setText(fieldWithReturned(idea, draft));");
+        const palette = readFileSync(join(__dirname, "../palette/palette-actions.ts"), "utf8");
+        expect(palette).toContain('await startBrainstormFromSearch(run.idea ?? "");');
     });
 });

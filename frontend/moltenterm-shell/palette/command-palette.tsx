@@ -287,7 +287,10 @@ export function usePaletteEntries(picker: PickerSource) {
         ]
     );
     const titles = useMemo(() => paletteGroupTitles(folder, home), [folder, home, locale]);
-    return { entries, titles };
+    // The foreman's name where the search field offers `/brainstorm` (#3108): the build's gate is open and he is shown,
+    // as for the brainstorm's own rows; "" elsewhere, where the text stays a plain search.
+    const brainstormName = gates.start && bossShown ? bossName : "";
+    return { entries, titles, brainstormName };
 }
 
 type PopoverRect = { left: number; top: number; width: number; height: number };

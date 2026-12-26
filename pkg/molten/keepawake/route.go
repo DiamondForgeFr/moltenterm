@@ -202,12 +202,17 @@ func readBlockInfo(ctx context.Context, blockId string) (BlockInfo, bool) {
 	if err != nil {
 		return BlockInfo{}, false
 	}
+	return blockInfoOf(block, wsId), true
+}
+
+func blockInfoOf(block *waveobj.Block, wsId string) BlockInfo {
 	return BlockInfo{
 		WorkspaceId: wsId,
 		Remote:      !isLocalConn(block.Meta.GetString(waveobj.MetaKey_Connection, "")),
 		Cmd:         block.Meta.GetString(waveobj.MetaKey_Cmd, ""),
 		Review:      block.Meta[mcpreview.SessionMetaKey] != nil,
-	}, true
+		Own:         molten.AsksTheDeveloper(block.Meta),
+	}
 }
 
 func (s *service) workspaceName(ctx context.Context, wsId string) (string, bool) {

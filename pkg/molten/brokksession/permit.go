@@ -85,6 +85,8 @@ const (
 	autoApprovalKeep = 30 * time.Minute
 
 	denyMessage = "The developer denied this in MoltenTerm."
+	// orphanMessage: said to an agent whose session was left and that nobody follows any more (#3108).
+	orphanMessage = "This session was left in MoltenTerm: nobody reads its work, so the request was not approved. Stop here."
 
 	// How often a waiting request checks whether his agent went on without it, and how long after the request a new
 	// state counts as going on (the request's own waiting may come a moment after it).
@@ -176,8 +178,13 @@ type permitAnswer struct {
 
 // PermitEnv is what the broker reaches outside itself; the tests give fakes.
 type PermitEnv struct {
-	// IsOwn tells whether the block is his session's.
+	// IsOwn tells whether the block is his session's: every terminal with his marker, a session left or retired included.
 	IsOwn func(ctx context.Context, blockId string) bool
+	// Orphan tells whether the block is a session left that nobody follows any more (its last answer is read, or it was
+	// never followed after a restart), and whether the proof that nobody typed in it holds. Such a session's work is wanted
+	// by no one: its request is refused when nobody typed there, so that its agent comes to rest and the terminal can
+	// close, and otherwise left to its own prompt, where whoever typed may answer (#3108). nil: none is one.
+	Orphan func(ctx context.Context, blockId string) (orphan bool, untouched bool)
 	// AutoApprove reads boss:autoapprove, read at each request: turning it off applies to the next one.
 	AutoApprove func() bool
 	// Guard names why a request still asks with boss:autoapprove on, "" when it may go (permitguard.go).
@@ -243,6 +250,16 @@ func newPermitId() string {
 func (b *PermitBroker) Ask(ctx context.Context, req keepawake.PermissionRequest) (keepawake.PermissionAnswer, bool) {
 	if !req.FromBlock || req.BlockId == "" || b.env.IsOwn == nil || !b.env.IsOwn(ctx, req.BlockId) {
 		return keepawake.PermissionAnswer{}, false
+	}
+	if b.env.Orphan != nil {
+		if orphan, untouched := b.env.Orphan(ctx, req.BlockId); orphan {
+			// Never the ordinary path, which a coffee would approve on: his marker is answered here, or by the agent's own
+			// prompt.
+			if untouched {
+				return keepawake.PermissionAnswer{Decision: keepawake.PermissionDeny, Message: orphanMessage}, true
+			}
+			return keepawake.PermissionAnswer{}, true
+		}
 	}
 	ask, readable := MapPermission(req)
 	if !readable {

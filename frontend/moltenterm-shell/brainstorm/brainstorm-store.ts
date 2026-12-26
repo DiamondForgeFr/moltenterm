@@ -145,6 +145,24 @@ function notifyApi(): SystemNotifyApi {
     }
 }
 
+// The brainstorm a message is written for, sent with it and given back with its answer (#3108): its swap and, once its
+// folder exists, its slug. A slug is lowercase letters, digits and hyphens, so "|" never cuts it.
+export function makeTag(swap: number, slug: string): string {
+    return `${swap}|${slug}`;
+}
+
+export function parseTag(tag: string): { swap: number; slug: string } {
+    if (!tag) {
+        return null;
+    }
+    const cut = tag.indexOf("|");
+    const swap = Number(cut < 0 ? tag : tag.slice(0, cut));
+    if (!Number.isFinite(swap)) {
+        return null;
+    }
+    return { swap, slug: cut < 0 ? "" : tag.slice(cut + 1) };
+}
+
 export class BrainstormModel {
     private static instance: BrainstormModel = null;
 
@@ -191,6 +209,13 @@ export class BrainstormModel {
     private swapOf = new Map<string, number>();
     // Whether the mode was open when each answer began, by the answer's id (#2284).
     private beganOpen = new Map<string, boolean>();
+    // The brainstorm an answer began in, for a late turn of one left for another (#3108).
+    private slugOf = new Map<string, string>();
+    // The final answers of the brainstorm's session, the turns of each still on their way to wavesrv, and the answers
+    // wavesrv did not keep: a session left ends once its final answer is kept (#3108).
+    private finals = new Set<string>();
+    private turnsOut = new Map<string, number>();
+    private unkept = new Set<string>();
     private asked = new Set<string>();
     private listRev = -1;
     private seen = new Map<string, number>();
@@ -271,14 +296,23 @@ export class BrainstormModel {
         );
         // The developer's message that carried the note of their graph changes: wavesrv marks them told (#2247).
         this.stops.push(BrokkSession.getInstance().listenAnswers((answer) => this.noteWent(answer)));
+        BrokkSession.getInstance().setTagger((conversation) => this.tagOfMessage(conversation));
+        this.stops.push(() => BrokkSession.getInstance().setTagger(null));
         this.stops.push(
-            BrokkSession.getInstance().listenTaken((id, conversation) => {
+            BrokkSession.getInstance().listenTaken((id, conversation, tag) => {
                 // A message written in the brainstorm and taken after the developer left it is the brainstorm's all the
-                // same (#2285): its answer is saved there, as a late one.
+                // same (#2285): its answer is saved there, as a late one. The brainstorm it was written for is the one its
+                // tag names, when the developer has moved on since, and not the one open when his agent takes it (#3108).
                 this.beganOpen.set(id, this.isOpen() || conversation === "brainstorm");
-                const swap = globalStore.get(this.stateAtom)?.swap;
+                const state = globalStore.get(this.stateAtom);
+                const written = parseTag(tag);
+                const swap = written != null ? written.swap : state?.swap;
                 if (swap != null) {
                     this.swapOf.set(id, swap);
+                }
+                const slug = written != null ? written.slug : state?.brainstorm?.slug;
+                if (conversation === "brainstorm" && slug) {
+                    this.slugOf.set(id, slug);
                 }
             })
         );
@@ -389,6 +423,11 @@ export class BrainstormModel {
                 focusTalkField();
                 return false;
             }
+            // `/brainstorm idea` is a new brainstorm, also from inside one: the open one stays saved, and its session
+            // is left (#3108, AC-4, AC-8).
+            if (wasOpen && !(await this.startNew(false))) {
+                return false;
+            }
             this.leadKeepingNote(t("boss.brainstorm.lead"));
             return true;
         }
@@ -412,8 +451,21 @@ export class BrainstormModel {
 
     // Words the brainstorm puts before the developer's next message (its lead, a resume's): the note of their graph
     // changes not told yet stays after them (#2247), or a Resume would leave Brokk unaware of them.
-    private leadKeepingNote(lead: string): void {
-        BrokkSession.getInstance().setLead(withNote(lead, "", this.note.text));
+    private leadKeepingNote(lead: string, resumeFile = ""): void {
+        BrokkSession.getInstance().setLead(withNote(lead, "", this.note.text), resumeFile);
+    }
+
+    // What a message of the page says of the brainstorm it is written for: the swap and the slug of the one on screen. A
+    // message taken by his agent after the developer moved on is still that brainstorm's (#3108).
+    private tagOfMessage(conversation: "main" | "brainstorm"): string {
+        if (conversation !== "brainstorm") {
+            return undefined;
+        }
+        const state = globalStore.get(this.stateAtom);
+        if (state?.swap == null) {
+            return undefined;
+        }
+        return makeTag(state.swap, state.brainstorm?.slug ?? "");
     }
 
     dismissPrompt(): void {
@@ -457,20 +509,28 @@ export class BrainstormModel {
         }
         session.showConversation(result.turns ?? []);
         session.addLocalLine(t("boss.brainstorm.resume", { title }));
-        this.leadInto(title, result.resumebrief === true);
+        this.leadInto(title, result.resumefile ?? "");
         focusTalkField();
         return true;
     }
 
-    // The next message tells his session it is this brainstorm: to read its resume brief when wavesrv wrote one, else
-    // only that it is a brainstorm (an old brief in his folder is never pointed to).
-    private leadInto(title: string, resumeBrief: boolean): void {
-        this.leadKeepingNote(resumeBrief ? t("boss.brainstorm.resumedLead", { title }) : t("boss.brainstorm.lead"));
+    // The next message tells his session it is this brainstorm: to read its resume brief, the file wavesrv wrote for this
+    // very resume, else only that it is a brainstorm (no other brief in his folder is ever pointed to).
+    private leadInto(title: string, resumeFile: string): void {
+        this.leadKeepingNote(
+            resumeFile ? t("boss.brainstorm.resumedLead", { title, file: resumeFile }) : t("boss.brainstorm.lead"),
+            resumeFile
+        );
     }
 
     // A new idea (AC10): the one open stays saved, his talk window starts over with his opening line, and the folder is
     // made at his first central idea.
     async newIdea(): Promise<boolean> {
+        return this.startNew(true);
+    }
+
+    // opening: his opening line, which asks for the idea; a brainstorm that starts with the idea he gave has none.
+    private async startNew(opening: boolean): Promise<boolean> {
         if (!this.allowed()) {
             return false;
         }
@@ -487,9 +547,12 @@ export class BrainstormModel {
             return false;
         }
         globalStore.set(this.noticeAtom, null);
+        // The session of the brainstorm left is left with it, and a new one starts at the next message.
         BrokkSession.getInstance().stopFollowing();
         BrokkSession.getInstance().showConversation([]);
-        this.sayOpening();
+        if (opening) {
+            this.sayOpening();
+        }
         focusTalkField();
         return true;
     }
@@ -590,7 +653,7 @@ export class BrainstormModel {
         session.stopFollowing();
         session.showConversation([]);
         session.addLocalLine(t("boss.brainstorm.forked", { title }));
-        this.leadInto(title, result.resumebrief === true);
+        this.leadInto(title, result.resumefile ?? "");
         focusTalkField();
         return true;
     }
@@ -757,7 +820,7 @@ export class BrainstormModel {
             return;
         }
         this.noteChecked.add(answer.id);
-        const went = toldBy(answer.you, this.notes);
+        const went = toldBy(answer.sent || answer.you, this.notes);
         if (went == null) {
             return;
         }
@@ -824,17 +887,49 @@ export class BrainstormModel {
     // agent is done (a turn of words alone). Outside the mode only an answer that opens a brainstorm goes.
     async onAnswer(answer: AnswerRead): Promise<void> {
         // The brainstorm this answer began in: wavesrv refuses its turn once the developer moved to another one.
-        const swap = globalStore.get(this.stateAtom)?.swap;
+        const open = globalStore.get(this.stateAtom);
+        const swap = open?.swap;
+        // The brainstorm the message was written for, as the page that sent it said (#3108): the one open when its answer
+        // is read may be another.
+        const written = parseTag(answer.tag);
+        if (written != null) {
+            if (written.swap != null && !this.swapOf.has(answer.id)) {
+                this.swapOf.set(answer.id, written.swap);
+            }
+            if (written.slug && !this.slugOf.has(answer.id)) {
+                this.slugOf.set(answer.id, written.slug);
+            }
+            if (!this.beganOpen.has(answer.id)) {
+                this.beganOpen.set(answer.id, true);
+            }
+        }
         if (!this.swapOf.has(answer.id) && swap != null) {
             this.swapOf.set(answer.id, swap);
         }
         if (!this.beganOpen.has(answer.id)) {
             this.beganOpen.set(answer.id, this.isOpen());
         }
+        // The open brainstorm is the answer's own only while the state is the one the answer began in: read after the
+        // developer moved, it would put the exchange of one brainstorm in another (review of #3108).
+        if (
+            !this.slugOf.has(answer.id) &&
+            this.beganOpen.get(answer.id) === true &&
+            this.swapOf.get(answer.id) === swap &&
+            open?.brainstorm?.slug
+        ) {
+            this.slugOf.set(answer.id, open.brainstorm.slug);
+        }
         void this.onQuestions(answer);
         // Leaving never cuts his work (AC2a, #2284): an answer begun in the brainstorm, and finished after the developer
-        // left it, still goes to that brainstorm, as a late turn wavesrv saves without opening the mode again.
-        const late = !this.isOpen() && this.beganOpen.get(answer.id) === true && this.swapOf.get(answer.id) === swap;
+        // left it, still goes to that brainstorm, as a late turn wavesrv saves without opening the mode again. When he
+        // left for another brainstorm (a new idea, a load, a fork), it goes to the one it began in, named by its slug, and
+        // never to the one now open (#3108, AC-7).
+        const began = this.beganOpen.get(answer.id) === true;
+        const moved = began && this.swapOf.get(answer.id) !== swap && this.slugOf.has(answer.id);
+        const late = (!this.isOpen() && began && this.swapOf.get(answer.id) === swap) || moved;
+        if (answer.final && answer.conversation === "brainstorm") {
+            this.finals.add(answer.id);
+        }
         const step = answerStep({
             markdown: answer.markdown,
             turn: answer.turn,
@@ -843,6 +938,7 @@ export class BrainstormModel {
             allowed: this.allowed(),
         });
         if (step.kind !== "turn" || this.sent.has(step.key)) {
+            this.settle(answer.id);
             return;
         }
         this.sent.add(step.key);
@@ -854,6 +950,7 @@ export class BrainstormModel {
         if (!this.isOpen()) {
             this.openingAnswer = answer.id;
         }
+        this.turnsOut.set(answer.id, (this.turnsOut.get(answer.id) ?? 0) + 1);
         const result = await this.ask(TurnCommand, {
             key: step.key,
             you: answer.you,
@@ -862,11 +959,48 @@ export class BrainstormModel {
             at: Date.now(),
             swap: this.swapOf.get(answer.id),
             late: late || undefined,
+            slug: late ? this.slugOf.get(answer.id) : undefined,
         });
+        this.turnsOut.set(answer.id, (this.turnsOut.get(answer.id) ?? 1) - 1);
+        // Only a write that failed, or an answer that never reached wavesrv, holds the end of a session back: "nothing to
+        // keep" (a brainstorm left before its first central idea has no folder, an answer that is stale has nowhere to go)
+        // is no loss, and a session that waited for a save that will not come would never end (review of #3108, N3).
+        if ((result == null || result.failed === true) && answer.conversation === "brainstorm") {
+            this.unkept.add(answer.id);
+        }
         this.apply(result?.state);
         if (this.openingAnswer === answer.id) {
             this.openingAnswer = null;
         }
+        // This answer opened the brainstorm: its own session, which starts clean, reads the exchange and the graph from the
+        // resume brief wavesrv wrote, as the first message of that conversation says (#3108, AC-5).
+        if (result?.resumefile && !result.kept && result.resumed !== true) {
+            this.leadInto(result.state?.brainstorm?.title ?? "", result.resumefile);
+        }
+        // A late answer applied to the brainstorm opened again: its exchange shows in the window of that brainstorm, in its
+        // place and once (before the session of the answer may end), and a resume lead not read yet names the brief that
+        // holds it.
+        if (result?.resumed === true) {
+            const session = BrokkSession.getInstance();
+            session.attach(answer.id);
+            if (result.resumefile && session.leadResumeOf() !== "") {
+                this.leadInto(result.state?.brainstorm?.title ?? "", result.resumefile);
+            }
+        }
+        this.settle(answer.id);
+    }
+
+    // The final answer of a brainstorm's session has been given to wavesrv, every turn of it: that session may end, if it
+    // was left (#3108, AC-7, AC-9). An answer wavesrv did not keep is not told as saved: its session stays.
+    private settle(id: string): void {
+        if (!this.finals.has(id) || (this.turnsOut.get(id) ?? 0) > 0) {
+            return;
+        }
+        this.finals.delete(id);
+        if (this.unkept.delete(id)) {
+            return;
+        }
+        BrokkSession.getInstance().saved(id);
     }
 
     private opened(): void {
@@ -946,6 +1080,9 @@ export class BrainstormModel {
         // His ordinary conversation comes back as it was, and the brainstorm's lead never reaches his next ordinary
         // message (AC24, #2285).
         const session = BrokkSession.getInstance();
+        // The brainstorm's session is left with it: a later start of this brainstorm, by any way in, begins a new one that
+        // reads the saved project (#3108). Its answer still coming is read to its end and saved in the brainstorm.
+        session.leave("brainstorm");
         session.switchConversation("main");
         session.setLead("");
         globalStore.set(this.breakthroughAtom, null);

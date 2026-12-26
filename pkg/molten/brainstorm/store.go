@@ -419,6 +419,9 @@ func (s *Store) Load(dir string) (Saved, error) {
 	for scanner.Scan() {
 		var turn Turn
 		if json.Unmarshal(scanner.Bytes(), &turn) == nil {
+			if turn.Role == RoleYou {
+				turn.Text = withoutResumeLead(turn.Text)
+			}
 			saved.Turns = append(saved.Turns, turn)
 		}
 	}

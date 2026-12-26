@@ -100,6 +100,12 @@ type Env struct {
 	ExpectOwn func(blockId string, data []byte) func()
 	// WatchOwn tells onForeign when a human's text comes into or leaves the terminal's prompt (nil onForeign stops).
 	WatchOwn func(blockId string, onForeign func(foreign bool))
+	// NoHumanInput proves that no input other than MoltenTerm's own ever came into the terminal since it was opened at
+	// openedAt (Unix milliseconds); nil: nothing is proved.
+	NoHumanInput func(blockId string, openedAt int64) bool
+	// HumanTyped tells whether the input watch saw a human's key or paste in the terminal: a fact it saw, never what a
+	// restart made it unable to tell (#3108); nil: false.
+	HumanTyped func(blockId string) bool
 	// EffortLevels: the effort levels an agent takes for a model, in its order (#549); EffortKeysRemapped: the user
 	// moved the agent's effort keys; ClearEffort: forget a run's effort until its agent reports it again.
 	EffortLevels       func(agent string, model string) []string
@@ -443,7 +449,15 @@ func (u *Updater) restartAgent(ctx context.Context, blockId string, st shellStat
 		base.MessageText = uimsg.Make("termupdate.update.notstarted", "agent", name, "command", command)
 		return base
 	}
-	if err := u.env.SendInput(blockId, []byte(command+"\r")); err != nil {
+	// MoltenTerm's own line (an update or a restart of a session of his): the input watch must not count it as a human's,
+	// as for the line that starts an agent.
+	line := []byte(command + "\r")
+	takeBack := func() {}
+	if u.env.ExpectOwn != nil {
+		takeBack = u.env.ExpectOwn(blockId, line)
+	}
+	if err := u.env.SendInput(blockId, line); err != nil {
+		takeBack()
 		base.Status = StatusFailed
 		base.Message = fmt.Sprintf("The new shell started but %s could not be: %v. Start it with: %s", name, err, command)
 		base.MessageText = uimsg.Make("termupdate.update.startfailed", "agent", name, "detail", uimsg.Detail(err), "command", command)
@@ -485,7 +499,8 @@ func (u *Updater) StopAgent(blockId string, adapter agentcontinuity.AgentAdapter
 	// of it. Escape already stops a turn the agent may be in, so its Ctrl+C interrupts nothing more.
 	clear, _ := clearLineKeys(agent.Agent, u.inputState(blockId), true)
 	keys := append([]string{keyEscape}, clear...)
-	sent, err := u.sendToForegroundAgent(blockId, agent, shellPid, append(keys, exit.Command, "\r"))
+	// MoltenTerm's own keys (#3108): a restart or an update of a terminal of Brokk's session never reads as a human's.
+	sent, err := u.sendSteps(blockId, agent, shellPid, append(keys, exit.Command, "\r"), true)
 	if !sent {
 		return StopChanged
 	}

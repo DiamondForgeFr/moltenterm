@@ -161,6 +161,12 @@ describe("what a message does (FR-BOSS-009, AC15)", () => {
             [{ status: "failed", reason: "noagent", ...where }, "boss.panel.talk.agentStopped", "retry"],
             // #3106: Try again starts his agent once more, in a new terminal of his.
             [{ status: "failed", reason: "agentended", ...where }, "boss.panel.talk.agentEnded", "retry"],
+            // #3108: his terminal waits for something that is the developer's (a start-up line of his shell asks a
+            // passphrase): his agent could not start, and his terminal is the way out, first. Never typed in.
+            [{ status: "failed", reason: "terminalwaits", ...where }, "boss.panel.talk.terminalWaits", "openTerminal"],
+            [{ status: "failed", reason: "terminalwaits" }, "boss.panel.talk.terminalWaits", "retry"],
+            // #3108: the session the message was written for was left since: nothing was sent.
+            [{ status: "failed", reason: "left" }, "boss.panel.talk.sessionLeft", "retry"],
             [{ status: "failed", reason: "notsubmitted", ...where }, "boss.panel.talk.notSubmitted", "retry"],
             [{ status: "failed", reason: "humandraft", ...where }, "boss.panel.talk.humanDraft", "clearAndSend"],
             [{ status: "failed", reason: "unknownprompt", ...where }, "boss.panel.talk.unknownPrompt", "clearAndSend"],
@@ -181,8 +187,30 @@ describe("what a message does (FR-BOSS-009, AC15)", () => {
                 expect(text, `${lang} ${key}`).not.toMatch(/injoignable|could not be reached/);
             }
         }
-        expect(new Set(causes.map(([, key]) => key)).size).toBe(13);
+        expect(new Set(causes.map(([, key]) => key)).size).toBe(15);
         expect(talkStateOf(null).reason).toBe(UnreachableReason);
+    });
+
+    // #3108: his agent stopped in the middle of an answer. The message says so; nothing sends it again by itself, so no
+    // way out is offered beside the note, and the field takes the next message.
+    it("says an answer was cut because his agent stopped, with no way to send it again", () => {
+        const where = { workspaceid: "w", tabid: "t", blockid: "b" };
+        const cut = talkStateOfWire({ phase: "failed", reason: "cut", where });
+        expect(talkNoteKey(cut)).toBe("boss.panel.talk.answerCut");
+        expect(talkWayOut(cut)).toBeNull();
+        expect(talkTerminalAside(cut)).toBe(true);
+        for (const key of [
+            "boss.panel.talk.answerCut",
+            "boss.panel.talk.terminalWaits",
+            "boss.panel.talk.sessionLeft",
+        ]) {
+            for (const texts of [En, Fr]) {
+                expect(textAt(texts, key)).toMatch(/\S/);
+            }
+        }
+        expect(textAt(En, "boss.panel.talk.answerCut")).toMatch(/\{name\}/);
+        expect(textAt(Fr, "boss.panel.talk.answerCut")).toMatch(/\{name\}/);
+        expect(textAt(En, "boss.panel.talk.terminalWaits")).toMatch(/waits|waiting/);
     });
 
     // #3106: his agent had ended; the message started a new session, and his window says it holds no earlier exchange.

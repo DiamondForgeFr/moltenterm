@@ -44,6 +44,12 @@ func getRunningUpdater() *Updater {
 	return runningUpdater
 }
 
+// Running tells whether the updater, and with it the input watch, is started: what NoHumanInput and HumanTyped say
+// before that is no proof of anything.
+func Running() bool {
+	return getRunningUpdater() != nil
+}
+
 // TypeShareLine types line into the prompt of the agent running in blockId, without Enter; wavesrv's browser agent
 // sessions call it.
 func TypeShareLine(ctx context.Context, blockId string, line string) AgentInputResult {
