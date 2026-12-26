@@ -130,13 +130,35 @@ type blockingFS struct {
 	release chan struct{}
 }
 
-func (b *blockingFS) Create(path string, perm fs.FileMode) (filetransfer.WriteFile, error) {
+func (b *blockingFS) OpenDir(path string) (filetransfer.Dir, error) {
+	d, err := b.FS.OpenDir(path)
+	if err != nil {
+		return nil, err
+	}
+	return &blockingDir{Dir: d, fs: b}, nil
+}
+
+// blockingDir is a folder the engine opened: a file is created in it through its name, never by a path.
+type blockingDir struct {
+	filetransfer.Dir
+	fs *blockingFS
+}
+
+func (d *blockingDir) Create(name string, perm fs.FileMode) (filetransfer.WriteFile, error) {
 	select {
-	case b.started <- struct{}{}:
-		<-b.release
+	case d.fs.started <- struct{}{}:
+		<-d.fs.release
 	default:
 	}
-	return b.FS.Create(path, perm)
+	return d.Dir.Create(name, perm)
+}
+
+func (d *blockingDir) OpenDir(name string) (filetransfer.Dir, error) {
+	sub, err := d.Dir.OpenDir(name)
+	if err != nil {
+		return nil, err
+	}
+	return &blockingDir{Dir: sub, fs: d.fs}, nil
 }
 
 // The caller of a unary call cannot cancel it: a second call does, by the token, and the transfer ends cancelled, with

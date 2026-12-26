@@ -31,13 +31,9 @@ type item struct {
 	// this one: the same file (device and inode, or what the system calls the same), not just one that has the same kind,
 	// size and time.
 	ident fs.FileInfo
-}
-
-func (it *item) abs(root string) string {
-	if it.rel == "." {
-		return root
-	}
-	return filepath.Join(root, filepath.FromSlash(it.rel))
+	// stage is what a folder of the staging tree was when it was made (its Lstat): the folder is entered again, to give it
+	// its mode and its time, only while it is still this one.
+	stage fs.FileInfo
 }
 
 type copier struct {
@@ -54,6 +50,14 @@ type copier struct {
 	left  []string
 	leftN int
 	buf   []byte
+	// top is the destination folder, opened once for the entry (and checked to be the folder that was planned): the staging
+	// copy is written, given its modes and taken away through the folders opened from it, by name, never by a path that a
+	// link swapped in could lead out of the destination.
+	top Dir
+	// stageName names the staging copy in top and stageInfo is what it was when it was made: it is removed only while it
+	// is still that.
+	stageName string
+	stageInfo fs.FileInfo
 }
 
 func (c *copier) warning(format string, args ...any) {
@@ -96,13 +100,28 @@ func (t tagWriter) Write(p []byte) (int, error) {
 // copyEntry stages the entry beside its destination, checks it, publishes it under its name and, for a move, removes
 // the source. Whatever stops it before the publication leaves the destination as it was.
 func (e *Engine) copyEntry(ctx context.Context, req Request, pl *plan, name string, replace bool) Result {
-	stage := filepath.Join(pl.destReal, stagePrefix+randomSuffix())
 	c := &copier{e: e, ctx: ctx, move: req.Move, buf: make([]byte, e.bufSize)}
-	// The staging copy is ours alone: nothing else is ever written or removed there. Taking it away is idempotent,
-	// so the exits below call it and this one only covers a panic.
-	defer e.removeTree(stage)
+	top, err := e.openDest(pl)
+	if err != nil {
+		var ref *refusal
+		if errors.As(err, &ref) {
+			return refusedResult(ref)
+		}
+		return e.failed(ctx, err)
+	}
+	defer top.Close()
+	c.top, c.stageName = top, stagePrefix+randomSuffix()
+	stage := filepath.Join(pl.destReal, c.stageName)
+	// A second attempt would remove what the first one listed as left over, so the deferred one only covers a panic.
+	cleaned := false
+	defer func() {
+		if !cleaned {
+			c.removeStage()
+		}
+	}()
 	cleanStage := func() {
-		if err := e.removeTree(stage); err != nil {
+		cleaned = true
+		if err := c.removeStage(); err != nil {
 			c.keep(stage)
 		}
 	}
@@ -121,17 +140,13 @@ func (e *Engine) copyEntry(ctx context.Context, req Request, pl *plan, name stri
 		}
 		return fail(err)
 	}
-	if err := c.copyItem(root, stage, ".", pl.srcInfo); err != nil {
+	if err := c.copyItem(root, top, c.stageName, ".", pl.srcInfo); err != nil {
 		return fail(err)
 	}
 	if len(c.items) == 0 {
 		return fail(failWith(CodeMissing, pl.src, "%q is gone", pl.src))
 	}
-	// What the staged entry is, kept to tell later that a folder opened by the merge is the one that holds it.
-	stageInfo, err := e.fs.Lstat(stage)
-	if err != nil {
-		return fail(wrap(stage, err))
-	}
+	stageInfo := c.stageInfo
 	c.tree = makeTree(c.items)
 	e.at(pointStaged)
 	if err := c.verifyStage(stage); err != nil {
@@ -182,18 +197,19 @@ func (c *copier) count(res *Result) {
 	}
 }
 
-// copyItem copies one entry of the source into the staging tree. info is the Lstat of src taken just before.
-func (c *copier) copyItem(src source, dst string, rel string, info fs.FileInfo) error {
+// copyItem copies one entry of the source into the staging tree, as the entry name of the opened staging folder parent.
+// info is the Lstat of src taken just before.
+func (c *copier) copyItem(src source, parent Dir, name string, rel string, info fs.FileInfo) error {
 	if err := c.ctx.Err(); err != nil {
 		return err
 	}
 	switch kindOf(info.Mode()) {
 	case KindFile:
-		return c.copyFile(src, dst, rel, info)
+		return c.copyFile(src, parent, name, rel, info)
 	case KindLink:
-		return c.copyLink(src, dst, rel, info)
+		return c.copyLink(src, parent, name, rel, info)
 	case KindFolder:
-		return c.copyFolder(src, dst, rel, info)
+		return c.copyFolder(src, parent, name, rel, info)
 	}
 	if c.move {
 		return failWith(CodeSpecial, src.path, "%q is a socket, a device or a pipe: it cannot be moved across volumes, so nothing was moved", src.path)
@@ -205,19 +221,38 @@ func (c *copier) copyItem(src source, dst string, rel string, info fs.FileInfo) 
 	return nil
 }
 
-func (c *copier) copyLink(src source, dst string, rel string, info fs.FileInfo) error {
+func (c *copier) copyLink(src source, parent Dir, name string, rel string, info fs.FileInfo) error {
 	target, err := src.readlink()
 	if err != nil {
 		return c.vanished(src.path, err)
 	}
-	if err := c.e.fs.Symlink(target, dst); err != nil {
+	dst := filepath.Join(parent.Path(), name)
+	if err := parent.Symlink(target, name); err != nil {
 		return wrap(dst, err)
+	}
+	if rel == "." {
+		if _, err := c.made(parent, name, rel); err != nil {
+			return err
+		}
 	}
 	c.items = append(c.items, &item{rel: rel, kind: KindLink, mtime: info.ModTime(), target: target, ident: info})
 	return nil
 }
 
-func (c *copier) copyFolder(src source, dst string, rel string, info fs.FileInfo) error {
+// made takes what an entry of the staging tree is, right after it was created: the entry itself is told apart, later,
+// from one that someone put at its name.
+func (c *copier) made(parent Dir, name string, rel string) (fs.FileInfo, error) {
+	info, err := parent.Lstat(name)
+	if err != nil {
+		return nil, wrap(filepath.Join(parent.Path(), name), err)
+	}
+	if rel == "." {
+		c.stageInfo = info
+	}
+	return info, nil
+}
+
+func (c *copier) copyFolder(src source, parent Dir, name string, rel string, info fs.FileInfo) error {
 	d, err := src.openFolder(info)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
@@ -226,12 +261,22 @@ func (c *copier) copyFolder(src source, dst string, rel string, info fs.FileInfo
 		return wrap(src.path, err)
 	}
 	defer d.Close()
+	dst := filepath.Join(parent.Path(), name)
 	// The staged folder is writable by its owner whatever the source's mode is, so that it can be filled and, if the
 	// entry fails, removed; the mode of the source is given back once the entry is in place.
-	if err := c.e.fs.Mkdir(dst, info.Mode().Perm()|0o700); err != nil {
+	if err := parent.Mkdir(name, info.Mode().Perm()|0o700); err != nil {
 		return wrap(dst, err)
 	}
-	c.items = append(c.items, &item{rel: rel, kind: KindFolder, perm: info.Mode().Perm(), mtime: info.ModTime(), ident: info})
+	staged, err := c.made(parent, name, rel)
+	if err != nil {
+		return err
+	}
+	c.items = append(c.items, &item{rel: rel, kind: KindFolder, perm: info.Mode().Perm(), mtime: info.ModTime(), ident: info, stage: staged})
+	into, err := enterFolder(parent, name, staged)
+	if err != nil {
+		return err
+	}
+	defer into.Close()
 	entries, err := d.ReadDir()
 	if err != nil {
 		return c.vanished(src.path, err)
@@ -245,7 +290,7 @@ func (c *copier) copyFolder(src source, dst string, rel string, info fs.FileInfo
 			}
 			continue
 		}
-		if err := c.copyItem(child, filepath.Join(dst, entry.Name()), path.Join(rel, entry.Name()), childInfo); err != nil {
+		if err := c.copyItem(child, into, entry.Name(), path.Join(rel, entry.Name()), childInfo); err != nil {
 			return err
 		}
 	}
@@ -265,8 +310,9 @@ func (c *copier) vanished(src string, err error) error {
 	return wrap(src, err)
 }
 
-func (c *copier) copyFile(from source, dst string, rel string, info fs.FileInfo) (err error) {
+func (c *copier) copyFile(from source, parent Dir, name string, rel string, info fs.FileInfo) (err error) {
 	src := from.path
+	dst := filepath.Join(parent.Path(), name)
 	in, err := from.openRead()
 	if err != nil {
 		if errors.Is(err, errNotRegular) || errors.Is(err, errChanged) {
@@ -288,7 +334,7 @@ func (c *copier) copyFile(from source, dst string, rel string, info fs.FileInfo)
 	if !c.move {
 		info = opened
 	}
-	out, err := c.e.fs.Create(dst, 0o600)
+	out, err := parent.Create(name, 0o600)
 	if err != nil {
 		return wrap(dst, err)
 	}
@@ -298,6 +344,11 @@ func (c *copier) copyFile(from source, dst string, rel string, info fs.FileInfo)
 			out.Close()
 		}
 	}()
+	if rel == "." {
+		if _, err := c.made(parent, name, rel); err != nil {
+			return err
+		}
+	}
 
 	hasher := sha256.New()
 	var sink io.Writer = tagWriter{w: out, dst: dst}
@@ -324,10 +375,10 @@ func (c *copier) copyFile(from source, dst string, rel string, info fs.FileInfo)
 	if err := out.Close(); err != nil {
 		return wrap(dst, err)
 	}
-	if err := c.e.fs.Chmod(dst, opened.Mode().Perm()); err != nil {
+	if err := parent.Chmod(name, opened.Mode().Perm()); err != nil {
 		c.warning("the mode of %s was not kept: %v", dst, err)
 	}
-	if err := c.e.fs.Chtimes(dst, opened.ModTime(), opened.ModTime()); err != nil {
+	if err := parent.Chtimes(name, opened.ModTime(), opened.ModTime()); err != nil {
 		c.warning("the modification time of %s was not kept: %v", dst, err)
 	}
 	it := &item{rel: rel, kind: KindFile, perm: opened.Mode().Perm(), mtime: opened.ModTime(), size: n, ident: info}

@@ -8,7 +8,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"time"
 )
 
 // FS is every call the engine makes on a file system. The engine runs on the host that owns both ends of an entry
@@ -17,6 +16,11 @@ import (
 //
 // None of these calls follows a symbolic link at the end of its path, except Stat and EvalSymlinks, which the engine
 // uses only on a destination folder it was told to open.
+//
+// The engine writes nothing by a path, except the one rename that gives the staged entry its name and the removal of the
+// source entry a move was named by: the staging copy is written, given its modes and removed, and the source tree is
+// read and removed, only through the folders opened with OpenDir (see Dir), so that no call can follow a link that was
+// swapped in for a part of a path. There is deliberately no Create, Mkdir, Symlink, Chmod or Chtimes here.
 type FS interface {
 	Lstat(path string) (fs.FileInfo, error)
 	Stat(path string) (fs.FileInfo, error)
@@ -24,20 +28,13 @@ type FS interface {
 	Readlink(path string) (string, error)
 	// OpenRead opens a regular file for reading and refuses anything else (a link swapped in after the Lstat, a pipe).
 	OpenRead(path string) (ReadFile, error)
-	// Create makes a new file and fails when the name is taken (never truncates, never follows a link).
-	Create(path string, perm fs.FileMode) (WriteFile, error)
-	Mkdir(path string, perm fs.FileMode) error
-	Symlink(target string, path string) error
 	// Rename replaces a file or a link that is at newpath (POSIX rename); it never replaces a folder.
 	Rename(oldpath string, newpath string) error
 	// RenameNoReplace fails with an error that satisfies errors.Is(err, fs.ErrExist) when newpath exists.
 	RenameNoReplace(oldpath string, newpath string) error
 	Remove(path string) error
-	Chmod(path string, mode fs.FileMode) error
-	Chtimes(path string, atime time.Time, mtime time.Time) error
 	EvalSymlinks(path string) (string, error)
-	// OpenDir opens a folder to walk its tree from (see Dir). The source of an entry is read and removed only through
-	// the folders opened this way.
+	// OpenDir opens a folder to walk its tree from (see Dir).
 	OpenDir(path string) (Dir, error)
 }
 
@@ -87,14 +84,6 @@ func (osFS) OpenRead(path string) (ReadFile, error) {
 	return f, nil
 }
 
-func (osFS) Create(path string, perm fs.FileMode) (WriteFile, error) {
-	return os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL|openNoFollow, perm)
-}
-
-func (osFS) Mkdir(path string, perm fs.FileMode) error { return os.Mkdir(path, perm) }
-
-func (osFS) Symlink(target string, path string) error { return os.Symlink(target, path) }
-
 func (osFS) Rename(oldpath string, newpath string) error { return os.Rename(oldpath, newpath) }
 
 func (osFS) RenameNoReplace(oldpath string, newpath string) error {
@@ -102,12 +91,6 @@ func (osFS) RenameNoReplace(oldpath string, newpath string) error {
 }
 
 func (osFS) Remove(path string) error { return os.Remove(path) }
-
-func (osFS) Chmod(path string, mode fs.FileMode) error { return os.Chmod(path, mode) }
-
-func (osFS) Chtimes(path string, atime time.Time, mtime time.Time) error {
-	return os.Chtimes(path, atime, mtime)
-}
 
 func (osFS) EvalSymlinks(path string) (string, error) { return filepath.EvalSymlinks(path) }
 

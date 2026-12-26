@@ -16,7 +16,7 @@ import (
 // writes: a name that was free here and is taken then is a clash, never an overwrite.
 func (e *Engine) Check(ctx context.Context, req CheckRequest) CheckResult {
 	rtn := CheckResult{Entries: make([]CheckEntry, 0, len(req.Srcs))}
-	destReal, ref := e.planDest(req.DestDir)
+	destReal, _, ref := e.planDest(req.DestDir)
 	if ref != nil {
 		rtn.DestCode, rtn.DestMessage = ref.code, ref.message
 	}
