@@ -270,6 +270,8 @@ type undoStep struct {
 	backup string
 	// ours is what the merge put at name (undoSwapped): the backup goes back only while name still holds it.
 	ours fs.FileInfo
+	// oursTarget is the text of ours when it is a link.
+	oursTarget string
 	// created is everything that came in with the item moved in (undoCreated), as it was when it came in: only these are
 	// taken out again, each one only while it is still that one.
 	created *recorded
@@ -281,6 +283,7 @@ type recorded struct {
 	name     string
 	rel      string
 	info     fs.FileInfo
+	target   string // the text of a link
 	children []*recorded
 }
 
@@ -396,7 +399,11 @@ func (m *merger) into(sd Dir, dd Dir, df *mfolder, name string, rel string, sInf
 
 // record lists what a staged item holds, with the identity each entry has now: the merge takes back exactly these.
 func (m *merger) record(parent Dir, name string, info fs.FileInfo, rel string) (*recorded, error) {
-	rec := &recorded{name: name, rel: rel, info: info}
+	target, err := linkText(parent, name, info)
+	if err != nil {
+		return nil, wrap(filepath.Join(parent.Path(), name), err)
+	}
+	rec := &recorded{name: name, rel: rel, info: info, target: target}
 	if !info.IsDir() {
 		return rec, nil
 	}
@@ -427,6 +434,10 @@ func (m *merger) record(parent Dir, name string, info fs.FileInfo, rel string) (
 // holding a version: the new one then comes in by one atomic rename.
 func (m *merger) swap(sd Dir, dd Dir, df *mfolder, name string, sInfo fs.FileInfo, dInfo fs.FileInfo) error {
 	dp := filepath.Join(dd.Path(), name)
+	oursTarget, err := linkText(sd, name, sInfo)
+	if err != nil {
+		return wrap(filepath.Join(sd.Path(), name), err)
+	}
 	backup := backupPrefix + randomSuffix()
 	aside, err := m.keepOld(dd, name, dInfo, backup)
 	if err != nil {
@@ -440,7 +451,7 @@ func (m *merger) swap(sd Dir, dd Dir, df *mfolder, name string, sInfo fs.FileInf
 		}
 		return wrap(dp, err)
 	}
-	m.undo = append(m.undo, undoStep{kind: undoSwapped, folder: df, name: name, backup: backup, ours: sInfo})
+	m.undo = append(m.undo, undoStep{kind: undoSwapped, folder: df, name: name, backup: backup, ours: sInfo, oursTarget: oursTarget})
 	return nil
 }
 
@@ -504,16 +515,28 @@ func (m *merger) copyAside(dd Dir, from string, to string, info fs.FileInfo) err
 	return nil
 }
 
-// sameEntry tells whether now is still the entry that was recorded: the same file, of the same kind, and for a file the
-// same size and time (a file that someone wrote into since is theirs).
-func sameEntry(was fs.FileInfo, now fs.FileInfo) bool {
+// sameEntry tells whether now, the Lstat of name in the opened folder d, is still the entry that was recorded: the same
+// file, of the same kind, for a file the same size and time (a file that someone wrote into since is theirs), and for a
+// link the text it had, target (see sameLinkText).
+func sameEntry(was fs.FileInfo, target string, d Dir, name string, now fs.FileInfo) bool {
 	if kindOf(was.Mode()) != kindOf(now.Mode()) || !os.SameFile(was, now) {
 		return false
 	}
 	if now.Mode().IsRegular() {
 		return was.Size() == now.Size() && was.ModTime().Equal(now.ModTime())
 	}
+	if kindOf(now.Mode()) == KindLink {
+		return sameLinkText(d, name, target)
+	}
 	return true
+}
+
+// linkText is the text of the link name of the opened folder d when info says it is one, and "" otherwise.
+func linkText(d Dir, name string, info fs.FileInfo) (string, error) {
+	if kindOf(info.Mode()) != KindLink {
+		return "", nil
+	}
+	return d.Readlink(name)
 }
 
 // folderDir gives the folder of the destination that a step of the undo (or the commit) is in, opened again by the names
@@ -603,7 +626,7 @@ func (m *merger) takeOut(dir Dir, rec *recorded) (held bool) {
 		m.c.keep(p)
 		return true
 	}
-	if !sameEntry(rec.info, info) {
+	if !sameEntry(rec.info, rec.target, dir, rec.name, info) {
 		m.c.keep(p)
 		return true
 	}
@@ -640,7 +663,7 @@ func (m *merger) putBack(step undoStep) {
 		return
 	}
 	info, err := dir.Lstat(step.name)
-	if err != nil || !sameEntry(step.ours, info) {
+	if err != nil || !sameEntry(step.ours, step.oursTarget, dir, step.name, info) {
 		m.c.keep(backup)
 		return
 	}
