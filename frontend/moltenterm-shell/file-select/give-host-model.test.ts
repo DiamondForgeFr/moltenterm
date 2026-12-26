@@ -34,11 +34,11 @@ const Choice = {
     name: "Albane",
 };
 
-function make(give: GiveClient["give"] = vi.fn().mockResolvedValue(Sent)) {
+function make(give: GiveClient["give"] = vi.fn().mockResolvedValue(Sent), held: () => boolean = () => false) {
     const client: GiveClient = { check: vi.fn(), give };
     const store = createStore();
     const notify = vi.fn();
-    const model = new GiveHostModel("panel-1", { store, loadClient: async () => client, notify });
+    const model = new GiveHostModel("panel-1", { store, loadClient: async () => client, notify, held });
     return { model, client, store, give, notify };
 }
 
@@ -83,6 +83,19 @@ describe("opening the dialog", () => {
         void model.open(Paths, "");
         void model.open(["/home/sam/other.md"], "");
         expect(model.draft.paths).toEqual(Paths);
+    });
+
+    // The panel does one thing at a time: a question, a run or a report of Move to trash holds it, and its own request
+    // is not queued behind that either. A menu line of a selected row can still ask while a run goes on.
+    it("opens nothing while another action holds the panel, and settles at once so no action waits on it", async () => {
+        let holding = true;
+        const { model } = make(undefined, () => holding);
+        const answer = await model.open(Paths, "");
+        expect(answer).toBeUndefined();
+        expect(model.draft).toBeNull();
+        holding = false;
+        void model.open(Paths, "");
+        expect(model.draft).toMatchObject({ paths: Paths });
     });
 });
 

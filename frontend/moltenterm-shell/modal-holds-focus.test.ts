@@ -22,6 +22,8 @@ vi.mock("react-dom", async (importOriginal) => {
 
 import { FlexiModal, Modal } from "@/app/modals/modal";
 import { DialogFrame } from "./dialog-frame";
+import { planRemoval } from "./file-select/file-remove";
+import { FileRemoveQuestion } from "./file-select/file-remove-views";
 import { modalHoldsFocus } from "./modal-open";
 
 const KeyModel = readFileSync(new URL("../app/store/keymodel.ts", import.meta.url), "utf8");
@@ -119,6 +121,30 @@ describe("the focus held by a modal, in the markup of each dialog", () => {
         const ancestry = focusIn(createElement(FlexiModal, null, Inside));
         expect(ancestry.some((classes) => classes.includes("modal-backdrop"))).toBe(false);
         expect(modalHoldsFocus()).toBe(true);
+    });
+
+    // The file panel's question of Move to trash is not a modal: it holds the listing inert and answers its own keys, and
+    // the panel's handler reads the rest. A give dialog is the window's modal and holds the keys itself: the two are held
+    // by different means, and neither is taken for the other.
+    it("is not held by a button of the file panel's question, which holds the listing by other means", () => {
+        vi.stubGlobal("document", { body: {}, getElementById: () => ({}) });
+        const entries = [
+            { path: "~/work/demo/api-notes.md", name: "api-notes.md", isDir: false },
+            { path: "~/work/demo/changelog.md", name: "changelog.md", isDir: false },
+        ];
+        const markup = renderToStaticMarkup(
+            createElement(FileRemoveQuestion, {
+                plan: planRemoval("", entries),
+                onCancel: () => {},
+                onConfirm: () => {},
+            })
+        );
+        const ancestry = ancestryOf(markup, "file-remove-cancel");
+        expect(ancestry, "Cancel is in the markup").not.toBeNull();
+        expect(ancestry.some((classes) => classes.includes("molten-scrim"))).toBe(false);
+        expect(ancestry.some((classes) => classes.includes("modal-wrapper"))).toBe(false);
+        focusOn(ancestry);
+        expect(modalHoldsFocus()).toBe(false);
     });
 
     it("is not held by a button of the page, or by no focus at all", () => {

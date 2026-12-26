@@ -63,6 +63,9 @@ export type GiveHostOptions = {
     loadClient?: () => Promise<GiveClient>;
     // Where the outcome of a giving is told when the panel is gone (the app's toast).
     notify?: (notice: GiveGoneNotice) => void;
+    // True while another action of the panel holds it (a question or a run of Move to trash): the panel does one thing at
+    // a time, so nothing is opened then, as that action's own request would not be.
+    held?: () => boolean;
 };
 
 export class GiveHostModel {
@@ -71,6 +74,7 @@ export class GiveHostModel {
     store: Store;
     loadClient: () => Promise<GiveClient>;
     notify: (notice: GiveGoneNotice) => void;
+    held: () => boolean;
     session: GiveSession = null;
     settle: (done: ActionDone | void) => void = null;
     attended: () => boolean = null;
@@ -83,6 +87,7 @@ export class GiveHostModel {
         this.store = opts.store ?? globalStore;
         this.loadClient = opts.loadClient ?? rpcClient;
         this.notify = opts.notify ?? ((notice) => void toastGone(notice));
+        this.held = opts.held ?? (() => false);
     }
 
     get draft(): GiveDraft {
@@ -93,7 +98,7 @@ export class GiveHostModel {
     // when the dialog closes, and the dialog says it itself when that place is gone. The promise settles once the dialog
     // is closed, with the label for the bar when something was typed.
     open(paths: string[], conn: string, attended?: () => boolean): Promise<ActionDone | void> {
-        if (this.draft != null) {
+        if (this.draft != null || this.held()) {
             return Promise.resolve();
         }
         this.session = null;
