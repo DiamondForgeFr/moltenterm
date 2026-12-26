@@ -11,8 +11,17 @@ import type { LayoutNode } from "@/layout/lib/types";
 import { useAtomValue } from "jotai";
 import { CSSProperties, ReactNode, useEffect, useRef } from "react";
 import { useDragLayer, useDrop } from "react-dnd";
+import type { TransferDrag } from "../file-select/use-file-transfer";
 import { t, useLocale } from "../i18n/i18n";
-import { DropZone, fileItemFromDragged, Rect, SessionDragType, zoneGhostRect } from "./drop-model";
+import {
+    catcherShown,
+    DropZone,
+    fileItemFromDragged,
+    ghostBounds,
+    Rect,
+    ringShown,
+    SessionDragType,
+} from "./drop-model";
 import type { DropState } from "./drop-session";
 import { panelDrop, panelDropStateAtom } from "./drop-zones";
 import "./drop-zones.css";
@@ -23,7 +32,6 @@ const TileItemType = "TILE_ITEM";
 
 // Wave's file browser rows (preview-directory.tsx).
 const FileItemType = "FILE_ITEM";
-const GhostInsetPx = 4;
 const ChipOffsetPx = 12;
 
 function hasSessionType(e: DragEvent): boolean {
@@ -31,11 +39,12 @@ function hasSessionType(e: DragEvent): boolean {
 }
 
 // react-dnd's file drags: begun, followed and ended from its monitor; the drop lands on the catcher laid over the
-// zone, so Wave's own targets (a folder that copies the file) keep the rest of the panel.
+// zone, so the panel's own targets (a folder row, the listing) keep the rest of the panel: the catcher is only there while
+// a zone is shown, and no zone is shown where a folder row takes the drop (drop-model.ts, rowTakesDrop).
 function useFileDrags() {
     const { fileDragging, item, offset } = useDragLayer((monitor) => ({
         fileDragging: monitor.isDragging() && monitor.getItemType() === FileItemType,
-        item: monitor.getItem<DraggedFile>(),
+        item: monitor.getItem<DraggedFile & { transfer?: TransferDrag }>(),
         offset: monitor.getClientOffset(),
     }));
     const begun = useRef(false);
@@ -123,16 +132,7 @@ function usePanelMoveTarget(): PanelMoveTarget {
 }
 
 function ghostStyleFor(rect: Rect, zone: DropZone): CSSProperties {
-    const ghost = rect != null && zone != null ? zoneGhostRect(zone, rect.width, rect.height) : null;
-    if (ghost == null) {
-        return null;
-    }
-    return {
-        left: rect.left + ghost.left + GhostInsetPx,
-        top: rect.top + ghost.top + GhostInsetPx,
-        width: Math.max(0, ghost.width - 2 * GhostInsetPx),
-        height: Math.max(0, ghost.height - 2 * GhostInsetPx),
-    };
+    return ghostBounds(rect, zone);
 }
 
 // The zone a tab or file drop shows: where it lands once the 360 view's rule applies, and the chip that says so.
@@ -200,8 +200,8 @@ export function PanelDropZones() {
     const shown = dropZoneShown(state);
     const ghostStyle = ghostStyleFor(rect, state.zone);
     return (
-        <DropFrame rect={rect} zone={shown.zone} label={shown.label}>
-            {item.kind === "file" && ghostStyle != null ? (
+        <DropFrame rect={ringShown(item, target, state.zone) ? rect : null} zone={shown.zone} label={shown.label}>
+            {catcherShown(item, state.zone) && ghostStyle != null ? (
                 <div ref={fileDrop as any} className="molten-drop-catcher" style={ghostStyle} />
             ) : null}
             {item.kind === "tab" && x >= 0 ? (

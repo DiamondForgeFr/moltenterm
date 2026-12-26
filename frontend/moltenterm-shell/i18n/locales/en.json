@@ -16442,6 +16442,7 @@
             "copiedConnection": "Copied for this app only: files on a connection cannot go on the system clipboard",
             "copyFailed": "Could not copy",
             "nothingToPaste": "Nothing to paste",
+            "moving": "Already being moved",
             "here": "They are in this folder already, nothing to do",
             "itself": "A folder cannot go into itself"
         },

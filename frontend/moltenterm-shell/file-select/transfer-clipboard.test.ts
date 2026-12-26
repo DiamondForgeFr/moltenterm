@@ -82,49 +82,138 @@ describe("a cut", () => {
         expect(new TransferClipboard().cancelCut()).toBe(false);
     });
 
-    it("is spent by its own paste: the same record is not moved a second time", () => {
+    it("is taken by the paste that resolves it: a second paste, in any panel, finds it taken and moves nothing", () => {
         const clipboard = new TransferClipboard();
         const cut = record("cut", [file("a.md")]);
         clipboard.put(cut);
-        clipboard.spend(cut);
-        expect(clipboard.record).toBeNull();
-        expect(clipboard.resolve({ marker: "m1", files: [] })).toEqual({ kind: "none" });
+        const first = clipboard.resolve({ marker: "m1", files: ["/x/a.md"] });
+        expect(first).toEqual({ kind: "record", record: cut });
+        expect(clipboard.take(cut)).toBe(true);
+        // The record stays, dimmed, while it is asked about or moved.
+        expect(clipboard.record?.id).toBe(cut.id);
+        expect(clipboard.record?.taken).toBe(true);
+        expect(clipboard.resolve({ marker: "m1", files: ["/x/a.md"] })).toEqual({ kind: "taken" });
+        expect(clipboard.take(cut)).toBe(false);
     });
 
-    it("is not spent for another record, and a copy is never spent", () => {
+    it("cannot be cancelled while it is taken: Escape in another panel leaves the question and the run alone", () => {
+        const clipboard = new TransferClipboard();
+        const cut = record("cut", [file("a.md")]);
+        clipboard.put(cut);
+        clipboard.take(cut);
+        expect(clipboard.cancelCut()).toBe(false);
+        expect(clipboard.record?.taken).toBe(true);
+        clipboard.release(cut);
+        expect(clipboard.cancelCut()).toBe(true);
+    });
+
+    it("is given back when its paste ends without writing, and only to the record that was taken", () => {
+        const clipboard = new TransferClipboard();
+        const cut = record("cut", [file("a.md")]);
+        clipboard.put(cut);
+        clipboard.take(cut);
+        clipboard.release(cut);
+        expect(clipboard.record?.taken).toBe(false);
+        expect(clipboard.resolve({ marker: "m1", files: [] })).toMatchObject({ kind: "record" });
+
+        // A newer copy replaced it while it was taken: nothing is given back, and nothing of the old one comes back.
+        const next = new TransferClipboard();
+        next.put(cut);
+        next.take(cut);
+        const newer = record("copy", [file("z.md")]);
+        next.put(newer);
+        next.release(cut);
+        expect(next.record).toBe(newer);
+    });
+
+    it("is not taken twice, nor by another record's paste, and a copy is never taken", () => {
         const clipboard = new TransferClipboard();
         const old = record("cut", [file("a.md")]);
         const newer = record("cut", [file("b.md")]);
         clipboard.put(newer);
-        clipboard.spend(old);
-        expect(clipboard.record).toBe(newer);
+        expect(clipboard.take(old)).toBe(false);
+        expect(clipboard.record?.taken).toBeUndefined();
         const copy = record("copy", [file("c.md")]);
         clipboard.put(copy);
-        clipboard.spend(copy);
+        expect(clipboard.take(copy)).toBe(true);
         expect(clipboard.record).toBe(copy);
+        expect(clipboard.take(copy)).toBe(true);
     });
 
     it("keeps what a run did not write, unless a newer copy or cut took the clipboard's place meanwhile", () => {
         const clipboard = new TransferClipboard();
         const cut = record("cut", [file("a.md"), file("b.md")]);
         clipboard.put(cut);
-        clipboard.spend(cut);
-        clipboard.keepRest(cut, [file("b.md")]);
+        clipboard.take(cut);
+        clipboard.settle(cut, [file("b.md")]);
         expect(clipboard.record?.mode).toBe("cut");
+        expect(clipboard.record?.taken).toBe(false);
         expect(clipboard.record?.entries.map((entry) => entry.name)).toEqual(["b.md"]);
 
         const next = new TransferClipboard();
         next.put(cut);
-        next.spend(cut);
+        next.take(cut);
         const newer = record("copy", [file("z.md")]);
         next.put(newer);
-        next.keepRest(cut, [file("b.md")]);
+        next.settle(cut, [file("b.md")]);
         expect(next.record).toBe(newer);
 
         const none = new TransferClipboard();
-        none.keepRest(cut, []);
-        none.keepRest(record("copy", [file("a.md")]), [file("a.md")]);
+        none.settle(cut, []);
+        none.settle(record("copy", [file("a.md")]), [file("a.md")]);
         expect(none.record).toBeNull();
+    });
+
+    it("is spent when everything moved: the system clipboard still names the files that are gone, and pastes nothing here", () => {
+        const clipboard = new TransferClipboard();
+        const cut = record("cut", [file("a.md")]);
+        clipboard.put(cut);
+        clipboard.take(cut);
+        clipboard.settle(cut, []);
+        expect(clipboard.record).toBeNull();
+        expect(clipboard.resolve({ marker: "m1", files: ["/x/a.md"] })).toEqual({ kind: "none" });
+        // Another copy changes the clipboard: its files are pasted as ever.
+        expect(clipboard.resolve({ marker: "m2", files: ["/x/other.md"] })).toEqual({
+            kind: "files",
+            files: ["/x/other.md"],
+        });
+        // An unreadable clipboard (no marker) is never taken for the spent one.
+        const blind = new TransferClipboard();
+        const unread = record("cut", [file("a.md")], { marker: "" });
+        blind.put(unread);
+        blind.take(unread);
+        blind.settle(unread, []);
+        expect(blind.resolve({ marker: "", files: ["/x/a.md"] })).toEqual({ kind: "files", files: ["/x/a.md"] });
+    });
+
+    it("leaves no spent clipboard behind when it never went on the system clipboard: what is there is another copy's", () => {
+        const clipboard = new TransferClipboard();
+        const cut = record("cut", [file("a.md")], { onSystem: false });
+        clipboard.put(cut);
+        clipboard.take(cut);
+        clipboard.settle(cut, []);
+        expect(clipboard.resolve({ marker: "m1", files: ["/x/older.md"] })).toEqual({
+            kind: "files",
+            files: ["/x/older.md"],
+        });
+    });
+
+    it("is spent too when its entries are all gone from their folder while the clipboard still names them", () => {
+        const clipboard = new TransferClipboard();
+        clipboard.put(record("cut", [file("a.md")]));
+        clipboard.prune({ conn: "", dir: Demo, paths: [] });
+        expect(clipboard.record).toBeNull();
+        expect(clipboard.resolve({ marker: "m1", files: [`${Demo}/a.md`] })).toEqual({ kind: "none" });
+    });
+
+    it("keeps its taken mark when a folder is read again meanwhile, and a cut never goes back to waiting by itself", () => {
+        const clipboard = new TransferClipboard();
+        const cut = record("cut", [file("a.md"), file("b.md")]);
+        clipboard.put(cut);
+        clipboard.take(cut);
+        clipboard.prune({ conn: "", dir: Demo, paths: [`${Demo}/a.md`] });
+        expect(clipboard.record?.entries.map((entry) => entry.name)).toEqual(["a.md"]);
+        expect(clipboard.record?.taken).toBe(true);
     });
 
     it("lets go of the entries a folder no longer holds, and of itself when none is left", () => {

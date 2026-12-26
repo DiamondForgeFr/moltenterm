@@ -256,14 +256,38 @@ export function parseFilenamesPlist(text: string): string[] {
     return paths;
 }
 
+// The lines of a text, each trimmed, without the empty ones.
+function linesOf(text: string): string[] {
+    return text
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter((line) => line !== "");
+}
+
+// The addresses of a text/uri-list that stand for files and not for a text that reads like them. A link copied from a page
+// or a text written by a terminal (OSC 52) is plain text, and where the platform lets that text appear under the uri-list
+// type its lines are the very lines of the plain text. A file manager's list is not the clipboard's text (it is the files'
+// names, or nothing): a list equal to the text is not files (#2899).
+async function uriListFiles(deps: Pick<FileListClipboardDeps, "readFormat" | "readText">): Promise<string[]> {
+    const listed = await deps.readFormat(UriListType);
+    const files = parseUriList(listed);
+    if (files.length === 0) {
+        return files;
+    }
+    const listedLines = linesOf(listed);
+    const textLines = linesOf(await deps.readText());
+    const same = textLines.length === listedLines.length && textLines.every((line, i) => line === listedLines[i]);
+    return same ? [] : files;
+}
+
 // The files the clipboard carries now, as the platform lists them; none where the platform has no list that this file
 // can read, which is then "no files", never a guess.
 export async function clipboardFilePaths(
-    deps: Pick<FileListClipboardDeps, "platform" | "readFormat">
+    deps: Pick<FileListClipboardDeps, "platform" | "readFormat" | "readText">
 ): Promise<string[]> {
     if (deps.platform === "darwin") {
         const listed = parseFilenamesPlist(await deps.readFormat(MacFilenamesFormat));
-        const files = listed.length > 0 ? listed : parseUriList(await deps.readFormat(UriListType));
+        const files = listed.length > 0 ? listed : await uriListFiles(deps);
         return files.slice(0, MaxClipboardFiles);
     }
     if (deps.platform === "linux") {

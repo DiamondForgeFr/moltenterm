@@ -39,6 +39,9 @@ export function useDragCopyKey(active: boolean, mac: boolean): DragCopyKey {
         return () => {
             window.removeEventListener("dragover", read, true);
             window.removeEventListener("drop", read, true);
+            // The next drag starts with no key held: a drop that comes before its first drag event reads this, not the
+            // key of the drag before.
+            last.current = false;
             setHeld(false);
         };
     }, [active, mac]);

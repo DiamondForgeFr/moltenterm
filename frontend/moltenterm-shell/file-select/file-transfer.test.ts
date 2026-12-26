@@ -180,6 +180,19 @@ describe("what a gesture does before any call", () => {
         expect(dropBlockedBy([file("a.md")], "", "", Archive)).toBeNull();
         expect(dropBlockedBy([folder("drafts")], "", "", `${Demo}/drafts`)).toBe("itself");
     });
+
+    it("does nothing for a drop on one of the rows that is dragged: the flat list of a filter is not a folder to drop on", () => {
+        // A recursive filter lists a folder's rows apart from the folder: a drop on one of the dragged rows is a drop on
+        // that row, which is not where the entries would land (the root of the listing).
+        const entries = [file("a.md"), file("b.md"), folder("drafts")];
+        expect(dropBlockedBy(entries, "", "", `${Demo}/drafts`)).toBe("itself");
+        expect(dropBlockedBy(entries, "", "", `${Demo}/drafts/`)).toBe("itself");
+        expect(dropBlockedBy(entries, "", "local", `${Demo}/drafts`)).toBe("itself");
+        // On another computer the same path is another folder.
+        expect(dropBlockedBy(entries, "", "dev-box", `${Demo}/drafts`)).toBeNull();
+        // A row that is not dragged is a folder to drop on.
+        expect(dropBlockedBy(entries, "", "", `${Demo}/other`)).toBeNull();
+    });
 });
 
 describe("what the check is asked", () => {
@@ -667,7 +680,7 @@ describe("what the questions say", () => {
             const { checked } = await checkedOf(plan, { outside: true });
             const question = outsideQuestion(checked, say);
             expect(question.title, level).toBe(title);
-            expect(question.body, level).toBe(`2 files would be moved to archive, ${bound}.`);
+            expect(question.body, level).toBe(`2 files would be moved to ~/work/archive, ${bound}.`);
             expect(question.note).toBe("Nothing is written before you answer.");
         }
         const { plan } = makePlan("copy", [file("a.md")], {
@@ -675,8 +688,64 @@ describe("what the questions say", () => {
             scope: { name: "demo", level: "project" },
         });
         const { checked } = await checkedOf(plan, { outside: true });
-        expect(outsideQuestion(checked, say).body).toBe("1 file would be copied to archive, outside the project demo.");
+        expect(outsideQuestion(checked, say).body).toBe(
+            "1 file would be copied to ~/work/archive, outside the project demo."
+        );
         expect(outsideQuestion(checked, say).go).toBe("Copy outside the project");
+    });
+
+    it("names the place the check resolved, never the last segment of a folder that is a link to somewhere else", async () => {
+        const { plan } = makePlan("move", [file("a.md")], {
+            destFolder: "/Users/dev/work/shortcut",
+            bound: "~/work/demo",
+            scope: { name: "demo", level: "project" },
+        });
+        const engine = makeEngine({ outside: true });
+        const rtn = await engine.check(checkData(plan));
+        // The link the developer named leads to the downloads folder: that is where the files would go.
+        const checked = readCheck(plan, { ...rtn, destpath: "/Users/dev/Downloads" });
+        expect(outsideQuestion(checked, say, "/Users/dev").body).toBe(
+            "1 file would be moved to ~/Downloads, outside the project demo."
+        );
+        expect(outsideQuestion(checked, say, "/Users/dev").body).not.toContain("shortcut");
+        // The home folder itself, a path outside the home, and a home that is not known are told as they are.
+        expect(outsideQuestion(readCheck(plan, { ...rtn, destpath: "/Users/dev" }), say, "/Users/dev").body).toContain(
+            "to ~,"
+        );
+        expect(outsideQuestion(readCheck(plan, { ...rtn, destpath: "/opt/shared" }), say, "/Users/dev").body).toContain(
+            "to /opt/shared,"
+        );
+        expect(outsideQuestion(checked, say, "").body).toContain("to /Users/dev/Downloads,");
+        // A home that only starts like the path's first folders is not its home.
+        expect(
+            outsideQuestion(readCheck(plan, { ...rtn, destpath: "/Users/devops/Downloads" }), say, "/Users/dev").body
+        ).toContain("to /Users/devops/Downloads,");
+    });
+
+    it("tells a connection's path as it is, home folder or not: it is that machine's own", async () => {
+        const { plan } = makePlan("copy", [file("a.md")], {
+            conn: "dev-box",
+            destConn: "dev-box",
+            destFolder: "/home/dev/shortcut",
+            bound: "~/work/demo",
+            scope: { name: "demo", level: "project" },
+        });
+        const engine = makeEngine({ outside: true });
+        const rtn = await engine.check(checkData(plan));
+        const checked = readCheck(plan, { ...rtn, destpath: "/Users/dev/Downloads" });
+        expect(outsideQuestion(checked, say, "/Users/dev").body).toContain("to /Users/dev/Downloads,");
+    });
+
+    it("falls back on the folder the panel shows when the check gave no path", async () => {
+        const { plan } = makePlan("copy", [file("a.md")], {
+            destFolder: "~/work/archive",
+            bound: "~/work/demo",
+            scope: { name: "demo", level: "project" },
+        });
+        const engine = makeEngine({ outside: true });
+        const rtn = await engine.check(checkData(plan));
+        const checked = readCheck(plan, { ...rtn, destpath: "" });
+        expect(outsideQuestion(checked, say, "/Users/dev").body).toContain("to ~/work/archive,");
     });
 
     it("counts only what would really go in the outside question", async () => {

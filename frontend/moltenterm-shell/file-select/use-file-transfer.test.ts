@@ -182,15 +182,57 @@ describe("a copy", () => {
 });
 
 describe("a cut", () => {
-    it("writes nothing at all: no call to the engine, nothing on the system clipboard", async () => {
+    it("writes nothing to a folder: no call to the engine, and the entries go on the system clipboard as a copy's do", async () => {
         const panel = makePanel();
         expect(await panel.transfer.cut([file("a.md"), file("b.md")])).toBe(true);
-        expect(panel.clip.io.copyFiles).not.toHaveBeenCalled();
+        expect(panel.clip.io.copyFiles).toHaveBeenCalledTimes(1);
+        expect(panel.clip.io.copyFiles).toHaveBeenCalledWith([`${Demo}/a.md`, `${Demo}/b.md`]);
         expect(panel.engine.check).not.toHaveBeenCalled();
         expect(panel.engine.transfer).not.toHaveBeenCalled();
         expect(panel.refresh).not.toHaveBeenCalled();
         expect(panel.clipboard.record?.mode).toBe("cut");
+        expect(panel.clipboard.record?.onSystem).toBe(true);
+        expect(panel.clipboard.record?.marker).toBe(panel.clip.state.marker);
         expect(pillsOf(panel.transfer)).toEqual(["2 to move"]);
+    });
+
+    it("leaves what is on a connection off the system clipboard, and keeps it for a paste of this window", async () => {
+        const panel = makePanel({ conn: "dev-box" });
+        expect(await panel.transfer.cut([file("a.md")])).toBe(true);
+        expect(panel.clip.io.copyFiles).not.toHaveBeenCalled();
+        expect(panel.clipboard.record?.mode).toBe("cut");
+        expect(panel.clipboard.record?.onSystem).toBe(false);
+        await pasteInto(panel, Archive);
+        expect(panel.engine.writes.map((data) => data.move)).toEqual([true]);
+    });
+
+    it("stays a cut of this window when the system clipboard refuses the files, and moves them there", async () => {
+        const clip = makeClipboard();
+        vi.mocked(clip.io.copyFiles).mockResolvedValueOnce({ result: "failed", marker: "" });
+        const panel = makePanel({ clip });
+        expect(await panel.transfer.cut([file("a.md")])).toBe(true);
+        expect(panel.clipboard.record?.mode).toBe("cut");
+        expect(panel.clipboard.record?.onSystem).toBe(false);
+        await pasteInto(panel, Archive);
+        expect(panel.engine.writes.map((data) => data.move)).toEqual([true]);
+        // Nothing of what was there before is pasted afterwards: the cut left no spent clipboard of its own.
+        expect(panel.clipboard.spentMarker).toBe("");
+        const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+        vi.mocked(clip.io.copyFiles).mockRejectedValueOnce(new Error("refused"));
+        expect(await panel.transfer.cut([file("b.md")])).toBe(true);
+        expect(panel.clipboard.record?.entries.map((entry) => entry.name)).toEqual(["b.md"]);
+        quiet.mockRestore();
+    });
+
+    it("leaves its files on the system clipboard for another application to copy, and Escape leaves them there", async () => {
+        const panel = makePanel();
+        await panel.transfer.cut([file("a.md"), file("b.md")]);
+        expect(panel.clip.state.files).toEqual([`${Demo}/a.md`, `${Demo}/b.md`]);
+        // Escape cancels the cut and leaves the clipboard as it is.
+        const marker = panel.clip.state.marker;
+        expect(panel.transfer.cancelCut()).toBe(true);
+        expect(panel.clip.state.marker).toBe(marker);
+        expect(panel.clip.state.files).toEqual([`${Demo}/a.md`, `${Demo}/b.md`]);
     });
 
     it("is cancelled by Escape from the panel that holds it, and from a panel that shows what it holds", async () => {
@@ -216,6 +258,21 @@ describe("a cut", () => {
         expect(pillsOf(panel.transfer)).toEqual([]);
         await panel.transfer.cut([file("a.md"), file("c.md")]);
         expect(pillsOf(panel.transfer)).toEqual(["2 to move"]);
+    });
+
+    it("gives the header a pill that folds to its mark and says its words whole in its tip (#2899)", async () => {
+        const panel = makePanel();
+        await panel.transfer.cut([file("a.md"), file("b.md")]);
+        const cutPill = panel.transfer.pills((atom) => globalStore.get(atom)).find((pill) => pill.elemtype === "pill");
+        expect(cutPill).toMatchObject({ text: "2 to move", className: "mt-pill-folds", icon: "scissors" });
+        expect(cutPill.elemtype === "pill" && cutPill.title).toBe(
+            "2 to move. Paste in a folder of a file panel to move them. Esc cancels."
+        );
+
+        await panel.transfer.copy([file("a.md"), file("b.md"), file("c.md")], true);
+        const pills = panel.transfer.pills((atom) => globalStore.get(atom));
+        const noticePill = pills.find((pill) => pill.elemtype === "pill" && pill.text === "3 copied");
+        expect(noticePill).toMatchObject({ className: "mt-pill-folds", title: "3 copied", icon: "check" });
     });
 
     it("shows its pill in the panel that cut, and in no other", async () => {

@@ -16442,6 +16442,7 @@
             "copiedConnection": "Copié pour cette application seulement\u00a0: les fichiers d'une connexion ne peuvent pas aller dans le presse-papiers du système",
             "copyFailed": "Copie impossible",
             "nothingToPaste": "Rien à coller",
+            "moving": "Déjà en cours de déplacement",
             "here": "Ils sont déjà dans ce dossier, rien à faire",
             "itself": "Un dossier ne peut pas aller dans lui-même"
         },
