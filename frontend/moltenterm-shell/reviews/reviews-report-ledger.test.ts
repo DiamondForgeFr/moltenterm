@@ -53,6 +53,25 @@ describe("the merge reports' read ledger (#3122)", () => {
         expect(view.mergedRead("/atelier", 4416)).toBe(false);
     });
 
+    it("covers the merges made up to an answer: the same PR after another merge that had happened by then is read too", () => {
+        const ledger = ledgerOver(new FakeStorage(), { now: 10_000 });
+        ledger.markRead("/atelier", { needs: [{ number: 4416, after: 4412 }] });
+        const view = ledger.view();
+        expect(view.needRead("/atelier", 4416, 4415, 9_999)).toBe(true);
+        expect(view.needRead("/atelier", 4416, 4415, 10_000)).toBe(true);
+        expect(view.needRead("/atelier", 4416, 4415, 10_001)).toBe(false);
+        expect(view.needRead("/atelier", 4416, 4415)).toBe(false);
+        expect(view.needRead("/atelier", 4410, 4415, 9_999)).toBe(false);
+        expect(view.needRead("/other", 4416, 4415, 9_999)).toBe(false);
+    });
+
+    it("never takes a PR for another that starts with the same digits", () => {
+        const ledger = ledgerOver(new FakeStorage(), { now: 10_000 });
+        ledger.markRead("/atelier", { needs: [{ number: 44160, after: 4412 }] });
+        expect(ledger.view().needRead("/atelier", 4416, 4415, 9_999)).toBe(false);
+        expect(ledger.view().needRead("/atelier", 44160, 4415, 9_999)).toBe(true);
+    });
+
     it("is shared by two views over the same storage, and what one read the other sees", () => {
         const storage = new FakeStorage();
         const clock = { now: 5_000 };

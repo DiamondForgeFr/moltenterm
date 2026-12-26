@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { I18nModel, t, tCount } from "../i18n/i18n";
 import type { BatchItem, BatchRun } from "./reviews-batch-model";
 import {
+    answeredOf,
     joinReports,
     pruneReport,
     readOf,
@@ -14,10 +15,12 @@ import {
     reportOfRead,
     reportOfRun,
     reportText,
+    runAsks,
     sameReport,
     splitByRun,
     strongSegments,
     withoutRead,
+    withoutTold,
     type MergeReport,
 } from "./reviews-merge-report";
 import type { ReviewPr, ReviewsAnswer } from "./reviews-model";
@@ -125,6 +128,26 @@ describe("the merge report from GitHub's list (#3122)", () => {
         expect(read([4412], [pr(4416, { merge: "clean" }), Listed[1]]).needs).toEqual([]);
         expect(read([4412], [pr(4416, { merge: "behind" }), Listed[1]]).needs).toEqual([]);
         expect(reportOfRead(Memory, answerOf([4412]), Listed, (n) => n === 4416).needs).toEqual([]);
+    });
+
+    it("carries the time of the merge on the need it left, when GitHub gives one, so that an answer covers the merges up to it", () => {
+        const at = "2026-12-26T10:00:00Z";
+        const answer = answerOf([4412]);
+        answer.merged[0].mergedat = at;
+        const report = reportOfRead(Memory, answer, Listed);
+        expect(report.needs[0].mergedat).toBe(Date.parse(at));
+        expect(read([4412]).needs[0].mergedat).toBeUndefined();
+        const clock = { now: Date.parse(at) + 60_000 };
+        const items = new Map<string, string>();
+        const storage = {
+            getItem: (key: string) => items.get(key) ?? null,
+            setItem: (key: string, value: string) => void items.set(key, value),
+        };
+        const l = new ReportLedger({ storage: () => storage as unknown as Storage, now: () => clock.now });
+        l.markRead(Dir, { merged: [4412], needs: [{ number: 4416, after: 4415 }] });
+        expect(withoutRead(report, Dir, l.view())).toBeNull();
+        const later: MergeReport = { ...report, needs: [{ ...report.needs[0], mergedat: clock.now + 1 }] };
+        expect(withoutRead(later, Dir, l.view()).needs).toHaveLength(1);
     });
 
     it("never claims that nothing needs a rebase: a message without a need says only what merged", () => {
@@ -512,6 +535,105 @@ describe("a rebase need found after its merge was read is a message of its own (
         expect(rest.merged).toEqual([4412]);
         expect(rest.needs).toEqual([]);
         expect(worded(rest)).toBe("Group merge finished: PR #4412 merged into develop.");
+    });
+});
+
+describe("answering the rebase needs does not read a stop (#3122)", () => {
+    beforeEach(() => I18nModel.getInstance().setLanguageSetting("en"));
+
+    const stop = (extra: Partial<BatchItem> = {}) =>
+        Group(4430, { state: "stopped", reason: "failing", names: ["e2e"], ...extra });
+    const withStop = (state: "done" | "cancelled" | "interrupted" = "done") =>
+        joinReports(
+            read([4412, 4415]),
+            reportOfRun(
+                run(
+                    [Merged(4412), Merged(4415), state === "done" ? stop() : stop({ state: "skipped", reason: state })],
+                    { state }
+                ),
+                Now
+            )
+        );
+    const clean = () => joinReports(read([4412, 4415]), reportOfRun(run([Merged(4412), Merged(4415)]), Now));
+    const need = { number: 4416, after: 4412 };
+    const ledger = () => {
+        const items = new Map<string, string>();
+        const storage = {
+            getItem: (key: string) => items.get(key) ?? null,
+            setItem: (key: string, value: string) => void items.set(key, value),
+        };
+        return new ReportLedger({ storage: () => storage as unknown as Storage, now: () => Now });
+    };
+
+    it("asks something of the developer when the queue stopped, was cancelled or interrupted, and nothing when it ended whole", () => {
+        expect(runAsks(withStop("done"))).toBe(true);
+        expect(runAsks(withStop("cancelled"))).toBe(true);
+        expect(runAsks(withStop("interrupted"))).toBe(true);
+        expect(runAsks(clean())).toBe(false);
+        expect(runAsks(read([4412]))).toBe(false);
+        expect(runAsks(null)).toBe(false);
+    });
+
+    it("reads the merges and the needs it answered, and the run only when it asks nothing", () => {
+        const stopped = answeredOf(withStop());
+        expect(stopped.run).toBeUndefined();
+        expect(stopped.merged).toEqual([4412, 4415]);
+        expect(stopped.needs).toEqual([{ number: 4416, after: 4412 }]);
+        expect(readOf(withStop()).run).toBe("run-1");
+        expect(answeredOf(clean()).run).toBe("run-1");
+    });
+
+    it("leaves the stop alone once the needs and the merges were answered, with its own buttons and the same words", () => {
+        const told = withStop();
+        const rest = withoutTold(told, told);
+        expect(rest.run.id).toBe("run-1");
+        expect(rest.merged).toEqual([]);
+        expect(rest.needs).toEqual([]);
+        expect(rest.drafts).toEqual([]);
+        expect(rest.seq).toBe(told.seq);
+        expect(reportActions(rest)).toEqual({ actions: ["goTo", "close"], goTo: 4430 });
+        expect(worded(rest)).toBe(
+            "Group merge stopped: PR #4412 and PR #4415 merged into develop. PR #4430 is not merged: checks failing (e2e)."
+        );
+        expect(reportLeavesAlone(rest)).toBe(false);
+    });
+
+    it("keeps the stop of a cancelled or an interrupted queue the same way", () => {
+        for (const state of ["cancelled", "interrupted"] as const) {
+            const told = withStop(state);
+            const rest = withoutTold(told, told);
+            expect(rest.run.state).toBe(state);
+            expect(reportActions(rest).actions).toEqual(["goTo", "close"]);
+        }
+    });
+
+    it("leaves nothing of a queue that ended whole, as before", () => {
+        const told = clean();
+        expect(withoutTold(told, told)).toBeNull();
+        expect(withoutTold(read([4412]), read([4412]))).toBeNull();
+    });
+
+    it("tells again only what joined while the answer was waited for, and keeps it unread", () => {
+        const told = withStop();
+        const joined: MergeReport = { ...told, merged: [...told.merged, 4417], seq: told.seq + 1 };
+        const rest = withoutTold(joined, told);
+        expect(rest.merged).toEqual([4417]);
+        expect(rest.run.id).toBe("run-1");
+        expect(rest.seq).toBe(joined.seq + 1);
+        const newer = { ...told.run, id: "run-2", endedat: Now };
+        const replaced = withoutTold({ ...told, run: newer }, told);
+        expect(replaced.run.id).toBe("run-2");
+        expect(replaced.seq).toBe(told.seq + 1);
+    });
+
+    it("drops the lines of a hand-over once another view read the needs, and keeps the stop", () => {
+        const l = ledger();
+        const failed: MergeReport = { ...withStop(), failures: [{ key: "reviews.mergeReport.close" }] };
+        l.markRead(Dir, { merged: [4412, 4415], needs: [need] });
+        const rest = withoutRead(failed, Dir, l.view());
+        expect(rest.needs).toEqual([]);
+        expect(rest.failures).toBeUndefined();
+        expect(rest.run.id).toBe("run-1");
     });
 });
 

@@ -5,7 +5,9 @@
 // or a rebase need (a PR and the merge that put it in conflict). The message that tells a merge leaves by itself, the
 // message that asks for a rebase does not, and the two come from sources that speak in their own time (GitHub's list,
 // the queue's run): each fact is read once, on its own, so a rebase need found after the merge was read is a message of
-// its own (about that need alone), and one the developer put off ("Later") or handed over never comes back.
+// its own (about that need alone), and one the developer put off ("Later") or handed over never comes back. An answer
+// given for a PR covers the merges made up to it: a merge that GitHub reports late, because of another merge that had
+// already happened when the developer answered, does not ask again; a merge made after it may.
 //
 // Only the READ is kept here, never "reported": a message that one view showed and nobody read must still show where
 // the developer looks. It is kept in the page's storage so every view of the app sees what another one read (the
@@ -36,7 +38,9 @@ export type LedgerEnv = {
 export type LedgerView = {
     mergedRead(dir: string, number: number): boolean;
     runRead(dir: string, id: string): boolean;
-    needRead(dir: string, number: number, after: number): boolean;
+    // mergedAt: when the merge `after` happened: an answer given for this PR at that time or later covers it, whichever
+    // merge it was given for.
+    needRead(dir: string, number: number, after: number, mergedAt?: number): boolean;
 };
 
 // What the developer read at once: merges, a run, rebase needs.
@@ -173,7 +177,16 @@ export class ReportLedger {
         return {
             mergedRead: (dir, number) => read[dir]?.merged[String(number)] != null,
             runRead: (dir, id) => read[dir]?.runs[id] != null,
-            needRead: (dir, number, after) => read[dir]?.needs[needKey(number, after)] != null,
+            needRead: (dir, number, after, mergedAt) => {
+                const needs = read[dir]?.needs ?? {};
+                if (needs[needKey(number, after)] != null) {
+                    return true;
+                }
+                return (
+                    mergedAt != null &&
+                    Object.entries(needs).some(([key, at]) => key.startsWith(`${number}<`) && at >= mergedAt)
+                );
+            },
         };
     }
 

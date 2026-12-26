@@ -577,7 +577,8 @@ export type QueueMemory = {
     ids?: ShownNumbers;
 };
 
-export type AfterMergeNeed = { number: number; after: number; paths: string[]; pathcount: number };
+// mergedat: when GitHub says the merge `after` happened (Unix ms), when the read told it.
+export type AfterMergeNeed = { number: number; after: number; paths: string[]; pathcount: number; mergedat?: number };
 
 // queueMemory: the queue's steps, those taken out of the group merge included (they still merge by their Validate).
 export function queueMemory(queue: MergeQueue, forecast: Forecast, listed: readonly ReviewPr[]): QueueMemory {

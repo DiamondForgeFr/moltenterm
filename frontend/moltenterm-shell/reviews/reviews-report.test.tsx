@@ -10,8 +10,15 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { I18nModel } from "../i18n/i18n";
 import { errorPhrase } from "../i18n/phrase";
 import type { BatchItem } from "./reviews-batch-model";
-import type { MergeReport } from "./reviews-merge-report";
-import { announced, handFocusOver, MergeReportLive, MergeReportMessage, MergeReportSlot } from "./reviews-report";
+import { withoutTold, type MergeReport } from "./reviews-merge-report";
+import {
+    announced,
+    handFocusOver,
+    keepFocusIn,
+    MergeReportLive,
+    MergeReportMessage,
+    MergeReportSlot,
+} from "./reviews-report";
 
 const none = () => {};
 
@@ -44,7 +51,14 @@ function item(number: number, extra: Partial<BatchItem> = {}): BatchItem {
 
 function message(extra: Partial<MergeReport> = {}, props: Partial<Parameters<typeof MergeReportMessage>[0]> = {}) {
     return renderToStaticMarkup(
-        <MergeReportMessage report={report(extra)} onHandOver={none} onClose={none} onGoTo={none} {...props} />
+        <MergeReportMessage
+            report={report(extra)}
+            onHandOver={none}
+            onLater={none}
+            onClose={none}
+            onGoTo={none}
+            {...props}
+        />
     );
 }
 
@@ -183,6 +197,7 @@ describe("the slot of the message (#3122)", () => {
                 report={r}
                 busy={false}
                 onHandOver={none}
+                onLater={none}
                 onClose={none}
                 onGoTo={none}
                 {...props}
@@ -234,6 +249,17 @@ describe("the region that reads the message aloud (#3122)", () => {
         });
     });
 
+    it("does not say a stop again when the rebase is answered and the stop stays, and says what joined meanwhile", () => {
+        const need = { number: 4416, after: 4412, paths: ["src/a.ts"], pathcount: 1 };
+        const told = report({ needs: [need], run: stoppedRun("done", [item(4415)]) });
+        const said = announced({ seq: 0, text: "" }, told.seq, "PR #4415 is not merged, PR #4416 needs a rebase.");
+        const stays = withoutTold(told, told);
+        expect(announced(said, stays.seq, "PR #4415 is not merged.")).toBe(said);
+        const joined: MergeReport = { ...told, merged: [4412, 4417], seq: told.seq + 1 };
+        const rest = withoutTold(joined, told);
+        expect(announced(said, rest.seq, "PR #4417 merged.")).toEqual({ seq: rest.seq, text: "PR #4417 merged." });
+    });
+
     it("empties with the message, so a next one is said again", () => {
         const first = announced({ seq: 0, text: "" }, 1, "PR #4412 merged.");
         const gone = announced(first, 0, "");
@@ -255,5 +281,29 @@ describe("the focus of a message that goes (#3122)", () => {
         expect(handFocusOver(null, inside, target)).toBe(false);
         expect(handFocusOver(message, inside, null)).toBe(false);
         expect(focused).toHaveLength(1);
+    });
+});
+
+describe("the focus of a message whose pressed button goes while a stop stays (#3122)", () => {
+    const page = { tag: "body" };
+    const actionsWith = (first: { focus: (options?: FocusOptions) => void }) => ({
+        querySelector: (selector: string) => (selector === "button" ? first : null),
+    });
+
+    it("moves to the first button that stays when the focus fell to the page, and says so", () => {
+        const focused: unknown[] = [];
+        const actions = actionsWith({ focus: (options) => focused.push(options) });
+        expect(keepFocusIn(actions, page, page)).toBe(true);
+        expect(keepFocusIn(actions, null, page)).toBe(true);
+        expect(focused).toEqual([{ preventScroll: true }, { preventScroll: true }]);
+    });
+
+    it("leaves the focus where it went on purpose, and where there is nothing to hand it to", () => {
+        const focused: unknown[] = [];
+        const actions = actionsWith({ focus: (options) => focused.push(options) });
+        expect(keepFocusIn(actions, { tag: "a card" }, page)).toBe(false);
+        expect(keepFocusIn(null, page, page)).toBe(false);
+        expect(keepFocusIn({ querySelector: () => null }, page, page)).toBe(false);
+        expect(focused).toEqual([]);
     });
 });
