@@ -41,6 +41,8 @@ import {
     PermitCommand,
     SessionCommand,
     SessionRouteId,
+    SignedInCommand,
+    SignInCommand,
     TalkCommand,
     TalkEntry,
     TalkEvent,
@@ -628,5 +630,54 @@ describe("the exchange the window shows", () => {
         expect((done[1] as any).actions.map((a: any) => a.label)).toEqual(["Yes", "No"]);
         const kept = itemsOf([{ ...his("s1", offer, true), still: true }], []);
         expect((kept[0] as any).actions).toEqual([]);
+    });
+});
+
+// FR-BOSS-018: the window asks wavesrv which agent and account "Sign in again" is for, and tells it once signed in again.
+describe("the sign-in of his agent (FR-BOSS-018)", () => {
+    it("asks for the agent and the account of the talk he is in, and answers nothing when the call fails", async () => {
+        const session = new (BrokkSession as any)() as BrokkSession;
+        const asked: { command: string; data: any }[] = [];
+        session.useCall(async (command, data) => {
+            asked.push({ command, data });
+            return { agent: "claude", agentname: "Claude Code", profile: "claude-code", account: "acct-2" };
+        });
+        expect(await session.signInTarget()).toEqual({
+            agent: "claude",
+            agentname: "Claude Code",
+            profile: "claude-code",
+            account: "acct-2",
+        });
+        expect(asked).toEqual([{ command: SignInCommand, data: { kind: "main", workspaceid: "ws-9" } }]);
+
+        // The session of the talk decides the account, so the talk he is in goes with the window's workspace.
+        globalStore.set(session.conversationAtom, "brainstorm");
+        await session.signInTarget();
+        expect(asked[1]).toEqual({ command: SignInCommand, data: { kind: "brainstorm", workspaceid: "ws-9" } });
+
+        const lost = new (BrokkSession as any)() as BrokkSession;
+        lost.useCall(async () => {
+            throw new Error("no answer");
+        });
+        expect(await lost.signInTarget()).toEqual({});
+        const silent = new (BrokkSession as any)() as BrokkSession;
+        silent.useCall(async () => null);
+        expect(await silent.signInTarget()).toEqual({});
+    });
+
+    it("tells wavesrv the developer signed in again, and says whether it heard", async () => {
+        const session = new (BrokkSession as any)() as BrokkSession;
+        const asked: string[] = [];
+        session.useCall(async (command) => {
+            asked.push(command);
+            return {};
+        });
+        expect(await session.signedIn()).toBe(true);
+        expect(asked).toEqual([SignedInCommand]);
+        const lost = new (BrokkSession as any)() as BrokkSession;
+        lost.useCall(async () => {
+            throw new Error("no answer");
+        });
+        expect(await lost.signedIn()).toBe(false);
     });
 });

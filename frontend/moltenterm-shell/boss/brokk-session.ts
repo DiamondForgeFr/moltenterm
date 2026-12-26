@@ -43,6 +43,8 @@ export const PermitCommand = "moltenbrokkpermit";
 export const TalkCommand = "moltenbrokktalk";
 export const TalkSayCommand = "moltenbrokktalksay";
 export const TalkOpCommand = "moltenbrokktalkop";
+export const SignInCommand = "moltenbrokksignin";
+export const SignedInCommand = "moltenbrokksignedin";
 export const TalkEvent = "molten:brokktalk";
 
 const FindTimeoutMs = 8000;
@@ -56,6 +58,10 @@ const WindowRenewMs = 60000;
 const GestureMs = 1500;
 
 type Call = (command: string, data: Record<string, unknown>, timeoutMs: number) => Promise<any>;
+
+// SignInTarget of pkg/molten/brokksession/signedout.go: agent is the runtime id ("claude"), profile its id in the sign-in
+// catalog ("claude-code"), account an account id, "default" for the agent's usual folder, or "" when it cannot be told.
+export type SignInTargetWire = { agent?: string; agentname?: string; profile?: string; account?: string };
 
 const LiveCall: Call = (command, data, timeout) =>
     TabRpcClient.wshRpcCall(command, data, { route: SessionRouteId, timeout });
@@ -603,6 +609,38 @@ export class BrokkSession {
             }
         } catch (e) {
             console.log("brokk session: not found", e);
+        }
+    }
+
+    // Where "Sign in again" goes (FR-BOSS-018): the agent and the account of the session of the talk he is in (the kind of the
+    // talk goes with it), else the agent a start would use and its account in this window's workspace; never a token or an
+    // address. Empty when no agent can start, or the call did not answer.
+    async signInTarget(): Promise<SignInTargetWire> {
+        try {
+            const result = await this.call(
+                SignInCommand,
+                {
+                    kind: globalStore.get(this.conversationAtom),
+                    workspaceid: globalStore.get(atoms.workspace)?.oid ?? "",
+                },
+                FindTimeoutMs
+            );
+            return result ?? {};
+        } catch (e) {
+            console.log("brokk session: the sign-in could not be asked", e);
+            return {};
+        }
+    }
+
+    // The developer signed in again: a session of his whose agent reported its sign-in refused is left at the next message.
+    // False: wavesrv did not answer, so nothing is said to be done.
+    async signedIn(): Promise<boolean> {
+        try {
+            await this.call(SignedInCommand, {}, FindTimeoutMs);
+            return true;
+        } catch (e) {
+            console.log("brokk session: the sign-in could not be told", e);
+            return false;
         }
     }
 

@@ -4976,11 +4976,14 @@
             "menu": "Menu de {name}",
             "menuComing": "Quand {name} vient me chercher…",
             "menuSettings": "Préférences de {name}",
+            "menuSignIn": "Reconnecter l'agent de {name}",
             "menuOff": "Désactiver {name}",
             "usage": {
                 "empty": "Aucun usage de forfait à montrer pour l'instant : il apparaît quand un agent partage sa mesure."
             },
             "talk": {
+                "signedOut": "{agent}, l'agent de {name}, doit être reconnecté avant qu'il puisse répondre.",
+                "signInAgain": "Se reconnecter",
                 "placeholder": "Dites à {name} ce dont vous avez besoin…",
                 "label": "Message pour {name}",
                 "send": "Envoyer",
