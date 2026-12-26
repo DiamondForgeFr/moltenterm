@@ -236,7 +236,7 @@ export class PreviewModel implements ViewModel {
             platform: () => PLATFORM,
             hasUnsaved: () => globalStore.get(this.newFileContent) != null,
         });
-        this.give = new GiveHostModel(blockId); // MOLTENTERM-PATCH (#2899)
+        this.give = new GiveHostModel(blockId, { held: () => this.fileRemove.busy }); // MOLTENTERM-PATCH (#2899)
         this.markdownShowToc = atom(false);
         this.filterOutNowsh = atom(true);
         this.monacoRef = createRef();

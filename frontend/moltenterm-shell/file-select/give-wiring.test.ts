@@ -33,8 +33,12 @@ describe("the give dialog outlives the listing", () => {
     });
 
     it("lives on the panel's model, which disposes it with the panel", () => {
-        expect(Model).toContain("this.give = new GiveHostModel(blockId)");
+        expect(Model).toContain("this.give = new GiveHostModel(blockId");
         expect(Model).toContain("this.give.dispose()");
+    });
+
+    it("waits while the panel's removal holds it, as the removal's own request does", () => {
+        expect(Model).toContain("new GiveHostModel(blockId, { held: () => this.fileRemove.busy })");
     });
 
     it("is marked and ledgered as a patch of a Wave file", () => {
