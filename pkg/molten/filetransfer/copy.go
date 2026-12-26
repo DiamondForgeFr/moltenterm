@@ -110,6 +110,15 @@ func (e *Engine) copyEntry(ctx context.Context, req Request, pl *plan, name stri
 		return e.failed(ctx, err)
 	}
 	defer top.Close()
+	from, err := e.openSource(pl, false)
+	if err != nil {
+		var ref *refusal
+		if errors.As(err, &ref) {
+			return refusedResult(ref)
+		}
+		return e.failed(ctx, err)
+	}
+	defer from.Close()
 	c.top, c.stageName = top, stagePrefix+randomSuffix()
 	stage := filepath.Join(pl.destReal, c.stageName)
 	// A second attempt would remove what the first one listed as left over, so the deferred one only covers a panic.
@@ -132,7 +141,7 @@ func (e *Engine) copyEntry(ctx context.Context, req Request, pl *plan, name stri
 		return res
 	}
 
-	root := source{e: e, path: pl.src}
+	root := source{dir: from, name: pl.name, path: pl.src}
 	if err := c.scan(root, pl.srcInfo); err != nil {
 		var ref *refusal
 		if errors.As(err, &ref) {

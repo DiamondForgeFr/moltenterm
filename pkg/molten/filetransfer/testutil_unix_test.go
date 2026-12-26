@@ -343,6 +343,43 @@ func (v volumeFS) RenameNoReplace(oldpath string, newpath string) error {
 	return v.FS.RenameNoReplace(oldpath, newpath)
 }
 
+// OpenDir hands back folders whose renames between two folders cross volumes the same way: a move on one volume is a
+// rename between the opened folder that holds the entry and the opened destination.
+func (v volumeFS) OpenDir(path string) (Dir, error) {
+	d, err := v.FS.OpenDir(path)
+	if err != nil {
+		return nil, err
+	}
+	return &volumeDir{Dir: d, v: v}, nil
+}
+
+type volumeDir struct {
+	Dir
+	v volumeFS
+}
+
+func (d *volumeDir) Rename(oldName string, to Dir, newName string) error {
+	if err := d.v.cross(filepath.Join(d.Path(), oldName), filepath.Join(to.Path(), newName)); err != nil {
+		return err
+	}
+	return d.Dir.Rename(oldName, to, newName)
+}
+
+func (d *volumeDir) RenameNoReplace(oldName string, to Dir, newName string) error {
+	if err := d.v.cross(filepath.Join(d.Path(), oldName), filepath.Join(to.Path(), newName)); err != nil {
+		return err
+	}
+	return d.Dir.RenameNoReplace(oldName, to, newName)
+}
+
+func (d *volumeDir) OpenDir(name string) (Dir, error) {
+	sub, err := d.Dir.OpenDir(name)
+	if err != nil {
+		return nil, err
+	}
+	return &volumeDir{Dir: sub, v: d.v}, nil
+}
+
 // faultFS lets a test fail or watch the calls the engine makes.
 type faultFS struct {
 	FS
@@ -375,15 +412,6 @@ func (f *faultFS) RenameNoReplace(oldpath string, newpath string) error {
 		}
 	}
 	return f.FS.RenameNoReplace(oldpath, newpath)
-}
-
-func (f *faultFS) Remove(path string) error {
-	if f.beforeRemove != nil {
-		if err := f.beforeRemove(path); err != nil {
-			return &fs.PathError{Op: "remove", Path: path, Err: err}
-		}
-	}
-	return f.FS.Remove(path)
 }
 
 // OpenDir hands back folders whose Remove goes through beforeRemove too, and whose renames, links and creations go

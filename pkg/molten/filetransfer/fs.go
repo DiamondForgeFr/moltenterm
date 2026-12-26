@@ -17,10 +17,12 @@ import (
 // None of these calls follows a symbolic link at the end of its path, except Stat and EvalSymlinks, which the engine
 // uses only on a destination folder it was told to open.
 //
-// The engine writes nothing by a path, except the one rename that gives the staged entry its name and the removal of the
-// source entry a move was named by: the staging copy is written, given its modes and removed, and the source tree is
-// read and removed, only through the folders opened with OpenDir (see Dir), so that no call can follow a link that was
-// swapped in for a part of a path. There is deliberately no Create, Mkdir, Symlink, Chmod or Chtimes here.
+// The engine writes nothing by a path, and removes nothing by a path: the staging copy is written, given its modes and
+// removed, the entry the developer named is read, renamed and removed, and the tree of a folder is walked, only through
+// the folders opened with OpenDir (see Dir), by names, so that no call can follow a link that was swapped in for a part of
+// a path. There is deliberately no Create, Mkdir, Symlink, Chmod, Chtimes or Remove here. Rename and RenameNoReplace are
+// the exception that a platform without a rename between two opened folders (Windows) forces: the engine renames by the
+// paths of the two folders it opened there, and nowhere else.
 type FS interface {
 	Lstat(path string) (fs.FileInfo, error)
 	Stat(path string) (fs.FileInfo, error)
@@ -32,7 +34,6 @@ type FS interface {
 	Rename(oldpath string, newpath string) error
 	// RenameNoReplace fails with an error that satisfies errors.Is(err, fs.ErrExist) when newpath exists.
 	RenameNoReplace(oldpath string, newpath string) error
-	Remove(path string) error
 	EvalSymlinks(path string) (string, error)
 	// OpenDir opens a folder to walk its tree from (see Dir).
 	OpenDir(path string) (Dir, error)
@@ -89,8 +90,6 @@ func (osFS) Rename(oldpath string, newpath string) error { return os.Rename(oldp
 func (osFS) RenameNoReplace(oldpath string, newpath string) error {
 	return renameNoReplace(oldpath, newpath)
 }
-
-func (osFS) Remove(path string) error { return os.Remove(path) }
 
 func (osFS) EvalSymlinks(path string) (string, error) { return filepath.EvalSymlinks(path) }
 

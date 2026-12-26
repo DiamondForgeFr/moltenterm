@@ -53,6 +53,7 @@ func (e *Engine) publishLocked(ctx context.Context, c *copier, pl *plan, stage s
 			return nil, err
 		}
 	}
+	e.at(pointRechecked)
 	pub, err := e.publish(c, pl, stage, stageInfo, name, req.OnClash == ClashKeepBoth, replace)
 	if err != nil {
 		return nil, err
@@ -103,7 +104,7 @@ func (e *Engine) publish(c *copier, pl *plan, stage string, stageInfo fs.FileInf
 	if !replace {
 		for attempt := 0; attempt < 100; attempt++ {
 			final := filepath.Join(pl.destReal, name)
-			err := e.fs.RenameNoReplace(stage, final)
+			err := e.renameBetween(c.top, c.stageName, c.top, name, false)
 			switch {
 			case err == nil:
 				pub.final = final
@@ -130,7 +131,7 @@ func (e *Engine) publish(c *copier, pl *plan, stage string, stageInfo fs.FileInf
 
 	final := filepath.Join(pl.destReal, name)
 	if pl.kind != KindFolder {
-		if err := e.fs.Rename(stage, final); err != nil {
+		if err := e.renameBetween(c.top, c.stageName, c.top, name, true); err != nil {
 			return nil, wrap(final, err)
 		}
 		pub.final = final
