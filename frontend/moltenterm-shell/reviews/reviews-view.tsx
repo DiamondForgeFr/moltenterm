@@ -933,6 +933,7 @@ function ReviewsList({
                     onHandOver={handOver}
                     onClose={() => reports.close(dir)}
                     onGoTo={goToCard}
+                    hasCard={(n) => sectionOf(sections, n) != null}
                     focusTarget={() => listRef.current}
                 >
                     {mergeQueue}

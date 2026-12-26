@@ -10638,9 +10638,9 @@
                 "stoppedText": "{pr} is not merged. {why}",
                 "failed": "{pr} was not merged: {why}.",
                 "failedText": "{pr} was not merged. {why}",
-                "notReached": {
-                    "one": "{prs} was not reached.",
-                    "other": "{prs} were not reached."
+                "notMerged": {
+                    "one": "{prs} was not merged.",
+                    "other": "{prs} were not merged."
                 }
             },
             "why": {

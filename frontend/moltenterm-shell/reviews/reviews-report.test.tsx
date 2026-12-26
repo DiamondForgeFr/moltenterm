@@ -107,6 +107,32 @@ describe("the merge report's message (#3122)", () => {
         expect(html).not.toContain("#3415");
     });
 
+    it("says a rebase need found alone as that need only: which PR, because of which merged one, hand over or later", () => {
+        const html = message({
+            merged: [],
+            titles: {},
+            needs: [{ number: 4416, after: 4412, paths: ["src/theme.ts"], pathcount: 1 }],
+        });
+        expect(html).toContain("<b>PR #4416</b> touches the same lines as <b>PR #4412</b>: it now needs a rebase.");
+        expect(html).not.toContain("merged into");
+        expect(html).not.toContain('data-testid="reviews-report-sub"');
+        expect(html).toContain('data-testid="reviews-report-handover"');
+        expect(html).toContain('data-testid="reviews-report-later"');
+        expect(html).not.toContain("reviews-report-dismiss");
+    });
+
+    it("offers to go to a PR only when it has a card to go to, and only Close otherwise", () => {
+        const run = stoppedRun("done", [item(4415), item(4417)]);
+        expect(message({ run }, { hasCard: () => true })).toContain("Go to PR #4415");
+        const second = message({ run }, { hasCard: (n) => n === 4417 });
+        expect(second).toContain("Go to PR #4417");
+        expect(second).not.toContain("Go to PR #4415");
+        const none = message({ run }, { hasCard: () => false });
+        expect(none).not.toContain('data-testid="reviews-report-goto"');
+        expect(none).toContain('data-testid="reviews-report-close"');
+        expect(message({ run })).toContain("Go to PR #4415");
+    });
+
     it("keeps a queue that was cancelled or interrupted, with Close, and leaves none by itself", () => {
         for (const state of ["cancelled", "interrupted"] as const) {
             const html = message({

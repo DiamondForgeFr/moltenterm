@@ -6,7 +6,9 @@
 // with the bubble (brokk-watch.ts), since it has to be known while the screen is closed. The merges come from the
 // merge report of the Integration panel (#3122), whose model the bubble does not load up front: this file starts with the
 // portrait, on the first opening of the screen or the first call, and stops when the last one goes. What merged before
-// is not news to a face that was not showing.
+// is not news to a face that was not showing. The report lists the merges it saw happen, from the moment they were known
+// and not from the moment their message shows (a queue's merges wait for its end), and not the ones a queue that ended
+// while the app was closed tells.
 
 import { globalStore } from "@/app/store/jotaiStore";
 import { Atom, createStore } from "jotai";
@@ -56,7 +58,7 @@ export function startMoments(): () => void {
     users++;
     if (users === 1) {
         stopWatching = watchMerges(
-            { store: globalStore, mergedAtom: MergeReports.getInstance().reportsAtom },
+            { store: globalStore, mergedAtom: MergeReports.getInstance().happenedAtom },
             (number) => BrokkExpressionsModel.getInstance().noteMerged(number)
         );
     }

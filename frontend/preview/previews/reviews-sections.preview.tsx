@@ -6,7 +6,7 @@
 // The frame holds the real list (ReviewsList) over an answer made here, so every card, band, row and button is the
 // product's own. ?lang=fr shows French, ?theme=light the light theme, ?w= the panel's width (600 by default), ?h= its height,
 // ?fold=yours,ready folds those sections, ?batch=running|ended|stopped|cancelled|interrupted|queue|failed|pointer adds a
-// merge queue run (#2753), ?report=merged|rebase|drafts the message that follows a merge (#2760, #3122). The message
+// merge queue run (#2753), ?report=merged|rebase|needalone|drafts the message that follows a merge (#2760, #3122). The message
 // leaves by itself once it has been in front of the reader for a while: hold the pointer over it to keep it.
 
 import { globalStore } from "@/app/store/jotaiStore";
@@ -321,7 +321,8 @@ function seedBatch(kind: string | null) {
     }
 }
 
-// ?report=merged a PR merged on its own, ?report=rebase a merge that leaves a PR to rebase, ?report=drafts a merge that
+// ?report=merged a PR merged on its own, ?report=rebase a merge that leaves a PR to rebase, ?report=needalone the same
+// rebase found after the message of the merge was read (the need alone, without the merge), ?report=drafts a merge that
 // leaves a draft in conflict: the reports that GitHub's list gives (the others come from ?batch=).
 function seedReport(kind: string | null) {
     const rebase = { number: 412, after: 415, paths: ["src/export.ts"], pathcount: 1 };
@@ -340,10 +341,11 @@ function seedReport(kind: string | null) {
     const reports: Record<string, MergeReport> = {
         merged: report({}),
         rebase: report({ needs: [rebase] }),
+        needalone: report({ merged: [], needs: [rebase], titles: {} }),
         drafts: report({ merged: [415, 403], drafts: [draft], titles: {} }),
     };
     const seeded = reports[kind ?? ""];
-    const inConflict = new Set(kind === "rebase" ? [412] : kind === "drafts" ? [407] : []);
+    const inConflict = new Set(kind === "rebase" || kind === "needalone" ? [412] : kind === "drafts" ? [407] : []);
     for (const listed of [...answer.ready, ...answer.drafts]) {
         if (inConflict.has(listed.number)) {
             listed.merge = "conflicts";
