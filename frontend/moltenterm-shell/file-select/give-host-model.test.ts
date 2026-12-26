@@ -37,8 +37,9 @@ const Choice = {
 function make(give: GiveClient["give"] = vi.fn().mockResolvedValue(Sent)) {
     const client: GiveClient = { check: vi.fn(), give };
     const store = createStore();
-    const model = new GiveHostModel("panel-1", { store, loadClient: async () => client });
-    return { model, client, store, give };
+    const notify = vi.fn();
+    const model = new GiveHostModel("panel-1", { store, loadClient: async () => client, notify });
+    return { model, client, store, give, notify };
 }
 
 function written(model: GiveHostModel, instruction = "Compare these") {
@@ -272,5 +273,84 @@ describe("leaving", () => {
         void model.open(["/home/sam/other.md"], "");
         expect(model.draft.paths).toEqual(["/home/sam/other.md"]);
         expect(model.draft.instruction).toBe("");
+    });
+});
+
+// The panel is closed (Cmd+W is a global key, run while the dialog is open) while wavesrv types: nothing of the panel is
+// left to say what came of it, so the app's own notice does, except for a plain success.
+describe("a giving whose panel was closed before wavesrv answered", () => {
+    async function closedWhileSending(response: GiveResponse | Error) {
+        const pending = later<GiveResponse>();
+        const give = vi.fn().mockReturnValue(pending.promise);
+        const made = make(give);
+        const done = made.model.open(Paths, "", () => false);
+        written(made.model);
+        const sending = made.model.send(Choice);
+        await vi.waitFor(() => expect(give).toHaveBeenCalledTimes(1));
+        made.model.dispose();
+        expect(await done).toBeUndefined();
+        if (response instanceof Error) {
+            pending.resolve(Promise.reject(response) as unknown as GiveResponse);
+        } else {
+            pending.resolve(response);
+        }
+        await sending;
+        return made;
+    }
+
+    it("tells a message left in the prompt without Enter, with wavesrv's own sentence", async () => {
+        const text = "Typed in Albane's prompt without Enter: it started a turn while the message was on its way.";
+        const { notify } = await closedWhileSending({ result: "sent", message: text });
+        expect(notify).toHaveBeenCalledTimes(1);
+        expect(notify).toHaveBeenCalledWith({ kind: "warning", title: "Typed for Albane, not sent", message: text });
+    });
+
+    it("tells a refusal", async () => {
+        const text = "Albane is working: wait for its turn to end.";
+        const { notify } = await closedWhileSending({ result: "refused", message: text });
+        expect(notify).toHaveBeenCalledTimes(1);
+        expect(notify).toHaveBeenCalledWith({ kind: "error", title: "Nothing was sent to Albane", message: text });
+    });
+
+    it("tells a failure of the call as a refusal, with the failure's own words", async () => {
+        const { notify } = await closedWhileSending(new Error("the route is not there"));
+        expect(notify).toHaveBeenCalledTimes(1);
+        expect(notify.mock.calls[0][0]).toMatchObject({ kind: "error", title: "Nothing was sent to Albane" });
+        expect(notify.mock.calls[0][0].message).toContain("the route is not there");
+    });
+
+    it("stays silent for a plain success, as the bar does", async () => {
+        const { notify } = await closedWhileSending(Sent);
+        expect(notify).not.toHaveBeenCalled();
+    });
+
+    it("says nothing while the dialog is there to say it", async () => {
+        const { model, notify } = make(vi.fn().mockResolvedValue({ result: "sent", message: "Typed." }));
+        void model.open(Paths, "", () => true);
+        written(model);
+        await model.send(Choice);
+        expect(model.draft.typed).not.toBeNull();
+        expect(notify).not.toHaveBeenCalled();
+    });
+
+    it("never hands its answer to a dialog opened over the same model since", async () => {
+        const pending = later<GiveResponse>();
+        const give = vi.fn().mockReturnValue(pending.promise);
+        const { model, notify } = make(give);
+        void model.open(Paths, "", () => false);
+        written(model);
+        const sending = model.send(Choice);
+        await vi.waitFor(() => expect(give).toHaveBeenCalledTimes(1));
+        model.dispose();
+        void model.open(["/home/sam/other.md"], "", () => true);
+        pending.resolve({ result: "refused", message: "Albane is working: wait for its turn to end." });
+        await sending;
+        expect(model.draft).toMatchObject({
+            paths: ["/home/sam/other.md"],
+            sending: false,
+            refusal: null,
+            typed: null,
+        });
+        expect(notify).toHaveBeenCalledTimes(1);
     });
 });

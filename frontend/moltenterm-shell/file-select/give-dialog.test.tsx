@@ -324,6 +324,21 @@ describe("the files", () => {
         expect(markup).toContain(`data-tip="${Docs}/co\u27e8U+00AD\u27e9op\u27e8U+200D\u27e9\u27e8U+FE0F\u27e9.md"`);
     });
 
+    it("draws an ordinary emoji name as it is, and still tells what is not part of an emoji", () => {
+        const family = "\ud83d\udc68\u200d\ud83d\udc69\u200d\ud83d\udc67";
+        const markup = html({
+            files: [
+                { path: `${Docs}/${family} photos.png`, status: "ok" },
+                { path: `${Docs}/\u2764\ufe0f notes.md`, status: "ok" },
+                { path: `${Docs}/rep\u200dort.md`, status: "ok" },
+            ],
+        });
+        expect(markup).toContain(`>${family} photos.png<`);
+        expect(markup).toContain(">\u2764\ufe0f notes.md<");
+        expect(markup).toContain(">rep\u27e8U+200D\u27e9ort.md<");
+        expect(markup).toContain(`data-tip="${Docs}/${family} photos.png"`);
+    });
+
     it("keeps the end of a long name as well as its start: the start is what a short line cuts", () => {
         const name = `${"quarterly-report-".repeat(3)}final-draft.docx`;
         const markup = html({ files: [{ path: `${Docs}/${name}`, status: "ok" }] });
@@ -331,8 +346,17 @@ describe("the files", () => {
         const tail = markup.match(/data-testid="give-file-tail"[^>]*>([^<]*)</)[1];
         expect(head + tail).toBe(name);
         expect(tail).toBe("l-draft.docx".slice(-12));
-        expect(markup).toMatch(/class="truncate"[^>]*data-testid="give-file-head"/);
+        expect(markup).toMatch(/class="overflow-hidden text-ellipsis whitespace-pre"[^>]*data-testid="give-file-head"/);
         expect(markup).toMatch(/class="shrink-0 whitespace-pre"[^>]*data-testid="give-file-tail"/);
+    });
+
+    // Two spaces in a name are two characters of it: collapsed, "a  b.md" would read as the name "a b.md" of another file.
+    it("draws the spaces of a name as they are, at its start as at its end", () => {
+        const markup = html({ files: [{ path: `${Docs}/a  b.md`, status: "ok" }] });
+        const head = markup.match(/<span[^>]*data-testid="give-file-head"[^>]*>/)[0];
+        expect(head).toMatch(/whitespace-pre/);
+        expect(head).not.toMatch(/whitespace-nowrap|truncate/);
+        expect(markup).toContain(">a  b.md<");
     });
 
     it("draws a short name in one piece", () => {

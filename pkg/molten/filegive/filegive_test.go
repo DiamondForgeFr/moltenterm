@@ -46,6 +46,7 @@ type world struct {
 	conns  map[string]string
 	runs   map[string]molten.AgentRunInfo
 	cmds   map[string]bool
+	own    map[string]bool
 	typed  []typedCall
 	result termupdate.AgentInputResult
 	inside map[string]bool
@@ -57,6 +58,7 @@ func makeWorld() *world {
 		conns:  map[string]string{},
 		runs:   map[string]molten.AgentRunInfo{agentBlock: {BlockId: agentBlock, Agent: "claude", Started: agentStarted, SessionId: agentSession, Running: true, State: molten.AgentStateIdle, FirstName: "Albane"}},
 		cmds:   map[string]bool{},
+		own:    map[string]bool{},
 		result: termupdate.AgentInputResult{Result: termupdate.InputSent, Submitted: true, AgentName: "Claude Code", Message: "Sent to Claude Code."},
 		inside: map[string]bool{},
 	}
@@ -102,6 +104,9 @@ func (w *world) env() Env {
 			block := &waveobj.Block{OID: blockId, Meta: waveobj.MetaMapType{}}
 			if w.cmds[blockId] {
 				block.Meta[waveobj.MetaKey_Cmd] = "claude"
+			}
+			if w.own[blockId] {
+				block.Meta[molten.OwnSessionMetaKey] = true
 			}
 			job := &waveobj.Job{OID: "job-" + blockId, AttachedBlockId: blockId, CmdPid: 4242, JobKind: "shell", Connection: w.conns[blockId]}
 			return block, job, nil
@@ -233,12 +238,31 @@ func TestWhatIsLeftOutForHidingDrawsNothing(t *testing.T) {
 	if left == 0 {
 		t.Fatal("no character is left out")
 	}
-	for _, r := range []rune{0x200c, 0x200d, 0xfe0f, 0x00ad, 0x061c, 0x202e, 0x200f, 0xfeff} {
+	for _, r := range []rune{0x200c, 0x200d, 0xfe0f, 0x00ad, 0x061c, 0x202e, 0x200f} {
 		if hiddenInName(r) {
 			t.Errorf("%U has an ordinary use in a name and is sent", r)
 		}
 		if !drawsNothing(r) {
 			t.Errorf("%U draws nothing: the dialog must show it", r)
+		}
+	}
+}
+
+// The checks of a name (its edges, an "@" after white space, a final backslash) read white space the Go way, and the
+// agents' prompts read it the JavaScript way (ECMAScript's WhiteSpace and LineTerminator). A character that is white
+// space for the prompt and not for the checks would let a name through that the checks are meant to stop, so it is left
+// out of the message whole (#2899, round 2: the byte order mark, U+FEFF).
+func TestWhatJavaScriptReadsAsWhiteSpaceIsSeenByTheChecks(t *testing.T) {
+	t.Parallel()
+	script := []rune{0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x20, 0xa0, 0x2028, 0x2029, 0xfeff}
+	for r := rune(0); r <= unicode.MaxRune; r++ {
+		if unicode.Is(unicode.Zs, r) {
+			script = append(script, r)
+		}
+	}
+	for _, r := range script {
+		if !unicode.IsSpace(r) && !hiddenInName(r) {
+			t.Errorf("%U is white space for JavaScript, and neither the checks nor hiddenInName see it", r)
 		}
 	}
 }
@@ -699,6 +723,22 @@ func TestAnAgentWithoutAnAdapterIsRefusedAtSendTime(t *testing.T) {
 	req.Agent = "gemini"
 	res := w.giver().Give(context.Background(), req)
 	if res.Result != ResultRefused || res.Code != AgentNoAdapter || len(w.typedCalls()) != 0 {
+		t.Fatalf("%+v, typed %+v", res, w.typedCalls())
+	}
+}
+
+// Brokk's own session is in no list of agents (FR-BOSS-009): the window leaves it out, and wavesrv, which a crafted call
+// could ask for it, answers that nothing is there to give to and types nothing, even in the panel's own tab.
+func TestBrokksOwnSessionIsNoAgentToGiveTo(t *testing.T) {
+	t.Parallel()
+	w := makeWorld()
+	w.with(func() { w.own[agentBlock] = true })
+	check := w.giver().Check(context.Background(), CheckRequest{CallerTab: panelTab, PanelBlockId: panelBlock, AgentBlockIds: []string{agentBlock}})
+	if got := check.Agents[0]; got.Status != AgentNoAgent || got.Agent != "" || got.SessionId != "" {
+		t.Fatalf("the check offers Brokk's own session: %+v", got)
+	}
+	res := w.giver().Give(context.Background(), request("Read them", "/a/b"))
+	if res.Result != ResultRefused || res.Code != termupdate.InputReasonNoAgent || len(w.typedCalls()) != 0 {
 		t.Fatalf("%+v, typed %+v", res, w.typedCalls())
 	}
 }

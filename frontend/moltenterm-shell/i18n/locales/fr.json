@@ -16440,6 +16440,10 @@
         "giveTip": "Taper ces chemins dans l'invite d'un agent, avec votre propre consigne",
         "given": "Confié à {name}",
         "giveTyped": "Tapé pour {name}",
+        "giveGone": {
+            "typed": "Tapé pour {name}, non envoyé",
+            "refused": "Rien n'a été envoyé à {name}"
+        },
         "menu": {
             "copyPaths": "Copier {count} chemins",
             "give": "Confier {count} éléments à un agent",

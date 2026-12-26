@@ -20,6 +20,7 @@ import {
     giveAgentRows,
     isFolderPath,
     messageLength,
+    NameTail,
     outcomeKind,
     outsideCount,
     sendableTexts,
@@ -114,9 +115,67 @@ describe("what a name looks like in the dialog", () => {
         expect(visibleText("a\u3164b")).toBe("a\u27e8U+3164\u27e9b");
         expect(visibleText("co\u00adop")).toBe("co\u27e8U+00AD\u27e9op");
         expect(visibleText("a\u061cb")).toBe("a\u27e8U+061C\u27e9b");
-        expect(visibleText("\u2764\ufe0f")).toBe("\u2764\u27e8U+FE0F\u27e9");
         expect(visibleText("\ud83d\udc68\u200d\ud83d\udc69")).toBe("\ud83d\udc68\u27e8U+200D\u27e9\ud83d\udc69");
         expect(visibleText("a\u2028b\u2029c")).toBe("a\u27e8U+2028\u27e9b\u27e8U+2029\u27e9c");
+    });
+
+    describe("emoji", () => {
+        const Wholes = [
+            "\ud83d\udc68\u200d\ud83d\udc69\u200d\ud83d\udc67",
+            "\u2764\ufe0f",
+            "1\ufe0f\u20e3",
+            "\ud83c\udff3\ufe0f\u200d\ud83c\udf08",
+            "\ud83d\udc4d\ud83c\udffd",
+            "\ud83c\uddeb\ud83c\uddf7",
+        ];
+
+        it("draws a grapheme that is a whole standard emoji as it is", () => {
+            for (const emoji of Wholes) {
+                expect(visibleText(`${emoji} notes.md`)).toBe(`${emoji} notes.md`);
+                expect(visibleText(`report-${emoji}`)).toBe(`report-${emoji}`);
+            }
+        });
+
+        it("tells every other joiner, selector or mark, next to an emoji or not", () => {
+            const crafted = [
+                "rep\u200dort.md",
+                "report\ufe0f.md",
+                "report\ufe00\ufe01\ufe02.md",
+                "\u2764\ufe0f\ufe0f.md",
+                "\ud83d\udc68\u200d.md",
+                "\u200d\ud83d\udc68.md",
+                "report\u202e\u2066dm.exe",
+                "report\u{e0072}\u{e0075}\u{e006e}.md",
+            ];
+            for (const name of crafted) {
+                expect(visibleText(name), name).toContain("\u27e8U+");
+            }
+            expect(visibleText("\u2764\ufe0f\ufe0f.md")).toBe("\u2764\u27e8U+FE0F\u27e9\u27e8U+FE0F\u27e9.md");
+            expect(visibleText("rep\u200dort.md")).toBe("rep\u27e8U+200D\u27e9ort.md");
+        });
+
+        it("keeps telling the flag of a region, whose tag characters wavesrv leaves out", () => {
+            const england = "\ud83c\udff4\u{e0067}\u{e0062}\u{e0065}\u{e006e}\u{e0067}\u{e007f}";
+            const shown = visibleText(england);
+            expect(shown).toContain("\u27e8U+E0067\u27e9");
+            expect(shown).toContain("\u27e8U+E007F\u27e9");
+        });
+
+        it("tells the characters around an emoji, and draws the emoji", () => {
+            expect(visibleText("a\u200bb \u2764\ufe0f \u202ec")).toBe(
+                "a\u27e8U+200B\u27e9b \u2764\ufe0f \u27e8U+202E\u27e9c"
+            );
+        });
+
+        it("keeps a whole emoji together when a long name is cut for a short line", () => {
+            const family = "\ud83d\udc68\u200d\ud83d\udc69\u200d\ud83d\udc67";
+            // The family is 5 characters: counted by characters, the last NameTail would start inside it.
+            const name = `${"x".repeat(15)}${family}${"y".repeat(NameTail - 3)}`;
+            const [head, tail] = splitName(name);
+            expect(head + tail).toBe(name);
+            expect(head).not.toContain("\u200d");
+            expect(tail).toContain(family);
+        });
     });
 
     for (const c of Golden.files) {
