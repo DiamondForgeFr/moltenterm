@@ -262,6 +262,24 @@ func TokenEnv(choices map[string]Choice) EnvChange {
 	return rtn
 }
 
+// PinnedEnv is what the shell integration puts back after the developer's startup files, for the choices (the pins of
+// TokenEnv, read as the integration reads them): the folder variable of an account set, and the one of the default
+// account removed. An account that is not set up here sets and removes nothing: it is no folder to ask about.
+func PinnedEnv(choices map[string]Choice) EnvChange {
+	rtn := EnvChange{Set: map[string]string{}}
+	for _, agent := range Agents() {
+		choice, ok := choices[agent.Id]
+		switch {
+		case !ok, choice.Missing:
+		case choice.Default:
+			rtn.Unset = append(rtn.Unset, agent.Var)
+		default:
+			rtn.Set[agent.Var] = choice.Folder
+		}
+	}
+	return rtn
+}
+
 // StartAccounts is what a terminal starts on, for its meta (StartMetaKey): an account id, or AccountDefault. An agent
 // whose account is not set up here is left out, as an agent no level names: that terminal runs on no account of ours.
 func StartAccounts(choices map[string]Choice) map[string]any {

@@ -44,6 +44,7 @@ const (
 	SessionCommand = "moltenbrokksession"
 	SayCommand     = "moltenbrokksay"
 	ReplyCommand   = "moltenbrokkreply"
+	// SignInCommand and SignedInCommand are in signedout.go.
 
 	findTimeout = 5 * time.Second
 	// Say waits for an agent just started: the window waits a little longer than startWait.
@@ -659,6 +660,12 @@ func liveWith(earlier earlierRun) *Service {
 		Ended:      liveResumesEnded,
 		EndWatch:   liveEndWatch,
 		AgentEnded: liveAgentEnded,
+
+		SignedOut:       liveSignedOut,
+		ForgetSignedOut: attention.ForgetSignedOut,
+		SignInCheck:     liveSignInCheck,
+		SignInTarget:    liveSignInTarget,
+
 		Ready:      termupdate.AgentTakesLine,
 		Sleep:      liveSleep,
 		ReadAnswer: reader.read,
@@ -721,15 +728,16 @@ func Start() {
 // waiting for the developer; his prompt taken by his own turn or a wait, not by work handed to the background.
 func liveTalkFacts(blockId string) TalkFacts {
 	ended := liveAgentEnded(blockId)
+	_, name, signedOut := liveSignedOut(blockId)
 	for _, info := range attention.AgentStatesSnapshot() {
 		if info.BlockId != blockId {
 			continue
 		}
 		working := info.State == molten.AgentStateWorking
 		waiting := info.State == molten.AgentStateWaiting
-		return TalkFacts{Working: working, Waiting: waiting, PromptBusy: !info.Background && (working || waiting), Ended: ended}
+		return TalkFacts{Working: working, Waiting: waiting, PromptBusy: !info.Background && (working || waiting), Ended: ended, SignedOut: signedOut, AgentName: name}
 	}
-	return TalkFacts{Ended: ended}
+	return TalkFacts{Ended: ended, SignedOut: signedOut, AgentName: name}
 }
 
 // liveTalkPublish tells the windows the talk changed: the revision only, never its text, so that no subscriber outside
@@ -780,7 +788,7 @@ func (s *Service) handle(ctx context.Context, command string, data any) (any, er
 		return nil, err
 	}
 	switch command {
-	case SessionCommand, SayCommand:
+	case SessionCommand, SayCommand, SignInCommand:
 		if !validKind(kindOf(req.Kind)) {
 			return nil, fmt.Errorf("there is no session of the kind %q", req.Kind)
 		}
@@ -810,6 +818,15 @@ func (s *Service) handle(ctx context.Context, command string, data any) (any, er
 			return nil, fmt.Errorf("his session could not be looked for")
 		}
 		return rtn, nil
+	case SignInCommand:
+		ctx, cancel := context.WithTimeout(ctx, findTimeout)
+		defer cancel()
+		return s.SignInOf(ctx, req.Kind, req.WorkspaceId), nil
+	case SignedInCommand:
+		ctx, cancel := context.WithTimeout(ctx, findTimeout)
+		defer cancel()
+		s.SignedIn(ctx)
+		return struct{}{}, nil
 	case PhraseCommand:
 		var phrase PhraseRequest
 		if err := utilfn.ReUnmarshal(&phrase, data); err != nil {

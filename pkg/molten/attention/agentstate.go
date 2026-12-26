@@ -128,6 +128,9 @@ type agentRecord struct {
 	agent   string
 	state   string
 	message string
+	// signedOut: the error state comes from a report that named a refused sign-in (AgentStateRequest.SignedOut); any
+	// other state clears it.
+	signedOut bool
 	// messageText: message's code when MoltenTerm wrote it (the end of a hold, agenthold.go).
 	messageText *uimsg.Text
 	since       int64
@@ -360,6 +363,7 @@ func (a *agentStates) setStateLocked(blockId string, rec *agentRecord, state str
 		return false
 	}
 	if rec.state != state {
+		rec.signedOut = false
 		rec.since = a.now().UnixMilli()
 		a.stateSeq++
 		rec.stateSeq = a.stateSeq
@@ -692,6 +696,7 @@ func (a *agentStates) applyReportLocked(req molten.AgentStateRequest, rec *agent
 		rec.hookTurnAt = 0
 	}
 	a.setStateLocked(req.BlockId, rec, req.State, message)
+	rec.signedOut = req.State == molten.AgentStateError && req.SignedOut
 	a.waitedLocked(rec, req, waitSize, entered)
 	if (previous == req.State && !released) || (req.State != molten.AgentStateWaiting && req.State != molten.AgentStateDone) {
 		return nil, "", nil
@@ -1090,6 +1095,21 @@ func AgentRun(blockId string) (molten.AgentRunInfo, bool) {
 	return defaultAgentStates.runOf(blockId)
 }
 
+// ForgetSignedOut takes the refused sign-in off a terminal's agent record, for an agent whose own status now says it is signed
+// in (the developer signed in another way than Brokk's sheet): the next message is not read as the refusal it lifted. The
+// state itself stays what the agent reported, and the next report of the agent replaces it.
+func ForgetSignedOut(blockId string) {
+	defaultAgentStates.forgetSignedOut(blockId)
+}
+
+func (a *agentStates) forgetSignedOut(blockId string) {
+	a.lock.Lock()
+	defer a.lock.Unlock()
+	if rec := a.records[blockId]; rec != nil {
+		rec.signedOut = false
+	}
+}
+
 // AgentRuns lists the agents running in every terminal block.
 func AgentRuns() []molten.AgentRunInfo {
 	return defaultAgentStates.allRuns()
@@ -1107,7 +1127,7 @@ func (a *agentStates) runOf(blockId string) (molten.AgentRunInfo, bool) {
 
 func (a *agentStates) runInfo(blockId string, rec *agentRecord) molten.AgentRunInfo {
 	subagents, _ := a.subagentWorkOf(blockId, rec)
-	return molten.AgentRunInfo{BlockId: blockId, Agent: rec.agent, Started: rec.started, Running: rec.running, State: rec.state, StateSince: rec.since, Pid: rec.pid, PidStartMs: rec.pidStart, Settings: rec.settings, FirstName: rec.firstName, Subagents: subagents, SessionId: rec.sessionId}
+	return molten.AgentRunInfo{BlockId: blockId, Agent: rec.agent, Started: rec.started, Running: rec.running, State: rec.state, StateSince: rec.since, Pid: rec.pid, PidStartMs: rec.pidStart, Settings: rec.settings, FirstName: rec.firstName, Subagents: subagents, SessionId: rec.sessionId, SignedOut: rec.signedOut}
 }
 
 // workChanged republishes a terminal's agent when what its sub-agents work on changed (#2502): the registry tells it

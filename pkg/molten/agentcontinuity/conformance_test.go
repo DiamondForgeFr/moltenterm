@@ -56,6 +56,13 @@ var (
 	frontCommands  = refFrontend + "commands"
 	frontBusyClose = refFrontend + "busyclose"
 	onboardingConf = "pkg/molten/onboarding:TestInstallCatalogCoversTheAgents"
+	// Brokk's agent signed out (FR-BOSS-018): the hook's error record, the status command's verdict (in wavesrv's environment
+	// and the way his terminal runs the agent), and what Brokk's talk does with them and with the account of his session.
+	brokkSignInHook   = refHook + "TestStopFailureSaysSignedOutOnlyForTheDocumentedType"
+	brokkSignInStatus = "pkg/molten/onboarding:TestStatusVerdict"
+	brokkSignInShell  = "pkg/molten/onboarding:TestStatusVerdictInShellSeesWhatBrokksTerminalSees"
+	brokkSignInTalk   = "pkg/molten/brokksession:TestSignedOutAgentIsSaidFromItsOwnEvidence"
+	brokkSignInScope  = "pkg/molten/brokksession:TestSignInAgainTargetsTheSessionsAccount"
 	// The molten browser commands carry every tool of the molten-browser server, so an agent whose server dropped drives
 	// the browser all the same (#3044), and the mt-browser skill carries what the server's instructions tell.
 	browserCommandsConf   = "pkg/molten/mcpbrowser:TestEveryToolOfTheServerHasACommand"
@@ -91,6 +98,7 @@ var conformanceCases = map[string]map[string][]string{
 		FeatCommands:      {frontCommands, "pkg/molten/termupdate:TestAgentInputTypesTheCommand"},
 		FeatCompanion:     {adapterConf, "pkg/molten/companion:TestClaudeSession"},
 		FeatRunner:        {"pkg/molten/agentchoice:TestPrintArgv"},
+		FeatBrokkSignIn:   {brokkSignInHook, brokkSignInStatus, brokkSignInShell, brokkSignInTalk, brokkSignInScope},
 		FeatReviewSession: {refLaunch + "TestClaudeReviewSessionPlan", "pkg/molten/reviewsession:TestClaudeReviewArgs"},
 		FeatOnboarding:    {onboardingConf},
 		FeatWorktreeName:  {adapterConf, "pkg/molten/mission:TestBackgroundAttributionOrder"},
@@ -118,6 +126,7 @@ var conformanceCases = map[string]map[string][]string{
 		FeatCommands:      {frontCommands, "pkg/molten/termupdate:TestAgentInputCodexTable"},
 		FeatCompanion:     {adapterConf, "pkg/molten/companion:TestCodexSession"},
 		FeatRunner:        {"pkg/molten/agentchoice:TestPrintArgv"},
+		FeatBrokkSignIn:   {brokkSignInStatus, brokkSignInShell, brokkSignInTalk, brokkSignInScope},
 		FeatReviewSession: {refLaunch + "TestCodexReviewSessionPlan", "pkg/molten/reviewsession:TestCodexReviewArgs"},
 		FeatOnboarding:    {onboardingConf},
 		FeatWorktreeName:  {adapterConf},
@@ -593,6 +602,11 @@ var noneProofs = map[string]func(t *testing.T, id string, exe string){
 	FeatRunner: func(t *testing.T, id string, exe string) {
 		if agentIdMentioned(t, id, "pkg/molten/agentchoice/agentchoice.go", "PrintArgv") {
 			t.Errorf("%s has a non-interactive runner", id)
+		}
+	},
+	FeatBrokkSignIn: func(t *testing.T, id string, exe string) {
+		if agentIdMentioned(t, id, "pkg/molten/agentchoice/agentchoice.go", "QuickPrintArgv") {
+			t.Errorf("%s can be Brokk's agent, so its sign-out must be recognised", id)
 		}
 	},
 	FeatReviewSession: func(t *testing.T, id string, exe string) {

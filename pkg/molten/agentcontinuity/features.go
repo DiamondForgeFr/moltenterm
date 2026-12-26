@@ -19,7 +19,7 @@ import (
 // agent version and model it was checked with.
 
 // MatrixAsOf is when the matrix was last checked against the code and the agents' documentation (NFR-AGC-002).
-const MatrixAsOf = "2026-11-20"
+const MatrixAsOf = "2026-12-26"
 
 // TriedAsOf is when the tried levels below were last written by hand (FR-AGC-001, #2167). It is the developer's own
 // experience with each agent, not something the code measures: change it with the levels.
@@ -101,6 +101,7 @@ const (
 	FeatCommands      = "commands"
 	FeatCompanion     = "companion"
 	FeatRunner        = "runner"
+	FeatBrokkSignIn   = "brokksignin"
 	FeatReviewSession = "reviewsession"
 	FeatOnboarding    = "onboarding"
 	FeatWorktreeName  = "worktreename"
@@ -142,6 +143,7 @@ var AllFeatures = []FeatureInfo{
 	{Id: FeatCommands, Name: "Agent commands and permission modes"},
 	{Id: FeatCompanion, Name: "Companion (session, recap, sub-agents)", Requires: []string{CapTranscript}},
 	{Id: FeatRunner, Name: "Agent that runs tasks (AI review, release notes, Mission Control)", Requires: []string{CapInitialPrompt}},
+	{Id: FeatBrokkSignIn, Name: "Brokk says when his agent must be signed in again, and opens its sign-in (the agent's own error record or documented status command)"},
 	{Id: FeatReviewSession, Name: "Review session (molten-review MCP, read-only)", Requires: []string{CapMcp}},
 	{Id: FeatOnboarding, Name: "First-run card and install"},
 	{Id: FeatWorktreeName, Name: "Agent name in a worktree"},
@@ -302,6 +304,10 @@ func plannedFeatures(cells map[string]FeatureSupport) map[string]FeatureSupport 
 	return rtn
 }
 
+// Brokk starts only an agent that has a read-only non-interactive form (agentchoice.QuickPrintArgv: Claude Code and Codex),
+// so no other agent is ever his, and nothing reads whether it is signed out (FR-BOSS-018, AC-7).
+var notBrokksAgent = FeatureSupport{Level: LevelNone, Reason: ReasonAgentSpecific, Note: "Brokk never starts this agent (it has no read-only non-interactive form), so there is no sign-out of his to recognise"}
+
 // Cells every agent known from its process shares, adapter or not.
 var processDetected = FeatureSupport{Level: LevelProcessOnly, Reason: ReasonNoAdapter, Note: "process name and path hints of molten.AgentKinds", Adapter: "agentstate.go (AgentKinds), agentproc.go"}
 var processState = FeatureSupport{Level: LevelProcessOnly, Reason: ReasonNoHooks, Note: "working and idle from the terminal's activity; molten agent state --agent <id> also accepts it", Adapter: "attention/procwatch.go"}
@@ -332,6 +338,7 @@ var claudeFeatures = map[string]FeatureSupport{
 	FeatCommands:      {Level: LevelNative, Note: "command table and permission modes", Adapter: "FS/command-panel/agent-commands.ts, termupdate/agentinputwatch.go"},
 	FeatCompanion:     {Level: LevelNative, Note: "transcripts in ~/.claude/projects", Adapter: "companion/adapter.go, companion/roots.go"},
 	FeatRunner:        {Level: LevelNative, Note: "claude -p", Adapter: "agentchoice/agentchoice.go"},
+	FeatBrokkSignIn:   {Level: LevelNative, Note: "two records, both read from Claude Code's documentation of 2026-12-26 and not yet measured on a real signed-out session: the StopFailure hook's error type authentication_failed (any other type, an answer's words or silence are never taken for a sign-out), and claude auth status, whose exit code 1 is not logged in and 0 always logged in (its output is never kept); a start is refused only when the status says it in wavesrv's environment and again run the way his terminal runs the agent, so a token or key exported by his startup files is never refused; the sign-in opened is the account of his session (FR-ACCT-002)", Adapter: "agenthook/signedout.go, onboarding/signinverdict.go, brokksession/signedout.go"},
 	FeatReviewSession: {Level: LevelNative, Note: "--strict-mcp-config, --allowedTools mcp__molten-review, --disallowedTools", Adapter: "reviewsession/command.go, agentlaunch/review.go"},
 	FeatOnboarding:    {Level: LevelNative, Note: "catalog entry from its guide profile", Adapter: "onboarding/agents.go"},
 	FeatWorktreeName:  {Level: LevelNative, Note: "its own .claude/worktrees folder", Adapter: "agentstate.go (WorktreesDir), mission/upcoming_attribution.go"},
@@ -362,6 +369,7 @@ var codexFeatures = map[string]FeatureSupport{
 	FeatCommands:      {Level: LevelAdapted, Note: "local command table, no permission modes", Adapter: "FS/command-panel/agent-commands.ts"},
 	FeatCompanion:     {Level: LevelAdapted, Note: "$CODEX_HOME/sessions, whose rollout format is undocumented", Adapter: "companion/adapter.go, companion/roots.go"},
 	FeatRunner:        {Level: LevelNative, Note: "codex exec -", Adapter: "agentchoice/agentchoice.go"},
+	FeatBrokkSignIn:   {Level: LevelAdapted, Note: "its status command only: codex login status prints Not logged in and exits 1 (codex-rs cli/src/login.rs, read 2026-12-26), and exits 1 too when it could not check, which says nothing; a start is refused only when the status says it in wavesrv's environment and again run the way his terminal runs the agent. A turn the server refused while the local login still looks valid is not recognised: its protocol names an unauthorized error, but no wire form of it was measured, so none is read; the message then keeps its ordinary failure", Adapter: "onboarding/signinverdict.go, brokksession/signedout.go"},
 	FeatReviewSession: {Level: LevelAdapted, Note: "--sandbox read-only", Adapter: "reviewsession/command.go, agentlaunch/review.go"},
 	FeatOnboarding:    {Level: LevelNative, Note: "catalog entry from its guide profile", Adapter: "onboarding/agents.go"},
 	FeatWorktreeName:  {Level: LevelProcessOnly, Reason: ReasonAgentSpecific, Note: "Codex has no worktree folder of its own; named from its process", Adapter: "agentstate.go, mission/upcoming_attribution.go"},
@@ -370,6 +378,7 @@ var codexFeatures = map[string]FeatureSupport{
 }
 
 var geminiFeatures = plannedFeatures(map[string]FeatureSupport{
+	FeatBrokkSignIn:  notBrokksAgent,
 	FeatDetect:       processDetected,
 	FeatState:        processState,
 	FeatHandoff:      processHandoff,
@@ -403,6 +412,7 @@ var kimiFeatures = map[string]FeatureSupport{
 	FeatCommands:      {Level: LevelAdapted, Note: "verified local command table; /permission opens Kimi's own picker, no generic permission modes", Adapter: "FS/command-panel/agent-commands.ts, termupdate/agentinputwatch.go"},
 	FeatCompanion:     {Level: LevelAdapted, Note: "read-only state.json, session index and internal wire.jsonl replay; incompatible records fall back to terminal-only", Adapter: "companion/adapter.go, companion/kimi.go"},
 	FeatRunner:        {Level: LevelNone, Reason: ReasonAgentSpecific, Note: "kimi -p has stream-json but automatic permissions and automatic writes; no read-only PrintArgv or QuickPrintArgv"},
+	FeatBrokkSignIn:   notBrokksAgent,
 	FeatReviewSession: {Level: LevelNone, Reason: ReasonAgentSpecific, Note: "no read-only non-interactive review command is wired; generic approved headless execution is #1488"},
 	FeatOnboarding:    {Level: LevelNative, Note: "catalog entry and current Kimi Code repository", Adapter: "onboarding/agents.go, onboarding/agentfacts.go"},
 	FeatWorktreeName:  {Level: LevelProcessOnly, Reason: ReasonAgentSpecific, Note: "Kimi has no worktree folder of its own; named from its process", Adapter: "agentstate.go, mission/upcoming_attribution.go"},
@@ -411,6 +421,7 @@ var kimiFeatures = map[string]FeatureSupport{
 }
 
 var qwenFeatures = plannedFeatures(map[string]FeatureSupport{
+	FeatBrokkSignIn:  notBrokksAgent,
 	FeatDetect:       processDetected,
 	FeatState:        processState,
 	FeatHandoff:      processHandoff,
@@ -423,6 +434,7 @@ var qwenFeatures = plannedFeatures(map[string]FeatureSupport{
 // The subscription CLIs of #1680 (Antigravity CLI, Copilot CLI, Cursor CLI, Grok Build, Mistral Vibe) share a row:
 // recognised by their process, guides as skills in their user folder, a catalog card with a sign-in step.
 var subscriptionCliFeatures = plannedFeatures(map[string]FeatureSupport{
+	FeatBrokkSignIn:  notBrokksAgent,
 	FeatDetect:       processDetected,
 	FeatState:        processState,
 	FeatHandoff:      processHandoff,
@@ -433,6 +445,7 @@ var subscriptionCliFeatures = plannedFeatures(map[string]FeatureSupport{
 })
 
 var openCodeFeatures = plannedFeatures(map[string]FeatureSupport{
+	FeatBrokkSignIn:  notBrokksAgent,
 	FeatDetect:       processDetected,
 	FeatState:        processState,
 	FeatHandoff:      processHandoff,

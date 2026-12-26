@@ -166,9 +166,6 @@ func makeHookCaller(token string) (HookCaller, func()) {
 // RunHookEvent reports what one hook event means for the pane: its state, its session, its sub-agents. An event it
 // does not know reports nothing.
 func RunHookEvent(input HookInput, agent string, blockId string, call HookCaller) error {
-	state := func(s string, message string) error {
-		return call(AgentStateSetCommand, AgentStatesRoute, AgentStateRequest{BlockId: blockId, State: s, Agent: agent, Message: message, TurnId: input.TurnId})
-	}
 	// A hook fired inside a sub-agent carries its agent_id (#1092): its work is the sub-agent's, the main session's
 	// prompt may be idle. An input without agent_id is the main session's, whatever the agent.
 	subagent := func(s string) error {
@@ -211,7 +208,10 @@ func RunHookEvent(input HookInput, agent string, blockId string, call HookCaller
 		}
 		return call(AgentStateSetCommand, AgentStatesRoute, AgentStateRequest{BlockId: blockId, State: AgentStateDone, Agent: agent, Transcript: absPath(input.TranscriptPath), TurnId: input.TurnId, SessionId: input.SessionId})
 	case HookEventStopFailure:
-		return state(AgentStateError, input.Message)
+		return call(AgentStateSetCommand, AgentStatesRoute, AgentStateRequest{
+			BlockId: blockId, State: AgentStateError, Agent: agent, Message: input.Message, TurnId: input.TurnId,
+			SignedOut: SignInRefused(agent, input.ErrorKind),
+		})
 	case HookEventSubagentStart, HookEventSubagentStop:
 		return subagentEvent(input, agent, blockId, call)
 	}
@@ -316,6 +316,8 @@ func (input *HookInput) field(key string) *string {
 		return &input.AgentType
 	case "agent_transcript_path":
 		return &input.AgentTranscriptPath
+	case "error":
+		return &input.ErrorKind
 	case "tool_name":
 		return &input.ToolName
 	}

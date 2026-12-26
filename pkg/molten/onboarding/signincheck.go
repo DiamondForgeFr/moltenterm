@@ -149,18 +149,24 @@ func signInStatusCmd(ctx context.Context, profile molten.AgentProfile, pathList 
 	}
 	env := os.Environ()
 	for _, c := range change {
-		for _, name := range c.Unset {
-			env = withoutVar(env, name)
-		}
-		for name, value := range c.Set {
-			env = append(withoutVar(env, name), name+"="+value)
-		}
+		env = applyEnvChange(env, c)
 	}
 	if pathList != "" {
 		env = append(env, "PATH="+pathList)
 	}
 	cmd.Env = env
 	return cmd, nil
+}
+
+// applyEnvChange is env with the variables of an account's change removed, then set.
+func applyEnvChange(env []string, change agentaccounts.EnvChange) []string {
+	for _, name := range change.Unset {
+		env = withoutVar(env, name)
+	}
+	for name, value := range change.Set {
+		env = append(withoutVar(env, name), name+"="+value)
+	}
+	return env
 }
 
 func withoutVar(env []string, name string) []string {

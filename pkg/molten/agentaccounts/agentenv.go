@@ -80,6 +80,33 @@ func (s *Service) EnvForBlock(ctx context.Context, blockId string) (molten.Agent
 	return overlayEnv(base, overlay), nil
 }
 
+// StartedChoices is the account each agent of a block's shell started on (StartMetaKey), as the Choice a start gives it: the
+// account an agent runs on is the one its terminal started on, never what its workspace names now. An agent that is not in
+// the map started on no account of ours (the usual folder): the terminal records an account only when one applies. ok is
+// false when the block cannot be read (it is gone, or its store did not answer): nothing is then known of what it started
+// on. An account that is gone is Missing, never another.
+func (s *Service) StartedChoices(ctx context.Context, blockId string) (map[string]Choice, bool) {
+	if s.Source.Block == nil || blockId == "" {
+		return nil, false
+	}
+	ctx, cancel := withReadTimeout(ctx)
+	defer cancel()
+	block, err := s.Source.Block(ctx, blockId)
+	if err != nil || block == nil {
+		return nil, false
+	}
+	started := metaStrings(block.Meta, StartMetaKey)
+	if len(started) == 0 {
+		return nil, true
+	}
+	accounts, listErr := s.effective()
+	rtn := make(map[string]Choice, len(started))
+	for agent, value := range started {
+		rtn[agent] = chooseAccount(agent, named{value: value, source: SourceBlock}, accounts, listErr)
+	}
+	return rtn, true
+}
+
 // EnvForBlock is the default service's.
 func EnvForBlock(ctx context.Context, blockId string) (molten.AgentEnv, error) {
 	return Default().EnvForBlock(ctx, blockId)

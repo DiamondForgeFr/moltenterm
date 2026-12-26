@@ -1,5 +1,5 @@
 {
-    "asof": "2026-11-20",
+    "asof": "2026-12-26",
     "triedasof": "2026-11-10",
     "features": [
         {
@@ -130,6 +130,10 @@
             ]
         },
         {
+            "id": "brokksignin",
+            "name": "Brokk says when his agent must be signed in again, and opens its sign-in (the agent's own error record or documented status command)"
+        },
+        {
             "id": "reviewsession",
             "name": "Review session (molten-review MCP, read-only)",
             "requires": [
@@ -172,6 +176,11 @@
                     "level": "native",
                     "note": "--append-system-prompt-file",
                     "adapter": "agentcontinuity/claude.go"
+                },
+                "brokksignin": {
+                    "level": "native",
+                    "note": "two records, both read from Claude Code's documentation of 2026-12-26 and not yet measured on a real signed-out session: the StopFailure hook's error type authentication_failed (any other type, an answer's words or silence are never taken for a sign-out), and claude auth status, whose exit code 1 is not logged in and 0 always logged in (its output is never kept); a start is refused only when the status says it in wavesrv's environment and again run the way his terminal runs the agent, so a token or key exported by his startup files is never refused; the sign-in opened is the account of his session (FR-ACCT-002)",
+                    "adapter": "agenthook/signedout.go, onboarding/signinverdict.go, brokksession/signedout.go"
                 },
                 "browsermcp": {
                     "level": "adapted",
@@ -318,6 +327,11 @@
                     "level": "native",
                     "note": "-c developer_instructions",
                     "adapter": "agentcontinuity/codex.go"
+                },
+                "brokksignin": {
+                    "level": "adapted",
+                    "note": "its status command only: codex login status prints Not logged in and exits 1 (codex-rs cli/src/login.rs, read 2026-12-26), and exits 1 too when it could not check, which says nothing; a start is refused only when the status says it in wavesrv's environment and again run the way his terminal runs the agent. A turn the server refused while the local login still looks valid is not recognised: its protocol names an unauthorized error, but no wire form of it was measured, so none is read; the message then keeps its ordinary failure",
+                    "adapter": "onboarding/signinverdict.go, brokksession/signedout.go"
                 },
                 "browsermcp": {
                     "level": "adapted",
@@ -466,6 +480,11 @@
                     "reason": "agentspecific",
                     "note": "no per-run briefing channel is wired; #333 owns briefing delivery"
                 },
+                "brokksignin": {
+                    "level": "none",
+                    "reason": "agentspecific",
+                    "note": "Brokk never starts this agent (it has no read-only non-interactive form), so there is no sign-out of his to recognise"
+                },
                 "browsermcp": {
                     "level": "none",
                     "reason": "agentspecific",
@@ -612,6 +631,11 @@
                     "level": "none",
                     "reason": "noadapter"
                 },
+                "brokksignin": {
+                    "level": "none",
+                    "reason": "agentspecific",
+                    "note": "Brokk never starts this agent (it has no read-only non-interactive form), so there is no sign-out of his to recognise"
+                },
                 "browsermcp": {
                     "level": "none",
                     "reason": "noadapter"
@@ -745,6 +769,11 @@
                     "level": "none",
                     "reason": "noadapter"
                 },
+                "brokksignin": {
+                    "level": "none",
+                    "reason": "agentspecific",
+                    "note": "Brokk never starts this agent (it has no read-only non-interactive form), so there is no sign-out of his to recognise"
+                },
                 "browsermcp": {
                     "level": "none",
                     "reason": "noadapter"
@@ -873,6 +902,11 @@
                 "briefing": {
                     "level": "none",
                     "reason": "noadapter"
+                },
+                "brokksignin": {
+                    "level": "none",
+                    "reason": "agentspecific",
+                    "note": "Brokk never starts this agent (it has no read-only non-interactive form), so there is no sign-out of his to recognise"
                 },
                 "browsermcp": {
                     "level": "none",
@@ -1005,6 +1039,11 @@
                     "level": "none",
                     "reason": "noadapter"
                 },
+                "brokksignin": {
+                    "level": "none",
+                    "reason": "agentspecific",
+                    "note": "Brokk never starts this agent (it has no read-only non-interactive form), so there is no sign-out of his to recognise"
+                },
                 "browsermcp": {
                     "level": "none",
                     "reason": "noadapter"
@@ -1135,6 +1174,11 @@
                 "briefing": {
                     "level": "none",
                     "reason": "noadapter"
+                },
+                "brokksignin": {
+                    "level": "none",
+                    "reason": "agentspecific",
+                    "note": "Brokk never starts this agent (it has no read-only non-interactive form), so there is no sign-out of his to recognise"
                 },
                 "browsermcp": {
                     "level": "none",
@@ -1267,6 +1311,11 @@
                     "level": "none",
                     "reason": "noadapter"
                 },
+                "brokksignin": {
+                    "level": "none",
+                    "reason": "agentspecific",
+                    "note": "Brokk never starts this agent (it has no read-only non-interactive form), so there is no sign-out of his to recognise"
+                },
                 "browsermcp": {
                     "level": "none",
                     "reason": "noadapter"
@@ -1397,6 +1446,11 @@
                 "briefing": {
                     "level": "none",
                     "reason": "noadapter"
+                },
+                "brokksignin": {
+                    "level": "none",
+                    "reason": "agentspecific",
+                    "note": "Brokk never starts this agent (it has no read-only non-interactive form), so there is no sign-out of his to recognise"
                 },
                 "browsermcp": {
                     "level": "none",
@@ -1529,6 +1583,11 @@
                     "level": "none",
                     "reason": "noadapter"
                 },
+                "brokksignin": {
+                    "level": "none",
+                    "reason": "agentspecific",
+                    "note": "Brokk never starts this agent (it has no read-only non-interactive form), so there is no sign-out of his to recognise"
+                },
                 "browsermcp": {
                     "level": "none",
                     "reason": "noadapter"
@@ -1659,6 +1718,11 @@
                     "level": "native",
                     "note": "--append-system-prompt-file",
                     "adapter": "agentcontinuity/claude.go"
+                },
+                "brokksignin": {
+                    "level": "native",
+                    "note": "two records, both read from Claude Code's documentation of 2026-12-26 and not yet measured on a real signed-out session: the StopFailure hook's error type authentication_failed (any other type, an answer's words or silence are never taken for a sign-out), and claude auth status, whose exit code 1 is not logged in and 0 always logged in (its output is never kept); a start is refused only when the status says it in wavesrv's environment and again run the way his terminal runs the agent, so a token or key exported by his startup files is never refused; the sign-in opened is the account of his session (FR-ACCT-002)",
+                    "adapter": "agenthook/signedout.go, onboarding/signinverdict.go, brokksession/signedout.go"
                 },
                 "browsermcp": {
                     "level": "adapted",
@@ -1802,6 +1866,11 @@
                     "level": "native",
                     "note": "--append-system-prompt-file",
                     "adapter": "agentcontinuity/claude.go"
+                },
+                "brokksignin": {
+                    "level": "native",
+                    "note": "two records, both read from Claude Code's documentation of 2026-12-26 and not yet measured on a real signed-out session: the StopFailure hook's error type authentication_failed (any other type, an answer's words or silence are never taken for a sign-out), and claude auth status, whose exit code 1 is not logged in and 0 always logged in (its output is never kept); a start is refused only when the status says it in wavesrv's environment and again run the way his terminal runs the agent, so a token or key exported by his startup files is never refused; the sign-in opened is the account of his session (FR-ACCT-002)",
+                    "adapter": "agenthook/signedout.go, onboarding/signinverdict.go, brokksession/signedout.go"
                 },
                 "browsermcp": {
                     "level": "adapted",

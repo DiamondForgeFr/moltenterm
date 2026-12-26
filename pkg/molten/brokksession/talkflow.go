@@ -481,6 +481,14 @@ func (t *Talk) follow(tr *tracked, state TalkState) {
 			// A request or a question his window shows is a wait for the developer too, answered there (AC100, AC101).
 			next, f, done = followStep(state, f, reply, facts.Working, facts.Waiting || pending)
 			cut := false
+			// His agent's own record says its sign-in was refused: said as that, never as silence or an agent that ended. A
+			// message answered before the refusal keeps its answer. The text goes back to its field, so that signing in again
+			// sends it once; the exchange keeps the line it was taken as.
+			if facts.SignedOut && !(reply != nil && reply.Status == ReplyAnswer) {
+				done = true
+				next = signedOutState(next, facts.AgentName)
+				t.giveBackTextLocked(tr.conversation, tr.text)
+			}
 			// His agent ended while the message was answered: nothing more comes. An answer read and not worked on any
 			// more is whole; any other is cut, and the message says so.
 			if !done && facts.Ended {
