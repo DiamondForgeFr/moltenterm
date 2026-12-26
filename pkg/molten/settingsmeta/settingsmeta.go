@@ -412,6 +412,10 @@ var settings = []Setting{
 	// Agents, Resources (#3063, FR-MC-058): a slot whose command did nothing for 30 min is freed when another run waits. Last,
 	// to keep the row orders of the entries above; the screen puts it under the four numbers of its group.
 	{Key: "molten:resources:freeidle", Section: SectionAgents, Group: "Resources", Label: "Free an idle slot by itself", Description: "After 30 min without activity, when another run waits. The command is not stopped.", Control: ControlToggle, Default: true},
+
+	// Agents, Companion (#3069, FR-CONV-002): the conversation view, a preview until its steps are built. Last, to keep the
+	// row orders of the entries above.
+	{Key: "conversation:preview", Section: SectionAgents, Group: "Companion", Label: "Conversation view (preview)", Description: "A preview while it is built: show an agent's session as a conversation, from the command panel. Read-only.", Control: ControlToggle},
 }
 
 func init() {

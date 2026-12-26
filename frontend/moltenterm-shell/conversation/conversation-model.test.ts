@@ -1,0 +1,342 @@
+// Copyright 2026, DiamondForge
+// SPDX-License-Identifier: AGPL-3.0-only
+
+// The rules of the conversation view (FR-CONV-002, #3069): how a window folds wavesrv's answers into what it holds, which
+// rows it draws, and which addresses it may open.
+
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import {
+    ConversationCloseCommand,
+    ConversationCommand,
+    ConversationEvent,
+    conversationRows,
+    ConversationState,
+    ConversationView,
+    ConvItem,
+    ConvToolCall,
+    ConvTurn,
+    emptyConversation,
+    foldConversation,
+    FollowThresholdPx,
+    isNearEnd,
+    linkUrl,
+    sessionTitle,
+    toolState,
+} from "./conversation-model";
+
+const item = (key: string, rev: number, extra: Partial<ConvItem> = {}): ConvItem => ({
+    key,
+    rev,
+    kind: "text",
+    text: key,
+    ...extra,
+});
+
+// A turn as wavesrv sends it: the items that changed, and every item key.
+const turn = (
+    key: string,
+    rev: number,
+    items: ConvItem[],
+    keys?: string[],
+    extra: Partial<ConvTurn> = {}
+): ConvTurn => ({
+    key,
+    rev,
+    items,
+    itemkeys: keys ?? items.map((i) => i.key),
+    ...extra,
+});
+
+const view = (
+    rev: number,
+    turns: ConvTurn[],
+    keys: string[],
+    extra: Partial<ConversationView> = {}
+): ConversationView => ({
+    blockid: "b1",
+    status: "ready",
+    rev,
+    turns,
+    keys,
+    ...extra,
+});
+
+function fold(state: ConversationState, v: ConversationView, fresh = false): ConversationState {
+    const folded = foldConversation(state, v, fresh);
+    expect(folded.reset).toBe(false);
+    return folded.state;
+}
+
+const firstAnswer = () =>
+    view(
+        10,
+        [
+            turn("o0", 4, [item("o0", 1, { kind: "user" }), item("o50", 4)]),
+            turn("o200", 10, [item("o200", 9, { kind: "user" }), item("o260", 10, { kind: "tool", text: "" })]),
+        ],
+        ["o0", "o200"]
+    );
+
+describe("folding wavesrv's answers into what the window holds", () => {
+    it("holds the turns of a first answer, whole", () => {
+        const state = fold(emptyConversation(), firstAnswer());
+        expect(state.status).toBe("ready");
+        expect(state.rev).toBe(10);
+        expect(state.turns.map((t) => [t.key, t.items.map((i) => i.key)])).toEqual([
+            ["o0", ["o0", "o50"]],
+            ["o200", ["o200", "o260"]],
+        ]);
+        expect(state.turns[0].itemkeys).toBeUndefined();
+    });
+
+    it("puts a changed item into its turn and keeps the objects of everything that did not change", () => {
+        const first = fold(emptyConversation(), firstAnswer());
+        const delta = view(
+            12,
+            [
+                turn(
+                    "o200",
+                    12,
+                    [item("o260", 12, { kind: "tool", tool: { name: "Read", family: "read", done: true } })],
+                    ["o200", "o260"]
+                ),
+            ],
+            ["o0", "o200"]
+        );
+        const next = fold(first, delta);
+        expect(next.rev).toBe(12);
+        expect(next.turns[0]).toBe(first.turns[0]);
+        expect(next.turns[1].items[0]).toBe(first.turns[1].items[0]);
+        expect(next.turns[1].items[1].tool.done).toBe(true);
+        expect(next.turns[1].items[1]).not.toBe(first.turns[1].items[1]);
+    });
+
+    it("appends an item and a turn that are new, and takes the turn's new marks", () => {
+        const first = fold(emptyConversation(), firstAnswer());
+        const delta = view(
+            14,
+            [
+                turn("o200", 13, [item("o300", 13)], ["o200", "o260", "o300"], { ended: true, interrupted: true }),
+                turn("o400", 14, [item("o400", 14, { kind: "user" })]),
+            ],
+            ["o0", "o200", "o400"]
+        );
+        const next = fold(first, delta);
+        expect(next.turns.map((t) => t.items.map((i) => i.key))).toEqual([
+            ["o0", "o50"],
+            ["o200", "o260", "o300"],
+            ["o400"],
+        ]);
+        expect(next.turns[1]).toMatchObject({ ended: true, interrupted: true });
+    });
+
+    it("drops the turns wavesrv no longer lists, and says earlier ones exist", () => {
+        const first = fold(emptyConversation(), firstAnswer());
+        const next = fold(first, view(11, [], ["o200"], { earlier: true }));
+        expect(next.turns.map((t) => t.key)).toEqual(["o200"]);
+        expect(next.earlier).toBe(true);
+        expect(next.turns[0]).toBe(first.turns[1]);
+    });
+
+    it("asks again from the start when an answer names a turn or an item the window never received", () => {
+        const first = fold(emptyConversation(), firstAnswer());
+        expect(foldConversation(first, view(11, [], ["o0", "o200", "o999"])).reset).toBe(true);
+        const unknownItem = view(11, [turn("o0", 11, [item("o70", 11)], ["o0", "o50", "o60", "o70"])], ["o0", "o200"]);
+        const folded = foldConversation(first, unknownItem);
+        expect(folded.reset).toBe(true);
+        expect(folded.state).toBe(first);
+    });
+
+    it("asks again from the start when the revision went back, and replaces what it holds with a fresh answer", () => {
+        const first = fold(emptyConversation(), firstAnswer());
+        expect(foldConversation(first, view(3, [], ["o0", "o200"])).reset).toBe(true);
+        const whole = view(3, [turn("o0", 3, [item("o0", 1, { kind: "user" })])], ["o0"]);
+        const next = fold(first, whole, true);
+        expect(next.rev).toBe(3);
+        expect(next.turns.map((t) => t.key)).toEqual(["o0"]);
+    });
+
+    it("keeps the same state when a lease's renewal brings nothing new", () => {
+        const first = fold(emptyConversation(), firstAnswer());
+        const same = foldConversation(first, view(10, [], ["o0", "o200"]));
+        expect(same.state).toBe(first);
+        expect(same.reset).toBe(false);
+        // The session, the end of the agent and the earlier turns count as news.
+        expect(foldConversation(first, view(10, [], ["o0", "o200"], { ended: true })).state).not.toBe(first);
+        expect(foldConversation(first, view(10, [], ["o0", "o200"], { earlier: true })).state).not.toBe(first);
+        expect(foldConversation(first, view(10, [], ["o0", "o200"], { session: { title: "Fix it" } })).state).not.toBe(
+            first
+        );
+    });
+
+    it("keeps what it shows while wavesrv has not looked yet, and shows nothing before", () => {
+        const first = fold(emptyConversation(), firstAnswer());
+        const loading: ConversationView = { blockid: "b1", status: "loading", rev: 0 };
+        expect(foldConversation(first, loading).state).toBe(first);
+        const none = foldConversation(emptyConversation(), loading).state;
+        expect(none.status).toBe("loading");
+        expect(none.turns).toEqual([]);
+    });
+
+    it("replaces the conversation with the reason there is none", () => {
+        const first = fold(emptyConversation(), firstAnswer());
+        const reason: ConversationView = {
+            blockid: "b1",
+            status: "reason",
+            rev: 0,
+            message: "No agent runs in this terminal.",
+            messagetext: { code: "conversation.noagent" },
+        };
+        const next = fold(first, reason);
+        expect(next).toMatchObject({ status: "reason", message: "No agent runs in this terminal.", turns: [] });
+        expect(next.messagetext).toEqual({ code: "conversation.noagent" });
+    });
+
+    it("takes a turn that carries its items without their keys as it is", () => {
+        const plain: ConvTurn = { key: "o0", rev: 1, items: [item("o0", 1)] };
+        const next = fold(emptyConversation(), view(1, [plain], ["o0"]));
+        expect(next.turns[0].items.map((i) => i.key)).toEqual(["o0"]);
+    });
+
+    it("does not change the state it was given", () => {
+        const first = fold(emptyConversation(), firstAnswer());
+        const before = JSON.stringify(first);
+        fold(first, view(12, [turn("o200", 12, [item("o300", 12)], ["o200", "o300"])], ["o0", "o200"]));
+        expect(JSON.stringify(first)).toBe(before);
+    });
+});
+
+describe("the rows of the list", () => {
+    const tool = (extra: Partial<ConvToolCall> = {}): ConvItem =>
+        item("t", 1, { kind: "tool", tool: { name: "Bash", family: "command", ...extra } });
+
+    it("lists the items of each turn in order, then what the turn and the session add", () => {
+        const state: ConversationState = {
+            ...emptyConversation("ready"),
+            earlier: true,
+            ended: true,
+            turns: [
+                { key: "o0", rev: 1, items: [item("a", 1, { kind: "user" }), item("b", 1)], interrupted: true },
+                { key: "o9", rev: 2, items: [item("c", 2, { kind: "user" })] },
+            ],
+        };
+        expect(conversationRows(state).map((r) => [r.key, r.kind])).toEqual([
+            ["earlier", "earlier"],
+            ["a", "user"],
+            ["b", "text"],
+            ["o0.interrupted", "interrupted"],
+            ["c", "user"],
+            ["ended", "ended"],
+        ]);
+    });
+
+    it("never draws a row for an empty conversation, not even for an agent that has stopped", () => {
+        expect(conversationRows({ ...emptyConversation("ready"), ended: true })).toEqual([]);
+    });
+
+    it("says what a call is waiting for only while its turn is open, the last of a session whose agent runs", () => {
+        const waiting = tool({ approval: true });
+        const open = (items: ConvItem[], extra: Partial<ConversationState> = {}): ConversationState => ({
+            ...emptyConversation("ready"),
+            turns: [{ key: "o0", rev: 1, items }],
+            ...extra,
+        });
+        const state = (s: ConversationState) => conversationRows(s)[0].tool;
+        expect(state(open([waiting]))).toBe("waiting");
+        expect(state(open([tool()]))).toBe("pending");
+        expect(state(open([tool({ done: true })]))).toBe("done");
+        expect(state(open([tool({ error: true, done: true })]))).toBe("failed");
+        // No evidence the call still runs: its turn ended, or the agent stopped.
+        expect(state({ ...open([tool()]), turns: [{ key: "o0", rev: 1, ended: true, items: [tool()] }] })).toBe(
+            "unknown"
+        );
+        expect(state(open([tool()], { ended: true }))).toBe("unknown");
+        const older: ConversationState = {
+            ...emptyConversation("ready"),
+            turns: [
+                { key: "o0", rev: 1, items: [tool()] },
+                { key: "o9", rev: 2, items: [item("u", 2, { kind: "user" })] },
+            ],
+        };
+        expect(conversationRows(older)[0].tool).toBe("unknown");
+        expect(conversationRows(older)[1].tool).toBeUndefined();
+        expect(toolState(undefined, true)).toBe("unknown");
+    });
+});
+
+describe("what names the session", () => {
+    it("is the agent's own name, then the first prompt, then the first command", () => {
+        expect(sessionTitle({ name: "Cart fix", title: "Fix the cart", command: "/review" })).toBe("Cart fix");
+        expect(sessionTitle({ title: "Fix the cart", command: "/review" })).toBe("Fix the cart");
+        expect(sessionTitle({ command: "/review" })).toBe("/review");
+        expect(sessionTitle({ title: "  " })).toBe("");
+        expect(sessionTitle(undefined)).toBe("");
+    });
+});
+
+describe("the addresses a link may open", () => {
+    it("are http and https with a host, and nothing else", () => {
+        expect(linkUrl("https://example.invalid/guide?a=1#top")).toBe("https://example.invalid/guide?a=1#top");
+        expect(linkUrl("http://example.invalid")).toBe("http://example.invalid/");
+        expect(linkUrl("  HTTPS://Example.invalid/A ")).toBe("https://example.invalid/A");
+        for (const refused of [
+            "",
+            null,
+            undefined,
+            "javascript:alert(1)",
+            "JavaScript:alert(1)",
+            "data:text/html,<b>x</b>",
+            "file:///etc/hosts",
+            "vbscript:x",
+            "molten://open?x=1",
+            "ftp://example.invalid/x",
+            "//example.invalid/x",
+            "/relative/path",
+            "example.invalid",
+            "https://",
+            "http:///nohost",
+            "https:example.invalid",
+            "\nhttps://example.invalid\nx",
+        ]) {
+            expect(linkUrl(refused as string), String(refused)).toBe("");
+        }
+    });
+});
+
+describe("following the end of the list", () => {
+    it("follows while the developer is within a few pixels of the end, and not once they scrolled up", () => {
+        expect(isNearEnd(1000, 600, 400)).toBe(true);
+        expect(isNearEnd(1000, 600 - FollowThresholdPx, 400)).toBe(true);
+        expect(isNearEnd(1000, 600 - FollowThresholdPx - 1, 400)).toBe(false);
+        expect(isNearEnd(1000, 0, 400)).toBe(false);
+        expect(isNearEnd(300, 0, 400)).toBe(true);
+    });
+});
+
+// The window's names are wavesrv's: a drift between them would be mute, so the Go sources are read.
+describe("the names shared with wavesrv", () => {
+    const go = (file: string) => readFileSync(join(__dirname, "../../../pkg/molten", file), "utf8");
+
+    it("are the commands and the event of agentcompanion.go", () => {
+        const source = go("agentcompanion.go");
+        expect(source).toMatch(new RegExp(`\\bConversationCommand\\s+= "${ConversationCommand}"`));
+        expect(source).toMatch(new RegExp(`\\bConversationCloseCommand\\s+= "${ConversationCloseCommand}"`));
+        expect(source).toMatch(new RegExp(`\\bConversationEvent\\s+= "${ConversationEvent}"`));
+    });
+
+    it("are the kinds, the families and the statuses of timeline.go and conversation.go", () => {
+        const timeline = go("companion/timeline.go");
+        for (const kind of ["user", "text", "tool", "compact", "queued", "unknown", "image"]) {
+            expect(timeline, kind).toMatch(new RegExp(`Conv\\w+\\s+= "${kind}"`));
+        }
+        for (const family of ["read", "edit", "command", "search", "web", "agent", "question", "other"]) {
+            expect(timeline, family).toMatch(new RegExp(`ConvFamily\\w+\\s+= "${family}"`));
+        }
+        const conversation = go("companion/conversation.go");
+        for (const status of ["loading", "ready", "reason"]) {
+            expect(conversation, status).toMatch(new RegExp(`ConvStatus\\w+\\s+= "${status}"`));
+        }
+    });
+});

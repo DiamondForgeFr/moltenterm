@@ -171,6 +171,9 @@ const (
 	ConfigKey_BossNeverCome                  = "boss:nevercome"
 	ConfigKey_BossProximity                  = "boss:proximity"
 	ConfigKey_BossTips                       = "boss:tips"
+
+	ConfigKey_ConversationPreview            = "conversation:preview"
+
 	ConfigKey_BossUsageShow                  = "boss:usageshow"
 	ConfigKey_BossUsageHide                  = "boss:usagehide"
 	ConfigKey_BossBrainstormsDir             = "boss:brainstormsdir"

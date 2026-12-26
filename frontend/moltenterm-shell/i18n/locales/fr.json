@@ -1108,6 +1108,10 @@
                 "label": "Comptes IA",
                 "description": "Les comptes de vos agents de code, un dossier de configuration chacun. Les espaces de travail et les contextes choisissent celui que leurs terminaux utilisent."
             },
+            "conversation:preview": {
+                "label": "Vue conversation (aperçu)",
+                "description": "Un aperçu pendant sa construction : afficher la session d'un agent comme une conversation, depuis le panneau de commandes. En lecture seule."
+            },
             "companion:ticketsummaries": {
                 "label": "Expliquer chaque ticket en une phrase",
                 "description": "Les tickets du bloc Tâches, dans votre langue. Utilise votre agent (petit modèle), au plus 24 fois par jour.",
@@ -2129,6 +2133,42 @@
                 "ask": "Écrire quand même les hooks MoltenTerm pour cette version ?",
                 "confirm": "Confirmer et écrire"
             }
+        }
+    },
+    "conversation": {
+        "title": "Conversation",
+        "subtitle": "Un aperçu en lecture seule de cette session. Écrivez et répondez dans le terminal.",
+        "close": "Fermer",
+        "loading": "Lecture de la session…",
+        "reasonTitle": "Aucune conversation à afficher",
+        "noMessageTitle": "Aucun message pour l'instant",
+        "noMessageHint": "La conversation s'affiche ici dès que la session a son premier message.",
+        "earlier": "Les messages plus anciens s'affichent dans le terminal.",
+        "ended": "L'agent s'est arrêté. C'est sa dernière session.",
+        "cut": "Raccourci ici. Le texte complet est dans le terminal.",
+        "interrupted": "Interrompu",
+        "compact": "Conversation compactée ici",
+        "queued": "En attente de l'agent",
+        "unknown": "Affiché dans le terminal",
+        "unknownMany": "Affiché dans le terminal ({count})",
+        "image": "Une image s'affiche dans le terminal",
+        "imageMany": "{count} images s'affichent dans le terminal",
+        "userMessage": "Votre message",
+        "queuedMessage": "Votre message, en attente de l'agent",
+        "agentMessage": "La réponse de l'agent",
+        "list": "Conversation",
+        "tool": {
+            "read": "Lecture",
+            "edit": "Modification",
+            "command": "Commande",
+            "search": "Recherche",
+            "web": "Web",
+            "agent": "Agent",
+            "question": "Question",
+            "pending": "En attente du résultat",
+            "waiting": "En attente de votre autorisation",
+            "failed": "Échec",
+            "tooLarge": "Sortie trop volumineuse pour être affichée"
         }
     },
     "companion": {
@@ -4201,6 +4241,9 @@
             "restartStandard": "Redémarrer en session standard",
             "restartDurable": "Redémarrer en session durable",
             "restartDetail": "arrête ce qui y tourne"
+        },
+        "conversation": {
+            "open": "Afficher comme une conversation (aperçu)"
         },
         "companion": {
             "close": "Fermer le compagnon",
@@ -13678,6 +13721,15 @@
             "answergone": "Cette réponse n'est plus conservée.",
             "nofilechange": "Ce fichier n'a pas été modifié dans la session.",
             "noimage": "Cette image n'est pas dans la transcription de la session."
+        },
+        "conversation": {
+            "noagent": "Aucun agent ne tourne dans ce terminal.",
+            "agent": "La vue conversation n'est pas encore disponible pour {agent}.",
+            "remote": "La vue conversation n'est pas disponible pour un terminal distant.",
+            "searching": "MoltenTerm n'a pas encore trouvé la session de cet agent.",
+            "guessed": "MoltenTerm n'est pas sûr de la session de ce terminal. Choisissez-la dans le compagnon.",
+            "unsupported": "Cette version de l'agent écrit une session que MoltenTerm ne sait pas lire ({format}).",
+            "error": "Ce terminal n'a pas pu être lu."
         },
         "integration": {
             "name": {

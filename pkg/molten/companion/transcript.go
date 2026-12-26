@@ -18,6 +18,9 @@ import (
 // The session keeps no diff (MakeLeanSession) until a companion holds the transcript: it is read again from the start
 // into a session that keeps them, built beside the one the others read, so they never see a half-read session. Once the
 // last companion lets go, the diffs are freed.
+//
+// The same goes for the conversation (timeline.go) while a conversation view holds the transcript: the session is read
+// again from the start into one that builds the timeline, and the timeline is freed with the last view.
 
 var errTranscriptClosed = errors.New("the transcript reader is closed")
 
@@ -42,9 +45,10 @@ type transcript struct {
 	path    string
 	adapter Adapter
 
-	// Guarded by the hub's lock: the handles, and those that read the diffs.
+	// Guarded by the hub's lock: the handles, those that read the diffs and those that read the conversation.
 	refs     int
 	fullRefs int
+	tlRefs   int
 
 	// lock guards what follows, and the session while a handle reads or changes it.
 	lock     sync.Mutex
@@ -52,6 +56,8 @@ type transcript struct {
 	session  *Session
 	// full: the session keeps the diffs of the files changed (a companion holds the transcript).
 	full bool
+	// timeline: the session builds the conversation (a conversation view holds the transcript).
+	timeline bool
 	// gen counts the sessions the transcript had: it changes when the file was replaced or truncated, and when the
 	// session was read again from the start.
 	gen int64
@@ -60,12 +66,26 @@ type transcript struct {
 }
 
 func newTranscriptSession(adapter Adapter, path string, full bool) *Session {
+	return newConversationSession(adapter, path, full, false)
+}
+
+func newConversationSession(adapter Adapter, path string, full bool, timeline bool) *Session {
 	s := MakeLeanSession()
 	if full {
 		s = MakeSession()
 	}
+	if timeline {
+		s.keepTimeline()
+	}
 	initSession(adapter, path, s)
 	return s
+}
+
+// parseTranscriptLine reads the line the follower just gave: the offset of the record in the file is the key of what
+// the conversation shows of it.
+func parseTranscriptLine(adapter Adapter, s *Session, f *follower, line []byte) {
+	s.SetRecordOffset(f.lineAt)
+	parseRecordLine(adapter, s, line)
 }
 
 // transcriptHandle is one reader's hold on a transcript.
@@ -73,6 +93,8 @@ type transcriptHandle struct {
 	t      *transcript
 	full   bool
 	closed atomic.Bool
+	// timeline: this handle holds the conversation too; guarded by the hub's lock.
+	timeline bool
 	// seen: the generation of the session this reader last looked at; only its own goroutine reads and writes it.
 	seen int64
 }
@@ -130,9 +152,16 @@ func (t *transcript) generation() int64 {
 // rebuild reads the transcript again from its start into a new session, beside the one the other readers use, and
 // swaps it in whole. It does so only when force is set, or when full is asked and the session keeps no diff yet.
 func (t *transcript) rebuild(full bool, force bool) error {
+	return t.rebuildAs(full, false, force)
+}
+
+// rebuildAs is rebuild for a reader that needs the conversation too (timeline), which it does like the diffs: only
+// when the session does not build it yet.
+func (t *transcript) rebuildAs(full bool, timeline bool, force bool) error {
 	t.lock.Lock()
 	full = full || t.full
-	if !force && t.full == full {
+	timeline = timeline || t.timeline
+	if !force && t.full == full && t.timeline == timeline {
 		t.lock.Unlock()
 		return nil
 	}
@@ -141,15 +170,15 @@ func (t *transcript) rebuild(full bool, force bool) error {
 	if err != nil {
 		return err
 	}
-	s := newTranscriptSession(t.adapter, t.path, full)
+	s := newConversationSession(t.adapter, t.path, full, timeline)
 	for {
-		reset, more, err := f.poll(func(line []byte) { parseRecordLine(t.adapter, s, line) })
+		reset, more, err := f.poll(func(line []byte) { parseTranscriptLine(t.adapter, s, f, line) })
 		if err != nil {
 			f.close()
 			return err
 		}
 		if reset {
-			s = newTranscriptSession(t.adapter, t.path, full)
+			s = newConversationSession(t.adapter, t.path, full, timeline)
 			continue
 		}
 		if !more {
@@ -158,14 +187,14 @@ func (t *transcript) rebuild(full bool, force bool) error {
 	}
 	t.lock.Lock()
 	defer t.lock.Unlock()
-	if !force && t.full == full {
+	if !force && t.full == full && t.timeline == timeline {
 		// Another reader did it while this one read.
 		f.close()
 		return nil
 	}
 	t.spent = t.spent.add(t.follower.stats)
 	t.follower.close()
-	t.follower, t.session, t.full = f, s, full
+	t.follower, t.session, t.full, t.timeline = f, s, full, timeline
 	t.gen++
 	return nil
 }
@@ -174,13 +203,14 @@ func (t *transcript) rebuild(full bool, force bool) error {
 func (t *transcript) syncChunk() (more bool, gen int64, err error) {
 	t.lock.Lock()
 	defer t.lock.Unlock()
-	reset, more, err := t.follower.poll(func(line []byte) { parseRecordLine(t.adapter, t.session, line) })
+	f := t.follower
+	reset, more, err := f.poll(func(line []byte) { parseTranscriptLine(t.adapter, t.session, f, line) })
 	if err != nil {
 		return false, t.gen, err
 	}
 	if reset {
 		// The file was replaced or truncated: what was read before no longer holds, and the next look reads it again.
-		t.session = newTranscriptSession(t.adapter, t.path, t.full)
+		t.session = newConversationSession(t.adapter, t.path, t.full, t.timeline)
 		t.gen++
 	}
 	return more, t.gen, nil
@@ -226,6 +256,64 @@ func (h *transcriptHandle) lockSession() (*Session, func()) {
 	return h.t.session, h.t.lock.Unlock
 }
 
+// holdTimeline makes the transcript's session build the conversation until this handle lets go of it: a session read
+// before is read again from the start, so the timeline holds its past. Without a hold, a session builds none.
+func (h *transcriptHandle) holdTimeline() error {
+	hub := h.t.hub
+	hub.lock.Lock()
+	if h.closed.Load() {
+		hub.lock.Unlock()
+		return errTranscriptClosed
+	}
+	if h.timeline {
+		hub.lock.Unlock()
+		return nil
+	}
+	h.timeline = true
+	h.t.tlRefs++
+	hub.lock.Unlock()
+	if err := h.t.rebuildAs(h.full, true, false); err != nil {
+		h.releaseTimeline()
+		return err
+	}
+	return nil
+}
+
+// timelineHeld tells whether this handle holds the conversation.
+func (h *transcriptHandle) timelineHeld() bool {
+	hub := h.t.hub
+	hub.lock.Lock()
+	defer hub.lock.Unlock()
+	return h.timeline
+}
+
+// releaseTimeline lets go of the conversation; the last hold frees it.
+func (h *transcriptHandle) releaseTimeline() {
+	hub := h.t.hub
+	hub.lock.Lock()
+	defer hub.lock.Unlock()
+	h.letGoTimelineLocked()
+}
+
+// letGoTimelineLocked: the hub's lock is held.
+func (h *transcriptHandle) letGoTimelineLocked() {
+	if !h.timeline {
+		return
+	}
+	h.timeline = false
+	t := h.t
+	t.tlRefs--
+	if t.tlRefs > 0 {
+		return
+	}
+	t.lock.Lock()
+	defer t.lock.Unlock()
+	if t.timeline {
+		t.session.dropTimeline()
+		t.timeline = false
+	}
+}
+
 // release lets go of the transcript; the last handle closes it. Once no companion holds it, its diffs are freed.
 func (h *transcriptHandle) release() {
 	if !h.closed.CompareAndSwap(false, true) {
@@ -238,6 +326,7 @@ func (h *transcriptHandle) release() {
 	if h.full {
 		t.fullRefs--
 	}
+	h.letGoTimelineLocked()
 	if t.refs > 0 {
 		if h.full && t.fullRefs == 0 {
 			t.lock.Lock()

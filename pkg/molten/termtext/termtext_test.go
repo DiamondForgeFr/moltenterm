@@ -1,0 +1,61 @@
+// Copyright 2026, DiamondForge
+// SPDX-License-Identifier: AGPL-3.0-only
+
+package termtext
+
+import "testing"
+
+func TestStripEscapes(t *testing.T) {
+	in := "a\x1b[31mred\x1b[0m b\x1b]0;a title\x07c \x1b]8;;http://x\x1b\\link\x1b=d"
+	want := "ared bc linkd"
+	if got := string(StripEscapes([]byte(in))); got != want {
+		t.Errorf("got %q want %q", got, want)
+	}
+	if got := string(StripEscapes([]byte("cut\x1b"))); got != "cut" {
+		t.Errorf("a trailing escape: %q", got)
+	}
+}
+
+func TestPlain(t *testing.T) {
+	tests := []struct{ name, in, want string }{
+		{"clean text is untouched", "plain\ttext\nsecond line é 日本", "plain\ttext\nsecond line é 日本"},
+		{"colours", "\x1b[1;31merror\x1b[0m: no", "error: no"},
+		{"cursor moves and clears", "a\x1b[2K\x1b[1Gb\x1b[?25l", "ab"},
+		{"title and hyperlink (OSC)", "\x1b]0;evil title\x07x\x1b]8;;http://a\x1b\\y", "xy"},
+		{"device control string", "p\x1bP1$r0m\x1b\\q", "pq"},
+		{"application command and privacy message", "p\x1b_Gi=1;data\x1b\\q\x1b^note\x1b\\r", "pqr"},
+		{"two-byte escapes", "a\x1b=b\x1b>c\x1b(Bd", "abcd"},
+		{"carriage returns", "line one\r\nline two\roverwritten", "line one\nline twooverwritten"},
+		{"other C0 controls and DEL", "a\x00b\x01c\x07d\x08e\x7ff", "abcdef"},
+		{"C1 controls", "a\u0080b\u009bc\u009fd", "abcd"},
+		{"invalid UTF-8", "a\xffb\xc3", "ab"},
+		{"an unterminated sequence ends the text", "ok\x1b]0;never ends", "ok"},
+		{"a lone escape at the end", "ok\x1b", "ok"},
+	}
+	for _, tt := range tests {
+		if got := Plain(tt.in); got != tt.want {
+			t.Errorf("%s: got %q want %q", tt.name, got, tt.want)
+		}
+	}
+}
+
+func TestRevealHidden(t *testing.T) {
+	tests := []struct{ name, in, want string }{
+		{"plain text", "go test ./...", "go test ./..."},
+		{"ordinary accents and scripts", "café 日本語 Ελλάδα", "café 日本語 Ελλάδα"},
+		{"a right-to-left override", "rm \u202egpj.txt", "rm <U+202E>gpj.txt"},
+		{"the other bidirectional controls", "a\u202a\u202b\u202c\u202d\u2066\u2067\u2068\u2069b\u200e\u200f\u061c", "a<U+202A><U+202B><U+202C><U+202D><U+2066><U+2067><U+2068><U+2069>b<U+200E><U+200F><U+061C>"},
+		{"zero-width characters", "a\u200bb\u200cc\u2060d\ufeffe\u00adf", "a<U+200B>b<U+200C>c<U+2060>d<U+FEFF>e<U+00AD>f"},
+		{"a joiner between letters", "a\u200db", "a<U+200D>b"},
+		{"a family emoji", "👨\u200d👩\u200d👧 ok", "👨\u200d👩\u200d👧 ok"},
+		{"an emoji with a variation selector and a joiner", "❤\ufe0f\u200d🔥", "❤\ufe0f\u200d🔥"},
+		{"a joiner after an emoji, then a letter", "👨\u200dx", "👨<U+200D>x"},
+		{"a joiner at the end", "ab\u200d", "ab<U+200D>"},
+		{"invalid UTF-8 is left", "a\xffb\u200b", "a\xffb<U+200B>"},
+	}
+	for _, tt := range tests {
+		if got := RevealHidden(tt.in); got != tt.want {
+			t.Errorf("%s: got %q want %q", tt.name, got, tt.want)
+		}
+	}
+}
