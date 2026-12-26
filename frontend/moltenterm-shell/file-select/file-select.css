@@ -85,3 +85,122 @@
 .dir-table-container.mt-has-selbar .dir-table .dir-table-body {
     padding-bottom: 46px;
 }
+
+/* A cut entry (FR-FILE-006 AC-9, mockup validated on 2026-12-25): its text takes the faint colour and its icon is dimmed, in
+   every state the row can be in (plain, the single selection, one of several), until it is pasted or the cut is cancelled.
+   The rules of a selected row set the same colours with one class more than a plain row, so the cut says it again for
+   each of them: a tie would be decided by the order of the rules, and the cascade check counts it as a loss. */
+.dir-table-container .dir-table .dir-table-body .dir-table-body-scroll-box .dir-table-body-row.mt-fcut,
+.dir-table-container .dir-table .dir-table-body .dir-table-body-scroll-box .dir-table-body-row.focused.mt-fcut,
+.dir-table-container .dir-table .dir-table-body .dir-table-body-scroll-box .dir-table-body-row.mt-fsel.mt-fcut {
+    color: var(--mt-text-3);
+}
+
+.dir-table-container
+    .dir-table
+    .dir-table-body
+    .dir-table-body-scroll-box
+    .dir-table-body-row.mt-fcut
+    .dir-table-body-cell
+    .dir-table-lastmod,
+.dir-table-container
+    .dir-table
+    .dir-table-body
+    .dir-table-body-scroll-box
+    .dir-table-body-row.mt-fcut
+    .dir-table-body-cell
+    .dir-table-modestr,
+.dir-table-container
+    .dir-table
+    .dir-table-body
+    .dir-table-body-scroll-box
+    .dir-table-body-row.mt-fcut
+    .dir-table-body-cell
+    .dir-table-size,
+.dir-table-container
+    .dir-table
+    .dir-table-body
+    .dir-table-body-scroll-box
+    .dir-table-body-row.mt-fcut
+    .dir-table-body-cell
+    .dir-table-type,
+.dir-table-container
+    .dir-table
+    .dir-table-body
+    .dir-table-body-scroll-box
+    .dir-table-body-row.focused.mt-fcut
+    .dir-table-body-cell
+    .dir-table-lastmod,
+.dir-table-container
+    .dir-table
+    .dir-table-body
+    .dir-table-body-scroll-box
+    .dir-table-body-row.focused.mt-fcut
+    .dir-table-body-cell
+    .dir-table-modestr,
+.dir-table-container
+    .dir-table
+    .dir-table-body
+    .dir-table-body-scroll-box
+    .dir-table-body-row.focused.mt-fcut
+    .dir-table-body-cell
+    .dir-table-size,
+.dir-table-container
+    .dir-table
+    .dir-table-body
+    .dir-table-body-scroll-box
+    .dir-table-body-row.focused.mt-fcut
+    .dir-table-body-cell
+    .dir-table-type,
+.dir-table-container
+    .dir-table
+    .dir-table-body
+    .dir-table-body-scroll-box
+    .dir-table-body-row.mt-fsel.mt-fcut
+    .dir-table-body-cell
+    .dir-table-lastmod,
+.dir-table-container
+    .dir-table
+    .dir-table-body
+    .dir-table-body-scroll-box
+    .dir-table-body-row.mt-fsel.mt-fcut
+    .dir-table-body-cell
+    .dir-table-modestr,
+.dir-table-container
+    .dir-table
+    .dir-table-body
+    .dir-table-body-scroll-box
+    .dir-table-body-row.mt-fsel.mt-fcut
+    .dir-table-body-cell
+    .dir-table-size,
+.dir-table-container
+    .dir-table
+    .dir-table-body
+    .dir-table-body-scroll-box
+    .dir-table-body-row.mt-fsel.mt-fcut
+    .dir-table-body-cell
+    .dir-table-type {
+    color: var(--mt-text-3);
+}
+
+.dir-table-container
+    .dir-table
+    .dir-table-body
+    .dir-table-body-scroll-box
+    .dir-table-body-row.mt-fcut
+    .dir-table-body-cell.col-logo {
+    opacity: 0.55;
+}
+
+/* The folder a drag is over, which will receive it (mockup: a dashed outline and the action's wash). The wash is a layer of
+   the background image, so it never competes with the fill the panel gives an odd, a hovered or a selected row. */
+.dir-table-container .dir-table .dir-table-body .dir-table-body-scroll-box .dir-table-body-row.mt-fdrop {
+    outline: 1px dashed var(--mt-action);
+    outline-offset: -1px;
+    background-image: linear-gradient(var(--mt-action-wash), var(--mt-action-wash));
+}
+
+/* The hint of a drag floats over the bottom of the listing, where the bar is: the listing keeps the same room. */
+.dir-table-container.mt-has-hint .dir-table .dir-table-body {
+    padding-bottom: 46px;
+}

@@ -125,7 +125,7 @@ describe("the action", () => {
     });
 
     it("is declared in the bar's list with its words, and no declared action is inert", () => {
-        expect(SelectionActions.map((action) => action.id)).toEqual(["trash", "copy-paths", "give"]);
+        expect(SelectionActions.map((action) => action.id)).toEqual(["trash", "copy", "copy-paths", "give"]);
         expect(SelectionActions).toContain(CopyPathsAction);
         expect(CopyPathsAction).toMatchObject({
             id: "copy-paths",

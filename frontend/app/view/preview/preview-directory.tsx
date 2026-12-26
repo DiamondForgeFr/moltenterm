@@ -6,7 +6,7 @@ import { globalStore } from "@/app/store/jotaiStore";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
 import { useWaveEnv } from "@/app/waveenv/waveenv";
 import { checkKeyPressed, isCharacterKeyEvent } from "@/util/keyutil";
-import { PLATFORM, PlatformMacOS } from "@/util/platformutil";
+import { isMacOS, PLATFORM, PlatformMacOS } from "@/util/platformutil";
 import { addOpenMenuItems } from "@/util/previewutil";
 import { fireAndForget, isLocalConnName } from "@/util/util"; // MOLTENTERM-PATCH (#2899)
 import { formatRemoteUri } from "@/util/waveutil";
@@ -24,8 +24,8 @@ import {
 import clsx from "clsx";
 import { PrimitiveAtom, atom, useAtom, useAtomValue, useSetAtom } from "jotai";
 import { OverlayScrollbarsComponent, OverlayScrollbarsComponentRef } from "overlayscrollbars-react";
-import React, { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useDrag, useDrop } from "react-dnd";
+import React, { Fragment, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { useDrag, useDrop, type DropTargetMonitor } from "react-dnd";
 import { quote as shellQuote } from "shell-quote";
 import { debounce } from "throttle-debounce";
 import {
@@ -41,9 +41,24 @@ import {
     LineDelayMs,
     useAfter,
 } from "../../../moltenterm-shell/file-select/file-remove-views"; // MOLTENTERM-PATCH (#2899)
+import { useDragCopyKey } from "../../../moltenterm-shell/file-select/drag-copy-key"; // MOLTENTERM-PATCH (#2899)
+import { dragHint, sameFolder } from "../../../moltenterm-shell/file-select/file-transfer"; // MOLTENTERM-PATCH (#2899)
+import {
+    FileTransferHint,
+    FileTransferLine,
+    FileTransferOverlay,
+    NoTransferRows,
+    TransferRowsContext,
+} from "../../../moltenterm-shell/file-select/file-transfer-views"; // MOLTENTERM-PATCH (#2899)
 import { actionsFor, SelectionActions } from "../../../moltenterm-shell/file-select/selection-actions"; // MOLTENTERM-PATCH (#2899)
 import { SelectionBar } from "../../../moltenterm-shell/file-select/selection-bar"; // MOLTENTERM-PATCH (#2899)
+import { cutPathsOf, useTransferRecord } from "../../../moltenterm-shell/file-select/transfer-clipboard"; // MOLTENTERM-PATCH (#2899)
 import { coversListing, listingFacts, useRemovalState } from "../../../moltenterm-shell/file-select/use-file-remove"; // MOLTENTERM-PATCH (#2899)
+import {
+    coversListing as coversTransfer,
+    useTransferState,
+    type TransferDrag,
+} from "../../../moltenterm-shell/file-select/use-file-transfer"; // MOLTENTERM-PATCH (#2899)
 import {
     FileSelection,
     selectionAnnouncement,
@@ -62,8 +77,6 @@ import {
     isIconValid,
     makeDirectoryDefaultMenuItems,
     makeDirectorySortMenuItem, // MOLTENTERM-PATCH (#1626)
-    mergeError,
-    overwriteError,
     setPanelSortColumn, // MOLTENTERM-PATCH (#1626)
     typeLabel, // MOLTENTERM-PATCH (#742)
 } from "./preview-directory-utils";
@@ -464,6 +477,37 @@ function TableBody({
                 {
                     type: "separator",
                 },
+                // MOLTENTERM-PATCH (#2899): cut and copy this entry as a file (never the parent entry), paste into the folder shown
+                ...(finfo.name === ".."
+                    ? []
+                    : [
+                          {
+                              label: t("fileTransfer.menu.cutOne"),
+                              click: () =>
+                                  fireAndForget(() =>
+                                      model.fileTransfer.cut([
+                                          { path: finfo.path, name: finfo.name ?? fileName, isDir: finfo.isdir === true },
+                                      ])
+                                  ),
+                          },
+                          {
+                              label: t("fileTransfer.menu.copyOne"),
+                              click: () =>
+                                  fireAndForget(() =>
+                                      model.fileTransfer.copy(
+                                          [{ path: finfo.path, name: finfo.name ?? fileName, isDir: finfo.isdir === true }],
+                                          true
+                                      )
+                                  ),
+                          },
+                      ]),
+                {
+                    label: t("fileTransfer.menu.paste"),
+                    click: () => fireAndForget(() => model.fileTransfer.paste()),
+                },
+                {
+                    type: "separator",
+                },
                 ...model.fileCopy.menuItems(conn, finfo), // MOLTENTERM-PATCH (#2115): above Copy name and Copy path
                 {
                     label: t("wave.files.copyName"),
@@ -583,23 +627,39 @@ type TableRowProps = {
     handleFileContextMenu: (e: any, finfo: FileInfo) => Promise<void>;
 };
 
+// MOLTENTERM-PATCH (#2899): what a drag of a row carries. The first four are what the other consumers of FILE_ITEM read (the
+// AI panel, the split's drop zones): the grabbed row. `transfer` is what the panel's own drop reads: every entry the drag
+// stands for (the selection when the row belongs to one), and where they are.
+type DraggedEntries = DraggedFile & { transfer?: TransferDrag };
+
 function TableRow({ model, row, selection, setSearch, idx, handleFileContextMenu }: TableRowProps) {
     const dirPath = useAtomValue(model.statFilePath);
     const connection = useAtomValue(model.connection);
+    const rows = useContext(TransferRowsContext); // MOLTENTERM-PATCH (#2899)
+    const rowPath = row.getValue("path") as string;
+    const isParent = row.getValue("name") === "..";
+    const isFolder = row.original.isdir === true;
 
-    const dragItem: DraggedFile = {
+    const dragItem = (): DraggedEntries => ({
         relName: row.getValue("name") as string,
         absParent: dirPath,
-        uri: formatRemoteUri(row.getValue("path") as string, connection),
+        uri: formatRemoteUri(rowPath, connection),
         isDir: row.original.isdir,
-    };
+        transfer: {
+            conn: connection ?? "",
+            dir: dirPath,
+            entries: selection.dragEntries(idx),
+            panel: model.blockId,
+            refresh: () => model.refreshCallback?.(),
+        },
+    });
     const [_, drag] = useDrag(
         () => ({
             type: "FILE_ITEM",
-            canDrag: true,
-            item: () => dragItem,
+            canDrag: !isParent, // MOLTENTERM-PATCH (#2899): the parent entry is never moved
+            item: dragItem,
         }),
-        [dragItem]
+        [row, rowPath, dirPath, connection, selection, idx, isParent]
     );
 
     const dragRef = useCallback(
@@ -618,10 +678,13 @@ function TableRow({ model, row, selection, setSearch, idx, handleFileContextMenu
                 "mt-fsel-up": mark.joinUp,
                 "mt-fsel-down": mark.joinDown,
                 "mt-fcursor": mark.cursor,
+                "mt-fcut": !isParent && rows.cut.has(rowPath), // MOLTENTERM-PATCH (#2899): a cut waits for its paste
+                "mt-fdrop": rows.dropPath != null && rows.dropPath === rowPath, // MOLTENTERM-PATCH (#2899): a drag is over it
             })}
             role="option"
             aria-selected={mark.ariaSelected}
             data-rowindex={idx}
+            data-dropfolder={isFolder ? rowPath : undefined} // MOLTENTERM-PATCH (#2899): the listing's drop reads the row under the pointer
             onDoubleClick={() => {
                 const newFileName = row.getValue("path") as string;
                 model.goHistory(newFileName);
@@ -773,6 +836,7 @@ function DirectoryPreview({ model }: DirectoryPreviewProps) {
 
     // MOLTENTERM-PATCH (#2899): the selection of several entries (FR-FILE-006), keyed by path; the cursor stays focusIndex
     const tc = useTCount();
+    const tr = useT();
     const folderKey = `${conn ?? ""}\u0000${dirPath ?? ""}`;
     // MOLTENTERM-PATCH (#2899): Move to trash on this computer, Delete permanently on a connection (FR-FILE-006). The run
     // lives on the model, which outlives this view (it is made again for each folder); it asks the view what the listing
@@ -786,11 +850,39 @@ function DirectoryPreview({ model }: DirectoryPreviewProps) {
             ready: !(recursiveKey != null && !recursiveReady),
         });
     const removalState = useRemovalState(removal);
-    const listingCovered = coversListing(removalState); // MOLTENTERM-PATCH (#2899)
+    // MOLTENTERM-PATCH (#2899): copy, cut, paste and drag (FR-FILE-006) are held by the model like the removal, and ask the
+    // view the same thing: the connection the rows came with, and whether they are the ones shown now
+    const transfer = model.fileTransfer;
+    transfer.listing = () =>
+        listingFacts(listing, {
+            conn,
+            dirPath,
+            version: globalStore.get(model.refreshVersion),
+            ready: !(recursiveKey != null && !recursiveReady),
+        });
+    transfer.folder = () => dirPath;
+    const transferState = useTransferState(transfer);
+    const listingCovered = coversListing(removalState) || coversTransfer(transferState); // MOLTENTERM-PATCH (#2899)
     useEffect(() => () => removal.viewGone(), []);
+    useEffect(() => () => transfer.viewGone(), []);
     // MOLTENTERM-PATCH (#2899): the connection can change on the same path, which keeps this view (it is keyed by path):
     // the question asked for the connection before is Cancel
     useEffect(() => removal.shownFolder(folderKey), [folderKey]);
+    useEffect(() => transfer.shownFolder(folderKey), [folderKey]);
+    // The entries of a cut that the folder shown does not hold any more do not wait: the whole folder judges, never a filter.
+    useEffect(() => {
+        if (!listingFacts(listing, { conn, dirPath, version: globalStore.get(model.refreshVersion) }).current) {
+            return;
+        }
+        transfer.seen({ conn: listing.conn ?? "", dir: dirPath, paths: listing.entries.map((entry) => entry.path) });
+    }, [listing]);
+    const record = useTransferRecord(transfer.clipboard);
+    const cutPaths = useMemo(() => cutPathsOf(record, listing.conn ?? ""), [record, listing.conn]);
+    const [dropTarget, setDropTarget] = useState<{ path: string }>(null);
+    const transferRows = useMemo(
+        () => ({ ...NoTransferRows, cut: cutPaths, dropPath: dropTarget?.path ?? null }),
+        [cutPaths, dropTarget]
+    );
     const clearFilter = useCallback(() => {
         setSearchText("");
         globalStore.set(model.directorySearchActive, false);
@@ -802,12 +894,24 @@ function DirectoryPreview({ model }: DirectoryPreviewProps) {
         filterKey: `${searchText}\u0000${fileFilter?.recursive ? "r" : ""}`,
         loading: recursiveKey != null && !recursiveReady,
         conn: listing.conn ?? "",
-        remove: (entries) => removal.ask(entries),
+        // MOLTENTERM-PATCH (#2899): a removal does not start while a copy, a move or its question holds the panel
+        remove: (entries) => {
+            if (!transfer.busy) {
+                removal.ask(entries);
+            }
+        },
         filterText: searchText,
         clearFilter,
         give: (paths, conn, attended) => model.give.open(paths, conn, attended), // MOLTENTERM-PATCH (#2899): the dialog is the panel model's
+        transfer: {
+            copy: (entries, announce) => transfer.copy(entries, announce),
+            cut: (entries) => transfer.cut(entries),
+            paste: () => transfer.paste(),
+            cancelCut: (shownPaths) => transfer.cancelCut(shownPaths),
+        },
     });
     const showRemoveLine = useAfter(removalState.phase === "running", LineDelayMs);
+    const showTransferLine = useAfter(transferState.phase === "running", LineDelayMs);
 
     const filteredData = useMemo(() => {
         if (recursiveKey != null) {
@@ -830,7 +934,7 @@ function DirectoryPreview({ model }: DirectoryPreviewProps) {
     useEffect(() => {
         model.directoryKeyDownHandler = (waveEvent: WaveKeyboardEvent): boolean => {
             // MOLTENTERM-PATCH (#2899): while a question, a run or a report holds the panel its keys are the question's
-            const held = removal.keyWhileBusy(waveEvent);
+            const held = removal.keyWhileBusy(waveEvent) ?? transfer.keyWhileBusy(waveEvent);
             if (held != null) {
                 return held;
             }
@@ -900,82 +1004,65 @@ function DirectoryPreview({ model }: DirectoryPreviewProps) {
         middleware: [offset(({ rects }) => -rects.reference.height / 2 - rects.floating.height / 2)],
     });
 
-    const handleDropCopy = useCallback(
-        async (data: CommandFileCopyData, isDir: boolean) => {
-            try {
-                await env.rpc.FileCopyCommand(TabRpcClient, data, { timeout: data.opts.timeout });
-            } catch (e) {
-                console.warn("Copy failed:", e);
-                const copyError = `${e}`;
-                const allowRetry = copyError.includes(overwriteError) || copyError.includes(mergeError);
-                let errorMsg: ErrorMsg;
-                if (allowRetry) {
-                    errorMsg = {
-                        status: t("wave.files.confirmOverwrite"), // MOLTENTERM-PATCH (#742)
-                        text: t("wave.files.confirmOverwriteText"), // MOLTENTERM-PATCH (#742)
-                        level: "warning",
-                        buttons: [
-                            {
-                                text: t("wave.files.deleteThenCopy"), // MOLTENTERM-PATCH (#742)
-                                onClick: async () => {
-                                    data.opts.overwrite = true;
-                                    await handleDropCopy(data, isDir);
-                                },
-                            },
-                            {
-                                text: t("wave.files.sync"), // MOLTENTERM-PATCH (#742)
-                                onClick: async () => {
-                                    data.opts.merge = true;
-                                    await handleDropCopy(data, isDir);
-                                },
-                            },
-                        ],
-                    };
-                } else {
-                    errorMsg = {
-                        status: t("wave.files.copyFailed"), // MOLTENTERM-PATCH (#742)
-                        text: copyError,
-                        level: "error",
-                    };
-                }
-                setErrorMsg(errorMsg);
-            }
-            model.refreshCallback();
-        },
-        [model.refreshCallback]
-    );
-
-    const [, drop] = useDrop(
+    // MOLTENTERM-PATCH (#2899): a drop of the panel's entries is a move, or a copy with the platform's copy key held at the
+    // drop (FR-FILE-006 AC-8). It goes into the folder row under the pointer, or into the folder the panel shows; the rows
+    // that the entries themselves are, and the folder they all sit in, take nothing. Wave's drop copied through
+    // FileCopyCommand, which `wsh file cp` and the remote file system still use; the listing no longer does.
+    const dropDestination = (drag: TransferDrag, monitor: DropTargetMonitor): { path: string; row: boolean } => {
+        const at = monitor.getClientOffset();
+        const under = at == null ? null : document.elementFromPoint(at.x, at.y)?.closest<HTMLElement>("[data-dropfolder]");
+        const path = under?.dataset.dropfolder;
+        if (path != null && !drag.entries.some((entry) => sameFolder(entry.path, path)) && transfer.canDrop(drag, path)) {
+            return { path, row: true };
+        }
+        return { path: dirPath, row: false };
+    };
+    const copyAtDrop = useRef<() => boolean>(() => false);
+    const [{ dragOver, dragItem }, drop] = useDrop(
         () => ({
             accept: "FILE_ITEM", //a name of file drop type
-            canDrop: (_, monitor) => {
-                const dragItem = monitor.getItem<DraggedFile>();
-                // drop if not current dir is the parent directory of the dragged item
-                // requires absolute path
-                if (monitor.isOver({ shallow: false }) && dragItem.absParent !== dirPath) {
-                    return true;
-                }
-                return false;
+            canDrop: (item: DraggedFile & { transfer?: TransferDrag }, monitor) =>
+                item.transfer != null && transfer.canDrop(item.transfer, dropDestination(item.transfer, monitor).path),
+            hover: (item: DraggedFile & { transfer?: TransferDrag }, monitor) => {
+                const row = item.transfer == null ? null : dropDestination(item.transfer, monitor);
+                const path = row?.row ? row.path : null;
+                setDropTarget((current) => (current?.path === path ? current : path == null ? null : { path }));
             },
-            drop: async (draggedFile: DraggedFile, monitor) => {
-                if (!monitor.didDrop()) {
-                    const timeoutYear = 31536000000; // one year
-                    const opts: FileCopyOpts = {
-                        timeout: timeoutYear,
-                    };
-                    const desturi = await model.formatRemoteUri(dirPath, globalStore.get);
-                    const data: CommandFileCopyData = {
-                        srcuri: draggedFile.uri,
-                        desturi,
-                        opts,
-                    };
-                    await handleDropCopy(data, draggedFile.isDir);
+            drop: (item: DraggedFile & { transfer?: TransferDrag }, monitor) => {
+                if (monitor.didDrop() || item.transfer == null) {
+                    return;
                 }
+                const destination = dropDestination(item.transfer, monitor);
+                fireAndForget(() => transfer.drop(item.transfer, destination.path, copyAtDrop.current()));
             },
-            // TODO: mabe add a hover option?
+            collect: (monitor) => ({
+                dragOver: monitor.isOver({ shallow: false }),
+                dragItem: monitor.getItem<DraggedFile & { transfer?: TransferDrag }>(),
+            }),
         }),
-        [dirPath, model.formatRemoteUri, model.refreshCallback]
+        [dirPath, transfer]
     );
+    useEffect(() => {
+        if (!dragOver) {
+            setDropTarget(null);
+        }
+    }, [dragOver]);
+    const hintActive = dragOver && dragItem?.transfer != null;
+    const mac = isMacOS();
+    const copyKey = useDragCopyKey(hintActive, mac);
+    copyAtDrop.current = copyKey.atDrop;
+    const say = useMemo(() => ({ t: tr, tc }), [tr, tc]);
+    const hint = hintActive
+        ? dragHint(
+              dragItem.transfer.entries,
+              dragItem.transfer.conn,
+              listing.conn ?? "",
+              dropTarget?.path ?? dirPath,
+              copyKey.held,
+              mac,
+              say
+          )
+        : null;
 
     useEffect(() => {
         drop(refs.reference);
@@ -1043,6 +1130,14 @@ function DirectoryPreview({ model }: DirectoryPreviewProps) {
                 {
                     type: "separator",
                 },
+                // MOLTENTERM-PATCH (#2899): what was copied or cut goes into the folder shown
+                {
+                    label: t("fileTransfer.menu.paste"),
+                    click: () => fireAndForget(() => transfer.paste()),
+                },
+                {
+                    type: "separator",
+                },
             ];
             addOpenMenuItems(menu, conn, finfo);
             menu.push({ type: "separator" }, makeDirectorySortMenuItem(model)); // MOLTENTERM-PATCH (#1626)
@@ -1056,7 +1151,9 @@ function DirectoryPreview({ model }: DirectoryPreviewProps) {
         <Fragment>
             <div
                 ref={refs.setReference}
-                className={clsx("dir-table-container", { "mt-has-selbar": selection.count >= 2 || showRemoveLine })} // MOLTENTERM-PATCH (#2899)
+                className={clsx("dir-table-container", {
+                    "mt-has-selbar": selection.count >= 2 || showRemoveLine || showTransferLine || hint != null,
+                })} // MOLTENTERM-PATCH (#2899)
                 onChangeCapture={(e) => {
                     const event = e as React.ChangeEvent<HTMLInputElement>;
                     if (!entryManagerProps) {
@@ -1067,36 +1164,41 @@ function DirectoryPreview({ model }: DirectoryPreviewProps) {
                 onContextMenu={(e) => handleFileContextMenu(e)}
                 onClick={() => setEntryManagerProps(undefined)}
             >
-                <DirectoryTable
-                    model={model}
-                    data={filteredData}
-                    search={searchText}
-                    filter={fileFilter} // MOLTENTERM-PATCH (#1625)
-                    truncated={truncated} // MOLTENTERM-PATCH (#1625)
-                    focusIndex={focusIndex}
-                    selection={selection} // MOLTENTERM-PATCH (#2899)
-                    inert={listingCovered} // MOLTENTERM-PATCH (#2899)
-                    setSearch={setSearchText}
-                    setSelectedPath={setSelectedPath}
-                    setRefreshVersion={setRefreshVersion}
-                    entryManagerOverlayPropsAtom={entryManagerPropsAtom}
-                    newFile={newFile}
-                    newDirectory={newDirectory}
-                />
+                <TransferRowsContext.Provider value={transferRows}>
+                    <DirectoryTable
+                        model={model}
+                        data={filteredData}
+                        search={searchText}
+                        filter={fileFilter} // MOLTENTERM-PATCH (#1625)
+                        truncated={truncated} // MOLTENTERM-PATCH (#1625)
+                        focusIndex={focusIndex}
+                        selection={selection} // MOLTENTERM-PATCH (#2899)
+                        inert={listingCovered} // MOLTENTERM-PATCH (#2899)
+                        setSearch={setSearchText}
+                        setSelectedPath={setSelectedPath}
+                        setRefreshVersion={setRefreshVersion}
+                        entryManagerOverlayPropsAtom={entryManagerPropsAtom}
+                        newFile={newFile}
+                        newDirectory={newDirectory}
+                    />
+                </TransferRowsContext.Provider>
                 {/* MOLTENTERM-PATCH (#2899): the count is announced whether or not the bar has room to show */}
                 <span className="sr-only" role="status" aria-live="polite">
                     {selectionAnnouncement(selection.count, tc)}
                 </span>
-                {selection.count >= 2 && removalState.phase !== "running" && (
-                    <SelectionBar
-                        count={selection.count}
-                        actions={actionsFor(SelectionActions, selection.opts.conn)}
-                        context={() => selection.context()}
-                        note={selection.dropped > 0 ? tc("fileSelect.hiddenLeft", selection.dropped) : undefined}
-                        onClear={() => selection.clear()}
-                        inert={listingCovered} // MOLTENTERM-PATCH (#2899)
-                    />
-                )}
+                {selection.count >= 2 &&
+                    removalState.phase !== "running" &&
+                    transferState.phase !== "running" &&
+                    hint == null && (
+                        <SelectionBar
+                            count={selection.count}
+                            actions={actionsFor(SelectionActions, selection.opts.conn)}
+                            context={() => selection.context()}
+                            note={selection.dropped > 0 ? tc("fileSelect.hiddenLeft", selection.dropped) : undefined}
+                            onClear={() => selection.clear()}
+                            inert={listingCovered} // MOLTENTERM-PATCH (#2899)
+                        />
+                    )}
                 {/* MOLTENTERM-PATCH (#2899): a run that takes a while shows its line where the bar was, with Stop */}
                 {removalState.phase === "running" && showRemoveLine && (
                     <FileRemoveLine
@@ -1113,7 +1215,27 @@ function DirectoryPreview({ model }: DirectoryPreviewProps) {
                     onConfirm={() => removal.confirm()}
                     onClose={() => removal.dismissReport()}
                 />
-
+                {/* MOLTENTERM-PATCH (#2899): the same for a copy, a move or a drop, and the line of a drag over a folder */}
+                {transferState.phase === "running" && showTransferLine && (
+                    <FileTransferLine
+                        plan={transferState.plan}
+                        index={transferState.index}
+                        total={transferState.total}
+                        stopping={transferState.stopping}
+                        onStop={() => transfer.stop()}
+                    />
+                )}
+                {hint != null && (
+                    <FileTransferHint action={hint.action} other={hint.other} copy={hint.copy} blocked={hint.blocked} />
+                )}
+                <FileTransferOverlay
+                    state={transferState}
+                    onStay={() => transfer.answerOutside(false)}
+                    onGo={() => transfer.answerOutside(true)}
+                    onCancelClash={() => transfer.answerClash(null)}
+                    onChoose={(choice) => transfer.answerClash(choice)}
+                    onClose={() => transfer.dismissReport()}
+                />
             </div>
             {entryManagerProps && (
                 <EntryManagerOverlay

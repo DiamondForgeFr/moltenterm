@@ -7,7 +7,7 @@
 
 import { isMacOS } from "@/util/platformutil";
 import { isLocalConnName } from "@/util/util";
-import { Bot, ClipboardList, Trash2, type LucideIcon } from "lucide-react";
+import { Bot, ClipboardList, Copy, Trash2, type LucideIcon } from "lucide-react";
 import { pathsText } from "./copy-paths";
 import type { SelectionEntry } from "./selection";
 
@@ -29,6 +29,9 @@ export type SelectionActionContext = {
     // it is not.
     give?: (paths: string[], conn: string, attended?: () => boolean) => Promise<ActionDone | void>;
     attended?: () => boolean;
+    // Puts these entries on the system clipboard as files and keeps them for a paste inside the app (file-transfer.ts): true
+    // when they are on the clipboard, a label when they are kept for the app only, false when it did not work.
+    copy?: (entries: readonly SelectionEntry[]) => Promise<boolean | ActionDone>;
 };
 
 export type SelectionActionDecl = {
@@ -131,4 +134,27 @@ export const GiveAction: SelectionActionDecl = {
     run: (ctx) => (ctx.give != null && ctx.paths.length > 0 ? ctx.give(ctx.paths, ctx.conn, ctx.attended) : false),
 };
 
-export const SelectionActions: SelectionActionDecl[] = orderedActions([TrashAction, CopyPathsAction, GiveAction]);
+// The key that copies, as the tip names it: Command with C on macOS, Ctrl with C elsewhere.
+export function copyKeyLabel(mac: boolean = isMacOS()): string {
+    return mac ? "⌘C" : "Ctrl+C";
+}
+
+// Copy as files: the entries themselves go on the clipboard, to be pasted in another application or in a folder of a file
+// panel. The panel's listing does the copy: with no host the action does nothing and says it failed.
+export const CopyAction: SelectionActionDecl = {
+    id: "copy",
+    labelKey: "fileTransfer.copy",
+    tipKey: "fileTransfer.copyTip",
+    tipVars: () => ({ k: copyKeyLabel() }),
+    icon: Copy,
+    doneKey: "fileSelect.copied",
+    menuKey: "fileTransfer.menu.copy",
+    run: (ctx) => (ctx.copy != null && ctx.entries.length > 0 ? ctx.copy(ctx.entries) : false),
+};
+
+export const SelectionActions: SelectionActionDecl[] = orderedActions([
+    TrashAction,
+    CopyAction,
+    CopyPathsAction,
+    GiveAction,
+]);

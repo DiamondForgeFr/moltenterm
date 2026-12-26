@@ -19,6 +19,9 @@ export type PreviewEnv = WaveEnvSubset<{
         FileWriteCommand: WaveEnv["rpc"]["FileWriteCommand"];
         FileMoveCommand: WaveEnv["rpc"]["FileMoveCommand"];
         FileDeleteCommand: WaveEnv["rpc"]["FileDeleteCommand"];
+        FileTransferCheckCommand: WaveEnv["rpc"]["FileTransferCheckCommand"]; // MOLTENTERM-PATCH (#2899)
+        FileTransferCommand: WaveEnv["rpc"]["FileTransferCommand"]; // MOLTENTERM-PATCH (#2899)
+        FileTransferCancelCommand: WaveEnv["rpc"]["FileTransferCancelCommand"]; // MOLTENTERM-PATCH (#2899)
         SetConfigCommand: WaveEnv["rpc"]["SetConfigCommand"];
         SetMetaCommand: WaveEnv["rpc"]["SetMetaCommand"];
         FetchSuggestionsCommand: WaveEnv["rpc"]["FetchSuggestionsCommand"];

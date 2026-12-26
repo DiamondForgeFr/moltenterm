@@ -16415,6 +16415,187 @@
             "other": "It could not be removed"
         }
     },
+    "fileTransfer": {
+        "copy": "Copy",
+        "copyTip": "Copy these as files, to paste in a folder here or in another app ({k})",
+        "copiedHere": "Copied in the app",
+        "menu": {
+            "copy": "Copy {count} items",
+            "cut": "Cut {count} items",
+            "copyOne": "Copy",
+            "cutOne": "Cut",
+            "paste": "Paste"
+        },
+        "pill": {
+            "toMove": {
+                "one": "{count} to move",
+                "other": "{count} to move"
+            },
+            "toMoveTip": "Paste in a folder of a file panel to move them. Esc cancels."
+        },
+        "notice": {
+            "copied": {
+                "one": "{count} copied",
+                "other": "{count} copied"
+            },
+            "copiedPlatform": "Copied for this app only: the system clipboard cannot carry files here",
+            "copiedConnection": "Copied for this app only: files on a connection cannot go on the system clipboard",
+            "copyFailed": "Could not copy",
+            "nothingToPaste": "Nothing to paste",
+            "here": "They are in this folder already, nothing to do",
+            "itself": "A folder cannot go into itself"
+        },
+        "hint": {
+            "move": "Move {items} to {folder}",
+            "copy": "Copy {items} to {folder}",
+            "holdCopy": "hold {key} to copy",
+            "here": "These are in this folder already",
+            "itself": "A folder cannot be dropped into itself"
+        },
+        "outside": {
+            "note": "Nothing is written before you answer.",
+            "moveBody": "{items} would be moved to {folder}, {bound}.",
+            "copyBody": "{items} would be copied to {folder}, {bound}.",
+            "project": {
+                "bound": "outside the project {name}",
+                "moveTitle": "Move outside the project?",
+                "copyTitle": "Copy outside the project?",
+                "move": "Move outside the project",
+                "copy": "Copy outside the project"
+            },
+            "workspace": {
+                "bound": "outside {name}, the folder of this workspace",
+                "moveTitle": "Move outside the workspace folder?",
+                "copyTitle": "Copy outside the workspace folder?",
+                "move": "Move outside the workspace folder",
+                "copy": "Copy outside the workspace folder"
+            },
+            "context": {
+                "bound": "outside {name}, the folder of this context",
+                "moveTitle": "Move outside the context folder?",
+                "copyTitle": "Copy outside the context folder?",
+                "move": "Move outside the context folder",
+                "copy": "Copy outside the context folder"
+            }
+        },
+        "clash": {
+            "title": {
+                "one": "{items} already exists in {folder}",
+                "other": "{items} already exist in {folder}"
+            },
+            "bodyMove": "{names}. Your choice applies to the whole move.",
+            "bodyCopy": "{names}. Your choice applies to the whole copy.",
+            "keepHint": "Keep both adds a number: {example}",
+            "merges": {
+                "one": "Replace merges {count} folder into the one already there: what is only there stays.",
+                "other": "Replace merges {count} folders into the ones already there: what is only there stays."
+            },
+            "noReplace": {
+                "one": "Replace cannot be used for {count} of them: it is left alone and listed in the report.",
+                "other": "Replace cannot be used for {count} of them: they are left alone and listed in the report."
+            },
+            "sameName": "Two of them share a name: only Keep both can settle that.",
+            "skip": "Skip them",
+            "keepBoth": "Keep both",
+            "replace": "Replace"
+        },
+        "progress": {
+            "move": "Moving {index} of {total} to {folder}",
+            "copy": "Copying {index} of {total} to {folder}",
+            "nameMove": "Moving",
+            "nameCopy": "Copying"
+        },
+        "stopTip": {
+            "move": "Stops after the item in progress. What was moved stays moved.",
+            "copy": "Stops after the item in progress. What was copied stays copied."
+        },
+        "report": {
+            "moved": {
+                "one": "{count} moved",
+                "other": "{count} moved"
+            },
+            "notMoved": {
+                "one": "{count} not moved",
+                "other": "{count} not moved"
+            },
+            "copied": {
+                "one": "{count} copied",
+                "other": "{count} copied"
+            },
+            "notCopied": {
+                "one": "{count} not copied",
+                "other": "{count} not copied"
+            },
+            "unknown": {
+                "one": "{count} without an answer",
+                "other": "{count} without an answer"
+            },
+            "stopped": "Stopped after {done} of {total}",
+            "nothingMoved": "Nothing was moved",
+            "nothingCopied": "Nothing was copied",
+            "othersWent": "The others went through.",
+            "skipped": {
+                "one": "{count} was skipped, as you chose.",
+                "other": "{count} were skipped, as you chose."
+            },
+            "left": {
+                "one": "{count} item was left alone.",
+                "other": "{count} items were left alone."
+            }
+        },
+        "note": {
+            "leftovers": {
+                "one": "{count} item stayed where it was",
+                "other": "{count} items stayed where they were"
+            },
+            "skipped": {
+                "one": "{count} item was left out",
+                "other": "{count} items were left out"
+            },
+            "warnings": {
+                "one": "{count} thing could not be carried over",
+                "other": "{count} things could not be carried over"
+            }
+        },
+        "closed": {
+            "titleMove": "Move cut short",
+            "titleCopy": "Copy cut short",
+            "move": "The file panel was closed. Moved: {done} of {total}. Not moved: {rest}.",
+            "copy": "The file panel was closed. Copied: {done} of {total}. Not copied: {rest}.",
+            "noAnswer": {
+                "one": "{count} did not answer in time and may still go through.",
+                "other": "{count} did not answer in time and may still go through."
+            }
+        },
+        "why": {
+            "invalid": "This path cannot be used",
+            "missing": "Missing: removed meanwhile",
+            "special": "Not a file or a folder (a device, a socket or a pipe)",
+            "destmissing": "The destination folder does not exist any more",
+            "destnotdir": "The destination is not a folder",
+            "intoitself": "A folder cannot go into itself",
+            "onitself": "It cannot be moved onto itself",
+            "typemismatch": "A file and a folder share this name: Replace cannot turn one into the other",
+            "crosshost": "Files cannot go between two computers yet",
+            "outside": "The destination is outside the project and was not approved",
+            "permission": "Permission denied",
+            "diskfull": "Not enough room on the disk",
+            "readonly": "The destination is read-only",
+            "nametoolong": "The name is too long for the destination",
+            "changed": "It changed while it was being carried over",
+            "notwhole": "Only part of it could be carried over",
+            "io": "A read or write error stopped it",
+            "canceled": "Stopped",
+            "holdssource": "The item it would replace holds the source",
+            "sameoperation": "Two items share this name: only Keep both can settle that",
+            "mounted": "It is a mount point and cannot be replaced or moved",
+            "unsupported": "This kind of entry cannot be carried over here",
+            "other": "It could not be copied or moved",
+            "noAnswer": "No answer in time, it may still be running",
+            "clash": "The name is already taken",
+            "checkFailed": "MoltenTerm could not check the destination, so nothing was written."
+        }
+    },
     "fileSelect": {
         "list": "Files and folders",
         "bar": "Selection",

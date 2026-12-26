@@ -16415,6 +16415,187 @@
             "other": "Suppression impossible"
         }
     },
+    "fileTransfer": {
+        "copy": "Copier",
+        "copyTip": "Copier comme fichiers, à coller dans un dossier ici ou dans une autre application ({k})",
+        "copiedHere": "Copié dans l'application",
+        "menu": {
+            "copy": "Copier {count} éléments",
+            "cut": "Couper {count} éléments",
+            "copyOne": "Copier",
+            "cutOne": "Couper",
+            "paste": "Coller"
+        },
+        "pill": {
+            "toMove": {
+                "one": "{count} à déplacer",
+                "other": "{count} à déplacer"
+            },
+            "toMoveTip": "Collez dans un dossier d'un panneau de fichiers pour les déplacer. Échap annule."
+        },
+        "notice": {
+            "copied": {
+                "one": "{count} copié",
+                "other": "{count} copiés"
+            },
+            "copiedPlatform": "Copié pour cette application seulement\u00a0: le presse-papiers du système ne peut pas porter de fichiers ici",
+            "copiedConnection": "Copié pour cette application seulement\u00a0: les fichiers d'une connexion ne peuvent pas aller dans le presse-papiers du système",
+            "copyFailed": "Copie impossible",
+            "nothingToPaste": "Rien à coller",
+            "here": "Ils sont déjà dans ce dossier, rien à faire",
+            "itself": "Un dossier ne peut pas aller dans lui-même"
+        },
+        "hint": {
+            "move": "Déplacer {items} vers {folder}",
+            "copy": "Copier {items} vers {folder}",
+            "holdCopy": "maintenez {key} pour copier",
+            "here": "Ils sont déjà dans ce dossier",
+            "itself": "Un dossier ne peut pas être déposé dans lui-même"
+        },
+        "outside": {
+            "note": "Rien n'est écrit avant votre réponse.",
+            "moveBody": "Vous allez déplacer {items} vers {folder}, {bound}.",
+            "copyBody": "Vous allez copier {items} vers {folder}, {bound}.",
+            "project": {
+                "bound": "hors du projet {name}",
+                "moveTitle": "Déplacer hors du projet\u00a0?",
+                "copyTitle": "Copier hors du projet\u00a0?",
+                "move": "Déplacer hors du projet",
+                "copy": "Copier hors du projet"
+            },
+            "workspace": {
+                "bound": "hors de {name}, le dossier de cet espace de travail",
+                "moveTitle": "Déplacer hors du dossier de l'espace de travail\u00a0?",
+                "copyTitle": "Copier hors du dossier de l'espace de travail\u00a0?",
+                "move": "Déplacer hors du dossier de l'espace de travail",
+                "copy": "Copier hors du dossier de l'espace de travail"
+            },
+            "context": {
+                "bound": "hors de {name}, le dossier de ce contexte",
+                "moveTitle": "Déplacer hors du dossier du contexte\u00a0?",
+                "copyTitle": "Copier hors du dossier du contexte\u00a0?",
+                "move": "Déplacer hors du dossier du contexte",
+                "copy": "Copier hors du dossier du contexte"
+            }
+        },
+        "clash": {
+            "title": {
+                "one": "{items} existe déjà dans {folder}",
+                "other": "{items} existent déjà dans {folder}"
+            },
+            "bodyMove": "{names}. Votre choix vaut pour tout le déplacement.",
+            "bodyCopy": "{names}. Votre choix vaut pour toute la copie.",
+            "keepHint": "Garder les deux ajoute un numéro\u00a0: {example}",
+            "merges": {
+                "one": "Remplacer fusionne {count} dossier avec celui qui est déjà là\u00a0: ce qui n'existe que là reste.",
+                "other": "Remplacer fusionne {count} dossiers avec ceux qui sont déjà là\u00a0: ce qui n'existe que là reste."
+            },
+            "noReplace": {
+                "one": "Remplacer ne peut pas servir pour {count} d'entre eux\u00a0: il n'est pas touché et figure dans le compte rendu.",
+                "other": "Remplacer ne peut pas servir pour {count} d'entre eux\u00a0: ils ne sont pas touchés et figurent dans le compte rendu."
+            },
+            "sameName": "Deux d'entre eux portent le même nom\u00a0: seul Garder les deux peut régler cela.",
+            "skip": "Les ignorer",
+            "keepBoth": "Garder les deux",
+            "replace": "Remplacer"
+        },
+        "progress": {
+            "move": "Déplacement de {index} sur {total} vers {folder}",
+            "copy": "Copie de {index} sur {total} vers {folder}",
+            "nameMove": "Déplacement en cours",
+            "nameCopy": "Copie en cours"
+        },
+        "stopTip": {
+            "move": "S'arrête après l'élément en cours. Ce qui est déjà déplacé le reste.",
+            "copy": "S'arrête après l'élément en cours. Ce qui est déjà copié le reste."
+        },
+        "report": {
+            "moved": {
+                "one": "{count} déplacé",
+                "other": "{count} déplacés"
+            },
+            "notMoved": {
+                "one": "{count} non déplacé",
+                "other": "{count} non déplacés"
+            },
+            "copied": {
+                "one": "{count} copié",
+                "other": "{count} copiés"
+            },
+            "notCopied": {
+                "one": "{count} non copié",
+                "other": "{count} non copiés"
+            },
+            "unknown": {
+                "one": "{count} sans réponse",
+                "other": "{count} sans réponse"
+            },
+            "stopped": "Arrêté après {done} sur {total}",
+            "nothingMoved": "Rien n'a été déplacé",
+            "nothingCopied": "Rien n'a été copié",
+            "othersWent": "Les autres sont passés.",
+            "skipped": {
+                "one": "{count} a été ignoré, comme vous l'avez choisi.",
+                "other": "{count} ont été ignorés, comme vous l'avez choisi."
+            },
+            "left": {
+                "one": "{count} élément n'a pas été touché.",
+                "other": "{count} éléments n'ont pas été touchés."
+            }
+        },
+        "note": {
+            "leftovers": {
+                "one": "{count} élément est resté où il était",
+                "other": "{count} éléments sont restés où ils étaient"
+            },
+            "skipped": {
+                "one": "{count} élément a été laissé de côté",
+                "other": "{count} éléments ont été laissés de côté"
+            },
+            "warnings": {
+                "one": "{count} chose n'a pas pu être reportée",
+                "other": "{count} choses n'ont pas pu être reportées"
+            }
+        },
+        "closed": {
+            "titleMove": "Déplacement interrompu",
+            "titleCopy": "Copie interrompue",
+            "move": "Le panneau de fichiers a été fermé. Déplacés\u00a0: {done} sur {total}. Non déplacés\u00a0: {rest}.",
+            "copy": "Le panneau de fichiers a été fermé. Copiés\u00a0: {done} sur {total}. Non copiés\u00a0: {rest}.",
+            "noAnswer": {
+                "one": "{count} n'a pas répondu à temps et peut encore aboutir.",
+                "other": "{count} n'ont pas répondu à temps et peuvent encore aboutir."
+            }
+        },
+        "why": {
+            "invalid": "Ce chemin ne peut pas être utilisé",
+            "missing": "Introuvable\u00a0: supprimé entre-temps",
+            "special": "Ni un fichier ni un dossier (un périphérique, un socket ou un tube)",
+            "destmissing": "Le dossier de destination n'existe plus",
+            "destnotdir": "La destination n'est pas un dossier",
+            "intoitself": "Un dossier ne peut pas aller dans lui-même",
+            "onitself": "Impossible de le déplacer sur lui-même",
+            "typemismatch": "Un fichier et un dossier portent ce nom\u00a0: Remplacer ne peut pas changer l'un en l'autre",
+            "crosshost": "Les fichiers ne peuvent pas encore passer d'un ordinateur à un autre",
+            "outside": "La destination est hors du projet et n'a pas été approuvée",
+            "permission": "Permission refusée",
+            "diskfull": "Pas assez de place sur le disque",
+            "readonly": "La destination est en lecture seule",
+            "nametoolong": "Le nom est trop long pour la destination",
+            "changed": "Il a changé pendant le transfert",
+            "notwhole": "Une partie seulement a pu être reportée",
+            "io": "Une erreur de lecture ou d'écriture l'a arrêté",
+            "canceled": "Arrêté",
+            "holdssource": "L'élément qu'il remplacerait contient la source",
+            "sameoperation": "Deux éléments portent ce nom\u00a0: seul Garder les deux peut régler cela",
+            "mounted": "C'est un point de montage\u00a0: il ne peut être ni remplacé ni déplacé",
+            "unsupported": "Ce type d'entrée ne peut pas être reporté ici",
+            "other": "Copie ou déplacement impossible",
+            "noAnswer": "Pas de réponse à temps, l'opération peut encore être en cours",
+            "clash": "Ce nom est déjà pris",
+            "checkFailed": "MoltenTerm n'a pas pu vérifier la destination, rien n'a donc été écrit."
+        }
+    },
     "fileSelect": {
         "list": "Fichiers et dossiers",
         "bar": "Sélection",

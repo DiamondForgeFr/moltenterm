@@ -18,6 +18,7 @@ import {
     actedEntries,
     click,
     collapse,
+    isMulti,
     move,
     NoSelection,
     prune,
@@ -35,10 +36,29 @@ import {
 import {
     actionsFor,
     SelectionActions,
+    type ActionDone,
     type SelectionActionContext,
     type SelectionActionDecl,
 } from "./selection-actions";
 import { isTextField, platformMod, selectionKey, targetIndex } from "./selection-keys";
+import type { CopyOutcome } from "./use-file-transfer";
+
+// What the listing asks of the panel's copy, cut and paste (use-file-transfer.ts).
+export type SelectionTransfer = {
+    // `announce`: the panel says what happened in its header (the keys do, the bar says it itself).
+    copy: (entries: readonly SelectionEntry[], announce: boolean) => Promise<CopyOutcome | null>;
+    cut: (entries: readonly SelectionEntry[]) => Promise<boolean>;
+    paste: () => Promise<void>;
+    // Cancels a cut that waits, when this panel holds it or shows what it holds: true when there was one.
+    cancelCut: (shownPaths: readonly string[]) => boolean;
+};
+
+function copyAnswer(outcome: CopyOutcome | null): boolean | ActionDone {
+    if (outcome == null || outcome === "failed") {
+        return false;
+    }
+    return outcome === "copied" ? true : { done: t("fileTransfer.copiedHere") };
+}
 
 export type FileSelectionOptions = {
     focusIndex: number;
@@ -61,6 +81,8 @@ export type FileSelectionOptions = {
     clearFilter?: () => void;
     // Opens the dialog that gives the selection to an agent (the panel hosts it): the selection's Give action calls it.
     give?: SelectionActionContext["give"];
+    // Copy, cut and paste: the keys and the bar's Copy call it.
+    transfer?: SelectionTransfer;
     // The platform, for a test; the app's own by default.
     mac?: boolean;
 };
@@ -195,6 +217,43 @@ export class FileSelection {
         return true;
     }
 
+    // Copy, cut and paste. A held key is one press. Paste goes into the folder the panel shows, whatever the filter holds.
+    // Copy and cut act on the selection, or on the entry under the cursor when nothing is selected. The filter is typed into
+    // the listing, so while it holds text those two are the text's own copy and cut, until the developer selects or moves the
+    // cursor; they also wait while the cursor's place is nobody's choice (the entry it was on is not in the listing that
+    // followed).
+    handleTransferKey(kind: "copy" | "cut" | "paste", e: WaveKeyboardEvent): boolean {
+        const transfer = this.opts.transfer;
+        if (transfer == null) {
+            return false;
+        }
+        if (kind === "paste") {
+            if (!e.repeat) {
+                fireAndForget(() => transfer.paste());
+            }
+            return true;
+        }
+        if (this.typing && !this.taken) {
+            return false;
+        }
+        if (e.repeat) {
+            return true;
+        }
+        if (this.lost || this.rows.length === 0) {
+            return true;
+        }
+        const entries = actedEntries(this.state, this.rows, this.focus);
+        if (entries.length === 0) {
+            return true;
+        }
+        if (kind === "copy") {
+            fireAndForget(() => transfer.copy(entries, true));
+        } else {
+            fireAndForget(() => transfer.cut(entries));
+        }
+        return true;
+    }
+
     // True when the selection took the key. Keys typed into a real field (the new-entry name) are that field's.
     handleKey(e: WaveKeyboardEvent): boolean {
         if (typeof document !== "undefined" && isTextField(document.activeElement)) {
@@ -206,6 +265,13 @@ export class FileSelection {
         }
         if (key.kind === "trash") {
             return this.handleTrashKey(e);
+        }
+        if (key.kind === "copy" || key.kind === "cut" || key.kind === "paste") {
+            return this.handleTransferKey(key.kind, e);
+        }
+        // A cut that waits is the first thing Escape lets go of, before the selection and the filter (the mockup's order).
+        if (key.kind === "escape" && this.opts.transfer?.cancelCut(this.rows.map((row) => row.path))) {
+            return true;
         }
         this.take();
         if (key.kind === "escape") {
@@ -271,7 +337,31 @@ export class FileSelection {
             remove: (entries) => this.remove(entries),
             give: this.opts.give,
             attended: () => this.mounted,
+            copy:
+                this.opts.transfer == null
+                    ? undefined
+                    : async (entries) => copyAnswer(await this.opts.transfer.copy(entries, false)),
         };
+    }
+
+    // What a drag that began on the row at `index` carries: the whole selection when that row is one of the selected entries
+    // of several, and the row alone otherwise (a row grabbed outside the selection is not part of it). Never the parent
+    // entry, which cannot be dragged.
+    dragEntries(index: number): SelectionEntry[] {
+        const row = this.rows[index];
+        if (row == null || row.up) {
+            return [];
+        }
+        if (isMulti(this.state, this.rows, this.focus) && this.state.paths.has(row.path)) {
+            return selectedEntries(this.state, this.rows);
+        }
+        return [
+            {
+                path: row.path,
+                name: row.name ?? row.path.replace(/\/+$/, "").split("/").pop(),
+                isDir: row.isDir === true,
+            },
+        ];
     }
 
     // Move to trash (Delete permanently on a connection) for these entries: the panel asks first when the rule says so.
@@ -292,11 +382,25 @@ export class FileSelection {
             return items;
         }
         const wholeSelection: ContextMenuItem[] = actions
-            .filter((action) => action.menuKey != null)
-            .map((action) => ({
-                label: t(action.menuKey, { count: this.count }),
-                click: () => fireAndForget(async () => void (await action.run(this.context()))),
-            }));
+            .filter((action) => action.menuKey != null && (action.id !== "copy" || this.opts.transfer != null))
+            .flatMap((action) => {
+                const item: ContextMenuItem = {
+                    label: t(action.menuKey, { count: this.count }),
+                    click: () => fireAndForget(async () => void (await action.run(this.context()))),
+                };
+                const transfer = this.opts.transfer;
+                if (action.id !== "copy" || transfer == null) {
+                    return [item];
+                }
+                // Cut has no button in the bar: it is the keys' and the menu's, and it sits under Copy.
+                return [
+                    item,
+                    {
+                        label: t("fileTransfer.menu.cut", { count: this.count }),
+                        click: () => fireAndForget(() => transfer.cut(selectedEntries(this.state, this.rows))),
+                    },
+                ];
+            });
         return [
             ...wholeSelection,
             { type: "separator" },
