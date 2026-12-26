@@ -33,7 +33,21 @@ export type FileClipboardDeps = {
     homeDir: () => string;
     isRegularFile: (filePath: string) => Promise<boolean>;
     write: (representations: Record<string, string>) => Promise<void>;
-};
+} & Partial<Pick<FileListClipboardDeps, "readFormat" | "availableFormats" | "readText" | "writes">>;
+
+// What a write to the clipboard is made and recorded with.
+type ClipboardIo = Pick<FileListClipboardDeps, "platform" | "write" | "readFormat" | "availableFormats" | "readText">;
+
+// Copy file counts and reads like the list's copies (#2899): where a deps given by a test lacks a read, the clipboard reads empty.
+function ioOf(deps: FileClipboardDeps): ClipboardIo {
+    return {
+        platform: deps.platform,
+        write: deps.write,
+        readFormat: deps.readFormat ?? (async () => ""),
+        availableFormats: deps.availableFormats ?? (async () => []),
+        readText: deps.readText ?? (async () => ""),
+    };
+}
 
 // The absolute path of a file named by the window, or null. The listing of this computer names a file below the home
 // folder "~/..." (#2899 review): that is read as the home folder's own path. Only an absolute path passes after that: "~"
@@ -75,18 +89,30 @@ export async function isRegularFile(filePath: string): Promise<boolean> {
 }
 
 function makeDefaultDeps(): FileClipboardDeps {
-    return {
-        platform: process.platform,
-        homeDir: () => os.homedir(),
-        isRegularFile,
-        write: (representations) => electron.clipboard.write([new electron.ClipboardItem(representations)]),
-    };
+    const { platform, homeDir, write, readFormat, availableFormats, readText } = makeListDeps();
+    return { platform, homeDir, isRegularFile, write, readFormat, availableFormats, readText };
 }
 
-// Puts the file itself on the system clipboard. The file is never read: only its path goes out, as a file URL.
+// Puts the file itself on the system clipboard. The file is never read: only its path goes out, as a file URL. It writes
+// the same bytes as a list of one file, so it goes through the same queue and the same record: a write that was not counted
+// would leave the marker of a cut of that file standing, and the paste would move what this copied (#2899).
 export async function copyFileToClipboard(
     value: unknown,
     deps: FileClipboardDeps = makeDefaultDeps()
+): Promise<CopyFileResult> {
+    const writes = deps.writes ?? ProcessWrites;
+    return inOrder(
+        writes,
+        (turn) => copyOneInOrder(value, deps, writes, turn),
+        () => "failed"
+    );
+}
+
+async function copyOneInOrder(
+    value: unknown,
+    deps: FileClipboardDeps,
+    writes: ClipboardWrites,
+    turn: Turn
 ): Promise<CopyFileResult> {
     if (!platformCopiesFiles(deps.platform)) {
         return "unsupported";
@@ -95,15 +121,7 @@ export async function copyFileToClipboard(
     if (filePath == null || !(await deps.isRegularFile(filePath))) {
         return "invalid";
     }
-    for (const representations of fileRepresentations(filePath, deps.platform)) {
-        try {
-            await deps.write(representations);
-            return "copied";
-        } catch (e) {
-            console.error("Failed to put a file on the clipboard:", e);
-        }
-    }
-    return "failed";
+    return putOnClipboard(fileRepresentations(filePath, deps.platform), ioOf(deps), writes, turn);
 }
 
 // Several files and folders (FR-FILE-006, #2899). What the platform carries, and what is read back from it, is the file
@@ -137,18 +155,72 @@ export type ClipboardWrites = {
     // The reads and the writes go one after the other: a read that came between a write and its record would name the
     // new clipboard with the old number.
     queue: Promise<unknown>;
+    // The writes that ran out of time while they were in flight and have not answered yet: each may still land.
+    unsure: number;
 };
 
 export function makeClipboardWrites(): ClipboardWrites {
-    return { digest: "", seq: 0, queue: Promise.resolve() };
+    return { digest: "", seq: 0, queue: Promise.resolve(), unsure: 0 };
 }
+
+// A call to the platform's clipboard that does not answer holds every call behind it, in every window, since they go one
+// after the other. Each gets this long once it is its turn, then it is answered as a failure and the next one runs.
+export const ClipboardTaskLimitMs = 5000;
 
 const ProcessWrites = makeClipboardWrites();
 
-function inOrder<T>(writes: ClipboardWrites, task: () => Promise<T>): Promise<T> {
-    const run = writes.queue.then(task, task);
+// What a call that ran out of its time must leave alone.
+type Turn = {
+    // The limit ran out: what the call does from now is neither written, recorded nor answered.
+    late: boolean;
+    // A write was begun: the clipboard may be other than the record says.
+    touched: boolean;
+    // The write is in flight: it may still land after the limit.
+    writing: boolean;
+};
+
+// A marker that no record holds: the number of a write is never given twice.
+function unmatched(writes: ClipboardWrites): string {
+    writes.seq += 1;
+    return `?#${writes.seq}`;
+}
+
+// What the record says of the clipboard is not known any more: no marker made before is the clipboard's, whatever it holds.
+function forget(writes: ClipboardWrites) {
+    writes.digest = "";
+    writes.seq += 1;
+}
+
+function inOrder<T>(writes: ClipboardWrites, task: (turn: Turn) => Promise<T>, failed: () => T): Promise<T> {
+    const run = writes.queue.then(() => bounded(writes, task, failed));
     writes.queue = run.catch(() => undefined);
     return run;
+}
+
+function bounded<T>(writes: ClipboardWrites, task: (turn: Turn) => Promise<T>, failed: () => T): Promise<T> {
+    return new Promise<T>((resolve, reject) => {
+        const turn: Turn = { late: false, touched: false, writing: false };
+        const timer = setTimeout(() => {
+            turn.late = true;
+            if (turn.touched) {
+                forget(writes);
+            }
+            if (turn.writing) {
+                writes.unsure += 1;
+            }
+            resolve(failed());
+        }, ClipboardTaskLimitMs);
+        task(turn).then(
+            (value) => {
+                clearTimeout(timer);
+                resolve(value);
+            },
+            (error) => {
+                clearTimeout(timer);
+                reject(error);
+            }
+        );
+    });
 }
 
 // The platform's own names for the list of copied files.
@@ -325,7 +397,7 @@ export async function clipboardFilePaths(
     return [];
 }
 
-async function digestOf(deps: FileListClipboardDeps, files: string[]): Promise<string> {
+async function digestOf(deps: Pick<ClipboardIo, "availableFormats" | "readText">, files: string[]): Promise<string> {
     try {
         const formats = (await deps.availableFormats()).join("|");
         const text = (await deps.readText()).slice(0, 4096);
@@ -338,10 +410,15 @@ async function digestOf(deps: FileListClipboardDeps, files: string[]): Promise<s
 }
 
 // The digest of what the clipboard holds, and "#" and the number of the write that left it so while it still holds just
-// that: another application's copy has another digest, so it never carries the number of a write of ours.
+// that: another application's copy has another digest, so it never carries the number of a write of ours. While a write
+// that ran out of time may still land, nobody can say whose the clipboard is: each read gets a marker of its own, so a record
+// made then is never the clipboard's and what is pasted is a copy.
 async function markerOf(deps: FileListClipboardDeps, files: string[]): Promise<string> {
     const digest = await digestOf(deps, files);
     const writes = deps.writes ?? ProcessWrites;
+    if (writes.unsure > 0) {
+        return unmatched(writes);
+    }
     return digest !== "" && digest === writes.digest ? `${digest}#${writes.seq}` : digest;
 }
 
@@ -358,19 +435,65 @@ async function readNow(deps: FileListClipboardDeps): Promise<ClipboardFilesAnswe
 // What the clipboard carries now and a marker that changes whenever the clipboard does, and whenever a copy is written over
 // an identical one: the window compares markers to know that a copy it made is still what is on the clipboard.
 export async function readClipboardFiles(deps: FileListClipboardDeps = makeListDeps()): Promise<ClipboardFilesAnswer> {
-    return inOrder(deps.writes ?? ProcessWrites, () => readNow(deps));
+    const writes = deps.writes ?? ProcessWrites;
+    return inOrder(
+        writes,
+        () => readNow(deps),
+        () => ({ marker: unmatched(writes), files: [] })
+    );
 }
 
-// The write was accepted: it is counted, and the clipboard is now what it left.
-async function recordWrite(deps: FileListClipboardDeps, writes: ClipboardWrites): Promise<void> {
+// The write was accepted: it is counted, and the clipboard is now what it left. Nothing is recorded by a call whose time ran
+// out: the record has been given up for the next call to build again.
+async function recordWrite(io: ClipboardIo, writes: ClipboardWrites, turn: Turn): Promise<void> {
     let files: string[] = [];
     try {
-        files = await clipboardFilePaths(deps);
+        files = await clipboardFilePaths(io);
     } catch {
         files = [];
     }
-    writes.digest = await digestOf(deps, files);
+    const digest = await digestOf(io, files);
+    if (turn.late) {
+        return;
+    }
+    writes.digest = digest;
     writes.seq += 1;
+}
+
+// The candidates, richest first, until the clipboard accepts one; the accepted write is counted. A write that is still in
+// flight when the call's time runs out may land later: it is counted by nobody, and what the record says is given up until it
+// has answered. Nothing is begun by a call whose time has run out.
+async function putOnClipboard(
+    candidates: Record<string, string>[],
+    io: ClipboardIo,
+    writes: ClipboardWrites,
+    turn: Turn
+): Promise<"copied" | "failed"> {
+    for (const representations of candidates) {
+        if (turn.late) {
+            return "failed";
+        }
+        turn.touched = true;
+        turn.writing = true;
+        let accepted = true;
+        try {
+            await io.write(representations);
+        } catch (e) {
+            console.error("Failed to put files on the clipboard:", e);
+            accepted = false;
+        }
+        turn.writing = false;
+        if (turn.late) {
+            writes.unsure -= 1;
+            return "failed";
+        }
+        if (!accepted) {
+            continue;
+        }
+        await recordWrite(io, writes, turn);
+        return "copied";
+    }
+    return "failed";
 }
 
 // Puts the entries themselves on the system clipboard, in one item. Nothing is written unless every one of them is an
@@ -381,18 +504,23 @@ export async function copyFilesToClipboard(
     deps: FileListClipboardDeps = makeListDeps()
 ): Promise<CopyFilesAnswer> {
     const writes = deps.writes ?? ProcessWrites;
-    return inOrder(writes, () => copyInOrder(value, deps, writes));
+    return inOrder(
+        writes,
+        (turn) => copyInOrder(value, deps, writes, turn),
+        () => ({ result: "failed", marker: unmatched(writes) })
+    );
 }
 
 async function copyInOrder(
     value: unknown,
     deps: FileListClipboardDeps,
-    writes: ClipboardWrites
+    writes: ClipboardWrites,
+    turn: Turn
 ): Promise<CopyFilesAnswer> {
     // The marker is read after the write, so it names the clipboard as this copy left it.
     const answer = async (result: CopyFilesAnswer["result"]): Promise<CopyFilesAnswer> => ({
         result,
-        marker: (await readNow(deps)).marker,
+        marker: turn.late ? "" : (await readNow(deps)).marker,
     });
     if (!platformCopiesFiles(deps.platform)) {
         return answer("unsupported");
@@ -417,17 +545,7 @@ async function copyInOrder(
             return answer("invalid");
         }
     }
-    for (const representations of filesRepresentations(paths, deps.platform)) {
-        try {
-            await deps.write(representations);
-        } catch (e) {
-            console.error("Failed to put files on the clipboard:", e);
-            continue;
-        }
-        await recordWrite(deps, writes);
-        return answer("copied");
-    }
-    return answer("failed");
+    return answer(await putOnClipboard(filesRepresentations(paths, deps.platform), deps, writes, turn));
 }
 
 export function initFileClipboardIpc() {

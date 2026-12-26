@@ -585,9 +585,15 @@ export class PreviewModel implements ViewModel {
             return get(connAtom);
         });
 
-        // MOLTENTERM-PATCH (#2899): a connection that was lost and comes back is not ensured again, only one whose ensure failed
+        // MOLTENTERM-PATCH (#2899): a connection that was lost and comes back is not ensured again, only one whose ensure failed,
+        // and only at the switch to connected: a connection that stays connected writes its status again and again, and an
+        // ensure that keeps failing would be asked again each time
+        let wasConnected = globalStore.get(this.connStatus)?.status == "connected";
         this.stopConnectionWatch = globalStore.sub(this.connStatus, () => {
-            if (globalStore.get(this.connStatus)?.status != "connected" || globalStore.get(this.connectionError) == "") {
+            const connected = globalStore.get(this.connStatus)?.status == "connected";
+            const switched = connected && !wasConnected;
+            wasConnected = connected;
+            if (!switched || globalStore.get(this.connectionError) == "") {
                 return;
             }
             globalStore.set(this.connectionRetry, (n) => n + 1);

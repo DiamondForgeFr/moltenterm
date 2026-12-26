@@ -153,3 +153,21 @@ export class PreviewFileFocus {
 export function makePreviewFileFocus(model: PreviewModel): PreviewFileFocus {
     return new PreviewFileFocus(model);
 }
+
+// The panel's Suspense hides the editor while the file is read again and shows it again as it was: a field that was hidden
+// loses the keyboard, and the developer's next keys go nowhere. Once the editor is back the keyboard goes to it, when its
+// panel is still the focused one and nothing else holds it (a field the developer went to, a button he pressed).
+export function giveKeyboardBack(
+    model: Pick<PreviewModel, "monacoRef" | "nodeModel">,
+    page: Pick<Document, "activeElement" | "body"> | undefined = globalThis.document
+): boolean {
+    const editor = model.monacoRef.current;
+    if (page == null || editor == null || !globalStore.get(model.nodeModel.isFocused)) {
+        return false;
+    }
+    if (page.activeElement != null && page.activeElement !== page.body) {
+        return false;
+    }
+    editor.focus();
+    return true;
+}

@@ -6,15 +6,18 @@
 // folders are temporary ones.
 
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, describe, expect, it, vi } from "vitest";
+import { fileURLToPath } from "node:url";
+import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("electron", () => ({ ipcMain: {}, clipboard: {}, ClipboardItem: class {} }));
 
 import {
+    ClipboardTaskLimitMs,
     clipboardFilePaths,
+    copyFileToClipboard,
     copyFilesToClipboard,
     filesRepresentations,
     kindOfEntry,
@@ -25,12 +28,20 @@ import {
     pathOfFileUrl,
     readClipboardFiles,
     type EntryKind,
+    type FileClipboardDeps,
     type FileListClipboardDeps,
 } from "./moltenterm-file-clipboard";
 
 const UriList = "text/uri-list";
 const GnomeCopiedFiles = 'electron application/osclipboard;format="x-special/gnome-copied-files"';
 const IsPosix = process.platform !== "win32";
+
+// The code of the application window, read while the file is collected: a scan of a tree is not paid by a test's 5 s.
+const EmainDir = fileURLToPath(new URL(".", import.meta.url));
+const EmainSources = readdirSync(EmainDir, { recursive: true })
+    .map(String)
+    .filter((file) => file.endsWith(".ts") && !file.endsWith(".test.ts"))
+    .map((file) => ({ file, text: readFileSync(join(EmainDir, file), "utf8") }));
 
 type Fake = FileListClipboardDeps & {
     written: Record<string, string>[];
@@ -344,6 +355,280 @@ describe("the files of the clipboard", () => {
         };
         const answer = await readClipboardFiles(fake);
         expect(answer.files).toEqual([]);
+    });
+});
+
+// The same clipboard and the same record of writes, asked through Copy file, which names one file.
+function copyFileDeps(fake: Fake): FileClipboardDeps {
+    return {
+        platform: fake.platform,
+        homeDir: () => fake.homeDir(),
+        isRegularFile: async (filePath) => (await fake.kindOf(filePath)) === "file",
+        write: (representations) => fake.write(representations),
+        readFormat: (format) => fake.readFormat(format),
+        availableFormats: () => fake.availableFormats(),
+        readText: () => fake.readText(),
+        writes: fake.writes,
+    };
+}
+
+function hold() {
+    let release: () => void = () => {};
+    const promise = new Promise<void>((resolve) => {
+        release = resolve;
+    });
+    return { promise, release: () => release() };
+}
+
+describe("Copy file of a shown file, which names one file, is a copy like the list's", () => {
+    const kinds: Record<string, EntryKind> = { "/home/dev/a.md": "file" };
+
+    it("is another copy than the cut of the same file that came before it, so a paste copies it", async () => {
+        const fake = makeFake("linux", kinds);
+        const cut = await copyFilesToClipboard(["/home/dev/a.md"], fake);
+        expect(await copyFileToClipboard("/home/dev/a.md", copyFileDeps(fake))).toBe("copied");
+        const later = await readClipboardFiles(fake);
+        expect(later.files).toEqual(["/home/dev/a.md"]);
+        expect(later.marker).not.toBe(cut.marker);
+    });
+
+    it("is counted once, and read back as its own marker while the clipboard holds it", async () => {
+        const fake = makeFake("linux", kinds, { failFirstWrite: true });
+        const deps = copyFileDeps(fake);
+        const before = await readClipboardFiles(fake);
+        expect(await copyFileToClipboard("/home/dev/a.md", deps)).toBe("copied");
+        expect(fake.written).toHaveLength(2);
+        const first = await readClipboardFiles(fake);
+        expect(first.marker).toContain("#1");
+        expect(first.marker).not.toBe(before.marker);
+        expect((await readClipboardFiles(fake)).marker).toBe(first.marker);
+        expect(await copyFileToClipboard("/home/dev/a.md", deps)).toBe("copied");
+        const second = await readClipboardFiles(fake);
+        expect(second.marker).toContain("#2");
+        expect(second.marker).not.toBe(first.marker);
+    });
+
+    it("writes one after the other with the list's copies and the reads, never at the same time", async () => {
+        const fake = makeFake("linux", kinds);
+        let active = 0;
+        let overlapped = false;
+        const write = fake.write;
+        fake.write = async (representations) => {
+            active++;
+            overlapped = overlapped || active > 1;
+            await Promise.resolve();
+            await Promise.resolve();
+            await Promise.resolve();
+            await write(representations);
+            active--;
+        };
+        const deps = copyFileDeps(fake);
+        await Promise.all([
+            copyFilesToClipboard(["/home/dev/a.md"], fake),
+            copyFileToClipboard("/home/dev/a.md", deps),
+            copyFilesToClipboard(["/home/dev/a.md"], fake),
+        ]);
+        expect(overlapped).toBe(false);
+        expect(fake.written).toHaveLength(3);
+        const markers = new Set<string>();
+        markers.add((await readClipboardFiles(fake)).marker);
+        expect(markers.size).toBe(1);
+        expect([...markers][0]).toContain("#3");
+    });
+
+    it("leaves no other writer of files to the clipboard in the application window's code", () => {
+        // A write that is neither counted nor queued gives a marker that a cut can still be read back by.
+        const files = EmainSources.filter((source) =>
+            /ClipboardItem|clipboard\.write\(|\.writeBuffer\(|\.writeBookmark\(/.test(source.text)
+        );
+        expect(files.map((source) => source.file)).toEqual(["moltenterm-file-clipboard.ts"]);
+        // What writes text (the hang report) replaces the whole clipboard: the digest of what it holds changes, which no
+        // record of ours can match.
+        const texts = EmainSources.filter((source) =>
+            /\.(writeText|writeRTF|writeHTML|writeImage)\(/.test(source.text)
+        );
+        expect(texts.map((source) => source.file)).toEqual(["moltenterm-hang-watch.ts"]);
+    });
+});
+
+describe("a clipboard call that never answers", () => {
+    const kinds: Record<string, EntryKind> = { "/home/dev/a.md": "file" };
+
+    afterEach(() => vi.useRealTimers());
+
+    it("is answered as a failure after its limit, and the calls behind it run", async () => {
+        vi.useFakeTimers();
+        const fake = makeFake("linux", kinds);
+        const stuck = hold();
+        const formats = fake.availableFormats;
+        let calls = 0;
+        fake.availableFormats = async () => {
+            if (++calls === 1) {
+                await stuck.promise;
+            }
+            return formats();
+        };
+        const hung = readClipboardFiles(fake);
+        const copy = copyFilesToClipboard(["/home/dev/a.md"], fake);
+        await vi.advanceTimersByTimeAsync(ClipboardTaskLimitMs);
+        expect((await hung).files).toEqual([]);
+        expect((await copy).result).toBe("copied");
+        stuck.release();
+        await vi.advanceTimersByTimeAsync(0);
+    });
+
+    it("gives a failed copy and a failed read a marker that no record holds", async () => {
+        vi.useFakeTimers();
+        const fake = makeFake("linux", kinds);
+        const cut = await copyFilesToClipboard(["/home/dev/a.md"], fake);
+        const stuck = hold();
+        const write = fake.write;
+        fake.write = async (representations) => {
+            await stuck.promise;
+            await write(representations);
+        };
+        const copy = copyFilesToClipboard(["/home/dev/a.md"], fake);
+        await vi.advanceTimersByTimeAsync(ClipboardTaskLimitMs);
+        const failed = await copy;
+        expect(failed.result).toBe("failed");
+        expect(failed.marker).not.toBe(cut.marker);
+        expect(failed.marker).not.toBe("");
+        stuck.release();
+        await vi.advanceTimersByTimeAsync(0);
+    });
+
+    it("does not let a write that lands after its limit be taken for a copy of ours: what is unsure is a copy, never a move", async () => {
+        vi.useFakeTimers();
+        const fake = makeFake("linux", kinds);
+        // one window cuts the file, then another copies the same file and its write is stuck
+        const cut = await copyFilesToClipboard(["/home/dev/a.md"], fake);
+        const landing = hold();
+        const write = fake.write;
+        let stuckOnce = true;
+        fake.write = async (representations) => {
+            if (stuckOnce) {
+                stuckOnce = false;
+                await landing.promise;
+            }
+            await write(representations);
+        };
+        const copy = copyFilesToClipboard(["/home/dev/a.md"], fake);
+        await vi.advanceTimersByTimeAsync(ClipboardTaskLimitMs);
+        expect((await copy).result).toBe("failed");
+
+        // while it may still land, no read has a marker that a record made by a read can hold again
+        const during = await readClipboardFiles(fake);
+        expect(during.marker).not.toBe(cut.marker);
+        expect((await readClipboardFiles(fake)).marker).not.toBe(during.marker);
+
+        // it lands: the same file is on the clipboard again, and nothing of ours says whose copy it is
+        landing.release();
+        await vi.advanceTimersByTimeAsync(0);
+        const landed = await readClipboardFiles(fake);
+        expect(landed.files).toEqual(["/home/dev/a.md"]);
+        expect(landed.marker).not.toBe(cut.marker);
+        expect(landed.marker).not.toContain("#");
+        expect((await readClipboardFiles(fake)).marker).toBe(landed.marker);
+
+        // and the copies that follow are known again
+        const next = await copyFilesToClipboard(["/home/dev/a.md"], fake);
+        expect(next.marker).not.toBe(cut.marker);
+        expect(next.marker).not.toBe(landed.marker);
+        expect((await readClipboardFiles(fake)).marker).toBe(next.marker);
+    });
+
+    it("does not make its record after its limit: the write that landed is nobody's copy", async () => {
+        vi.useFakeTimers();
+        const fake = makeFake("linux", kinds);
+        const cut = await copyFilesToClipboard(["/home/dev/a.md"], fake);
+        // the write lands, then the reads that make its record are stuck
+        const stuck = hold();
+        const write = fake.write;
+        let stickNext = false;
+        fake.write = async (representations) => {
+            await write(representations);
+            stickNext = true;
+        };
+        const formats = fake.availableFormats;
+        fake.availableFormats = async () => {
+            if (stickNext) {
+                stickNext = false;
+                await stuck.promise;
+            }
+            return formats();
+        };
+        const copy = copyFilesToClipboard(["/home/dev/a.md"], fake);
+        await vi.advanceTimersByTimeAsync(ClipboardTaskLimitMs);
+        expect((await copy).result).toBe("failed");
+        stuck.release();
+        await vi.advanceTimersByTimeAsync(0);
+        const read = await readClipboardFiles(fake);
+        expect(read.files).toEqual(["/home/dev/a.md"]);
+        expect(read.marker).not.toBe(cut.marker);
+        expect(read.marker).not.toContain("#");
+    });
+
+    it("never writes after its limit when it was stuck before the write", async () => {
+        vi.useFakeTimers();
+        const fake = makeFake("linux", kinds);
+        const stuck = hold();
+        const kindOf = fake.kindOf;
+        fake.kindOf = async (filePath) => {
+            await stuck.promise;
+            return kindOf(filePath);
+        };
+        const copy = copyFilesToClipboard(["/home/dev/a.md"], fake);
+        await vi.advanceTimersByTimeAsync(ClipboardTaskLimitMs);
+        expect((await copy).result).toBe("failed");
+        stuck.release();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(fake.written).toHaveLength(0);
+        const next = await copyFilesToClipboard(["/home/dev/a.md"], fake);
+        expect(next.result).toBe("copied");
+        expect((await readClipboardFiles(fake)).marker).toBe(next.marker);
+    });
+
+    it("is bounded for Copy file too, and the list's copies behind it run", async () => {
+        vi.useFakeTimers();
+        const fake = makeFake("linux", kinds);
+        const stuck = hold();
+        const deps = copyFileDeps(fake);
+        deps.isRegularFile = async () => {
+            await stuck.promise;
+            return true;
+        };
+        const one = copyFileToClipboard("/home/dev/a.md", deps);
+        const list = copyFilesToClipboard(["/home/dev/a.md"], fake);
+        await vi.advanceTimersByTimeAsync(ClipboardTaskLimitMs);
+        expect(await one).toBe("failed");
+        expect((await list).result).toBe("copied");
+        stuck.release();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(fake.written).toHaveLength(1);
+    });
+
+    it("counts its limit from the start of the call, not from when it was asked", async () => {
+        vi.useFakeTimers();
+        const fake = makeFake("linux", kinds);
+        const slowEarly = hold();
+        const slowLate = hold();
+        const write = fake.write;
+        let calls = 0;
+        fake.write = async (representations) => {
+            calls++;
+            await (calls === 1 ? slowEarly : slowLate).promise;
+            await write(representations);
+        };
+        const early = copyFilesToClipboard(["/home/dev/a.md"], fake);
+        const late = copyFilesToClipboard(["/home/dev/a.md"], fake);
+        await vi.advanceTimersByTimeAsync(ClipboardTaskLimitMs - 1);
+        slowEarly.release();
+        // the second one has been asked for more than its limit by now, but it began only when the first was done
+        await vi.advanceTimersByTimeAsync(1000);
+        slowLate.release();
+        await vi.advanceTimersByTimeAsync(0);
+        expect((await early).result).toBe("copied");
+        expect((await late).result).toBe("copied");
     });
 });
 

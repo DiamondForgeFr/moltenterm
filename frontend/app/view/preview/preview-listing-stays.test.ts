@@ -231,6 +231,37 @@ describe("a panel whose connection failed shows it again once the connection is 
         f.stop();
     });
 
+    it("ensures once at the switch to connected, not at each change of a connection that is connected and still failing", async () => {
+        const f = makeFixture(Remote, {
+            ensure: () => {
+                throw "no route to dev-box";
+            },
+        });
+        await settle(f.model);
+        expect(f.reads.ensure).toBe(1);
+
+        f.setStatus("dev-box", "connected");
+        await settle(f.model);
+        expect(f.reads.ensure).toBe(2);
+        expect(globalStore.get(f.model.connectionError)).toBe("no route to dev-box");
+
+        // The status of a connection that stays connected is written again and again (its detail, its checks): an ensure that
+        // keeps failing must not be asked again each time, which would be a loop.
+        f.setStatus("dev-box", "connected");
+        await settle(f.model);
+        f.setStatus("dev-box", "connected");
+        await settle(f.model);
+        expect(f.reads.ensure).toBe(2);
+
+        f.setStatus("dev-box", "disconnected");
+        await settle(f.model);
+        expect(f.reads.ensure).toBe(2);
+        f.setStatus("dev-box", "connected");
+        await settle(f.model);
+        expect(f.reads.ensure).toBe(3);
+        f.stop();
+    });
+
     it("reads the stat again that failed with the connection, once it is back", async () => {
         let up = false;
         const f = makeFixture(Remote, {

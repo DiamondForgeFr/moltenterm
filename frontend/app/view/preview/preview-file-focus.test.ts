@@ -12,8 +12,14 @@ import { globalStore } from "@/app/store/jotaiStore";
 import { makeMockWaveEnv } from "@/preview/mock/mockwaveenv";
 import { base64ToString, stringToBase64 } from "@/util/util";
 import { atom } from "jotai";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { giveKeyboardBack } from "./preview-file-focus";
 import { PreviewModel } from "./preview-model";
+
+// Read while the file is collected: a test's 5 s is not for reading a source.
+const EditorSource = readFileSync(fileURLToPath(new URL("./preview-edit.tsx", import.meta.url)), "utf8");
 
 const BlockId = "0d9f2c58-6a7b-4a02-9a58-4d2f3c1b7e11";
 const File = "/home/sam/atlas/notes.md";
@@ -467,5 +473,66 @@ describe("a shown file's focus never costs more than it must", () => {
         await running;
         expect(version(f)).toBe(0);
         f.stop();
+    });
+});
+
+// The editor of a shown file is hidden while the file is read again (the panel's Suspense) and shown again as it was: a
+// field that was hidden loses the keyboard, and what the developer types next goes nowhere (#2899).
+describe("the keyboard goes back to the editor once the file is read again", () => {
+    type Page = { activeElement: unknown; body: unknown };
+
+    function makePanel(options: { focused?: boolean; mounted?: boolean } = {}) {
+        const body = { tag: "body" };
+        const page: Page = { activeElement: body, body };
+        const calls = { focus: 0 };
+        const editor = {
+            focus: () => {
+                calls.focus++;
+            },
+        };
+        const model = {
+            monacoRef: { current: options.mounted === false ? null : editor },
+            nodeModel: { isFocused: atom(options.focused !== false) },
+        } as unknown as PreviewModel;
+        return { model, page: page as unknown as Document, raw: page, body, calls };
+    }
+
+    it("focuses the editor when the panel is the focused one and nothing holds the keyboard", () => {
+        const p = makePanel();
+        expect(giveKeyboardBack(p.model, p.page)).toBe(true);
+        expect(p.calls.focus).toBe(1);
+    });
+
+    it("focuses it as well when the page names no element at all", () => {
+        const p = makePanel();
+        p.raw.activeElement = null;
+        expect(giveKeyboardBack(p.model, p.page)).toBe(true);
+        expect(p.calls.focus).toBe(1);
+    });
+
+    it("leaves the keyboard to what took it: a field, a button, the editor's own field", () => {
+        const p = makePanel();
+        p.raw.activeElement = { tag: "input" };
+        expect(giveKeyboardBack(p.model, p.page)).toBe(false);
+        expect(p.calls.focus).toBe(0);
+    });
+
+    it("leaves it when another panel is the focused one", () => {
+        const p = makePanel({ focused: false });
+        expect(giveKeyboardBack(p.model, p.page)).toBe(false);
+        expect(p.calls.focus).toBe(0);
+    });
+
+    it("does nothing while the editor is not mounted, or where there is no page", () => {
+        const idle = makePanel({ mounted: false });
+        expect(giveKeyboardBack(idle.model, idle.page)).toBe(false);
+        const p = makePanel();
+        expect(giveKeyboardBack(p.model, undefined)).toBe(false);
+        expect(p.calls.focus).toBe(0);
+    });
+
+    it("is asked by the editor view each time the file was read again, once it is shown", () => {
+        expect(EditorSource).toContain("useAtomValue(model.refreshVersion)");
+        expect(EditorSource).toMatch(/useEffect\(\(\) => \{\s*giveKeyboardBack\(model\);\s*\}, \[refreshVersion\]\);/);
     });
 });
