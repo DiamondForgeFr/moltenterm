@@ -213,8 +213,14 @@ func Length(message string) int {
 // characters spell a sentence, variation selectors and Hangul fillers carry bytes), the developer reads nothing, so a name
 // that holds one is left out. The other characters that draw nothing (the joiners, U+FE0F, direction marks, a soft
 // hyphen) stay: emoji and Persian names need them, and the dialog shows each as its code point.
+//
+// U+FEFF is the one white space of JavaScript (so of the agents' prompts: their trim, their "\s") that Go does not
+// count as white space (unicode.IsSpace), so the checks of the edges, of "@" after white space and of a final backslash
+// would let a name through whose "@" or backslash the prompt reads as one. It has no use in a name either.
 func hiddenInName(r rune) bool {
 	switch {
+	case r == 0xFEFF:
+		return true
 	case r >= 0xE0000 && r <= 0xE007F: // tag characters
 		return true
 	case r >= 0xE0100 && r <= 0xE01EF: // supplementary variation selectors
@@ -346,6 +352,11 @@ func (g *Giver) agentStatus(ctx context.Context, tab string, blockId string) (st
 	block, job, err := g.env.LoadJob(ctx, blockId)
 	if err != nil || block == nil {
 		return AgentGone, "", molten.AgentRunInfo{}
+	}
+	// Brokk's own session is no agent of any list (FR-BOSS-009): the window never offers it, and a request that names it
+	// is no one's to answer.
+	if molten.IsOwnSession(block.Meta) {
+		return AgentNoAgent, "", molten.AgentRunInfo{}
 	}
 	run, ok := g.env.AgentRun(blockId)
 	name := ""

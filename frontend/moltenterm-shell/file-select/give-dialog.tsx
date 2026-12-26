@@ -165,7 +165,7 @@ function FileRow({
                 className={cn("flex min-w-0", left ? "text-muted line-through" : "text-primary")}
                 data-tip={visibleText(path)}
             >
-                <span className="truncate" data-testid="give-file-head">
+                <span className="overflow-hidden text-ellipsis whitespace-pre" data-testid="give-file-head">
                     {visibleText(head)}
                 </span>
                 {tail !== "" ? (
@@ -174,7 +174,7 @@ function FileRow({
                     </span>
                 ) : null}
             </span>
-            <span className="ml-auto shrink-0 whitespace-nowrap pl-2 text-muted">
+            <span className="ml-auto shrink-0 whitespace-pre pl-2 text-muted">
                 {left ? t(leftOutKey(status)) : visibleText(fileFolder(path, home, remote))}
             </span>
         </li>

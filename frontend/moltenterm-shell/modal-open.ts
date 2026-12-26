@@ -15,6 +15,10 @@ export function modalIsOpen(): boolean {
     return document.querySelector(`.${ScrimClass}, .modal-backdrop`) != null;
 }
 
+// Wave's modal is a wrapper that holds a backdrop and, beside it (never inside it), the dialog: what the keyboard focus
+// sits in is the wrapper.
+export const WaveModalClass = "modal-wrapper";
+
 // The keyboard focus is inside a modal: no key goes to a block then, whatever the element that has it (a button is no
 // input, so the key model took its Enter for the block's, which opened a file behind a dialog, #2899).
 export function modalHoldsFocus(): boolean {
@@ -22,5 +26,5 @@ export function modalHoldsFocus(): boolean {
         return false;
     }
     const active = document.activeElement;
-    return active != null && active.closest(`.${ScrimClass}, .modal-backdrop`) != null;
+    return active != null && active.closest(`.${ScrimClass}, .${WaveModalClass}`) != null;
 }

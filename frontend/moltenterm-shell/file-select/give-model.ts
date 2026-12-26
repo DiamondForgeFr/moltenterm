@@ -119,12 +119,62 @@ function isHidden(ch: string): boolean {
     return (code >= 0x80 && code <= 0x9f) || code === 0x2028 || code === 0x2029 || DrawsNothing.test(ch);
 }
 
+type GraphemeSegmenter = { segment(text: string): Iterable<{ segment: string }> };
+
+// Not through the lib's types (the project targets ES6), and absent where the engine lacks them: the callers then draw
+// every character apart, which only tells more.
+const Graphemes: GraphemeSegmenter = (() => {
+    const Segmenter = (
+        Intl as unknown as {
+            Segmenter?: new (locale: string, options: { granularity: "grapheme" }) => GraphemeSegmenter;
+        }
+    ).Segmenter;
+    return Segmenter == null ? null : new Segmenter("en", { granularity: "grapheme" });
+})();
+
+// A grapheme that is one whole emoji of Unicode's recommended set (RGI: a family, a heart, a flag, a thumb with a skin
+// tone). The `v` flag is written in a string: the project's target is below the one that has it as a literal.
+const WholeEmoji: RegExp = (() => {
+    try {
+        return new RegExp("^\\p{RGI_Emoji}$", "v");
+    } catch {
+        return null;
+    }
+})();
+
+const TagCharacters = /[\u{E0000}-\u{E007F}]/u;
+
+// Emoji need joiners and U+FE0F: a name that holds one as a whole emoji would read as a row of code points if each were
+// told. A whole emoji draws as the picture it is, so nothing in it passes for something else. Tag characters are kept
+// apart: the only emoji that holds them is a flag of a region (England, Scotland, Wales), and wavesrv leaves out every
+// name with a tag character (hiddenInName), which the row then has to explain.
+function isWholeEmoji(grapheme: string): boolean {
+    return WholeEmoji != null && WholeEmoji.test(grapheme) && !TagCharacters.test(grapheme);
+}
+
+function graphemesOf(text: string): string[] {
+    return Graphemes == null ? Array.from(text) : Array.from(Graphemes.segment(text), (part) => part.segment);
+}
+
 // A name or a path as the developer can read it: a control character is its control picture (an escape is ␛), and a
 // character that draws nothing or turns the text around (a direction mark) is its code point, so that a crafted name
-// cannot pass for another one.
+// cannot pass for another one. A whole standard emoji is drawn as it is; a joiner between letters, U+FE0F after a
+// letter, a second U+FE0F, a lone joiner, a direction override or a tag stay told.
 export function visibleText(text: string): string {
+    const source = text ?? "";
+    if (Graphemes == null || WholeEmoji == null || !Array.from(source).some(isHidden)) {
+        return revealed(source);
+    }
     let rtn = "";
-    for (const ch of text ?? "") {
+    for (const grapheme of graphemesOf(source)) {
+        rtn += isWholeEmoji(grapheme) ? grapheme : revealed(grapheme);
+    }
+    return rtn;
+}
+
+function revealed(text: string): string {
+    let rtn = "";
+    for (const ch of text) {
         const code = ch.codePointAt(0);
         if (code < 0x20) {
             rtn += String.fromCodePoint(0x2400 + code);
@@ -165,9 +215,10 @@ export function fileName(path: string): string {
 export const NameTail = 12;
 
 // A name in two parts, so that a line too short for it cuts the head and keeps the tail: its end (the extension, which
-// tells what a file is) shows as well as its start. A short name is one part.
+// tells what a file is) shows as well as its start. A short name is one part. The cut falls between two graphemes, never
+// inside an emoji, which each part would then draw as code points.
 export function splitName(name: string, tail = NameTail): [string, string] {
-    const chars = Array.from(name ?? "");
+    const chars = graphemesOf(name ?? "");
     if (chars.length <= tail * 2) {
         return [name ?? "", ""];
     }

@@ -48,10 +48,21 @@ async function rpcClient(): Promise<GiveClient> {
     return (await import("./give-client")).RpcGiveClient;
 }
 
+// What a giving came to when the panel that asked was closed before wavesrv answered: the app's own notice says it,
+// since nothing else can.
+export type GiveGoneNotice = { kind: "warning" | "error"; title: string; message: string };
+
+async function toastGone(notice: GiveGoneNotice): Promise<void> {
+    const { showToast } = await import("../toast-store");
+    showToast({ kind: notice.kind, title: notice.title, message: notice.message, stays: true });
+}
+
 export type GiveHostOptions = {
     store?: Store;
     // The client the giving goes through, loaded when the first giving starts.
     loadClient?: () => Promise<GiveClient>;
+    // Where the outcome of a giving is told when the panel is gone (the app's toast).
+    notify?: (notice: GiveGoneNotice) => void;
 };
 
 export class GiveHostModel {
@@ -59,14 +70,19 @@ export class GiveHostModel {
     draftAtom = atom(null) as PrimitiveAtom<GiveDraft>;
     store: Store;
     loadClient: () => Promise<GiveClient>;
+    notify: (notice: GiveGoneNotice) => void;
     session: GiveSession = null;
     settle: (done: ActionDone | void) => void = null;
     attended: () => boolean = null;
+    // Counts the dialogs this model opened: a giving that comes back to another dialog than its own, or to none, finds
+    // the dialog it was asked from gone.
+    generation = 0;
 
     constructor(blockId: string, opts: GiveHostOptions = {}) {
         this.blockId = blockId;
         this.store = opts.store ?? globalStore;
         this.loadClient = opts.loadClient ?? rpcClient;
+        this.notify = opts.notify ?? ((notice) => void toastGone(notice));
     }
 
     get draft(): GiveDraft {
@@ -81,6 +97,7 @@ export class GiveHostModel {
             return Promise.resolve();
         }
         this.session = null;
+        this.generation++;
         this.attended = attended ?? (() => true);
         return new Promise<ActionDone | void>((settle) => {
             this.settle = settle;
@@ -114,6 +131,7 @@ export class GiveHostModel {
         if (draft == null || draft.sending || draft.typed != null || draft.sent != null) {
             return;
         }
+        const generation = this.generation;
         this.patch({ sending: true, refusal: null });
         let verdict: GiveVerdict;
         try {
@@ -124,7 +142,8 @@ export class GiveHostModel {
         } catch (e) {
             verdict = { kind: "refused", response: { result: "refused", message: "" }, text: serverErrorText(e) };
         }
-        if (this.draft == null) {
+        if (this.draft == null || this.generation !== generation) {
+            this.tellGone(verdict, choice.name);
             return;
         }
         if (verdict == null) {
@@ -132,6 +151,21 @@ export class GiveHostModel {
             return;
         }
         this.settleVerdict(verdict, choice.name);
+    }
+
+    // The panel was closed while wavesrv typed: wavesrv went on, and nothing of the panel is left to say what came of
+    // it. A success is silent, as it is on the bar; a message left in the prompt without Enter, a refusal and a failure
+    // are told, since the developer would otherwise look for a message that is not there, or wait for one that is.
+    tellGone(verdict: GiveVerdict, name: string) {
+        if (verdict == null || verdict.kind === "sent") {
+            return;
+        }
+        const typed = verdict.kind === "typed";
+        this.notify({
+            kind: typed ? "warning" : "error",
+            title: t(typed ? "fileSelect.giveGone.typed" : "fileSelect.giveGone.refused", { name }),
+            message: verdict.text,
+        });
     }
 
     settleVerdict(verdict: GiveVerdict, name: string) {

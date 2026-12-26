@@ -231,6 +231,30 @@
             "shown": "/home/sam/\u27e8U+115F\u27e9\u27e8U+1160\u27e9\u27e8U+FFA0\u27e9.md"
         },
         {
+            "name": "a byte order mark is white space for JavaScript, which the agents' prompts are: not sent",
+            "conn": "",
+            "path": "/home/sam/report.md\ufeff",
+            "text": "",
+            "status": "hidden",
+            "shown": "/home/sam/report.md\u27e8U+FEFF\u27e9"
+        },
+        {
+            "name": "a byte order mark before an @ would make the mention the check stops: not sent",
+            "conn": "",
+            "path": "/home/sam/notes\ufeff@.env",
+            "text": "",
+            "status": "hidden",
+            "shown": "/home/sam/notes\u27e8U+FEFF\u27e9@.env"
+        },
+        {
+            "name": "a final backslash followed by a byte order mark would still swallow Enter: not sent",
+            "conn": "",
+            "path": "/home/sam/notes\\\ufeff",
+            "text": "",
+            "status": "hidden",
+            "shown": "/home/sam/notes\\\u27e8U+FEFF\u27e9"
+        },
+        {
             "name": "a soft hyphen draws nothing but is a character of names: sent, and shown",
             "conn": "",
             "path": "/home/sam/co\u00adop.md",
@@ -239,7 +263,7 @@
             "shown": "/home/sam/co\u27e8U+00AD\u27e9op.md"
         },
         {
-            "name": "joiners are sent and shown: emoji and Persian names need them",
+            "name": "joiners are sent and shown when they join no emoji: two pictures that are no standard emoji together",
             "conn": "",
             "path": "/home/sam/\ud83d\udc68\u200d\ud83d\udc69\u200c.md",
             "text": "/home/sam/\ud83d\udc68\u200d\ud83d\udc69\u200c.md",
@@ -247,12 +271,60 @@
             "shown": "/home/sam/\ud83d\udc68\u27e8U+200D\u27e9\ud83d\udc69\u27e8U+200C\u27e9.md"
         },
         {
-            "name": "the emoji presentation selector is sent and shown",
+            "name": "a joiner between letters is sent and shown",
+            "conn": "",
+            "path": "/home/sam/rep\u200dort.md",
+            "text": "/home/sam/rep\u200dort.md",
+            "status": "ok",
+            "shown": "/home/sam/rep\u27e8U+200D\u27e9ort.md"
+        },
+        {
+            "name": "a lone joiner after a picture is sent and shown",
+            "conn": "",
+            "path": "/home/sam/\ud83d\udc68\u200d.md",
+            "text": "/home/sam/\ud83d\udc68\u200d.md",
+            "status": "ok",
+            "shown": "/home/sam/\ud83d\udc68\u27e8U+200D\u27e9.md"
+        },
+        {
+            "name": "the emoji presentation selector after a letter is sent and shown",
+            "conn": "",
+            "path": "/home/sam/report\ufe0f.md",
+            "text": "/home/sam/report\ufe0f.md",
+            "status": "ok",
+            "shown": "/home/sam/report\u27e8U+FE0F\u27e9.md"
+        },
+        {
+            "name": "a second emoji presentation selector is sent and shown",
+            "conn": "",
+            "path": "/home/sam/\u2764\ufe0f\ufe0f.md",
+            "text": "/home/sam/\u2764\ufe0f\ufe0f.md",
+            "status": "ok",
+            "shown": "/home/sam/\u2764\u27e8U+FE0F\u27e9\u27e8U+FE0F\u27e9.md"
+        },
+        {
+            "name": "a red heart is a whole emoji: sent, and drawn as it is",
             "conn": "",
             "path": "/home/sam/\u2764\ufe0f.md",
             "text": "/home/sam/\u2764\ufe0f.md",
             "status": "ok",
-            "shown": "/home/sam/\u2764\u27e8U+FE0F\u27e9.md"
+            "shown": "/home/sam/\u2764\ufe0f.md"
+        },
+        {
+            "name": "a family is a whole emoji: sent, and drawn as it is",
+            "conn": "",
+            "path": "/home/sam/\ud83d\udc68\u200d\ud83d\udc69\u200d\ud83d\udc67 photos.png",
+            "text": "/home/sam/\ud83d\udc68\u200d\ud83d\udc69\u200d\ud83d\udc67 photos.png",
+            "status": "ok",
+            "shown": "/home/sam/\ud83d\udc68\u200d\ud83d\udc69\u200d\ud83d\udc67 photos.png"
+        },
+        {
+            "name": "a keycap, a flag and a thumb with a skin tone are whole emoji too",
+            "conn": "",
+            "path": "/home/sam/1\ufe0f\u20e3 \ud83c\udff3\ufe0f\u200d\ud83c\udf08 \ud83d\udc4d\ud83c\udffd.md",
+            "text": "/home/sam/1\ufe0f\u20e3 \ud83c\udff3\ufe0f\u200d\ud83c\udf08 \ud83d\udc4d\ud83c\udffd.md",
+            "status": "ok",
+            "shown": "/home/sam/1\ufe0f\u20e3 \ud83c\udff3\ufe0f\u200d\ud83c\udf08 \ud83d\udc4d\ud83c\udffd.md"
         },
         {
             "name": "an Arabic letter mark is sent and shown",

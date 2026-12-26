@@ -16440,6 +16440,10 @@
         "giveTip": "Type these paths into an agent's prompt, with your own instruction",
         "given": "Given to {name}",
         "giveTyped": "Typed for {name}",
+        "giveGone": {
+            "typed": "Typed for {name}, not sent",
+            "refused": "Nothing was sent to {name}"
+        },
         "menu": {
             "copyPaths": "Copy {count} paths",
             "give": "Give {count} items to an agent",
