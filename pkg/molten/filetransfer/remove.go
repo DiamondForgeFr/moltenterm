@@ -11,32 +11,67 @@ import (
 	"path/filepath"
 )
 
-// removeTree deletes a tree this package made itself (a staging copy, a folder it moved into place and must take
-// back). It never follows a link, and it is never pointed at anything of the user's.
-func (e *Engine) removeTree(root string) error {
-	info, err := e.fs.Lstat(root)
+// removeStage takes the staging copy away, through the folders it opens and by names alone, never by a path: the
+// destination folder is the one that was opened for the entry, the staging copy is removed only while its name still holds
+// what the copy made (an entry that someone else put there is not ours to remove), and every folder of it is entered
+// with the identity it has just been listed with, so a folder swapped for a link while the removal runs is refused and
+// what the link leads to is never listed, changed or removed. Nothing leaves the destination folder. The context is not
+// looked at: a copy that was stopped must still take its staging copy away.
+func (c *copier) removeStage() error {
+	info, err := c.top.Lstat(c.stageName)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			return nil
 		}
-		return err
+		return wrap(filepath.Join(c.top.Path(), c.stageName), err)
+	}
+	p := filepath.Join(c.top.Path(), c.stageName)
+	if c.stageInfo == nil || !os.SameFile(info, c.stageInfo) {
+		return failWith(CodeChanged, p, "%q is not the staging copy that was made", p)
+	}
+	return c.removeEntry(c.top, c.stageName, info)
+}
+
+// removeEntry removes the entry name of the opened folder parent, and what a folder holds before it.
+func (c *copier) removeEntry(parent Dir, name string, info fs.FileInfo) error {
+	if info.IsDir() {
+		sub, err := enterFolder(parent, name, info)
+		if err != nil {
+			return err
+		}
+		err = c.emptyFolder(sub)
+		sub.Close()
+		if err != nil {
+			return err
+		}
+	}
+	if err := parent.Remove(name); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return wrap(filepath.Join(parent.Path(), name), err)
+	}
+	return nil
+}
+
+// emptyFolder removes everything an opened folder holds, going on after an entry that stays, and says the first thing
+// that stayed.
+func (c *copier) emptyFolder(d Dir) error {
+	// The folder is writable by its owner while it is staged; this only covers one that someone else changed.
+	_ = d.Chmod(".", 0o700)
+	entries, err := d.ReadDir()
+	if err != nil {
+		return wrap(d.Path(), err)
 	}
 	var first error
-	if info.IsDir() {
-		// A staged folder can carry the mode of its source, which may forbid what removing it needs.
-		_ = e.fs.Chmod(root, 0o700)
-		entries, err := e.fs.ReadDir(root)
+	for _, entry := range entries {
+		info, err := d.Lstat(entry.Name())
 		if err != nil {
+			if !errors.Is(err, fs.ErrNotExist) && first == nil {
+				first = wrap(filepath.Join(d.Path(), entry.Name()), err)
+			}
+			continue
+		}
+		if err := c.removeEntry(d, entry.Name(), info); err != nil && first == nil {
 			first = err
 		}
-		for _, entry := range entries {
-			if err := e.removeTree(filepath.Join(root, entry.Name())); err != nil && first == nil {
-				first = err
-			}
-		}
-	}
-	if err := e.fs.Remove(root); err != nil && !errors.Is(err, fs.ErrNotExist) && first == nil {
-		first = err
 	}
 	return first
 }

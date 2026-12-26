@@ -720,23 +720,40 @@ func (m *merger) giveModes(parent Dir, rec *recorded, byRel map[string]*item) {
 // place, because a staged folder is writable for its owner while it is filled, and a folder cannot be moved into
 // another one without that. A mode or a time a file system will not take is a warning, not a failure: the entry is
 // whole. The folders of an entry that was merged into a folder are reached through the folders the merge opened (see
-// merger.applyModes), so a link swapped in for one of them is never followed.
+// merger.applyModes), and those of an entry published under a free name through the destination folder opened for the
+// entry: each folder is entered by its name, compared with the identity it had when it was staged, and its mode and time
+// are set on the opened folder itself, so a link swapped in for one of them is never followed.
 func (c *copier) applyFolderModes(pub *published) {
 	if pub.merge != nil {
 		pub.merge.applyModes()
 		return
 	}
-	for i := len(c.items) - 1; i >= 0; i-- {
-		it := c.items[i]
-		if it.kind != KindFolder {
-			continue
+	root := c.items[0]
+	if root.kind != KindFolder {
+		return
+	}
+	c.giveModes(c.top, filepath.Base(pub.final), root, pub.final)
+}
+
+// giveModes gives the staged folder it its mode and time, and the folders below it theirs first (a folder's own mode may
+// forbid what its children need). p names the folder in messages.
+func (c *copier) giveModes(parent Dir, name string, it *item, p string) {
+	dir, err := enterFolder(parent, name, it.stage)
+	if err != nil {
+		c.warning("the modes of %s were not kept: %v", p, err)
+		return
+	}
+	defer dir.Close()
+	for _, kid := range c.tree.order[it.rel] {
+		if kid.kind == KindFolder {
+			kidName := path.Base(kid.rel)
+			c.giveModes(dir, kidName, kid, filepath.Join(p, kidName))
 		}
-		p := it.abs(pub.final)
-		if err := c.e.fs.Chmod(p, it.perm); err != nil {
-			c.warning("the mode of %s was not kept: %v", p, err)
-		}
-		if err := c.e.fs.Chtimes(p, it.mtime, it.mtime); err != nil {
-			c.warning("the modification time of %s was not kept: %v", p, err)
-		}
+	}
+	if err := dir.Chmod(".", it.perm); err != nil {
+		c.warning("the mode of %s was not kept: %v", p, err)
+	}
+	if err := dir.Chtimes(".", it.mtime, it.mtime); err != nil {
+		c.warning("the modification time of %s was not kept: %v", p, err)
 	}
 }

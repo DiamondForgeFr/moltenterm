@@ -428,13 +428,35 @@ type blockingLocalFS struct {
 	release chan struct{}
 }
 
-func (b *blockingLocalFS) Create(path string, perm fs.FileMode) (filetransfer.WriteFile, error) {
+func (b *blockingLocalFS) OpenDir(path string) (filetransfer.Dir, error) {
+	d, err := b.FS.OpenDir(path)
+	if err != nil {
+		return nil, err
+	}
+	return &blockingLocalDir{Dir: d, fs: b}, nil
+}
+
+// blockingLocalDir is a folder the engine opened: a file is created in it through its name, never by a path.
+type blockingLocalDir struct {
+	filetransfer.Dir
+	fs *blockingLocalFS
+}
+
+func (d *blockingLocalDir) Create(name string, perm fs.FileMode) (filetransfer.WriteFile, error) {
 	select {
-	case b.started <- struct{}{}:
-		<-b.release
+	case d.fs.started <- struct{}{}:
+		<-d.fs.release
 	default:
 	}
-	return b.FS.Create(path, perm)
+	return d.Dir.Create(name, perm)
+}
+
+func (d *blockingLocalDir) OpenDir(name string) (filetransfer.Dir, error) {
+	sub, err := d.Dir.OpenDir(name)
+	if err != nil {
+		return nil, err
+	}
+	return &blockingLocalDir{Dir: sub, fs: d.fs}, nil
 }
 
 func TestCancelByTokenStopsATransferOnThisComputer(t *testing.T) {
@@ -579,9 +601,31 @@ type swappingFS struct {
 	t                 *testing.T
 }
 
-func (s *swappingFS) Create(path string, perm fs.FileMode) (filetransfer.WriteFile, error) {
-	s.staged.Store(true)
-	return s.FS.Create(path, perm)
+func (s *swappingFS) OpenDir(path string) (filetransfer.Dir, error) {
+	d, err := s.FS.OpenDir(path)
+	if err != nil {
+		return nil, err
+	}
+	return &swappingDir{Dir: d, fs: s}, nil
+}
+
+// swappingDir is a folder the engine opened: a file is created in it through its name, never by a path.
+type swappingDir struct {
+	filetransfer.Dir
+	fs *swappingFS
+}
+
+func (d *swappingDir) Create(name string, perm fs.FileMode) (filetransfer.WriteFile, error) {
+	d.fs.staged.Store(true)
+	return d.Dir.Create(name, perm)
+}
+
+func (d *swappingDir) OpenDir(name string) (filetransfer.Dir, error) {
+	sub, err := d.Dir.OpenDir(name)
+	if err != nil {
+		return nil, err
+	}
+	return &swappingDir{Dir: sub, fs: d.fs}, nil
 }
 
 func (s *swappingFS) EvalSymlinks(path string) (string, error) {
