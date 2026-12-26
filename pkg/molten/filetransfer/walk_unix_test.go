@@ -188,8 +188,10 @@ func (unsafeFS) OpenDir(path string) (Dir, error) {
 	return nil, &fs.PathError{Op: "open", Path: path, Err: errNoSafeWalk}
 }
 
-// Such a platform refuses a folder, before anything is written, and still copies what is not a folder.
-func TestAPlatformThatCannotWalkSafelyRefusesAFolder(t *testing.T) {
+// Such a platform refuses every entry, before anything is written: a folder cannot be walked, and the destination folder
+// cannot be written into except through a folder opened for it (a path would follow a link swapped in for one of its
+// parts).
+func TestAPlatformThatCannotWalkSafelyRefusesEveryEntry(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	e := MakeEngine(unsafeFS{FS: volumeFS{FS: OSFS(), roots: []string{f.from, f.to}}})
@@ -197,11 +199,13 @@ func TestAPlatformThatCannotWalkSafelyRefusesAFolder(t *testing.T) {
 	for _, move := range []bool{false, true} {
 		res := transfer(t, e, f.src, f.to, move, "")
 		mustStatus(t, res, StatusRefused, CodeUnsupported)
+		res = transfer(t, e, filepath.Join(f.src, "notes.md"), f.to, move, "")
+		mustStatus(t, res, StatusRefused, CodeUnsupported)
+		res = transfer(t, e, filepath.Join(f.src, "link-inside-file"), f.to, move, "")
+		mustStatus(t, res, StatusRefused, CodeUnsupported)
 	}
 
 	if entries, _ := os.ReadDir(f.to); len(entries) != 0 {
 		t.Fatalf("the destination holds %d entries", len(entries))
 	}
-	mustDone(t, transfer(t, e, filepath.Join(f.src, "notes.md"), f.to, false, ""))
-	mustDone(t, transfer(t, e, filepath.Join(f.src, "link-inside-file"), f.to, false, ""))
 }

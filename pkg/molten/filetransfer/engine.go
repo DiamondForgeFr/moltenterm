@@ -81,6 +81,9 @@ type plan struct {
 	kind     string
 	name     string
 	destReal string
+	// destInfo is the destination folder as it was when it was judged: the folder the staging copy and the publication
+	// are written into is opened once and must be this one.
+	destInfo fs.FileInfo
 	existing fs.FileInfo
 	self     bool
 	// holdsSource: the folder that holds the name is the folder the entry lies in, or one above it, so merging the entry
@@ -88,26 +91,49 @@ type plan struct {
 	holdsSource bool
 }
 
-func (e *Engine) planDest(destDir string) (string, *refusal) {
+func (e *Engine) planDest(destDir string) (string, fs.FileInfo, *refusal) {
 	if !filepath.IsAbs(destDir) {
-		return "", refuseWith(CodeInvalid, destDir, "the destination folder %q is not an absolute path", destDir)
+		return "", nil, refuseWith(CodeInvalid, destDir, "the destination folder %q is not an absolute path", destDir)
 	}
 	destDir = filepath.Clean(destDir)
 	info, err := e.fs.Stat(destDir)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
-			return "", refuseWith(CodeDestMissing, destDir, "the destination folder %q does not exist", destDir)
+			return "", nil, refuseWith(CodeDestMissing, destDir, "the destination folder %q does not exist", destDir)
 		}
-		return "", refuseWith(codeOf(err), destDir, "the destination folder %q cannot be read: %v", destDir, err)
+		return "", nil, refuseWith(codeOf(err), destDir, "the destination folder %q cannot be read: %v", destDir, err)
 	}
 	if !info.IsDir() {
-		return "", refuseWith(CodeDestNotDir, destDir, "the destination %q is not a folder", destDir)
+		return "", nil, refuseWith(CodeDestNotDir, destDir, "the destination %q is not a folder", destDir)
 	}
 	real, err := e.fs.EvalSymlinks(destDir)
 	if err != nil {
-		return "", refuseWith(codeOf(err), destDir, "the destination folder %q cannot be resolved: %v", destDir, err)
+		return "", nil, refuseWith(codeOf(err), destDir, "the destination folder %q cannot be resolved: %v", destDir, err)
 	}
-	return real, nil
+	return real, info, nil
+}
+
+// openDest opens the destination folder the entry is written into, once, and checks it is the folder that was planned and
+// judged by the guard: the path was resolved a moment ago, and a component swapped for a link or for another folder since
+// leads somewhere else, which is a change and not a place to write.
+func (e *Engine) openDest(pl *plan) (Dir, error) {
+	top, err := e.fs.OpenDir(pl.destReal)
+	if err != nil {
+		if errors.Is(err, errNoSafeWalk) {
+			return nil, refuseWith(CodeUnsupported, pl.destReal, "this platform cannot write into the folder %q without following links", pl.destReal)
+		}
+		return nil, wrap(pl.destReal, err)
+	}
+	info, err := top.Stat()
+	if err != nil {
+		top.Close()
+		return nil, wrap(pl.destReal, err)
+	}
+	if !os.SameFile(info, pl.destInfo) {
+		top.Close()
+		return nil, failWith(CodeChanged, pl.destReal, "the destination folder %q is not the folder it was a moment ago", pl.destReal)
+	}
+	return top, nil
 }
 
 // planEntry looks at the source and at the name it would take, and refuses what can never go. It writes nothing.
@@ -279,7 +305,7 @@ func (e *Engine) transfer(ctx context.Context, req Request) Result {
 	if err := ctx.Err(); err != nil {
 		return Result{Status: StatusCanceled, Code: CodeCanceled, Message: err.Error()}
 	}
-	destReal, ref := e.planDest(req.DestDir)
+	destReal, destInfo, ref := e.planDest(req.DestDir)
 	if ref != nil {
 		return refusedResult(ref)
 	}
@@ -292,6 +318,7 @@ func (e *Engine) transfer(ctx context.Context, req Request) Result {
 	if ref != nil {
 		return refusedResult(ref)
 	}
+	pl.destInfo = destInfo
 	name := pl.name
 	replace := false
 	if pl.existing != nil {

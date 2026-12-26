@@ -36,9 +36,11 @@ type Dir interface {
 	// Remove unlinks a file or a link, or removes an empty folder.
 	Remove(name string) error
 
-	// What follows is what the merge of a folder into another does to the destination, again by the name of an entry in
-	// an opened folder and never by a path. A name is one component.
+	// What follows is what the staging of an entry and the merge of a folder into another do to the destination, again by
+	// the name of an entry in an opened folder and never by a path. A name is one component.
 
+	// Mkdir makes a new folder and fails when the name is taken.
+	Mkdir(name string, perm fs.FileMode) error
 	// Create makes a new file and fails when the name is taken (never truncates, never follows a link).
 	Create(name string, perm fs.FileMode) (WriteFile, error)
 	Symlink(target string, name string) error
@@ -155,6 +157,10 @@ func (d *osDir) OpenDir(name string) (Dir, error) {
 func (d *osDir) Remove(name string) error { return d.fix(name, d.root.Remove(name)) }
 
 func (d *osDir) base() *osDir { return d }
+
+func (d *osDir) Mkdir(name string, perm fs.FileMode) error {
+	return d.fix(name, d.root.Mkdir(name, perm))
+}
 
 func (d *osDir) Create(name string, perm fs.FileMode) (WriteFile, error) {
 	f, err := d.root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, perm)

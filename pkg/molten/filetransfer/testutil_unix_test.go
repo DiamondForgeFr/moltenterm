@@ -353,23 +353,10 @@ type faultFS struct {
 	beforeLink   func(oldpath string, newpath string) error
 	wrapWriter   func(path string, w WriteFile) WriteFile
 	beforeRemove func(path string) error
-}
-
-func (f *faultFS) Create(path string, perm fs.FileMode) (WriteFile, error) {
-	f.mu.Lock()
-	f.creates++
-	n := f.creates
-	f.mu.Unlock()
-	if f.beforeCreate != nil {
-		if err := f.beforeCreate(n, path); err != nil {
-			return nil, &fs.PathError{Op: "create", Path: path, Err: err}
-		}
-	}
-	w, err := f.FS.Create(path, perm)
-	if err == nil && f.wrapWriter != nil {
-		w = f.wrapWriter(path, w)
-	}
-	return w, err
+	// beforeSymlink and beforeMkdir run before a link or a folder is made in an opened folder (the full path of the new
+	// entry, as the engine names it).
+	beforeSymlink func(path string)
+	beforeMkdir   func(path string)
 }
 
 func (f *faultFS) Rename(oldpath string, newpath string) error {
@@ -448,6 +435,20 @@ func (d *faultDir) Link(oldName string, newName string) error {
 		}
 	}
 	return d.Dir.Link(oldName, newName)
+}
+
+func (d *faultDir) Symlink(target string, name string) error {
+	if d.fs.beforeSymlink != nil {
+		d.fs.beforeSymlink(filepath.Join(d.Path(), name))
+	}
+	return d.Dir.Symlink(target, name)
+}
+
+func (d *faultDir) Mkdir(name string, perm fs.FileMode) error {
+	if d.fs.beforeMkdir != nil {
+		d.fs.beforeMkdir(filepath.Join(d.Path(), name))
+	}
+	return d.Dir.Mkdir(name, perm)
 }
 
 func (d *faultDir) Create(name string, perm fs.FileMode) (WriteFile, error) {
