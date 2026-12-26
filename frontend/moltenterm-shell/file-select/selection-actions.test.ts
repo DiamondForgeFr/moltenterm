@@ -9,6 +9,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
     actionsFor,
     ActionOrder,
+    CopyAction,
     CopyPathsAction,
     GiveAction,
     orderedActions,
@@ -56,8 +57,8 @@ describe("Move to trash", () => {
         { path: "/work/demo/drafts", name: "drafts", isDir: true },
     ];
 
-    it("is first in the bar, before Copy paths, and carries a menu line", () => {
-        expect(SelectionActions.map((d) => d.id)).toEqual(["trash", "copy-paths", "give"]);
+    it("is first in the bar, before Copy and Copy paths, and carries a menu line", () => {
+        expect(SelectionActions.map((d) => d.id)).toEqual(["trash", "copy", "copy-paths", "give"]);
         expect(TrashAction.menuKey).toBe("fileRemove.menu.trash");
     });
 
@@ -78,10 +79,11 @@ describe("Move to trash", () => {
         for (const conn of ["", "local", "local:main", undefined]) {
             expect(actionsFor(SelectionActions, conn), String(conn)).toBe(SelectionActions);
         }
-        const [trash, copyPaths, give] = actionsFor(SelectionActions, "dev-box");
+        const [trash, copy, copyPaths, give] = actionsFor(SelectionActions, "dev-box");
         expect(trash).toMatchObject({ id: "trash", labelKey: "fileRemove.deletePermanently", menuKey: "fileRemove.menu.delete" });
         expect(trash.tipKey).toBeUndefined();
         expect(trash.run).toBe(TrashAction.run);
+        expect(copy).toBe(CopyAction);
         expect(copyPaths).toBe(CopyPathsAction);
         expect(give).toBe(GiveAction);
         expect(TrashAction.labelKey).toBe("fileRemove.trash");

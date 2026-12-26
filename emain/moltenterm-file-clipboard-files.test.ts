@@ -67,9 +67,9 @@ function makeFake(
                 fake.formats["NSFilenamesPboardType"] = `<array>${paths.map((p) => `<string>${p}</string>`).join("")}</array>`;
             }
         },
-        readFormat: (format) => fake.formats[format] ?? "",
-        availableFormats: () => Object.keys(fake.formats),
-        readText: () => fake.text,
+        readFormat: async (format) => fake.formats[format] ?? "",
+        availableFormats: async () => Object.keys(fake.formats),
+        readText: async () => fake.text,
     };
     return fake;
 }
@@ -209,20 +209,22 @@ describe("the files of the clipboard", () => {
         expect(parseFilenamesPlist("<plist><string>/tmp/not-in-an-array</string></plist>")).toEqual([]);
     });
 
-    it("reads only the lists it knows, per platform, and none elsewhere", () => {
+    it("reads only the lists it knows, per platform, and none elsewhere", async () => {
         const mac = makeFake("darwin");
         mac.formats["NSFilenamesPboardType"] = "<array><string>/tmp/a.md</string></array>";
         mac.formats[UriList] = "file:///tmp/not-read.md";
-        expect(clipboardFilePaths(mac)).toEqual(["/tmp/a.md"]);
+        expect(await clipboardFilePaths(mac)).toEqual(["/tmp/a.md"]);
+        delete mac.formats["NSFilenamesPboardType"];
+        expect(await clipboardFilePaths(mac)).toEqual(["/tmp/not-read.md"]);
         const linux = makeFake("linux");
         linux.formats["x-special/gnome-copied-files"] = "copy\nfile:///tmp/a.md";
         linux.formats[UriList] = "file:///tmp/b.md";
-        expect(clipboardFilePaths(linux)).toEqual(["/tmp/a.md"]);
+        expect(await clipboardFilePaths(linux)).toEqual(["/tmp/a.md"]);
         delete linux.formats["x-special/gnome-copied-files"];
-        expect(clipboardFilePaths(linux)).toEqual(["/tmp/b.md"]);
+        expect(await clipboardFilePaths(linux)).toEqual(["/tmp/b.md"]);
         const windows = makeFake("win32");
         windows.formats["FileNameW"] = "C:\\a.md";
-        expect(clipboardFilePaths(windows)).toEqual([]);
+        expect(await clipboardFilePaths(windows)).toEqual([]);
     });
 
     it("answers a marker that changes with the files, the formats and the text, and stays while the clipboard does", async () => {
@@ -252,7 +254,7 @@ describe("the files of the clipboard", () => {
 
     it("answers no files, never an error, when the platform's read fails", async () => {
         const fake = makeFake("darwin");
-        fake.readFormat = () => {
+        fake.readFormat = async () => {
             throw new Error("no clipboard");
         };
         const answer = await readClipboardFiles(fake);

@@ -37,8 +37,11 @@ describe("the give dialog outlives the listing", () => {
         expect(Model).toContain("this.give.dispose()");
     });
 
-    it("waits while the panel's removal holds it, as the removal's own request does", () => {
-        expect(Model).toContain("new GiveHostModel(blockId, { held: () => this.fileRemove.busy })");
+    it("waits while the panel's removal or its copy, cut, paste or drop holds it, as their own requests do", () => {
+        expect(Model).toContain(
+            "new GiveHostModel(blockId, { held: () => this.fileRemove.busy || this.fileTransfer.busy })"
+        );
+        expect(Model).toContain("this.fileTransfer.held = () => this.fileRemove.busy || this.give.draft != null;");
     });
 
     it("is marked and ledgered as a patch of a Wave file", () => {

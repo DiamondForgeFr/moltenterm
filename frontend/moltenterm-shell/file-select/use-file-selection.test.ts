@@ -331,7 +331,8 @@ describe("the context menu of a row", () => {
         s.handleKey(press({ key: "ArrowDown", shift: true }));
         s.handleKey(press({ key: "ArrowDown", shift: true }));
         const menu = s.menuFor("~/work/demo/bravo", "bravo", own);
-        const lines = SelectionActions.filter((action) => action.menuKey != null).length;
+        // no host for copy and cut in this selection: their lines are not offered
+        const lines = SelectionActions.filter((action) => action.menuKey != null && action.id !== "copy").length;
         expect(menu.map((item) => item.type ?? "item")).toEqual([...Array(lines).fill("item"), "separator", "item"]);
         expect(menu.slice(0, lines).map((item) => item.label)).toEqual([
             "Move 3 items to the trash",

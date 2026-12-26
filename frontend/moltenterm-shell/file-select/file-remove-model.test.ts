@@ -48,7 +48,9 @@ describe("the removal of the file panel", () => {
     // controller's own phase, on the table and on the selection bar (the progress line is the one thing shown while running,
     // when nothing covers it).
     it("holds the listing it covers out of reach while the question or the report is open, and takes it off with the dialog", () => {
-        expect(directorySource).toMatch(/const listingCovered = coversListing\(removalState\);/);
+        expect(directorySource).toMatch(
+            /const listingCovered = coversListing\(removalState\) \|\| coversTransfer\(transferState\);/
+        );
         expect(directorySource).toMatch(/<DirectoryTable\b(?:(?!\/>)[\s\S])*?inert=\{listingCovered\}/);
         expect(directorySource).toMatch(/<SelectionBar\b(?:(?!\/>)[\s\S])*?inert=\{listingCovered\}/);
         expect(directorySource).toMatch(/<OverlayScrollbarsComponent\b(?:(?!>\s*\n\s*<div)[\s\S])*?inert=\{inert\}/);

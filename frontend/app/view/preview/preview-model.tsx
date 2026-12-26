@@ -29,6 +29,7 @@ import {
 } from "../../../moltenterm-shell/file-confine/file-confine";
 import { FileCopyModel } from "../../../moltenterm-shell/file-copy/file-copy"; // MOLTENTERM-PATCH (#2115)
 import { makePreviewFileRemove } from "./preview-file-remove"; // MOLTENTERM-PATCH (#2899)
+import { makePreviewFileTransfer } from "./preview-file-transfer"; // MOLTENTERM-PATCH (#2899)
 import { FileFilterModel } from "../../../moltenterm-shell/file-filter/file-filter"; // MOLTENTERM-PATCH (#1625)
 import { GiveHostModel } from "../../../moltenterm-shell/file-select/give-host-model"; // MOLTENTERM-PATCH (#2899)
 import { lazyViewComponent } from "../../../moltenterm-shell/lazy/view-lazy"; // MOLTENTERM-PATCH (#2846)
@@ -190,6 +191,7 @@ export class PreviewModel implements ViewModel {
     directorySearchActive: PrimitiveAtom<boolean>;
     refreshCallback: () => void;
     fileRemove = makePreviewFileRemove(this); // MOLTENTERM-PATCH (#2899): outlives the view of a folder
+    fileTransfer = makePreviewFileTransfer(this); // MOLTENTERM-PATCH (#2899): so do copy, cut, paste and drag
     directoryKeyDownHandler: (waveEvent: WaveKeyboardEvent) => boolean;
     codeEditKeyDownHandler: (waveEvent: WaveKeyboardEvent) => boolean;
     env: PreviewEnv;
@@ -236,7 +238,9 @@ export class PreviewModel implements ViewModel {
             platform: () => PLATFORM,
             hasUnsaved: () => globalStore.get(this.newFileContent) != null,
         });
-        this.give = new GiveHostModel(blockId, { held: () => this.fileRemove.busy }); // MOLTENTERM-PATCH (#2899)
+        // MOLTENTERM-PATCH (#2899): a question, a run and the give dialog hold each other out, in both directions
+        this.give = new GiveHostModel(blockId, { held: () => this.fileRemove.busy || this.fileTransfer.busy });
+        this.fileTransfer.held = () => this.fileRemove.busy || this.give.draft != null;
         this.markdownShowToc = atom(false);
         this.filterOutNowsh = atom(true);
         this.monacoRef = createRef();
@@ -312,6 +316,7 @@ export class PreviewModel implements ViewModel {
             if (fileCopyPill != null) {
                 viewTextChildren.push(fileCopyPill);
             }
+            viewTextChildren.push(...this.fileTransfer.pills(get)); // MOLTENTERM-PATCH (#2899): a cut waits, a gesture says
             let saveClassName = "grey";
             if (get(this.newFileContent) !== null) {
                 saveClassName = "green";

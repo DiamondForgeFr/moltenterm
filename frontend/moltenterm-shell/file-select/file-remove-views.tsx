@@ -20,11 +20,11 @@ import { removalQuestion, reportText, type RemovePlan, type RemoveReportText, ty
 import type { RemovalState } from "./use-file-remove";
 
 // The question and the report stand over the listing and its bar (which float at level 20).
-const OverlayLevel = 30;
+export const OverlayLevel = 30;
 
 // BlockRows is made for a block, whose padding it runs flush against; in a dialog card the rows stay inside the card's own
 // padding, so the block's padding is none here.
-const FlatRowsStyle = { "--df-block-pad": "0px" } as React.CSSProperties;
+export const FlatRowsStyle = { "--df-block-pad": "0px" } as React.CSSProperties;
 
 // Enter and Space on a focused button press the button, and the listing's own Enter (open) and Space (Quick Look) must
 // not take them from it. Tab goes round the dialog's buttons: the bar and the listing under the scrim are not reached.
@@ -76,7 +76,7 @@ export function dialogKeyDown(
 
 // The overlays stand inside the listing's container, whose context menu is the listing's: a right click on the question
 // is not a click on a row.
-function keepFromListing(e: React.SyntheticEvent) {
+export function keepFromListing(e: React.SyntheticEvent) {
     e.preventDefault();
     e.stopPropagation();
 }
@@ -96,7 +96,7 @@ export function returnFocus(
 }
 
 // The dialog's safe button has the focus while it is open.
-function useFocusOnOpen(target: React.RefObject<HTMLElement>, subject: unknown) {
+export function useFocusOnOpen(target: React.RefObject<HTMLElement>, subject: unknown) {
     useLayoutEffect(() => {
         const previous = document.activeElement as HTMLElement;
         target.current?.focus();
@@ -104,7 +104,7 @@ function useFocusOnOpen(target: React.RefObject<HTMLElement>, subject: unknown) 
     }, [subject]);
 }
 
-function useSay(): Say {
+export function useSay(): Say {
     const t = useT();
     const tc = useTCount();
     return { t, tc };
@@ -115,7 +115,7 @@ export function describedByIds(...ids: (string | null)[]): string {
     return ids.filter((id) => id != null).join(" ");
 }
 
-function dialogButtons(root: HTMLElement | null): HTMLElement[] {
+export function dialogButtons(root: HTMLElement | null): HTMLElement[] {
     return root == null ? [] : Array.from(root.querySelectorAll<HTMLElement>("button:not(:disabled)"));
 }
 

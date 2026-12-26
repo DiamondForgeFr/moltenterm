@@ -117,10 +117,11 @@ export type FileListClipboardDeps = {
     // The entry's own kind, never its target's; null when nothing is at the path.
     kindOf: (filePath: string) => Promise<EntryKind | null>;
     write: (representations: Record<string, string>) => Promise<void>;
-    // The text of one clipboard format ("" when the clipboard has none), the formats it holds and its plain text.
-    readFormat: (format: string) => string;
-    availableFormats: () => string[];
-    readText: () => string;
+    // The text of one clipboard format ("" when the clipboard has none), the formats it holds and its plain text. Electron's
+    // clipboard is asynchronous.
+    readFormat: (format: string) => Promise<string>;
+    availableFormats: () => Promise<string[]>;
+    readText: () => Promise<string>;
 };
 
 // The platform's own names for the list of copied files.
@@ -148,16 +149,41 @@ function makeListDeps(): FileListClipboardDeps {
         homeDir: () => os.homedir(),
         kindOf: kindOfEntry,
         write: (representations) => electron.clipboard.write([new electron.ClipboardItem(representations)]),
-        readFormat: (format) => {
-            try {
-                return electron.clipboard.readBuffer(format).toString("utf8");
-            } catch {
-                return "";
-            }
-        },
-        availableFormats: () => electron.clipboard.availableFormats(),
+        readFormat: readClipboardFormat,
+        availableFormats: availableClipboardFormats,
         readText: () => electron.clipboard.readText(),
     };
+}
+
+// A format of the platform that has no MIME type is named by the clipboard as the custom type that wraps it; the plain name
+// is tried too, since which of the two a given platform lists is the platform's.
+function formatTypes(format: string): string[] {
+    return [format, `electron application/osclipboard;format="${format}"`];
+}
+
+async function availableClipboardFormats(): Promise<string[]> {
+    try {
+        return (await electron.clipboard.read()).flatMap((item) => item.types);
+    } catch {
+        return [];
+    }
+}
+
+async function readClipboardFormat(format: string): Promise<string> {
+    try {
+        const wanted = formatTypes(format);
+        for (const item of await electron.clipboard.read()) {
+            const type = item.types.find((candidate) => wanted.includes(candidate));
+            if (type == null) {
+                continue;
+            }
+            const payload = await item.getType(type);
+            return typeof payload === "string" ? payload : "text" in payload ? await payload.text() : "";
+        }
+    } catch {
+        return "";
+    }
+    return "";
 }
 
 function decodeXml(text: string): string {
@@ -232,22 +258,29 @@ export function parseFilenamesPlist(text: string): string[] {
 
 // The files the clipboard carries now, as the platform lists them; none where the platform has no list that this file
 // can read, which is then "no files", never a guess.
-export function clipboardFilePaths(deps: Pick<FileListClipboardDeps, "platform" | "readFormat">): string[] {
+export async function clipboardFilePaths(
+    deps: Pick<FileListClipboardDeps, "platform" | "readFormat">
+): Promise<string[]> {
     if (deps.platform === "darwin") {
-        return parseFilenamesPlist(deps.readFormat(MacFilenamesFormat)).slice(0, MaxClipboardFiles);
+        const listed = parseFilenamesPlist(await deps.readFormat(MacFilenamesFormat));
+        const files = listed.length > 0 ? listed : parseUriList(await deps.readFormat(UriListType));
+        return files.slice(0, MaxClipboardFiles);
     }
     if (deps.platform === "linux") {
-        const gnome = parseGnomeCopiedFiles(deps.readFormat(GnomeCopiedFilesFormat));
-        const files = gnome.length > 0 ? gnome : parseUriList(deps.readFormat(UriListType));
+        const gnome = parseGnomeCopiedFiles(await deps.readFormat(GnomeCopiedFilesFormat));
+        const files = gnome.length > 0 ? gnome : parseUriList(await deps.readFormat(UriListType));
         return files.slice(0, MaxClipboardFiles);
     }
     return [];
 }
 
-function markerOf(deps: FileListClipboardDeps, files: string[]): string {
+async function markerOf(deps: FileListClipboardDeps, files: string[]): Promise<string> {
     try {
-        const parts = [deps.availableFormats().join("|"), deps.readText().slice(0, 4096), files.join("\n")];
-        return createHash("sha1").update(parts.join("\0")).digest("hex");
+        const formats = (await deps.availableFormats()).join("|");
+        const text = (await deps.readText()).slice(0, 4096);
+        return createHash("sha1")
+            .update([formats, text, files.join("\n")].join("\0"))
+            .digest("hex");
     } catch {
         return "";
     }
@@ -258,11 +291,11 @@ function markerOf(deps: FileListClipboardDeps, files: string[]): string {
 export async function readClipboardFiles(deps: FileListClipboardDeps = makeListDeps()): Promise<ClipboardFilesAnswer> {
     let files: string[] = [];
     try {
-        files = clipboardFilePaths(deps);
+        files = await clipboardFilePaths(deps);
     } catch (e) {
         console.error("Failed to read the files of the clipboard:", e);
     }
-    return { marker: markerOf(deps, files), files };
+    return { marker: await markerOf(deps, files), files };
 }
 
 // Puts the entries themselves on the system clipboard, in one item. Nothing is written unless every one of them is an

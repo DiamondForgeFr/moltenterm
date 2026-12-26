@@ -10,9 +10,28 @@ import type { ToastInput } from "../toast-model";
 import { showToast } from "../toast-store";
 import type { BulkReport } from "./bulk";
 import { closedNotice, type RemovePlan } from "./file-remove";
+import { closedNotice as closedTransferNotice, type TransferPlan, type TransferReport } from "./file-transfer";
 import type { SelectionEntry } from "./selection";
 
 const Say = { t, tc: tCount };
+
+// The same for a copy, a move or a drop (FR-FILE-006 AC-8, AC-9): nothing when every entry went through.
+export function tellClosedTransfer(
+    plan: TransferPlan,
+    report: TransferReport,
+    show: (input: ToastInput) => unknown = showToast
+) {
+    const notice = closedTransferNotice(plan, report, Say);
+    if (notice == null) {
+        return;
+    }
+    show({
+        kind: "warning",
+        title: notice.title,
+        message: notice.message,
+        text: () => closedTransferNotice(plan, report, Say) ?? notice,
+    });
+}
 
 export function tellClosedRun(
     plan: RemovePlan,
