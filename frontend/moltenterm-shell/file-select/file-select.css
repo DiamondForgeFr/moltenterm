@@ -200,7 +200,44 @@
     background-image: linear-gradient(var(--mt-action-wash), var(--mt-action-wash));
 }
 
-/* The hint of a drag floats over the bottom of the listing, where the bar is: the listing keeps the same room. */
-.dir-table-container.mt-has-hint .dir-table .dir-table-body {
-    padding-bottom: 46px;
+/* The panel's header chip (header/header.css has the Pill). The path of a file panel gives room before a chip does (the
+   validated mockup: the path ellipsizes, the chip keeps its words). The chip went on shrinking along with the path and
+   showed "✓ 2…": the path now takes the squeeze, and a chip that says what a gesture did (`mt-pill-folds`, set by
+   `FileTransfer.pills`) does not shrink at all (a share of a fraction of a pixel of the path's squeeze was enough to start
+   the ellipsis of its label). Only a text longer than the whole slot is cut, and its tip has it whole. */
+.block-frame-default-header .block-frame-div > .block-frame-text.preview-filename {
+    min-width: 0;
+    flex-shrink: 100;
+}
+
+.block-frame-default-header .block-frame-div > .molten-pill.mt-pill-folds {
+    flex-shrink: 0;
+    max-width: 100%;
+    margin-left: var(--mt-space-8);
+}
+
+/* Where its slot has no room left for its words, the chip keeps its mark alone, as the CI tag does where the header folds
+   (#2740, #2899): its tone and its frame stay, the label stays for assistive technology and the tip says it whole. The
+   slot is the header's own text row (the path, then the chips), so it is measured where the room is: the title, a
+   connection's name and the end buttons, which never give way, are already taken off. 110 px holds the widest words of a
+   count ("2 à déplacer", 93 px) and a few characters of the path. */
+.block-frame-default-header .block-frame-div:has(> .mt-pill-folds) {
+    container-type: inline-size;
+    container-name: molten-slot;
+}
+
+@container molten-slot (max-width: 109px) {
+    .molten-pill.mt-pill-folds {
+        position: relative;
+        padding: 0 6px;
+    }
+
+    .molten-pill.mt-pill-folds .molten-pill-label {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
 }

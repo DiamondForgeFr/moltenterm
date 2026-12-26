@@ -467,7 +467,10 @@ export class PreviewModel implements ViewModel {
             return fileInfo?.path;
         });
         this.connection = atom<Promise<string>>(async (get) => {
-            const connName = get(this.blockAtom)?.meta?.connection;
+            // MOLTENTERM-PATCH (#2899): read the name, not the whole block: any write of the block's meta (the time the
+            // panel took the focus, a filter) made this promise and the stat of the folder again, which suspended the panel
+            // and swapped the listing on screen for "Loading…" while a click was in flight.
+            const connName = get(this.connectionImmediate);
             try {
                 await this.env.rpc.ConnEnsureCommand(TabRpcClient, { connname: connName }, { timeout: 60000 });
                 globalStore.set(this.connectionError, "");

@@ -13,13 +13,13 @@ import { TabRpcClient } from "@/app/store/wshrpcutil";
 import type { LayoutTreeResizeNodeAction } from "@/layout/index";
 import { deleteLayoutModelForTab, getLayoutModelForStaticTab, LayoutTreeActionType } from "@/layout/index";
 import { goHistory } from "@/util/historyutil";
-import { atom, PrimitiveAtom } from "jotai";
 import type { DragEvent } from "react";
 import { t } from "../i18n/i18n";
 import { DurableSessions } from "../sessions/sessions-store";
 import { viewDisplayName } from "../tab-identity-ui";
-import { DragItem, DropAction, DropTarget, halfSizes, SessionDragType, tabDraggedOut } from "./drop-model";
-import { DropSession, DropState } from "./drop-session";
+import { DragItem, DropAction, DropTarget, folderRowOf, halfSizes, SessionDragType, tabDraggedOut } from "./drop-model";
+import { DropSession } from "./drop-session";
+import { panelDropStateAtom } from "./drop-state";
 import { insertBlockAtZone } from "./panel-move";
 
 // pkg/molten/panelmove: the route that moves a tab's main panel into the tab shown.
@@ -33,7 +33,7 @@ export const DraggingClass = "molten-panel-dragging";
 
 type PanelMoveResult = { blockid: string; sourceempty?: boolean; workspaceid?: string };
 
-export const panelDropStateAtom = atom(null) as PrimitiveAtom<DropState>;
+export { panelDropStateAtom };
 
 function blockMeta(blockId: string): MetaType {
     return globalStore.get(WOS.getWaveObjectAtom<Block>(WOS.makeORef("block", blockId)))?.meta;
@@ -54,12 +54,18 @@ export function hitTestPanels(x: number, y: number): DropTarget {
         }
         const blockId = elem.dataset.blockid;
         const meta = blockMeta(blockId);
+        const folder = elem.querySelector(".dir-table") != null;
         return {
             blockId,
             rect: { left: r.left, top: r.top, width: r.width, height: r.height },
             view: meta?.view ?? "",
             connection: meta?.connection ?? "",
-            folder: elem.querySelector(".dir-table") != null,
+            folder,
+            // Looked up through the whole stack under the point, not the topmost element: the layer that takes a split drop
+            // lies over the row it would hide from `elementFromPoint` (#2899).
+            folderRow: folder
+                ? folderRowOf(document.elementsFromPoint(x, y), (found) => elem.contains(found))
+                : undefined,
         };
     }
     return null;

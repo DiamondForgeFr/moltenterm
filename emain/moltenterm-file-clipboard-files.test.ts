@@ -64,7 +64,8 @@ function makeFake(
             }
             if (platform === "darwin") {
                 const paths = parseUriList(uriList);
-                fake.formats["NSFilenamesPboardType"] = `<array>${paths.map((p) => `<string>${p}</string>`).join("")}</array>`;
+                fake.formats["NSFilenamesPboardType"] =
+                    `<array>${paths.map((p) => `<string>${p}</string>`).join("")}</array>`;
             }
         },
         readFormat: async (format) => fake.formats[format] ?? "",
@@ -135,7 +136,14 @@ describe("copyFilesToClipboard", () => {
     });
 
     it("refuses what is not a list, an empty list and a list longer than one item may carry", async () => {
-        for (const value of [undefined, null, "/home/dev/work/a.md", {}, [], new Array(5001).fill("/home/dev/work/a.md")]) {
+        for (const value of [
+            undefined,
+            null,
+            "/home/dev/work/a.md",
+            {},
+            [],
+            new Array(5001).fill("/home/dev/work/a.md"),
+        ]) {
             const fake = makeFake("darwin", kinds);
             expect((await copyFilesToClipboard(value, fake)).result).toBe("invalid");
             expect(fake.written).toHaveLength(0);
@@ -227,6 +235,25 @@ describe("the files of the clipboard", () => {
         expect(await clipboardFilePaths(windows)).toEqual([]);
     });
 
+    it("does not read a text that reads like file addresses as files on macOS: a copied link, a terminal's OSC 52", async () => {
+        const mac = makeFake("darwin");
+        // Where the platform lets the plain text appear under the uri-list type, its lines are the clipboard's own text.
+        mac.formats[UriList] = "file:///etc/hosts\r\nfile:///tmp/a.md\r\n";
+        mac.text = "file:///etc/hosts\nfile:///tmp/a.md";
+        expect(await clipboardFilePaths(mac)).toEqual([]);
+        mac.text = "  file:///etc/hosts\r\n\r\nfile:///tmp/a.md  ";
+        expect(await clipboardFilePaths(mac)).toEqual([]);
+        // A list of files that a file manager put there next to its own text (the names): files.
+        mac.text = "hosts\na.md";
+        expect(await clipboardFilePaths(mac)).toEqual(["/etc/hosts", "/tmp/a.md"]);
+        mac.text = "";
+        expect(await clipboardFilePaths(mac)).toEqual(["/etc/hosts", "/tmp/a.md"]);
+        // The platform's own list is read as before, the text beside it being what it likes.
+        mac.formats["NSFilenamesPboardType"] = "<array><string>/tmp/a.md</string></array>";
+        mac.text = "file:///tmp/a.md";
+        expect(await clipboardFilePaths(mac)).toEqual(["/tmp/a.md"]);
+    });
+
     it("answers a marker that changes with the files, the formats and the text, and stays while the clipboard does", async () => {
         const fake = makeFake("linux");
         fake.formats[UriList] = "file:///tmp/a.md";
@@ -266,7 +293,14 @@ describe("pathOfFileUrl", () => {
     it("decodes an address as a whole and refuses what is not a file of this computer", () => {
         expect(pathOfFileUrl("file:///tmp/a%20b.md")).toBe("/tmp/a b.md");
         expect(pathOfFileUrl("FILE:///tmp/x")).toBe("/tmp/x");
-        for (const bad of ["", "/tmp/x", "https://x/tmp", "file://host/tmp/x", "file:///tmp/a%2Fb", "file:///tmp/a%00b"]) {
+        for (const bad of [
+            "",
+            "/tmp/x",
+            "https://x/tmp",
+            "file://host/tmp/x",
+            "file:///tmp/a%2Fb",
+            "file:///tmp/a%00b",
+        ]) {
             expect(pathOfFileUrl(bad), bad).toBeNull();
         }
     });

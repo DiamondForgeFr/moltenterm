@@ -114,6 +114,9 @@ export type TransferNotice = {
 
 const ModifierKeys = ["Shift", "Control", "Alt", "Meta"];
 
+// The class of a pill that keeps its mark alone where its slot has no room for its words (file-select.css).
+const FoldingPill = "mt-pill-folds";
+
 export class FileTransfer {
     stateAtom = atom<TransferState>(IdleTransfer) as PrimitiveAtom<TransferState>;
     noticeAtom = atom<TransferNotice>(null) as PrimitiveAtom<TransferNotice>;
@@ -132,7 +135,7 @@ export class FileTransfer {
     token: string = null;
     graceTimer: ReturnType<typeof setTimeout> = null;
     noticeTimer: ReturnType<typeof setTimeout> = null;
-    // The cut a paste in progress moves, so that its run spends it and keeps what was not moved.
+    // The cut this panel's paste has taken (transfer-clipboard.ts): given back unless its run writes, which keeps what was not moved.
     cutRecord: TransferRecord = null;
     // The run that began last, which a test waits for. It never rejects: a run reports what went wrong by its report.
     settled: Promise<void> = Promise.resolve();
@@ -265,14 +268,32 @@ export class FileTransfer {
         }
     }
 
-    // A cut writes nothing outside the window: the entries are dimmed and wait for a paste. What is pasted is this list, not
-    // the selection of that moment.
+    // A cut puts the entries on the system clipboard as a copy does, and the entries are dimmed and wait for a paste in this
+    // window, which moves them: another window or application, which does not know this record, pastes a copy of what the
+    // clipboard holds, never an older copy. Where the clipboard cannot carry them (a connection, a platform without a file
+    // list, a refusal) the cut is the window's only, as it always was. What is pasted is this list, not the selection of that
+    // moment.
     async cut(entries: readonly SelectionEntry[]): Promise<boolean> {
         const facts = this.listing();
         if (!facts.current || entries.length === 0 || this.holds()) {
             return false;
         }
         const record = this.recordOf("cut", entries, facts.conn);
+        let written: { result: string; marker: string } = { result: "failed", marker: "" };
+        if (isLocalConnName(facts.conn)) {
+            try {
+                written = await this.services.clip.copyFiles(entries.map((entry) => entry.path));
+            } catch (e) {
+                console.error(
+                    "The files could not be put on the clipboard:",
+                    e instanceof Error ? e.message : String(e)
+                );
+            }
+        }
+        if (written.result === "copied") {
+            this.clipboard.put({ ...record, marker: written.marker ?? "", onSystem: true });
+            return true;
+        }
         this.clipboard.put({ ...record, marker: (await this.readClipboard()).marker });
         return true;
     }
@@ -305,8 +326,17 @@ export class FileTransfer {
 
     private endSession(session: number) {
         if (session === this.session && this.phase === "checking") {
-            this.cutRecord = null;
+            this.releaseCut();
             this.commit(IdleTransfer);
+        }
+    }
+
+    // The paste ended without writing: a cut it had taken waits again, for any panel of the window.
+    private releaseCut() {
+        const record = this.cutRecord;
+        this.cutRecord = null;
+        if (record != null) {
+            this.clipboard.release(record);
         }
     }
 
@@ -328,8 +358,18 @@ export class FileTransfer {
             this.say("nothingToPaste");
             return;
         }
+        if (pasted.kind === "taken") {
+            this.endSession(session);
+            this.say("moving");
+            return;
+        }
         if (pasted.kind === "record") {
             const { record } = pasted;
+            if (!this.clipboard.take(record)) {
+                this.endSession(session);
+                this.say("moving");
+                return;
+            }
             this.cutRecord = record.mode === "cut" ? record : null;
             const source: TransferSource = {
                 conn: record.conn,
@@ -420,7 +460,7 @@ export class FileTransfer {
             rtn = await this.services.check(checkData(plan));
         } catch (e) {
             if (!this.stale(session)) {
-                this.cutRecord = null;
+                this.releaseCut();
                 this.commit({ phase: "report", plan, report: reportOfProblem(plan, e) });
             }
             return;
@@ -430,7 +470,7 @@ export class FileTransfer {
         }
         const checked = readCheck(plan, rtn);
         if (checked.goers.length === 0) {
-            this.cutRecord = null;
+            this.releaseCut();
             this.commit({ phase: "report", plan, report: reportOfRefusal(checked) });
             return;
         }
@@ -452,7 +492,7 @@ export class FileTransfer {
         if (this.phase !== "asking") {
             return;
         }
-        this.cutRecord = null;
+        this.releaseCut();
         this.commit(IdleTransfer);
     }
 
@@ -462,7 +502,7 @@ export class FileTransfer {
             return;
         }
         this.session++;
-        this.cutRecord = null;
+        this.releaseCut();
         this.commit(IdleTransfer);
     }
 
@@ -500,9 +540,6 @@ export class FileTransfer {
         const plan = checked.plan;
         const record = this.cutRecord;
         this.cutRecord = null;
-        if (record != null) {
-            this.clipboard.spend(record);
-        }
         const cancel = makeBulkCancel();
         this.running = cancel;
         const total = checked.goers.filter((goer) => !isRefusedReplace(answers.choice, goer)).length;
@@ -542,7 +579,7 @@ export class FileTransfer {
             this.clearGrace();
         }
         if (record != null) {
-            this.clipboard.keepRest(record, report == null ? plan.entries : notWritten(plan, report));
+            this.clipboard.settle(record, report == null ? plan.entries : notWritten(plan, report));
         }
         if (this.closed) {
             this.commit(IdleTransfer);
@@ -667,10 +704,12 @@ export class FileTransfer {
         const pills: HeaderElem[] = [];
         const record = get(this.clipboard.recordAtom);
         if (record?.mode === "cut" && record.panel === this.info.panel) {
+            const text = translateCount(locale, "fileTransfer.pill.toMove", record.entries.length);
             pills.push({
                 elemtype: "pill",
-                text: translateCount(locale, "fileTransfer.pill.toMove", record.entries.length),
-                title: translate(locale, "fileTransfer.pill.toMoveTip"),
+                text,
+                title: `${text}. ${translate(locale, "fileTransfer.pill.toMoveTip")}`,
+                className: FoldingPill,
                 tone: "neutral",
                 icon: "scissors",
             });
@@ -678,9 +717,12 @@ export class FileTransfer {
         const notice = get(this.noticeAtom);
         if (notice != null) {
             const key = `fileTransfer.notice.${notice.key}`;
+            const text = notice.count != null ? translateCount(locale, key, notice.count) : translate(locale, key);
             pills.push({
                 elemtype: "pill",
-                text: notice.count != null ? translateCount(locale, key, notice.count) : translate(locale, key),
+                text,
+                title: text,
+                className: FoldingPill,
                 tone: notice.tone,
                 icon:
                     notice.tone === "danger"

@@ -586,13 +586,18 @@ export function dragCopyKeyLabel(mac: boolean): string {
 
 // Whether a drop of these entries on this folder would do anything: not on the folder they all sit in (their drop there is
 // nothing, with the copy key held too: a copy into the same folder is a paste's, which asks about the name), and not a folder
-// into itself. Both are said by the hint rather than refused after the drop.
+// into itself, nor on a row that is one of the entries dragged (the flat list of a recursive filter shows such rows apart
+// from their folders, and a drop on one of them is not a drop on the list's root). Each is said by the hint rather than
+// refused after the drop.
 export function dropBlockedBy(
     entries: readonly SelectionEntry[],
     sourceConn: string,
     destConn: string,
     destFolder: string
 ): "here" | "itself" | null {
+    if (sameComputer(sourceConn, destConn) && entries.some((entry) => pathKey(entry.path) === pathKey(destFolder))) {
+        return "itself";
+    }
     return blockedBy("move", entries, sourceConn, destConn, destFolder);
 }
 
@@ -646,7 +651,29 @@ export type OutsideQuestion = {
 
 const Levels = ["project", "workspace", "context"];
 
-export function outsideQuestion(checked: CheckedTransfer, say: Say): OutsideQuestion {
+// The path with the home folder as "~", for a path of this computer only: a connection's paths are its own.
+export function shortenHome(path: string, home: string): string {
+    const base = pathKey(home);
+    if (base === "" || base === "/") {
+        return path;
+    }
+    if (pathKey(path) === base) {
+        return "~";
+    }
+    const key = String(path ?? "").replace(/\\/g, "/");
+    return key.startsWith(base + "/") ? "~" + key.slice(base.length) : path;
+}
+
+// Where the entries would land, as the outside question names it: the path the check resolved (a link followed to where it
+// really leads), never the folder's last segment, which a link folder makes say nothing about the place. The folder the panel
+// shows stands in when the check gave none.
+export function destinationText(checked: CheckedTransfer, home: string = localHome()): string {
+    const { dest } = checked.plan;
+    const path = checked.destPath !== "" ? checked.destPath : dest.folder;
+    return displayName(sameComputer(dest.conn, "local") ? shortenHome(path, home) : path);
+}
+
+export function outsideQuestion(checked: CheckedTransfer, say: Say, home?: string): OutsideQuestion {
     const { plan } = checked;
     const scope = plan.dest.scope;
     const level = scope != null && Levels.includes(scope.level) ? scope.level : "project";
@@ -655,7 +682,7 @@ export function outsideQuestion(checked: CheckedTransfer, say: Say): OutsideQues
         checked.goers.map(({ entry }) => entry),
         say
     );
-    const folder = folderLabel(plan.dest.folder);
+    const folder = destinationText(checked, home);
     const bound = say.t(`fileTransfer.outside.${level}.bound`, { name: displayName(scope?.name ?? "") });
     return {
         title: say.t(`fileTransfer.outside.${level}.${verb}Title`),

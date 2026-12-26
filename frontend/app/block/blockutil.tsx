@@ -271,7 +271,7 @@ export const HeaderTextElem = React.memo(({ elem, preview }: { elem: HeaderElem;
                 icon={elem.icon}
                 busy={elem.busy} // MOLTENTERM-PATCH (#1714)
                 onClick={elem.onClick}
-                className="shrink-0"
+                className={clsx("shrink-0", elem.className)} // MOLTENTERM-PATCH (#2899)
             />
         );
     }

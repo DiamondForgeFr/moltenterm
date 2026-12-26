@@ -76,12 +76,12 @@ describe("the outside the project question", () => {
     it("names what goes, where, and how far out of the bound, before anything is written", async () => {
         const html = await outside();
         expect(html).toContain("Copy outside the project?");
-        expect(html).toContain("2 files would be copied to archive, outside the project demo.");
+        expect(html).toContain("2 files would be copied to ~/work/archive, outside the project demo.");
         expect(html).toContain("Nothing is written before you answer.");
         expect(html).toContain('data-mode="copy"');
         const move = await outside("move");
         expect(move).toContain("Move outside the project?");
-        expect(move).toContain("2 files would be moved to archive");
+        expect(move).toContain("2 files would be moved to ~/work/archive");
         expect(move).toContain('data-mode="move"');
     });
 

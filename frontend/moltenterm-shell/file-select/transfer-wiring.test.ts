@@ -35,8 +35,28 @@ describe("the listing's drop", () => {
     });
 
     it("finds the folder under the pointer by the folder rows' own mark, and never makes the parent entry draggable", () => {
-        expect(Directory).toContain('closest<HTMLElement>("[data-dropfolder]")');
+        expect(Directory).toContain("folderRowOf(document.elementsFromPoint(");
         expect(Directory).toContain("canDrag: !isParent");
+    });
+
+    it("looks for the row in the whole stack under the pointer, never in the topmost element: the layer of the drag to split lies over it", () => {
+        expect(DirectoryCode).not.toContain("elementFromPoint(");
+        expect(DirectoryCode).not.toContain('closest<HTMLElement>("[data-dropfolder]")');
+        expect(Directory).toContain("document.elementsFromPoint(");
+    });
+
+    it("draws no hint and no row of its own while a split zone is shown over the panel", () => {
+        expect(Directory).toContain("splitZoneOver(splitState, model.blockId)");
+        expect(Directory).toContain("dragOver && dragItem?.transfer != null && !splitting");
+        expect(Directory).toContain("!splitting && dropTarget?.takes");
+    });
+
+    it("concludes nothing from a read that failed or stopped half way: a cut that waits keeps its entries", () => {
+        expect(DirectoryCode).toContain("let complete = false;");
+        expect(DirectoryCode).toContain("complete = true;");
+        expect(DirectoryCode).toContain("setListing({ conn, dirPath, version: refreshVersion, entries, complete });");
+        expect(DirectoryCode).toMatch(/!listing\.complete \|\|/);
+        expect(DirectoryCode).toContain("transfer.seen(");
     });
 
     it("carries the selection's entries with the row that is dragged, taken when the drag begins", () => {

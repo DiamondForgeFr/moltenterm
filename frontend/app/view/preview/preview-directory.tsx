@@ -42,7 +42,9 @@ import {
     useAfter,
 } from "../../../moltenterm-shell/file-select/file-remove-views"; // MOLTENTERM-PATCH (#2899)
 import { useDragCopyKey } from "../../../moltenterm-shell/file-select/drag-copy-key"; // MOLTENTERM-PATCH (#2899)
-import { dragHint, sameFolder } from "../../../moltenterm-shell/file-select/file-transfer"; // MOLTENTERM-PATCH (#2899)
+import { dragHint } from "../../../moltenterm-shell/file-select/file-transfer"; // MOLTENTERM-PATCH (#2899)
+import { folderRowOf } from "../../../moltenterm-shell/split/drop-model"; // MOLTENTERM-PATCH (#2899)
+import { panelDropStateAtom, splitZoneOver } from "../../../moltenterm-shell/split/drop-state"; // MOLTENTERM-PATCH (#2899)
 import {
     FileTransferHint,
     FileTransferLine,
@@ -715,8 +717,10 @@ const MemoizedTableBody = React.memo(
 
 // MOLTENTERM-PATCH (#2899): the rows with what they were read for. While another connection's or folder's listing loads,
 // the rows shown are still the old ones: the connection they came with is theirs, and nothing is done to them.
-type DirectoryListing = { conn: string; dirPath: string; version: number; entries: FileInfo[] };
-const EmptyListing: DirectoryListing = { conn: null, dirPath: null, version: -1, entries: [] };
+// `complete` is false when the read failed or stopped half way: the rows are what arrived, and nothing is concluded from
+// what is missing (a cut that waits keeps its entries).
+type DirectoryListing = { conn: string; dirPath: string; version: number; entries: FileInfo[]; complete: boolean };
+const EmptyListing: DirectoryListing = { conn: null, dirPath: null, version: -1, entries: [], complete: false };
 
 interface DirectoryPreviewProps {
     model: PreviewModel;
@@ -765,6 +769,7 @@ function DirectoryPreview({ model }: DirectoryPreviewProps) {
         let superseded = false;
         fireAndForget(async () => {
             const entries: FileInfo[] = [];
+            let complete = false;
             try {
                 const remotePath = await model.formatRemoteUri(dirPath, globalStore.get);
                 const stream = env.rpc.FileListStreamCommand(TabRpcClient, { path: remotePath }, null);
@@ -782,6 +787,7 @@ function DirectoryPreview({ model }: DirectoryPreviewProps) {
                         mimetype: "directory",
                     });
                 }
+                complete = true;
             } catch (e) {
                 console.error("Directory Read Error", e);
                 setErrorMsg({
@@ -790,7 +796,7 @@ function DirectoryPreview({ model }: DirectoryPreviewProps) {
                 });
             }
             if (!superseded) {
-                setListing({ conn, dirPath, version: refreshVersion, entries });
+                setListing({ conn, dirPath, version: refreshVersion, entries, complete });
             }
         });
         return () => {
@@ -871,17 +877,26 @@ function DirectoryPreview({ model }: DirectoryPreviewProps) {
     useEffect(() => transfer.shownFolder(folderKey), [folderKey]);
     // The entries of a cut that the folder shown does not hold any more do not wait: the whole folder judges, never a filter.
     useEffect(() => {
-        if (!listingFacts(listing, { conn, dirPath, version: globalStore.get(model.refreshVersion) }).current) {
+        if (
+            !listing.complete ||
+            !listingFacts(listing, { conn, dirPath, version: globalStore.get(model.refreshVersion) }).current
+        ) {
             return;
         }
         transfer.seen({ conn: listing.conn ?? "", dir: dirPath, paths: listing.entries.map((entry) => entry.path) });
     }, [listing]);
     const record = useTransferRecord(transfer.clipboard);
     const cutPaths = useMemo(() => cutPathsOf(record, listing.conn ?? ""), [record, listing.conn]);
-    const [dropTarget, setDropTarget] = useState<{ path: string }>(null);
+    // The folder row under a file drag, and whether it takes the drop: only a row that takes it is marked, while the hint
+    // names what a row that does not take it would have done.
+    const [dropTarget, setDropTarget] = useState<{ path: string; takes: boolean }>(null);
+    // What is drawn is what the drop does: while a split zone is shown over this panel the drop is the split's, and the
+    // panel draws no hint and no row of its own.
+    const splitState = useAtomValue(panelDropStateAtom);
+    const splitting = splitZoneOver(splitState, model.blockId);
     const transferRows = useMemo(
-        () => ({ ...NoTransferRows, cut: cutPaths, dropPath: dropTarget?.path ?? null }),
-        [cutPaths, dropTarget]
+        () => ({ ...NoTransferRows, cut: cutPaths, dropPath: !splitting && dropTarget?.takes ? dropTarget.path : null }),
+        [cutPaths, dropTarget, splitting]
     );
     const clearFilter = useCallback(() => {
         setSearchText("");
@@ -1005,34 +1020,37 @@ function DirectoryPreview({ model }: DirectoryPreviewProps) {
     });
 
     // MOLTENTERM-PATCH (#2899): a drop of the panel's entries is a move, or a copy with the platform's copy key held at the
-    // drop (FR-FILE-006 AC-8). It goes into the folder row under the pointer, or into the folder the panel shows; the rows
-    // that the entries themselves are, and the folder they all sit in, take nothing. Wave's drop copied through
-    // FileCopyCommand, which `wsh file cp` and the remote file system still use; the listing no longer does.
-    const dropDestination = (drag: TransferDrag, monitor: DropTargetMonitor): { path: string; row: boolean } => {
+    // drop (FR-FILE-006 AC-8). It goes into the folder row under the pointer, or into the folder the panel shows. A folder
+    // row under the pointer is the destination whether or not it takes the drop: the rows that the entries themselves are,
+    // and the folder they all sit in, take nothing (the hint says so), which is not a drop on the folder the panel shows (the
+    // flat list of a recursive filter has such rows). The row is found in the whole stack under the pointer: the layer of the
+    // drag to split can lie over it. Wave's drop copied through FileCopyCommand, which `wsh file cp` and the remote file
+    // system still use; the listing no longer does.
+    const dropDestination = (monitor: DropTargetMonitor): { path: string; row: boolean } => {
         const at = monitor.getClientOffset();
-        const under = at == null ? null : document.elementFromPoint(at.x, at.y)?.closest<HTMLElement>("[data-dropfolder]");
-        const path = under?.dataset.dropfolder;
-        if (path != null && !drag.entries.some((entry) => sameFolder(entry.path, path)) && transfer.canDrop(drag, path)) {
-            return { path, row: true };
-        }
-        return { path: dirPath, row: false };
+        const inside = (found: Element) => (refs.domReference.current as Element)?.contains(found) ?? true;
+        const path = at == null ? undefined : folderRowOf(document.elementsFromPoint(at.x, at.y), inside);
+        return path != null ? { path, row: true } : { path: dirPath, row: false };
     };
     const copyAtDrop = useRef<() => boolean>(() => false);
     const [{ dragOver, dragItem }, drop] = useDrop(
         () => ({
             accept: "FILE_ITEM", //a name of file drop type
             canDrop: (item: DraggedFile & { transfer?: TransferDrag }, monitor) =>
-                item.transfer != null && transfer.canDrop(item.transfer, dropDestination(item.transfer, monitor).path),
+                item.transfer != null && transfer.canDrop(item.transfer, dropDestination(monitor).path),
             hover: (item: DraggedFile & { transfer?: TransferDrag }, monitor) => {
-                const row = item.transfer == null ? null : dropDestination(item.transfer, monitor);
+                const row = item.transfer == null ? null : dropDestination(monitor);
                 const path = row?.row ? row.path : null;
-                setDropTarget((current) => (current?.path === path ? current : path == null ? null : { path }));
+                const takes = path != null && transfer.canDrop(item.transfer, path);
+                setDropTarget((current) =>
+                    current?.path === path && current?.takes === takes ? current : path == null ? null : { path, takes }
+                );
             },
             drop: (item: DraggedFile & { transfer?: TransferDrag }, monitor) => {
                 if (monitor.didDrop() || item.transfer == null) {
                     return;
                 }
-                const destination = dropDestination(item.transfer, monitor);
+                const destination = dropDestination(monitor);
                 fireAndForget(() => transfer.drop(item.transfer, destination.path, copyAtDrop.current()));
             },
             collect: (monitor) => ({
@@ -1047,7 +1065,7 @@ function DirectoryPreview({ model }: DirectoryPreviewProps) {
             setDropTarget(null);
         }
     }, [dragOver]);
-    const hintActive = dragOver && dragItem?.transfer != null;
+    const hintActive = dragOver && dragItem?.transfer != null && !splitting;
     const mac = isMacOS();
     const copyKey = useDragCopyKey(hintActive, mac);
     copyAtDrop.current = copyKey.atDrop;

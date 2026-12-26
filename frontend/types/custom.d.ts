@@ -343,6 +343,7 @@ declare global {
         title?: string;
         icon?: string;
         busy?: boolean; // MOLTENTERM-PATCH (#1714): the pill draws the domino loader (DS-SHELL-154)
+        className?: string; // MOLTENTERM-PATCH (#2899): `mt-pill-folds` keeps the mark alone in a slot with no room for the words
         onClick?: () => void;
     };
 
