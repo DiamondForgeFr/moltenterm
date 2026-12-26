@@ -159,6 +159,47 @@ describe("Move to trash", () => {
     });
 });
 
+describe("Copy, Cut and Paste", () => {
+    it("are the platform's modifier with C, X and V, in either case of the letter", () => {
+        for (const [letter, kind] of [
+            ["c", "copy"],
+            ["x", "cut"],
+            ["v", "paste"],
+        ] as const) {
+            expect(key({ key: letter, meta: true }, true)).toEqual({ kind });
+            expect(key({ key: letter.toUpperCase(), meta: true }, true)).toEqual({ kind });
+            expect(key({ key: letter, control: true }, false)).toEqual({ kind });
+            expect(key({ key: letter.toUpperCase(), control: true }, false)).toEqual({ kind });
+        }
+    });
+
+    it("are never the other platform's modifier: Ctrl with C on macOS is the terminal's interrupt, and the Windows key is not ours", () => {
+        for (const letter of ["c", "x", "v"]) {
+            expect(key({ key: letter, control: true }, true), `mac ctrl ${letter}`).toBeNull();
+            expect(key({ key: letter, meta: true }, false), `other meta ${letter}`).toBeNull();
+            expect(key({ key: letter, meta: true, control: true }, true), `mac both ${letter}`).toBeNull();
+            expect(key({ key: letter, meta: true, control: true }, false), `other both ${letter}`).toBeNull();
+        }
+    });
+
+    it("are not the chords that carry Shift or Alt: Ctrl with Shift and C is the terminal's copy, Alt is Wave's Command", () => {
+        for (const letter of ["c", "x", "v"]) {
+            for (const mac of [true, false]) {
+                const mod = mac ? { meta: true } : { control: true };
+                expect(key({ key: letter, shift: true, ...mod }, mac), `shift ${letter} ${mac}`).toBeNull();
+                expect(key({ key: letter, alt: true, ...mod }, mac), `alt ${letter} ${mac}`).toBeNull();
+            }
+        }
+    });
+
+    it("are not a plain letter, which the panel types into its filter", () => {
+        for (const letter of ["c", "x", "v", "C", "X", "V"]) {
+            expect(key({ key: letter }, true)).toBeNull();
+            expect(key({ key: letter }, false)).toBeNull();
+        }
+    });
+});
+
 describe("platform modifier of a click", () => {
     it("is Command on macOS and Ctrl elsewhere, and never both", () => {
         expect(platformMod(true, { metaKey: true, ctrlKey: false })).toBe(true);

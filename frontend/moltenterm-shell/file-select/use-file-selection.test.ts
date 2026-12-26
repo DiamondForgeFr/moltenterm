@@ -739,3 +739,172 @@ describe("a key held down", () => {
         expect(s.focus).toBe(1);
     });
 });
+
+// #2899 slices 3 and 4: Cmd or Ctrl with C, X and V reach the panel's transfer only through the listing, and only as the
+// selection says: the selection or the entry under the cursor, never the parent entry, never a held key twice.
+describe("the keys that copy, cut and paste", () => {
+    const rows = (): SelectionRow[] => [
+        { path: "/work", up: true },
+        { path: "~/work/demo/alpha.md", name: "alpha.md", isDir: false },
+        { path: "~/work/demo/bravo.md", name: "bravo.md", isDir: false },
+        { path: "~/work/demo/drafts", name: "drafts", isDir: true },
+    ];
+    const alpha = { path: "~/work/demo/alpha.md", name: "alpha.md", isDir: false };
+    const bravo = { path: "~/work/demo/bravo.md", name: "bravo.md", isDir: false };
+
+    function makeTransfer(cut = false) {
+        return {
+            copy: vi.fn(async () => "copied" as const),
+            cut: vi.fn(async () => true),
+            paste: vi.fn(async () => {}),
+            cancelCut: vi.fn(() => cut),
+        };
+    }
+
+    it("copy and cut act on the entry under the cursor when nothing is selected, and paste on the folder shown", () => {
+        const transfer = makeTransfer();
+        const s = makeSelection(rows(), { transfer, focusIndex: 1 });
+        expect(s.handleKey(press({ key: "c", meta: true }))).toBe(true);
+        expect(s.handleKey(press({ key: "x", meta: true }))).toBe(true);
+        expect(s.handleKey(press({ key: "v", meta: true }))).toBe(true);
+        expect(transfer.copy).toHaveBeenCalledExactlyOnceWith([alpha], true);
+        expect(transfer.cut).toHaveBeenCalledExactlyOnceWith([alpha]);
+        expect(transfer.paste).toHaveBeenCalledTimes(1);
+    });
+
+    it("copy and cut act on the whole selection, in the order of the listing", () => {
+        const transfer = makeTransfer();
+        const s = makeSelection(rows(), { transfer, focusIndex: 1 });
+        s.handleKey(press({ key: "ArrowDown", shift: true }));
+        s.handleKey(press({ key: "c", meta: true }));
+        s.handleKey(press({ key: "x", meta: true }));
+        expect(transfer.copy).toHaveBeenCalledExactlyOnceWith([alpha, bravo], true);
+        expect(transfer.cut).toHaveBeenCalledExactlyOnceWith([alpha, bravo]);
+    });
+
+    it("never acts on the parent entry, and takes the key all the same", () => {
+        const transfer = makeTransfer();
+        const s = makeSelection(rows(), { transfer, focusIndex: 0 });
+        expect(s.handleKey(press({ key: "c", meta: true }))).toBe(true);
+        expect(s.handleKey(press({ key: "x", meta: true }))).toBe(true);
+        expect(transfer.copy).not.toHaveBeenCalled();
+        expect(transfer.cut).not.toHaveBeenCalled();
+    });
+
+    it("asks once for a press and never for its auto-repeats, a repeat that comes first included", () => {
+        const transfer = makeTransfer();
+        const s = makeSelection(rows(), { transfer, focusIndex: 1 });
+        expect(s.handleKey(press({ key: "v", meta: true, repeat: true }))).toBe(true);
+        expect(s.handleKey(press({ key: "c", meta: true, repeat: true }))).toBe(true);
+        expect(transfer.paste).not.toHaveBeenCalled();
+        expect(transfer.copy).not.toHaveBeenCalled();
+        s.handleKey(press({ key: "v", meta: true }));
+        for (let i = 0; i < 4; i++) {
+            expect(s.handleKey(press({ key: "v", meta: true, repeat: true }))).toBe(true);
+        }
+        expect(transfer.paste).toHaveBeenCalledTimes(1);
+    });
+
+    it("uses Ctrl off macOS, and leaves Ctrl on macOS to the terminal", () => {
+        const transfer = makeTransfer();
+        const other = makeSelection(rows(), { transfer, mac: false, focusIndex: 1 });
+        expect(other.handleKey(press({ key: "c", control: true }))).toBe(true);
+        expect(transfer.copy).toHaveBeenCalledTimes(1);
+        const mac = makeSelection(rows(), { transfer, mac: true, focusIndex: 1 });
+        expect(mac.handleKey(press({ key: "c", control: true }))).toBe(false);
+        expect(other.handleKey(press({ key: "c", control: true, shift: true }))).toBe(false);
+        expect(transfer.copy).toHaveBeenCalledTimes(1);
+    });
+
+    it("leaves the keys to the filter's text while it holds text and nothing was selected since, but not paste", () => {
+        const transfer = makeTransfer();
+        const s = makeSelection(rows(), { transfer, filterText: "br", focusIndex: 2 });
+        expect(s.handleKey(press({ key: "c", meta: true }))).toBe(false);
+        expect(s.handleKey(press({ key: "x", meta: true }))).toBe(false);
+        expect(transfer.copy).not.toHaveBeenCalled();
+        expect(transfer.cut).not.toHaveBeenCalled();
+        expect(s.handleKey(press({ key: "v", meta: true }))).toBe(true);
+        expect(transfer.paste).toHaveBeenCalledTimes(1);
+        s.handleKey(press({ key: "ArrowDown" }));
+        expect(s.handleKey(press({ key: "c", meta: true }))).toBe(true);
+        expect(transfer.copy).toHaveBeenCalledTimes(1);
+    });
+
+    it("waits while the cursor's place is nobody's choice, and when the listing is empty", () => {
+        const transfer = makeTransfer();
+        const lost = makeSelection(rows(), { transfer, focusIndex: 1 });
+        lost.lost = true;
+        expect(lost.handleKey(press({ key: "c", meta: true }))).toBe(true);
+        expect(transfer.copy).not.toHaveBeenCalled();
+        const empty = makeSelection([], { transfer });
+        expect(empty.handleKey(press({ key: "x", meta: true }))).toBe(true);
+        expect(transfer.cut).not.toHaveBeenCalled();
+    });
+
+    it("leaves the keys alone when the panel has no transfer, so the page's own copy keeps working", () => {
+        const s = makeSelection(rows(), { focusIndex: 1 });
+        for (const letter of ["c", "x", "v"]) {
+            expect(s.handleKey(press({ key: letter, meta: true })), letter).toBe(false);
+        }
+    });
+
+    it("leaves a key typed into a real field to that field", () => {
+        class FakeElement {
+            tagName = "INPUT";
+            isContentEditable = false;
+            contentEditable = "inherit";
+            classList = { contains: (_name: string) => false };
+        }
+        vi.stubGlobal("HTMLElement", FakeElement);
+        vi.stubGlobal("document", { activeElement: new FakeElement() });
+        const transfer = makeTransfer();
+        const s = makeSelection(rows(), { transfer, focusIndex: 1 });
+        expect(s.handleKey(press({ key: "c", meta: true }))).toBe(false);
+        expect(s.handleKey(press({ key: "v", meta: true }))).toBe(false);
+        expect(transfer.copy).not.toHaveBeenCalled();
+        expect(transfer.paste).not.toHaveBeenCalled();
+    });
+
+    it("lets Escape go of a cut that waits before it touches the selection or the filter", () => {
+        const transfer = makeTransfer(true);
+        const s = makeSelection(rows(), { transfer, focusIndex: 1 });
+        s.handleKey(press({ key: "ArrowDown", shift: true }));
+        expect(s.count).toBe(2);
+        expect(s.handleKey(press({ key: "Escape" }))).toBe(true);
+        expect(transfer.cancelCut).toHaveBeenCalledWith(rows().map((row) => row.path));
+        expect(s.count).toBe(2);
+        transfer.cancelCut.mockReturnValue(false);
+        expect(s.handleKey(press({ key: "Escape" }))).toBe(true);
+        expect(s.count).toBe(1);
+    });
+});
+
+describe("what a drag carries", () => {
+    const rows = (): SelectionRow[] => [
+        { path: "/work", up: true },
+        { path: "~/work/demo/alpha.md", name: "alpha.md", isDir: false },
+        { path: "~/work/demo/bravo.md", name: "bravo.md", isDir: false },
+        { path: "~/work/demo/drafts", name: "drafts", isDir: true },
+    ];
+
+    it("is the whole selection when the grabbed row is one of several selected, in the order of the listing", () => {
+        const s = makeSelection(rows(), { focusIndex: 1 });
+        s.handleKey(press({ key: "ArrowDown", shift: true }));
+        s.handleKey(press({ key: "ArrowDown", shift: true }));
+        expect(s.dragEntries(2).map((entry) => entry.name)).toEqual(["alpha.md", "bravo.md", "drafts"]);
+    });
+
+    it("is the grabbed row alone when it is not part of the selection, and when one entry only is selected", () => {
+        const s = makeSelection(rows(), { focusIndex: 1 });
+        s.handleKey(press({ key: "ArrowDown", shift: true }));
+        expect(s.dragEntries(3)).toEqual([{ path: "~/work/demo/drafts", name: "drafts", isDir: true }]);
+        const single = makeSelection(rows(), { focusIndex: 1 });
+        expect(single.dragEntries(2)).toEqual([{ path: "~/work/demo/bravo.md", name: "bravo.md", isDir: false }]);
+    });
+
+    it("is nothing for the parent entry, which is not dragged, and for a row that is not there", () => {
+        const s = makeSelection(rows(), { focusIndex: 1 });
+        expect(s.dragEntries(0)).toEqual([]);
+        expect(s.dragEntries(40)).toEqual([]);
+    });
+});

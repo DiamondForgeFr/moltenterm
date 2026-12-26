@@ -1,0 +1,91 @@
+// Copyright 2026, DiamondForge
+// SPDX-License-Identifier: AGPL-3.0-only
+
+// Where copy, cut, paste and drag stand in the panel (FR-FILE-006 AC-8, AC-9, AC-11, AC-12, TC-FILE-008): on the panel's
+// model, drawn by the listing's view, with one drop that goes through the engine's check and no longer through the copy of
+// `wsh file cp`. The files are read when the file is collected: a test's own 5 s must not pay for reading them.
+
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { copyKeyHeld } from "./drag-copy-key";
+
+const Directory = readFileSync(new URL("../../app/view/preview/preview-directory.tsx", import.meta.url), "utf8");
+const DirectoryCode = Directory.replace(/\/\/.*$/gm, "").replace(/\{\/\*[\s\S]*?\*\/\}/g, "");
+const Model = readFileSync(new URL("../../app/view/preview/preview-model.tsx", import.meta.url), "utf8");
+const Env = readFileSync(new URL("../../app/view/preview/previewenv.ts", import.meta.url), "utf8");
+const Transfer = readFileSync(new URL("../../app/view/preview/preview-file-transfer.ts", import.meta.url), "utf8");
+const Preload = readFileSync(new URL("../../../emain/preload.ts", import.meta.url), "utf8");
+const Selection = readFileSync(new URL("./use-file-selection.ts", import.meta.url), "utf8");
+
+describe("the listing's drop", () => {
+    it("goes through the engine's check and run, never through the copy that `wsh file cp` uses", () => {
+        expect(DirectoryCode).not.toContain("FileCopyCommand");
+        expect(DirectoryCode).not.toContain("handleDropCopy");
+        expect(Directory).toContain("transfer.drop(item.transfer, destination.path, copyAtDrop.current())");
+        expect(Directory).toContain("transfer.canDrop(");
+    });
+
+    it("is one drop target for the whole listing, not one per row", () => {
+        expect(Directory.match(/useDrop\(/g)).toHaveLength(1);
+    });
+
+    it("reads the copy key at the drop, from the platform's own drag events", () => {
+        expect(Directory).toContain("copyAtDrop.current = copyKey.atDrop");
+        expect(Directory).toContain("useDragCopyKey(hintActive, mac)");
+    });
+
+    it("finds the folder under the pointer by the folder rows' own mark, and never makes the parent entry draggable", () => {
+        expect(Directory).toContain('closest<HTMLElement>("[data-dropfolder]")');
+        expect(Directory).toContain("canDrag: !isParent");
+    });
+
+    it("carries the selection's entries with the row that is dragged, taken when the drag begins", () => {
+        expect(Directory).toContain("selection.dragEntries(idx)");
+        expect(Selection).toContain("dragEntries(index: number)");
+    });
+});
+
+describe("the panel's model", () => {
+    it("holds the transfer next to the removal, and takes the controller down with the panel", () => {
+        expect(Model).toContain("fileTransfer = makePreviewFileTransfer(this)");
+        expect(Model).toContain("this.fileTransfer.held = () => this.fileRemove.busy || this.give.draft != null;");
+        expect(Transfer).toContain("attachFileTransfer(");
+    });
+
+    it("shows what waits to be moved in the panel's header", () => {
+        expect(Model).toContain("viewTextChildren.push(...this.fileTransfer.pills(get))");
+    });
+
+    it("is given the engine's three calls, and nothing else of the transfer", () => {
+        for (const call of ["FileTransferCheckCommand", "FileTransferCommand", "FileTransferCancelCommand"]) {
+            expect(Env, call).toContain(call);
+            expect(Transfer, call).toContain(call);
+        }
+    });
+
+    it("reaches the system clipboard only through the preload's two guarded channels", () => {
+        expect(Transfer).toContain("copyFilesToClipboard");
+        expect(Transfer).toContain("readClipboardFiles");
+        expect(Preload).toContain("moltenterm-copy-files");
+        expect(Preload).toContain("moltenterm-read-clipboard-files");
+    });
+
+    it("is marked as a patch of a Wave file, in each file of Wave's that it touches", () => {
+        for (const source of [Directory, Model, Env]) {
+            expect(source).toContain("MOLTENTERM-PATCH (#2899)");
+        }
+    });
+});
+
+describe("the key that makes a drop a copy", () => {
+    it("is Option on macOS and Ctrl elsewhere, and never the other platform's modifier", () => {
+        expect(copyKeyHeld({ altKey: true }, true)).toBe(true);
+        expect(copyKeyHeld({ ctrlKey: true }, true)).toBe(false);
+        expect(copyKeyHeld({ metaKey: true }, true)).toBe(false);
+        expect(copyKeyHeld({ ctrlKey: true }, false)).toBe(true);
+        expect(copyKeyHeld({ altKey: true }, false)).toBe(false);
+        expect(copyKeyHeld({ metaKey: true }, false)).toBe(false);
+        expect(copyKeyHeld({}, true)).toBe(false);
+        expect(copyKeyHeld({}, false)).toBe(false);
+    });
+});

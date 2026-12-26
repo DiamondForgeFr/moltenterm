@@ -9,6 +9,12 @@
 // nothing is touched on any disk. ?conn=dev-box shows the folder as one of a connection (no trash: Delete permanently),
 // ?slow=<ms> makes each entry take that long (the line of a long run), ?refuse=a.md,b.md makes those entries refuse
 // ("Permission denied") and ?gone=c.md makes them already missing.
+// Copy, cut, paste and drag (slices 3 and 4) run against the invented folders through a stand-in for the engine's three calls:
+// a copy or a move changes the folders below and nothing else. ?taken=a.md,b.md puts those names in the archive folder (a
+// name that clashes), ?project=1 links the workspace to the atlas folder (a bound), ?outside=drafts names the folders the
+// engine says are outside the bound, and ?slow, ?refuse and ?gone apply to the transfer as they do to the trash. A bounded
+// panel spells its folder and the project with "~", as every path after a first move is spelled: the preview has no
+// backend to expand it, and the panel's own check then compares the text.
 // Nothing is saved and nothing is read: the folder is the one below.
 
 import { Block } from "@/app/block/block";
@@ -25,7 +31,7 @@ import "../../moltenterm-shell/molten-button.css";
 import "../../moltenterm-shell/moltenterm-shell.css";
 import "../../moltenterm-shell/suite/button.css";
 import { makeMockNodeModel } from "../mock/mock-node-model";
-import type { MockWaveEnv } from "../mock/mockwaveenv";
+import { PreviewWorkspaceId, type MockWaveEnv } from "../mock/mockwaveenv";
 import { useRpcOverride, useRpcStreamOverride } from "../mock/use-rpc-override";
 
 const query = new URLSearchParams(globalThis.location?.search);
@@ -51,6 +57,9 @@ const Connection = query.get("conn") ?? "";
 const SlowMs = Number(query.get("slow")) || 0;
 const Refused = new Set((query.get("refuse") ?? "").split(",").filter(Boolean));
 const Gone = new Set((query.get("gone") ?? "").split(",").filter(Boolean));
+const Taken = (query.get("taken") ?? "").split(",").filter(Boolean);
+const Outside = new Set((query.get("outside") ?? "").split(",").filter(Boolean));
+const Bounded = query.get("project") === "1";
 
 type Entry = { name: string; kind: string; size: number; day: number; hm: string; dir?: boolean };
 
@@ -82,7 +91,7 @@ const Folders: Record<string, Entry[]> = {
     [Root]: RootEntries,
     [`${Root}/handbook`]: [],
     [`${Root}/src`]: [],
-    [`${Docs}/archive`]: [],
+    [`${Docs}/archive`]: Taken.map((name) => ({ name, kind: "text/markdown", size: 900, day: 10, hm: "10:00" })),
     [`${Docs}/assets`]: [],
     [`${Docs}/drafts`]: [],
 };
@@ -136,6 +145,39 @@ function afterSlowMs(): Promise<void> {
     return new Promise((resolve) => setTimeout(resolve, SlowMs));
 }
 
+function entryAt(path: string): Entry | undefined {
+    const name = path.split("/").pop();
+    return (Folders[dirOf(path)] ?? []).find((entry) => entry.name === name);
+}
+
+// "a.md" becomes "a (2).md" when the folder holds "a.md" already, and "a (3).md" when it holds that one too.
+function keepBothName(folder: string, name: string): string {
+    const dot = name.lastIndexOf(".");
+    const stem = dot > 0 ? name.slice(0, dot) : name;
+    const ext = dot > 0 ? name.slice(dot) : "";
+    const present = new Set((Folders[folder] ?? []).map((entry) => entry.name));
+    for (let n = 2; ; n++) {
+        const next = `${stem} (${n})${ext}`;
+        if (!present.has(next)) {
+            return next;
+        }
+    }
+}
+
+const CanceledTokens = new Set<string>();
+
+// The stand-in for one call of the engine: it takes SlowMs in steps, so a Stop that cancels its token ends it at once.
+async function slowStep(token: string): Promise<boolean> {
+    const step = 50;
+    for (let waited = 0; waited < SlowMs; waited += step) {
+        if (CanceledTokens.has(token)) {
+            return false;
+        }
+        await new Promise((resolve) => setTimeout(resolve, step));
+    }
+    return !CanceledTokens.has(token);
+}
+
 function expandHome(path: string): string {
     return path === "~" || path.startsWith("~/") ? Home + path.slice(1) : path;
 }
@@ -156,7 +198,7 @@ export default function FileSelectPreview() {
             version: 1,
             meta: {
                 view: "preview",
-                file: Docs,
+                file: Bounded ? shown(Docs) : Docs,
                 ...(Connection ? { connection: Connection } : {}),
             } as Record<string, unknown>,
         };
@@ -175,6 +217,25 @@ export default function FileSelectPreview() {
             };
         }
         (getApi() as { getHomeDir: () => string }).getHomeDir = () => Home;
+        if (Bounded) {
+            mock.mockSetWaveObj(`workspace:${PreviewWorkspaceId}`, {
+                otype: "workspace",
+                oid: PreviewWorkspaceId,
+                version: 1,
+                name: "Atlas",
+                tabids: [],
+                meta: { "molten:project": shown(Root) },
+            } as unknown as WaveObj);
+        }
+        // The system clipboard of the window: what a copy put there, as a list of files and a marker that changes with it.
+        const clipboard = { marker: "", files: [] as string[], count: 0 };
+        mock.electron.copyFilesToClipboard = async (paths: string[]) => {
+            clipboard.count++;
+            clipboard.marker = `preview-${clipboard.count}`;
+            clipboard.files = paths.map(expandHome);
+            return { result: "copied" as const, marker: clipboard.marker };
+        };
+        mock.electron.readClipboardFiles = async () => ({ marker: clipboard.marker, files: [...clipboard.files] });
         mock.electron.trashItem = async (shownPath: string) => {
             await afterSlowMs();
             const path = expandHome(shownPath);
@@ -241,6 +302,77 @@ export default function FileSelectPreview() {
             throw new Error(`cannot delete file "${path}": remove ${path}: permission denied`);
         }
         removeFromFolder(path);
+    });
+    useRpcOverride("FileTransferCheckCommand", async (_client, data: CommandFileTransferCheckData) => {
+        const dest = pathOf({ path: data.desturi });
+        const present = new Set((Folders[dest] ?? []).map((entry) => entry.name));
+        const seen = new Set<string>();
+        const entries: FileTransferCheckEntry[] = data.srcuris.map((srcuri) => {
+            const path = pathOf({ path: srcuri });
+            const name = path.split("/").pop();
+            const found = entryAt(path);
+            if (found == null) {
+                return { srcuri, name, code: "missing" };
+            }
+            const kind = found.dir ? "folder" : "file";
+            const sameName = seen.has(name);
+            seen.add(name);
+            const clash = present.has(name);
+            return {
+                srcuri,
+                name,
+                kind,
+                clash: clash || undefined,
+                clashkind: clash ? kind : undefined,
+                samename: sameName || undefined,
+                replacemerges: (clash && found.dir) || undefined,
+                keepname: clash || sameName ? keepBothName(dest, name) : undefined,
+            };
+        });
+        const outside = Bounded && Outside.has(dest.split("/").pop());
+        return {
+            destpath: shown(dest),
+            outside: outside || undefined,
+            boundpath: outside ? shown(Root) : undefined,
+            entries,
+            clashes: entries.filter((entry) => entry.clash === true).length,
+        };
+    });
+    useRpcOverride("FileTransferCommand", async (_client, data: CommandFileTransferData) => {
+        const from = pathOf({ path: data.srcuri });
+        const to = pathOf({ path: data.desturi });
+        const name = from.split("/").pop();
+        if (SlowMs > 0 && !(await slowStep(data.token))) {
+            return { status: "canceled" };
+        }
+        const found = entryAt(from);
+        if (found == null || Gone.has(name)) {
+            return { status: "error", code: "missing" };
+        }
+        if (Refused.has(name)) {
+            return { status: "error", code: "permission" };
+        }
+        let target = name;
+        if ((Folders[to] ?? []).some((entry) => entry.name === name)) {
+            if (data.onclash === "skip") {
+                return { status: "skipped" };
+            }
+            if (data.onclash === "keepboth") {
+                target = keepBothName(to, name);
+            } else if (data.onclash === "replace") {
+                Folders[to] = Folders[to].filter((entry) => entry.name !== name);
+            } else {
+                return { status: "clash" };
+            }
+        }
+        Folders[to] = [...(Folders[to] ?? []), { ...found, name: target }];
+        if (data.move) {
+            removeFromFolder(from);
+        }
+        return { status: "done", path: shown(`${to}/${target}`), destpath: shown(to) };
+    });
+    useRpcOverride("FileTransferCancelCommand", async (_client, data: { token: string }) => {
+        CanceledTokens.add(data.token);
     });
     useRpcOverride("FileListCommand", async (_client, data: FileListData) => {
         const path = pathOf(data);
