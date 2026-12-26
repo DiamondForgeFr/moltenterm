@@ -127,6 +127,7 @@ describe("the batch merge and the queue are rows inside a block (#2753)", () => 
                 <MergeReportMessage
                     report={{ merged: [2753, 2748], needs: [], drafts: [], read: 0, base: "develop", seq: 1, ...extra }}
                     onHandOver={() => {}}
+                    onLater={() => {}}
                     onClose={() => {}}
                     onGoTo={() => {}}
                 />

@@ -91,7 +91,14 @@ export function reportOfRead(
             if (into.some((n) => n.number === impact.number)) {
                 continue;
             }
-            into.push({ number: impact.number, after: m, paths: impact.paths, pathcount: impact.pathcount });
+            const at = Date.parse(mergedNow.get(m)?.mergedat ?? "");
+            into.push({
+                number: impact.number,
+                after: m,
+                paths: impact.paths,
+                pathcount: impact.pathcount,
+                mergedat: Number.isNaN(at) ? undefined : at,
+            });
         }
     }
     const titles: Record<number, string> = {};
@@ -115,6 +122,12 @@ export function reportOfRead(
 
 function mergedItem(item: BatchItem): boolean {
     return item.state === "merged" || (item.state === "skipped" && item.reason === "mergedaway");
+}
+
+// mergedSince: the PRs a queue run merged at `since` or later, each by the time its own item holds (the run's end for an
+// item that holds none, a run saved before the items held theirs): a queue resumed after a restart has merges of both.
+export function mergedSince(run: BatchRun, since: number): number[] {
+    return run.items.filter((it) => mergedItem(it) && (it.endedat ?? run.endedat ?? 0) >= since).map((it) => it.number);
 }
 
 // The developer took it out of the queue themselves: nothing to say about it.
@@ -293,6 +306,12 @@ function runLeavesAlone(run: ReportRun): boolean {
     return run.state === "done" && run.left.length === 0;
 }
 
+// runAsks: the message holds a queue run that asks something of the developer: it stopped, was cancelled or was
+// interrupted, and some of its PRs are left.
+export function runAsks(report: MergeReport): boolean {
+    return report?.run != null && !runLeavesAlone(report.run);
+}
+
 // withoutRead: what the developer has not read yet of the report; null when nothing is left of it. Each fact is spent on
 // its own once it was read: a merge, a run, a rebase need. A need is not spent with the merge it follows (the merge may
 // have been read, and left by itself, before GitHub told what it put in conflict): it is a message about that need
@@ -303,30 +322,48 @@ export function withoutRead(report: MergeReport, dir: string, view: LedgerView):
         return null;
     }
     const merged = report.merged.filter((n) => !view.mergedRead(dir, n));
-    const needs = report.needs.filter((n) => !view.needRead(dir, n.number, n.after));
+    const needs = report.needs.filter((n) => !view.needRead(dir, n.number, n.after, n.mergedat));
     const drafts = report.drafts.filter((n) => !view.mergedRead(dir, n.after));
     const unreadRun = report.run != null && !view.runRead(dir, report.run.id) ? report.run : undefined;
     const run = unreadRun != null && (merged.length > 0 || !runLeavesAlone(unreadRun)) ? unreadRun : undefined;
-    const unread: MergeReport = { ...report, merged, needs, drafts, run };
+    const unread: MergeReport = {
+        ...report,
+        merged,
+        needs,
+        drafts,
+        run,
+        failures: needs.length > 0 ? report.failures : undefined,
+    };
     return reportIsEmpty(unread) ? null : unread;
 }
 
-// withoutTold: what is left of a message once what another message told, as the developer saw it, was dealt with: what
-// joined it meanwhile stays, whole and unread. null when nothing is left.
+// withoutTold: what is left of a message once its rebase needs, as the developer saw them, were answered: the merges and
+// the needs it told go, and so does a run that asks nothing. A run that asks something (it stopped, was cancelled,
+// was interrupted) stays, and what joined the message meanwhile stays, whole and unread. null when nothing is left.
+// The message gained something, and is told again, only when what stays is not the run it already told.
 export function withoutTold(report: MergeReport, told: MergeReport): MergeReport {
     if (report == null) {
         return null;
     }
     const sameNeed = (a: AfterMergeNeed, b: AfterMergeNeed) => a.number === b.number && a.after === b.after;
+    const answeredRun = report.run != null && report.run.id === told.run?.id && !runAsks(told);
     const rest: MergeReport = {
         ...report,
         merged: report.merged.filter((n) => !told.merged.includes(n)),
         needs: report.needs.filter((n) => !told.needs.some((o) => sameNeed(o, n))),
         drafts: report.drafts.filter((n) => !told.merged.includes(n.after)),
-        run: report.run != null && report.run.id === told.run?.id ? undefined : report.run,
+        run: answeredRun ? undefined : report.run,
         failures: undefined,
     };
-    return reportIsEmpty(rest) ? null : rest;
+    if (reportIsEmpty(rest)) {
+        return null;
+    }
+    const gained =
+        rest.merged.length > 0 ||
+        rest.needs.length > 0 ||
+        rest.drafts.length > 0 ||
+        (rest.run != null && !sameRun(rest.run, told.run));
+    return gained ? { ...rest, seq: report.seq + 1 } : rest;
 }
 
 // readOf: what the developer read when the message left: the merges, the run and the needs it told.
@@ -336,6 +373,13 @@ export function readOf(report: MergeReport): ReadParts {
         run: report.run?.id,
         needs: report.needs.map((n) => ({ number: n.number, after: n.after })),
     };
+}
+
+// answeredOf: what the developer read when they answered the rebase needs (put them off, or handed them over): the
+// merges and the needs the message told, and its run only when that run asks nothing. A stop is not read by an answer
+// about a rebase: it stays unread, and unspent at wavesrv, for its own buttons.
+export function answeredOf(report: MergeReport): ReadParts {
+    return { ...readOf(report), run: runAsks(report) ? undefined : report.run?.id };
 }
 
 // splitByRun: the merges of a GitHub read that belong to a merge queue still running, held until it ends so that one

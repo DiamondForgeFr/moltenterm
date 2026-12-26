@@ -12,7 +12,7 @@
 import { cn } from "@/util/util";
 import { useAtomValue } from "jotai";
 import { ArrowRight, X } from "lucide-react";
-import { Fragment, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useLayoutEffect, useRef, useState } from "react";
 import { useT, useTCount } from "../i18n/i18n";
 import { flowClass, useFlowList, useGlowPass } from "../molten-motion";
 import { MoltenButton } from "../suite/button";
@@ -39,6 +39,7 @@ export function MergeReportMessage({
     busy,
     exiting,
     onHandOver,
+    onLater,
     onClose,
     onGoTo,
     hasCard,
@@ -50,6 +51,8 @@ export function MergeReportMessage({
     // The message melts away: it asks nothing and counts nothing any more.
     exiting?: boolean;
     onHandOver: () => void;
+    // "Later" answers the rebases only: a queue that stopped stays in the message, which then has its own buttons.
+    onLater: () => void;
     onClose: () => void;
     onGoTo: (number: number) => void;
     // The PRs that have a card to go to: "Go to" is offered for those only.
@@ -66,6 +69,7 @@ export function MergeReportMessage({
         activity,
         onDue: onClose,
     });
+    const keep = useFocusKept();
     if (report == null) {
         return null;
     }
@@ -78,6 +82,7 @@ export function MergeReportMessage({
                 return (
                     <MoltenButton
                         key={action}
+                        ref={keep.watch}
                         variant="secondary"
                         size="sm"
                         type="button"
@@ -95,10 +100,11 @@ export function MergeReportMessage({
                 return (
                     <MoltenButton
                         key={action}
+                        ref={keep.watch}
                         variant="secondary"
                         size="sm"
                         type="button"
-                        onClick={onClose}
+                        onClick={onLater}
                         className="flex shrink-0 items-center leading-4"
                         data-testid="reviews-report-later"
                     >
@@ -109,6 +115,7 @@ export function MergeReportMessage({
                 return (
                     <MoltenButton
                         key={action}
+                        ref={keep.watch}
                         variant="secondary"
                         size="sm"
                         type="button"
@@ -124,6 +131,7 @@ export function MergeReportMessage({
                 return (
                     <MoltenButton
                         key={action}
+                        ref={keep.watch}
                         variant="secondary"
                         size="sm"
                         type="button"
@@ -177,7 +185,9 @@ export function MergeReportMessage({
                     ) : null}
                 </span>
                 {actions.length > 0 ? (
-                    <span className="ml-auto inline-flex flex-wrap items-center gap-1.5">{actions.map(button)}</span>
+                    <span ref={keep.actions} className="ml-auto inline-flex flex-wrap items-center gap-1.5">
+                        {actions.map(button)}
+                    </span>
                 ) : null}
             </div>
         </Callout>
@@ -196,6 +206,7 @@ export function MergeReportSlot({
     blockId,
     inBlock,
     onHandOver,
+    onLater,
     onClose,
     onGoTo,
     hasCard,
@@ -209,6 +220,7 @@ export function MergeReportSlot({
     // The message is a flat row of a section's block, with what follows it (the merge queue) as the next rows.
     inBlock?: boolean;
     onHandOver: () => void;
+    onLater: () => void;
     onClose: () => void;
     onGoTo: (number: number) => void;
     hasCard?: (number: number) => boolean;
@@ -240,6 +252,7 @@ export function MergeReportSlot({
                     busy={busy}
                     blockId={blockId}
                     onHandOver={onHandOver}
+                    onLater={onLater}
                     onClose={onClose}
                     onGoTo={onGoTo}
                     hasCard={hasCard}
@@ -259,6 +272,7 @@ function MergeReportEntry({
     busy,
     blockId,
     onHandOver,
+    onLater,
     onClose,
     onGoTo,
     hasCard,
@@ -270,6 +284,7 @@ function MergeReportEntry({
     busy: boolean;
     blockId?: string;
     onHandOver: () => void;
+    onLater: () => void;
     onClose: () => void;
     onGoTo: (number: number) => void;
     hasCard?: (number: number) => boolean;
@@ -304,6 +319,7 @@ function MergeReportEntry({
                 exiting={exiting}
                 blockId={blockId}
                 onHandOver={onHandOver}
+                onLater={onLater}
                 onClose={onClose}
                 onGoTo={onGoTo}
                 hasCard={hasCard}
@@ -353,4 +369,46 @@ export function handFocusOver(
     }
     target.focus({ preventScroll: true });
     return true;
+}
+
+// keepFocusIn: the button that held the focus went and the message stays (Later gives its place to "Go to PR #N" and
+// Close when a stop is left): the focus moves to the first button that stays, unless it already went somewhere on
+// purpose, so the keyboard is never left on the page.
+export function keepFocusIn(
+    actions: { querySelector: (selector: string) => { focus: (options?: FocusOptions) => void } },
+    active: unknown,
+    page: unknown
+): boolean {
+    if (actions == null || (active != null && active !== page)) {
+        return false;
+    }
+    const target = actions.querySelector("button");
+    if (target == null) {
+        return false;
+    }
+    target.focus({ preventScroll: true });
+    return true;
+}
+
+// useFocusKept: each button of the message says, as React takes it away, whether it held the focus (it is still the active
+// element then, whatever the browser does with a removed element's focus events); once the message is drawn again, the
+// focus goes to a button that stays.
+function useFocusKept() {
+    const lost = useRef(false);
+    const actions = useRef<HTMLSpanElement>(null);
+    const watch = useCallback((button: HTMLButtonElement) => {
+        return () => {
+            if (document.activeElement === button) {
+                lost.current = true;
+            }
+        };
+    }, []);
+    useLayoutEffect(() => {
+        if (!lost.current) {
+            return;
+        }
+        lost.current = false;
+        keepFocusIn(actions.current, document.activeElement, document.body);
+    });
+    return { watch, actions };
 }

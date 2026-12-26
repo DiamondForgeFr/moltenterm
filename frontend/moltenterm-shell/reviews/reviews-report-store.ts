@@ -6,7 +6,8 @@
 // the developer read is kept per merge, per queue run and per rebase need (reviews-report-ledger.ts), in every view of the
 // app: a source that speaks late brings back only what was not read, and a rebase need found after its merge was read is
 // a message of its own. A queue run the developer read is dismissed at wavesrv too, so it does not come back after a
-// restart either. Only the merges of a queue run still running wait for its end (they are in the run, which a restart
+// restart either; putting a rebase off or handing it over reads the rebase only, and a queue run that asks something
+// stays, unread, until the developer closes it. Only the merges of a queue run still running wait for its end (they are in the run, which a restart
 // reports as interrupted); what asks something of the developer is shown as soon as it is known.
 
 import { globalStore } from "@/app/store/jotaiStore";
@@ -16,12 +17,15 @@ import { BatchRuns } from "./reviews-batch-client";
 import { batchActive, type BatchRun } from "./reviews-batch-model";
 import type { Forecast } from "./reviews-forecast-model";
 import {
+    answeredOf,
     joinReports,
+    mergedSince,
     pruneReport,
     readOf,
     reportIsEmpty,
     reportOfRead,
     reportOfRun,
+    runAsks,
     sameReport,
     splitByRun,
     withoutRead,
@@ -194,16 +198,16 @@ export class MergeReports {
         const heldNow = held != null && listed != null ? pruneReport(held, listed) : held;
         const account = reportOfRun(run, this.nowOf());
         if (account != null && this.justEnded(run)) {
-            this.noteHappened(dir, account.merged);
+            this.noteHappened(dir, mergedSince(run, this.startedAt));
         }
         this.add(dir, joinReports(heldNow, account));
     }
 
-    // A queue that ended while this session was open and a moment ago: not one that ended while the app was closed, or
-    // before this session, which the message still tells but which Brokk was not there for.
+    // A queue that ended a moment ago: its message tells it, and Brokk smiles at the merges made while this session was
+    // open, not at those of a queue that was resumed after a restart and made before it, or that ended while the app was
+    // closed.
     private justEnded(run: BatchRun): boolean {
-        const ended = run.endedat ?? 0;
-        return ended >= this.startedAt && this.nowOf() - ended <= JustHappenedMs;
+        return this.nowOf() - (run.endedat ?? 0) <= JustHappenedMs;
     }
 
     private add(dir: string, report: MergeReport) {
@@ -278,6 +282,22 @@ export class MergeReports {
         }
     }
 
+    // later: "Later" on a rebase to hand over answers the rebase needs, and nothing else: they and the merges the message
+    // told are read and leave, here and in every view. A queue run that asks something stays, unread and not dismissed,
+    // with its own buttons: putting a rebase off does not read a stop. Without such a run, it closes the message.
+    later(dir: string) {
+        const report = globalStore.get(this.reportsAtom)[dir];
+        if (report == null) {
+            return;
+        }
+        if (!runAsks(report)) {
+            this.close(dir);
+            return;
+        }
+        this.ledger.markRead(dir, answeredOf(report));
+        this.replace(dir, withoutTold(report, report));
+    }
+
     // The run is dismissed only while it is still the project's current one: wavesrv dismisses the current run of the
     // folder and the base whatever id is sent, so an older run's message must not dismiss a newer queue's.
     private dismissRun(dir: string, id: string, base: string) {
@@ -345,24 +365,27 @@ export class MergeReports {
         this.settleHandOver(dir, told, handed, lines, gaveUp);
     }
 
-    // The message as it is now, not as it was at the click: what the click told leaves it, the rest stays.
+    // The message as it is now, not as it was at the click: what the click told leaves it, the rest stays. A queue run
+    // that asks something stays too, unread and not dismissed: a rebase handed over is not a stop read.
     private settleHandOver(dir: string, told: MergeReport, handed: AfterMergeNeed[], lines: Phrase[], gaveUp: boolean) {
         const whole = lines.length === 0 && !gaveUp;
-        this.ledger.markRead(dir, whole ? readOf(told) : { needs: handed });
-        if (whole && told.run != null) {
+        this.ledger.markRead(dir, whole ? answeredOf(told) : { needs: handed });
+        if (whole && told.run != null && !runAsks(told)) {
             this.dismissRun(dir, told.run.id, told.run.base);
         }
         const current = globalStore.get(this.reportsAtom)[dir];
         if (current == null || (!whole && handed.length === 0 && lines.length === 0)) {
             return;
         }
-        const rest = whole
-            ? withoutTold(current, told)
-            : {
-                  ...current,
-                  needs: current.needs.filter((n) => !handed.some((h) => h.number === n.number && h.after === n.after)),
-                  failures: lines.length > 0 ? lines : current.failures,
-              };
-        this.replace(dir, rest == null ? null : { ...rest, seq: current.seq + 1 });
+        if (whole) {
+            this.replace(dir, withoutTold(current, told));
+            return;
+        }
+        this.replace(dir, {
+            ...current,
+            needs: current.needs.filter((n) => !handed.some((h) => h.number === n.number && h.after === n.after)),
+            failures: lines.length > 0 ? lines : current.failures,
+            seq: current.seq + 1,
+        });
     }
 }

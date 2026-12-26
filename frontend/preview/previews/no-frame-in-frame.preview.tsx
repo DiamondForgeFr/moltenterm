@@ -174,6 +174,7 @@ export function NoFrameInFramePreview() {
         <MergeReportMessage
             report={{ merged: [415, 412], needs: [], drafts: [], read: 0, base: "develop", seq: 1 }}
             onHandOver={() => {}}
+            onLater={() => {}}
             onClose={() => {}}
             onGoTo={() => {}}
         />
@@ -198,6 +199,7 @@ export function NoFrameInFramePreview() {
                 },
             }}
             onHandOver={() => {}}
+            onLater={() => {}}
             onClose={() => {}}
             onGoTo={() => {}}
         />

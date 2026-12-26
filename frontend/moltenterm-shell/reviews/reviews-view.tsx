@@ -931,6 +931,7 @@ function ReviewsList({
                     blockId={blockId}
                     inBlock={inBlock}
                     onHandOver={handOver}
+                    onLater={() => reports.later(dir)}
                     onClose={() => reports.close(dir)}
                     onGoTo={goToCard}
                     hasCard={(n) => sectionOf(sections, n) != null}

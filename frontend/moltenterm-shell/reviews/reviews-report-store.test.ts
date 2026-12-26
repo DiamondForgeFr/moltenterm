@@ -4,6 +4,7 @@
 import { globalStore } from "@/app/store/jotaiStore";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BatchItem, BatchRun } from "./reviews-batch-model";
+import { reportActions } from "./reviews-merge-report";
 import type { ReviewPr, ReviewsAnswer } from "./reviews-model";
 import type { QueueMemory } from "./reviews-queue-model";
 import { ReportLedger } from "./reviews-report-ledger";
@@ -281,6 +282,112 @@ describe("the merge report store (#3122)", () => {
         expect(shown(other, another).needs.map((n) => [n.number, n.after])).toEqual([[4416, 4415]]);
     });
 
+    describe("an answer covers the merges made up to it", () => {
+        const Group = {
+            numbers: [4412, 4415],
+            impacts: {
+                4412: [{ number: 4416, paths: ["src/a.ts"], pathcount: 1 }],
+                4415: [{ number: 4416, paths: ["src/b.ts"], pathcount: 1 }],
+            },
+            ids: { 4412: 3412, 4415: 3415, 4416: 3416 },
+        } as QueueMemory;
+        const Stays = [pr(4415), pr(4416, { merge: "conflicts" })];
+
+        function answerAt(merged: Record<number, number>, githubat: number): ReviewsAnswer {
+            return {
+                ...answer([], githubat),
+                merged: Object.entries(merged).map(
+                    ([number, at]) =>
+                        ({
+                            number: Number(number),
+                            title: `Merged ${number}`,
+                            url: "",
+                            mergedat: new Date(at).toISOString(),
+                        }) as never
+                ),
+            };
+        }
+
+        // A group merge GitHub tells in two reads: #4412 first, #4415 a minute later, both merged before the developer answered.
+        function twoReads(view: MergeReports, secondMergedAt: number) {
+            view.memories[Dir] = Group;
+            view.noteRead(
+                Dir,
+                answerAt({ 4412: Now - 90_000 }, 1),
+                Stays,
+                null,
+                null,
+                () => false,
+                () => false
+            );
+            expect(shown(view).needs.map((n) => [n.number, n.after])).toEqual([[4416, 4412]]);
+            view.later(Dir);
+            expect(shown(view)).toBeNull();
+            view.noteRead(
+                Dir,
+                answerAt({ 4412: Now - 90_000, 4415: secondMergedAt }, 2),
+                [Stays[1]],
+                null,
+                null,
+                () => false,
+                () => false
+            );
+        }
+
+        it("asks nothing again for a PR put off, because of a merge that had already happened when it was", () => {
+            const view = open(true, { now: Now });
+            twoReads(view, Now - 30_000);
+            expect(shown(view).merged).toEqual([4415]);
+            expect(shown(view).needs).toEqual([]);
+            expect(reportActions(shown(view)).actions).toEqual([]);
+            const other = open(true, { now: Now });
+            other.memories[Dir] = { ...Group, numbers: [4415] };
+            other.noteRead(
+                Dir,
+                answerAt({ 4415: Now - 30_000 }, 3),
+                [Stays[1]],
+                null,
+                null,
+                () => false,
+                () => false
+            );
+            expect(shown(other).needs).toEqual([]);
+        });
+
+        it("asks again when a later merge puts it in conflict again", () => {
+            const view = open(true, { now: Now });
+            twoReads(view, Now + 30_000);
+            expect(shown(view).needs.map((n) => [n.number, n.after])).toEqual([[4416, 4415]]);
+        });
+
+        it("covers a PR handed over the same way", async () => {
+            const view = open(true, { now: Now });
+            view.memories[Dir] = Group;
+            view.noteRead(
+                Dir,
+                answerAt({ 4412: Now - 90_000 }, 1),
+                Stays,
+                null,
+                null,
+                () => false,
+                () => false
+            );
+            await view.handOver(Dir, "acme/shop", [Stays[1]]);
+            expect(shown(view)).toBeNull();
+            view.noteRead(
+                Dir,
+                answerAt({ 4412: Now - 90_000, 4415: Now - 30_000 }, 2),
+                [Stays[1]],
+                null,
+                null,
+                () => false,
+                () => false
+            );
+            expect(shown(view).needs).toEqual([]);
+            expect(shown(view).merged).toEqual([4415]);
+        });
+    });
+
     it("says nothing of a draft found after the message was read, and no merge again", () => {
         const view = open();
         view.noteRun(Dir, run([item(4412), item(4415)]));
@@ -422,6 +529,27 @@ describe("the merge report store (#3122)", () => {
         const justNow = run([item(4415)], { id: "now", endedat: clock.now - 500 });
         view.noteRun(Dir, justNow);
         expect(shown(view).run.id).toBe("now");
+        expect(told()).toEqual([4415]);
+    });
+
+    it("lets Brokk smile only at the merges made while the app was open, in a queue resumed after a restart", () => {
+        const clock = { now: Now + 60_000 };
+        const view = open(false, clock);
+        const told = () => globalStore.get(view.happenedAtom)[Dir]?.merged ?? [];
+        clock.now += 1000;
+        const resumed = run(
+            [
+                item(4412, { endedat: Now - 5000 }),
+                item(4415, { endedat: clock.now - 300 }),
+                item(4417, { state: "stopped", reason: "failing", endedat: clock.now - 200 }),
+            ],
+            { endedat: clock.now - 100, resumedat: Now + 1000 }
+        );
+        view.noteRun(Dir, resumed);
+        expect(shown(view).run.merged.sort()).toEqual([4412, 4415]);
+        expect(told()).toEqual([4415]);
+        const old = run([item(4430, { endedat: Now - 5000 })], { id: "run-old", endedat: clock.now - 100 });
+        view.noteRun(Dir, old);
         expect(told()).toEqual([4415]);
     });
 
@@ -665,5 +793,179 @@ describe("the merge report store (#3122)", () => {
         expect(shown(shownView)).not.toBeNull();
         shownView.noteRun(Dir, { ...ended, dismissed: true });
         expect(shown(shownView)).toBeNull();
+    });
+
+    describe("a rebase to hand over next to a queue that asks something", () => {
+        const stop = (state: "done" | "cancelled" | "interrupted") =>
+            run(
+                [
+                    item(4412),
+                    item(4415),
+                    state === "done"
+                        ? item(4430, { state: "stopped", reason: "failing", names: ["e2e"] })
+                        : item(4430, { state: "skipped", reason: state }),
+                ],
+                { state }
+            );
+
+        // The message of a read that found a rebase need and of a queue that merged the same PRs and stopped.
+        function withStop(view: MergeReports, state: "done" | "cancelled" | "interrupted" = "done") {
+            const ended = stop(state);
+            fakes.runs[`${Dir}|develop`] = ended;
+            readMerged(view);
+            view.noteRun(Dir, ended);
+            return ended;
+        }
+
+        it.each(["done", "cancelled", "interrupted"] as const)(
+            "answers the rebase with Later and keeps the message of the queue that %s, unread and not dismissed",
+            (state) => {
+                const here = open(true);
+                const there = open(true);
+                withStop(there, state);
+                const ended = withStop(here, state);
+                const before = shown(here);
+                expect(before.needs).toHaveLength(1);
+                expect(reportActions(before).actions).toEqual(["handOver", "later"]);
+                here.later(Dir);
+                const stays = shown(here);
+                expect(stays.run.id).toBe(ended.id);
+                expect(stays.merged).toEqual([]);
+                expect(stays.needs).toEqual([]);
+                expect(stays.drafts).toEqual([]);
+                expect(stays.seq).toBe(before.seq);
+                expect(reportActions(stays, () => true)).toEqual({ actions: ["goTo", "close"], goTo: 4430 });
+                expect(fakes.dismiss).not.toHaveBeenCalled();
+                const read = here.ledger.view();
+                expect(read.mergedRead(Dir, 4412)).toBe(true);
+                expect(read.mergedRead(Dir, 4415)).toBe(true);
+                expect(read.needRead(Dir, 4416, 4412)).toBe(true);
+                expect(read.runRead(Dir, ended.id)).toBe(false);
+                there.dropRead();
+                expect(shown(there).run.id).toBe(ended.id);
+                expect(shown(there).needs).toEqual([]);
+                expect(shown(there).merged).toEqual([]);
+            }
+        );
+
+        it("brings nothing back when the sources speak again, and Close then reads the stop and dismisses it", () => {
+            const view = open();
+            const ended = withStop(view);
+            view.later(Dir);
+            const stays = shown(view);
+            view.noteRun(Dir, ended);
+            readMerged(view);
+            expect(shown(view)).toBe(stays);
+            view.close(Dir);
+            expect(shown(view)).toBeNull();
+            expect(fakes.dismiss).toHaveBeenCalledTimes(1);
+            expect(view.ledger.view().runRead(Dir, ended.id)).toBe(true);
+            view.noteRun(Dir, ended);
+            readMerged(view);
+            expect(shown(view)).toBeNull();
+        });
+
+        it("closes the whole message on Later when the queue ended whole, as it does without a queue", () => {
+            const view = open();
+            const ended = run([item(4412), item(4415)]);
+            fakes.runs[`${Dir}|develop`] = ended;
+            readMerged(view);
+            view.noteRun(Dir, ended);
+            expect(shown(view).needs).toHaveLength(1);
+            view.later(Dir);
+            expect(shown(view)).toBeNull();
+            expect(fakes.dismiss).toHaveBeenCalledTimes(1);
+            expect(view.ledger.view().runRead(Dir, ended.id)).toBe(true);
+            const alone = open();
+            readMerged(alone);
+            alone.later(Dir);
+            expect(shown(alone)).toBeNull();
+            expect(fakes.dismiss).toHaveBeenCalledTimes(1);
+            alone.later(Dir);
+            expect(shown(alone)).toBeNull();
+        });
+
+        it("hands the rebase over and keeps the stop, unread and not dismissed, with its own buttons", async () => {
+            const view = open(true);
+            const ended = withStop(view);
+            const before = shown(view);
+            await view.handOver(Dir, "acme/shop", Conflicting);
+            expect(fakes.askRebase).toHaveBeenCalledTimes(1);
+            const stays = shown(view);
+            expect(stays.run.id).toBe(ended.id);
+            expect(stays.needs).toEqual([]);
+            expect(stays.merged).toEqual([]);
+            expect(stays.seq).toBe(before.seq);
+            expect(reportActions(stays, () => true).actions).toEqual(["goTo", "close"]);
+            expect(fakes.dismiss).not.toHaveBeenCalled();
+            expect(view.ledger.view().runRead(Dir, ended.id)).toBe(false);
+            expect(view.ledger.view().needRead(Dir, 4416, 4412)).toBe(true);
+            const other = open(true);
+            other.noteRun(Dir, ended);
+            readMerged(other);
+            expect(shown(other).needs).toEqual([]);
+            expect(shown(other).run.id).toBe(ended.id);
+        });
+
+        it("keeps the stop and tells again what joined while an agent was being chosen", async () => {
+            const view = open(true);
+            const ended = withStop(view);
+            const second = { ...Memory, numbers: [4417], impacts: { 4417: [] }, ids: { 4417: 3417 } };
+            let choose: (outcome: unknown) => void;
+            fakes.askRebase = vi.fn(() => new Promise((resolve) => (choose = resolve)));
+            const pending = view.handOver(Dir, "acme/shop", Conflicting);
+            view.memories[Dir] = second;
+            view.noteRead(
+                Dir,
+                answer([4412, 4415, 4417], 43),
+                Conflicting,
+                null,
+                null,
+                () => false,
+                () => false
+            );
+            const joined = shown(view);
+            expect(joined.merged).toContain(4417);
+            choose({ kind: "asked" });
+            await pending;
+            const rest = shown(view);
+            expect(rest.merged).toEqual([4417]);
+            expect(rest.run.id).toBe(ended.id);
+            expect(rest.seq).toBe(joined.seq + 1);
+            expect(fakes.dismiss).not.toHaveBeenCalled();
+            expect(view.ledger.view().mergedRead(Dir, 4417)).toBe(false);
+        });
+
+        it("keeps the stop and the rebase that could not be asked, with its line, and reads neither", async () => {
+            const view = open(true);
+            const ended = withStop(view);
+            const before = shown(view);
+            fakes.askRebase = vi.fn(async () => ({ kind: "failed", text: { key: "reviews.mergeReport.close" } }));
+            await view.handOver(Dir, "acme/shop", Conflicting);
+            const kept = shown(view);
+            expect(kept.needs.map((n) => n.number)).toEqual([4416]);
+            expect(kept.failures).toHaveLength(1);
+            expect(kept.run).toBe(before.run);
+            expect(kept.merged).toEqual(before.merged);
+            expect(fakes.dismiss).not.toHaveBeenCalled();
+            expect(view.ledger.view().runRead(Dir, ended.id)).toBe(false);
+            expect(view.ledger.view().needRead(Dir, 4416, 4412)).toBe(false);
+            view.later(Dir);
+            const stays = shown(view);
+            expect(stays.run.id).toBe(ended.id);
+            expect(stays.needs).toEqual([]);
+            expect(stays.failures).toBeUndefined();
+            expect(fakes.dismiss).not.toHaveBeenCalled();
+        });
+
+        it("keeps the stop when the developer gives up the choice of an agent, and changes nothing", async () => {
+            const view = open(true);
+            withStop(view);
+            const before = shown(view);
+            fakes.askRebase = vi.fn(async () => null);
+            await view.handOver(Dir, "acme/shop", Conflicting);
+            expect(shown(view)).toBe(before);
+            expect(fakes.dismiss).not.toHaveBeenCalled();
+        });
     });
 });
