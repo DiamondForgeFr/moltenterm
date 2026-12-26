@@ -110,6 +110,17 @@ func TestAMoveStopsWhenAFolderOfTheSourceIsReplacedByAnotherWithTheSameContents(
 	}
 }
 
+// replaceLink puts another link of the given text where the link was. It is made under another name first and renamed
+// over the old one, so both exist at once and the new one cannot be given the inode the old one frees.
+func replaceLink(t *testing.T, link string, text string) {
+	t.Helper()
+	tmp := filepath.Join(filepath.Dir(link), ".linked-by-another-program")
+	mustLink(t, text, tmp)
+	if err := os.Rename(tmp, link); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // A link is an entry of its own too: one replaced by another link of the same text is another link.
 func TestARemovalLeavesALinkThatWasReplacedByAnotherOne(t *testing.T) {
 	t.Parallel()
@@ -117,13 +128,9 @@ func TestARemovalLeavesALinkThatWasReplacedByAnotherOne(t *testing.T) {
 	e := otherVolume(f)
 	link := filepath.Join(f.src, "link-inside-file")
 	e.hook = func(point string) {
-		if point != pointPublished {
-			return
+		if point == pointPublished {
+			replaceLink(t, link, "notes.md")
 		}
-		if err := os.Remove(link); err != nil {
-			t.Fatal(err)
-		}
-		mustLink(t, "notes.md", link)
 	}
 
 	res := transfer(t, e, f.src, f.to, true, "")
@@ -134,5 +141,46 @@ func TestARemovalLeavesALinkThatWasReplacedByAnotherOne(t *testing.T) {
 	}
 	if !present(link) {
 		t.Fatal("the removal took a link that is not the one that was copied")
+	}
+}
+
+// A link that was retargeted while keeping its identity (a Linux file system can give the new link the inode the old
+// one freed) is not the one that was copied or merged in: the removal of a move and the undo of a merge read its text.
+// The file system is made to report the old identity, so the test does not depend on whether this one reuses inodes.
+func TestALinkRetargetedWithTheSameIdentityIsNotTheSameLink(t *testing.T) {
+	t.Parallel()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(dir, "link")
+	mustLink(t, "notes.md", link)
+	was, err := os.Lstat(link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	replaceLink(t, link, "elsewhere.md")
+	d, err := OSFS().OpenDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	src := source{dir: d, name: "link", path: link}
+
+	for _, tc := range []struct {
+		copied string
+		want   bool
+	}{{"notes.md", false}, {"elsewhere.md", true}} {
+		it := &item{rel: "link", kind: KindLink, target: tc.copied, ident: was}
+		if got := sameAsCopied(it, src, was); got != tc.want {
+			t.Errorf("sameAsCopied of a link copied as %q, which reads elsewhere.md: %v, want %v", tc.copied, got, tc.want)
+		}
+		if got := sameEntry(was, tc.copied, d, "link", was); got != tc.want {
+			t.Errorf("sameEntry of a link recorded as %q, which reads elsewhere.md: %v, want %v", tc.copied, got, tc.want)
+		}
+	}
+	gone := source{dir: d, name: "gone", path: filepath.Join(dir, "gone")}
+	if sameAsCopied(&item{rel: "gone", kind: KindLink, target: "notes.md", ident: was}, gone, was) {
+		t.Error("a link that cannot be read is taken for the copied one")
 	}
 }

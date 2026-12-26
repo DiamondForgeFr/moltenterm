@@ -155,18 +155,8 @@ func (c *copier) changedOrWrap(at string, err error) error {
 }
 
 func (c *copier) verifyEntry(src source, it *item, info fs.FileInfo) error {
-	if !sameAsCopied(it, info) {
+	if !sameAsCopied(it, src, info) {
 		return changedSource(src.path, "%q changed while it was being moved, so nothing was moved", src.path)
-	}
-	if it.kind != KindLink {
-		return nil
-	}
-	target, err := src.readlink()
-	if err != nil {
-		return wrap(src.path, err)
-	}
-	if target != it.target {
-		return changedSource(src.path, "the link %q changed while it was being moved, so nothing was moved", src.path)
 	}
 	return nil
 }

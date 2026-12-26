@@ -76,17 +76,29 @@ func (c *copier) emptyFolder(d Dir) error {
 	return first
 }
 
-// sameAsCopied tells whether info is still the entry the copy read: the same file (device and inode, or what the system
-// calls the same), of the same kind, and for a file the same size and time. A file that was replaced by another one of
-// the same size and time (an editor or a sync tool that keeps the time) is a different file, which a move never removes.
-func sameAsCopied(it *item, info fs.FileInfo) bool {
+// sameAsCopied tells whether info, the Lstat of src, is still the entry the copy read: the same file (device and inode,
+// or what the system calls the same), of the same kind, for a file the same size and time, and for a link the same text.
+// A file that was replaced by another one of the same size and time (an editor or a sync tool that keeps the time) is a
+// different file, which a move never removes.
+func sameAsCopied(it *item, src source, info fs.FileInfo) bool {
 	if kindOf(info.Mode()) != it.kind || !os.SameFile(it.ident, info) {
 		return false
 	}
-	if it.kind == KindFile {
+	switch it.kind {
+	case KindFile:
 		return info.Size() == it.size && info.ModTime().Equal(it.mtime)
+	case KindLink:
+		return sameLinkText(src.dir, src.name, it.target)
 	}
 	return true
+}
+
+// sameLinkText tells whether the link name of the opened folder d still reads want. A link that another one replaced
+// can have its identity: a file system may give the new link the inode the old one freed (Linux ones do), so the
+// identity alone does not tell that a link still leads where it did. A link that cannot be read is not the same.
+func sameLinkText(d Dir, name string, want string) bool {
+	got, err := d.Readlink(name)
+	return err == nil && got == want
 }
 
 func (c *copier) keep(path string) {
@@ -123,7 +135,7 @@ func (c *copier) removeSource(root source) {
 		}
 		return
 	}
-	if !sameAsCopied(rootItem, info) {
+	if !sameAsCopied(rootItem, root, info) {
 		c.keep(root.path)
 		return
 	}
@@ -147,7 +159,7 @@ func (c *copier) removeIn(src source, d Dir, rel string) bool {
 			}
 			continue
 		}
-		if !sameAsCopied(it, info) {
+		if !sameAsCopied(it, child, info) {
 			c.keep(child.path)
 			held = true
 			continue
