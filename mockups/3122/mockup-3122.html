@@ -1,0 +1,744 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Maquette #3122 — Un seul message après une fusion, qui part tout seul</title>
+<style>
+/* Tokens copied from frontend/moltenterm-shell/tokens.css (dark :root, then :root.mt-light), with the suite slots
+   (--df-*) MoltenTerm maps on them and the brass tile recipe (--df-tile-*). */
+.mt {
+    --mt-text-11: 11px; --mt-text-12: 12px; --mt-text-13: 13px; --mt-text-15: 15px;
+    --mt-weight-regular: 400; --mt-weight-medium: 500; --mt-weight-semibold: 600;
+    --mt-radius-control: 4px; --mt-radius-panel: 6px;
+    --mt-surface-0: #141210; --mt-surface-1: #1a1815; --mt-surface-2: #23201c; --mt-surface-3: #2b2723;
+    --mt-text-1: #f2ede6; --mt-text-2: #c3bbb1; --mt-text-3: #a0968b;
+    --mt-state-blocked: #ee4f6b; --mt-state-blocked-text: #ff8a9a; --mt-state-running: #ffb547;
+    --mt-state-ready: #4cc38a; --mt-state-draft: #8e8780; --mt-state-waiting: #b59cf5;
+    --mt-state-warning: #e8d46a; --mt-state-info: #7faee6;
+    --mt-line-1: rgba(242, 237, 230, 0.08); --mt-line-2: rgba(242, 237, 230, 0.14); --mt-line-control: #857b70;
+    --mt-veil: #ffffff; --mt-sink: #000000; --mt-shade: #000000;
+    --mt-action: #ff7c0d; --mt-action-fg: #1c0f04; --mt-action-text: #ff9442;
+    --mt-focus: #ffa45c;
+    --mt-shadow-highlight: inset 0 1px 0 rgb(255 255 255 / 0.04);
+    --mt-shadow-command: var(--mt-shadow-highlight), 0 16px 40px rgb(0 0 0 / 0.5);
+    --mt-duration-flow: 320ms; --mt-duration-fade: 120ms; --mt-ease: cubic-bezier(0.2, 0, 0, 1);
+    --df-line: var(--mt-line-2); --df-surface: var(--mt-surface-2); --df-ground: var(--mt-surface-1);
+    --df-line-fill: var(--mt-surface-1);
+    --df-tile-heat: var(--mt-state-running);
+    --df-tile-edge: color-mix(in srgb, var(--df-tile-heat) 45%, transparent);
+    --df-tile-from: color-mix(in srgb, var(--df-tile-heat) 26%, var(--mt-surface-3));
+    --df-tile-to: color-mix(in srgb, var(--df-tile-heat) 12%, var(--mt-surface-2));
+    --df-tile-fg: color-mix(in srgb, var(--df-tile-heat) 80%, var(--mt-text-1));
+    --hair: color-mix(in srgb, var(--df-line) 60%, transparent);
+    --mono: ui-monospace, "SF Mono", Menlo, monospace;
+    color: var(--mt-text-1);
+    font-family: Inter, -apple-system, "Segoe UI", system-ui, sans-serif;
+    font-size: var(--mt-text-13);
+}
+.mt.mt-light {
+    --mt-surface-0: #efeae3; --mt-surface-1: #f8f5f0; --mt-surface-2: #ffffff; --mt-surface-3: #ffffff;
+    --mt-text-1: #1f1a15; --mt-text-2: #4d453d; --mt-text-3: #6b6158;
+    --mt-line-1: rgba(31, 26, 21, 0.09); --mt-line-2: rgba(31, 26, 21, 0.16); --mt-line-control: #8c8278;
+    --mt-action-text: #a84a00; --mt-focus: #c25600;
+    --mt-state-blocked: #b42e4a; --mt-state-blocked-text: #b42e4a; --mt-state-running: #b86e00;
+    --mt-state-ready: #1e7f52; --mt-state-draft: #77706a; --mt-state-waiting: #6e52c8;
+    --mt-state-warning: #765a00; --mt-state-info: #2f66b0;
+    --mt-veil: #1f1a15; --mt-sink: #b5aca2; --mt-shade: rgb(31 26 21 / 0.4);
+    --mt-shadow-highlight: inset 0 1px 0 rgb(255 255 255 / 0.6);
+    --mt-shadow-command: var(--mt-shadow-highlight), 0 16px 40px rgb(31 26 21 / 0.2);
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; background: #0b0a09; }
+svg.i { width: 1em; height: 1em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+
+/* ---------- The mockup document (not the app) ---------- */
+.doc { width: 1480px; padding: 40px 40px 60px; color: #e9e3da; font-family: Inter, -apple-system, system-ui, sans-serif; }
+.doc h1 { margin: 0 0 6px; font-size: 24px; font-weight: 600; }
+.doc .lead { margin: 0 0 6px; color: #b9b0a5; font-size: 14px; line-height: 1.55; max-width: 1240px; }
+.lead code, .cap code, .decisions code, .annot code { font-family: var(--mono, ui-monospace, monospace); font-size: 12px; color: #e0d6c8; }
+.frame { margin-top: 48px; }
+.frame > h2 { display: flex; align-items: baseline; gap: 12px; margin: 0 0 6px; font-size: 18px; font-weight: 600; }
+.frame > h2 .n { color: #8e8780; font-variant-numeric: tabular-nums; }
+.frame > p.cap { margin: 0 0 16px; color: #b9b0a5; font-size: 13px; line-height: 1.55; max-width: 1280px; }
+.row { display: flex; gap: 28px; align-items: flex-start; flex-wrap: wrap; }
+.col { display: flex; flex-direction: column; gap: 8px; }
+.lab { color: #8e8780; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
+.lab .new { margin-left: 6px; padding: 1px 6px; border-radius: 4px; background: rgba(127,174,230,.14); color: #7faee6; letter-spacing: 0; text-transform: none; font-weight: 500; }
+.lab .stay { margin-left: 6px; padding: 1px 6px; border-radius: 4px; background: rgba(232,212,106,.12); color: #e8d46a; letter-spacing: 0; text-transform: none; font-weight: 500; }
+.lab .go { margin-left: 6px; padding: 1px 6px; border-radius: 4px; background: rgba(76,195,138,.12); color: #4cc38a; letter-spacing: 0; text-transform: none; font-weight: 500; }
+.annot { max-width: 560px; color: #b9b0a5; font-size: 12px; line-height: 1.5; }
+.annot b { color: #f2ede6; font-weight: 600; }
+.annot ul { margin: 4px 0 0; padding-left: 18px; }
+.annot li { margin-bottom: 2px; }
+.decisions { margin-top: 48px; padding: 18px 22px; border-radius: 8px; background: #151311; box-shadow: inset 0 0 0 1px #2e2a26; }
+.decisions h2 { margin: 0 0 4px; font-size: 18px; }
+.decisions > p { margin: 0 0 12px; color: #b9b0a5; font-size: 13px; }
+.decisions ol { margin: 0; padding-left: 22px; color: #cfc7bc; font-size: 13px; line-height: 1.6; columns: 2; column-gap: 40px; }
+.decisions li { margin-bottom: 8px; break-inside: avoid; }
+.decisions b { color: #f2ede6; }
+.decisions .rec { color: #8fd3b0; }
+.cases { display: grid; grid-template-columns: repeat(2, 620px); gap: 28px 40px; }
+.sent { margin: 6px 0 0; padding: 0; list-style: none; color: #b9b0a5; font-size: 12px; line-height: 1.5; max-width: 600px; }
+.sent li { display: grid; grid-template-columns: 110px 1fr; gap: 10px; padding: 5px 0; border-top: 1px solid #2a2622; }
+.sent li b { color: #e9e3da; font-weight: 500; }
+.sent .k { color: #8e8780; }
+.ctrl { display: flex; align-items: center; gap: 14px; margin-bottom: 10px; color: #b9b0a5; font-size: 12px; }
+.ctrl label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.doc-btn { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 12px; border: 0; border-radius: 6px; background: #ff7c0d; color: #1c0f04; font: 500 12px Inter, system-ui, sans-serif; cursor: pointer; }
+.doc-btn svg.i { font-size: 13px; }
+.readout { min-width: 260px; color: #e9e3da; font-variant-numeric: tabular-nums; }
+.conds { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; max-width: 1300px; }
+.cond { padding: 12px 14px; border-radius: 8px; background: #151311; box-shadow: inset 0 0 0 1px #2e2a26; color: #b9b0a5; font-size: 12px; line-height: 1.45; }
+.cond b { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; color: #f2ede6; font-size: 13px; font-weight: 600; }
+.cond b svg.i { color: #4cc38a; font-size: 15px; }
+.cond code { font-family: var(--mono); font-size: 11px; color: #e0d6c8; }
+.hl { outline: 1px dashed rgba(127,174,230,.7); outline-offset: 2px; border-radius: 3px; }
+
+/* ---------- The Integration panel's ground (df-tile-room) ---------- */
+.pane { display: flex; flex-direction: column; width: 560px; padding: 18px 26px 22px; border-radius: 6px; background: var(--df-ground); box-shadow: 0 0 0 1px #2a2622; }
+.mt-light.pane, .mt-light .pane { box-shadow: 0 0 0 1px #d8d0c5; }
+.pane.narrow { width: 320px; padding-left: 18px; padding-right: 18px; }
+.pane > * { margin-bottom: 16px; }
+.pane > *:last-child { margin-bottom: 0; }
+.ph { display: flex; align-items: center; gap: 8px; margin: -4px 0 12px; color: var(--mt-text-3); font-size: 11px; }
+.ph b { color: var(--mt-text-2); font-weight: var(--mt-weight-medium); }
+
+/* ---------- Today's after-merge line on the ground (reviews-queue.tsx AfterMergeLine, hand-drawn banner) ---------- */
+.aml { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 10px; border-left: 3px solid var(--mt-state-ready); border-radius: 0 4px 4px 0; background: color-mix(in srgb, var(--mt-state-ready) 8%, transparent); color: var(--mt-text-2); font-size: 12px; line-height: 16px; }
+.aml .t { flex: 1; min-width: 0; }
+
+/* ---------- The proposed message: a Callout on the ground (suite/labels.css .df-callout), success tone added ---------- */
+.slot { display: grid; grid-template-rows: 1fr; transition: grid-template-rows var(--mt-duration-flow) var(--mt-ease), margin-bottom var(--mt-duration-flow) var(--mt-ease); }
+.slot > .in { min-height: 0; overflow: hidden; padding: 1px; margin: -1px; }
+.slot.gone { grid-template-rows: 0fr; margin-bottom: 0; }
+.slot[hidden] { display: none; }
+.co { position: relative; display: flex; align-items: flex-start; gap: 8px; padding: 8px 8px 8px 12px; border: 1px solid var(--co-edge); border-radius: 4px; background: var(--co-fill); color: var(--mt-text-2); font-size: 12px; line-height: 16px; overflow: hidden;
+      --co-tone: var(--mt-state-info); --co-edge: var(--df-line); --co-fill: color-mix(in srgb, var(--mt-text-1) 5%, transparent); }
+.co.ok { --co-tone: var(--mt-state-ready); --co-edge: color-mix(in srgb, var(--mt-state-ready) 40%, transparent); --co-fill: color-mix(in srgb, var(--mt-state-ready) 8%, transparent); }
+.co.warn { --co-tone: var(--mt-state-warning); --co-edge: color-mix(in srgb, var(--mt-state-warning) 40%, transparent); --co-fill: color-mix(in srgb, var(--mt-state-warning) 8%, transparent); }
+.co.danger { --co-tone: var(--mt-state-blocked); --co-edge: color-mix(in srgb, var(--mt-state-blocked) 40%, transparent); --co-fill: color-mix(in srgb, var(--mt-state-blocked) 8%, transparent); }
+.co > .ico { margin-top: 1px; color: var(--co-tone); font-size: 14px; }
+.co .body { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding-top: 1px; }
+.co .txt { flex: 1 1 220px; min-width: 0; }
+.co .txt b { color: var(--mt-text-1); font-weight: var(--mt-weight-medium); white-space: nowrap; }
+.co .txt .sub { display: block; margin-top: 2px; color: var(--mt-text-3); font-size: 11px; }
+.co .acts { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-left: auto; }
+.co > .x { margin: -2px 0 -2px 2px; }
+.co .drain { position: absolute; left: 0; bottom: 0; height: 2px; width: 100%; background: color-mix(in srgb, var(--co-tone) 55%, transparent); transform-origin: left center; }
+.co.held .drain { opacity: .45; }
+.co.melt { opacity: 0; filter: blur(3px); transform: translateY(6px) scale(.985); transition: opacity var(--mt-duration-flow) var(--mt-ease), filter var(--mt-duration-flow) var(--mt-ease), transform var(--mt-duration-flow) var(--mt-ease); }
+.reduce .co .drain { display: none; }
+.reduce .co.melt { filter: none; transform: none; transition: opacity var(--mt-duration-fade) linear; }
+.reduce .slot { transition: none; }
+.cursor { position: absolute; right: 120px; top: 14px; width: 16px; height: 16px; color: var(--mt-text-1); filter: drop-shadow(0 1px 1px rgb(0 0 0 / .6)); }
+.cursor svg { width: 16px; height: 16px; fill: currentColor; stroke: var(--mt-surface-0); stroke-width: 1.5; }
+
+/* MoltenButton (suite/button.css): secondary sm, ghost icon sm, link */
+.bs { display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px; border: 1px solid var(--mt-line-control); border-radius: var(--mt-radius-control); background: transparent; color: var(--mt-text-1); font: inherit; font-size: 11px; line-height: 16px; white-space: nowrap; cursor: pointer; }
+.bs svg.i { font-size: 11px; }
+.bs.pill { border-radius: 9999px; padding: 3px 12px; font-size: 12px; border-color: var(--df-line); }
+.bi { display: inline-grid; place-items: center; width: 20px; height: 20px; border: 0; border-radius: var(--mt-radius-control); background: transparent; color: var(--mt-text-3); font-size: 12px; cursor: pointer; }
+.bi:hover { background: color-mix(in srgb, var(--mt-veil) 10%, transparent); color: var(--mt-text-1); }
+.bl { display: inline-flex; align-items: center; gap: 4px; padding: 0; border: 0; background: none; color: var(--mt-action-text); font: inherit; font-size: 12px; white-space: nowrap; cursor: pointer; }
+.bl svg.i { font-size: 11px; }
+
+/* ---------- SectionBlock (suite.css .df-block: tile, chip, count, bar on the line; summary; BlockRows) ---------- */
+.blk { position: relative; margin-top: 14px; padding-top: 22px; border: 1px solid var(--df-line); border-top-color: transparent; border-radius: 4px; background: var(--df-surface); }
+.tile { position: absolute; top: -14px; left: -14px; display: flex; align-items: center; justify-content: center; width: 30px; height: 30px; border: 1px solid var(--df-tile-edge); border-radius: var(--mt-radius-panel); background: linear-gradient(to bottom right, var(--df-tile-from), var(--df-tile-to)); color: var(--df-tile-fg); font-size: 15px; z-index: 2; }
+.pocket { position: absolute; top: -13px; left: -1px; right: -1px; display: flex; align-items: center; gap: 4px; height: 24px; }
+.pocket .seg { height: 1px; background: var(--df-line); flex: none; }
+.pocket .seg.f { flex: 1; min-width: 6px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px 0 7px; border: 1px solid color-mix(in srgb, color-mix(in srgb, var(--mt-text-1) 16%, var(--mt-surface-2)) 60%, transparent); border-radius: 4px; background: color-mix(in srgb, var(--mt-text-1) 16%, var(--mt-surface-2)); color: var(--mt-text-1); font-size: 11px; font-weight: var(--mt-weight-semibold); letter-spacing: .06em; text-transform: uppercase; line-height: 1; white-space: nowrap; flex: none; }
+.chip svg.i { font-size: 12px; }
+.cnt { display: inline-flex; align-items: center; height: 24px; padding: 0 9px; border: 1px solid var(--df-line); border-radius: 9999px; background: var(--df-line-fill); color: var(--mt-text-3); font-size: 11px; font-variant-numeric: tabular-nums; flex: none; }
+.bar { display: inline-flex; align-items: center; height: 28px; padding: 3px; border: 1px solid var(--df-line); border-radius: 4px; background: var(--df-line-fill); color: var(--mt-text-3); font-size: 11px; flex: none; }
+.bar .bb { display: inline-flex; align-items: center; gap: 6px; height: 20px; padding: 0 6px; border-radius: 3px; color: var(--mt-text-2); white-space: nowrap; }
+.bar .bb svg.i { font-size: 12px; }
+.summ { padding: 0 20px 10px; color: var(--mt-text-3); font-size: 11px; line-height: 16px; }
+.rows { display: flex; flex-direction: column; }
+.rows > * + * { border-top: 1px solid var(--hair); }
+.rows.top { border-top: 1px solid var(--hair); }
+.r { position: relative; display: flex; flex-direction: column; gap: 4px; padding: 10px 16px; font-size: 12px; line-height: 18px; color: var(--mt-text-2); }
+.r .rail { position: absolute; top: 0; bottom: 0; left: 0; width: 3px; }
+.rail.ready { background: var(--mt-state-ready); } .rail.run { background: color-mix(in srgb, var(--mt-state-running) 60%, transparent); }
+.rail.you { background: var(--mt-state-waiting); } .rail.draft { background: var(--mt-line-2); } .rail.broken { background: var(--mt-state-blocked); }
+.r .l1 { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.r .l1 .tt { flex: 1; min-width: 0; color: var(--mt-text-1); font-size: 13px; font-weight: var(--mt-weight-medium); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.r .l1 .tt .num { margin-right: 6px; color: var(--mt-text-3); font-weight: var(--mt-weight-regular); }
+.r .l2 { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--mt-text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.r .l3 { color: var(--mt-text-2); font-size: 11px; line-height: 18px; }
+.r .hd { flex: 1; min-width: 0; color: var(--mt-text-1); font-weight: var(--mt-weight-medium); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.band { display: flex; align-items: center; gap: 8px; min-height: 38px; padding: 6px 16px; background: color-mix(in srgb, var(--mt-veil) 6%, transparent); color: var(--mt-text-2); font-size: 11px; font-weight: var(--mt-weight-semibold); letter-spacing: .08em; text-transform: uppercase; }
+.band .sp { flex: 1; }
+.band .bs { letter-spacing: 0; text-transform: none; font-weight: var(--mt-weight-regular); }
+.tag { display: inline-flex; flex: none; align-items: center; gap: 4px; height: 18px; padding: 0 6px; border: 1px solid var(--df-line); border-radius: 4px; color: var(--mt-text-2); font-size: 11px; font-weight: var(--mt-weight-medium); line-height: 1; white-space: nowrap; }
+.sd { display: inline-block; flex: none; width: 9px; height: 9px; border-radius: 9999px; }
+.sd.running { border: 2px solid var(--mt-state-running); border-right-color: color-mix(in srgb, var(--mt-state-running) 25%, transparent); }
+.ok-t { color: var(--mt-state-ready); } .mu { color: var(--mt-text-3); }
+.when { margin-left: auto; color: var(--mt-text-3); font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mrow { display: flex; align-items: center; gap: 8px; padding: 6px 16px; font-size: 12px; line-height: 20px; color: var(--mt-text-1); }
+.mrow .n { flex: none; color: var(--mt-text-3); font-variant-numeric: tabular-nums; }
+.mrow .t { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mrow .who { max-width: 42%; flex: none; color: var(--mt-text-3); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.well { display: flex; align-items: center; gap: 8px; padding: 4px 16px; background: color-mix(in srgb, var(--mt-sink) 18%, transparent); color: var(--mt-text-3); font-size: 11px; line-height: 16px; }
+.well b { color: var(--mt-text-2); font-weight: var(--mt-weight-semibold); }
+.well .sp { flex: 1; }
+
+/* ---------- The merged history dialog (merged-history-window.tsx, DialogFrame suite) ---------- */
+.dlg { width: 720px; border-radius: 6px; background: var(--mt-surface-1); box-shadow: var(--mt-shadow-command), 0 0 0 1px var(--mt-line-2); overflow: hidden; }
+.dlg-h { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--mt-line-1); }
+.dlg-h .t { color: var(--mt-text-1); font-size: 14px; font-weight: var(--mt-weight-semibold); }
+.dlg-h .s { color: var(--mt-text-3); font-size: 12px; }
+.dlg-h .sp { flex: 1; }
+.dlg-f { display: flex; align-items: center; gap: 8px; padding: 8px 16px; border-bottom: 1px solid var(--mt-line-1); }
+.field { flex: 1; display: flex; align-items: center; gap: 6px; height: 26px; padding: 0 8px; border: 1px solid var(--mt-line-control); border-radius: 4px; color: var(--mt-text-3); font-size: 12px; }
+.field.hasq { color: var(--mt-text-1); }
+.dlg-b { display: grid; grid-template-columns: 150px 1fr; min-height: 250px; }
+.ent { display: flex; flex-direction: column; padding: 8px; border-right: 1px solid var(--mt-line-1); font-size: 12px; }
+.ent span { display: flex; justify-content: space-between; padding: 4px 8px; border-radius: 4px; color: var(--mt-text-2); }
+.ent span.sel { background: color-mix(in srgb, var(--mt-veil) 6%, transparent); box-shadow: inset 0 -2px 0 var(--mt-text-3); color: var(--mt-text-1); }
+.ent span i { font-style: normal; color: var(--mt-text-3); font-variant-numeric: tabular-nums; }
+.hist { display: flex; flex-direction: column; padding: 6px 12px 10px; }
+.hday { padding: 6px 0 4px; color: var(--mt-text-3); font-size: 11px; font-weight: var(--mt-weight-semibold); letter-spacing: .04em; }
+.hr { display: flex; flex-direction: column; gap: 3px; padding: 8px 12px; border-bottom: 1px solid var(--mt-line-1); }
+.hr:last-child { border-bottom: 0; }
+.hr.mark { background: color-mix(in srgb, var(--mt-veil) 5%, transparent); box-shadow: inset 3px 0 0 var(--mt-state-ready); }
+.hr .t1 { display: flex; align-items: flex-start; gap: 10px; }
+.hr .t1 .tt { flex: 1; min-width: 0; color: var(--mt-text-1); font-size: 13px; font-weight: var(--mt-weight-medium); line-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hr .t1 .tt .num { margin-right: 6px; color: var(--mt-text-3); font-weight: var(--mt-weight-regular); }
+.hr .t2 { display: flex; align-items: center; gap: 6px; color: var(--mt-text-2); font-size: 12px; }
+.hr .t3 { color: var(--mt-text-3); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hr .t3 code { font-family: var(--mono); font-size: 11px; }
+.hr .t4 { display: flex; align-items: center; gap: 6px; color: var(--mt-text-2); font-size: 12px; line-height: 18px; }
+.hr .t4 svg.i { color: var(--mt-text-3); font-size: 12px; }
+.hr .t5 { padding-left: 18px; color: var(--mt-text-3); font-size: 11px; line-height: 16px; }
+
+/* Flow-in of the message when it arrives (molten-motion.css mt-flow-in, simplified) */
+@keyframes flowin { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+.co.arrive { animation: flowin var(--mt-duration-flow) var(--mt-ease); }
+.reduce .co.arrive { animation-duration: var(--mt-duration-fade); }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+    <symbol id="i-ccheck" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+    <symbol id="i-chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="i-workflow" viewBox="0 0 24 24"><rect width="8" height="8" x="3" y="3" rx="2"/><path d="M7 11v4a2 2 0 0 0 2 2h4"/><rect width="8" height="8" x="13" y="13" rx="2"/></symbol>
+    <symbol id="i-merge" viewBox="0 0 24 24"><circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M6 21V9a9 9 0 0 0 9 9"/></symbol>
+    <symbol id="i-listchecks" viewBox="0 0 24 24"><path d="M13 5h8"/><path d="M13 12h8"/><path d="M13 19h8"/><path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/></symbol>
+    <symbol id="i-history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></symbol>
+    <symbol id="i-tri" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></symbol>
+    <symbol id="i-replay" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></symbol>
+    <symbol id="i-layers" viewBox="0 0 24 24"><path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z"/><path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12"/><path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17"/></symbol>
+    <symbol id="i-pkg" viewBox="0 0 24 24"><path d="m16 16 2 2 4-4"/><path d="M21 10V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l2-1.14"/><path d="m7.5 4.27 9 5.15"/><path d="M3.29 7 12 12l8.71-5"/><path d="M12 22V12"/></symbol>
+    <symbol id="i-pointer" viewBox="0 0 24 24"><path d="M4.037 4.688a.495.495 0 0 1 .651-.651l16 6.5a.5.5 0 0 1-.063.947l-6.124 1.58a2 2 0 0 0-1.438 1.435l-1.579 6.126a.5.5 0 0 1-.947.063z"/></symbol>
+  </defs>
+</svg>
+
+<div class="doc">
+  <h1>#3122 — Un seul message après une fusion, qui part tout seul</h1>
+  <p class="lead">Après une fusion ou une file de fusion, le panneau Intégration affiche aujourd'hui deux messages qui disent la même chose, et il faut fermer chacun à la main. La proposition : un seul message, au même endroit que la ligne d'aujourd'hui. Quand tout s'est bien passé, il part tout seul environ 6 secondes après avoir vraiment été vu. Ce qui demande une action reste, avec son bouton. Les numéros sont ceux des pull requests. Le détail technique va dans l'historique des fusions.</p>
+  <p class="lead">Données fictives : projet « factures », PR #4410 à #4420, tickets #317 à #322, agents Pauline, Hugo et Lucie.</p>
+
+  <!-- ============================================ 1. Today and the proposal ============================================ -->
+  <section class="frame" id="f1">
+    <h2><span class="n">1</span> Aujourd'hui, et la proposition</h2>
+    <p class="cap">À gauche, l'état d'aujourd'hui après une fusion groupée de deux PR : la ligne du haut et la carte de la file dans « En cours », chacune à fermer. La ligne dit « Aucune autre pull request n'a besoin d'un rebase » alors que des brouillons sont en conflit, et elle montre des numéros de ticket. À droite : un seul message, avec les numéros des PR, et la carte de la file a quitté « En cours ».</p>
+    <div class="row">
+      <div class="col">
+        <span class="lab">Aujourd'hui</span>
+        <div class="mt pane">
+          <div class="aml"><svg class="i" style="font-size:12px"><use href="#i-check"/></svg><span class="t">#318 et #321 fusionnées. Aucune autre pull request n'a besoin d'un rebase.</span><button class="bs">Fermer</button></div>
+          <section class="blk">
+            <span class="tile"><svg class="i"><use href="#i-workflow"/></svg></span>
+            <div class="pocket"><span style="width:20px;flex:none"></span><span class="seg" style="width:2px"></span><span class="chip"><svg class="i"><use href="#i-chev"/></svg>En cours</span><span class="seg" style="width:2px"></span><span class="cnt">2</span><span class="seg f"></span><span class="bar"><span class="bb"><svg class="i"><use href="#i-listchecks"/></svg>Vérifier les agents</span></span><span style="width:8px" class="seg"></span></div>
+            <div class="summ">2 en cours</div>
+            <div class="rows top">
+              <div class="r">
+                <span class="rail ready"></span>
+                <div class="l1"><svg class="i ok-t" style="font-size:13px"><use href="#i-layers"/></svg><span class="hd">Fusion groupée : #318 → #321</span><button class="bi" aria-label="Masquer"><svg class="i"><use href="#i-x"/></svg></button></div>
+                <div class="l3">File de fusion terminée — PR fusionnées : 2 sur 2</div>
+                <div class="l3">Fusionnées : #318, #321. 0 CI relancée. La copie batch-merge d'une file de fusion précédente est utilisée par un terminal ou un programme : elle est gardée. La copie batch-merge-2 d'une file de fusion précédente est utilisée par un terminal ou un programme : elle est gardée.</div>
+              </div>
+              <div class="band">Pauline + Hugo · 2<span class="sp"></span><button class="bs pill">Filtrer sur Pauline</button></div>
+              <div class="r">
+                <span class="rail run"></span>
+                <div class="l1"><span class="tt"><span class="num">Ticket #317</span>Export des relevés en CSV</span><span class="tag">Hugo · sous-agent de Pauline</span></div>
+                <div class="l2"><span class="sd running"></span>3 parties fusionnées sur 5</div>
+              </div>
+              <div class="r">
+                <span class="rail run"></span>
+                <div class="l1"><span class="tt"><span class="num">PR #4420</span>Corrige l'arrondi des remises</span><span class="tag">Pauline</span></div>
+                <div class="l2"><span class="sd running"></span>CI en cours · 3/7 · e2e, lint, unit</div>
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+      <div class="col">
+        <span class="lab">Proposé<span class="new">un seul message</span></span>
+        <div class="mt pane">
+          <div class="co ok" role="status">
+            <svg class="i ico"><use href="#i-ccheck"/></svg>
+            <div class="body"><span class="txt">Fusion groupée terminée : <b>PR #4412</b> et <b>PR #4415</b> fusionnées dans develop. Brouillons désormais en conflit avec develop : <b>PR #4410</b>, <b>PR #4411</b>.</span></div>
+            <button class="bi x" aria-label="Fermer ce message"><svg class="i"><use href="#i-x"/></svg></button>
+            <span class="drain" style="transform:scaleX(.62)"></span>
+          </div>
+          <section class="blk">
+            <span class="tile"><svg class="i"><use href="#i-workflow"/></svg></span>
+            <div class="pocket"><span style="width:20px;flex:none"></span><span class="seg" style="width:2px"></span><span class="chip"><svg class="i"><use href="#i-chev"/></svg>En cours</span><span class="seg" style="width:2px"></span><span class="cnt">2</span><span class="seg f"></span><span class="bar"><span class="bb"><svg class="i"><use href="#i-listchecks"/></svg>Vérifier les agents</span></span><span style="width:8px" class="seg"></span></div>
+            <div class="summ">2 en cours</div>
+            <div class="rows top">
+              <div class="band">Pauline + Hugo · 2<span class="sp"></span><button class="bs pill">Filtrer sur Pauline</button></div>
+              <div class="r">
+                <span class="rail run"></span>
+                <div class="l1"><span class="tt"><span class="num">Ticket #317</span>Export des relevés en CSV</span><span class="tag">Hugo · sous-agent de Pauline</span></div>
+                <div class="l2"><span class="sd running"></span>3 parties fusionnées sur 5</div>
+              </div>
+              <div class="r">
+                <span class="rail run"></span>
+                <div class="l1"><span class="tt"><span class="num">PR #4420</span>Corrige l'arrondi des remises</span><span class="tag">Pauline</span></div>
+                <div class="l2"><span class="sd running"></span>CI en cours · 3/7 · e2e, lint, unit</div>
+              </div>
+            </div>
+          </section>
+        </div>
+        <div class="annot">
+          <ul>
+            <li><b>Un message</b> par fusion ou par file, jamais deux. La carte de la file terminée quitte « En cours » tout de suite.</li>
+            <li><b>Le fin trait du bas</b> se vide pendant les 6 secondes où le message est à l'écran. Il s'arrête sous le pointeur ou le focus clavier.</li>
+            <li><b>La croix</b> reste pour le fermer plus tôt. Les copies gardées et les CI relancées sont dans l'historique.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================================ 2. One message per case ============================================ -->
+  <section class="frame" id="f2">
+    <h2><span class="n">2</span> Un message par cas</h2>
+    <p class="cap">Vert : tout va bien, le message part seul. Jaune : il faut agir, le message reste jusqu'à ce que ce soit fait ou qu'on le ferme. Le message ne dit jamais plus que ce qui a été vérifié : sans conflit connu, il ne parle pas de rebase.</p>
+    <div class="cases">
+      <div class="col">
+        <span class="lab">Une fusion<span class="go">part seule</span></span>
+        <div class="mt pane" style="width:620px">
+          <div class="co ok" role="status">
+            <svg class="i ico"><use href="#i-ccheck"/></svg>
+            <div class="body"><span class="txt"><b>PR #4412</b> fusionnée dans develop.<span class="sub">Export CSV des factures</span></span></div>
+            <button class="bi x" aria-label="Fermer ce message"><svg class="i"><use href="#i-x"/></svg></button>
+            <span class="drain" style="transform:scaleX(.8)"></span>
+          </div>
+        </div>
+        <div class="annot">Rien d'autre à dire : pas de phrase sur les rebases. Le titre de la PR aide à la reconnaître.</div>
+      </div>
+
+      <div class="col">
+        <span class="lab">Une file de fusion<span class="go">part seule</span></span>
+        <div class="mt pane" style="width:620px">
+          <div class="co ok" role="status">
+            <svg class="i ico"><use href="#i-ccheck"/></svg>
+            <div class="body"><span class="txt">Fusion groupée terminée : <b>PR #4412</b>, <b>PR #4415</b> et <b>PR #4417</b> fusionnées dans develop.</span><span class="acts"><button class="bl"><svg class="i"><use href="#i-history"/></svg>Voir dans l'historique</button></span></div>
+            <button class="bi x" aria-label="Fermer ce message"><svg class="i"><use href="#i-x"/></svg></button>
+            <span class="drain" style="transform:scaleX(.45)"></span>
+          </div>
+        </div>
+        <div class="annot">« Voir dans l'historique » ouvre l'historique des fusions sur ces PR, où se lisent les CI relancées et les copies gardées. Le lien n'apparaît que s'il y a un détail à lire.</div>
+      </div>
+
+      <div class="col">
+        <span class="lab">Rebase nécessaire<span class="stay">reste</span></span>
+        <div class="mt pane" style="width:620px">
+          <div class="co warn" role="status">
+            <svg class="i ico"><use href="#i-tri"/></svg>
+            <div class="body"><span class="txt"><b>PR #4412</b> fusionnée dans develop. <b>PR #4416</b> touche les mêmes lignes que <b>PR #4412</b> : elle doit maintenant être rebasée.</span><span class="acts"><button class="bs">Confier le rebase</button><button class="bs">Plus tard</button></span></div>
+          </div>
+        </div>
+        <div class="annot">Comme aujourd'hui : rien ne part avant le clic. Le message part quand le rebase est confié, ou quand la PR n'est plus en conflit. Pas de croix : « Plus tard » ferme.</div>
+      </div>
+
+      <div class="col">
+        <span class="lab">File arrêtée<span class="stay">reste</span></span>
+        <div class="mt pane" style="width:620px">
+          <div class="co warn" role="status">
+            <svg class="i ico"><use href="#i-tri"/></svg>
+            <div class="body"><span class="txt">Fusion groupée arrêtée : <b>PR #4412</b> fusionnée. <b>PR #4415</b> n'est pas fusionnée : checks en échec (e2e). <b>PR #4417</b> n'a pas été atteinte.</span><span class="acts"><button class="bs">Aller à PR #4415<svg class="i"><use href="#i-arrow"/></svg></button><button class="bs">Fermer</button></span></div>
+          </div>
+        </div>
+        <ul class="sent">
+          <li><span class="k">Annulée</span><span><b>Fusion groupée annulée :</b> PR #4412 fusionnée, PR #4415 et PR #4417 pas fusionnées. · Fermer</span></li>
+          <li><span class="k">Interrompue</span><span><b>File de fusion interrompue au redémarrage de MoltenTerm :</b> PR #4412 fusionnée, PR #4415 pas atteinte. · Aller à PR #4415 · Fermer</span></li>
+          <li><span class="k">Fusion échouée</span><span><b>PR #4415 n'a pas été fusionnée :</b> GitHub bloque la fusion (une revue ou une règle). · Aller à PR #4415 · Fermer</span></li>
+        </ul>
+      </div>
+
+      <div class="col">
+        <span class="lab">Brouillons en conflit<span class="go">part seule</span></span>
+        <div class="mt pane" style="width:620px">
+          <div class="co ok" role="status">
+            <svg class="i ico"><use href="#i-ccheck"/></svg>
+            <div class="body"><span class="txt"><b>PR #4412</b> et <b>PR #4415</b> fusionnées dans develop. Brouillons désormais en conflit avec develop : <b>PR #4410</b>, <b>PR #4411</b>.</span></div>
+            <button class="bi x" aria-label="Fermer ce message"><svg class="i"><use href="#i-x"/></svg></button>
+            <span class="drain" style="transform:scaleX(.7)"></span>
+          </div>
+        </div>
+        <div class="annot">Les brouillons sont dits à part : on ne vous demande rien. Leur carte garde son conflit. Aujourd'hui, la phrase « Aucune autre pull request n'a besoin d'un rebase » oubliait les brouillons.</div>
+      </div>
+
+      <div class="col">
+        <span class="lab">Dans la section « Prêtes à fusionner »</span>
+        <div class="mt pane" style="width:620px">
+          <section class="blk">
+            <span class="tile"><svg class="i"><use href="#i-pkg"/></svg></span>
+            <div class="pocket"><span style="width:20px;flex:none"></span><span class="seg" style="width:2px"></span><span class="chip"><svg class="i"><use href="#i-chev"/></svg>Prêtes à fusionner</span><span class="seg" style="width:2px"></span><span class="cnt">2</span><span class="seg f"></span></div>
+            <div class="summ">CI verte, rien d'ouvert · fusionnez d'abord PR #4418</div>
+            <div class="rows top">
+              <div class="r" style="flex-direction:row;align-items:flex-start;gap:8px">
+                <span class="rail ready"></span>
+                <svg class="i ok-t" style="font-size:14px;margin-top:2px"><use href="#i-ccheck"/></svg>
+                <span style="flex:1;min-width:0"><b style="color:var(--mt-text-1);font-weight:500">PR #4412</b> fusionnée dans develop.</span>
+                <button class="bi" aria-label="Fermer ce message"><svg class="i"><use href="#i-x"/></svg></button>
+              </div>
+              <div class="r">
+                <span class="rail ready"></span>
+                <div class="l1"><span class="tt"><span class="num">PR #4418</span>Ajoute le filtre par client</span><span class="tag">Lucie</span></div>
+                <div class="l2"><span>CI verte · 1<sup>re</sup> dans l'ordre</span></div>
+              </div>
+            </div>
+          </section>
+        </div>
+        <div class="annot">Quand une section tient l'ordre de fusion, le même message y est une ligne plate avec son rail, comme aujourd'hui (pas de cadre dans un cadre).</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================================ 3. Replay ============================================ -->
+  <section class="frame" id="f3">
+    <h2><span class="n">3</span> Rejouer : le compte à rebours et le départ</h2>
+    <p class="cap">Cliquez sur « Rejouer ». Le message arrive, le trait se vide en 6 secondes, puis le message fond et la place se referme. Passez le pointeur dessus ou donnez-lui le focus (Tab) : il attend. Décochez « Fenêtre au premier plan » : il attend aussi, et repart à 6 secondes quand elle revient.</p>
+    <div class="ctrl">
+      <button class="doc-btn" id="replay"><svg class="i"><use href="#i-replay"/></svg>Rejouer</button>
+      <label><input type="checkbox" id="front" checked> Fenêtre au premier plan</label>
+      <label><input type="checkbox" id="reduce"> Mouvement réduit</label>
+      <span class="readout" id="readout">Prêt : cliquez sur « Rejouer ».</span>
+    </div>
+    <div class="row">
+      <div class="mt pane" id="demo">
+        <div class="slot" id="demo-slot"><div class="in">
+          <div class="co ok" id="demo-co" role="status" tabindex="0">
+            <svg class="i ico"><use href="#i-ccheck"/></svg>
+            <div class="body"><span class="txt">Fusion groupée terminée : <b>PR #4412</b>, <b>PR #4415</b> et <b>PR #4417</b> fusionnées dans develop.</span><span class="acts"><button class="bl"><svg class="i"><use href="#i-history"/></svg>Voir dans l'historique</button></span></div>
+            <button class="bi x" aria-label="Fermer ce message" id="demo-x"><svg class="i"><use href="#i-x"/></svg></button>
+            <span class="drain" id="demo-drain"></span>
+          </div>
+        </div></div>
+        <section class="blk">
+          <span class="tile"><svg class="i"><use href="#i-workflow"/></svg></span>
+          <div class="pocket"><span style="width:20px;flex:none"></span><span class="seg" style="width:2px"></span><span class="chip"><svg class="i"><use href="#i-chev"/></svg>En cours</span><span class="seg" style="width:2px"></span><span class="cnt">2</span><span class="seg f"></span><span class="bar"><span class="bb"><svg class="i"><use href="#i-listchecks"/></svg>Vérifier les agents</span></span><span style="width:8px" class="seg"></span></div>
+          <div class="summ">2 en cours</div>
+          <div class="rows top">
+            <div class="r"><span class="rail run"></span><div class="l1"><span class="tt"><span class="num">Ticket #317</span>Export des relevés en CSV</span><span class="tag">Hugo · sous-agent de Pauline</span></div><div class="l2"><span class="sd running"></span>3 parties fusionnées sur 5</div></div>
+            <div class="r"><span class="rail run"></span><div class="l1"><span class="tt"><span class="num">PR #4420</span>Corrige l'arrondi des remises</span><span class="tag">Pauline</span></div><div class="l2"><span class="sd running"></span>CI en cours · 3/7 · e2e, lint, unit</div></div>
+          </div>
+        </section>
+      </div>
+      <div class="col" style="gap:14px">
+        <div class="row" style="gap:14px">
+          <div class="col"><span class="lab">1 · Arrivé, pas encore vu</span>
+            <div class="mt pane narrow" style="width:300px">
+              <div class="ph"><b>Fenêtre derrière</b> · le message attend</div>
+              <div class="co ok"><svg class="i ico"><use href="#i-ccheck"/></svg><div class="body"><span class="txt">Fusion groupée terminée : <b>PR #4412</b>, <b>PR #4415</b> et <b>PR #4417</b> fusionnées dans develop.</span></div><button class="bi x" aria-label="Fermer ce message"><svg class="i"><use href="#i-x"/></svg></button><span class="drain"></span></div>
+            </div>
+          </div>
+          <div class="col"><span class="lab">2 · À l'écran : 6 s</span>
+            <div class="mt pane narrow" style="width:300px">
+              <div class="ph"><b>À l'écran</b> · encore 3 s</div>
+              <div class="co ok"><svg class="i ico"><use href="#i-ccheck"/></svg><div class="body"><span class="txt">Fusion groupée terminée : <b>PR #4412</b>, <b>PR #4415</b> et <b>PR #4417</b> fusionnées dans develop.</span></div><button class="bi x" aria-label="Fermer ce message"><svg class="i"><use href="#i-x"/></svg></button><span class="drain" style="transform:scaleX(.5)"></span></div>
+            </div>
+          </div>
+        </div>
+        <div class="row" style="gap:14px">
+          <div class="col"><span class="lab">3 · Pointeur dessus : en pause</span>
+            <div class="mt pane narrow" style="width:300px">
+              <div class="ph"><b>En pause</b> · repart pour 3 s ensuite</div>
+              <div class="co ok held"><svg class="i ico"><use href="#i-ccheck"/></svg><div class="body"><span class="txt">Fusion groupée terminée : <b>PR #4412</b>, <b>PR #4415</b> et <b>PR #4417</b> fusionnées dans develop.</span></div><button class="bi x" aria-label="Fermer ce message"><svg class="i"><use href="#i-x"/></svg></button><span class="drain" style="transform:scaleX(.3)"></span><span class="cursor" style="right:40px;top:44px"><svg viewBox="0 0 24 24"><use href="#i-pointer"/></svg></span></div>
+            </div>
+          </div>
+          <div class="col"><span class="lab">4 · Parti</span>
+            <div class="mt pane narrow" style="width:300px">
+              <div class="ph"><b>Parti</b> · le détail est dans l'historique</div>
+              <section class="blk">
+                <span class="tile"><svg class="i"><use href="#i-workflow"/></svg></span>
+                <div class="pocket"><span style="width:20px;flex:none"></span><span class="seg" style="width:2px"></span><span class="chip"><svg class="i"><use href="#i-chev"/></svg>En cours</span><span class="seg" style="width:2px"></span><span class="cnt">2</span><span class="seg f"></span></div>
+                <div class="summ">2 en cours</div>
+              </section>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================================ 4. What counts as seen ============================================ -->
+  <section class="frame" id="f4">
+    <h2><span class="n">4</span> Quand le message compte comme vu</h2>
+    <p class="cap">Les 6 secondes ne comptent que quand tout est vrai à la fois. Sinon le message attend, sans limite : un message que personne n'a vu reste.</p>
+    <div class="conds">
+      <div class="cond"><b><svg class="i"><use href="#i-check"/></svg>Fenêtre au premier plan</b>La fenêtre a le focus, elle n'est ni réduite ni cachée, et cette vue d'onglet est celle affichée (<code>TabActivity</code> « active »).</div>
+      <div class="cond"><b><svg class="i"><use href="#i-check"/></svg>Panneau ouvert</b>Le panneau Intégration est sur le tapis, ni replié en liseré ni hors de la vue 360.</div>
+      <div class="cond"><b><svg class="i"><use href="#i-check"/></svg>Message à l'écran</b>Au moins la moitié du message est visible dans le défilement du panneau (<code>IntersectionObserver</code>).</div>
+      <div class="cond"><b><svg class="i"><use href="#i-check"/></svg>Section dépliée</b>Dans « Prêtes à fusionner » repliée, le message n'est pas dessiné : il attend.</div>
+      <div class="cond"><b><svg class="i"><use href="#i-check"/></svg>Ni pointeur ni focus</b>Sous le pointeur ou avec le focus clavier, il attend. Ensuite il repart pour 3 s.</div>
+    </div>
+    <div class="row" style="margin-top:14px">
+      <div class="annot" style="max-width:420px"><b>Plusieurs fenêtres.</b> Chaque vue d'onglet qui montre le panneau du projet affiche le message. Dès qu'il est lu dans l'une, il quitte les autres, sans animation.</div>
+      <div class="annot" style="max-width:420px"><b>Redémarrage.</b> Un message déjà lu ne revient pas. Une file terminée et pas encore lue revient après le redémarrage. Une fusion faite hors de MoltenTerm ne revient pas : l'historique la garde.</div>
+      <div class="annot" style="max-width:420px"><b>Deux fusions de suite.</b> La seconde s'ajoute au même message, qui repart à 6 secondes. Le lecteur d'écran annonce chaque fusion une fois.</div>
+    </div>
+  </section>
+
+  <!-- ============================================ 5. Where the details are read ============================================ -->
+  <section class="frame" id="f5">
+    <h2><span class="n">5</span> Où lire les détails</h2>
+    <p class="cap">« Fusionnées récemment » dit déjà « par la fusion groupée ». L'historique des fusions (le bouton sur la ligne de la section, ou « Voir dans l'historique » dans le message) ajoute à chaque PR une ligne sur la file qui l'a fusionnée, et les copies gardées. Les lignes nouvelles sont encadrées en pointillé.</p>
+    <div class="row">
+      <div class="mt pane" style="width:600px">
+        <section class="blk">
+          <span class="tile"><svg class="i"><use href="#i-merge"/></svg></span>
+          <div class="pocket"><span style="width:20px;flex:none"></span><span class="seg" style="width:2px"></span><span class="chip"><svg class="i"><use href="#i-chev"/></svg>Fusionnées récemment</span><span class="seg" style="width:2px"></span><span class="cnt">3</span><span class="seg f"></span><span class="bar"><span class="bb"><svg class="i"><use href="#i-history"/></svg>Toutes les pull requests fusionnées</span></span><span style="width:8px" class="seg"></span></div>
+          <div class="summ">3 fusionnées ces 7 derniers jours · la dernière il y a 2 min</div>
+          <div class="rows top">
+            <div class="well"><b>Dans la prochaine version</b><span>3</span><span class="sp"></span><button class="bl" style="font-size:11px">Préparer les notes</button></div>
+            <div class="mrow"><span class="n">#318</span><span class="t">Export CSV des factures</span><span class="who">par la fusion groupée · Pauline</span><span class="when">2 min</span></div>
+            <div class="mrow"><span class="n">#321</span><span class="t">Relance automatique des impayés</span><span class="who">par la fusion groupée · Hugo</span><span class="when">3 min</span></div>
+            <div class="mrow"><span class="n">#322</span><span class="t">Corrige le pied de page des avoirs</span><span class="who">par la fusion groupée · Lucie</span><span class="when">4 min</span></div>
+          </div>
+        </section>
+      </div>
+      <div class="mt dlg">
+        <div class="dlg-h"><span class="t">Pull requests fusionnées</span><span class="s">factures · fusionnées dans develop</span><span class="sp"></span><button class="bs">Actualiser</button><button class="bs">Fermer</button></div>
+        <div class="dlg-f"><span class="field hasq">PR #4412, PR #4415, PR #4417</span><button class="bs">Effacer les filtres</button></div>
+        <div class="dlg-b">
+          <div class="ent"><span class="sel">Toutes <i>3</i></span><span>Prochaine version <i>3</i></span><span>v2.3.0 <i>0</i></span><span>v2.2.1 <i>0</i></span></div>
+          <div class="hist">
+            <div class="hday">VENDREDI 26 DÉCEMBRE</div>
+            <div class="hr mark">
+              <div class="t1"><span class="tt"><span class="num">#318</span>Export CSV des factures</span><span class="tag">prochaine version</span></div>
+              <div class="t2">Ticket #318 : Export des factures en CSV <span class="tag">2.4.0</span></div>
+              <div class="t3">PR #4412 · <code>feature/318-export-csv</code> · fusionnée le 26 déc., 14:03 · squash ou rebase</div>
+              <div class="t4 hl"><svg class="i"><use href="#i-layers"/></svg>Fusion groupée de 3 PR · 26 déc., 14:01 → 14:03 · 1 CI relancée</div>
+              <div class="t5 hl">Copies gardées : batch-merge et batch-merge-2, d'une file précédente, utilisées par un terminal ou un programme.</div>
+            </div>
+            <div class="hr mark">
+              <div class="t1"><span class="tt"><span class="num">#321</span>Relance automatique des impayés</span><span class="tag">prochaine version</span></div>
+              <div class="t3">PR #4415 · <code>feature/321-relances</code> · fusionnée le 26 déc., 14:02 · squash ou rebase</div>
+              <div class="t4 hl"><svg class="i"><use href="#i-layers"/></svg>Fusion groupée de 3 PR · rebasée par Hugo · CI relancée 1 fois</div>
+            </div>
+            <div class="hr mark">
+              <div class="t1"><span class="tt"><span class="num">#322</span>Corrige le pied de page des avoirs</span><span class="tag">prochaine version</span></div>
+              <div class="t3">PR #4417 · <code>fix/322-pied-avoirs</code> · fusionnée le 26 déc., 14:03 · squash ou rebase</div>
+              <div class="t4 hl"><svg class="i"><use href="#i-layers"/></svg>Fusion groupée de 3 PR · fusionnée sans rebase</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================================ 6. Light theme ============================================ -->
+  <section class="frame" id="f6">
+    <h2><span class="n">6</span> Thème clair</h2>
+    <p class="cap">Les mêmes messages en thème clair : le vert et le jaune viennent des tokens d'état du thème.</p>
+    <div class="row">
+      <div class="mt mt-light pane">
+        <div class="co ok" role="status">
+          <svg class="i ico"><use href="#i-ccheck"/></svg>
+          <div class="body"><span class="txt">Fusion groupée terminée : <b>PR #4412</b> et <b>PR #4415</b> fusionnées dans develop.</span><span class="acts"><button class="bl"><svg class="i"><use href="#i-history"/></svg>Voir dans l'historique</button></span></div>
+          <button class="bi x" aria-label="Fermer ce message"><svg class="i"><use href="#i-x"/></svg></button>
+          <span class="drain" style="transform:scaleX(.62)"></span>
+        </div>
+        <section class="blk">
+          <span class="tile"><svg class="i"><use href="#i-workflow"/></svg></span>
+          <div class="pocket"><span style="width:20px;flex:none"></span><span class="seg" style="width:2px"></span><span class="chip"><svg class="i"><use href="#i-chev"/></svg>En cours</span><span class="seg" style="width:2px"></span><span class="cnt">2</span><span class="seg f"></span><span class="bar"><span class="bb"><svg class="i"><use href="#i-listchecks"/></svg>Vérifier les agents</span></span><span style="width:8px" class="seg"></span></div>
+          <div class="summ">2 en cours</div>
+          <div class="rows top">
+            <div class="band">Pauline + Hugo · 2<span class="sp"></span><button class="bs pill">Filtrer sur Pauline</button></div>
+            <div class="r"><span class="rail run"></span><div class="l1"><span class="tt"><span class="num">Ticket #317</span>Export des relevés en CSV</span><span class="tag">Hugo · sous-agent de Pauline</span></div><div class="l2"><span class="sd running"></span>3 parties fusionnées sur 5</div></div>
+            <div class="r"><span class="rail run"></span><div class="l1"><span class="tt"><span class="num">PR #4420</span>Corrige l'arrondi des remises</span><span class="tag">Pauline</span></div><div class="l2"><span class="sd running"></span>CI en cours · 3/7 · e2e, lint, unit</div></div>
+          </div>
+        </section>
+      </div>
+      <div class="col" style="gap:16px">
+        <div class="mt mt-light pane">
+          <div class="co warn" role="status">
+            <svg class="i ico"><use href="#i-tri"/></svg>
+            <div class="body"><span class="txt"><b>PR #4412</b> fusionnée dans develop. <b>PR #4416</b> touche les mêmes lignes que <b>PR #4412</b> : elle doit maintenant être rebasée.</span><span class="acts"><button class="bs">Confier le rebase</button><button class="bs">Plus tard</button></span></div>
+          </div>
+        </div>
+        <div class="mt mt-light pane">
+          <div class="co warn" role="status">
+            <svg class="i ico"><use href="#i-tri"/></svg>
+            <div class="body"><span class="txt">Fusion groupée arrêtée : <b>PR #4412</b> fusionnée. <b>PR #4415</b> n'est pas fusionnée : checks en échec (e2e).</span><span class="acts"><button class="bs">Aller à PR #4415<svg class="i"><use href="#i-arrow"/></svg></button><button class="bs">Fermer</button></span></div>
+          </div>
+        </div>
+        <div class="mt mt-light pane">
+          <div class="co ok" role="status">
+            <svg class="i ico"><use href="#i-ccheck"/></svg>
+            <div class="body"><span class="txt"><b>PR #4412</b> fusionnée dans develop.<span class="sub">Export CSV des factures</span></span></div>
+            <button class="bi x" aria-label="Fermer ce message"><svg class="i"><use href="#i-x"/></svg></button>
+            <span class="drain" style="transform:scaleX(.8)"></span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================================ 7. Narrow panel ============================================ -->
+  <section class="frame" id="f7">
+    <h2><span class="n">7</span> Panneau étroit (320 px)</h2>
+    <p class="cap">Le texte passe à la ligne, les boutons passent sous le texte, la croix reste en haut à droite.</p>
+    <div class="row">
+      <div class="mt pane narrow">
+        <div class="co ok" role="status">
+          <svg class="i ico"><use href="#i-ccheck"/></svg>
+          <div class="body"><span class="txt">Fusion groupée terminée : <b>PR #4412</b>, <b>PR #4415</b> et <b>PR #4417</b> fusionnées dans develop.</span><span class="acts"><button class="bl"><svg class="i"><use href="#i-history"/></svg>Voir dans l'historique</button></span></div>
+          <button class="bi x" aria-label="Fermer ce message"><svg class="i"><use href="#i-x"/></svg></button>
+          <span class="drain" style="transform:scaleX(.5)"></span>
+        </div>
+        <section class="blk">
+          <span class="tile"><svg class="i"><use href="#i-workflow"/></svg></span>
+          <div class="pocket"><span style="width:20px;flex:none"></span><span class="seg" style="width:2px"></span><span class="chip"><svg class="i"><use href="#i-chev"/></svg>En cours</span><span class="seg" style="width:2px"></span><span class="cnt">2</span><span class="seg f"></span></div>
+          <div class="summ">2 en cours</div>
+          <div class="rows top">
+            <div class="r"><span class="rail run"></span><div class="l1"><span class="tt"><span class="num">Ticket #317</span>Export des relevés en CSV</span></div><div class="l2"><span class="sd running"></span>3 parties fusionnées sur 5</div></div>
+          </div>
+        </section>
+      </div>
+      <div class="mt pane narrow">
+        <div class="co warn" role="status">
+          <svg class="i ico"><use href="#i-tri"/></svg>
+          <div class="body"><span class="txt"><b>PR #4412</b> fusionnée dans develop. <b>PR #4416</b> touche les mêmes lignes que <b>PR #4412</b> : elle doit maintenant être rebasée.</span><span class="acts"><button class="bs">Confier le rebase</button><button class="bs">Plus tard</button></span></div>
+        </div>
+        <div class="co warn" role="status">
+          <svg class="i ico"><use href="#i-tri"/></svg>
+          <div class="body"><span class="txt">Fusion groupée arrêtée : <b>PR #4412</b> fusionnée. <b>PR #4415</b> n'est pas fusionnée : checks en échec (e2e).</span><span class="acts"><button class="bs">Aller à PR #4415<svg class="i"><use href="#i-arrow"/></svg></button><button class="bs">Fermer</button></span></div>
+        </div>
+      </div>
+      <div class="mt mt-light pane narrow">
+        <div class="co ok" role="status">
+          <svg class="i ico"><use href="#i-ccheck"/></svg>
+          <div class="body"><span class="txt"><b>PR #4412</b> et <b>PR #4415</b> fusionnées dans develop. Brouillons désormais en conflit avec develop : <b>PR #4410</b>, <b>PR #4411</b>.</span></div>
+          <button class="bi x" aria-label="Fermer ce message"><svg class="i"><use href="#i-x"/></svg></button>
+          <span class="drain" style="transform:scaleX(.7)"></span>
+        </div>
+        <div class="co warn" role="status">
+          <svg class="i ico"><use href="#i-tri"/></svg>
+          <div class="body"><span class="txt"><b>PR #4412</b> fusionnée dans develop. <b>PR #4416</b> touche les mêmes lignes que <b>PR #4412</b> : elle doit maintenant être rebasée.</span><span class="acts"><button class="bs">Confier le rebase</button><button class="bs">Plus tard</button></span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================================ Points to decide ============================================ -->
+  <section class="decisions">
+    <h2>Points à trancher</h2>
+    <p>Ma recommandation est en vert. Le reste du plan est dans <code>plan-3122.md</code>.</p>
+    <ol>
+      <li><b>Durée.</b> 6 s à l'écran, puis 3 s après un survol ou le focus. <span class="rec">Recommandé : garder 6 s et 3 s.</span></li>
+      <li><b>Le trait qui se vide.</b> Il montre que le message va partir et qu'il attend sous le pointeur. <span class="rec">Recommandé : le garder ; caché en mouvement réduit.</span></li>
+      <li><b>Ton « succès » du Callout.</b> Le kit n'a que danger, avertissement et info. <span class="rec">Recommandé : ajouter le ton succès (vert, cercle coché) au Callout du kit, plutôt que garder la bannière dessinée à la main.</span></li>
+      <li><b>Brouillons en conflit.</b> Dits à part, le message part quand même seul. <span class="rec">Recommandé : oui, leur carte garde le conflit.</span></li>
+      <li><b>La ligne « Y aller » d'une file terminée.</b> Aujourd'hui, une file masquée garde une ligne dans « En cours » tant que la session de son agent est ouverte. <span class="rec">Recommandé : la garder ainsi, car une session ouverte est un agent qu'on peut encore suivre ; elle part avec la session.</span></li>
+      <li><b>Les notifications de la file.</b> Une par PR fusionnée, plus une à la fin. Elles restent pour quand vous ne regardez pas. <span class="rec">Recommandé : les marquer lues quand le message du panneau est lu.</span></li>
+    </ol>
+  </section>
+</div>
+
+<script>
+(function () {
+    var HOLD = 6000, AFTER_HOLD = 3000;
+    var slot = document.getElementById("demo-slot");
+    var co = document.getElementById("demo-co");
+    var drain = document.getElementById("demo-drain");
+    var front = document.getElementById("front");
+    var reduce = document.getElementById("reduce");
+    var readout = document.getElementById("readout");
+    var demo = document.getElementById("demo");
+    var state = "idle", left = HOLD, last = 0, held = false, raf = 0, run = 0;
+
+    function setDrain() { drain.style.transform = "scaleX(" + Math.max(0, left / HOLD) + ")"; }
+    function say(text) { readout.textContent = text; }
+
+    function tick() {
+        if (state !== "counting") { return; }
+        var now = performance.now();
+        var dt = now - last; last = now;
+        if (!front.checked) {
+            left = HOLD; setDrain();
+            say("En attente : la fenêtre n'est pas au premier plan.");
+        } else if (held) {
+            co.classList.add("held");
+            say("En pause : le pointeur ou le focus est dessus.");
+        } else {
+            co.classList.remove("held");
+            left -= dt; setDrain();
+            say("À l'écran : part dans " + Math.max(0, Math.ceil(left / 1000)) + " s.");
+            if (left <= 0) { leave(); return; }
+        }
+        raf = setTimeout(tick, 33);
+    }
+    function leave() {
+        state = "leaving";
+        var mine = run;
+        var hadFocus = co.contains(document.activeElement);
+        co.classList.add("melt");
+        var ms = reduce.checked ? 120 : 320;
+        setTimeout(function () { if (run === mine) { slot.classList.add("gone"); } }, reduce.checked ? 120 : 160);
+        setTimeout(function () {
+            if (run !== mine) { return; }
+            state = "gone";
+            slot.hidden = true;
+            say("Parti. Le détail reste dans l'historique des fusions.");
+            if (hadFocus) { demo.focus(); }
+        }, ms + 200);
+    }
+    function start() {
+        clearTimeout(raf);
+        demo.classList.toggle("reduce", reduce.checked);
+        slot.hidden = false;
+        slot.classList.remove("gone");
+        co.classList.remove("melt", "held", "arrive");
+        void co.offsetWidth;
+        co.classList.add("arrive");
+        held = co.matches(":hover") || co.contains(document.activeElement);
+        left = HOLD; setDrain();
+        state = "counting"; last = performance.now(); run += 1;
+        raf = setTimeout(tick, 33);
+    }
+    function release() {
+        if (!held) { return; }
+        held = false;
+        if (state === "counting") { left = Math.max(left, AFTER_HOLD); setDrain(); }
+    }
+    co.addEventListener("pointerenter", function () { held = true; });
+    co.addEventListener("pointerleave", function () { if (!co.contains(document.activeElement)) { release(); } });
+    co.addEventListener("focusin", function () { held = true; });
+    co.addEventListener("focusout", function (e) { if (!co.contains(e.relatedTarget) && !co.matches(":hover")) { release(); } });
+    front.addEventListener("change", function () { if (front.checked && state === "counting") { left = HOLD; setDrain(); } });
+    reduce.addEventListener("change", function () { demo.classList.toggle("reduce", reduce.checked); });
+    document.getElementById("replay").addEventListener("click", start);
+    document.getElementById("demo-x").addEventListener("click", function () {
+        if (state !== "counting") { return; }
+        clearTimeout(raf);
+        leave();
+    });
+    demo.setAttribute("tabindex", "-1");
+    if (location.hash === "#play") { start(); }
+})();
+</script>
+</body>
+</html>
