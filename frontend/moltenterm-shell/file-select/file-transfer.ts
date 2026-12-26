@@ -595,10 +595,47 @@ export function dropBlockedBy(
     destConn: string,
     destFolder: string
 ): "here" | "itself" | null {
-    if (sameComputer(sourceConn, destConn) && entries.some((entry) => pathKey(entry.path) === pathKey(destFolder))) {
+    if (isDragged(entries, sourceConn, destConn, destFolder)) {
         return "itself";
     }
     return blockedBy("move", entries, sourceConn, destConn, destFolder);
+}
+
+function isDragged(entries: readonly SelectionEntry[], sourceConn: string, destConn: string, path: string): boolean {
+    return sameComputer(sourceConn, destConn) && entries.some((entry) => pathKey(entry.path) === pathKey(path));
+}
+
+// A row of the list under the pointer: its path, and whether it is a folder.
+export type RowHit = { path: string; folder: boolean };
+
+// Where a drop of these entries lands for the row (or none) under the pointer. A folder row is its own folder (whether it
+// takes the drop is `dropBlockedBy`'s). Anywhere else it is the folder the list shows, with one exception: in the flat list of
+// a recursive filter a file row stands in some folder below the root, and a drop on it is not a drop on the root (#2899), so
+// it does nothing, and says so: `over` is "dragged" for a row that is one of the entries (a drop on itself), "flat" for any
+// other file row. The root is the ground's, and a folder row's. The list of one folder keeps its folder for a file row.
+export type DropSpot = {
+    folder: string;
+    // A folder row is the destination: it is the row to mark when it takes the drop.
+    row: boolean;
+    over: "dragged" | "flat" | null;
+};
+
+export function dropSpot(
+    entries: readonly SelectionEntry[],
+    sourceConn: string,
+    destConn: string,
+    hit: RowHit | null,
+    dirPath: string,
+    flatList: boolean
+): DropSpot {
+    if (hit?.folder) {
+        return { folder: hit.path, row: true, over: null };
+    }
+    if (hit == null || !flatList) {
+        return { folder: dirPath, row: false, over: null };
+    }
+    const dragged = isDragged(entries, sourceConn, destConn, hit.path);
+    return { folder: dirPath, row: false, over: dragged ? "dragged" : "flat" };
 }
 
 export type DragHint = {
@@ -619,8 +656,18 @@ export function dragHint(
     folder: string,
     copyHeld: boolean,
     mac: boolean,
-    say: Say
+    say: Say,
+    over: DropSpot["over"] = null
 ): DragHint {
+    if (over != null) {
+        return {
+            action: say.t(over === "dragged" ? "fileTransfer.hint.dragged" : "fileTransfer.hint.flat", {
+                folder: folderLabel(folder),
+            }),
+            copy: false,
+            blocked: true,
+        };
+    }
     const blocked = dropBlockedBy(entries, sourceConn, destConn, folder);
     if (blocked != null) {
         return {

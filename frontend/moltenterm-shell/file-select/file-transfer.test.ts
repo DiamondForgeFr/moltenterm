@@ -19,6 +19,7 @@ import {
     dragCopyKeyLabel,
     dragHint,
     dropBlockedBy,
+    dropSpot,
     freshId,
     hasNothingToReport,
     isRefusedReplace,
@@ -192,6 +193,81 @@ describe("what a gesture does before any call", () => {
         expect(dropBlockedBy(entries, "", "dev-box", `${Demo}/drafts`)).toBeNull();
         // A row that is not dragged is a folder to drop on.
         expect(dropBlockedBy(entries, "", "", `${Demo}/other`)).toBeNull();
+    });
+});
+
+describe("where a drop lands in the list", () => {
+    const Sub = `${Demo}/sub`;
+    const entries = [file("a.md", Sub), file("b.md", `${Demo}/other`), folder("drafts")];
+    const onRow = (path: string, isFolder = false) => ({ path, folder: isFolder });
+
+    it("is the folder row under the pointer, and the folder the list shows anywhere else", () => {
+        expect(dropSpot(entries, "", "", onRow(Archive, true), Demo, false)).toEqual({
+            folder: Archive,
+            row: true,
+            over: null,
+        });
+        expect(dropSpot(entries, "", "", null, Demo, false)).toEqual({ folder: Demo, row: false, over: null });
+        expect(dropSpot(entries, "", "", onRow(Archive, true), Demo, true).folder).toBe(Archive);
+        expect(dropSpot(entries, "", "", null, Demo, true)).toEqual({ folder: Demo, row: false, over: null });
+    });
+
+    it("keeps a file row of the folder shown a drop on that folder, as before", () => {
+        expect(dropSpot(entries, "", "", onRow(`${Demo}/notes.md`), Demo, false)).toEqual({
+            folder: Demo,
+            row: false,
+            over: null,
+        });
+        // One of the entries dragged, in the list that holds them: the folder is where they sit, which says "here".
+        const here = [file("a.md")];
+        expect(dropSpot(here, "", "", onRow(`${Demo}/a.md`), Demo, false)).toEqual({
+            folder: Demo,
+            row: false,
+            over: null,
+        });
+        expect(dropBlockedBy(here, "", "", Demo)).toBe("here");
+    });
+
+    it("does nothing over a file row that is dragged, in the flat list of a filter, whichever of them it is", () => {
+        for (const path of [`${Sub}/a.md`, `${Demo}/other/b.md`]) {
+            expect(dropSpot(entries, "", "", onRow(path), Demo, true)).toEqual({
+                folder: Demo,
+                row: false,
+                over: "dragged",
+            });
+        }
+        // The same path on another computer is another file.
+        expect(dropSpot(entries, "", "dev-box", onRow(`${Sub}/a.md`), Demo, true).over).toBe("flat");
+    });
+
+    it("does nothing over a file row that is not dragged, in the flat list: the root is the ground's, not a file's", () => {
+        expect(dropSpot(entries, "", "", onRow(`${Sub}/c.md`), Demo, true)).toEqual({
+            folder: Demo,
+            row: false,
+            over: "flat",
+        });
+    });
+
+    it("leaves a dragged folder row to the rule of the folder: it cannot go into itself", () => {
+        const spot = dropSpot(entries, "", "", onRow(`${Demo}/drafts`, true), Demo, true);
+        expect(spot).toEqual({ folder: `${Demo}/drafts`, row: true, over: null });
+        expect(dropBlockedBy(entries, "", "", spot.folder)).toBe("itself");
+    });
+
+    it("says why, in words of its own", () => {
+        const dragged = dragHint(entries, "", "", Demo, false, true, say, "dragged");
+        expect(dragged).toEqual({
+            action: "Nothing moves when dropped on an item being dragged",
+            copy: false,
+            blocked: true,
+        });
+        const flat = dragHint(entries, "", "", Demo, true, true, say, "flat");
+        expect(flat).toEqual({
+            action: "Drop on a folder, or below the rows for demo",
+            copy: false,
+            blocked: true,
+        });
+        expect(dragHint(entries, "", "", Archive, false, true, say, null).blocked).toBe(false);
     });
 });
 

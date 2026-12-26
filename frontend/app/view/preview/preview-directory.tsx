@@ -42,9 +42,9 @@ import {
     useAfter,
 } from "../../../moltenterm-shell/file-select/file-remove-views"; // MOLTENTERM-PATCH (#2899)
 import { useDragCopyKey } from "../../../moltenterm-shell/file-select/drag-copy-key"; // MOLTENTERM-PATCH (#2899)
-import { dragHint } from "../../../moltenterm-shell/file-select/file-transfer"; // MOLTENTERM-PATCH (#2899)
-import { folderRowOf } from "../../../moltenterm-shell/split/drop-model"; // MOLTENTERM-PATCH (#2899)
-import { panelDropStateAtom, splitZoneOver } from "../../../moltenterm-shell/split/drop-state"; // MOLTENTERM-PATCH (#2899)
+import { dragHint, type DropSpot } from "../../../moltenterm-shell/file-select/file-transfer"; // MOLTENTERM-PATCH (#2899)
+import { listRowOf } from "../../../moltenterm-shell/split/drop-model"; // MOLTENTERM-PATCH (#2899)
+import { splitZoneOverAtom } from "../../../moltenterm-shell/split/drop-state"; // MOLTENTERM-PATCH (#2899)
 import {
     FileTransferHint,
     FileTransferLine,
@@ -686,7 +686,8 @@ function TableRow({ model, row, selection, setSearch, idx, handleFileContextMenu
             role="option"
             aria-selected={mark.ariaSelected}
             data-rowindex={idx}
-            data-dropfolder={isFolder ? rowPath : undefined} // MOLTENTERM-PATCH (#2899): the listing's drop reads the row under the pointer
+            data-droprow={rowPath} // MOLTENTERM-PATCH (#2899): the listing's drop reads the row under the pointer
+            data-dropfolder={isFolder ? rowPath : undefined}
             onDoubleClick={() => {
                 const newFileName = row.getValue("path") as string;
                 model.goHistory(newFileName);
@@ -888,12 +889,12 @@ function DirectoryPreview({ model }: DirectoryPreviewProps) {
     const record = useTransferRecord(transfer.clipboard);
     const cutPaths = useMemo(() => cutPathsOf(record, listing.conn ?? ""), [record, listing.conn]);
     // The folder row under a file drag, and whether it takes the drop: only a row that takes it is marked, while the hint
-    // names what a row that does not take it would have done.
-    const [dropTarget, setDropTarget] = useState<{ path: string; takes: boolean }>(null);
+    // names what a row that does not take it would have done. Over a file row of the flat list the drop does nothing (`over`),
+    // and the hint says so.
+    const [dropTarget, setDropTarget] = useState<{ path: string; takes: boolean; over: DropSpot["over"] }>(null);
     // What is drawn is what the drop does: while a split zone is shown over this panel the drop is the split's, and the
     // panel draws no hint and no row of its own.
-    const splitState = useAtomValue(panelDropStateAtom);
-    const splitting = splitZoneOver(splitState, model.blockId);
+    const splitting = useAtomValue(splitZoneOverAtom(model.blockId));
     const transferRows = useMemo(
         () => ({ ...NoTransferRows, cut: cutPaths, dropPath: !splitting && dropTarget?.takes ? dropTarget.path : null }),
         [cutPaths, dropTarget, splitting]
@@ -1022,43 +1023,53 @@ function DirectoryPreview({ model }: DirectoryPreviewProps) {
     // MOLTENTERM-PATCH (#2899): a drop of the panel's entries is a move, or a copy with the platform's copy key held at the
     // drop (FR-FILE-006 AC-8). It goes into the folder row under the pointer, or into the folder the panel shows. A folder
     // row under the pointer is the destination whether or not it takes the drop: the rows that the entries themselves are,
-    // and the folder they all sit in, take nothing (the hint says so), which is not a drop on the folder the panel shows (the
-    // flat list of a recursive filter has such rows). The row is found in the whole stack under the pointer: the layer of the
-    // drag to split can lie over it. Wave's drop copied through FileCopyCommand, which `wsh file cp` and the remote file
-    // system still use; the listing no longer does.
-    const dropDestination = (monitor: DropTargetMonitor): { path: string; row: boolean } => {
+    // and the folder they all sit in, take nothing (the hint says so), which is not a drop on the folder the panel shows. In
+    // the flat list of a recursive filter a file row is not the folder shown either: a drop on one does nothing, the
+    // entries' own rows included (`dropSpot`). The row is found in the whole stack under the pointer: the layer of the drag
+    // to split can lie over it. Wave's drop copied through FileCopyCommand, which `wsh file cp` and the remote file system
+    // still use; the listing no longer does.
+    const flatList = recursiveKey != null;
+    const spotOf = (drag: TransferDrag, monitor: DropTargetMonitor): DropSpot => {
         const at = monitor.getClientOffset();
         const inside = (found: Element) => (refs.domReference.current as Element)?.contains(found) ?? true;
-        const path = at == null ? undefined : folderRowOf(document.elementsFromPoint(at.x, at.y), inside);
-        return path != null ? { path, row: true } : { path: dirPath, row: false };
+        const hit = at == null ? null : listRowOf(document.elementsFromPoint(at.x, at.y), inside);
+        return transfer.dropSpot(drag, hit, dirPath, flatList);
     };
     const copyAtDrop = useRef<() => boolean>(() => false);
     const [{ dragOver, dragItem }, drop] = useDrop(
         () => ({
             accept: "FILE_ITEM", //a name of file drop type
             canDrop: (item: DraggedFile & { transfer?: TransferDrag }, monitor) =>
-                item.transfer != null && transfer.canDrop(item.transfer, dropDestination(monitor).path),
+                item.transfer != null && transfer.canDropAt(item.transfer, spotOf(item.transfer, monitor)),
             hover: (item: DraggedFile & { transfer?: TransferDrag }, monitor) => {
-                const row = item.transfer == null ? null : dropDestination(monitor);
-                const path = row?.row ? row.path : null;
-                const takes = path != null && transfer.canDrop(item.transfer, path);
+                const spot = item.transfer == null ? null : spotOf(item.transfer, monitor);
+                const path = spot != null && (spot.row || spot.over != null) ? spot.folder : null;
+                const takes = spot != null && spot.row && transfer.canDrop(item.transfer, spot.folder);
+                const over = spot?.over ?? null;
                 setDropTarget((current) =>
-                    current?.path === path && current?.takes === takes ? current : path == null ? null : { path, takes }
+                    current?.path === path && current?.takes === takes && current?.over === over
+                        ? current
+                        : path == null
+                          ? null
+                          : { path, takes, over }
                 );
             },
             drop: (item: DraggedFile & { transfer?: TransferDrag }, monitor) => {
                 if (monitor.didDrop() || item.transfer == null) {
                     return;
                 }
-                const destination = dropDestination(monitor);
-                fireAndForget(() => transfer.drop(item.transfer, destination.path, copyAtDrop.current()));
+                const spot = spotOf(item.transfer, monitor);
+                if (!transfer.canDropAt(item.transfer, spot)) {
+                    return;
+                }
+                fireAndForget(() => transfer.drop(item.transfer, spot.folder, copyAtDrop.current()));
             },
             collect: (monitor) => ({
                 dragOver: monitor.isOver({ shallow: false }),
                 dragItem: monitor.getItem<DraggedFile & { transfer?: TransferDrag }>(),
             }),
         }),
-        [dirPath, transfer]
+        [dirPath, transfer, flatList]
     );
     useEffect(() => {
         if (!dragOver) {
@@ -1078,7 +1089,8 @@ function DirectoryPreview({ model }: DirectoryPreviewProps) {
               dropTarget?.path ?? dirPath,
               copyKey.held,
               mac,
-              say
+              say,
+              dropTarget?.over ?? null
           )
         : null;
 

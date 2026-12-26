@@ -27,10 +27,16 @@ type Fixture = {
     reads: { stat: number; ensure: number };
     writeMeta: (meta: Record<string, unknown>) => void;
     setFocus: (focused: boolean) => void;
+    setStatus: (conn: string, status: string) => void;
     stop: () => void;
 };
 
-function makeFixture(meta: Record<string, unknown> = {}): Fixture {
+type FixtureOptions = {
+    // What ConnEnsureCommand does at its n-th call (from 0); it answers when it throws nothing.
+    ensure?: (call: number) => void;
+};
+
+function makeFixture(meta: Record<string, unknown> = {}, options: FixtureOptions = {}): Fixture {
     const oref = `block:${BlockId}`;
     const reads = { stat: 0, ensure: 0 };
     const env = makeMockWaveEnv({
@@ -44,7 +50,7 @@ function makeFixture(meta: Record<string, unknown> = {}): Fixture {
         },
         rpc: {
             ConnEnsureCommand: async () => {
-                reads.ensure++;
+                options.ensure?.(reads.ensure++);
                 return null;
             },
             FileInfoCommand: async () => {
@@ -95,6 +101,10 @@ function makeFixture(meta: Record<string, unknown> = {}): Fixture {
         reads,
         writeMeta,
         setFocus: (value) => globalStore.set(focused, value),
+        setStatus: (conn, status) => {
+            const statusAtom = env.getConnStatusAtom(conn);
+            globalStore.set(statusAtom, { ...globalStore.get(statusAtom), status, connected: status === "connected" });
+        },
         stop: () => {
             for (const unsub of unsubs) {
                 unsub();
@@ -158,6 +168,88 @@ describe("a listing on screen stays on screen when the panel's meta is written",
         await settle(f.model);
         expect(globalStore.get(f.model.connection)).not.toBe(connection);
         expect(globalStore.get(f.model.statFile)).not.toBe(other);
+        f.stop();
+    });
+});
+
+// The connection error is cleared where the connection is ensured. A reconnect of the panel's connection used to ensure it
+// again by accident (the click took the focus, the focus time was written, and that remade `connection`); the focus write
+// no longer does, so the connection coming back must.
+describe("a panel whose connection failed shows it again once the connection is back", () => {
+    const Remote = { connection: "dev-box" };
+
+    it("clears the connection error when the connection comes back, whatever else the panel writes", async () => {
+        const f = makeFixture(Remote, {
+            ensure: (call) => {
+                if (call === 0) {
+                    throw "no route to dev-box";
+                }
+            },
+        });
+        await settle(f.model);
+        expect(globalStore.get(f.model.connectionError)).toBe("no route to dev-box");
+        expect(f.reads.ensure).toBe(1);
+
+        f.setFocus(true);
+        f.writeMeta({ [FileFocusedTsMetaKey]: 1234 });
+        await settle(f.model);
+        expect(f.reads.ensure).toBe(1);
+        expect(globalStore.get(f.model.connectionError)).toBe("no route to dev-box");
+
+        f.setStatus("dev-box", "connected");
+        await settle(f.model);
+        expect(f.reads.ensure).toBe(2);
+        expect(globalStore.get(f.model.connectionError)).toBe("");
+        f.stop();
+    });
+
+    it("ensures the connection once when it comes back after a failure, and not for a connection that was lost", async () => {
+        const f = makeFixture(Remote, {
+            ensure: (call) => {
+                if (call === 0) {
+                    throw "no route to dev-box";
+                }
+            },
+        });
+        await settle(f.model);
+        f.setStatus("dev-box", "connected");
+        await settle(f.model);
+        const after = f.reads.ensure;
+        const connection = globalStore.get(f.model.connection);
+        expect(after).toBe(2);
+
+        // Lost, by the developer's own Disconnect or by the network: the panel does not bring it back by itself, and
+        // what came back of it is shown by the panel's own view, which is mounted again.
+        f.setStatus("dev-box", "disconnected");
+        await settle(f.model);
+        expect(f.reads.ensure).toBe(after);
+        f.setStatus("dev-box", "connected");
+        f.writeMeta({ [FileFocusedTsMetaKey]: 99 });
+        await settle(f.model);
+        expect(globalStore.get(f.model.connection)).toBe(connection);
+        expect(f.reads.ensure).toBe(after);
+        f.stop();
+    });
+
+    it("reads the stat again that failed with the connection, once it is back", async () => {
+        let up = false;
+        const f = makeFixture(Remote, {
+            ensure: () => {
+                if (!up) {
+                    throw "no route to dev-box";
+                }
+            },
+        });
+        await settle(f.model);
+        const stat = globalStore.get(f.model.statFile);
+        expect(f.reads.stat).toBe(1);
+
+        up = true;
+        f.setStatus("dev-box", "connected");
+        await settle(f.model);
+        expect(globalStore.get(f.model.statFile)).not.toBe(stat);
+        expect(f.reads.stat).toBe(2);
+        expect(globalStore.get(f.model.connectionError)).toBe("");
         f.stop();
     });
 });

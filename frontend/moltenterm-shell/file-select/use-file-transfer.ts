@@ -30,6 +30,7 @@ import {
     blockedBy,
     checkData,
     dropBlockedBy,
+    dropSpot,
     hasNothingToReport,
     isRefusedReplace,
     needsClashQuestion,
@@ -43,6 +44,8 @@ import {
     TransferStopGraceMs,
     type CheckedTransfer,
     type ClashChoice,
+    type DropSpot,
+    type RowHit,
     type TransferDest,
     type TransferMode,
     type TransferPlan,
@@ -428,6 +431,16 @@ export class FileTransfer {
             drag.entries.length > 0 &&
             dropBlockedBy(drag.entries, drag.conn, facts.conn, folder) == null
         );
+    }
+
+    // Where a drop lands for the row under the pointer (`dropSpot`), against the connection the panel shows.
+    dropSpot(drag: TransferDrag, hit: RowHit | null, dirPath: string, flatList: boolean): DropSpot {
+        return dropSpot(drag.entries, drag.conn, this.listing().conn, hit, dirPath, flatList);
+    }
+
+    // Whether this panel takes the drop at that spot: nothing over a row that is no folder to drop on, then `canDrop`.
+    canDropAt(drag: TransferDrag, spot: DropSpot): boolean {
+        return spot.over == null && this.canDrop(drag, spot.folder);
     }
 
     destFor(folder: string): TransferDest {

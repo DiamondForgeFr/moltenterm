@@ -16451,7 +16451,9 @@
             "copy": "Copier {items} vers {folder}",
             "holdCopy": "maintenez {key} pour copier",
             "here": "Ils sont déjà dans ce dossier",
-            "itself": "Un dossier ne peut pas être déposé dans lui-même"
+            "itself": "Un dossier ne peut pas être déposé dans lui-même",
+            "dragged": "Rien ne bouge quand on dépose sur un élément déplacé",
+            "flat": "Déposez sur un dossier, ou sous les lignes pour {folder}"
         },
         "outside": {
             "note": "Rien n'est écrit avant votre réponse.",

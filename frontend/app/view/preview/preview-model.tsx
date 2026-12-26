@@ -32,6 +32,7 @@ import { makePreviewFileRemove } from "./preview-file-remove"; // MOLTENTERM-PAT
 import { makePreviewFileTransfer } from "./preview-file-transfer"; // MOLTENTERM-PATCH (#2899)
 import { FileFilterModel } from "../../../moltenterm-shell/file-filter/file-filter"; // MOLTENTERM-PATCH (#1625)
 import { GiveHostModel } from "../../../moltenterm-shell/file-select/give-host-model"; // MOLTENTERM-PATCH (#2899)
+import { forgetSplitZoneOver } from "../../../moltenterm-shell/split/drop-state"; // MOLTENTERM-PATCH (#2899)
 import { lazyViewComponent } from "../../../moltenterm-shell/lazy/view-lazy"; // MOLTENTERM-PATCH (#2846)
 import { makeDirectoryDefaultMenuItems } from "./preview-directory-utils";
 import type { PreviewEnv } from "./previewenv";
@@ -175,6 +176,8 @@ export class PreviewModel implements ViewModel {
     fileContent: WritableAtom<Promise<string>, [string], void>;
     newFileContent: PrimitiveAtom<string | null>;
     connectionError: PrimitiveAtom<string>;
+    connectionRetry: PrimitiveAtom<number>; // MOLTENTERM-PATCH (#2899)
+    stopConnectionWatch: () => void; // MOLTENTERM-PATCH (#2899)
     errorMsgAtom: PrimitiveAtom<ErrorMsg>;
 
     openFileModal: PrimitiveAtom<boolean>;
@@ -245,6 +248,7 @@ export class PreviewModel implements ViewModel {
         this.filterOutNowsh = atom(true);
         this.monacoRef = createRef();
         this.connectionError = atom("");
+        this.connectionRetry = atom(0); // MOLTENTERM-PATCH (#2899)
         this.errorMsgAtom = atom(null) as PrimitiveAtom<ErrorMsg | null>;
         this.viewIcon = atom((get) => {
             const blockData = get(this.blockAtom);
@@ -471,6 +475,9 @@ export class PreviewModel implements ViewModel {
             // panel took the focus, a filter) made this promise and the stat of the folder again, which suspended the panel
             // and swapped the listing on screen for "Loading…" while a click was in flight.
             const connName = get(this.connectionImmediate);
+            // The connection coming back after a failed first ensure is the one other reason to make it again: nothing
+            // else would clear the error, and the stat that failed with it would stay failed.
+            get(this.connectionRetry);
             try {
                 await this.env.rpc.ConnEnsureCommand(TabRpcClient, { connname: connName }, { timeout: 60000 });
                 globalStore.set(this.connectionError, "");
@@ -575,6 +582,14 @@ export class PreviewModel implements ViewModel {
             return get(connAtom);
         });
 
+        // MOLTENTERM-PATCH (#2899): a connection that was lost and comes back is not ensured again, only one whose ensure failed
+        this.stopConnectionWatch = globalStore.sub(this.connStatus, () => {
+            if (globalStore.get(this.connStatus)?.status != "connected" || globalStore.get(this.connectionError) == "") {
+                return;
+            }
+            globalStore.set(this.connectionRetry, (n) => n + 1);
+        });
+
         this.noPadding = atom(true);
         this.confine.start(); // MOLTENTERM-PATCH (#1624)
         this.fileFilter.start(); // MOLTENTERM-PATCH (#1625)
@@ -582,6 +597,8 @@ export class PreviewModel implements ViewModel {
 
     // MOLTENTERM-PATCH (#1624)
     dispose() {
+        this.stopConnectionWatch?.(); // MOLTENTERM-PATCH (#2899)
+        forgetSplitZoneOver(this.blockId); // MOLTENTERM-PATCH (#2899)
         this.confine.dispose();
         this.fileFilter.dispose(); // MOLTENTERM-PATCH (#1625)
         this.fileCopy.dispose(); // MOLTENTERM-PATCH (#2115)
