@@ -57,6 +57,8 @@ type AgentStateRequest struct {
 	WaitFor string `json:"waitfor,omitempty"`
 	// Opened: the wait comes from the hook that runs as the dialog opens (PermissionRequest), never late.
 	Opened bool `json:"opened,omitempty"`
+	// SignedOut: the error report says the agent refused its sign-in (signedout.go, FR-BOSS-018).
+	SignedOut bool `json:"signedout,omitempty"`
 }
 
 // ValidAgentState and ValidAgentId accept what molten.ValidAgentState and molten.ValidAgentId accept, without a

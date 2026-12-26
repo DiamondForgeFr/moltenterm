@@ -98,6 +98,9 @@ const (
 	// in the terminal, and the window offers it first. FR-BOSS-018's "the agent is signed out" is its own reason beside
 	// this one, set where the session fails to start.
 	ReasonTerminalWaits = "terminalwaits"
+	// ReasonSignedOut: his agent must be signed in again, and its own evidence says so (its error record, or its documented
+	// status command, FR-BOSS-018); nothing was typed, and no session was started over it. Never a guess from silence.
+	ReasonSignedOut = "signedout"
 	// ReasonCut: his agent stopped before it answered a message, or before it finished (#3108). A state of the follow, not
 	// of a call; the message is never sent again by itself.
 	ReasonCut = "cut"
@@ -355,6 +358,19 @@ type Env struct {
 	EndWatch func(blockId string) (wait func(ctx context.Context) bool, stop func())
 	// AgentEnded tells whether an agent ran in the block and has ended (its run record says so); nil: never known.
 	AgentEnded func(blockId string) bool
+	// SignedOut tells whether the agent in the block reported, in its own error record, that its sign-in was refused, and
+	// the agent's id and name; nil: never known (FR-BOSS-018).
+	SignedOut func(blockId string) (agent string, name string, out bool)
+	// ForgetSignedOut takes that record off the block once the agent's status says it is signed in again, so that what
+	// follows is not read as the refusal of the message that lifted it; nil: nothing is lifted.
+	ForgetSignedOut func(blockId string)
+	// SignInCheck asks the agent's documented status command, on the account the agent runs on in the scope, what it says:
+	// SignInSaysOut only when it is certain (the status in wavesrv's environment and in the way his terminal runs the agent
+	// both say it), SignInSaysIn when the agent is signed in, "" for any doubt (FR-BOSS-018). nil: never known.
+	SignInCheck func(ctx context.Context, agent string, scope SignInScope) string
+	// SignInTarget names the agent a start would use and the account it would run on in the scope, for "Sign in again"
+	// (FR-BOSS-018); nil: none.
+	SignInTarget func(ctx context.Context, agent string, name string, scope SignInScope) SignInTarget
 	// Ready tells whether the agent in the block takes a typed line with Enter now (its hooks report, no draft).
 	Ready func(blockId string) bool
 	// Sleep waits d, false when ctx ended first.
@@ -399,6 +415,9 @@ type Service struct {
 	typing map[string]int
 	// resumes: the files of his folder that messages told the session of a terminal to read (Request.Resume).
 	resumes map[string][]string
+	// signedIn: the kinds whose session reported its sign-in refused and whose developer signed in again since: the next
+	// message starts a new session (FR-BOSS-018), never goes to the one that reported it.
+	signedIn map[string]bool
 	// left: how many sessions of each kind were left; a session's epoch is that count plus one.
 	left map[string]int64
 	// born: when this service started (Unix milliseconds). The talk is kept in memory, so a restart empties it: a session
@@ -420,7 +439,7 @@ type Service struct {
 }
 
 func MakeService(env Env) *Service {
-	s := &Service{env: env, working: map[string]bool{}, typing: map[string]int{}, resumes: map[string][]string{}, left: map[string]int64{}, ending: map[string]bool{}}
+	s := &Service{env: env, working: map[string]bool{}, typing: map[string]int{}, resumes: map[string][]string{}, signedIn: map[string]bool{}, left: map[string]int64{}, ending: map[string]bool{}}
 	s.ctx, s.cancel = context.WithCancel(context.Background())
 	s.born = s.now().UnixMilli()
 	return s
@@ -886,11 +905,22 @@ func (s *Service) say(ctx context.Context, req Request) Result {
 	}
 	version, briefText := s.brief()
 	if !ok {
+		s.signInDone(req.Kind)
 		found, result, failed := s.start(ctx, req, version)
 		if failed {
 			return result
 		}
 		return s.deliverFresh(ctx, req, found, result, text)
+	}
+	// Signed in again since this session reported its sign-in refused: it is left, and a new one takes the message.
+	if s.signInPending(req.Kind) {
+		return s.restart(ctx, req, found, version, text)
+	}
+	// Its agent's own error record says its sign-in was refused: nothing is typed, which would land in the agent's own
+	// sign-in prompt or fail the same way, and the answer is the same until the developer signs in again (AC-6) or the
+	// agent's status says it is signed in, however that was done.
+	if name, out := s.refusedIn(ctx, found); out {
+		return Result{Status: StatusFailed, Reason: ReasonSignedOut, Epoch: epoch, AgentName: name, Message: signedOutMessage}
 	}
 	// A session that runs read its brief when it started: a newer one goes with this message, whatever the agent.
 	refresh := version != "" && found.Brief != version
@@ -946,6 +976,7 @@ func (s *Service) renew(ctx context.Context, req Request, old Found, version str
 		}
 	}
 	s.endFound(ctx, req.Kind, old)
+	s.signInDone(req.Kind)
 	result.Restarted = true
 	return found, result, false
 }
@@ -1039,6 +1070,11 @@ func (s *Service) start(ctx context.Context, req Request, briefVersion string) (
 			status = StatusMissing
 		}
 		return Found{}, Result{Status: status, AgentName: name, Message: "No coding agent can start."}, true
+	}
+	// Asked before anything is made: an agent signed out would start on its own sign-in screen, and every message after
+	// would make one more (AC-6).
+	if s.signInChecked(ctx, agent, SignInScope{WorkspaceId: req.WorkspaceId}) == SignInSaysOut {
+		return Found{}, Result{Status: StatusFailed, Reason: ReasonSignedOut, AgentName: name, Message: signedOutMessage}, true
 	}
 	tabName := req.Name
 	if tabName == "" {

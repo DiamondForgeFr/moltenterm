@@ -215,6 +215,9 @@ type TalkFacts struct {
 	PromptBusy bool
 	// Ended: an agent ran in his terminal and its run is over (it was quit, it crashed, it was killed).
 	Ended bool
+	// SignedOut: his agent's own error record says its sign-in was refused (FR-BOSS-018); AgentName is the name to say.
+	SignedOut bool
+	AgentName string
 }
 
 // TalkEnv is what the talk reaches outside itself; the tests give fakes.

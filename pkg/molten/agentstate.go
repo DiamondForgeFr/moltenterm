@@ -369,6 +369,9 @@ type AgentStateRequest struct {
 	// Opened: a waiting report from the hook that runs as the dialog opens (PermissionRequest, `molten agent
 	// permission`): a new request, never the late notification of one already cancelled.
 	Opened bool `json:"opened,omitempty"`
+	// SignedOut: the error report says the agent refused its sign-in (Claude Code's StopFailure with the error type
+	// authentication_failed, FR-BOSS-018). Only that fact is carried: the hook's error text may hold anything.
+	SignedOut bool `json:"signedout,omitempty"`
 }
 
 // AgentStateSeenRequest: the window showed the block's done agent, at Version of its state.
@@ -505,4 +508,7 @@ type AgentRunInfo struct {
 	// SessionId: the id of the session the agent's own hooks reported last in this run ("" before its first report):
 	// what an autonomous mode must be set for (#2474).
 	SessionId string
+	// SignedOut: the run's state is an error its agent's own hook named a refused sign-in (AgentStateRequest.SignedOut).
+	// It goes with that state: any other state clears it.
+	SignedOut bool
 }

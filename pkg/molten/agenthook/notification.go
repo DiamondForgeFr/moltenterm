@@ -37,6 +37,9 @@ type HookInput struct {
 	AgentId             string `json:"agent_id"`
 	AgentType           string `json:"agent_type"`
 	AgentTranscriptPath string `json:"agent_transcript_path"`
+	// ErrorKind: the input's error field when it is a string. A StopFailure names the error's type there (Claude Code);
+	// another event may put the error's own words in it, so nothing but SignInRefused reads it, and it is never kept.
+	ErrorKind string `json:"error"`
 	// ToolName, ToolDescription (tool_input.description), ToolCommand (tool_input.command), BackgroundTaskId
 	// (tool_response.backgroundTaskId): a PostToolUse's, to tell a command left running in the background
 	// (backgroundtask.go, #2140). The command line is read to tell a service (jobline.IsService, #2583) and never kept.

@@ -603,6 +603,83 @@ func TestEnvForBlockHoldsThePaneStartAccount(t *testing.T) {
 	}
 }
 
+// FR-BOSS-018, AC-3: the account the agent of a terminal runs on is the one its shell started on, as the Choice a start gives
+// it, so that what is asked about it and what is signed in are that account and no other.
+func TestStartedChoicesAreWhatThePaneStartedOn(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	_, pro := f.twoClaudeAccounts()
+	f.addBlock("on-pro", waveobj.MetaMapType{StartMetaKey: map[string]any{"claude": "pro"}})
+	f.addBlock("on-default", waveobj.MetaMapType{StartMetaKey: map[string]any{"claude": AccountDefault}})
+	f.addBlock("on-gone", waveobj.MetaMapType{StartMetaKey: map[string]any{"claude": "gone"}})
+	f.addBlock("plain", nil)
+	ctx := context.Background()
+	startedOn := func(id string) (Choice, bool) {
+		choices, read := f.svc.StartedChoices(ctx, id)
+		if !read {
+			t.Errorf("%q should have been read", id)
+		}
+		return choices["claude"], read
+	}
+	got, _ := startedOn("on-pro")
+	if got.AccountId != "pro" || got.Folder != pro.Folder || got.Default || got.Missing || got.Source != SourceBlock {
+		t.Errorf("a pane on Pro: %+v", got)
+	}
+	if got, _ := startedOn("on-default"); !got.Default || got.Missing || got.Folder != "" {
+		t.Errorf("a pane on the default folder: %+v", got)
+	}
+	if got, _ := startedOn("on-gone"); !got.Missing || got.AccountId != "" || got.Folder != "" {
+		t.Errorf("an account that is gone is missing, never another: %+v", got)
+	}
+	if choices, read := f.svc.StartedChoices(ctx, "plain"); !read || len(choices) != 0 {
+		t.Errorf("a pane that started on no account is read and holds none: %+v %v", choices, read)
+	}
+	for _, id := range []string{"nobody", ""} {
+		if choices, read := f.svc.StartedChoices(ctx, id); read || len(choices) != 0 {
+			t.Errorf("%q cannot be read, got %+v %v", id, choices, read)
+		}
+	}
+	f.readErr = errors.New("unreadable")
+	if choices, _ := f.svc.StartedChoices(ctx, "on-pro"); !choices["claude"].Missing {
+		t.Errorf("a list that cannot be read tells nothing of the account: %+v", choices)
+	}
+}
+
+// PinnedEnv is the pins of TokenEnv as the shell integration reads them: what is put back after the startup files.
+func TestPinnedEnvIsWhatTheShellPutsBackAfterTheStartupFiles(t *testing.T) {
+	t.Parallel()
+	claude, _ := FindAgent("claude")
+	pro := map[string]Choice{"claude": {Agent: "claude", AccountId: "pro", Folder: "/folders/pro"}}
+	if got := PinnedEnv(pro); got.Set[claude.Var] != "/folders/pro" || len(got.Set) != 1 || len(got.Unset) != 0 {
+		t.Errorf("an account: %+v", got)
+	}
+	usual := map[string]Choice{"claude": {Agent: "claude", Default: true}}
+	if got := PinnedEnv(usual); len(got.Set) != 0 || len(got.Unset) != 1 || got.Unset[0] != claude.Var {
+		t.Errorf("the default account removes the variable: %+v", got)
+	}
+	gone := map[string]Choice{"claude": {Agent: "claude", Missing: true}}
+	if got := PinnedEnv(gone); len(got.Set) != 0 || len(got.Unset) != 0 {
+		t.Errorf("an account that is not set up is no folder to ask about: %+v", got)
+	}
+	if got := PinnedEnv(nil); len(got.Set) != 0 || len(got.Unset) != 0 {
+		t.Errorf("no choice, nothing put back: %+v", got)
+	}
+	// Every variable it puts back is one TokenEnv pins, and it puts none that TokenEnv does not.
+	for _, choices := range []map[string]Choice{pro, usual} {
+		pins := TokenEnv(choices).Set[PinnedVar]
+		for name := range PinnedEnv(choices).Set {
+			if !strings.Contains(pins, name) {
+				t.Errorf("%s is put back but not pinned (%q)", name, pins)
+			}
+		}
+		for _, name := range PinnedEnv(choices).Unset {
+			if !strings.Contains(pins, name) {
+				t.Errorf("%s is removed but not pinned (%q)", name, pins)
+			}
+		}
+	}
+}
+
 func TestAccountFoldersFeedTheCompanion(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
