@@ -202,3 +202,48 @@ describe("review: a cut and another window", () => {
         expect(clip.io.readFiles).toHaveBeenCalled();
     });
 });
+
+// Second read: each tab view is a renderer with its own record, and the system clipboard is the only thing they share. A cut
+// and a later copy of the same list must not be the same marker, or the old cut moves (the main process gives a marker per
+// write: emain/moltenterm-file-clipboard.ts). These two pass on the fake clipboard of the kit, whose markers are per write:
+// what failed first is the marker itself (emain/moltenterm-file-clipboard-files.test.ts).
+describe("review 2: two views, one system clipboard", () => {
+    it("pastes as a copy the list that another view copied after this view cut it", async () => {
+        const clip = makeClipboard();
+        const view1 = new TransferClipboard();
+        const view2 = new TransferClipboard();
+        const cutter = makePanel("view-1", Demo, makeEngine(), clip, view1);
+        const copier = makePanel("view-2", Demo, makeEngine(), clip, view2);
+        const destEngine = makeEngine();
+        const dest = makePanel("view-1-dest", Archive, destEngine, clip, view1);
+
+        await cutter.cut([file("a.md")]);
+        await copier.copy([file("a.md")], false);
+        await dest.paste();
+        await dest.settled;
+        expect(names(destEngine)).toEqual([["a.md", false, ""]]);
+    });
+
+    it("pastes a fresh copy of the very list that this view moved, from another view", async () => {
+        const clip = makeClipboard();
+        const view1 = new TransferClipboard();
+        const view2 = new TransferClipboard();
+        const cutter = makePanel("view-1", Demo, makeEngine(), clip, view1);
+        const copier = makePanel("view-2", Demo, makeEngine(), clip, view2);
+        const firstEngine = makeEngine();
+        const first = makePanel("view-1-first", Archive, firstEngine, clip, view1);
+        const secondEngine = makeEngine();
+        const second = makePanel("view-1-second", "~/work/other", secondEngine, clip, view1);
+
+        await cutter.cut([file("a.md")]);
+        await first.paste();
+        await first.settled;
+        expect(names(firstEngine)).toEqual([["a.md", true, ""]]);
+
+        await copier.copy([file("a.md")], false);
+        await second.paste();
+        await second.settled;
+        expect(noticeKey(second)).not.toBe("nothingToPaste");
+        expect(names(secondEngine)).toEqual([["a.md", false, ""]]);
+    });
+});

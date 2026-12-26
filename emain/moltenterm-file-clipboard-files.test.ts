@@ -18,6 +18,7 @@ import {
     copyFilesToClipboard,
     filesRepresentations,
     kindOfEntry,
+    makeClipboardWrites,
     parseFilenamesPlist,
     parseGnomeCopiedFiles,
     parseUriList,
@@ -45,6 +46,7 @@ function makeFake(
 ): Fake {
     const fake: Fake = {
         platform,
+        writes: makeClipboardWrites(),
         written: [],
         formats: {},
         text: "",
@@ -277,6 +279,62 @@ describe("the files of the clipboard", () => {
         fake.formats = { [UriList]: "file:///tmp/elsewhere.md" };
         const other = await readClipboardFiles(fake);
         expect(other.marker).not.toBe(answer.marker);
+    });
+
+    it("gives two copies of the same list two markers, and reads back the later one's while it holds", async () => {
+        const fake = makeFake("linux", { "/home/dev/a.md": "file" });
+        const first = await copyFilesToClipboard(["/home/dev/a.md"], fake);
+        const second = await copyFilesToClipboard(["/home/dev/a.md"], fake);
+        expect(first.result).toBe("copied");
+        expect(second.result).toBe("copied");
+        expect(second.marker).not.toBe(first.marker);
+        const later = await readClipboardFiles(fake);
+        expect(later.marker).toBe(second.marker);
+        expect(later.marker).not.toBe(first.marker);
+        expect((await readClipboardFiles(fake)).marker).toBe(later.marker);
+    });
+
+    it("counts a copy once however many writes it took to be accepted", async () => {
+        const fake = makeFake("linux", { "/home/dev/a.md": "file" }, { failFirstWrite: true });
+        const answer = await copyFilesToClipboard(["/home/dev/a.md"], fake);
+        expect(answer.result).toBe("copied");
+        expect(fake.written).toHaveLength(2);
+        expect((await readClipboardFiles(fake)).marker).toBe(answer.marker);
+        const second = await copyFilesToClipboard(["/home/dev/a.md"], fake);
+        expect(second.marker).not.toBe(answer.marker);
+        expect((await readClipboardFiles(fake)).marker).toBe(second.marker);
+    });
+
+    it("gives each of two copies asked at once its own marker, the later one's being what is read after", async () => {
+        const fake = makeFake("linux", { "/home/dev/a.md": "file" });
+        const [first, second] = await Promise.all([
+            copyFilesToClipboard(["/home/dev/a.md"], fake),
+            copyFilesToClipboard(["/home/dev/a.md"], fake),
+        ]);
+        expect(first.marker).not.toBe(second.marker);
+        expect((await readClipboardFiles(fake)).marker).toBe(second.marker);
+    });
+
+    it("reads no number into a clipboard that nothing of this process wrote", async () => {
+        const fake = makeFake("linux", { "/home/dev/a.md": "file" });
+        fake.formats[UriList] = "file:///home/dev/a.md";
+        const read = await readClipboardFiles(fake);
+        const answer = await copyFilesToClipboard(["/home/dev/a.md"], fake);
+        expect(read.marker).not.toContain("#");
+        expect(answer.marker).toContain("#");
+        expect(answer.marker).not.toBe(read.marker);
+    });
+
+    it("never gives the marker of a copy to a clipboard another application wrote, whatever it holds", async () => {
+        const fake = makeFake("linux", { "/home/dev/a.md": "file" });
+        const answer = await copyFilesToClipboard(["/home/dev/a.md"], fake);
+        fake.formats = { [UriList]: "file:///tmp/elsewhere.md" };
+        const other = await readClipboardFiles(fake);
+        expect(other.marker).not.toBe(answer.marker);
+        expect((await readClipboardFiles(fake)).marker).toBe(other.marker);
+        const again = await copyFilesToClipboard(["/home/dev/a.md"], fake);
+        expect(again.marker).not.toBe(answer.marker);
+        expect(again.marker).not.toBe(other.marker);
     });
 
     it("answers no files, never an error, when the platform's read fails", async () => {

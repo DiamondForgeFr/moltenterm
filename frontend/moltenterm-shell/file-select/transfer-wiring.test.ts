@@ -21,8 +21,8 @@ describe("the listing's drop", () => {
     it("goes through the engine's check and run, never through the copy that `wsh file cp` uses", () => {
         expect(DirectoryCode).not.toContain("FileCopyCommand");
         expect(DirectoryCode).not.toContain("handleDropCopy");
-        expect(Directory).toContain("transfer.drop(item.transfer, destination.path, copyAtDrop.current())");
-        expect(Directory).toContain("transfer.canDrop(");
+        expect(Directory).toContain("transfer.drop(item.transfer, spot.folder, copyAtDrop.current())");
+        expect(Directory).toContain("transfer.canDropAt(");
     });
 
     it("is one drop target for the whole listing, not one per row", () => {
@@ -34,9 +34,16 @@ describe("the listing's drop", () => {
         expect(Directory).toContain("useDragCopyKey(hintActive, mac)");
     });
 
-    it("finds the folder under the pointer by the folder rows' own mark, and never makes the parent entry draggable", () => {
-        expect(Directory).toContain("folderRowOf(document.elementsFromPoint(");
+    it("finds the row under the pointer by the rows' own mark, and never makes the parent entry draggable", () => {
+        expect(Directory).toContain("listRowOf(document.elementsFromPoint(");
+        expect(Directory).toContain("data-droprow={rowPath}");
         expect(Directory).toContain("canDrag: !isParent");
+    });
+
+    it("asks the controller where a drop lands, and drops only where it takes it: a dragged row takes nothing", () => {
+        expect(Directory).toContain("transfer.dropSpot(");
+        expect(Directory).toContain("transfer.canDropAt(");
+        expect(Directory).toContain("const flatList = recursiveKey != null;");
     });
 
     it("looks for the row in the whole stack under the pointer, never in the topmost element: the layer of the drag to split lies over it", () => {
@@ -46,9 +53,13 @@ describe("the listing's drop", () => {
     });
 
     it("draws no hint and no row of its own while a split zone is shown over the panel", () => {
-        expect(Directory).toContain("splitZoneOver(splitState, model.blockId)");
+        expect(Directory).toContain("useAtomValue(splitZoneOverAtom(model.blockId))");
         expect(Directory).toContain("dragOver && dragItem?.transfer != null && !splitting");
         expect(Directory).toContain("!splitting && dropTarget?.takes");
+    });
+
+    it("never reads the whole state of the drag to split, which is written at each move of the pointer", () => {
+        expect(DirectoryCode).not.toContain("panelDropStateAtom");
     });
 
     it("concludes nothing from a read that failed or stopped half way: a cut that waits keeps its entries", () => {

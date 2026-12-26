@@ -16,6 +16,7 @@ import {
     folderRowOf,
     ghostBounds,
     halfSizes,
+    listRowOf,
     ringShown,
     rowTakesDrop,
     tabDraggedOut,
@@ -189,6 +190,26 @@ describe("a folder row under the pointer (FR-FILE-006 AC-9, #2899)", () => {
         expect(folderRowOf(null)).toBeUndefined();
         expect(folderRowOf([layer, other, row], (found) => found === row)).toBe(`${Demo}/archive`);
         expect(folderRowOf([layer, other], (found) => found === row)).toBeUndefined();
+    });
+
+    it("is told from a file row, which the listing marks too, so that a drop on it is not read as the ground's", () => {
+        const layer = { getAttribute: () => null };
+        const attrs = (path: string, folderRow: boolean) => ({
+            getAttribute: (name: string) =>
+                name === "data-droprow" ? path : name === "data-dropfolder" && folderRow ? path : null,
+        });
+        const folderElem = attrs(`${Demo}/archive`, true);
+        const fileElem = attrs(`${Demo}/notes.md`, false);
+        const otherPanel = attrs("~/work/other-panel/readme.md", false);
+        expect(listRowOf([layer, folderElem])).toEqual({ path: `${Demo}/archive`, folder: true });
+        expect(listRowOf([layer, fileElem])).toEqual({ path: `${Demo}/notes.md`, folder: false });
+        expect(listRowOf([layer, layer])).toBeNull();
+        expect(listRowOf(null)).toBeNull();
+        expect(listRowOf([layer, otherPanel, fileElem], (found) => found === fileElem)).toEqual({
+            path: `${Demo}/notes.md`,
+            folder: false,
+        });
+        expect(listRowOf([layer, otherPanel], (found) => found === fileElem)).toBeNull();
     });
 });
 

@@ -122,7 +122,34 @@ export type FileListClipboardDeps = {
     readFormat: (format: string) => Promise<string>;
     availableFormats: () => Promise<string[]>;
     readText: () => Promise<string>;
+    // The copies this process wrote; the one of the process unless a test gives its own.
+    writes?: ClipboardWrites;
 };
+
+// What this process knows of its own writes to the clipboard. Every window and every tab view reads the one system
+// clipboard through the one main process, and each keeps its own record of what it copied or cut: a marker that named only
+// what the clipboard holds would give a cut and a later copy of the same list the same marker, and a view that cut would
+// move what another view copied afterwards. The count tells the second write from the first.
+export type ClipboardWrites = {
+    // What the clipboard held as the last write left it, and the number of that write.
+    digest: string;
+    seq: number;
+    // The reads and the writes go one after the other: a read that came between a write and its record would name the
+    // new clipboard with the old number.
+    queue: Promise<unknown>;
+};
+
+export function makeClipboardWrites(): ClipboardWrites {
+    return { digest: "", seq: 0, queue: Promise.resolve() };
+}
+
+const ProcessWrites = makeClipboardWrites();
+
+function inOrder<T>(writes: ClipboardWrites, task: () => Promise<T>): Promise<T> {
+    const run = writes.queue.then(task, task);
+    writes.queue = run.catch(() => undefined);
+    return run;
+}
 
 // The platform's own names for the list of copied files.
 const MacFilenamesFormat = "NSFilenamesPboardType";
@@ -298,7 +325,7 @@ export async function clipboardFilePaths(
     return [];
 }
 
-async function markerOf(deps: FileListClipboardDeps, files: string[]): Promise<string> {
+async function digestOf(deps: FileListClipboardDeps, files: string[]): Promise<string> {
     try {
         const formats = (await deps.availableFormats()).join("|");
         const text = (await deps.readText()).slice(0, 4096);
@@ -310,9 +337,15 @@ async function markerOf(deps: FileListClipboardDeps, files: string[]): Promise<s
     }
 }
 
-// What the clipboard carries now and a marker that changes whenever the clipboard does: the window compares markers to know
-// that a copy it made is still what is on the clipboard.
-export async function readClipboardFiles(deps: FileListClipboardDeps = makeListDeps()): Promise<ClipboardFilesAnswer> {
+// The digest of what the clipboard holds, and "#" and the number of the write that left it so while it still holds just
+// that: another application's copy has another digest, so it never carries the number of a write of ours.
+async function markerOf(deps: FileListClipboardDeps, files: string[]): Promise<string> {
+    const digest = await digestOf(deps, files);
+    const writes = deps.writes ?? ProcessWrites;
+    return digest !== "" && digest === writes.digest ? `${digest}#${writes.seq}` : digest;
+}
+
+async function readNow(deps: FileListClipboardDeps): Promise<ClipboardFilesAnswer> {
     let files: string[] = [];
     try {
         files = await clipboardFilePaths(deps);
@@ -322,6 +355,24 @@ export async function readClipboardFiles(deps: FileListClipboardDeps = makeListD
     return { marker: await markerOf(deps, files), files };
 }
 
+// What the clipboard carries now and a marker that changes whenever the clipboard does, and whenever a copy is written over
+// an identical one: the window compares markers to know that a copy it made is still what is on the clipboard.
+export async function readClipboardFiles(deps: FileListClipboardDeps = makeListDeps()): Promise<ClipboardFilesAnswer> {
+    return inOrder(deps.writes ?? ProcessWrites, () => readNow(deps));
+}
+
+// The write was accepted: it is counted, and the clipboard is now what it left.
+async function recordWrite(deps: FileListClipboardDeps, writes: ClipboardWrites): Promise<void> {
+    let files: string[] = [];
+    try {
+        files = await clipboardFilePaths(deps);
+    } catch {
+        files = [];
+    }
+    writes.digest = await digestOf(deps, files);
+    writes.seq += 1;
+}
+
 // Puts the entries themselves on the system clipboard, in one item. Nothing is written unless every one of them is an
 // absolute path of this computer (a leading "~/" is the home folder) that names an existing file, folder or link; a
 // socket, a device and a pipe are never offered. Only the paths go out.
@@ -329,10 +380,19 @@ export async function copyFilesToClipboard(
     value: unknown,
     deps: FileListClipboardDeps = makeListDeps()
 ): Promise<CopyFilesAnswer> {
+    const writes = deps.writes ?? ProcessWrites;
+    return inOrder(writes, () => copyInOrder(value, deps, writes));
+}
+
+async function copyInOrder(
+    value: unknown,
+    deps: FileListClipboardDeps,
+    writes: ClipboardWrites
+): Promise<CopyFilesAnswer> {
     // The marker is read after the write, so it names the clipboard as this copy left it.
     const answer = async (result: CopyFilesAnswer["result"]): Promise<CopyFilesAnswer> => ({
         result,
-        marker: (await readClipboardFiles(deps)).marker,
+        marker: (await readNow(deps)).marker,
     });
     if (!platformCopiesFiles(deps.platform)) {
         return answer("unsupported");
@@ -360,10 +420,12 @@ export async function copyFilesToClipboard(
     for (const representations of filesRepresentations(paths, deps.platform)) {
         try {
             await deps.write(representations);
-            return answer("copied");
         } catch (e) {
             console.error("Failed to put files on the clipboard:", e);
+            continue;
         }
+        await recordWrite(deps, writes);
+        return answer("copied");
     }
     return answer("failed");
 }

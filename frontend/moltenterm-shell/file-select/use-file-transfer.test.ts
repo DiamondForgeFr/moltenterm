@@ -924,6 +924,61 @@ describe("a drag", () => {
         expect(panel.transfer.canDrop(dragOf([file("a.md")]), Archive)).toBe(false);
     });
 
+    describe("in the flat list of a filter", () => {
+        const Sub = `${Demo}/sub`;
+        const flatDrag = () => dragOf([file("a.md", Sub), file("b.md", `${Demo}/other`)], { dir: Demo });
+        const row = (path: string, isFolder = false) => ({ path, folder: isFolder });
+
+        it("takes no drop on a file row that is dragged, which the root of the list would have taken", () => {
+            const panel = makePanel({ panel: "dest", folder: Demo });
+            const drag = flatDrag();
+            // The entries sit in the folders below the root: the root takes them, and a file row used to be the root.
+            expect(panel.transfer.canDrop(drag, Demo)).toBe(true);
+            for (const path of [`${Sub}/a.md`, `${Demo}/other/b.md`]) {
+                const spot = panel.transfer.dropSpot(drag, row(path), Demo, true);
+                expect(spot.over).toBe("dragged");
+                expect(panel.transfer.canDropAt(drag, spot)).toBe(false);
+            }
+        });
+
+        it("takes no drop on a file row that is not dragged either, and takes the root on the ground", () => {
+            const panel = makePanel({ panel: "dest", folder: Demo });
+            const drag = flatDrag();
+            const onFile = panel.transfer.dropSpot(drag, row(`${Sub}/c.md`), Demo, true);
+            expect(onFile.over).toBe("flat");
+            expect(panel.transfer.canDropAt(drag, onFile)).toBe(false);
+            const ground = panel.transfer.dropSpot(drag, null, Demo, true);
+            expect(panel.transfer.canDropAt(drag, ground)).toBe(true);
+            expect(ground.folder).toBe(Demo);
+        });
+
+        it("takes a folder row that is not dragged, and the normal list still takes a file row as its folder", () => {
+            const panel = makePanel({ panel: "dest", folder: Demo });
+            const drag = flatDrag();
+            const onFolder = panel.transfer.dropSpot(drag, row(Archive, true), Demo, true);
+            expect(onFolder).toEqual({ folder: Archive, row: true, over: null });
+            expect(panel.transfer.canDropAt(drag, onFolder)).toBe(true);
+            const onFile = panel.transfer.dropSpot(drag, row(`${Demo}/notes.md`), Demo, false);
+            expect(onFile).toEqual({ folder: Demo, row: false, over: null });
+            expect(panel.transfer.canDropAt(drag, onFile)).toBe(true);
+        });
+
+        it("keeps the other rules for the row: held, not the panel shown, and a folder into itself", () => {
+            const panel = makePanel({ panel: "dest", folder: Demo });
+            const drag = dragOf([folder("drafts")], { dir: Demo });
+            expect(
+                panel.transfer.canDropAt(drag, panel.transfer.dropSpot(drag, row(`${Demo}/drafts`, true), Demo, true))
+            ).toBe(false);
+            const files = flatDrag();
+            const ground = panel.transfer.dropSpot(files, null, Demo, true);
+            panel.transfer.held = () => true;
+            expect(panel.transfer.canDropAt(files, ground)).toBe(false);
+            panel.transfer.held = () => false;
+            panel.shown.current = false;
+            expect(panel.transfer.canDropAt(files, ground)).toBe(false);
+        });
+    });
+
     it("does nothing while another action holds the panel, and for a panel that is not the one shown", async () => {
         const panel = makePanel({ folder: Archive });
         panel.transfer.held = () => true;

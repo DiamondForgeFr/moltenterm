@@ -16451,7 +16451,9 @@
             "copy": "Copy {items} to {folder}",
             "holdCopy": "hold {key} to copy",
             "here": "These are in this folder already",
-            "itself": "A folder cannot be dropped into itself"
+            "itself": "A folder cannot be dropped into itself",
+            "dragged": "Nothing moves when dropped on an item being dragged",
+            "flat": "Drop on a folder, or below the rows for {folder}"
         },
         "outside": {
             "note": "Nothing is written before you answer.",

@@ -163,6 +163,21 @@ export function folderRowOf<T extends HitElement>(
     return undefined;
 }
 
+// The row of a listing in the same stack, a folder row or a file row (every row carries `data-droprow`, the folder rows
+// `data-dropfolder` too): a drop on a row that is not a folder is not a drop on the ground of the listing.
+export function listRowOf<T extends HitElement>(
+    stack: readonly T[],
+    inside?: (elem: T) => boolean
+): { path: string; folder: boolean } | null {
+    for (const elem of stack ?? []) {
+        const path = elem?.getAttribute?.("data-droprow");
+        if (path != null && (inside == null || inside(elem))) {
+            return { path, folder: elem.getAttribute("data-dropfolder") != null };
+        }
+    }
+    return null;
+}
+
 // How deep the strips that split are for this drag over this panel: thin over a listing of a folder for a file drag (its own
 // rows and drop take the rest), undefined, the quarter, everywhere else.
 export function edgePxFor(item: DragItem, target: DropTarget): number | undefined {
