@@ -2,10 +2,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 // The merge report of the Integration panel (#3122), by project folder: the one message that tells what a merge did, fed
-// by GitHub's list (noteRead) and by the merge queue's run (noteRun), in whichever order and as often as they speak. It
-// is read once: when it leaves, by the developer or by the time it was in front of them, what it told is marked read
-// (reviews-report-ledger.ts), in every view of the app, and a source that speaks late brings nothing back. A queue run
-// the developer read is dismissed at wavesrv, so it does not come back after a restart either.
+// by GitHub's list (noteRead) and by the merge queue's run (noteRun), in whichever order and as often as they speak. What
+// the developer read is kept per merge, per queue run and per rebase need (reviews-report-ledger.ts), in every view of the
+// app: a source that speaks late brings back only what was not read, and a rebase need found after its merge was read is
+// a message of its own. A queue run the developer read is dismissed at wavesrv too, so it does not come back after a
+// restart either. Only the merges of a queue run still running wait for its end (they are in the run, which a restart
+// reports as interrupted); what asks something of the developer is shown as soon as it is known.
 
 import { globalStore } from "@/app/store/jotaiStore";
 import { atom, PrimitiveAtom } from "jotai";
@@ -17,21 +19,35 @@ import {
     joinReports,
     pruneReport,
     readOf,
+    reportIsEmpty,
     reportOfRead,
     reportOfRun,
     sameReport,
     splitByRun,
     withoutRead,
+    withoutTold,
     type MergeReport,
 } from "./reviews-merge-report";
 import type { ReviewPr, ReviewsAnswer } from "./reviews-model";
-import { forgetMerged, queueMemory, type MergeQueue, type QueueMemory } from "./reviews-queue-model";
+import {
+    forgetMerged,
+    queueMemory,
+    type AfterMergeNeed,
+    type MergeQueue,
+    type QueueMemory,
+} from "./reviews-queue-model";
 import { ReportLedger, watchLedger } from "./reviews-report-ledger";
 import { ReviewsModel } from "./reviews-store";
 
 // A run the developer read whose dismissal wavesrv did not take is asked again when the run is next seen, this many
 // times at most.
 export const DismissTries = 2;
+
+// A queue that ended longer ago than this is no news to a face that smiles, whenever its message is shown.
+export const JustHappenedMs = 5 * 60 * 1000;
+
+// What the merges seen in this session keep per project: a bound, the oldest go first.
+const HappenedKept = 200;
 
 export type ReportsEnv = {
     ledger?: ReportLedger;
@@ -43,20 +59,26 @@ export class MergeReports {
 
     // The message of each project, once one exists.
     reportsAtom = atom({}) as PrimitiveAtom<Record<string, MergeReport>>;
+    // The merges that just happened, as this session saw them, whether their message waits for a queue's end or not:
+    // what Brokk smiles at. A merge that was already told when the app opened is not among them.
+    happenedAtom = atom({}) as PrimitiveAtom<Record<string, { merged: number[] }>>;
     // The queue each project's last read showed, which the next read is compared with.
     memories: Record<string, QueueMemory> = {};
-    // What a read said of PRs a queue still running merged: held, so that the message tells the whole run once it ends.
+    // The merges a read said of PRs a queue still running merged: held, so that one message tells the whole run once it
+    // ends. Nothing that asks something of the developer is held.
     held: Record<string, MergeReport> = {};
     // The list of each project's last read, which a run that ends is compared with.
     listedOf: Record<string, readonly ReviewPr[]> = {};
     ledger: ReportLedger;
     dismissTries = new Map<string, number>();
     private nowOf: () => number;
+    private startedAt: number;
     private stopWatching: () => void = null;
 
     private constructor(env: ReportsEnv = {}) {
         this.ledger = env.ledger ?? new ReportLedger();
         this.nowOf = env.now ?? Date.now;
+        this.startedAt = this.nowOf();
     }
 
     // make: a store of its own, for a test that plays two views of the app.
@@ -115,6 +137,17 @@ export class MergeReports {
         }
     }
 
+    // noteHappened: merges this session saw happen, for Brokk's face.
+    private noteHappened(dir: string, numbers: readonly number[]) {
+        const shown = globalStore.get(this.happenedAtom);
+        const known = shown[dir]?.merged ?? [];
+        const fresh = numbers.filter((n, i) => !known.includes(n) && numbers.indexOf(n) === i);
+        if (fresh.length === 0) {
+            return;
+        }
+        globalStore.set(this.happenedAtom, { ...shown, [dir]: { merged: [...known, ...fresh].slice(-HappenedKept) } });
+    }
+
     // noteRead: a new read of a project's list against the queue the last one showed. takenByQueue: the PRs the running
     // merge queue rebases itself. inRun: the PRs of the merge queue that still runs, whose merges are told once it ends.
     noteRead(
@@ -131,6 +164,7 @@ export class MergeReports {
         let memory = this.memories[dir];
         const read = reportOfRead(memory, answer, listed, takenByQueue);
         if (read != null) {
+            this.noteHappened(dir, read.merged);
             const { free, held } = splitByRun(read, inRun ?? (() => false));
             if (held != null) {
                 this.held[dir] = joinReports(this.held[dir], held);
@@ -158,7 +192,18 @@ export class MergeReports {
         delete this.held[dir];
         const listed = this.listedOf[dir];
         const heldNow = held != null && listed != null ? pruneReport(held, listed) : held;
-        this.add(dir, joinReports(heldNow, reportOfRun(run, this.nowOf())));
+        const account = reportOfRun(run, this.nowOf());
+        if (account != null && this.justEnded(run)) {
+            this.noteHappened(dir, account.merged);
+        }
+        this.add(dir, joinReports(heldNow, account));
+    }
+
+    // A queue that ended while this session was open and a moment ago: not one that ended while the app was closed, or
+    // before this session, which the message still tells but which Brokk was not there for.
+    private justEnded(run: BatchRun): boolean {
+        const ended = run.endedat ?? 0;
+        return ended >= this.startedAt && this.nowOf() - ended <= JustHappenedMs;
     }
 
     private add(dir: string, report: MergeReport) {
@@ -179,11 +224,20 @@ export class MergeReports {
         const report = shown[dir];
         const pruned = pruneReport(report, listed);
         if (pruned !== report) {
-            globalStore.set(this.reportsAtom, { ...shown, [dir]: pruned });
+            this.replace(dir, pruned);
         }
         if (this.held[dir] != null) {
             this.held[dir] = pruneReport(this.held[dir], listed);
         }
+    }
+
+    // replace: the message of a project becomes this one, or goes when nothing is left of it.
+    private replace(dir: string, report: MergeReport) {
+        if (reportIsEmpty(report)) {
+            this.remove(dir);
+            return;
+        }
+        globalStore.set(this.reportsAtom, { ...globalStore.get(this.reportsAtom), [dir]: report });
     }
 
     private remove(dir: string): MergeReport {
@@ -218,8 +272,7 @@ export class MergeReports {
         if (report == null) {
             return;
         }
-        const read = readOf(report);
-        this.ledger.markRead(dir, read.merged, read.run);
+        this.ledger.markRead(dir, readOf(report));
         if (report.run != null) {
             this.dismissRun(dir, report.run.id, report.run.base);
         }
@@ -257,35 +310,59 @@ export class MergeReports {
     }
 
     // handOver: "Hand the rebase over": each PR named goes to its agent, as Ask for a rebase does (a busy agent gets it
-    // after its task, the card says so); what could not be asked stays on the message.
+    // after its task, the card says so). When every one went, the message the developer clicked on is read and leaves;
+    // what joined it while an agent was being chosen stays, unread. One that could not be asked stays with a line that
+    // says why, and the ones that went leave it. The developer who gives up the choice of an agent has sent nothing:
+    // nothing leaves.
     async handOver(dir: string, repo: string, listed: readonly ReviewPr[]): Promise<void> {
-        const report = globalStore.get(this.reportsAtom)[dir];
-        if (report == null) {
+        const told = globalStore.get(this.reportsAtom)[dir];
+        if (told == null) {
             return;
         }
         const model = ReviewsModel.getInstance();
-        const failures: Phrase[] = [];
-        for (const need of report.needs) {
+        const handed: AfterMergeNeed[] = [];
+        const lines: Phrase[] = [];
+        let gaveUp = false;
+        for (const need of told.needs) {
             const pr = listed.find((p) => p.number === need.number);
             if (pr == null) {
                 continue;
             }
             const outcome = await model.askRebase(dir, pr, repo, need.after);
-            if (outcome?.busy != null) {
+            if (outcome == null) {
+                gaveUp = true;
+                break;
+            }
+            if (outcome.busy != null) {
                 model.queueAsk(dir, pr, repo, "rebase", outcome.busy, need.after);
-            } else if (outcome?.kind === "failed") {
-                failures.push(outcome.text);
+                handed.push(need);
+            } else if (outcome.kind === "asked") {
+                handed.push(need);
+            } else {
+                lines.push(outcome.text);
             }
         }
-        if (failures.length === 0) {
-            this.close(dir);
+        this.settleHandOver(dir, told, handed, lines, gaveUp);
+    }
+
+    // The message as it is now, not as it was at the click: what the click told leaves it, the rest stays.
+    private settleHandOver(dir: string, told: MergeReport, handed: AfterMergeNeed[], lines: Phrase[], gaveUp: boolean) {
+        const whole = lines.length === 0 && !gaveUp;
+        this.ledger.markRead(dir, whole ? readOf(told) : { needs: handed });
+        if (whole && told.run != null) {
+            this.dismissRun(dir, told.run.id, told.run.base);
+        }
+        const current = globalStore.get(this.reportsAtom)[dir];
+        if (current == null || (!whole && handed.length === 0 && lines.length === 0)) {
             return;
         }
-        const shown = globalStore.get(this.reportsAtom);
-        const current = shown[dir] ?? report;
-        globalStore.set(this.reportsAtom, {
-            ...shown,
-            [dir]: { ...current, needs: [], failures, seq: current.seq + 1 },
-        });
+        const rest = whole
+            ? withoutTold(current, told)
+            : {
+                  ...current,
+                  needs: current.needs.filter((n) => !handed.some((h) => h.number === n.number && h.after === n.after)),
+                  failures: lines.length > 0 ? lines : current.failures,
+              };
+        this.replace(dir, rest == null ? null : { ...rest, seq: current.seq + 1 });
     }
 }

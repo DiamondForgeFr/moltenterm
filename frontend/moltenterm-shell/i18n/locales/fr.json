@@ -10638,9 +10638,9 @@
                 "stoppedText": "{pr} n'est pas fusionnée. {why}",
                 "failed": "{pr} n'a pas été fusionnée : {why}.",
                 "failedText": "{pr} n'a pas été fusionnée. {why}",
-                "notReached": {
-                    "one": "{prs} n'a pas été atteinte.",
-                    "other": "{prs} n'ont pas été atteintes."
+                "notMerged": {
+                    "one": "{prs} n'a pas été fusionnée.",
+                    "other": "{prs} n'ont pas été fusionnées."
                 }
             },
             "why": {

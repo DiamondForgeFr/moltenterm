@@ -12,7 +12,7 @@ const Sources = vi.hoisted(() => ({ merged: null as any }));
 vi.mock("../reviews/reviews-report-store", async () => {
     const { atom } = await import("jotai");
     Sources.merged = atom({});
-    return { MergeReports: { getInstance: () => ({ reportsAtom: Sources.merged }) } };
+    return { MergeReports: { getInstance: () => ({ happenedAtom: Sources.merged }) } };
 });
 vi.mock("../agent-state-store", async () => {
     const { atom } = await import("jotai");

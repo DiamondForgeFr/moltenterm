@@ -3,10 +3,12 @@
 
 // The merge report (#3122): the one message that tells the developer what a merge did, in the Integration panel. Two
 // sources know it, each in its own time: GitHub's list (a queued PR left the list and is among the merged ones, with the
-// PRs its merge puts in conflict) and wavesrv's merge queue run (what the queue merged, stopped, did not reach). The
-// report is what both say, joined: either one first gives the message, the second adds to it, and a source that comes
-// late, once the message was read, brings nothing back (reviews-report-ledger.ts holds what was read). Pure: the store,
-// the view and the tests read the same functions; the sentences are worded where they show, from the data kept here.
+// PRs its merge puts in conflict) and wavesrv's merge queue run (what the queue merged, stopped, left unmerged). The
+// report is what both say, joined: either one first gives the message, the second adds to it. What the developer read
+// is kept apart for each kind of fact (reviews-report-ledger.ts): a merge, a queue run and a rebase need are each read on
+// their own, so a source that comes late brings back only what was not read, and a rebase need found after the merge
+// was read is a message about that need alone. Pure: the store, the view and the tests read the same functions; the
+// sentences are worded where they show, from the data kept here.
 //
 // What is called a PR here carries the PR's own number, never its ticket's (#3122): "PR #4412".
 
@@ -14,7 +16,7 @@ import { wordPhrase, type Phrase } from "../i18n/phrase";
 import { batchActive, batchIsGroup, batchReasonText, type BatchItem, type BatchRun } from "./reviews-batch-model";
 import type { ReviewPr, ReviewsAnswer } from "./reviews-model";
 import type { AfterMergeNeed, QueueMemory, ShownNumbers } from "./reviews-queue-model";
-import { LedgerMaxAgeMs, type LedgerView } from "./reviews-report-ledger";
+import { LedgerMaxAgeMs, type LedgerView, type ReadParts } from "./reviews-report-ledger";
 
 // What a merge queue run left of its PRs, kept as the run said it (the reasons are worded where they show).
 export type ReportRun = {
@@ -28,7 +30,8 @@ export type ReportRun = {
 };
 
 export type MergeReport = {
-    // The PRs merged, whichever source said so, in the order they were said.
+    // The PRs merged that the message announces, whichever source said so, in the order they were said. Empty for a
+    // message about a rebase need alone, found after the merge it follows was read.
     merged: number[];
     // The open PRs a merge now puts in conflict, and the drafts (said apart: nothing is asked of them).
     needs: AfterMergeNeed[];
@@ -38,6 +41,7 @@ export type MergeReport = {
     // The number each listed PR showed (for the struck steps of the queue block); never used in a sentence.
     ids?: ShownNumbers;
     titles?: Record<number, string>;
+    // What a hand-over could not do, each line in its own words (the PR it names stays among the needs).
     failures?: Phrase[];
     run?: ReportRun;
     base: string;
@@ -118,11 +122,14 @@ function withdrawnByYou(item: BatchItem): boolean {
     return item.reason === "withdrawn" || (item.state === "withdrawn" && item.byyou === true);
 }
 
-const NotReachedReasons = ["notreached", "cancelled", "interrupted"];
+// The reasons wavesrv gives a PR when it ends the queue (a cancel, a restart): they say nothing of what happened to the
+// PR before, which may have been tried and failed. Such a PR is said not merged, never "not reached".
+const QueueEndReasons = ["notreached", "cancelled", "interrupted"];
 
-// A PR the run set aside for a reason of its own (a failing check, a conflict, a rule), against one it never got to.
+// A PR the run set aside for a reason of its own (a failing check, a conflict, a rule), against one it only left
+// unmerged when it ended.
 export function stoppedForReason(item: BatchItem): boolean {
-    if (!item.reason || NotReachedReasons.includes(item.reason)) {
+    if (!item.reason || QueueEndReasons.includes(item.reason)) {
         return false;
     }
     return ["stopped", "failed", "voided", "skipped", "withdrawn"].includes(item.state);
@@ -138,7 +145,8 @@ export function reportOfRun(run: BatchRun, now: number): MergeReport {
         return null;
     }
     const merged = run.items.filter(mergedItem).map((it) => it.number);
-    const left = run.items.filter((it) => !mergedItem(it) && !withdrawnByYou(it));
+    // A stop another agent took over since (#3002) asks nothing any more, and the card hides it.
+    const left = run.items.filter((it) => !mergedItem(it) && !withdrawnByYou(it) && !it.superseded);
     if (merged.length === 0 && left.length === 0) {
         return null;
     }
@@ -232,9 +240,16 @@ export function joinReports(shown: MergeReport, next: MergeReport): MergeReport 
         seq: shown.seq,
     };
     if (sameReport(joined, shown)) {
-        return joined.read === shown.read ? shown : { ...shown, read: joined.read };
+        // The same words, which may still learn the read that struck its steps through: a run that ends first has none.
+        return joined.read === shown.read && learnsNothingOf(shown.ids, joined.ids)
+            ? shown
+            : { ...shown, read: joined.read, ids: joined.ids };
     }
     return { ...joined, seq: shown.seq + 1 };
+}
+
+function learnsNothingOf(known: ShownNumbers, next: ShownNumbers): boolean {
+    return Object.entries(next ?? {}).every(([number, shownAs]) => known?.[Number(number)] === shownAs);
 }
 
 function newerRun(a: ReportRun, b: ReportRun): ReportRun {
@@ -248,7 +263,8 @@ function newerRun(a: ReportRun, b: ReportRun): ReportRun {
 }
 
 // pruneReport: the PRs that stopped being a need after a new read (merged, closed, rebased, or no longer in conflict) go
-// from the message, so it never says what is no longer so. listed: the PRs of the read.
+// from the message, so it never says what is no longer so; so do the lines of a hand-over once no need is left to
+// retry. listed: the PRs of the read.
 export function pruneReport(report: MergeReport, listed: readonly ReviewPr[]): MergeReport {
     if (report == null || (report.needs.length === 0 && report.drafts.length === 0)) {
         return report;
@@ -265,38 +281,66 @@ export function pruneReport(report: MergeReport, listed: readonly ReviewPr[]): M
     if (needs.length === report.needs.length && drafts.length === report.drafts.length) {
         return report;
     }
-    return { ...report, needs, drafts };
+    return { ...report, needs, drafts, failures: needs.length > 0 ? report.failures : undefined };
 }
 
-// withoutRead: what the developer has not read yet of the report; null when nothing is left of it. A fact is spent once
-// the merge it comes from was read, and a run once it was: a rebase need goes with the merge it follows. A run that
-// asks something of the developer (it stopped, was cancelled or interrupted) stays until it is read, whatever else was.
+// reportIsEmpty: nothing is left to tell (a need went by itself from a message that held nothing else).
+export function reportIsEmpty(report: MergeReport): boolean {
+    return report == null || (report.merged.length === 0 && report.needs.length === 0 && report.run == null);
+}
+
+function runLeavesAlone(run: ReportRun): boolean {
+    return run.state === "done" && run.left.length === 0;
+}
+
+// withoutRead: what the developer has not read yet of the report; null when nothing is left of it. Each fact is spent on
+// its own once it was read: a merge, a run, a rebase need. A need is not spent with the merge it follows (the merge may
+// have been read, and left by itself, before GitHub told what it put in conflict): it is a message about that need
+// alone. A draft goes with its merge: nothing is asked about it, so it is never news of its own. A run that asks
+// something of the developer (it stopped, was cancelled or interrupted) stays until it is read, whatever else was.
 export function withoutRead(report: MergeReport, dir: string, view: LedgerView): MergeReport {
     if (report == null) {
         return null;
     }
     const merged = report.merged.filter((n) => !view.mergedRead(dir, n));
-    const unspent = (n: AfterMergeNeed) => !view.mergedRead(dir, n.after);
-    const unread: MergeReport = {
-        ...report,
-        merged,
-        needs: report.needs.filter(unspent),
-        drafts: report.drafts.filter(unspent),
-        run: report.run != null && !view.runRead(dir, report.run.id) ? report.run : undefined,
-    };
-    if (merged.length === 0 && (unread.run == null || reportLeavesAlone(unread))) {
+    const needs = report.needs.filter((n) => !view.needRead(dir, n.number, n.after));
+    const drafts = report.drafts.filter((n) => !view.mergedRead(dir, n.after));
+    const unreadRun = report.run != null && !view.runRead(dir, report.run.id) ? report.run : undefined;
+    const run = unreadRun != null && (merged.length > 0 || !runLeavesAlone(unreadRun)) ? unreadRun : undefined;
+    const unread: MergeReport = { ...report, merged, needs, drafts, run };
+    return reportIsEmpty(unread) ? null : unread;
+}
+
+// withoutTold: what is left of a message once what another message told, as the developer saw it, was dealt with: what
+// joined it meanwhile stays, whole and unread. null when nothing is left.
+export function withoutTold(report: MergeReport, told: MergeReport): MergeReport {
+    if (report == null) {
         return null;
     }
-    return unread;
+    const sameNeed = (a: AfterMergeNeed, b: AfterMergeNeed) => a.number === b.number && a.after === b.after;
+    const rest: MergeReport = {
+        ...report,
+        merged: report.merged.filter((n) => !told.merged.includes(n)),
+        needs: report.needs.filter((n) => !told.needs.some((o) => sameNeed(o, n))),
+        drafts: report.drafts.filter((n) => !told.merged.includes(n.after)),
+        run: report.run != null && report.run.id === told.run?.id ? undefined : report.run,
+        failures: undefined,
+    };
+    return reportIsEmpty(rest) ? null : rest;
 }
 
-// What the developer read when the message left: the merges, and the run.
-export function readOf(report: MergeReport): { merged: number[]; run?: string } {
-    return { merged: report.merged, run: report.run?.id };
+// readOf: what the developer read when the message left: the merges, the run and the needs it told.
+export function readOf(report: MergeReport): ReadParts {
+    return {
+        merged: report.merged,
+        run: report.run?.id,
+        needs: report.needs.map((n) => ({ number: n.number, after: n.after })),
+    };
 }
 
-// splitByRun: the part of a GitHub read that belongs to a merge queue still running, held until it ends so that one
-// message tells the whole run, and the part that does not.
+// splitByRun: the merges of a GitHub read that belong to a merge queue still running, held until it ends so that one
+// message tells the whole run, and the rest. A rebase need asks something of the developer and is never held: it goes
+// with the free part, whatever merge it follows (a run can stay running for hours when one of its PRs failed).
 export function splitByRun(
     report: MergeReport,
     inRun: (number: number) => boolean
@@ -304,19 +348,14 @@ export function splitByRun(
     if (report == null) {
         return { free: null, held: null };
     }
-    const part = (keep: (n: number) => boolean): MergeReport => {
+    const part = (keep: (n: number) => boolean, needs: AfterMergeNeed[]): MergeReport => {
         const merged = report.merged.filter(keep);
-        if (merged.length === 0) {
+        if (merged.length === 0 && needs.length === 0) {
             return null;
         }
-        return {
-            ...report,
-            merged,
-            needs: report.needs.filter((n) => keep(n.after)),
-            drafts: report.drafts.filter((n) => keep(n.after)),
-        };
+        return { ...report, merged, needs, drafts: report.drafts.filter((n) => keep(n.after)) };
     };
-    return { free: part((n) => !inRun(n)), held: part((n) => inRun(n)) };
+    return { free: part((n) => !inRun(n), report.needs), held: part((n) => inRun(n), []) };
 }
 
 // ---- What the message asks of the developer ----
@@ -330,21 +369,25 @@ export function reportLeavesAlone(report: MergeReport): boolean {
     if (report.needs.length > 0 || (report.failures?.length ?? 0) > 0) {
         return false;
     }
-    return report.run == null || (report.run.state === "done" && report.run.left.length === 0);
+    return report.run == null || runLeavesAlone(report.run);
 }
 
 export type ReportAction = "handOver" | "later" | "goTo" | "close";
 
 // reportActions: the buttons of a message that stays. A message that leaves by itself has only its cross. goTo: the PR the
-// queue left that asks for the developer, to go to.
-export function reportActions(report: MergeReport): { actions: ReportAction[]; goTo?: number } {
+// queue left that asks for the developer, to go to; hasCard says which PRs have a card to go to (a PR that was closed, or
+// that the filter hides, has none), and a message with no PR to go to has no such button.
+export function reportActions(
+    report: MergeReport,
+    hasCard?: (number: number) => boolean
+): { actions: ReportAction[]; goTo?: number } {
     if (report == null || reportLeavesAlone(report)) {
         return { actions: [] };
     }
     if (report.needs.length > 0) {
         return { actions: ["handOver", "later"] };
     }
-    const left = report.run?.left ?? [];
+    const left = (report.run?.left ?? []).filter((it) => hasCard == null || hasCard(it.number));
     const target = (left.find(stoppedForReason) ?? left[0])?.number;
     return target != null ? { actions: ["goTo", "close"], goTo: target } : { actions: ["close"] };
 }
@@ -428,11 +471,9 @@ export function reportText(words: ReportWords, report: MergeReport): ReportText 
             for (const item of run.left.filter(stoppedForReason)) {
                 what.push(stopSentence(item, "stopped"));
             }
-            const notReached = run.left.filter((it) => !stoppedForReason(it)).map((it) => it.number);
-            if (notReached.length > 0) {
-                what.push(
-                    words.tc("reviews.mergeReport.left.notReached", notReached.length, { prs: list(notReached) })
-                );
+            const notMerged = run.left.filter((it) => !stoppedForReason(it)).map((it) => it.number);
+            if (notMerged.length > 0) {
+                what.push(words.tc("reviews.mergeReport.left.notMerged", notMerged.length, { prs: list(notMerged) }));
             }
             const state = run.state === "done" && run.left.length > 0 ? "stopped" : run.state;
             const kind = run.group ? "group" : "queue";

@@ -9,6 +9,7 @@ import {
     pruneReport,
     readOf,
     reportActions,
+    reportIsEmpty,
     reportLeavesAlone,
     reportOfRead,
     reportOfRun,
@@ -166,7 +167,7 @@ describe("the merge report from the merge queue's run (#3122)", () => {
         expect(reportLeavesAlone(report)).toBe(true);
     });
 
-    it("says what a stopped queue merged, why a PR was set aside, and what it did not reach, and stays", () => {
+    it("says what a stopped queue merged, why a PR was set aside, and what it left unmerged, and stays", () => {
         const items = [
             Merged(4412),
             Group(4415, { state: "stopped", reason: "failing", names: ["e2e", "lint"] }),
@@ -174,7 +175,7 @@ describe("the merge report from the merge queue's run (#3122)", () => {
         ];
         const report = reportOfRun(run(items), Now);
         expect(worded(report)).toBe(
-            "Group merge stopped: PR #4412 merged into develop. PR #4415 is not merged: checks failing (e2e, lint). PR #4417 was not reached."
+            "Group merge stopped: PR #4412 merged into develop. PR #4415 is not merged: checks failing (e2e, lint). PR #4417 was not merged."
         );
         expect(reportLeavesAlone(report)).toBe(false);
         expect(reportActions(report)).toEqual({ actions: ["goTo", "close"], goTo: 4415 });
@@ -203,27 +204,52 @@ describe("the merge report from the merge queue's run (#3122)", () => {
         );
     });
 
-    it("stays when cancelled or interrupted, whatever merged, and says nothing it did not check", () => {
+    it("stays when cancelled or interrupted, whatever merged, and says only what holds: not merged", () => {
         const left = [
             Group(4415, { state: "withdrawn", reason: "cancelled" }),
             Group(4417, { state: "withdrawn", reason: "cancelled" }),
         ];
         const cancelled = reportOfRun(run([Merged(4412), ...left], { state: "cancelled" }), Now);
         expect(worded(cancelled)).toBe(
-            "Group merge cancelled: PR #4412 merged into develop. PR #4415 and PR #4417 were not reached."
+            "Group merge cancelled: PR #4412 merged into develop. PR #4415 and PR #4417 were not merged."
         );
         expect(reportLeavesAlone(cancelled)).toBe(false);
         expect(reportActions(cancelled)).toEqual({ actions: ["goTo", "close"], goTo: 4415 });
         const none = reportOfRun(run(left, { state: "cancelled" }), Now);
-        expect(worded(none)).toBe("Group merge cancelled: no PR merged. PR #4415 and PR #4417 were not reached.");
+        expect(worded(none)).toBe("Group merge cancelled: no PR merged. PR #4415 and PR #4417 were not merged.");
         const interrupted = reportOfRun(
             run([Merged(4412), Group(4415, { state: "queued", reason: "interrupted" })], { state: "interrupted" }),
             Now
         );
         expect(worded(interrupted)).toBe(
-            "Group merge interrupted when MoltenTerm restarted: PR #4412 merged into develop. PR #4415 was not reached."
+            "Group merge interrupted when MoltenTerm restarted: PR #4412 merged into develop. PR #4415 was not merged."
         );
         expect(reportLeavesAlone(interrupted)).toBe(false);
+    });
+
+    it("never says a PR was not reached, which is false for one the queue tried and failed before a cancel or a restart", () => {
+        const tried = [
+            Merged(4412),
+            Group(4415, { state: "withdrawn", reason: "cancelled" }),
+            Group(4417, { state: "skipped", reason: "interrupted" }),
+            Group(4418, { state: "withdrawn", reason: "notreached" }),
+        ];
+        for (const state of ["cancelled", "interrupted"] as const) {
+            const text = worded(reportOfRun(run(tried, { state }), Now));
+            expect(text).not.toMatch(/reach/i);
+            expect(text).toContain("PR #4415, PR #4417 and PR #4418 were not merged.");
+        }
+    });
+
+    it("asks nothing for a stop another agent took over since, and says nothing of it", () => {
+        const stopped = Group(4415, { state: "stopped", reason: "failing", names: ["e2e"] });
+        const asking = reportOfRun(run([Merged(4412), stopped]), Now);
+        expect(reportLeavesAlone(asking)).toBe(false);
+        const taken = reportOfRun(run([Merged(4412), { ...stopped, superseded: true }]), Now);
+        expect(reportLeavesAlone(taken)).toBe(true);
+        expect(reportActions(taken).actions).toEqual([]);
+        expect(worded(taken)).toBe("Group merge finished: PR #4412 merged into develop.");
+        expect(reportOfRun(run([{ ...stopped, superseded: true }], { state: "cancelled" }), Now)).toBeNull();
     });
 
     it("says nothing while the queue runs, once the developer dismissed it, long after it ended, or of what they took out", () => {
@@ -310,16 +336,42 @@ describe("joining the two sources (#3122)", () => {
         expect(joinReports(newer, older).run.id).toBe("b");
     });
 
-    it("holds a read's merges of a queue that still runs, and lets the rest through", () => {
+    it("holds a read's merges of a queue that still runs, and lets the rest through, and every rebase need with it", () => {
         const report = read([4412, 4415]);
         const { free, held } = splitByRun(report, (n) => n === 4412);
         expect(free.merged).toEqual([4415]);
-        expect(free.needs).toEqual([]);
+        expect(free.needs.map((n) => n.number)).toEqual([4416]);
+        expect(free.drafts).toEqual([]);
         expect(held.merged).toEqual([4412]);
-        expect(held.needs.map((n) => n.number)).toEqual([4416]);
+        expect(held.needs).toEqual([]);
+        expect(held.drafts.map((n) => n.number)).toEqual([4410]);
         expect(splitByRun(report, () => false).held).toBeNull();
-        expect(splitByRun(report, () => true).free).toBeNull();
         expect(splitByRun(null, () => true)).toEqual({ free: null, held: null });
+    });
+
+    it("holds a run's merges alone when nothing asks anything of the developer, and says its need at once when one does", () => {
+        const quiet = read([4412], [pr(4416, { merge: "clean" })]);
+        expect(splitByRun(quiet, () => true).free).toBeNull();
+        expect(splitByRun(quiet, () => true).held.merged).toEqual([4412]);
+        const asking = splitByRun(read([4412]), () => true);
+        expect(asking.free.merged).toEqual([]);
+        expect(asking.free.needs.map((n) => n.number)).toEqual([4416]);
+        expect(asking.held.merged).toEqual([4412]);
+        expect(worded(asking.free)).toBe("PR #4416 touches the same lines as PR #4412: it now needs a rebase.");
+    });
+
+    it("learns the read that struck its steps through when the run's end came first, whatever else it says", () => {
+        const fromRun = reportOfRun(run([Merged(4412), Merged(4415)]), Now);
+        const fromRead = read([4412, 4415], [pr(4416, { merge: "clean" })]);
+        expect(fromRun.ids).toBeUndefined();
+        const joined = joinReports(fromRun, fromRead);
+        expect(joined.ids[4412]).toBe(3412);
+        expect(joined.read).toBe(42);
+        expect(joined.seq).toBe(fromRun.seq);
+        expect(joinReports(joined, fromRead)).toBe(joined);
+        const first = joinReports(null, fromRead);
+        expect(joinReports(first, fromRun)).not.toBe(first);
+        expect(joinReports(first, fromRun).ids).toEqual(first.ids);
     });
 
     it("sees what the developer reads, and nothing else, as a difference", () => {
@@ -345,30 +397,29 @@ describe("what was read is spent (#3122)", () => {
         const l = ledger();
         const joined = joinReports(read([4412, 4415]), reportOfRun(run([Merged(4412), Merged(4415)]), Now));
         expect(withoutRead(joined, Dir, l.view())).not.toBeNull();
-        const { merged, run: runId } = readOf(joined);
-        l.markRead(Dir, merged, runId);
+        l.markRead(Dir, readOf(joined));
         expect(withoutRead(joined, Dir, l.view())).toBeNull();
         expect(withoutRead(reportOfRun(run([Merged(4412), Merged(4415)]), Now), Dir, l.view())).toBeNull();
         expect(withoutRead(read([4412, 4415]), Dir, l.view())).toBeNull();
     });
 
-    it("keeps what is new: a second merge after the first was read, and its own need", () => {
+    it("keeps what is new: a second merge after the first was read, with the need of the first that nobody read", () => {
         const l = ledger();
-        l.markRead(Dir, [4412]);
+        l.markRead(Dir, { merged: [4412] });
         const later = withoutRead(read([4412, 4415]), Dir, l.view());
         expect(later.merged).toEqual([4415]);
-        expect(later.needs).toEqual([]);
+        expect(later.needs.map((n) => n.number)).toEqual([4416]);
         expect(later.drafts).toEqual([]);
     });
 
     it("shows a queue that asks something even when its merges were read, and never one that asks nothing", () => {
         const l = ledger();
-        l.markRead(Dir, [4412]);
+        l.markRead(Dir, { merged: [4412] });
         const stopped = reportOfRun(run([Merged(4412), Group(4415, { state: "stopped", reason: "failing" })]), Now);
         expect(withoutRead(stopped, Dir, l.view()).run.id).toBe("run-1");
         const done = reportOfRun(run([Merged(4412)]), Now);
         expect(withoutRead(done, Dir, l.view())).toBeNull();
-        l.markRead(Dir, [], "run-1");
+        l.markRead(Dir, { run: "run-1" });
         expect(withoutRead(stopped, Dir, l.view())).toBeNull();
     });
 
@@ -376,8 +427,114 @@ describe("what was read is spent (#3122)", () => {
         const l = ledger();
         const stopped = reportOfRun(run([Group(4415, { state: "stopped", reason: "failing" })]), Now);
         expect(withoutRead(stopped, Dir, l.view())).not.toBeNull();
-        l.markRead(Dir, [], "run-1");
+        l.markRead(Dir, { run: "run-1" });
         expect(withoutRead(stopped, Dir, l.view())).toBeNull();
+    });
+});
+
+describe("a rebase need found after its merge was read is a message of its own (#3122)", () => {
+    beforeEach(() => I18nModel.getInstance().setLanguageSetting("en"));
+    afterEach(() => I18nModel.getInstance().setLanguageSetting("en"));
+
+    function ledger() {
+        const items = new Map<string, string>();
+        const storage = {
+            getItem: (key: string) => items.get(key) ?? null,
+            setItem: (key: string, value: string) => void items.set(key, value),
+        };
+        return new ReportLedger({ storage: () => storage as unknown as Storage, now: () => Now });
+    }
+
+    const need = { number: 4416, after: 4412 };
+
+    it("says that need alone: which PR, because of which merged one, and not the merge again", () => {
+        const l = ledger();
+        l.markRead(Dir, { merged: [4412, 4415], run: "run-1" });
+        const alone = withoutRead(read([4412, 4415]), Dir, l.view());
+        expect(alone.merged).toEqual([]);
+        expect(alone.needs.map((n) => [n.number, n.after])).toEqual([[4416, 4412]]);
+        expect(worded(alone)).toBe("PR #4416 touches the same lines as PR #4412: it now needs a rebase.");
+        expect(reportText(words, alone).sub).toBe("");
+        expect(reportText(words, alone).text).not.toMatch(/merged/);
+        expect(reportActions(alone).actions).toEqual(["handOver", "later"]);
+        expect(reportLeavesAlone(alone)).toBe(false);
+    });
+
+    it("shows that need once: read as Later or handed over, it is spent, and only that one", () => {
+        const l = ledger();
+        l.markRead(Dir, { merged: [4412] });
+        expect(withoutRead(read([4412]), Dir, l.view()).needs).toHaveLength(1);
+        l.markRead(Dir, { needs: [need] });
+        expect(withoutRead(read([4412]), Dir, l.view())).toBeNull();
+        const afterAnother: MergeReport = {
+            ...read([4412]),
+            needs: [{ number: 4416, after: 4415, paths: [], pathcount: 0 }],
+        };
+        expect(withoutRead(afterAnother, Dir, l.view()).needs).toHaveLength(1);
+    });
+
+    it("says nothing of a draft found late: nothing is asked of it, and its card carries the conflict", () => {
+        const l = ledger();
+        l.markRead(Dir, { merged: [4412], needs: [need] });
+        expect(withoutRead(read([4412]), Dir, l.view())).toBeNull();
+        const draftsOnly = read([4412], [Listed[1]]);
+        expect(draftsOnly.drafts).toHaveLength(1);
+        expect(withoutRead(draftsOnly, Dir, l.view())).toBeNull();
+        const fresh = ledger();
+        expect(withoutRead(draftsOnly, Dir, fresh.view()).drafts).toHaveLength(1);
+    });
+
+    it("goes when the PR is no longer a need, and leaves nothing of the message", () => {
+        const alone = withoutRead(read([4412]), Dir, ledger().view());
+        const first = { ...alone, merged: [] as number[], drafts: [] as typeof alone.drafts };
+        expect(reportIsEmpty(first)).toBe(false);
+        const rebased = pruneReport(first, [pr(4416, { merge: "clean" })]);
+        expect(rebased.needs).toEqual([]);
+        expect(reportIsEmpty(rebased)).toBe(true);
+        expect(reportIsEmpty(null)).toBe(true);
+        expect(reportIsEmpty(read([4412]))).toBe(false);
+    });
+
+    it("keeps the lines of a hand-over only while a need is left to try again", () => {
+        const report: MergeReport = { ...read([4412]), failures: [{ key: "reviews.mergeReport.close" }] };
+        expect(pruneReport(report, [pr(4416, { merge: "conflicts" }), Listed[1]]).failures).toHaveLength(1);
+        expect(pruneReport(report, [pr(4416, { merge: "clean" }), Listed[1]]).failures).toBeUndefined();
+    });
+
+    it("says a merge a queue run reports, once, even when its need was read before", () => {
+        const l = ledger();
+        l.markRead(Dir, { needs: [need] });
+        const joined = joinReports(
+            read([4412], [pr(4416, { merge: "conflicts" })]),
+            reportOfRun(run([Merged(4412)]), Now)
+        );
+        const rest = withoutRead(joined, Dir, l.view());
+        expect(rest.merged).toEqual([4412]);
+        expect(rest.needs).toEqual([]);
+        expect(worded(rest)).toBe("Group merge finished: PR #4412 merged into develop.");
+    });
+});
+
+describe("the button that goes to a PR (#3122)", () => {
+    const stopped = () =>
+        reportOfRun(
+            run([
+                Merged(4412),
+                Group(4415, { state: "stopped", reason: "failing" }),
+                Group(4417, { state: "withdrawn", reason: "cancelled" }),
+            ]),
+            Now
+        );
+
+    it("goes to the PR that was set aside, or else to one that was left, and only to one that has a card", () => {
+        expect(reportActions(stopped())).toEqual({ actions: ["goTo", "close"], goTo: 4415 });
+        expect(reportActions(stopped(), () => true)).toEqual({ actions: ["goTo", "close"], goTo: 4415 });
+        expect(reportActions(stopped(), (n) => n === 4417)).toEqual({ actions: ["goTo", "close"], goTo: 4417 });
+    });
+
+    it("has no such button when no PR the queue left has a card to go to (closed, or hidden by the filter)", () => {
+        expect(reportActions(stopped(), () => false)).toEqual({ actions: ["close"] });
+        expect(reportActions(stopped(), (n) => n === 4412)).toEqual({ actions: ["close"] });
     });
 });
 
@@ -429,7 +586,7 @@ describe("the words in French (#3122)", () => {
             Group(4417, { state: "withdrawn", reason: "notreached" }),
         ];
         expect(worded(reportOfRun(run(items), Now))).toBe(
-            "Fusion groupée arrêtée\u00a0: PR #4412 fusionnée dans develop. PR #4415 n'est pas fusionnée\u00a0: checks en échec (e2e). PR #4417 n'a pas été atteinte."
+            "Fusion groupée arrêtée\u00a0: PR #4412 fusionnée dans develop. PR #4415 n'est pas fusionnée\u00a0: checks en échec (e2e). PR #4417 n'a pas été fusionnée."
         );
         expect(worded(read([4412], [Listed[1]]))).toBe(
             "PR #4412 fusionnée dans develop. Brouillon désormais en conflit avec develop\u00a0: PR #4410."

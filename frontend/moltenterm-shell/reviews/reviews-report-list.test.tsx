@@ -204,11 +204,40 @@ describe("the Integration list and the merge report's message (#3122)", () => {
         expect(html).not.toContain('data-step="77"');
     });
 
-    it("gives a queue that ended no banner and no In progress section, only the message", () => {
-        BatchRuns.getInstance().store(Dir, "develop", run());
+    it("offers to go to a PR the queue left only when its card is in the list", () => {
+        const stopped = (number: number) =>
+            report({
+                merged: [],
+                run: {
+                    id: "r1",
+                    base: "develop",
+                    group: true,
+                    state: "done",
+                    merged: [],
+                    left: [item(number, { state: "stopped", reason: "failing", names: ["e2e"] })],
+                    endedat: 2,
+                },
+            });
+        globalStore.set(MergeReports.getInstance().reportsAtom, { [Dir]: stopped(34) });
+        const shown = list();
+        expect(shown).toContain('data-testid="reviews-report-goto"');
+        expect(shown).toContain("Go to PR #34");
+        globalStore.set(MergeReports.getInstance().reportsAtom, { [Dir]: stopped(77) });
+        const gone = list();
+        expect(gone).not.toContain('data-testid="reviews-report-goto"');
+        expect(gone).toContain('data-testid="reviews-report-close"');
+    });
+
+    it("gives a queue that ended no banner and no In progress section, only the message the store tells of it", () => {
+        const done = run({ endedat: Date.now() });
+        BatchRuns.getInstance().store(Dir, "develop", done);
+        MergeReports.getInstance().noteRun(Dir, done);
         const ended = list();
         expect(ended).not.toContain('data-testid="reviews-batch-banner"');
         expect(ended).not.toContain('data-testid="reviews-section-waiting"');
+        expect(count(ended, /data-testid="reviews-report"/g)).toBe(1);
+        expect(ended).toContain("Group merge finished: ");
+        globalStore.set(MergeReports.getInstance().reportsAtom, {});
         BatchRuns.getInstance().store(
             Dir,
             "develop",
@@ -220,7 +249,9 @@ describe("the Integration list and the merge report's message (#3122)", () => {
     });
 
     it("draws no banner for a queue the developer read either", () => {
-        BatchRuns.getInstance().store(Dir, "develop", run({ dismissed: true }));
+        const read = run({ dismissed: true, endedat: Date.now() });
+        BatchRuns.getInstance().store(Dir, "develop", read);
+        MergeReports.getInstance().noteRun(Dir, read);
         const html = list();
         expect(html).not.toContain('data-testid="reviews-batch-banner"');
         expect(html).not.toContain('data-testid="reviews-report"');

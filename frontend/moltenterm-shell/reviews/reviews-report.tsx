@@ -41,6 +41,7 @@ export function MergeReportMessage({
     onHandOver,
     onClose,
     onGoTo,
+    hasCard,
     blockId,
 }: {
     report: MergeReport;
@@ -51,6 +52,8 @@ export function MergeReportMessage({
     onHandOver: () => void;
     onClose: () => void;
     onGoTo: (number: number) => void;
+    // The PRs that have a card to go to: "Go to" is offered for those only.
+    hasCard?: (number: number) => boolean;
     blockId?: string;
 }) {
     const t = useT();
@@ -67,7 +70,7 @@ export function MergeReportMessage({
         return null;
     }
     const text = reportText({ t, tc: tCount }, report);
-    const { actions, goTo } = reportActions(report);
+    const { actions, goTo } = reportActions(report, hasCard);
     const tone = (report.failures?.length ?? 0) > 0 ? "danger" : leaves ? "success" : "warning";
     const button = (action: ReportAction) => {
         switch (action) {
@@ -195,6 +198,7 @@ export function MergeReportSlot({
     onHandOver,
     onClose,
     onGoTo,
+    hasCard,
     focusTarget,
     children,
 }: {
@@ -207,6 +211,7 @@ export function MergeReportSlot({
     onHandOver: () => void;
     onClose: () => void;
     onGoTo: (number: number) => void;
+    hasCard?: (number: number) => boolean;
     focusTarget?: () => HTMLElement;
     children?: React.ReactNode;
 }) {
@@ -237,6 +242,7 @@ export function MergeReportSlot({
                     onHandOver={onHandOver}
                     onClose={onClose}
                     onGoTo={onGoTo}
+                    hasCard={hasCard}
                     focusTarget={focusTarget}
                 />
             ))}
@@ -255,6 +261,7 @@ function MergeReportEntry({
     onHandOver,
     onClose,
     onGoTo,
+    hasCard,
     focusTarget,
 }: {
     phase: "enter" | "stay" | "exit";
@@ -265,6 +272,7 @@ function MergeReportEntry({
     onHandOver: () => void;
     onClose: () => void;
     onGoTo: (number: number) => void;
+    hasCard?: (number: number) => boolean;
     focusTarget?: () => HTMLElement;
 }) {
     const slot = useRef<HTMLDivElement>(null);
@@ -298,6 +306,7 @@ function MergeReportEntry({
                 onHandOver={onHandOver}
                 onClose={onClose}
                 onGoTo={onGoTo}
+                hasCard={hasCard}
             />
         </div>
     );
