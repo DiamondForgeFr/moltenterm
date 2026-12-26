@@ -6,7 +6,7 @@
 // later change to a recipe changes every surface the same way. Plain React, no app import and no Tailwind class: the
 // folder moves as is into the shared UI kit. Text comes from the caller; icons are Lucide components.
 
-import { CircleAlert, Info, TriangleAlert } from "lucide-react";
+import { CircleAlert, CircleCheck, Info, TriangleAlert } from "lucide-react";
 import "./labels.css";
 import { DominoLoader, joinClasses, type SuiteIcon } from "./suite";
 
@@ -100,7 +100,7 @@ export function Tag({
     );
 }
 
-export const CalloutTones = ["danger", "warning", "info"] as const;
+export const CalloutTones = ["danger", "warning", "info", "success"] as const;
 
 export type CalloutTone = (typeof CalloutTones)[number];
 
@@ -108,9 +108,15 @@ const CalloutIcons: Record<CalloutTone, SuiteIcon> = {
     danger: CircleAlert,
     warning: TriangleAlert,
     info: Info,
+    success: CircleCheck,
 };
 
-export type CalloutProps = Omit<React.HTMLAttributes<HTMLDivElement>, "children"> & {
+// The line along a callout's bottom edge that tells it leaves by itself: it shrinks from `from` (1 is the full width) to 0
+// over `ms`. The caller owns the clock and changes `id` whenever the countdown restarts or changes, which draws the line
+// anew from `from`; `held` is the line standing still at `from`, dimmed, while the countdown waits. The kit does no timing.
+export type CalloutDrain = { id: string | number; from: number; ms: number; held?: boolean };
+
+export type CalloutProps = Omit<React.ComponentPropsWithRef<"div">, "children"> & {
     tone?: CalloutTone;
     // A line in a panel's margin or a sheet: smaller padding and type.
     compact?: boolean;
@@ -125,11 +131,14 @@ export type CalloutProps = Omit<React.HTMLAttributes<HTMLDivElement>, "children"
     // a confirm give it by themselves.
     flat?: boolean;
     icon?: SuiteIcon;
+    // A message that leaves by itself: the line that runs down along its bottom edge.
+    drain?: CalloutDrain;
     children?: React.ReactNode;
 };
 
-// A banner that tells something about a place, in a tone: what went wrong (danger), what to watch (warning) or what
-// is so (info). It has an icon, a wash of the tone and its border, and it never asks for an action by its colour.
+// A banner that tells something about a place, in a tone: what went wrong (danger), what to watch (warning), what is
+// so (info) or what went through (success). It has an icon, a wash of the tone and its border, and it never asks for an
+// action by its colour.
 export function Callout({
     tone = "info",
     compact,
@@ -138,6 +147,7 @@ export function Callout({
     plain,
     flat,
     icon,
+    drain,
     className,
     children,
     ...rest
@@ -151,9 +161,19 @@ export function Callout({
             data-compact={compact ? "" : undefined}
             data-plain={plain ? "" : undefined}
             data-flat={flat ? "" : undefined}
+            data-drain={drain ? "" : undefined}
         >
             {busy ? <DominoLoader label={busyLabel} /> : <Icon className="df-callout-icon" aria-hidden />}
             <div className="df-callout-body">{children}</div>
+            {drain ? (
+                <span
+                    key={drain.id}
+                    className="df-callout-drain"
+                    data-held={drain.held ? "" : undefined}
+                    style={{ "--df-drain-from": drain.from, "--df-drain-ms": `${drain.ms}ms` } as React.CSSProperties}
+                    aria-hidden
+                />
+            ) : null}
         </div>
     );
 }

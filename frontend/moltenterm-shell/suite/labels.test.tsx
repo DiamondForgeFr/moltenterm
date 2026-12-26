@@ -192,4 +192,37 @@ describe("Callout (#2645)", () => {
         expect(rule('.df-callout[data-tone="warning"]')).toContain("--df-callout-fg: var(--df-state-warning);");
         expect(rule(".df-callout[data-plain]")).toContain("color: var(--df-text-secondary);");
     });
+
+    it("draws the success tone in the ready colour, with the check icon (#3122)", () => {
+        const html = renderToStaticMarkup(<Callout tone="success">Merged.</Callout>);
+        expect(html).toContain('data-tone="success"');
+        expect(html).toContain("lucide-circle-check");
+        const tone = rule('.df-callout[data-tone="success"]');
+        expect(tone).toContain("--df-callout-edge: color-mix(in srgb, var(--df-state-ready) 40%, transparent);");
+        expect(tone).toContain("--df-callout-fill: color-mix(in srgb, var(--df-state-ready) 8%, transparent);");
+        expect(tone).toContain("--df-callout-icon: var(--df-state-ready);");
+    });
+
+    it("draws the drain line from the caller's start and time, dimmed and still when held, and draws no line without one (#3122)", () => {
+        expect(renderToStaticMarkup(<Callout>Merged.</Callout>)).not.toContain("df-callout-drain");
+        expect(renderToStaticMarkup(<Callout>Merged.</Callout>)).not.toContain("data-drain");
+        const running = renderToStaticMarkup(
+            <Callout tone="success" drain={{ id: 1, from: 0.5, ms: 3000 }}>
+                Merged.
+            </Callout>
+        );
+        expect(running).toContain('data-drain=""');
+        expect(running).toContain("--df-drain-from:0.5");
+        expect(running).toContain("--df-drain-ms:3000ms");
+        expect(running).not.toContain("data-held");
+        const held = renderToStaticMarkup(
+            <Callout tone="success" drain={{ id: 2, from: 0.5, ms: 3000, held: true }}>
+                Merged.
+            </Callout>
+        );
+        expect(held).toContain('data-held=""');
+        expect(rule(".df-callout-drain[data-held]")).toContain("animation: none;");
+        expect(rule(".df-callout-drain")).toContain("animation: df-callout-drain var(--df-drain-ms, 0ms) linear forwards;");
+        expect(labelsCss).toMatch(/prefers-reduced-motion: reduce\) \{\s*\.df-callout-drain \{\s*display: none;/);
+    });
 });

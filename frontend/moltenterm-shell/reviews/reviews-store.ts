@@ -39,7 +39,6 @@ import { AssistedReviewModel } from "./assisted-review-dialog";
 import { askLeadResume } from "./lead-resume";
 import { BusyAgent, QueuedAsk, ReviewsAskQueue } from "./reviews-ask-queue";
 import { reviewsGet, reviewsRerunFailed } from "./reviews-client";
-import type { Forecast } from "./reviews-forecast-model";
 import { leadRef, showLead } from "./reviews-lead";
 import { ReviewsMerges } from "./reviews-merges";
 import {
@@ -56,18 +55,8 @@ import {
     repoOfPrUrl,
     ReviewPr,
     reviewPrOfCleanup,
-    ReviewsAnswer,
 } from "./reviews-model";
-import {
-    AfterMerge,
-    afterMergeOf,
-    forgetMerged,
-    joinAfterMerge,
-    keptOut,
-    MergeQueue,
-    QueueMemory,
-    queueMemory,
-} from "./reviews-queue-model";
+import { keptOut } from "./reviews-queue-model";
 import { SharedReadiedAtom } from "./reviews-state-atoms";
 import { checkAgentsPlan, CheckReport, prLeft, PrTaskKind } from "./reviews-task-model";
 
@@ -90,10 +79,6 @@ export class ReviewsModel {
     // A row's Validate sheet, open with no Review tab (#707), in the Reviews panel blockId.
     validateSheetAtom = atom(null) as PrimitiveAtom<ReviewsValidateSheet>;
     stopSheet: () => void = null;
-    // The status line after a merge of a queued PR (#1062, FR-REV-024), by project folder; and the queue each project's
-    // last read showed, which the next read is compared with.
-    afterMergeAtom = atom({}) as PrimitiveAtom<Record<string, AfterMerge>>;
-    queueMemories: Record<string, QueueMemory> = {};
     // The check-and-finish asks still open, by rebaseAskKey (#1779).
     finishAsks = new Map<string, Promise<RebaseOutcome>>();
     // What a hand-off found out of date (#2145, FR-REV-022 AC22), by rebaseAskKey: the line the card keeps until its
@@ -334,26 +319,6 @@ export class ReviewsModel {
         globalStore.set(this.staleAtom, next);
     }
 
-    // noteQueueRead (#1062): a new read of a project's list against the queue the last one showed: the queued PRs merged
-    // since then make the status line say what changed. takenByQueue: the PRs the running merge queue rebases itself.
-    noteQueueRead(
-        dir: string,
-        answer: ReviewsAnswer,
-        listed: readonly ReviewPr[],
-        queue: MergeQueue,
-        forecast: Forecast,
-        takenByQueue: (number: number) => boolean
-    ) {
-        let memory = this.queueMemories[dir];
-        const after = afterMergeOf(memory, answer, listed, takenByQueue);
-        if (after != null) {
-            const shown = globalStore.get(this.afterMergeAtom);
-            globalStore.set(this.afterMergeAtom, { ...shown, [dir]: joinAfterMerge(shown[dir], after) });
-            memory = forgetMerged(memory, after.merged);
-        }
-        this.queueMemories[dir] = queueMemory(queue, forecast, listed) ?? memory;
-    }
-
     // setInGroupMerge (#1108): a queue step's checkbox, or its card's menu, puts a PR into the group merge or takes it
     // out.
     setInGroupMerge(dir: string, number: number, inGroup: boolean) {
@@ -377,44 +342,6 @@ export class ReviewsModel {
             return;
         }
         globalStore.set(this.groupOutAtom, { ...shown, [dir]: kept });
-    }
-
-    closeAfterMerge(dir: string) {
-        const shown = globalStore.get(this.afterMergeAtom);
-        if (shown[dir] == null) {
-            return;
-        }
-        const next = { ...shown };
-        delete next[dir];
-        globalStore.set(this.afterMergeAtom, next);
-    }
-
-    // handOverAfterMerge: "Hand the rebase over" on the status line: each PR named goes to its agent, as Ask for a
-    // rebase does (a busy agent gets it after its task, the card says so); what could not be asked stays on the line.
-    async handOverAfterMerge(dir: string, repo: string, listed: readonly ReviewPr[]): Promise<void> {
-        const after = globalStore.get(this.afterMergeAtom)[dir];
-        if (after == null) {
-            return;
-        }
-        const failures: Phrase[] = [];
-        for (const need of after.needs) {
-            const pr = listed.find((p) => p.number === need.number);
-            if (pr == null) {
-                continue;
-            }
-            const outcome = await this.askRebase(dir, pr, repo, need.after);
-            if (outcome?.busy != null) {
-                this.queueAsk(dir, pr, repo, "rebase", outcome.busy, need.after);
-            } else if (outcome?.kind === "failed") {
-                failures.push(outcome.text);
-            }
-        }
-        if (failures.length === 0) {
-            this.closeAfterMerge(dir);
-            return;
-        }
-        const shown = globalStore.get(this.afterMergeAtom);
-        globalStore.set(this.afterMergeAtom, { ...shown, [dir]: { ...after, needs: [], failures } });
     }
 
     // queueAsk (#1062, FR-REV-022 AC12): "Hand the rebase to {name} after its task": the task waits for the busy agent

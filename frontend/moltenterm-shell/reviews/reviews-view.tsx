@@ -5,8 +5,8 @@
 // review, each with its ticket, CI, test report and merge state, read through the developer's gh by Mission Control's
 // collector. Each card shows one computed state (#1060, reviews-card.tsx), and the cards are grouped by whose turn it
 // is (#1061, #1876): Needs you, Ready to merge, In progress, With the agents, then Upcoming, Notes and Recently merged; the header's control
-// sorts them by state or by merge order. The numbered merge queue and the status line after a merge sit at the top of
-// Yours (#1062), once two PRs at least can merge now; the others say on their card why they wait (#1211). A hovered or focused card lights up the cards it conflicts with. Cards move instead of jumping
+// sorts them by state or by merge order. The numbered merge queue sits at the top of Yours (#1062), once two PRs at
+// least can merge now, with the one message after a merge or a merge queue (#3122, reviews-report.tsx); the others say on their card why they wait (#1211). A hovered or focused card lights up the cards it conflicts with. Cards move instead of jumping
 // when they arrive, leave, reorder or change section (#1063, reviews-motion.tsx). A card opens the PR's assisted review; the keyboard walks the cards of the
 // open sections (arrows, Home, End) and Enter opens one.
 
@@ -34,11 +34,11 @@ import { BatchBanner, BatchConfirmDialog, BatchPointer } from "./reviews-batch";
 import { batchPointerShown } from "./reviews-batch-agent";
 import { BatchRuns, useBatchRun } from "./reviews-batch-client";
 import {
+    batchActive,
     batchItemEnded,
     batchPlan,
     batchRetryRequest,
     batchRowMark,
-    batchShown,
     batchStartRequest,
     groupMergeRunning,
     queueItem,
@@ -96,7 +96,7 @@ import {
     ReviewsProjectFilter,
     storedProjectFilter,
 } from "./reviews-projects-model";
-import { AfterMergeLine, MergeQueueBlock } from "./reviews-queue";
+import { MergeQueueBlock } from "./reviews-queue";
 import {
     cardRelations,
     edgeLine,
@@ -111,9 +111,10 @@ import {
     shownNumbersOf,
     withMerged,
 } from "./reviews-queue-model";
+import { MergeReportLive, MergeReportSlot } from "./reviews-report";
+import { MergeReports } from "./reviews-report-store";
 import { ReviewsSection } from "./reviews-section";
 import {
-    batchBannerTurn,
     cardStates,
     familiesOf,
     filledAction,
@@ -382,7 +383,8 @@ function ReviewsList({
     const focus = useAtomValue(model.focusAtom);
     const asks = useAtomValue(model.rebaseAsksAtom);
     const readied = useAtomValue(model.readiedAtom);
-    const afterMerges = useAtomValue(model.afterMergeAtom);
+    const reports = MergeReports.getInstance();
+    const mergeReports = useAtomValue(reports.reportsAtom);
     const groupOuts = useAtomValue(model.groupOutAtom);
     const queuedAsks = useAtomValue(ReviewsAskQueue.getInstance().asksAtom);
     const folds = useAtomValue(ReviewsFolds.getInstance().foldsAtom);
@@ -456,22 +458,26 @@ function ReviewsList({
             ),
         [forecast, listSplit, listed, groupOut, cards, unblockFirst]
     );
-    const afterMerge = afterMerges[dir];
+    const report = mergeReports[dir];
     const queue = useMemo(
         () =>
             withMerged(
                 baseQueue,
-                afterMerge != null && afterMerge.read === (answer.githubat ?? 0) ? afterMerge.merged : [],
-                afterMerge?.ids
+                report != null && report.read === (answer.githubat ?? 0)
+                    ? report.merged.filter((n) => report.ids?.[n] != null)
+                    : [],
+                report?.ids
             ),
-        [baseQueue, afterMerge, answer.githubat]
+        [baseQueue, report, answer.githubat]
     );
     // The number each card shows (#1108), merged PRs included for the banner of the running merge queue.
     const shownIds = useMemo(() => shownNumbersOf(answer.merged ?? [], listed), [answer.merged, listed]);
     // The batch merge (FR-REV-025): the queue's steps in its order, the confirmation modal, and the merge queue they
     // join (FR-REV-026), which wavesrv publishes. Its banner sits in "In progress" (#1123, #1876), shown even with no card.
     const batchRun = useBatchRun(dir, answer.target);
-    const batchVisible = batchShown(batchRun);
+    // Only a queue that runs has a banner; once it ended its account is the merge report's message (#3122), and the
+    // queue leaves "In progress" and its count at once.
+    const batchRunning = batchActive(batchRun);
     // While a group merge runs its progress is the banner's and the order is not shown (#2318), by any panel of the
     // project: the run is wavesrv's.
     const groupRunning = groupMergeRunning(batchRun);
@@ -505,9 +511,6 @@ function ReviewsList({
             ),
         [upcoming, answer, leftoverAsks, view.names]
     );
-    // A queue that runs holds every other merge: its banner heads the list (#2141).
-    const bannerInWaiting = batchVisible && batchBannerTurn(batchRun) === "waiting";
-    const bannerOnTop = batchVisible && !bannerInWaiting;
     // The security fix block at the top of the list (FR-REV-036 AC17): the fix of each shared block of failed dependency
     // scans. While it needs the developer it holds the panel's one filled button.
     const consent = useSecurityFixConsent();
@@ -518,11 +521,11 @@ function ReviewsList({
     );
     const securityFilled = securityFilledBlock(securityBlocks);
     const sectionsByState = useMemo(() => {
-        let rtn = withTurnShown(sectionsByTurn(listed, cards, sort, ranks), "waiting", bannerInWaiting || batchPointer);
+        let rtn = withTurnShown(sectionsByTurn(listed, cards, sort, ranks), "waiting", batchPointer);
         rtn = withTurnShown(rtn, "waiting", (leftoverTurns.waiting?.length ?? 0) > 0);
         rtn = withTurnShown(rtn, "waiting", tickets.length > 0);
         return withTurnShown(rtn, "yours", (leftoverTurns.yours?.length ?? 0) > 0);
-    }, [listed, cards, sort, ranks, bannerInWaiting, batchPointer, leftoverTurns, tickets]);
+    }, [listed, cards, sort, ranks, batchPointer, leftoverTurns, tickets]);
     // What each section lists (FR-REV-037): a ticket with parts is one card, whole in In progress and by its parts in
     // Ready to merge and Needs you; each pull request not in a ticket is a card of its own.
     const baseEntries = useMemo(() => {
@@ -694,9 +697,13 @@ function ReviewsList({
         }
         return null;
     };
+    const inRun = (n: number) => batchRunning && batchRun.items.some((it) => it.number === n);
     useEffect(() => {
-        model.noteQueueRead(dir, answer, listed, baseQueue, forecast, takenByQueue);
+        reports.noteRead(dir, answer, listed, baseQueue, forecast, takenByQueue, inRun);
     }, [dir, answer, listed, baseQueue, forecast]);
+    useEffect(() => {
+        reports.noteRun(dir, batchRun);
+    }, [dir, batchRun]);
     useEffect(() => {
         ReviewsAskQueue.getInstance().refresh(dir, listed);
         model.forgetLeftGroupOut(dir, listed);
@@ -765,9 +772,17 @@ function ReviewsList({
         setHanding(true);
         fireAndForget(async () => {
             try {
-                await model.handOverAfterMerge(dir, answer.repo, listed);
+                await reports.handOver(dir, answer.repo, listed);
             } finally {
                 setHanding(false);
+                // The button that was pressed gives its place to Close when the hand-over failed: the focus stays on the
+                // message, not on the page.
+                requestAnimationFrame(() => {
+                    if (document.activeElement != null && document.activeElement !== document.body) {
+                        return;
+                    }
+                    listRef.current?.querySelector<HTMLElement>('[data-testid="reviews-report"] button')?.focus();
+                });
             }
         });
     };
@@ -907,28 +922,21 @@ function ReviewsList({
                 inBlock={inBlock}
             />
         ) : null;
-        const afterLine = (
-            <AfterMergeLine
-                after={afterMerge}
-                busy={handing}
-                onHandOver={handOver}
-                onClose={() => model.closeAfterMerge(dir)}
-                inBlock={inBlock}
-            />
-        );
         return (
             <>
-                {inBlock && (afterMerge != null || mergeQueue != null) ? (
-                    <BlockRows>
-                        {afterLine}
-                        {mergeQueue}
-                    </BlockRows>
-                ) : (
-                    <>
-                        {afterLine}
-                        {mergeQueue}
-                    </>
-                )}
+                <MergeReportSlot
+                    dir={dir}
+                    report={report}
+                    busy={handing}
+                    blockId={blockId}
+                    inBlock={inBlock}
+                    onHandOver={handOver}
+                    onClose={() => reports.close(dir)}
+                    onGoTo={goToCard}
+                    focusTarget={() => listRef.current}
+                >
+                    {mergeQueue}
+                </MergeReportSlot>
                 {confirming && plannedBatch != null ? (
                     <BatchConfirmDialog
                         plan={plannedBatch}
@@ -972,8 +980,8 @@ function ReviewsList({
         }
     };
     const motionAround = [
-        afterMerge?.merged.join(" ") ?? "",
-        batchVisible ? "batch" : "",
+        report != null ? `${report.merged.join(" ")}#${report.seq}` : "",
+        batchRunning ? "batch" : "",
         shown ? queue.steps.map((s) => `${s.number}${s.merged ? "m" : ""}`).join(" ") : "",
     ].join("|");
     // A narrow panel keeps less room round its blocks (5 px, as the Settings page does on a narrow page): the tiles still
@@ -982,12 +990,14 @@ function ReviewsList({
         <div className="@container/reviews flex min-h-0 flex-1 flex-col">
             <div
                 ref={listRef}
-                className="df-tile-room relative flex min-h-0 flex-1 flex-col gap-4 overflow-auto py-3 @max-[28rem]/reviews:[--df-tile-room:5px]"
+                className="df-tile-room relative flex min-h-0 flex-1 flex-col gap-4 overflow-auto py-3 outline-none @max-[28rem]/reviews:[--df-tile-room:5px]"
+                tabIndex={-1}
                 onKeyDown={onKeyDown}
                 onMouseOver={onPointerOver}
                 onMouseLeave={() => setHovered(null)}
                 data-role="molten-reviews"
             >
+                <MergeReportLive report={report} />
                 <OwnersFilterHost
                     filter={filter}
                     view={view}
@@ -1034,7 +1044,7 @@ function ReviewsList({
                         ))}
                     </Suspense>
                 ) : null}
-                {bannerOnTop ? <BatchBanner run={batchRun} ids={shownIds} /> : null}
+                {batchRunning ? <BatchBanner run={batchRun} ids={shownIds} /> : null}
                 {queueTurn == null ? queueBlock(false) : null}
                 <div className="relative flex flex-col">
                     {sections.length === 0 ? (
@@ -1076,13 +1086,9 @@ function ReviewsList({
                                 >
                                     {section.turn === checkTurn ? <CheckAgentsReport check={check} /> : null}
                                     {section.turn === queueTurn ? queueBlock(true) : null}
-                                    {section.turn === "waiting" && (bannerInWaiting || batchPointer) ? (
+                                    {section.turn === "waiting" && batchPointer ? (
                                         <BlockRows>
-                                            {bannerInWaiting ? (
-                                                <BatchBanner run={batchRun} ids={shownIds} inBlock />
-                                            ) : (
-                                                <BatchPointer run={batchRun} ids={shownIds} />
-                                            )}
+                                            <BatchPointer run={batchRun} ids={shownIds} />
                                         </BlockRows>
                                     ) : null}
                                     {isOpen && count > 0 ? (

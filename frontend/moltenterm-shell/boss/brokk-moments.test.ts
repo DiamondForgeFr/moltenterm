@@ -9,10 +9,10 @@ vi.mock("@/app/store/jotaiStore", async () => ({ globalStore: (await import("jot
 // The listening is tested with stand-in sources below: the real models pull the whole app in. The merges the default
 // source reads are an atom of this file's own.
 const Sources = vi.hoisted(() => ({ merged: null as any }));
-vi.mock("../reviews/reviews-store", async () => {
+vi.mock("../reviews/reviews-report-store", async () => {
     const { atom } = await import("jotai");
     Sources.merged = atom({});
-    return { ReviewsModel: { getInstance: () => ({ afterMergeAtom: Sources.merged }) } };
+    return { MergeReports: { getInstance: () => ({ reportsAtom: Sources.merged }) } };
 });
 vi.mock("../agent-state-store", async () => {
     const { atom } = await import("jotai");

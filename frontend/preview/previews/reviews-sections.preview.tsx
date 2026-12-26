@@ -5,8 +5,9 @@
 // to merge, With the agents, then Upcoming, Leftovers to clean up and Recently merged, and in All projects the Notes block.
 // The frame holds the real list (ReviewsList) over an answer made here, so every card, band, row and button is the
 // product's own. ?lang=fr shows French, ?theme=light the light theme, ?w= the panel's width (600 by default), ?h= its height,
-// ?fold=yours,ready folds those sections, ?batch=running|ended|pointer adds a group merge (#2753), ?after=1 the line that
-// follows a merge, in the Ready to merge block (#2760).
+// ?fold=yours,ready folds those sections, ?batch=running|ended|stopped|cancelled|interrupted|queue|failed|pointer adds a
+// merge queue run (#2753), ?report=merged|rebase|drafts the message that follows a merge (#2760, #3122). The message
+// leaves by itself once it has been in front of the reader for a while: hold the pointer over it to keep it.
 
 import { globalStore } from "@/app/store/jotaiStore";
 import { AgentStates } from "../../moltenterm-shell/agent-state-store";
@@ -17,9 +18,10 @@ import { BatchRuns } from "../../moltenterm-shell/reviews/reviews-batch-client";
 import type { BatchItem, BatchRun } from "../../moltenterm-shell/reviews/reviews-batch-model";
 import { ReviewsAnswers } from "../../moltenterm-shell/reviews/reviews-client";
 import type { ReviewCheck, ReviewPr, ReviewsAnswer } from "../../moltenterm-shell/reviews/reviews-model";
+import type { MergeReport } from "../../moltenterm-shell/reviews/reviews-merge-report";
 import { ReviewsFolds } from "../../moltenterm-shell/reviews/reviews-order-store";
 import { OwnersFilter } from "../../moltenterm-shell/reviews/reviews-owners-filter";
-import { ReviewsModel } from "../../moltenterm-shell/reviews/reviews-store";
+import { MergeReports } from "../../moltenterm-shell/reviews/reviews-report-store";
 import { UpcomingAnswers } from "../../moltenterm-shell/reviews/reviews-upcoming-client";
 import { ReviewsList } from "../../moltenterm-shell/reviews/reviews-view";
 
@@ -240,8 +242,10 @@ function batchItem(number: number, state: BatchItem["state"], extra: Partial<Bat
     };
 }
 
-// ?batch=running shows the banner of a group merge that runs; ?batch=ended the banner of one that ended; ?batch=pointer
-// the one-line pointer a finished, hidden group merge leaves while its agent's session is open.
+// ?batch=running shows the banner of a group merge that runs; ?batch=ended, stopped, cancelled or interrupted the message
+// that one leaves when it ended that way (#3122: the run is wavesrv's, the message is the merge report's); ?batch=queue a
+// finished queue of validated PRs; ?batch=failed a queue of one PR that GitHub would not merge; ?batch=pointer the
+// one-line pointer a finished, hidden group merge leaves while its agent's session is open.
 function seedBatch(kind: string | null) {
     const base = {
         id: "preview-batch",
@@ -255,38 +259,98 @@ function seedBatch(kind: string | null) {
         blockid: "ada",
         startedat: Now - 20 * Minute,
     };
-    const run: BatchRun | null =
-        kind === "running"
-            ? {
-                  ...base,
-                  state: "running",
-                  current: 1,
-                  items: [
-                      batchItem(403, "merged", { endedat: Now - 8 * Minute }),
-                      batchItem(415, "rebasing", { rebases: 1, startedat: Now - 5 * Minute }),
-                      batchItem(412, "queued"),
-                  ],
-              }
-            : kind === "ended"
-              ? {
-                    ...base,
-                    state: "done",
-                    current: -1,
-                    endedat: Now - 2 * Minute,
-                    items: [batchItem(415, "merged"), batchItem(412, "merged")],
-                }
-              : kind === "pointer"
-                ? {
-                      ...base,
-                      state: "done",
-                      current: -1,
-                      dismissed: true,
-                      endedat: Now - 2 * Minute,
-                      items: [batchItem(415, "merged"), batchItem(412, "merged")],
-                  }
-                : null;
+    const ended = { ...base, state: "done" as const, current: -1, endedat: Now - 2 * Minute };
+    const stopped = (number: number, reason: BatchItem["reason"], extra: Partial<BatchItem> = {}) =>
+        batchItem(number, "stopped", { reason, ...extra });
+    const runs: Record<string, BatchRun> = {
+        running: {
+            ...base,
+            state: "running",
+            current: 1,
+            items: [
+                batchItem(403, "merged", { endedat: Now - 8 * Minute }),
+                batchItem(415, "rebasing", { rebases: 1, startedat: Now - 5 * Minute }),
+                batchItem(412, "queued"),
+            ],
+        },
+        ended: { ...ended, items: [batchItem(415, "merged"), batchItem(412, "merged")] },
+        stopped: {
+            ...ended,
+            items: [
+                batchItem(415, "merged"),
+                stopped(412, "failing", { names: ["e2e"] }),
+                batchItem(403, "skipped", { reason: "notreached" }),
+            ],
+        },
+        cancelled: {
+            ...ended,
+            state: "cancelled",
+            items: [
+                batchItem(415, "merged"),
+                batchItem(412, "skipped", { reason: "cancelled" }),
+                batchItem(403, "skipped", { reason: "cancelled" }),
+            ],
+        },
+        interrupted: {
+            ...ended,
+            state: "interrupted",
+            items: [
+                batchItem(415, "merged"),
+                batchItem(412, "skipped", { reason: "interrupted" }),
+                batchItem(403, "skipped", { reason: "interrupted" }),
+            ],
+        },
+        queue: {
+            ...ended,
+            items: [
+                batchItem(415, "merged", { source: "validate" }),
+                batchItem(412, "merged", { source: "validate" }),
+                batchItem(403, "merged", { source: "validate" }),
+            ],
+        },
+        failed: { ...ended, items: [stopped(412, "blocked", { source: "validate" })] },
+        pointer: {
+            ...ended,
+            dismissed: true,
+            items: [batchItem(415, "merged"), batchItem(412, "merged")],
+        },
+    };
+    const run = runs[kind ?? ""];
     if (run != null) {
         BatchRuns.getInstance().store(Dir, "develop", run);
+    }
+}
+
+// ?report=merged a PR merged on its own, ?report=rebase a merge that leaves a PR to rebase, ?report=drafts a merge that
+// leaves a draft in conflict: the reports that GitHub's list gives (the others come from ?batch=).
+function seedReport(kind: string | null) {
+    const rebase = { number: 412, after: 415, paths: ["src/export.ts"], pathcount: 1 };
+    const draft = { number: 407, after: 415, paths: ["src/tags.ts"], pathcount: 1 };
+    const report = (extra: Partial<MergeReport>): MergeReport => ({
+        merged: [415],
+        needs: [],
+        drafts: [],
+        read: answer.githubat ?? 0,
+        ids: { 415: 415, 412: 412, 407: 407 },
+        titles: { 415: Titles.index },
+        base: "develop",
+        seq: 1,
+        ...extra,
+    });
+    const reports: Record<string, MergeReport> = {
+        merged: report({}),
+        rebase: report({ needs: [rebase] }),
+        drafts: report({ merged: [415, 403], drafts: [draft], titles: {} }),
+    };
+    const seeded = reports[kind ?? ""];
+    const inConflict = new Set(kind === "rebase" ? [412] : kind === "drafts" ? [407] : []);
+    for (const listed of [...answer.ready, ...answer.drafts]) {
+        if (inConflict.has(listed.number)) {
+            listed.merge = "conflicts";
+        }
+    }
+    if (seeded != null) {
+        globalStore.set(MergeReports.getInstance().reportsAtom, { [Dir]: seeded });
     }
 }
 
@@ -295,12 +359,7 @@ for (const turn of (params.get("fold") ?? "").split(",").filter(Boolean)) {
 }
 seed();
 seedBatch(params.get("batch"));
-// The line after a merge (#2760): "#415 and #412 merged. No other pull request needs a rebase." in the Ready to merge block.
-if (params.get("after") === "1") {
-    globalStore.set(ReviewsModel.getInstance().afterMergeAtom, {
-        [Dir]: { merged: [415, 412], needs: [], read: answer.githubat ?? 0 },
-    });
-}
+seedReport(params.get("report"));
 ReviewsAnswers.getInstance().store(answer);
 
 const filter = new OwnersFilter("preview-reviews-sections");

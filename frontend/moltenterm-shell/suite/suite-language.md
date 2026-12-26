@@ -85,9 +85,12 @@ Unset, the kit falls back to `--df-accent`, as Notulia does. The terminal stays 
     neutral or success), success, warning, danger, running (what goes on now: the running heat on its edge and wash, the
     word in the secondary text, a `DominoLoader` inside in the heat; the terminal header's CI verdict while the CI runs,
     #2740).
-  - `Callout` is a banner in a tone (danger, warning, info: an orange tint that only informs is info), with an icon, a
-    `busy` form (the inline dominoes), a `compact` size and a `plain` text colour for long content; a short message
-    takes the tone's colour.
+  - `Callout` is a banner in a tone (danger, warning, info, success: an orange tint that only informs is info, and
+    success is what went through, in the ready colour), with an icon, a `busy` form (the inline dominoes), a `compact`
+    size and a `plain` text colour for long content; a short message takes the tone's colour. A message that leaves by
+    itself takes `drain` (#3122): a 2 px line along its bottom edge that shrinks from `from` to nothing over `ms`, dimmed
+    and still when `held`, drawn anew when `id` changes and absent under reduced motion; the kit does no timing, the
+    caller owns the clock.
   - The count pill is `.df-count` (`BlockCount`, 24 px, tabular digits); a block's tag is that pill with its content.
   - The state colours and the secondary text are slots (`--df-state-*`, `--df-text-secondary`, `--df-accent-text`,
     `--df-accent-wash`, `--df-badge-ring`) that an app maps once on its `:root`, like the rest of the kit.

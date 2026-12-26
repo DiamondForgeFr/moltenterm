@@ -10596,18 +10596,6 @@
                 "hidden": "↓ {pr} (section repliée) touche aussi {paths}",
                 "hiddenNoPaths": "↓ {pr}, dans une section repliée"
             },
-            "after": {
-                "aria": "Ce qui a changé après la fusion",
-                "mergedOne": "✓ {prs} fusionnée.",
-                "merged": "✓ {prs} fusionnées.",
-                "needs": "#{number} touche les mêmes lignes que #{after} : elle doit maintenant être rebasée.",
-                "needsNoPaths": "#{number} est en conflit avec #{after} : elle doit maintenant être rebasée.",
-                "nothing": "Aucune autre pull request n'a besoin d'un rebase.",
-                "handOver": "Confier le rebase",
-                "handOverTitle": "Demande à l'agent de chaque pull request citée de la rebaser ; rien ne part avant ce clic.",
-                "later": "Plus tard",
-                "close": "Fermer"
-            },
             "ask": {
                 "rebase": "Confier le rebase à {name} après sa tâche",
                 "other": "Le confier à {name} après sa tâche",
@@ -10623,6 +10611,61 @@
                 "noAgent": "{name} ne travaille plus sur la branche : la demande en attente n'est pas partie.",
                 "failed": "La demande en attente n'a pas pu joindre {name}."
             }
+        },
+        "mergeReport": {
+            "aria": "Ce que la fusion a fait",
+            "merged": {
+                "one": "{prs} fusionnée dans {base}.",
+                "other": "{prs} fusionnées dans {base}."
+            },
+            "none": "aucune PR fusionnée.",
+            "run": {
+                "group": {
+                    "done": "Fusion groupée terminée : {what}",
+                    "stopped": "Fusion groupée arrêtée : {what}",
+                    "cancelled": "Fusion groupée annulée : {what}",
+                    "interrupted": "Fusion groupée interrompue au redémarrage de MoltenTerm : {what}"
+                },
+                "queue": {
+                    "done": "File de fusion terminée : {what}",
+                    "stopped": "File de fusion arrêtée : {what}",
+                    "cancelled": "File de fusion annulée : {what}",
+                    "interrupted": "File de fusion interrompue au redémarrage de MoltenTerm : {what}"
+                }
+            },
+            "left": {
+                "stopped": "{pr} n'est pas fusionnée : {why}.",
+                "stoppedText": "{pr} n'est pas fusionnée. {why}",
+                "failed": "{pr} n'a pas été fusionnée : {why}.",
+                "failedText": "{pr} n'a pas été fusionnée. {why}",
+                "notReached": {
+                    "one": "{prs} n'a pas été atteinte.",
+                    "other": "{prs} n'ont pas été atteintes."
+                }
+            },
+            "why": {
+                "failing": "checks en échec ({names})",
+                "failingNoNames": "checks en échec",
+                "blocked": "GitHub bloque la fusion (une revue ou une règle)",
+                "conflict": "elle est encore en conflit avec {base} après le rebase",
+                "citimeout": "ses checks n'ont pas fini à temps",
+                "draft": "c'est un brouillon",
+                "closed": "elle a été fermée",
+                "headmoved": "sa branche a continué de bouger",
+                "pushed": "elle a reçu un push après votre validation et revient en revue"
+            },
+            "needs": "{pr} touche les mêmes lignes que {after} : elle doit maintenant être rebasée.",
+            "needsNoPaths": "{pr} est en conflit avec {after} : elle doit maintenant être rebasée.",
+            "drafts": {
+                "one": "Brouillon désormais en conflit avec {base} : {prs}.",
+                "other": "Brouillons désormais en conflit avec {base} : {prs}."
+            },
+            "handOver": "Confier le rebase",
+            "handOverTitle": "Demande à l'agent de chaque pull request citée de la rebaser ; rien ne part avant ce clic.",
+            "later": "Plus tard",
+            "close": "Fermer",
+            "closeMessage": "Fermer ce message",
+            "goTo": "Aller à {pr}"
         },
         "forecast": {
             "computing": "Prévision des conflits…",

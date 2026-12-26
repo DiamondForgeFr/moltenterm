@@ -4,13 +4,13 @@
 // The one moment that only the animated portrait listens to (FR-BOSS-007, AC3 and AC14): a pull request merges, and he
 // smiles. Everything else that makes him react (a failure, a long wait, an agent that finishes, a list cleared) is read
 // with the bubble (brokk-watch.ts), since it has to be known while the screen is closed. The merges come from the
-// reviews of the Integration panel, a heavy model the bubble does not load up front: this file starts with the
+// merge report of the Integration panel (#3122), whose model the bubble does not load up front: this file starts with the
 // portrait, on the first opening of the screen or the first call, and stops when the last one goes. What merged before
 // is not news to a face that was not showing.
 
 import { globalStore } from "@/app/store/jotaiStore";
 import { Atom, createStore } from "jotai";
-import { ReviewsModel } from "../reviews/reviews-store";
+import { MergeReports } from "../reviews/reviews-report-store";
 import { BrokkExpressionsModel } from "./brokk-expressions";
 
 type Store = Pick<ReturnType<typeof createStore>, "get" | "sub">;
@@ -20,10 +20,10 @@ export type MomentSources = {
     mergedAtom: Atom<Record<string, { merged?: number[] }>>;
 };
 
-export function mergedNumbers(afterMerge: Record<string, { merged?: number[] }>): Set<string> {
+export function mergedNumbers(reports: Record<string, { merged?: number[] }>): Set<string> {
     const numbers = new Set<string>();
-    for (const [dir, after] of Object.entries(afterMerge ?? {})) {
-        (after?.merged ?? []).forEach((number) => numbers.add(`${dir}#${number}`));
+    for (const [dir, report] of Object.entries(reports ?? {})) {
+        (report?.merged ?? []).forEach((number) => numbers.add(`${dir}#${number}`));
     }
     return numbers;
 }
@@ -56,7 +56,7 @@ export function startMoments(): () => void {
     users++;
     if (users === 1) {
         stopWatching = watchMerges(
-            { store: globalStore, mergedAtom: ReviewsModel.getInstance().afterMergeAtom },
+            { store: globalStore, mergedAtom: MergeReports.getInstance().reportsAtom },
             (number) => BrokkExpressionsModel.getInstance().noteMerged(number)
         );
     }

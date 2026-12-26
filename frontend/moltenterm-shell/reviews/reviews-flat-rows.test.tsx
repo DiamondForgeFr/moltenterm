@@ -1,10 +1,10 @@
 // Copyright 2026, DiamondForge
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// The batch merge's banner and pointer, the merge queue and the line after a merge, inside a section's block (#2753, #2760): a
+// The batch merge's pointer, the merge queue and the merge report's message, inside a section's block (#2753, #2760): a
 // flat row of the block, its state told by the rail on its left, with no outline and no tint of its own. On the panel's
-// ground the banner, the queue and the line stay cards. The rows are read as markup, so a framed form coming back fails here,
-// next to the guard that reads the sources (build/no-frame-in-frame.test.ts).
+// ground the running queue's banner and the queue stay cards. The rows are read as markup, so a framed form coming back
+// fails here, next to the guard that reads the sources (build/no-frame-in-frame.test.ts).
 
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -12,9 +12,11 @@ import { I18nModel } from "../i18n/i18n";
 import { BatchBanner, BatchPointer } from "./reviews-batch";
 import type { BatchItem, BatchRun } from "./reviews-batch-model";
 import type { ReviewPr } from "./reviews-model";
-import { AfterMergeLine, MergeQueueBlock } from "./reviews-queue";
+import type { MergeReport } from "./reviews-merge-report";
+import { MergeQueueBlock } from "./reviews-queue";
 import type { MergeQueue } from "./reviews-queue-model";
 import { RailColours } from "./reviews-rail";
+import { MergeReportMessage } from "./reviews-report";
 
 function item(number: number, extra: Partial<BatchItem> = {}): BatchItem {
     return {
@@ -101,22 +103,14 @@ describe("the batch merge and the queue are rows inside a block (#2753)", () => 
         I18nModel.getInstance().setLanguageSetting("en");
     });
 
-    it("draws the ended banner of a block as a row with its rail, and on the ground as a card", () => {
-        const row = renderToStaticMarkup(<BatchBanner run={run()} inBlock />);
-        expect(isFramed(rootClass(row))).toBe(false);
-        expect(rootClass(row)).toContain("px-4");
-        expect(hasRail(row)).toBe(true);
-        const card = renderToStaticMarkup(<BatchBanner run={run()} />);
+    it("draws the banner of a running queue as a card on the panel's ground, and none for an ended queue", () => {
+        const running = run({ state: "running", current: 1, items: [item(11), item(12, { state: "rebasing" })] });
+        const card = renderToStaticMarkup(<BatchBanner run={running} />);
         expect(isFramed(rootClass(card))).toBe(true);
         expect(hasRail(card)).toBe(false);
-    });
-
-    it("tells the banner's state by the rail: done is ready, a stop needs you, running is running", () => {
-        expect(renderToStaticMarkup(<BatchBanner run={run()} inBlock />)).toContain(RailColours.ready);
-        const stopped = run({ items: [item(11), item(12, { state: "failed", reason: "conflict" })] });
-        expect(renderToStaticMarkup(<BatchBanner run={stopped} inBlock />)).toContain(RailColours.you);
-        const running = run({ state: "running", current: 1, items: [item(11), item(12, { state: "rebasing" })] });
-        expect(renderToStaticMarkup(<BatchBanner run={running} inBlock />)).toContain(RailColours.running);
+        expect(card).toContain('data-testid="reviews-batch-cancel"');
+        expect(card).not.toContain("reviews-batch-dismiss");
+        expect(card).not.toContain("reviews-batch-summary");
     });
 
     it("draws the pointer of a hidden queue as a row with a neutral rail, never a card", () => {
@@ -127,27 +121,25 @@ describe("the batch merge and the queue are rows inside a block (#2753)", () => 
         expect(html).toContain('data-testid="reviews-batch-pointer-goto"');
     });
 
-    it("draws the line after a merge as a row of its block with the ready rail, and as a banner on the ground (#2760)", () => {
-        const line = (inBlock: boolean) =>
+    it("draws the merge report's message as the kit's callout, which is a flat row with its rail inside a block (#2760, #3122)", () => {
+        const message = (extra: Partial<MergeReport> = {}) =>
             renderToStaticMarkup(
-                <AfterMergeLine
-                    after={{ merged: [2753, 2748], needs: [], read: 0 }}
-                    busy={false}
+                <MergeReportMessage
+                    report={{ merged: [2753, 2748], needs: [], drafts: [], read: 0, base: "develop", seq: 1, ...extra }}
                     onHandOver={() => {}}
                     onClose={() => {}}
-                    inBlock={inBlock}
+                    onGoTo={() => {}}
                 />
             );
-        const row = line(true);
-        expect(rootClass(row)).toContain("px-4");
-        expect(rootClass(row)).not.toMatch(/(?:^|\s)(?:border|rounded)[-\w]*/);
-        expect(rootClass(row)).not.toContain("bg-");
-        expect(hasRail(row)).toBe(true);
-        expect(row).toContain(RailColours.ready);
-        expect(row).toContain('data-testid="reviews-after-merge-later"');
-        const banner = line(false);
-        expect(rootClass(banner)).toContain("border-l-[3px]");
-        expect(hasRail(banner)).toBe(false);
+        const html = message();
+        expect(rootClass(html)).toContain("df-callout");
+        expect(isFramed(rootClass(html))).toBe(false);
+        expect(html).toContain('data-tone="success"');
+        expect(html).toContain('data-testid="reviews-report-dismiss"');
+        const asking = message({ needs: [{ number: 2760, after: 2753, paths: ["a"], pathcount: 1 }] });
+        expect(asking).toContain('data-tone="warning"');
+        expect(asking).toContain('data-testid="reviews-report-handover"');
+        expect(asking).not.toContain("reviews-report-dismiss");
     });
 
     it("draws the merge queue as a row of its block with its rail, and as a card on the ground", () => {

@@ -294,8 +294,51 @@
         --df-callout-icon: var(--df-state-warning);
     }
 
+    .df-callout[data-tone="success"] {
+        --df-callout-edge: color-mix(in srgb, var(--df-state-ready) 40%, transparent);
+        --df-callout-fill: color-mix(in srgb, var(--df-state-ready) 8%, transparent);
+        --df-callout-fg: var(--df-state-ready);
+        --df-callout-icon: var(--df-state-ready);
+    }
+
     .df-callout[data-plain] {
         color: var(--df-text-secondary);
+    }
+
+    /* The line of a message that leaves by itself (Callout's drain): 2 px along the bottom edge in the tone, shrinking from
+       its start width to nothing over the time the caller gave. It is drawn anew each time the caller changes its id, and
+       it stands still, dimmed, while the caller holds the countdown. Nothing is drawn under reduced motion: the message
+       still leaves, and a line that runs down is motion. */
+    .df-callout[data-drain] {
+        position: relative;
+        overflow: hidden;
+    }
+
+    .df-callout-drain {
+        position: absolute;
+        inset: auto 0 0 0;
+        height: 2px;
+        background: color-mix(in srgb, var(--df-callout-icon) 55%, transparent);
+        transform-origin: left center;
+        transform: scaleX(var(--df-drain-from, 1));
+        animation: df-callout-drain var(--df-drain-ms, 0ms) linear forwards;
+    }
+
+    .df-callout-drain[data-held] {
+        animation: none;
+        opacity: 0.45;
+    }
+
+    @keyframes df-callout-drain {
+        to {
+            transform: scaleX(0);
+        }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .df-callout-drain {
+            display: none;
+        }
     }
 
     /* Inside a framed surface (a block, a popover, a confirm) a callout is no frame in a frame (#2760): a flat row of the
@@ -337,7 +380,9 @@
         border-top: 0;
     }
 
-    .df-block-rows > .df-callout {
+    /* A row that a motion slot wraps (a message that opens and melts away, #3122) is the callout one level down. */
+    .df-block-rows > .df-callout,
+    .df-block-rows > * > .df-callout {
         padding-inline: var(--df-block-pad);
     }
 
