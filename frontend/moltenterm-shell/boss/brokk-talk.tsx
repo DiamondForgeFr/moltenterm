@@ -39,6 +39,7 @@ import { AgentsViewModel } from "./brokk-agents-view";
 import { ExchangeView } from "./brokk-exchange";
 import { afterCancel, afterClick, afterConfirm, conversationOpen, InlineAction } from "./brokk-exchange-model";
 import { BrokkSession } from "./brokk-session";
+import { onSignedInAgain, rememberSent, signInAgain, takeResend } from "./brokk-signin";
 import {
     canSend,
     fieldAction,
@@ -284,10 +285,27 @@ export function BrokkTalk({
             setSlashKept(true);
             return;
         }
+        rememberSent(action.text);
         const result = await session.say(action.text, { clearPrompt });
         // What the developer wrote while the message waited stays (`draft` is the field as it is now).
         setText(fieldAfterSend(action.text, draft, result));
     };
+    // A sign-in confirmed, from the note or from his menu, sends the message that was refused for it once, and only when the
+    // field still holds it (FR-BOSS-018, AC-4): the first window that hears it takes the message, so it never goes twice.
+    useEffect(
+        () =>
+            onSignedInAgain(() => {
+                const message = takeResend(draft, globalStore.get(session.stateAtom));
+                if (message === "") {
+                    return;
+                }
+                fireAndForget(async () => {
+                    const result = await session.say(message);
+                    setText(fieldAfterSend(message, draft, result));
+                });
+            }),
+        [session]
+    );
     // `/brainstorm [idea]` (#2257): the mode opens at once, and the idea, when there is one, goes as the message whose
     // answer puts it at the centre. It stays in the field when his agent could not take it. When one of nearly that title
     // is saved, he asks first, and the idea goes only on Start fresh (#2248).
@@ -337,6 +355,10 @@ export function BrokkTalk({
         }
         if (way === "openTerminal" && state.where != null) {
             showPane(state.where);
+            return;
+        }
+        if (way === "signIn") {
+            fireAndForget(() => signInAgain(session));
             return;
         }
         void send(way === "clearAndSend");

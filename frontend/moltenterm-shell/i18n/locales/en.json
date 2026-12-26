@@ -4976,11 +4976,14 @@
             "menu": "{name}'s menu",
             "menuComing": "When {name} comes to fetch me…",
             "menuSettings": "{name}'s preferences",
+            "menuSignIn": "Sign {name}'s agent in again",
             "menuOff": "Turn {name} off",
             "usage": {
                 "empty": "No plan usage to show yet: it appears when an agent shares its reading."
             },
             "talk": {
+                "signedOut": "{agent}, {name}'s agent, must be signed in again before he can answer.",
+                "signInAgain": "Sign in again",
                 "placeholder": "Tell {name} what you need…",
                 "label": "Message to {name}",
                 "send": "Send",
