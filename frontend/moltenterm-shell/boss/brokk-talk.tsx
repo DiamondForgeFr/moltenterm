@@ -24,8 +24,8 @@ import {
     BrainstormPromptAtom,
     BrainstormStateAtom,
     dismissLastBrainstorm,
-    openBrainstorm,
     resumeLastBrainstorm,
+    startBrainstormCommand,
 } from "../brainstorm/brainstorm-boot";
 import { ResumeCard } from "../brainstorm/brainstorm-resume-card";
 import { useBrainstormAllowed } from "../build/use-feature-on";
@@ -160,6 +160,18 @@ export function BrokkTalk({
             }
         });
     }, [returned, session]);
+    // The idea of a search field's `/brainstorm idea` that his agent could not take waits in the field, before what was
+    // written meanwhile (#3108).
+    const givenBack = useAtomValue(session.givenBackAtom, { store: globalStore });
+    useEffect(() => {
+        if (givenBack == null) {
+            return;
+        }
+        const idea = session.takeGivenBack();
+        if (idea != null) {
+            setText(fieldWithReturned(idea, draft));
+        }
+    }, [givenBack, session]);
     useEffect(() => onTyping(text.trim() !== ""), [text, onTyping]);
     // What he said of the last answer about the queue goes when the developer leaves the conversation.
     useEffect(() => {
@@ -168,6 +180,17 @@ export function BrokkTalk({
         }
     }, [focused, text]);
     useEffect(() => () => onTyping(false), [onTyping]);
+    // A Tab into the field is the developer's gesture as a click is: only a window opened right after one begins a new
+    // talk (#3108, AC-2), never a refocus of the system or a switch of tab.
+    useEffect(() => {
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key === "Tab") {
+                session.noteGesture();
+            }
+        };
+        globalThis.addEventListener("keydown", onKey, true);
+        return () => globalThis.removeEventListener("keydown", onKey, true);
+    }, [session]);
     useEffect(() => {
         session.setWindowOpen(open);
         onFocusChange?.(open);
@@ -194,7 +217,8 @@ export function BrokkTalk({
         noteKey != null &&
         !(state.phase === "answering" && answerShows) &&
         !(state.phase === "needsanswer" && asking) &&
-        !(state.phase === "queued" && open && queued != null);
+        !(state.phase === "queued" && open && queued != null) &&
+        !(state.phase === "failed" && state.reason === "cut" && open && last?.role === "brokk" && last.cut === true);
 
     // The field grows with its lines (AC22b, AC103, #2237): measured at its natural height, then capped at six lines.
     // The open window's field has its own size and leading: it is measured again when the window opens or folds.
@@ -269,12 +293,8 @@ export function BrokkTalk({
     // is saved, he asks first, and the idea goes only on Start fresh (#2248).
     const startBrainstorm = async (idea: string) => {
         setText("");
-        const sendNow = await openBrainstorm(idea);
-        if (idea === "" || !sendNow) {
-            return;
-        }
-        const result = await session.say(idea);
-        if (keepsText(result) && draft.trim() === "") {
+        const result = await startBrainstormCommand(idea);
+        if (result != null && keepsText(result) && draft.trim() === "") {
             setText(idea);
         }
     };
@@ -504,6 +524,7 @@ export function BrokkTalk({
                 e.preventDefault();
                 void send();
             }}
+            onPointerDownCapture={() => session.noteGesture()}
             onFocus={() => setFocused(true)}
             // The focus moving from the input to a button is still the conversation.
             onBlur={(e) => setFocused(e.currentTarget.contains(e.relatedTarget as Node))}

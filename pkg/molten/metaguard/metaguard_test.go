@@ -138,6 +138,11 @@ func TestOtherObjectWrites(t *testing.T) {
 		{"another block's worktree", otherBlock, waveobj.MetaMapType{molten.WorktreeMetaKey: "/w"}},
 		{"own block posing as Brokk's session", ownBlock, waveobj.MetaMapType{molten.OwnSessionMetaKey: true}},
 		{"own block clearing Brokk's marker", ownBlock, waveobj.MetaMapType{molten.OwnSessionMetaKey: nil}},
+		{"own block posing as a terminal given back", ownBlock, waveobj.MetaMapType{molten.ReleasedSessionMetaKey: true}},
+		{"own block clearing the mark of a terminal given back", ownBlock, waveobj.MetaMapType{molten.ReleasedSessionMetaKey: nil}},
+		{"another block's mark of a terminal given back", otherBlock, waveobj.MetaMapType{molten.ReleasedSessionMetaKey: nil}},
+		{"own block marking itself clean for the next start", ownBlock, waveobj.MetaMapType{"molten:brokkclean": true}},
+		{"another block marked clean for the next start", otherBlock, waveobj.MetaMapType{"molten:brokkclean": true}},
 		{"own block renamed as another agent", ownBlock, waveobj.MetaMapType{molten.AgentFirstNameMetaKey: "Ada", "term:mode": "vdom"}},
 		{"own block turned into a browser panel with allowed local tabs", ownBlock, waveobj.MetaMapType{
 			"view":                    molten.BrowserView,

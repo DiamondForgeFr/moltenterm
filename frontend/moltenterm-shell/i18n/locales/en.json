@@ -4486,7 +4486,7 @@
             "edgeShow": "See",
             "crashed": "An agent stopped on an error",
             "crashedNamed": "{name} stopped on an error",
-            "resumedLead": "Brainstorm resumed: “{title}”.",
+            "resumedLead": "Brainstorm resumed: “{title}”. Its brief is the file {file} in your folder.",
             "forked": "“{title}” has its own folder now. Let's start it.",
             "forgotTrash": "Forgotten: “{title}” is in the trash.",
             "forgotRemoved": "Forgotten: “{title}” is removed for good.",
@@ -5039,6 +5039,9 @@
                 "slashKept": "A message starting with / stays here: {name}'s agent would run it as one of its own commands. Write it without the slash.",
                 "agentStopped": "{name}'s agent is no longer running in his terminal: send your message again to start it again.",
                 "agentEnded": "{name}'s agent stopped right after it started, so your message did not go. Open his terminal to see why, or try again.",
+                "terminalWaits": "{name}'s agent could not start: his terminal seems to be waiting for something, such as a question from your shell start-up. Open his terminal to see what. Nothing was typed in it.",
+                "answerCut": "{name}'s agent stopped before it finished, so this answer is cut. Send your message again if you still need it.",
+                "sessionLeft": "This conversation was closed before your message went, so nothing was sent. Your text is still here.",
                 "keys": "Enter to send, Shift+Enter for a new line",
                 "keysBrainstorm": "Enter to send, Shift+Enter for a new line, /brainstorm [idea] to brainstorm",
                 "commandHint": "/brainstorm [idea]: brainstorm with {name}, on your idea if you give one",
@@ -15249,6 +15252,13 @@
         "searchQuery": "“{query}”",
         "start": "Start",
         "add": "Add",
+        "brainstorm": {
+            "with": "Brainstorm with {name}",
+            "noIdea": "talk an idea through",
+            "idea": "“{idea}”",
+            "where": "brainstorm",
+            "whereIdea": "new brainstorm"
+        },
         "groups": {
             "views": "Views of {name}",
             "agents": "Agents",

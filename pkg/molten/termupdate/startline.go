@@ -44,5 +44,16 @@ func (u *Updater) StartAndType(ctx context.Context, blockId string, start func(c
 	case <-ctx.Done():
 		return errNoPrompt
 	}
-	return u.env.SendInput(blockId, []byte(line+"\r"))
+	data := []byte(line + "\r")
+	takeBack := func() {}
+	// MoltenTerm's own line: the input watch must not count it as a human's, or no terminal MoltenTerm opened could
+	// ever be shown to hold nothing of one.
+	if u.env.ExpectOwn != nil {
+		takeBack = u.env.ExpectOwn(blockId, data)
+	}
+	if err := u.env.SendInput(blockId, data); err != nil {
+		takeBack()
+		return err
+	}
+	return nil
 }

@@ -18,7 +18,7 @@ import { getLayoutModelForStaticTab } from "@/layout/index";
 import { Atom } from "jotai";
 import { openFirstRun } from "../../moltenterm-onboarding/onboarding-open";
 import { BossBubbleModel } from "../boss/boss-store";
-import { openBrainstorm, resumeLastBrainstorm } from "../brainstorm/brainstorm-boot";
+import { resumeLastBrainstorm, startBrainstormFromSearch } from "../brainstorm/brainstorm-boot";
 import { handOffActivePage } from "../browser/browser-routing";
 import { openPanelFromPalette, runPanelPaletteEntry } from "../command-panel/command-panel-palette";
 import { equalizeCurrentTab } from "../equalize/equalize-actions";
@@ -150,7 +150,7 @@ export async function runPaletteEntry(run: PaletteRun, target: PaletteTarget): P
             return;
         }
         case "brainstorm":
-            await openBrainstorm();
+            await startBrainstormFromSearch(run.idea ?? "");
             return;
         case "brainstormresume":
             await resumeLastBrainstorm();

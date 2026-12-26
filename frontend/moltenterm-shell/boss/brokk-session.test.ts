@@ -226,6 +226,18 @@ describe("one conversation in every page (AC99, #2382)", () => {
         expect(a.hasInFlight("main")).toBe(false);
         expect(await a.takeReturned()).toBe("given back");
     });
+
+    // Review of #3108: the idea of a search field's `/brainstorm idea` that his agent could not take waits for the talk
+    // field, which takes it once, whichever page held it.
+    it("keeps the idea given back until the talk field takes it, once", () => {
+        const a = page();
+        expect(globalStore.get(a.givenBackAtom)).toBeNull();
+        a.giveBack("a pet app");
+        expect(globalStore.get(a.givenBackAtom)).toBe("a pet app");
+        expect(a.takeGivenBack()).toBe("a pet app");
+        expect(globalStore.get(a.givenBackAtom)).toBeNull();
+        expect(a.takeGivenBack()).toBeNull();
+    });
 });
 
 // The brainstorm (FR-BOSS-010, #2246, #2284): the page that sent a message alone hears its answers and that his agent
@@ -261,6 +273,23 @@ describe("the listeners of the page that sent the message", () => {
         a.apply(view({ rev: 6, main: [you("m2", "theirs", "tab-b"), his("m2", "Not mine", true, "tab-b")] }));
         expect(taken).toEqual(["m1:main"]);
         expect(heard).toEqual(["m1:mine:Two:false", "m1:mine:Two.:true"]);
+    });
+
+    it("tells what he typed as his words, and what his agent was given beside it (#3108)", () => {
+        const a = page();
+        const heard: string[] = [];
+        a.listenAnswers((answer) => heard.push(`${answer.you}|${answer.sent ?? ""}|${answer.markdown}`));
+        a.apply(view({ rev: 1, main: [] }));
+        const lead =
+            "Brainstorm resumed: “Pets”. Its brief is the file brainstorm-resume-pets-0123456789abcdef.md in your folder.";
+        a.apply(
+            view({
+                rev: 2,
+                main: [{ ...you("m1", "and the cats?"), sent: `${lead} and the cats?` }, his("m1", "Cats.", true)],
+            })
+        );
+        a.apply(view({ rev: 3, main: [you("m2", "and dogs?"), his("m2", "Dogs.", true)] }));
+        expect(heard).toEqual([`and the cats?|${lead} and the cats?|Cats.`, "and dogs?||Dogs."]);
     });
 });
 
@@ -372,6 +401,218 @@ describe("the page's moves on the talk", () => {
         ]);
         await a.find();
         expect(globalStore.get(hub.sessionBlockAtom)).toBe("block-7");
+    });
+});
+
+// #3108: one agent session for the ordinary talk, one per brainstorm. This page names the session a message is for, says
+// when it leaves one, and hears the end of an answer left behind, to save it.
+describe("the sessions of his talk (#3108)", () => {
+    const opened = (a: BrokkSession) => {
+        a.noteGesture();
+        a.setWindowOpen(true);
+    };
+    const windows = () => calls.filter((c) => c.data?.op === "window").map((c) => c.data);
+
+    it("names the session a message is written for, and none while wavesrv has not numbered one", async () => {
+        const a = page();
+        await a.say("hello");
+        expect(calls.find((c) => c.command === TalkSayCommand).data).not.toHaveProperty("epoch");
+        a.apply(view({ rev: 2, epoch: 4, conversation: "brainstorm" }));
+        await a.say("an idea");
+        const said = calls.filter((c) => c.command === TalkSayCommand).map((c) => c.data);
+        expect(said[1]).toMatchObject({ text: "an idea", conversation: "brainstorm", epoch: 4 });
+    });
+
+    it("leaves the brainstorm's session with the epoch it knows, and tells when an answer was saved", async () => {
+        const a = page();
+        a.apply(view({ rev: 2, epoch: 4, conversation: "brainstorm" }));
+        a.leave("brainstorm");
+        a.apply(view({ rev: 3, epoch: 2, conversation: "main" }));
+        a.leave("brainstorm");
+        a.saved("m1");
+        await settle();
+        const ops = calls.filter((c) => c.command === TalkOpCommand).map((c) => c.data);
+        expect(ops).toEqual([
+            { op: "leave", conversation: "brainstorm", detach: false, epoch: 4 },
+            { op: "leave", conversation: "brainstorm", detach: false, epoch: undefined },
+            { op: "saved", key: "m1" },
+        ]);
+    });
+
+    it("begins a new talk only for a window the developer's gesture opened", () => {
+        const a = page();
+        opened(a);
+        a.setWindowOpen(false);
+        a.setWindowOpen(true);
+        expect(windows()).toEqual([
+            { op: "window", origin: "tab-a", open: true, begin: true },
+            { op: "window", origin: "tab-a", open: false },
+            { op: "window", origin: "tab-a", open: true },
+        ]);
+    });
+
+    it("never begins a talk for a window that opened by itself, or long after the gesture", () => {
+        const a = page();
+        a.setWindowOpen(true);
+        a.setWindowOpen(false);
+        const now = vi.spyOn(Date, "now");
+        now.mockReturnValue(1_000);
+        a.noteGesture();
+        now.mockReturnValue(1_000 + 60_000);
+        a.setWindowOpen(true);
+        now.mockRestore();
+        expect(windows().map((w) => w.begin)).toEqual([undefined, undefined, undefined]);
+    });
+
+    it("hears the answer of a session left where its message was written", () => {
+        const a = page();
+        const heard: string[] = [];
+        a.listenAnswers((answer) => heard.push(`${answer.id}:${answer.conversation}:${answer.final}`));
+        a.apply(view({ rev: 1, conversation: "main" }));
+        a.apply(
+            view({ rev: 2, left: [you("m1", "idea"), { ...his("m1", "Noted.", true), conversation: "brainstorm" }] })
+        );
+        expect(heard).toEqual(["m1:brainstorm:true"]);
+    });
+
+    it("says on the message that his agent stopped before its answer was complete, and never sends it again", () => {
+        const cut = { ...his("m1", "", true), cut: true };
+        const items = itemsOf([you("m1", "go"), cut], []);
+        expect(items[1]).toMatchObject({ role: "brokk", cut: true, actions: [] });
+    });
+});
+
+// #3108 (second trial): a text wavesrv gave back, a message whose typing had begun when the developer moved on, is never lost
+// on its way to the field, and the page says which brainstorm each message was written for.
+describe("the text given back and the brainstorm a message was written for (#3108)", () => {
+    const takes = () => calls.filter((c) => c.command === TalkOpCommand && c.data.op === "take").map((c) => c.data);
+
+    it("asks again with the same claim when the answer did not reach the page", async () => {
+        const log = vi.spyOn(console, "log").mockImplementation(() => {});
+        const a = page();
+        a.apply(view({ returned: { main: "idea two" } }));
+        let refused = 2;
+        a.useCall(async (command, data) => {
+            calls.push({ command, data });
+            if (command === TalkOpCommand && data.op === "take") {
+                if (refused-- > 0) {
+                    throw new Error("no route");
+                }
+                return { text: "idea two", view: server };
+            }
+            return server;
+        });
+        expect(await a.takeReturned()).toBe("idea two");
+        const claims = takes().map((take) => take.key);
+        expect(claims).toHaveLength(3);
+        expect(new Set(claims).size).toBe(1);
+        expect(takes()[0]).toMatchObject({ op: "take", conversation: "main" });
+        log.mockRestore();
+    });
+
+    it("keeps a claim nobody answered, and gives its text to the field at the next reading", async () => {
+        const log = vi.spyOn(console, "log").mockImplementation(() => {});
+        const a = page();
+        a.apply(view({ returned: { main: "idea two" } }));
+        let down = true;
+        a.useCall(async (command, data) => {
+            calls.push({ command, data });
+            if (command === TalkOpCommand && data.op === "take") {
+                if (down) {
+                    throw new Error("no route");
+                }
+                return { text: "idea two", view: server };
+            }
+            return server;
+        });
+        expect(await a.takeReturned()).toBeNull();
+        expect(takes()).toHaveLength(3);
+        down = false;
+        a.apply(view({ rev: 2 }));
+        await settle();
+        const claims = takes().map((take) => take.key);
+        expect(claims).toHaveLength(4);
+        expect(claims[3]).toBe(claims[0]);
+        expect(a.takeGivenBack()).toBe("idea two");
+        expect(a.takeGivenBack()).toBeNull();
+        log.mockRestore();
+    });
+
+    it("asks for the text of the conversation it was offered for, not of the one on screen when the answer comes", async () => {
+        const a = page();
+        a.apply(view({ returned: { brainstorm: "an idea" }, conversation: "brainstorm" }));
+        const taking = a.takeReturned();
+        a.apply(view({ rev: 2, conversation: "main", returned: { brainstorm: "an idea" } }));
+        await taking;
+        expect(takes()[0]).toMatchObject({ conversation: "brainstorm" });
+    });
+
+    it("adds a text given back to the one that waits for the field, never over it", () => {
+        const a = page();
+        a.giveBack("one");
+        a.giveBack("two");
+        expect(a.takeGivenBack()).toBe("one\ntwo");
+        expect(a.takeGivenBack()).toBeNull();
+    });
+
+    it("sends the tag its tagger gives for the conversation on screen, and none when it gives none", async () => {
+        const a = page();
+        a.setTagger((conversation) => (conversation === "brainstorm" ? "5|kids-video" : undefined));
+        await a.say("hello");
+        a.apply(view({ rev: 2, epoch: 4, conversation: "brainstorm" }));
+        await a.say("an idea");
+        const said = calls.filter((c) => c.command === TalkSayCommand).map((c) => c.data);
+        expect(said[0]).not.toHaveProperty("tag");
+        expect(said[1]).toMatchObject({ conversation: "brainstorm", tag: "5|kids-video" });
+        a.setTagger(null);
+        await a.say("more");
+        expect(calls.filter((c) => c.command === TalkSayCommand).pop().data).not.toHaveProperty("tag");
+    });
+
+    it("hears the tag of a message with its taking and with its answer, in the session left as in the one on screen", () => {
+        const a = page();
+        const taken: string[] = [];
+        const heard: string[] = [];
+        a.listenTaken((id, conversation, tag) => taken.push(`${id}:${conversation}:${tag}`));
+        a.listenAnswers((answer) => heard.push(`${answer.id}:${answer.conversation}:${answer.tag}:${answer.final}`));
+        a.apply(view({ rev: 1 }));
+        const asked = { ...you("m1", "idea two"), tag: "5|kids-video", conversation: "brainstorm" } as TalkEntry;
+        a.apply(view({ rev: 2, left: [{ ...asked, taken: false }] }));
+        a.apply(
+            view({
+                rev: 3,
+                left: [asked, { ...his("m1", "Noted.", true), conversation: "brainstorm" } as TalkEntry],
+            })
+        );
+        expect(taken).toEqual(["m1:brainstorm:5|kids-video"]);
+        expect(heard).toEqual(["m1:brainstorm:5|kids-video:true"]);
+    });
+
+    it("tells wavesrv the brief a lead names, keeps it while the lead changes, and drops it with the lead", async () => {
+        const a = page();
+        a.setLead("[resumed]", "brainstorm-resume-kids-video-0123456789abcdef.md");
+        a.setLead("[resumed, and a note]");
+        expect(a.leadResumeOf()).toBe("brainstorm-resume-kids-video-0123456789abcdef.md");
+        a.setLead("");
+        a.setLead("[another]");
+        await settle();
+        const leads = calls.filter((c) => c.data?.op === "lead").map((c) => c.data);
+        expect(leads).toEqual([
+            { op: "lead", text: "[resumed]", resume: "brainstorm-resume-kids-video-0123456789abcdef.md" },
+            { op: "lead", text: "[resumed, and a note]", resume: "brainstorm-resume-kids-video-0123456789abcdef.md" },
+            { op: "lead", text: "" },
+            { op: "lead", text: "[another]" },
+        ]);
+        expect(a.leadResumeOf()).toBe("");
+        a.apply(view({ rev: 2, lead: "[resumed]", leadresume: "brainstorm-resume-forge-0123456789abcdef.md" }));
+        expect(a.leadResumeOf()).toBe("brainstorm-resume-forge-0123456789abcdef.md");
+    });
+
+    it("tells wavesrv which answer to show in the brainstorm on screen", async () => {
+        const a = page();
+        a.attach("m1");
+        await settle();
+        expect(calls.filter((c) => c.data?.op === "attach").map((c) => c.data)).toEqual([{ op: "attach", key: "m1" }]);
     });
 });
 

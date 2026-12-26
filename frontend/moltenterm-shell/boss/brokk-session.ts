@@ -46,10 +46,14 @@ export const TalkOpCommand = "moltenbrokktalkop";
 export const TalkEvent = "molten:brokktalk";
 
 const FindTimeoutMs = 8000;
+// A claim of the text given back that did not reach wavesrv is asked again this many times, with the same claim.
+const ClaimTries = 3;
 // wavesrv waits up to 90 s for an agent just started to show its prompt, and may read the answer before to its end.
 const SayTimeoutMs = 130000;
 // A page whose talk window stays open says so again this often: wavesrv forgets an open window after 5 minutes.
 const WindowRenewMs = 60000;
+// A window that opens within this long of the developer's gesture was opened by it.
+const GestureMs = 1500;
 
 type Call = (command: string, data: Record<string, unknown>, timeoutMs: number) => Promise<any>;
 
@@ -58,9 +62,28 @@ const LiveCall: Call = (command, data, timeout) =>
 
 // His answer as it is read, for what follows his conversation (the brainstorm of FR-BOSS-010, #2246): the message it
 // answers, what he has written so far, its turn in his transcript, and whether his agent is done with it.
-export type AnswerRead = { id: string; you: string; markdown: string; turn: number; final: boolean };
+export type AnswerRead = {
+    id: string;
+    // What the developer typed, and only that: it is what the exchange shows and saves as his words.
+    you: string;
+    // What his agent was given when that is more than he typed (the lead, the note of his graph changes, #3108).
+    sent?: string;
+    markdown: string;
+    turn: number;
+    final: boolean;
+    // The conversation the message was written in; a session left sends it too, though it shows nowhere.
+    conversation?: ConversationKey;
+    // What this page said the message was written for (setTagger), given back with its answer: the brainstorm saves the
+    // exchange where it was written, whatever it shows by now (#3108).
+    tag?: string;
+};
 
 export type AnswerListener = (answer: AnswerRead) => void;
+export type TakenListener = (id: string, conversation: ConversationKey, tag?: string) => void;
+
+// What a page says of the message it sends, from the conversation it is written in; nothing for a message that is no
+// brainstorm's.
+export type Tagger = (conversation: ConversationKey) => string | undefined;
 
 // The conversations of his talk window (FR-BOSS-010 AC24, #2285): his ordinary one, and the brainstorm's, which never
 // shows in the other.
@@ -71,6 +94,7 @@ export type TalkEntry = {
     id: string;
     role: "you" | "brokk";
     text?: string;
+    sent?: string;
     markdown?: string;
     turn?: number;
     at: number;
@@ -78,6 +102,10 @@ export type TalkEntry = {
     still?: boolean;
     taken?: boolean;
     origin?: string;
+    cut?: boolean;
+    // With the answers of a session left (TalkView.left): the conversation the message was written in.
+    conversation?: ConversationKey;
+    tag?: string;
 };
 
 export type TalkView = {
@@ -86,10 +114,18 @@ export type TalkView = {
     conversation: ConversationKey;
     main: TalkEntry[];
     brainstorm: TalkEntry[];
+    // The exchanges of the sessions left whose answer is still read or not saved yet (#3108): they show in no window; the
+    // page that sent each one hears its answer, to save it, and says when it did.
+    left?: TalkEntry[];
+    // The epoch of the session of the conversation on screen: a message names it, so that one written for a session left
+    // since goes nowhere (#3108).
+    epoch?: number;
+    blocks?: string[];
     state: TalkStateWire;
     waiting?: { text: string; since: number; conversation: ConversationKey }[];
     returned?: Partial<Record<ConversationKey, string>>;
     lead?: string;
+    leadresume?: string;
     permission?: PermissionAsk;
     permissiongone?: boolean;
     approved?: AutoApproval[];
@@ -140,13 +176,15 @@ function itemOf(entry: TalkEntry, prior: ExchangeItem): ExchangeItem {
     }
     const final = entry.final === true;
     const parsed = parseReply(entry.markdown ?? "", final);
-    const actions = final && entry.still !== true ? parsed.actions : [];
+    const actions = final && entry.still !== true && entry.cut !== true ? parsed.actions : [];
+    const cut = entry.cut === true;
     if (
         prior?.role === "brokk" &&
         prior.text === parsed.text &&
         prior.final === final &&
         prior.turn === (entry.turn ?? 0) &&
         prior.tone === parsed.tone &&
+        (prior.cut === true) === cut &&
         prior.actions.length === actions.length
     ) {
         return prior;
@@ -160,6 +198,7 @@ function itemOf(entry: TalkEntry, prior: ExchangeItem): ExchangeItem {
         turn: entry.turn ?? 0,
         final,
         tone: parsed.tone,
+        cut,
     };
 }
 
@@ -185,6 +224,9 @@ export class BrokkSession {
     queuedAtom = atom(null) as PrimitiveAtom<QueuedMessage>;
     // Text a Cancel or a failure gave back to the field of the conversation on screen, until a field takes it.
     returnedAtom = atom(null) as PrimitiveAtom<string>;
+    // The idea of a `/brainstorm idea` typed in the search field that his agent could not take: the search field is empty
+    // by then, so it goes to the talk field, which takes it when it shows (#3108).
+    givenBackAtom = atom(null) as PrimitiveAtom<string>;
 
     private call: Call = LiveCall;
     private instanceId: string = null;
@@ -195,13 +237,22 @@ export class BrokkSession {
     private started = 0;
     private stopSignal: () => void = null;
     private answerListeners = new Set<AnswerListener>();
-    private takenListeners = new Set<(id: string, conversation: ConversationKey) => void>();
+    private takenListeners = new Set<TakenListener>();
+    private tagger: Tagger = null;
     // What this page told its listeners, by entry; filled silently by the first reading.
     private heard = new Map<string, string>();
     // The moves of the brainstorm go in the order they were made, and a message after them.
     private moves: Promise<unknown> = Promise.resolve();
     private lead = "";
+    private leadResume = "";
+    // The conversation returnedAtom's text was given back to, the claims of the text a field took, and the ones whose answer
+    // never reached this page (takeReturned).
+    private offeredFor: ConversationKey = "main";
+    private claimSeq = 0;
+    private unreached: { id: string; conversation: ConversationKey }[] = [];
     private windowOpen = false;
+    private gestureAt = 0;
+    private beginOnOpen = false;
     private windowTimer: () => void = null;
     private clearing = false;
 
@@ -236,9 +287,15 @@ export class BrokkSession {
 
     // Each message this page sent that his agent took, by the id its answer will carry and the conversation it was
     // written in, before any word of it (the brainstorm notes where it began, #2284, #2285). Returns the stop.
-    listenTaken(listener: (id: string, conversation: ConversationKey) => void): () => void {
+    listenTaken(listener: TakenListener): () => void {
         this.takenListeners.add(listener);
         return () => this.takenListeners.delete(listener);
+    }
+
+    // What this page says of each message it sends (see Tagger): wavesrv keeps it with the message and its answer, whatever
+    // the page shows when they come back.
+    setTagger(tagger: Tagger): void {
+        this.tagger = tagger;
     }
 
     // Starts reading the talk: at once, after each signal, and when the page comes back in view (a signal may have been
@@ -348,7 +405,11 @@ export class BrokkSession {
         } else if (queued?.text !== mine.text || queued?.since !== mine.since) {
             globalStore.set(this.queuedAtom, { text: mine.text, since: mine.since });
         }
+        this.offeredFor = key;
         globalStore.set(this.returnedAtom, view.returned?.[key] ?? null);
+        if (this.unreached.length > 0) {
+            this.retryUnreached();
+        }
         const ask = view.permission ?? null;
         if (globalStore.get(this.permissionAtom)?.id !== ask?.id) {
             globalStore.set(this.permissionAtom, ask);
@@ -360,6 +421,7 @@ export class BrokkSession {
         }
         globalStore.set(this.unseenIdAtom, view.unseen || null);
         this.lead = view.lead ?? "";
+        this.leadResume = view.leadresume ?? "";
         if (view.blockid) {
             globalStore.set(BrokkHubModel.getInstance().sessionBlockAtom, view.blockid);
         }
@@ -376,12 +438,14 @@ export class BrokkSession {
     // Tells this page's listeners what changed in the messages it sent; the first reading only learns what is there.
     private tell(view: TalkView, silent: boolean): void {
         const origin = this.origin();
-        for (const key of ["main", "brainstorm"] as ConversationKey[]) {
-            const entries = (key === "brainstorm" ? view.brainstorm : view.main) ?? [];
+        for (const lane of ["main", "brainstorm", "left"] as const) {
+            const entries = (lane === "brainstorm" ? view.brainstorm : lane === "left" ? view.left : view.main) ?? [];
             for (const entry of entries) {
                 if (!entry.origin || entry.origin !== origin) {
                     continue;
                 }
+                // An exchange of a session left is read where its message was written.
+                const key: ConversationKey = lane === "left" ? (entry.conversation ?? "brainstorm") : lane;
                 const mark = `${entry.role}:${entry.id}`;
                 const now = entry.role === "you" ? (entry.taken ? "taken" : "sent") : heardOf(entry);
                 if (this.heard.get(mark) === now) {
@@ -394,17 +458,22 @@ export class BrokkSession {
                 }
                 if (entry.role === "you") {
                     if (entry.taken && was !== "taken") {
-                        this.takenListeners.forEach((listener) => this.safely(() => listener(entry.id, key)));
+                        this.takenListeners.forEach((listener) =>
+                            this.safely(() => listener(entry.id, key, entry.tag || undefined))
+                        );
                     }
                     continue;
                 }
-                const you = entries.find((e) => e.role === "you" && e.id === entry.id)?.text ?? "";
+                const asked = entries.find((e) => e.role === "you" && e.id === entry.id);
                 const answer: AnswerRead = {
                     id: entry.id,
-                    you,
+                    you: asked?.text ?? "",
+                    sent: asked?.sent || undefined,
                     markdown: entry.markdown ?? "",
                     turn: entry.turn ?? 0,
                     final: entry.final === true,
+                    conversation: key,
+                    tag: asked?.tag || undefined,
                 };
                 this.answerListeners.forEach((listener) => this.safely(() => listener(answer)));
             }
@@ -443,9 +512,17 @@ export class BrokkSession {
         return this.lead;
     }
 
-    setLead(lead: string): void {
+    // resume: the file of his folder the lead tells his agent to read (a resumed brainstorm's brief). A lead that changes
+    // without naming one keeps the one it had, unless it ends (an empty lead names none), so the note of the developer's
+    // graph changes never drops it.
+    setLead(lead: string, resume?: string): void {
         this.lead = lead ?? "";
-        void this.move({ op: "lead", text: this.lead });
+        this.leadResume = this.lead === "" ? "" : (resume ?? this.leadResume);
+        void this.move({ op: "lead", text: this.lead, resume: this.leadResume || undefined });
+    }
+
+    leadResumeOf(): string {
+        return this.leadResume;
     }
 
     // A line of his that MoltenTerm says for him, with no message behind it (the brainstorm's opening, #2246).
@@ -463,9 +540,42 @@ export class BrokkSession {
         return this.view?.inflight?.includes(key) === true;
     }
 
-    // The developer moved to another brainstorm (#2248): the answer still coming belongs to the one left.
+    // The developer moved to another brainstorm (#2248): the answer still coming belongs to the one left. Its session is
+    // left too: it ends once that answer is read and saved, and the next message of the new brainstorm starts another
+    // (#3108).
     stopFollowing(): void {
-        void this.move({ op: "stop" });
+        void this.move({ op: "stop", epoch: this.epochOn("brainstorm") });
+    }
+
+    // The epoch of the session of a conversation as this page knows it, for a leave: another window's leave of the same
+    // session moved it on, and a second one must not take the session a message started since.
+    private epochOn(key: ConversationKey): number | undefined {
+        return this.view?.conversation === key && this.view.epoch ? this.view.epoch : undefined;
+    }
+
+    // The developer is done with the session of a conversation (the brainstorm closed, #3108): no message reaches it any
+    // more, the answer still coming is read to its end, and the next message starts a new session. detach: the
+    // conversation on screen is replaced, so the answer still coming shows nowhere.
+    leave(key: ConversationKey, detach = false): void {
+        void this.move({ op: "leave", conversation: key, detach, epoch: this.epochOn(key) });
+    }
+
+    // This page saved the final answer of a message it sent: the session of that message, when it was left, can end.
+    saved(id: string): void {
+        void this.move({ op: "saved", key: id });
+    }
+
+    // This page saved the answer of a message of a session left in the brainstorm on screen (it was opened again since): the
+    // exchange shows in that conversation, once, at its place by time.
+    attach(id: string): void {
+        void this.move({ op: "attach", key: id });
+    }
+
+    // The developer's own gesture (a click or a Tab into the field, a menu or a palette action) that is about to open the
+    // talk window. Only a window opened right after one begins a new ordinary talk (#3108, AC-2): a refocus of the
+    // operating system, a tab or workspace switch, or the window folding by itself never does.
+    noteGesture(): void {
+        this.gestureAt = Date.now();
     }
 
     // The window moves to another conversation (FR-BOSS-010 AC24, #2285); `carry` names a message whose exchange moves
@@ -503,6 +613,8 @@ export class BrokkSession {
             return;
         }
         this.windowOpen = open;
+        this.beginOnOpen = open && this.gestureAt > 0 && Date.now() - this.gestureAt < GestureMs;
+        this.gestureAt = 0;
         this.setWindowTimer(open);
         this.tellWindow();
     }
@@ -520,7 +632,14 @@ export class BrokkSession {
     }
 
     private tellWindow(): void {
-        void this.op({ op: "window", origin: this.origin(), open: this.windowOpen && this.visible() });
+        const open = this.windowOpen && this.visible();
+        // Said once, with the window's opening: wavesrv decides whether a new talk begins (nothing in progress, no other
+        // window open, nothing unread).
+        const begin = open && this.beginOnOpen;
+        if (open) {
+            this.beginOnOpen = false;
+        }
+        void this.op({ op: "window", origin: this.origin(), open, begin: begin || undefined });
     }
 
     // Gives the message to his session, starting it when it does not exist; wavesrv then follows his answer. Resolves
@@ -536,8 +655,19 @@ export class BrokkSession {
             name: globalStore.get(BossBubbleModel.getInstance().nameAtom),
             origin: this.origin(),
         };
+        // The message is written for the session of the conversation on screen, as this page knows it: wavesrv sends it
+        // nowhere when that session was left since (#3108).
+        if (this.view?.epoch) {
+            data.conversation = this.view.conversation === "brainstorm" ? "brainstorm" : "main";
+            data.epoch = this.view.epoch;
+        }
         if (opts.clearPrompt === true) {
             data.clearprompt = true;
+        }
+        const conversation: ConversationKey = this.view?.conversation === "brainstorm" ? "brainstorm" : "main";
+        const tag = this.tagger?.(conversation);
+        if (tag) {
+            data.tag = tag;
         }
         let state: TalkState;
         try {
@@ -557,10 +687,70 @@ export class BrokkSession {
         void this.op({ op: "cancel" });
     }
 
-    // A field takes the text a cancel or a failure gave back to the conversation on screen.
-    takeReturned(): Promise<string> {
+    // A field takes the text a cancel, a leave or a failure gave back to the conversation on screen: it leaves wavesrv with
+    // this page, and no other page gets it. The call names its claim, and is asked again with the same one when its answer
+    // did not reach the page: wavesrv gives the same text again, so a text given back is never lost on the way to a field. A
+    // claim that is still unanswered after the tries is asked again with each reading of the talk, and its text goes to the
+    // field as the idea given back by the search field does (giveBack).
+    async takeReturned(): Promise<string> {
+        if (globalStore.get(this.returnedAtom) == null) {
+            return null;
+        }
         globalStore.set(this.returnedAtom, null);
-        return this.op({ op: "take" });
+        const claim = { id: `${this.origin()}:${++this.claimSeq}`, conversation: this.offeredFor };
+        const text = await this.claim(claim);
+        if (text === undefined) {
+            this.unreached.push(claim);
+            return null;
+        }
+        return text === "" ? null : text;
+    }
+
+    // undefined: wavesrv did not answer.
+    private async claim(claim: { id: string; conversation: ConversationKey }): Promise<string | undefined> {
+        for (let attempt = 0; attempt < ClaimTries; attempt++) {
+            try {
+                const result = await this.call(
+                    TalkOpCommand,
+                    { op: "take", conversation: claim.conversation, key: claim.id },
+                    FindTimeoutMs
+                );
+                this.apply(result?.view);
+                return result?.text ?? "";
+            } catch (e) {
+                console.log("brokk session: the text given back was not taken, asking again", e);
+            }
+        }
+        return undefined;
+    }
+
+    private retryUnreached(): void {
+        const claims = this.unreached.splice(0);
+        for (const claim of claims) {
+            void this.claim(claim).then((text) => {
+                if (text === undefined) {
+                    this.unreached.push(claim);
+                    return;
+                }
+                if (text !== "") {
+                    this.giveBack(text);
+                }
+            });
+        }
+    }
+
+    // The idea of the search field's `/brainstorm idea`, which his agent could not take, goes to the talk field: after what
+    // waits there already, which is never lost for it.
+    giveBack(text: string): void {
+        const waiting = globalStore.get(this.givenBackAtom);
+        globalStore.set(this.givenBackAtom, waiting == null || waiting === "" ? text : `${waiting}\n${text}`);
+    }
+
+    // The talk field takes it, once.
+    takeGivenBack(): string {
+        const text = globalStore.get(this.givenBackAtom);
+        globalStore.set(this.givenBackAtom, null);
+        return text;
     }
 
     // The developer's answer to the request on screen, for that request alone: its id and his terminal's block.

@@ -58,31 +58,25 @@ func (s *Service) saveCurrentLocked() error {
 	return nil
 }
 
-// writeResumeLocked writes the open brainstorm's resume brief; false when none was written, and the window then does
-// not tell his session to read one.
-func (s *Service) writeResumeLocked() bool {
+// writeResumeLocked writes the open brainstorm's resume brief in a file of its own and returns the file's name; "" when
+// none was written, and the window then does not tell his session to read one. The brief of a brainstorm left stays: its
+// session may not have read it yet (see resume.go).
+func (s *Service) writeResumeLocked() string {
 	if s.resumeDir == "" || s.session == nil {
-		return false
+		return ""
 	}
-	if err := WriteResume(s.resumeDir, *s.session); err != nil {
+	name, err := WriteResume(s.resumeDir, *s.session)
+	if err != nil {
 		s.logf("[brainstorm] the resume brief could not be written: %s\n", reasonOf(err))
-		// The brief of the brainstorm left must not stand for this one.
-		s.removeResumeLocked()
-		return false
+		return ""
 	}
-	return true
-}
-
-func (s *Service) removeResumeLocked() {
-	if err := RemoveResume(s.resumeDir); err != nil {
-		s.logf("[brainstorm] the resume brief could not be removed: %s\n", reasonOf(err))
-	}
+	return name
 }
 
 // switchLocked makes saved the open brainstorm: the mode opens if it was not (the developer's Resume outside it), and
-// the stage starts its camera over: an answer to the one before is refused from now on (Turn's Swap). It returns
-// whether his folder got the resume brief; a new idea (nil) leaves none in it.
-func (s *Service) switchLocked(saved *Saved) bool {
+// the stage starts its camera over: an answer to the one before is refused from now on (Turn's Swap). It returns the
+// name of the resume brief his folder got; a new idea (nil) gets none.
+func (s *Service) switchLocked(saved *Saved) string {
 	if !s.open {
 		s.open = true
 		s.by = ByYou
@@ -93,13 +87,16 @@ func (s *Service) switchLocked(saved *Saved) bool {
 	s.swap++
 	s.saveErr = ""
 	if saved == nil {
-		s.removeResumeLocked()
-		return false
+		return ""
 	}
 	if err := s.store.Remember(saved.Dir); err != nil {
 		s.logf("[brainstorm] the open brainstorm could not be remembered: %s\n", reasonOf(err))
 	}
 	return s.writeResumeLocked()
+}
+
+func (s *Service) loadedLocked(turns []Turn, resumeFile string) LoadResult {
+	return LoadResult{State: s.stateLocked(), Turns: turns, ResumeBrief: resumeFile != "", ResumeFile: resumeFile}
 }
 
 func (s *Service) loadFailed(reason string) LoadResult {
@@ -113,7 +110,7 @@ func (s *Service) Load(req SlugRequest) LoadResult {
 	s.lock.Lock()
 	if s.open && s.session != nil && s.session.Info.Slug == req.Slug {
 		defer s.lock.Unlock()
-		return LoadResult{State: s.stateLocked(), Turns: append([]Turn{}, s.session.Turns...), ResumeBrief: s.writeResumeLocked()}
+		return s.loadedLocked(append([]Turn{}, s.session.Turns...), s.writeResumeLocked())
 	}
 	// The way back to the brainstorm just left (AC10e, #2284): it is still the one held, so it opens again as it was,
 	// with no swap: an answer of his begun in it and still coming in stays its own.
@@ -121,7 +118,7 @@ func (s *Service) Load(req SlugRequest) LoadResult {
 		s.open = true
 		s.by = ByYou
 		version := s.changedLocked()
-		rtn := LoadResult{State: s.stateLocked(), Turns: append([]Turn{}, s.session.Turns...), ResumeBrief: s.writeResumeLocked()}
+		rtn := s.loadedLocked(append([]Turn{}, s.session.Turns...), s.writeResumeLocked())
 		s.lock.Unlock()
 		s.tell(version)
 		return rtn
@@ -140,7 +137,7 @@ func (s *Service) Load(req SlugRequest) LoadResult {
 	resume := s.switchLocked(&saved)
 	s.savedAt = 0
 	version := s.changedLocked()
-	rtn := LoadResult{State: s.stateLocked(), Turns: append([]Turn{}, saved.Turns...), ResumeBrief: resume}
+	rtn := s.loadedLocked(append([]Turn{}, saved.Turns...), resume)
 	s.lock.Unlock()
 	s.tell(version)
 	return rtn
@@ -282,7 +279,7 @@ func (s *Service) Fork(req ForkRequest) LoadResult {
 	s.listRev++
 	s.savedAt = s.now().UnixMilli()
 	version := s.changedLocked()
-	rtn := LoadResult{State: s.stateLocked(), Turns: []Turn{}, ResumeBrief: resume}
+	rtn := s.loadedLocked([]Turn{}, resume)
 	s.lock.Unlock()
 	s.tell(version)
 	return rtn

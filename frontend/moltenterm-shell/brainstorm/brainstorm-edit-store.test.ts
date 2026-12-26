@@ -66,9 +66,14 @@ vi.mock("../boss/brokk-session", async () => {
         },
         tell: (a: any) => answerListeners.forEach((fn) => fn(a)),
         listenTaken: () => () => {},
+        setTagger: () => {},
+        attach: () => {},
+        leadResumeOf: () => "",
         addLocalLine: () => {},
         showConversation: () => {},
         stopFollowing: () => {},
+        leave: () => {},
+        saved: () => {},
         switchConversation: () => {},
         hasInFlight: () => false,
         returnWaiting: () => {},
@@ -78,7 +83,7 @@ vi.mock("../boss/brokk-session", async () => {
 
 import { globalStore } from "@/app/store/jotaiStore";
 import { BrokkSession } from "../boss/brokk-session";
-import type { HistoryNote } from "./brainstorm-boot";
+import { TurnCommand, type HistoryNote } from "./brainstorm-boot";
 import {
     BrainstormModel,
     CloseCommand,
@@ -213,7 +218,12 @@ async function fakeCall(command: string, data: any): Promise<any> {
         }
         server.open = true;
         server.version++;
-        return { state: state(), turns: [], resumebrief: true };
+        return {
+            state: state(),
+            turns: [],
+            resumebrief: true,
+            resumefile: `brainstorm-resume-${data.slug}-0123456789abcdef.md`,
+        };
     }
     return state();
 }
@@ -407,12 +417,16 @@ describe("Brokk hears of the developer's changes with their next message (AC27)"
         expect(session.lead).toMatch(/^Brainstorm: \[My changes to the graph: removed .*; .* is now: .*\.\]$/);
         const sent = `${session.lead} And for teenagers?`;
         session.lead = "";
-        session.tell({ id: "m7", you: sent, markdown: "Noted.", turn: 9, final: false });
-        session.tell({ id: "m7", you: sent, markdown: "Noted, and…", turn: 9, final: false });
+        // The exchange carries what he typed, and what his agent was given beside it (#3108): the note is told by the
+        // second, and never saved as his words.
+        session.tell({ id: "m7", you: "And for teenagers?", sent, markdown: "Noted.", turn: 9, final: false });
+        session.tell({ id: "m7", you: "And for teenagers?", sent, markdown: "Noted, and…", turn: 9, final: false });
+        session.tell({ id: "m7", you: "And for teenagers?", sent, markdown: "Noted, and done.", turn: 9, final: true });
         await settle();
         expect(calls.filter((c) => c.command === ToldCommand)).toEqual([
             { command: ToldCommand, data: { seq: 4, swap: 3, id: "id-kids-video" } },
         ]);
+        expect(calls.filter((c) => c.command === TurnCommand).map((c) => c.data.you)).toEqual(["And for teenagers?"]);
         expect(session.lead).toBe("");
     });
 
@@ -426,9 +440,16 @@ describe("Brokk hears of the developer's changes with their next message (AC27)"
         expect(await model.load("kids-video")).toBe(true);
         expect(server.swap).toBe(3);
         expect(session.lead).toBe(
-            "Brainstorm resumed: “A safe video app”. [My changes to the graph: removed “Text of ages” (ages).]"
+            "Brainstorm resumed: “A safe video app”. Its brief is the file brainstorm-resume-kids-video-0123456789abcdef.md in your folder. [My changes to the graph: removed “Text of ages” (ages).]"
         );
-        session.tell({ id: "m8", you: `${session.lead} Go on.`, markdown: "Going on.", turn: 10, final: false });
+        session.tell({
+            id: "m8",
+            you: "Go on.",
+            sent: `${session.lead} Go on.`,
+            markdown: "Going on.",
+            turn: 10,
+            final: false,
+        });
         await settle();
         expect(calls.filter((c) => c.command === ToldCommand).map((c) => c.data)).toEqual([
             { seq: 3, swap: 3, id: "id-kids-video" },
@@ -447,9 +468,9 @@ describe("Brokk hears of the developer's changes with their next message (AC27)"
         expect(server.swap).toBe(4);
         // The budget's own untold change rides after its resume lead; the kids' one is gone.
         expect(session.lead).toBe(
-            "Brainstorm resumed: “A safe video app”. [My changes to the graph: removed “Text of rent” (rent).]"
+            "Brainstorm resumed: “A safe video app”. Its brief is the file brainstorm-resume-budget-0123456789abcdef.md in your folder. [My changes to the graph: removed “Text of rent” (rent).]"
         );
-        session.tell({ id: "m9", you: sent, markdown: "Going on.", turn: 11, final: false });
+        session.tell({ id: "m9", you: "Go on.", sent, markdown: "Going on.", turn: 11, final: false });
         await settle();
         expect(calls.filter((c) => c.command === ToldCommand)).toEqual([]);
         expect(server.history.find((n) => n.seq === 2)?.told).toBeFalsy();

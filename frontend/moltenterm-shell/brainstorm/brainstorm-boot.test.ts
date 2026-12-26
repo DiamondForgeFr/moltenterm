@@ -5,6 +5,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const gate = { allowed: true };
 const model = { start: vi.fn(), onAnswer: vi.fn(), begin: vi.fn() };
+const say = vi.fn();
+const giveBack = vi.fn();
 const listeners = new Set<(answer: any) => void>();
 const rpc = { open: false, calls: 0 };
 
@@ -25,6 +27,8 @@ vi.mock("../boss/brokk-session", () => ({
                 listeners.add(fn);
                 return () => listeners.delete(fn);
             },
+            say,
+            giveBack,
         }),
     },
 }));
@@ -44,7 +48,9 @@ beforeEach(() => {
     listeners.clear();
     model.start.mockClear();
     model.onAnswer.mockClear();
-    model.begin.mockClear();
+    model.begin.mockReset();
+    say.mockReset();
+    giveBack.mockReset();
     rpc.open = false;
     rpc.calls = 0;
     gate.allowed = true;
@@ -90,5 +96,64 @@ describe("the brainstorm's watch", () => {
         await boot.openBrainstorm();
         expect(model.begin).toHaveBeenCalledTimes(1);
         expect(model.start).toHaveBeenCalledTimes(1);
+    });
+});
+
+// #3108 (AC-8): `/brainstorm [idea]` takes one path, from his talk field and from the search field.
+describe("the /brainstorm command", () => {
+    it("opens the brainstorm and sends nothing when there is no idea", async () => {
+        model.begin.mockResolvedValue(false);
+        const boot = await import("./brainstorm-boot");
+        expect(await boot.startBrainstormCommand("")).toBeNull();
+        expect(model.begin).toHaveBeenCalledWith("");
+        expect(say).not.toHaveBeenCalled();
+    });
+
+    it("sends the idea as his message once the brainstorm took it", async () => {
+        model.begin.mockResolvedValue(true);
+        say.mockResolvedValue({ phase: "sending" });
+        const boot = await import("./brainstorm-boot");
+        expect(await boot.startBrainstormCommand("a pet app")).toEqual({ phase: "sending" });
+        expect(model.begin).toHaveBeenCalledWith("a pet app");
+        expect(say).toHaveBeenCalledWith("a pet app");
+    });
+
+    it("sends nothing while he is asked about a brainstorm of nearly that title", async () => {
+        model.begin.mockResolvedValue(false);
+        const boot = await import("./brainstorm-boot");
+        expect(await boot.startBrainstormCommand("a pet app")).toBeNull();
+        expect(say).not.toHaveBeenCalled();
+    });
+
+    it("does nothing where the build has no brainstorm", async () => {
+        gate.allowed = false;
+        const boot = await import("./brainstorm-boot");
+        expect(await boot.startBrainstormCommand("a pet app")).toBeNull();
+        expect(model.begin).not.toHaveBeenCalled();
+        expect(say).not.toHaveBeenCalled();
+    });
+});
+
+// Review of #3108: the search field is empty once `/brainstorm idea` runs, so an idea his agent could not take must not
+// be lost: it goes to his talk field, as his own field keeps it.
+describe("the /brainstorm command typed in the search field", () => {
+    it("gives the idea back to his talk field when his agent could not take it", async () => {
+        model.begin.mockResolvedValue(true);
+        say.mockResolvedValue({ phase: "failed", reason: "unreachable" });
+        const boot = await import("./brainstorm-boot");
+        expect(await boot.startBrainstormFromSearch("a pet app")).toEqual({ phase: "failed", reason: "unreachable" });
+        expect(giveBack).toHaveBeenCalledTimes(1);
+        expect(giveBack).toHaveBeenCalledWith("a pet app");
+    });
+
+    it("keeps nothing back once the idea is taken, nor while he is asked first, nor with no idea", async () => {
+        const boot = await import("./brainstorm-boot");
+        model.begin.mockResolvedValue(true);
+        say.mockResolvedValue({ phase: "answering" });
+        await boot.startBrainstormFromSearch("a pet app");
+        model.begin.mockResolvedValue(false);
+        await boot.startBrainstormFromSearch("a pet app");
+        await boot.startBrainstormFromSearch("");
+        expect(giveBack).not.toHaveBeenCalled();
     });
 });

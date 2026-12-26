@@ -56,6 +56,29 @@ func TestCleanMetaDropsPendingRequests(t *testing.T) {
 	}
 }
 
+// #3108 (third review, point 5): a pane the developer reopens himself is his own terminal. It takes none of Brokk's marks
+// back, the key that says a terminal was given to the developer included, so that nothing reads it as a session of his.
+func TestAReopenedPaneIsNeverOneOfBrokksSessions(t *testing.T) {
+	meta := waveobj.MetaMapType{
+		"view":                            "term",
+		"cmd:cwd":                         "/w",
+		molten.OwnSessionMetaKey:          true,
+		molten.ReleasedSessionMetaKey:     true,
+		"molten:brokkkind":                "brainstorm",
+		"molten:brokkstarted":             float64(1_800_000_000_000),
+		"molten:brokkretired":             true,
+		"molten:brokkbrief":               "a brief",
+		"molten:brokkhumandraft":          "a draft",
+		"molten:brokkclean":               map[string]any{"at": float64(5)},
+		"molten:another":                  "kept",
+		molten.BrowserOpenKeyPrefix + "1": "https://x",
+	}
+	got := CleanMeta(meta)
+	if len(got) != 3 || got["view"] != "term" || got["cmd:cwd"] != "/w" || got["molten:another"] != "kept" {
+		t.Fatalf("clean %v, want the ordinary keys only", got)
+	}
+}
+
 func TestPaneName(t *testing.T) {
 	cases := map[string]waveobj.MetaMapType{
 		"the terminal":    {"view": "term"},

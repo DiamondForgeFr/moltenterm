@@ -13,6 +13,10 @@ import (
 	"github.com/wavetermdev/waveterm/pkg/waveobj"
 )
 
+// ofThisRun is the start time a fake session has when a test names none: after any run of the service the tests make.
+// A session an earlier run started has a smaller one (see Service.before).
+const ofThisRun = int64(1) << 60
+
 type fake struct {
 	lock sync.Mutex
 
@@ -68,7 +72,7 @@ func (f *fake) env() Env {
 
 func (f *fake) baseEnv() Env {
 	return Env{
-		Find: func(context.Context) (Found, bool, error) {
+		Find: func(_ context.Context, _ string) (Found, bool, error) {
 			f.lock.Lock()
 			defer f.lock.Unlock()
 			if f.findErr != nil {
@@ -77,7 +81,11 @@ func (f *fake) baseEnv() Env {
 			if f.found == nil {
 				return Found{}, false, nil
 			}
-			return *f.found, true, nil
+			found := *f.found
+			if found.Started == 0 {
+				found.Started = ofThisRun
+			}
+			return found, true, nil
 		},
 		Folder: func() (string, error) { return f.folder, nil },
 		PickAgent: func(string) (string, string, bool) {
@@ -511,11 +519,11 @@ func TestSayTellsWhereHisTerminalIs(t *testing.T) {
 func TestSessionOnlyLooks(t *testing.T) {
 	f := &fake{agent: "claude"}
 	svc := MakeService(f.env())
-	if got := svc.Session(context.Background()); got.Status != StatusNone {
+	if got := svc.Session(context.Background(), ""); got.Status != StatusNone {
 		t.Errorf("without a session got %+v, want none", got)
 	}
 	f.found = &Found{BlockId: "block-9", TabId: "tab-9"}
-	if got := svc.Session(context.Background()); got.Status != StatusReady || got.BlockId != "block-9" {
+	if got := svc.Session(context.Background(), ""); got.Status != StatusReady || got.BlockId != "block-9" {
 		t.Errorf("with a session got %+v, want ready on its block", got)
 	}
 	if len(f.tabs) != 0 || len(f.opened) != 0 {

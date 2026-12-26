@@ -76,7 +76,7 @@ func TestAFailedLookupStartsNoSecondSession(t *testing.T) {
 	if len(f.tabs) != 0 || len(f.opened) != 0 || len(f.typed) != 0 {
 		t.Errorf("a failed lookup started a session: tabs %v, opened %v, typed %v", f.tabs, f.opened, f.typed)
 	}
-	if got := s.Session(context.Background()); got.Status != StatusFailed {
+	if got := s.Session(context.Background(), ""); got.Status != StatusFailed {
 		t.Errorf("Session = %+v, want a failure, never none", got)
 	}
 	if got := s.Reply(context.Background(), ReplyRequest{After: 1}); got.Status != StatusFailed {

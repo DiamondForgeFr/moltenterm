@@ -11,6 +11,7 @@ import { waveEventSubscribeSingle } from "@/app/store/wps";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
 import { atom, PrimitiveAtom } from "jotai";
 import { BrokkSession } from "../boss/brokk-session";
+import { keepsText, type TalkState } from "../boss/brokk-talk-model";
 import { currentBrainstormAllowed } from "../build/current-build";
 import type { ProjectBrief } from "./brainstorm-brief-model";
 import { hasGraphFence } from "./brainstorm-fence";
@@ -167,6 +168,28 @@ export async function openBrainstorm(idea = ""): Promise<boolean> {
     }
     const mod = await loadBrainstorm();
     return mod.BrainstormModel.getInstance().begin(idea);
+}
+
+// `/brainstorm [idea]` (#2257, #3108): the one path of the command, from his talk field and from the search field. The
+// mode opens, and the idea, when there is one and no brainstorm of nearly that title is saved, goes as the message whose
+// answer puts it at the centre. Resolves what that message became, so the field can keep the text when his agent could
+// not take it; null when nothing was sent (no idea, or he is asked first, #2248).
+export async function startBrainstormCommand(idea: string): Promise<TalkState | null> {
+    const sendNow = await openBrainstorm(idea);
+    if (idea === "" || !sendNow) {
+        return null;
+    }
+    return BrokkSession.getInstance().say(idea);
+}
+
+// The search field's `/brainstorm idea` (#3108): the field is empty once it runs, so an idea his agent could not take goes
+// to his talk field, where he sends it again, as his own field keeps it.
+export async function startBrainstormFromSearch(idea: string): Promise<TalkState | null> {
+    const result = await startBrainstormCommand(idea);
+    if (result != null && keepsText(result)) {
+        BrokkSession.getInstance().giveBack(idea);
+    }
+    return result;
 }
 
 // Resume « title » (AC10e, #2284): the brainstorm last left opens again where it was, its graph, its conversation and

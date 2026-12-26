@@ -243,6 +243,8 @@ type agentStates struct {
 	// ownBlock: whether the block is Brokk's own session, which no list of agents shows (FR-BOSS-009, AC26).
 	ownBlock func(blockId string) bool
 	publish  func(info molten.AgentStateInfo)
+	// watches: the callers waiting for a block's agent to change (agentwatch.go).
+	watches blockWatches
 	// afterFlush: told once a flush published states (the agents' count may have changed), off the states' lock; it must
 	// not block. Set before the loop starts (StartAgentStates), nil in tests.
 	afterFlush func()
@@ -953,6 +955,7 @@ func (a *agentStates) flush() {
 			}
 		}
 		a.publish(p.info)
+		a.watches.notify(p.blockId)
 	}
 	if len(pending) > 0 && a.afterFlush != nil {
 		a.afterFlush()

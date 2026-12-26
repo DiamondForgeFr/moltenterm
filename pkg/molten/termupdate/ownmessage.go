@@ -89,6 +89,50 @@ func WatchOwnPrompt(blockId string, onForeign func(foreign bool)) {
 	u.env.WatchOwn(blockId, onForeign)
 }
 
+// NoHumanInput proves that nothing a human wrote is in the terminal of an own session opened at openedAt (Unix
+// milliseconds): the input watch saw every input of the terminal since it opened, and none but MoltenTerm's own (what
+// a terminal answers to its program's queries is no text and no command). false: it did not, or it cannot tell, which a
+// restart of wavesrv always causes for the terminals opened before it.
+func NoHumanInput(blockId string, openedAt int64) bool {
+	u := getRunningUpdater()
+	if u == nil || u.env.NoHumanInput == nil {
+		return false
+	}
+	return u.env.NoHumanInput(blockId, openedAt)
+}
+
+// HumanTyped tells whether the input watch saw a human's key or paste in the terminal of an own session: a fact it saw,
+// so it holds across restarts of nothing (the watch forgets at wavesrv's start), and never says true for what it merely
+// could not tell. false: it saw none, or the watch is not running.
+func HumanTyped(blockId string) bool {
+	u := getRunningUpdater()
+	if u == nil || u.env.HumanTyped == nil {
+		return false
+	}
+	return u.env.HumanTyped(blockId)
+}
+
+var carriedLock sync.Mutex
+var carried = map[string]bool{}
+
+// CarryNoHumanInput takes up again, for these terminals of an own session, the proof the last run made as it stopped in
+// order: wavesrv refused every input from then on and wrote that nothing a human wrote was in them, and no input can reach
+// a terminal while wavesrv is down. It runs once at wavesrv's start, before any input is accepted; the input watch then
+// counts the terminals from there, so a human's key of this run still breaks the proof (#3108).
+func CarryNoHumanInput(blockIds []string) {
+	carriedLock.Lock()
+	defer carriedLock.Unlock()
+	for _, id := range blockIds {
+		carried[id] = true
+	}
+}
+
+func carriedNoHumanInput(blockId string) bool {
+	carriedLock.Lock()
+	defer carriedLock.Unlock()
+	return carried[blockId]
+}
+
 var ownWatchLock sync.Mutex
 var ownWatches = map[string]func(bool){}
 

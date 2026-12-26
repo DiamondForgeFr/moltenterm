@@ -55,6 +55,8 @@ import (
 	"github.com/wavetermdev/waveterm/pkg/wslconn"
 	"github.com/wavetermdev/waveterm/pkg/wstore"
 
+	"github.com/wavetermdev/waveterm/pkg/molten/brokksession" // MOLTENTERM-PATCH (#3108)
+
 	"net/http"
 	_ "net/http/pprof"
 )
@@ -88,6 +90,8 @@ func doShutdown(reason string) {
 		log.Printf("shutting down: %s\n", reason)
 		ctx, cancelFn := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancelFn()
+		// MOLTENTERM-PATCH (#3108): the terminals of Brokk's sessions are marked clean once no more input can reach them
+		brokksession.MarkCleanAtStop()
 		go blockcontroller.StopAllBlockControllersForShutdown()
 		shutdownActivityUpdate()
 		sendTelemetryWrapper()

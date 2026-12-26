@@ -6,6 +6,7 @@ package termupdate
 import (
 	"bytes"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -330,6 +331,10 @@ type inputWatch struct {
 	// is known to be in the normal mode until a key says otherwise (#3094).
 	since int64
 	blind map[string]int64
+	// human: the terminals that took input other than MoltenTerm's own since the watch started, whatever the agent's
+	// state there: the proof that nothing of a human is in a terminal is that it is not in this set while the watch
+	// covered the terminal's whole life (noHumanInput).
+	human map[string]bool
 	now   func() time.Time
 }
 
@@ -342,6 +347,7 @@ func makeInputWatch(runOf func(string) (molten.AgentRunInfo, bool), precise func
 		ownWatch: map[string]func(bool){},
 		since:    time.Now().UnixMilli(),
 		blind:    map[string]int64{},
+		human:    map[string]bool{},
 		now:      time.Now,
 	}
 }
@@ -468,22 +474,117 @@ func (w *inputWatch) forget(blockId string) {
 }
 
 func (w *inputWatch) input(blockId string, data []byte) {
+	own := w.noteInput(blockId, data)
 	run, ok := w.runOf(blockId)
 	if !ok || !run.Running {
 		w.forget(blockId)
 		return
 	}
-	tell, foreign := w.inputLocked(blockId, run, data)
+	tell, foreign := w.inputLocked(blockId, run, data, own)
 	if tell != nil {
 		tell(foreign)
 	}
 }
 
-// inputLocked applies the input; it returns the owner to tell when a human's text came into or left the prompt.
-func (w *inputWatch) inputLocked(blockId string, run molten.AgentRunInfo, data []byte) (func(bool), bool) {
+// noteInput consumes the chunk when MoltenTerm said it would type it, and otherwise records that someone else wrote to
+// the terminal, unless it only answers the terminal's own queries (focus, cursor position, colours, mouse): those carry
+// no text and no command. It runs for every chunk, whether an agent runs in the terminal or not.
+func (w *inputWatch) noteInput(blockId string, data []byte) bool {
 	w.lock.Lock()
 	defer w.lock.Unlock()
-	own := w.takeOwnLocked(blockId, data)
+	if w.takeOwnLocked(blockId, data) {
+		return true
+	}
+	if !onlyTerminalReplies(data) {
+		w.human[blockId] = true
+	}
+	return false
+}
+
+// noHumanInput: the terminal opened at openedAt (Unix ms) took no input but MoltenTerm's own since it opened. It holds
+// only when the watch was already running when the terminal opened, or when the last run said, as it stopped in order,
+// that nothing a human wrote was in it (CarryNoHumanInput): a restart that was not in order loses what the watch saw, so
+// the terminals of before it prove nothing.
+func (w *inputWatch) noHumanInput(blockId string, openedAt int64) bool {
+	w.lock.Lock()
+	defer w.lock.Unlock()
+	return openedAt > 0 && (openedAt >= w.since || carriedNoHumanInput(blockId)) && !w.human[blockId]
+}
+
+// humanTyped: the watch saw a key or a paste of a human in the terminal. Unlike the failure of noHumanInput, which a restart
+// causes for every terminal opened before it, this is a fact: it is true only for an input the watch took (#3108).
+func (w *inputWatch) humanTyped(blockId string) bool {
+	w.lock.Lock()
+	defer w.lock.Unlock()
+	return w.human[blockId]
+}
+
+// onlyTerminalReplies tells whether data is made only of what a terminal sends back on its own: focus reports, cursor
+// position and device reports, colour and capability replies, and mouse reports. Anything else is a key or a paste.
+func onlyTerminalReplies(data []byte) bool {
+	if len(data) == 0 {
+		return true
+	}
+	for i := 0; i < len(data); i++ {
+		if data[i] != 0x1b || i+1 >= len(data) {
+			return false
+		}
+		switch data[i+1] {
+		case ']', 'P':
+			j := i + 2
+			for j < len(data) && data[j] != 0x07 && !(data[j] == 0x1b && j+1 < len(data) && data[j+1] == '\\') {
+				j++
+			}
+			if j >= len(data) {
+				return false
+			}
+			if data[j] == 0x1b {
+				j++
+			}
+			i = j
+		case '[':
+			j := i + 2
+			for j < len(data) && (data[j] < 0x40 || data[j] > 0x7e) {
+				j++
+			}
+			if j >= len(data) {
+				return false
+			}
+			params := string(data[i+2 : j])
+			final := data[j]
+			switch {
+			case params == "" && (final == 'I' || final == 'O'):
+			case params == "" && final == 'M' && j+3 < len(data):
+				j += 3
+			case final == 'R' && isDigitsAndSemicolons(params):
+			case final == 'n':
+			case final == 'c' && (strings.HasPrefix(params, "?") || strings.HasPrefix(params, ">") || strings.HasPrefix(params, "=")):
+			case final == 'y' && strings.HasSuffix(params, "$"):
+			case (final == 'M' || final == 'm') && strings.HasPrefix(params, "<"):
+			default:
+				return false
+			}
+			i = j
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+func isDigitsAndSemicolons(s string) bool {
+	for _, c := range s {
+		if (c < '0' || c > '9') && c != ';' && c != '?' {
+			return false
+		}
+	}
+	return s != ""
+}
+
+// inputLocked applies the input; it returns the owner to tell when a human's text came into or left the prompt.
+func (w *inputWatch) inputLocked(blockId string, run molten.AgentRunInfo, data []byte, own bool) (func(bool), bool) {
+	w.lock.Lock()
+	defer w.lock.Unlock()
 	p := w.paneLocked(blockId, run)
 	s := scanPrompt(data, promptScan{
 		draft: p.draft, inPaste: p.inPaste, first: p.pasteFirst, shell: p.shell, shellKnown: p.shellKnown,

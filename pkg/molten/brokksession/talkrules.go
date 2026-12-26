@@ -210,6 +210,15 @@ func withLead(lead string, text string) string {
 	return lead + " " + text
 }
 
+// givenBeyond is what his agent was given when it is more than the developer typed, else nothing: only his own words
+// are shown and saved as his, and the rest is kept apart for the page that needs it (TalkEntry.Sent).
+func givenBeyond(typed string, given string) string {
+	if given == typed {
+		return ""
+	}
+	return given
+}
+
 // joinQueued: a message sent while one waits joins it, one per paragraph (#2284).
 func joinQueued(queued string, text string) string {
 	return queued + "\n\n" + text

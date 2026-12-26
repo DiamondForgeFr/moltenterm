@@ -7,6 +7,7 @@
 // chosen row.
 
 import { isMacOS } from "@/util/platformutil";
+import { brainstormCommand } from "../boss/brokk-talk-model";
 import { addressUrl, looksLikeAddress, toBrowserUrl } from "../browser/browser-model";
 import { t } from "../i18n/i18n";
 import type { PalettePlacement } from "../palette/palette-actions";
@@ -303,7 +304,8 @@ export function fieldResults(
     rows: FieldRow[],
     focus: FieldFocus,
     workspaceName: string,
-    mac = isMacOS()
+    mac = isMacOS(),
+    command: FieldRow = null
 ): FieldResults {
     const q = (query ?? "").trim();
     const list = rows ?? [];
@@ -333,11 +335,32 @@ export function fieldResults(
             .sort((a, b) => rankOf(q, a.row) - rankOf(q, b.row) || b.score - a.score || a.order - b.order)
             .map((m) => m.row)
     );
-    const found = [...address, ...matched];
+    const found = [...(command != null ? [command] : []), ...address, ...matched];
     if (address.length === 0) {
         found.push(searchRow(q, focus, found.length === 0, mac));
     }
     return results([{ title: "", rows: found }]);
+}
+
+// `/brainstorm [idea]` typed in the field (#3108): its row comes first, so Enter starts the brainstorm, with the idea when
+// there is one, as the same command does in his talk field. It is offered only where that field offers it (`name`, the
+// foreman's, is "" where the gate is shut or he is not shown); then the text stays a plain search, as does `/brainstormx`.
+export function brainstormCommandRow(query: string, name: string, mac = isMacOS()): FieldRow {
+    const command = name ? brainstormCommand(query) : null;
+    if (command == null) {
+        return null;
+    }
+    const withIdea = command.idea !== "";
+    return {
+        id: "command:brainstorm",
+        group: "action",
+        strong: t("topField.brainstorm.with", { name }),
+        label: withIdea ? t("topField.brainstorm.idea", { idea: command.idea }) : t("topField.brainstorm.noIdea"),
+        where: withIdea ? t("topField.brainstorm.whereIdea") : t("topField.brainstorm.where"),
+        key: enterKeys("", mac),
+        icon: "diagram-project",
+        run: { kind: "palette", run: { kind: "brainstorm", idea: command.idea } },
+    };
 }
 
 // The palette's entries as rows of the field (FR-SHELL-113): agent presets, panels and folders go to Panels, the

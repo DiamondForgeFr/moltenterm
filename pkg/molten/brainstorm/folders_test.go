@@ -348,10 +348,14 @@ func TestTheResumeBriefSaysWhereItStoodAndGoesWithItsBrainstorm(t *testing.T) {
 	}
 	kids.Graph = applied.Graph
 	kids.Turns = append(kids.Turns, Turn{Turn: 1, At: 2000, Role: RoleBrokk, Text: "For which ages?\x1b[2J"})
-	if err := WriteResume(brokk, kids); err != nil {
+	file, err := WriteResume(brokk, kids)
+	if err != nil {
 		t.Fatal(err)
 	}
-	text := readText(t, filepath.Join(brokk, ResumeFile))
+	if !IsResumeFile(file) {
+		t.Fatalf("the resume brief is named %q", file)
+	}
+	text := readText(t, filepath.Join(brokk, file))
 	for _, want := range []string{"# Brainstorm resumed: A safe video app for children", "`" + kids.Graph.Centre + "` topic", "  - `ages` question: For which ages?", "    - `three-ten` answer: From 3 to 10", "- You: For which ages?"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("the resume brief lacks %q:\n%s", want, text)
@@ -364,13 +368,13 @@ func TestTheResumeBriefSaysWhereItStoodAndGoesWithItsBrainstorm(t *testing.T) {
 	if err := ClearResume(brokk, "someone-else"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(filepath.Join(brokk, ResumeFile)); err != nil {
+	if _, err := os.Stat(filepath.Join(brokk, file)); err != nil {
 		t.Fatal("another brainstorm's forget removed the resume brief")
 	}
 	if err := ClearResume(brokk, kids.Info.Id); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(filepath.Join(brokk, ResumeFile)); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(brokk, file)); !os.IsNotExist(err) {
 		t.Error("the forgotten brainstorm's resume brief is still in his folder")
 	}
 }
