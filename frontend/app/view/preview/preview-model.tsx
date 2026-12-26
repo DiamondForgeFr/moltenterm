@@ -28,6 +28,7 @@ import {
     fileConfineHeaderElems,
 } from "../../../moltenterm-shell/file-confine/file-confine";
 import { FileCopyModel } from "../../../moltenterm-shell/file-copy/file-copy"; // MOLTENTERM-PATCH (#2115)
+import { makePreviewFileFocus } from "./preview-file-focus"; // MOLTENTERM-PATCH (#2899)
 import { makePreviewFileRemove } from "./preview-file-remove"; // MOLTENTERM-PATCH (#2899)
 import { makePreviewFileTransfer } from "./preview-file-transfer"; // MOLTENTERM-PATCH (#2899)
 import { FileFilterModel } from "../../../moltenterm-shell/file-filter/file-filter"; // MOLTENTERM-PATCH (#1625)
@@ -195,6 +196,7 @@ export class PreviewModel implements ViewModel {
     refreshCallback: () => void;
     fileRemove = makePreviewFileRemove(this); // MOLTENTERM-PATCH (#2899): outlives the view of a folder
     fileTransfer = makePreviewFileTransfer(this); // MOLTENTERM-PATCH (#2899): so do copy, cut, paste and drag
+    fileFocus = makePreviewFileFocus(this); // MOLTENTERM-PATCH (#2899): a shown file is read again at the focus when it changed
     directoryKeyDownHandler: (waveEvent: WaveKeyboardEvent) => boolean;
     codeEditKeyDownHandler: (waveEvent: WaveKeyboardEvent) => boolean;
     env: PreviewEnv;
@@ -537,6 +539,7 @@ export class PreviewModel implements ViewModel {
                         path,
                     },
                 });
+                this.fileFocus.noteRead(path, file); // MOLTENTERM-PATCH (#2899)
                 return file;
             } catch (e) {
                 const errorStatus: ErrorMsg = {
@@ -593,10 +596,12 @@ export class PreviewModel implements ViewModel {
         this.noPadding = atom(true);
         this.confine.start(); // MOLTENTERM-PATCH (#1624)
         this.fileFilter.start(); // MOLTENTERM-PATCH (#1625)
+        this.fileFocus.start(); // MOLTENTERM-PATCH (#2899)
     }
 
     // MOLTENTERM-PATCH (#1624)
     dispose() {
+        this.fileFocus.dispose(); // MOLTENTERM-PATCH (#2899)
         this.stopConnectionWatch?.(); // MOLTENTERM-PATCH (#2899)
         forgetSplitZoneOver(this.blockId); // MOLTENTERM-PATCH (#2899)
         this.confine.dispose();
@@ -798,6 +803,7 @@ export class PreviewModel implements ViewModel {
             globalStore.set(this.fileContent, newFileContent);
             globalStore.set(this.newFileContent, null);
             console.log("saved file", filePath);
+            await this.fileFocus.noteSaved(newFileContent); // MOLTENTERM-PATCH (#2899)
         } catch (e) {
             const errorStatus: ErrorMsg = {
                 status: "Save Failed",
