@@ -13,9 +13,10 @@
 //
 // The text is written once per repository, pull request, head commit, hash of the text read and language, and kept on
 // disk. A new commit or an edited ticket makes a new one; until it is written, the former text comes back marked stale.
-// It is written by itself only when the developer turned on the ticket summaries (the setting and the agreement the
-// milestones' sentences use) and under a cap per hour and per day; the developer's click asks for one pull request
-// alone, works without the setting and is not counted by the cap. At most one run per pull request at a time.
+// It is written by itself only when the developer turned on the explanations (their own setting and agreement,
+// review:explainpr, never the ticket summaries': a diff leaves the computer) and under a cap per hour and per day; the
+// developer's click asks for one pull request alone, works without the setting and is not counted by the cap. At most one
+// run per pull request at a time.
 package prexplain
 
 import (
@@ -108,8 +109,11 @@ type Explanation struct {
 	Goal  string `json:"goal,omitempty"`
 	Done  string `json:"done,omitempty"`
 	Tech  *Tech  `json:"tech,omitempty"`
-	// Reason: why a text is missing or could not be renewed (Reason…), "" when nothing is wrong. Retry: asking again can
-	// help.
+	// Head is the head commit the text was written for, "" with no text: the window compares it with the one it shows.
+	Head string `json:"head,omitempty"`
+	// Reason: why a text is missing or could not be renewed (Reason…), "" when nothing is wrong. Retry: an automatic try
+	// later may help, which a failure that is final (a diff too large) says it does not; the developer's click tries again
+	// whatever it was.
 	Reason string `json:"reason,omitempty"`
 	Retry  bool   `json:"retry,omitempty"`
 }
@@ -150,8 +154,9 @@ type Env struct {
 	ValidDir func(dir string) bool
 	// Agent is the project's coding agent when it has a text-only form; "" when none can write the text.
 	Agent func(dir string) string
-	// SummariesOn: the developer turned the ticket summaries on and confirmed it (milestones.SummariesAgreed).
-	SummariesOn func() bool
+	// ExplainOn: the developer turned the explanations on and confirmed it (ExplainAgreed): their own setting and
+	// agreement, never the ticket summaries'.
+	ExplainOn func() bool
 	// RunPrint runs that agent's text-only form on the prompt, in no project's folder.
 	RunPrint func(ctx context.Context, agent string, prompt string) ([]byte, error)
 	// RecordUse adds a run's time to the agent's use.
@@ -200,15 +205,21 @@ type prState struct {
 	run      *job
 	readFail *failure
 	askedAt  time.Time
+	// older are the heads a later read replaced: a window that still shows one is on an older head than GitHub's, and the
+	// fresh head wins over what it says.
+	older map[string]bool
 }
 
 // job is one run for a pull request: read the sources, then write.
 type job struct {
-	pk       prKey
-	dir      string
-	lang     string
-	agent    string
-	tickets  []int
+	pk      prKey
+	dir     string
+	lang    string
+	agent   string
+	tickets []int
+	// readOnly: only the sources are read, to see whether the text still fits them; no agent runs. It is allowed with no
+	// agreement for a pull request that has a text already.
+	readOnly bool
 	explicit bool
 	// writing: the run passed the cap and is at the agent, which the window shows. A read that finds nothing to write is
 	// not shown.
@@ -276,7 +287,7 @@ func (s *Service) Get(req GetRequest) Explanation {
 		return Explanation{State: StateNone}
 	}
 	req.HeadOid = cleanOid(req.HeadOid)
-	agreed := s.env.SummariesOn != nil && s.env.SummariesOn()
+	agreed := s.env.ExplainOn != nil && s.env.ExplainOn()
 	agent := ""
 	if s.env.Agent != nil && s.env.RunPrint != nil {
 		agent = s.env.Agent(dir)
@@ -320,12 +331,23 @@ func (s *Service) look(req GetRequest, dir string, lang string, agreed bool, age
 
 	var start *job
 	busy := false
-	if (explicit || auto) && agent != "" && pr.run == nil {
-		verify := pr.snap == nil || now.Sub(pr.snap.at) >= freshFor || (req.HeadOid != "" && pr.snap.head != req.HeadOid)
+	write := (explicit || auto) && agent != ""
+	// What is read of the forge is sent nowhere, so a window that opens on a pull request that has a text already may read
+	// it with no agreement, to tell the text as former when the head moved or the ticket was edited. No agent runs.
+	see := req.Auto && !write && (exact != nil || former != nil)
+	if (write || see) && pr.run == nil {
+		// A fresh read is trusted for a minute; the developer's click reads again when the window shows another head.
+		verify := pr.snap == nil || now.Sub(pr.snap.at) >= freshFor || (explicit && req.HeadOid != "" && pr.snap.head != req.HeadOid)
 		switch {
+		case !write:
+			if verify && s.jobs < maxJobs {
+				start = &job{pk: pk, dir: dir, lang: lang, tickets: cleanTickets(req.Tickets), readOnly: true}
+				pr.run = start
+				s.jobs++
+			}
 		case exact != nil && !verify:
 		case !explicit && capped:
-		case !explicit && fail != nil && now.Sub(fail.at) < retryFailed:
+		case !explicit && fail != nil && (!fail.retry || now.Sub(fail.at) < retryFailed):
 		case s.jobs >= maxJobs:
 			busy = explicit
 		default:
@@ -341,6 +363,7 @@ func (s *Service) look(req GetRequest, dir string, lang string, agreed bool, age
 		text = former
 	}
 	if text != nil {
+		out.Head = text.Head
 		out.Title, out.Goal, out.Done = text.Title, text.Goal, text.Done
 		if !text.Tech.empty() {
 			tech := text.Tech
@@ -397,12 +420,25 @@ func latestFailure(a *failure, b *failure) *failure {
 }
 
 // believed is the head and the hash the next text would be written for, as far as is known: the last read's when it is
-// for the head the window shows, else the window's head alone (its hash is unknown until a read).
+// for the head the window shows, or when the window shows a head that read has replaced (GitHub's fresh head wins over the
+// window's hint), else the window's head alone (it is newer than any read, or unknown, and its hash is unknown until a
+// read).
 func (p *prState) believed(windowHead string) (string, string) {
-	if p.snap != nil && (windowHead == "" || p.snap.head == windowHead) {
+	if p.snap != nil && (windowHead == "" || p.snap.head == windowHead || p.older[windowHead]) {
 		return p.snap.head, p.snap.hash
 	}
 	return windowHead, ""
+}
+
+const maxOlderHeads = 16
+
+// replaced notes that a read found a head where another stood.
+func (p *prState) replaced(before string, now string) {
+	if p.older == nil || len(p.older) >= maxOlderHeads {
+		p.older = map[string]bool{}
+	}
+	p.older[before] = true
+	delete(p.older, now)
 }
 
 func (s *Service) prLocked(pk prKey, now time.Time) *prState {

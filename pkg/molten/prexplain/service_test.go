@@ -25,7 +25,7 @@ func mustJSON(t *testing.T, v any) map[string]any {
 	return rtn
 }
 
-// AC-4: nothing is written by itself unless the developer turned the ticket summaries on and agreed; the ask costs
+// AC-4: nothing is written by itself unless the developer turned the explanations on and agreed; the ask costs
 // nothing then: no read of the forge, no run of the agent.
 func TestNothingIsWrittenByItselfWithoutTheAgreement(t *testing.T) {
 	t.Parallel()
@@ -40,7 +40,7 @@ func TestNothingIsWrittenByItselfWithoutTheAgreement(t *testing.T) {
 }
 
 // AC-4: with the agreement, the window's open asks for the text and it is written by itself.
-func TestItIsWrittenByItselfWhenTheSummariesAreAgreed(t *testing.T) {
+func TestItIsWrittenByItselfWhenTheExplanationsAreAgreed(t *testing.T) {
 	t.Parallel()
 	f := makeFixture(t)
 	f.setAgreed(true)
@@ -475,9 +475,9 @@ func TestTheForgeNotAnsweringGivesAState(t *testing.T) {
 		reason string
 		retry  bool
 	}{
-		"gh missing":   {errors.New("gh is not installed"), ReasonNoForge, false},
-		"signed out":   {errors.New("gh pr: To get started with GitHub CLI, please run:  gh auth login"), ReasonNoForge, false},
-		"no such pr":   {errors.New("gh pr: Could not resolve to a PullRequest with the number of 7. (HTTP 404)"), ReasonNoForge, false},
+		"gh missing":   {errors.New("gh is not installed"), ReasonNoForge, true},
+		"signed out":   {errors.New("gh pr: To get started with GitHub CLI, please run:  gh auth login"), ReasonNoForge, true},
+		"no such pr":   {errors.New("gh pr: Could not resolve to a PullRequest with the number of 7. (HTTP 404)"), ReasonNoForge, true},
 		"no network":   {errors.New("gh pr: error connecting to api.github.com: dial tcp: lookup api.github.com: no such host"), ReasonNetwork, true},
 		"rate limited": {errors.New("gh pr: API rate limit exceeded for user (HTTP 403)"), ReasonNetwork, true},
 	} {
@@ -580,7 +580,7 @@ func TestTheCountsAndTheFilesNeverComeFromTheAgent(t *testing.T) {
 	if got.State != StateReady {
 		t.Fatalf("%+v", got)
 	}
-	allowed := map[string]bool{"state": true, "lang": true, "stale": true, "title": true, "goal": true, "done": true, "tech": true, "reason": true, "retry": true}
+	allowed := map[string]bool{"state": true, "lang": true, "head": true, "stale": true, "title": true, "goal": true, "done": true, "tech": true, "reason": true, "retry": true}
 	for key := range mustJSON(t, got) {
 		if !allowed[key] {
 			t.Errorf("the answer carries %q, which is not in the contract", key)
@@ -677,10 +677,20 @@ func TestThePartsOfTheTicketReachThePrompt(t *testing.T) {
 	})
 	f.getSettled(explain)
 	prompt := f.agent.last()
-	for _, want := range []string{"PARTS OF TICKET #41", "- #42 (open) Show the total in the header", "- #43 (closed) Count the items once", "TICKET #41 IS ITSELF A PART OF #40 (open) Fix the checkout"} {
+	for _, want := range []string{
+		"- Ticket #41 has these parts, as GitHub lists them: #42 (open), #43 (closed).",
+		"- Ticket #41 is itself a part of #40 (open). The parts of #40: #41 (open).",
+		"TITLES OF THE PARTS OF TICKET #41",
+		"- #42: Show the total in the header", "- #43: Count the items once", "- #40: Fix the checkout",
+	} {
 		if !strings.Contains(prompt, want) {
 			t.Errorf("the prompt lacks %q:\n%s", want, prompt)
 		}
+	}
+	// The structure is MoltenTerm's, above the data; the titles are the data's, between the markers.
+	facts, data, _ := strings.Cut(prompt, "\nBEGIN DATA n0nce\n")
+	if strings.Contains(facts, "Show the total in the header") || !strings.Contains(data, "Show the total in the header") {
+		t.Errorf("a part's title is not in the data alone:\n%s", prompt)
 	}
 }
 

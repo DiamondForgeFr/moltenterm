@@ -74,6 +74,7 @@ const (
 	ConfigKey_ReviewReviewerName             = "review:reviewername"
 	ConfigKey_ReviewValidateGreenOnly        = "review:validategreenonly"
 	ConfigKey_ReviewSecurityFix              = "review:securityfix"
+	ConfigKey_ReviewExplainPr                = "review:explainpr"
 
 	ConfigKey_AppLanguage                    = "app:language"
 

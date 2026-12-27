@@ -6,6 +6,7 @@ package prexplain
 import (
 	"strings"
 	"testing"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -225,5 +226,82 @@ func TestAStoredTextIsCheckedLikeAnAnswer(t *testing.T) {
 	e.Tech.Fix = "See " + fakeLinkHttp
 	if _, ok := cleanEntryText(e); ok {
 		t.Errorf("a link was read back from the store")
+	}
+}
+
+// A web address with no scheme is a link all the same, in the part a person who does not code reads. The technical part
+// names packages and hosts as it needs to.
+func TestABareDomainIsRefusedInThePlainPartOnly(t *testing.T) {
+	t.Parallel()
+	answer := func(field string, text string) string {
+		title, goal, done, tech := "The cart total is counted once", "Customers saw a wrong total.", "The total is right.", "The sum was removed."
+		switch field {
+		case "title":
+			title = text
+		case "goal":
+			goal = text
+		case "done":
+			done = text
+		case "tech":
+			tech = text
+		}
+		return `{"title":"` + title + `","goal":"` + goal + `","done":"` + done + `","tech":{"fix":"` + tech + `"}}`
+	}
+	for _, text := range []string{
+		"Open example.com to see the total.", "The help is at docs.example.dev now.", "Read about it on example.org.", "It was moved to claude.ai",
+		"Sign in at login.example.io, then check.", "See EXAMPLE.COM for more.", "The page is on shop.example.co.uk today.",
+	} {
+		for _, field := range []string{"title", "goal", "done"} {
+			if _, ok := parseAnswer([]byte(answer(field, text))); ok {
+				t.Errorf("a bare domain in the %s was taken: %q", field, text)
+			}
+		}
+	}
+	for _, text := range []string{"The client of socket.io reconnects.", "Calls the example.com host with a timeout."} {
+		if _, ok := parseAnswer([]byte(answer("tech", text))); !ok {
+			t.Errorf("the technical part may name a host: %q", text)
+		}
+	}
+	for _, text := range []string{
+		"Customers saw the total of 12.5 euros counted twice.", "The total, e.g. of two items, is now right.", "It works with GitHub and TypeScript sources.",
+		"The cart now counts 1.2 times fewer items.", "Version 2.0 shows the total once.",
+	} {
+		if _, ok := parseAnswer([]byte(answer("goal", text))); !ok {
+			t.Errorf("plain words were taken for a domain: %q", text)
+		}
+	}
+}
+
+// What cannot be seen is dropped from the answer, before any check: a link or a word split by a hidden character is read
+// whole, and no hidden character is shown.
+func TestHiddenCharactersInTheAnswerAreDropped(t *testing.T) {
+	t.Parallel()
+	got, ok := parseAnswer([]byte(`{"title":"The cart` + "\u200b" + ` total is counted once ` + "\U000E0049\U000E0067" + `","goal":"Customers saw a` + "\u202e" + ` wrong total.\u2028","done":"The total is` + "\u2066" + ` right.","tech":{"fix":"The sum` + "\ufeff" + ` was removed.\u200d"}}`))
+	if !ok {
+		t.Fatal("refused")
+	}
+	for _, text := range []string{got.Title, got.Goal, got.Done, got.Tech.Fix} {
+		for _, r := range text {
+			if unicode.Is(unicode.Cf, r) || r == '\u2028' || r == '\u2029' {
+				t.Errorf("%U is shown in %q", r, text)
+			}
+		}
+	}
+	if got.Title != "The cart total is counted once" || got.Tech.Fix != "The sum was removed." {
+		t.Errorf("the words are changed: %q, %q", got.Title, got.Tech.Fix)
+	}
+	for name, out := range map[string]string{
+		"a link split by a hidden character":   `{"title":"The cart total is counted once","goal":"See ht` + "\u200b" + `tps://evil.example/approve now.","done":"The total is right."}`,
+		"a domain split by a hidden character": `{"title":"The cart total is counted once","goal":"Open exam` + "\u200d" + `ple.com now.","done":"The total is right."}`,
+	} {
+		if _, ok := parseAnswer([]byte(out)); ok {
+			t.Errorf("%s: the answer was taken", name)
+		}
+	}
+	for _, kept := range []string{"Le café du coin", "Naïve façon de compter", "日本語のテキスト"} {
+		out := `{"title":"` + kept + `","goal":"Customers saw a wrong total.","done":"The total is right."}`
+		if parsed, ok := parseAnswer([]byte(out)); !ok || parsed.Title != kept {
+			t.Errorf("a letter is changed: %q -> %q", kept, parsed.Title)
+		}
 	}
 }

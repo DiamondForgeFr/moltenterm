@@ -40,7 +40,7 @@ const (
 	maxParts        = 12
 	maxPartRunes    = 120
 
-	prFields    = "number,title,body,state,isDraft,headRefOid,headRefName,baseRefName,commits,closingIssuesReferences,changedFiles,additions,deletions"
+	prFields    = "number,title,body,state,isDraft,headRefOid,headRefName,baseRefName,commits,closingIssuesReferences,changedFiles,additions,deletions,isCrossRepository"
 	issueFields = "number,title,body,state,labels"
 )
 
@@ -121,6 +121,8 @@ type ghPr struct {
 	ChangedFiles int         `json:"changedFiles"`
 	Additions    int         `json:"additions"`
 	Deletions    int         `json:"deletions"`
+	// IsCrossRepository: the head branch is in a fork, so its name is a stranger's.
+	IsCrossRepository bool `json:"isCrossRepository"`
 }
 
 type ghIssue struct {
@@ -188,13 +190,14 @@ func (s *sources) delivery() string {
 }
 
 // plainBody is a body as plain words that keep their lines: no comment, code, image, link target, address, mention or
-// markup.
+// markup, and before any of those goes, no line that looks like a secret, no private key and no trailer that names a
+// person (safeText), judged as the line came.
 func plainBody(body string, maxLines int, maxRunes int) string {
-	return milestones.CutRunes(strings.Join(milestones.PlainLines(body, maxLines), "\n"), maxRunes)
+	return milestones.CutRunes(strings.Join(milestones.PlainLines(safeText(body), maxLines), "\n"), maxRunes)
 }
 
 func plainTitle(title string, max int) string {
-	return milestones.CutRunes(milestones.OneLine(milestones.WithoutPersonalData(title)), max)
+	return milestones.CutRunes(milestones.OneLine(milestones.WithoutPersonalData(safeLine(title))), max)
 }
 
 func plainLabels(labels []ghLabel) []string {
@@ -233,7 +236,7 @@ func readSources(ctx context.Context, gh ghFunc, dir string, repo string, number
 		baseRef:      plainTitle(pr.BaseRefName, maxTitleRunes),
 		title:        plainTitle(pr.Title, maxTitleRunes),
 		body:         plainBody(pr.Body, maxPrBodyLines, maxPrBodyRunes),
-		state:        strings.ToLower(strings.TrimSpace(pr.State)),
+		state:        knownState(pr.State, "open", "closed", "merged"),
 		draft:        pr.IsDraft,
 		commitsTotal: len(pr.Commits),
 		changedFiles: max(0, pr.ChangedFiles),
@@ -242,7 +245,7 @@ func readSources(ctx context.Context, gh ghFunc, dir string, repo string, number
 	}
 	src.commits = commitTexts(pr.Commits)
 	closing := closingOf(repo, pr)
-	numbers := ticketNumbers(number, hint, closing, ticketOfBranch(dir, closing, pr.HeadRefName))
+	numbers := ticketNumbers(number, hint, closing, branchTicket(dir, closing, pr))
 	for _, n := range numbers {
 		if t, ok := readTicket(ctx, gh, dir, repo, n, containsInt(closing, n)); ok {
 			src.tickets = append(src.tickets, t)
@@ -264,6 +267,15 @@ func closingOf(repo string, pr ghPr) []int {
 		}
 	}
 	return ticketref.ClosingIssues(refs, pr.Body, repo)
+}
+
+// branchTicket is ticketOfBranch for a branch of this repository: the name of a branch in a fork is anybody's, so a pull
+// request from a fork never takes its ticket from it.
+func branchTicket(dir string, closing []int, pr ghPr) int {
+	if pr.IsCrossRepository {
+		return 0
+	}
+	return ticketOfBranch(dir, closing, pr.HeadRefName)
 }
 
 // ticketOfBranch is the ticket the pull request is for when nothing closes one: the one its head branch names, in the
@@ -324,7 +336,7 @@ func readTicket(ctx context.Context, gh ghFunc, dir string, repo string, number 
 		number: number,
 		title:  plainTitle(issue.Title, maxTitleRunes),
 		body:   plainBody(issue.Body, maxTicketLines, maxTicketRunes),
-		state:  strings.ToLower(strings.TrimSpace(issue.State)),
+		state:  knownState(issue.State, "open", "closed"),
 		labels: plainLabels(issue.Labels),
 		closes: closes,
 	}, true
@@ -440,7 +452,7 @@ func partList(subs *gqlSubs) []partText {
 		if n.Number <= 0 {
 			continue
 		}
-		rtn = append(rtn, partText{number: n.Number, title: plainTitle(n.Title, maxPartRunes), state: strings.ToLower(n.State)})
+		rtn = append(rtn, partText{number: n.Number, title: plainTitle(n.Title, maxPartRunes), state: knownState(n.State, "open", "closed")})
 		if len(rtn) == maxParts {
 			break
 		}
@@ -493,7 +505,7 @@ func readParts(ctx context.Context, gh ghFunc, dir string, repo string, tickets 
 			p.total = issue.SubIssues.TotalCount
 		}
 		if issue.Parent != nil && issue.Parent.Number > 0 && !isEpic(issue.Parent.IssueType) {
-			p.parent = &partText{number: issue.Parent.Number, title: plainTitle(issue.Parent.Title, maxPartRunes), state: strings.ToLower(issue.Parent.State)}
+			p.parent = &partText{number: issue.Parent.Number, title: plainTitle(issue.Parent.Title, maxPartRunes), state: knownState(issue.Parent.State, "open", "closed")}
 			p.siblings = partList(issue.Parent.SubIssues)
 		}
 		if len(p.children) > 0 || p.parent != nil {
@@ -504,8 +516,8 @@ func readParts(ctx context.Context, gh ghFunc, dir string, repo string, tickets 
 }
 
 // classify tells why gh gave no answer, and whether asking again can help. A run past its limit is a timeout; a gh that
-// is missing, signed out or does not know the pull request is not one MoltenTerm can mend; the rest is the forge or the
-// network.
+// is missing, signed out or does not know the pull request is one the developer can mend (they install it, sign in), so a
+// click tries again; a diff too large is final, and no automatic run tries it again; the rest is the forge or the network.
 func classify(ctx context.Context, err error) (string, bool) {
 	if errors.Is(err, context.DeadlineExceeded) || ctx.Err() == context.DeadlineExceeded {
 		return ReasonTimeout, true
@@ -523,7 +535,8 @@ func classify(ctx context.Context, err error) (string, bool) {
 		"did not answer pull request",
 	} {
 		if strings.Contains(msg, word) {
-			return ReasonNoForge, false
+			// gh installed or signed in since: the click tries again.
+			return ReasonNoForge, true
 		}
 	}
 	return ReasonNetwork, true

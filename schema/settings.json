@@ -78,7 +78,7 @@
           "type": "boolean",
           "x-moltenterm": {
             "hidden": true,
-            "order": 161
+            "order": 162
           }
         },
         "app:globalhotkey": {
@@ -97,7 +97,7 @@
           "type": "boolean",
           "x-moltenterm": {
             "hidden": true,
-            "order": 177
+            "order": 178
           }
         },
         "app:defaultnewblock": {
@@ -238,7 +238,7 @@
           "type": "boolean",
           "x-moltenterm": {
             "hidden": true,
-            "order": 162
+            "order": 163
           }
         },
         "term:fontsize": {
@@ -682,6 +682,18 @@
             "order": 152
           }
         },
+        "review:explainpr": {
+          "type": "boolean",
+          "description": "Write the explanation of a pull request by itself when its Validate window opens, in the interface language, with the project's coding agent and no tool. The pull request's ticket, title and description, its commit messages and its changed lines (cut, secrets left out) are sent to that agent, at most 10 times an hour and 40 times a day. Off by default; a click on Explain in the window writes one explanation without it. Counts only once confirmed in MoltenTerm's own window, which asks once; a terminal cannot set it",
+          "x-moltenterm": {
+            "section": "agents",
+            "group": "Code review",
+            "label": "Explain pull requests on their own",
+            "description": "Its ticket, text and changed lines go to your agent when the window opens. Off: one click at a time.",
+            "control": "toggle",
+            "order": 153
+          }
+        },
         "app:language": {
           "type": "string",
           "description": "The interface language: system (the OS preferred languages, the default), en, fr or an installed language",
@@ -693,7 +705,7 @@
             "control": "select",
             "optionsfrom": "languages",
             "unsetlabel": "Same as the system",
-            "order": 153
+            "order": 154
           }
         },
         "companion:usagegauges": {
@@ -877,7 +889,7 @@
           "type": "boolean",
           "x-moltenterm": {
             "hidden": true,
-            "order": 163
+            "order": 164
           }
         },
         "web:openlinksinternally": {
@@ -1091,35 +1103,35 @@
           "type": "boolean",
           "x-moltenterm": {
             "hidden": true,
-            "order": 164
+            "order": 165
           }
         },
         "autoupdate:enabled": {
           "type": "boolean",
           "x-moltenterm": {
             "hidden": true,
-            "order": 171
+            "order": 172
           }
         },
         "autoupdate:intervalms": {
           "type": "number",
           "x-moltenterm": {
             "hidden": true,
-            "order": 172
+            "order": 173
           }
         },
         "autoupdate:installonquit": {
           "type": "boolean",
           "x-moltenterm": {
             "hidden": true,
-            "order": 173
+            "order": 174
           }
         },
         "autoupdate:channel": {
           "type": "string",
           "x-moltenterm": {
             "hidden": true,
-            "order": 174
+            "order": 175
           }
         },
         "markdown:fontsize": {
@@ -1402,7 +1414,7 @@
           "description": "Each workspace's sidebar on the left replaces the tab bar, the workspace rail and the status bar; false brings the tab bar, the rail and the status bar back",
           "x-moltenterm": {
             "hidden": true,
-            "order": 178
+            "order": 179
           }
         },
         "app:newviewopen": {
@@ -2080,7 +2092,7 @@
           "description": "Coding agents (claude, codex) that Brokk's usage grid always shows, even when they were not used for 7 days and their plan is not paid. Set from a row's menu in the grid and from the Not used lately list",
           "x-moltenterm": {
             "hidden": true,
-            "order": 189
+            "order": 190
           }
         },
         "boss:usagehide": {
@@ -2091,7 +2103,7 @@
           "description": "Coding agents (claude, codex) that Brokk's usage grid never shows, even on a paid plan. Set from a row's menu in the grid",
           "x-moltenterm": {
             "hidden": true,
-            "order": 190
+            "order": 191
           }
         },
         "boss:brainstormsdir": {
@@ -2147,7 +2159,7 @@
             },
             "unit": "days",
             "default": 7,
-            "order": 155
+            "order": 156
           }
         },
         "molten:resources:reservecores": {
@@ -2167,7 +2179,7 @@
               "step": 1
             },
             "unit": "cores",
-            "order": 156
+            "order": 157
           }
         },
         "molten:resources:reservemem": {
@@ -2187,7 +2199,7 @@
               "step": 1
             },
             "unit": "GB",
-            "order": 157
+            "order": 158
           }
         },
         "molten:resources:slots": {
@@ -2207,7 +2219,7 @@
               "step": 1
             },
             "unit": "slots",
-            "order": 158
+            "order": 159
           }
         },
         "molten:resources:agents": {
@@ -2227,7 +2239,7 @@
               "step": 1
             },
             "unit": "agents",
-            "order": 159
+            "order": 160
           }
         },
         "molten:resources:freeidle": {
@@ -2240,7 +2252,7 @@
             "description": "After 30 min without activity, when another run waits. The command is not stopped.",
             "control": "toggle",
             "default": true,
-            "order": 191
+            "order": 192
           }
         },
         "moltenterm:settingsreveal": {
@@ -2380,7 +2392,7 @@
                 "label": "Off"
               }
             ],
-            "order": 160
+            "order": 161
           }
         },
         "moltenterm:codingagent": {
@@ -2412,7 +2424,7 @@
               }
             ],
             "unsetlabel": "The first installed",
-            "order": 154
+            "order": 155
           }
         },
         "moltenterm:reviewssort": {
@@ -2424,7 +2436,7 @@
           "description": "How the Integration panel sorts its pull requests: state (by state, the default when unset) or merge (the suggested merge order, which reruns the fewest CI runs). Set by the panel's switch",
           "x-moltenterm": {
             "hidden": true,
-            "order": 179
+            "order": 180
           }
         },
         "moltenterm:reviewsfolds": {
@@ -2435,7 +2447,7 @@
           "description": "The Integration panel's sections the developer opened (true) or folded (false), by section: yours, ready, agents, blocked, waiting, notes, leftovers, upcoming, merged. A section not listed follows its default. Set by the sections' headers",
           "x-moltenterm": {
             "hidden": true,
-            "order": 180
+            "order": 181
           }
         },
         "moltenterm:cicdactions": {
@@ -2446,7 +2458,7 @@
           "description": "Obsolete since #2747: the CI/CD panel's Actions list is always shown; nothing reads it",
           "x-moltenterm": {
             "hidden": true,
-            "order": 181
+            "order": 182
           }
         },
         "moltenterm:cicdfolds": {
@@ -2457,7 +2469,7 @@
           "description": "The CI/CD panel's live blocks the developer folded (false), by block: running, waiting, recent. A block not listed is open. Set by the blocks' label chips",
           "x-moltenterm": {
             "hidden": true,
-            "order": 182
+            "order": 183
           }
         },
         "moltenterm:settingstab": {
@@ -2465,7 +2477,7 @@
           "description": "The tab the Settings screen opens on: the one the developer chose last (overview when unset). Set by the screen's tabs",
           "x-moltenterm": {
             "hidden": true,
-            "order": 183
+            "order": 184
           }
         },
         "moltenterm:materialsseen": {
@@ -2476,7 +2488,7 @@
           "description": "When the developer last saw each project's materials, by project, in milliseconds since 1970: newer materials are counted as new in the library. Set by opening the materials section",
           "x-moltenterm": {
             "hidden": true,
-            "order": 184
+            "order": 185
           }
         },
         "moltenterm:browserinspectorsize": {
@@ -2484,7 +2496,7 @@
           "description": "The share of a web page panel's page area its docked developer tools take, from 0.15 to 0.85 (0.4 when unset or out of range). Set by dragging the tools' divider",
           "x-moltenterm": {
             "hidden": true,
-            "order": 185
+            "order": 186
           }
         },
         "moltenterm:searchenginenote": {
@@ -2492,7 +2504,7 @@
           "description": "Whether the one-time note about the default search engine was shown in a web page panel (Searches use Brave Search, with a way to change it). Set by the panel the first time it shows the note",
           "x-moltenterm": {
             "hidden": true,
-            "order": 186
+            "order": 187
           }
         },
         "moltenterm:annotatehint": {
@@ -2500,7 +2512,7 @@
           "description": "Whether the comment mode of a web page panel already showed its first-use hint (Draw, frame or click an element to comment on it. Escape to leave). Set by the mode the first time it starts",
           "x-moltenterm": {
             "hidden": true,
-            "order": 187
+            "order": 188
           }
         },
         "moltenterm:validatetech": {
@@ -2508,28 +2520,28 @@
           "description": "Whether the technical summary of the Validate window's Explanation step is open (true) or folded (unset, the default). Set by the summary's header; kept for the next pull requests",
           "x-moltenterm": {
             "hidden": true,
-            "order": 188
+            "order": 189
           }
         },
         "widget:*": {
           "type": "boolean",
           "x-moltenterm": {
             "hidden": true,
-            "order": 165
+            "order": 166
           }
         },
         "widget:showhelp": {
           "type": "boolean",
           "x-moltenterm": {
             "hidden": true,
-            "order": 176
+            "order": 177
           }
         },
         "window:*": {
           "type": "boolean",
           "x-moltenterm": {
             "hidden": true,
-            "order": 166
+            "order": 167
           }
         },
         "window:fullscreenonlaunch": {
@@ -2850,21 +2862,21 @@
           "type": "boolean",
           "x-moltenterm": {
             "hidden": true,
-            "order": 167
+            "order": 168
           }
         },
         "telemetry:enabled": {
           "type": "boolean",
           "x-moltenterm": {
             "hidden": true,
-            "order": 175
+            "order": 176
           }
         },
         "conn:*": {
           "type": "boolean",
           "x-moltenterm": {
             "hidden": true,
-            "order": 168
+            "order": 169
           }
         },
         "conn:askbeforewshinstall": {
@@ -2907,7 +2919,7 @@
           "type": "boolean",
           "x-moltenterm": {
             "hidden": true,
-            "order": 169
+            "order": 170
           }
         },
         "debug:pprofport": {
@@ -2960,7 +2972,7 @@
           "type": "boolean",
           "x-moltenterm": {
             "hidden": true,
-            "order": 170
+            "order": 171
           }
         },
         "tsunami:scaffoldpath": {

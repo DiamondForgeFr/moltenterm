@@ -16,6 +16,7 @@ import {
     buildCatalog,
     clampSetting,
     confirmedOn,
+    ConfirmConsentKeys,
     ConfirmOnKeys,
     consentMeta,
     groupEntries,
@@ -687,5 +688,68 @@ describe("the security fix setting (FR-REV-036 AC10)", () => {
         expect(confirmedOn("review:securityfix", true, {})).toBe(false);
         expect(confirmedOn("review:securityfix", true, { "molten:securityfix": true })).toBe(false);
         expect(confirmedOn("review:securityfix", false, { "molten:securityfix": 1234 })).toBe(false);
+    });
+});
+
+// #3129, FR-REV-039: a pull request's text and changed lines go to the coding agent only under their own setting and
+// agreement; the ticket summaries' one promises that no file is sent, so it never covers a diff.
+describe("the explanations' own setting (FR-REV-039)", () => {
+    const tr = (key: string) => translate("en", key);
+    const trFr = (key: string) => translate("fr", key);
+
+    it("sits with the code review settings, off by default, behind an explicit confirmation", () => {
+        const setting = entry("review:explainpr");
+        expect(setting).toMatchObject({ control: "toggle", section: "agents", group: "Code review" });
+        expect(setting.defaultValue ?? false).toBe(false);
+        expect(ConfirmOnKeys.has("review:explainpr")).toBe(true);
+        for (const translateTo of [tr, trFr]) {
+            for (const part of ["label", "description", "confirm", "confirmOn", "confirmCancel"]) {
+                const key = `settings.items.review:explainpr.${part}`;
+                expect(translateTo(key), key).not.toBe(key);
+            }
+        }
+    });
+
+    it("has its own agreement, never the ticket summaries'", () => {
+        expect(ConfirmConsentKeys["review:explainpr"]).toBe("molten:explainpr");
+        expect(ConfirmConsentKeys["review:explainpr"]).not.toBe(ConfirmConsentKeys["companion:ticketsummaries"]);
+        expect(consentMeta("review:explainpr", true, 1234)).toEqual({ "molten:explainpr": 1234 });
+        expect(consentMeta("review:explainpr", false, 1234)).toEqual({ "molten:explainpr": null });
+        expect(confirmedOn("review:explainpr", true, { "molten:explainpr": 1234 })).toBe(true);
+        expect(confirmedOn("review:explainpr", true, {})).toBe(false);
+        expect(confirmedOn("review:explainpr", true, { "molten:ticketsummaries": 1234 })).toBe(false);
+        expect(confirmedOn("review:explainpr", false, { "molten:explainpr": 1234 })).toBe(false);
+        expect(confirmedOn("companion:ticketsummaries", true, { "molten:explainpr": 1234 })).toBe(false);
+    });
+
+    it("says what is sent, when and how often, in both languages", () => {
+        const en = tr("settings.items.review:explainpr.confirm");
+        for (const piece of [
+            "title and description of the pull request",
+            "commit messages",
+            "tickets",
+            "changed lines",
+            "secret",
+            "10 times an hour",
+            "40 times a day",
+            "no tool",
+            "Explain button",
+        ]) {
+            expect(en, piece).toContain(piece);
+        }
+        const fr = trFr("settings.items.review:explainpr.confirm");
+        for (const piece of [
+            "titre et la description de la pull request",
+            "messages de commit",
+            "tickets",
+            "lignes modifiées",
+            "secret",
+            "10 fois par heure",
+            "40 fois par jour",
+            "aucun outil",
+            "bouton Expliquer",
+        ]) {
+            expect(fr, piece).toContain(piece);
+        }
     });
 });

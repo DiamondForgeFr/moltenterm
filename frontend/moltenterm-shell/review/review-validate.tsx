@@ -250,6 +250,7 @@ function ValidateWindow({ model, v, pr, state, queueRun }: WindowProps) {
         headref: pr.headref,
         facts: v.facts ?? null,
         explanation: v.explanation ?? null,
+        headoid: model.explanationHint().headoid,
         agent: model.host.panel?.agent,
         panel: model.host.panel?.ticket,
         canAsk: model.canExplain(),

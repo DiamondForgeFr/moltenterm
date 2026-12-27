@@ -120,6 +120,24 @@ describe("the events of the route", () => {
         expect(Client.stop).toHaveBeenCalledTimes(1);
     });
 
+    it("sends the window's hint with the read that follows an event, as it is then", async () => {
+        const fresh = "b".repeat(40);
+        let hint = { headoid: Head, tickets: [41] };
+        const stop = WiredExplanationSource.subscribe({ ...Pr, headoid: Head }, vi.fn(), () => hint);
+        await vi.waitFor(() => expect(Client.subscribe).toHaveBeenCalled());
+        Client.handler({ repo: "o/r", number: 7, rev: 1 });
+        await vi.waitFor(() => expect(Client.ask).toHaveBeenCalledTimes(1));
+        expect(Client.ask.mock.calls[0][0]).toMatchObject({ headoid: Head, tickets: [41] });
+
+        // The head the window shows changes (GitHub's arrived): the next event's read carries it.
+        hint = { headoid: fresh, tickets: [41, 52] };
+        Client.handler({ repo: "o/r", number: 7, rev: 2 });
+        await vi.waitFor(() => expect(Client.ask).toHaveBeenCalledTimes(2));
+        expect(Client.ask.mock.calls[1][0]).toMatchObject({ headoid: fresh, tickets: [41, 52] });
+        expect(Client.ask.mock.calls[1][0].auto).toBeUndefined();
+        stop();
+    });
+
     it("tells nothing when wavesrv did not answer: the window keeps what it shows", async () => {
         const listener = vi.fn();
         const stop = WiredExplanationSource.subscribe(Pr, listener);

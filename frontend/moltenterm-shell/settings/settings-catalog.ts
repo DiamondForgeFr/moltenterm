@@ -191,17 +191,24 @@ export const UnknownGroup = "Other settings";
 
 // The switches that turn on only after one explicit confirmation of what they allow (#2257): a security choice of the
 // developer's, never on unless he set it. Each has settings.items.<key>.confirm, confirmOn and confirmCancel.
-export const ConfirmOnKeys = new Set<string>(["boss:autoapprove", "companion:ticketsummaries", "review:securityfix"]);
+export const ConfirmOnKeys = new Set<string>([
+    "boss:autoapprove",
+    "companion:ticketsummaries",
+    "review:securityfix",
+    "review:explainpr",
+]);
 
 // The confirmation each of them records in the client's meta, which wavesrv requires with the setting: a terminal
 // cannot write it, so an agent that sets the key in settings.json by hand gets nothing. Must match
 // pkg/molten/brokksession/permit.go AutoApproveConsentKey, pkg/molten/milestones/route.go SummariesConsentKey
 // (#2392: the companion's ticket sentences spend the developer's subscription) and pkg/molten/secfix ConsentKey
-// (#2589: MoltenTerm starts a security fix without a click).
+// (#2589: MoltenTerm starts a security fix without a click) and pkg/molten/prexplain ExplainConsentKey (#3129: a pull
+// request's text and changed lines go to the agent without a click; the ticket summaries' agreement never covered a diff).
 export const ConfirmConsentKeys: Record<string, string> = {
     "boss:autoapprove": "molten:brokkautoapprove",
     "companion:ticketsummaries": "molten:ticketsummaries",
     "review:securityfix": "molten:securityfix",
+    "review:explainpr": "molten:explainpr",
 };
 
 // The switch shows on only when the setting and its confirmation agree, as wavesrv reads it: a setting an agent wrote

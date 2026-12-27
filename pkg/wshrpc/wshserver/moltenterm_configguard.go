@@ -23,6 +23,8 @@ import (
 // companion:ticketsummaries spends the developer's subscription on the milestone's sentences (#2392): his to agree to.
 // review:securityfix lets MoltenTerm start a coding agent without a click (#2589, FR-REV-036 AC10), the widest reach it gives
 // one: no agent may switch it on, or off to hide that it did.
+// review:explainpr sends a pull request's text and changed lines to the coding agent without a click (#3129, FR-REV-039):
+// the ticket summaries' agreement never covered a diff, so it has its own, and no agent may give it to itself.
 // agent:accounts names the folders the agents sign in to (#2687, FR-ACCT-001): an agent that could add one, or change
 // where an account points, would choose which account its own next terminal starts on.
 // molten:resources:* set the budget of heavy work and of agents (#2773, FR-SHELL-161): an agent that could raise them would
@@ -38,6 +40,7 @@ var moltenConsentConfigKeys = map[string]bool{
 	wconfig.ConfigKey_BossAutoApprove:           true,
 	wconfig.ConfigKey_CompanionTicketSummaries:  true,
 	wconfig.ConfigKey_ReviewSecurityFix:         true,
+	wconfig.ConfigKey_ReviewExplainPr:           true,
 
 	wconfig.ConfigKey_MoltenResourcesReserveCores: true,
 	wconfig.ConfigKey_MoltenResourcesReserveMem:   true,

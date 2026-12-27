@@ -14,8 +14,10 @@ import (
 )
 
 // What the agent answers is text from a model that read text anyone can write. It is read as data: one JSON object of
-// strings, found in the answer, then every field is checked, cut and cleaned. A link, an address, a markdown link or
-// image or an HTML tag in any field is not repaired: the answer is refused, a failure. A mention loses its at sign and
+// strings, found in the answer, then every field is checked, cut and cleaned. No hidden character survives (zero-width,
+// bidirectional and tag characters, line separators): they go before any check, so one cannot split a word the checks look
+// for. A link, an address, a markdown link or image or an HTML tag in any field, and a bare web domain in the plain part,
+// is not repaired: the answer is refused, a failure. A mention loses its at sign and
 // the markup marks (emphasis, backticks, list marks) go. The plain part must not look like code. A field that is empty or
 // says "none" is a row that is not shown. The answer carries nothing but these fields: a count of files or lines the
 // agent adds is dropped, those come from GitHub.
@@ -52,10 +54,13 @@ type rawAnswer struct {
 var (
 	refusedLinkRegex  = regexp.MustCompile(`(?i)\bhttps?:|\b(?:ftp|file)://|\b(?:mailto|javascript|vbscript):|\bwww\.|\]\([^)]*\)|\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|org|net|io|dev|app|ai|fr|co|uk|de|xyz|info|ly|me)/\S`)
 	refusedEmailRegex = regexp.MustCompile(`[\w.+-]+@[\w-]+(?:\.[\w-]+)+`)
-	refusedTagRegex   = regexp.MustCompile(`(?i)<!--|</?(?:a|abbr|b|big|blockquote|body|br|button|center|code|dd|details|div|dl|dt|em|embed|font|footer|form|h[1-6]|head|header|hr|html|i|iframe|img|input|label|li|link|main|marquee|meta|nav|object|ol|p|pre|s|script|section|small|span|strike|strong|style|sub|summary|sup|svg|table|tbody|td|textarea|th|thead|title|tr|tt|u|ul|video)\b[^>]*>`)
-	mentionAtRegex    = regexp.MustCompile(`(^|[^\w@])@([\w-]+)`)
-	markupRegex       = regexp.MustCompile("[*`]+|~~|__")
-	leadMarkRegex     = regexp.MustCompile(`^\s*(?:#{1,6}\s+|>\s*|[-*+•]\s+|\d+[.)]\s+)`)
+	// A web address with no scheme ("example.com", "docs.example.dev"): a link all the same. Only the plain part refuses it,
+	// since the technical part names packages and files ("socket.io").
+	bareDomainRegex = regexp.MustCompile(`(?i)\b(?:[a-z0-9][a-z0-9-]*\.)+(?:com|org|net|io|dev|app|ai|fr|co|uk|de|xyz|info|ly|me|ru|cn|jp|us|eu|ch|be|nl|it|es|pl|tv|cc|to|gg|sh|in|br|au|ca|nz|se|no|fi|dk|at|gl|cloud|online|site|tech|store|shop|page|link|click|top|biz|ws|sx|so|gov|edu|mil|int|name|pro|club|live|world|news|today|space|website|email|network|digital|zone|fun|icu|vip)\b(?:[^\w-]|$)`)
+	refusedTagRegex = regexp.MustCompile(`(?i)<!--|</?(?:a|abbr|b|big|blockquote|body|br|button|center|code|dd|details|div|dl|dt|em|embed|font|footer|form|h[1-6]|head|header|hr|html|i|iframe|img|input|label|li|link|main|marquee|meta|nav|object|ol|p|pre|s|script|section|small|span|strike|strong|style|sub|summary|sup|svg|table|tbody|td|textarea|th|thead|title|tr|tt|u|ul|video)\b[^>]*>`)
+	mentionAtRegex  = regexp.MustCompile(`(^|[^\w@])@([\w-]+)`)
+	markupRegex     = regexp.MustCompile("[*`]+|~~|__")
+	leadMarkRegex   = regexp.MustCompile(`^\s*(?:#{1,6}\s+|>\s*|[-*+•]\s+|\d+[.)]\s+)`)
 
 	// The plain part names no file, function, library or branch: these are what a name looks like.
 	codeLikeRegexes = []*regexp.Regexp{
@@ -87,7 +92,7 @@ const (
 // cleanField checks one field. ok is false when it must be refused (the whole answer fails); an empty result is a row
 // that is not shown.
 func cleanField(raw string, kind fieldKind) (string, bool) {
-	raw = strings.ToValidUTF8(raw, "")
+	raw = stripInvisible(strings.ToValidUTF8(raw, ""))
 	if utf8.RuneCountInString(raw) > maxFieldInRunes {
 		return "", false
 	}
@@ -104,6 +109,9 @@ func cleanField(raw string, kind fieldKind) (string, bool) {
 		return "", false
 	}
 	if kind != fieldTech {
+		if bareDomainRegex.MatchString(raw) {
+			return "", false
+		}
 		for _, re := range codeLikeRegexes {
 			if re.MatchString(raw) {
 				return "", false
