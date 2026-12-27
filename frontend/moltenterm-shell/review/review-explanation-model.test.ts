@@ -10,6 +10,7 @@ import {
     ExplainInput,
     kindOfBranch,
     kindOfType,
+    panelOf,
     partOf,
     plainGoal,
 } from "./review-explanation-model";
@@ -376,5 +377,33 @@ describe("the size and the files come from GitHub", () => {
         );
         expect(view.kind).toBe("fix");
         expect(view.title).toBe("From the panel");
+    });
+});
+
+describe("what a row of the Integration panel says of the ticket and the agent", () => {
+    it("carries the ticket's words and the agent that signed the PR, last agent first", () => {
+        expect(
+            panelOf({
+                ticket: 414,
+                tickettitle: "PDF logo",
+                ticketurl: "https://x/414",
+                ticketcloses: "no",
+                agents: [{ firstname: "" }, { firstname: "Augustin" }, { firstname: "Marion" }],
+            })
+        ).toEqual({
+            agent: "Augustin",
+            ticket: { number: 414, title: "PDF logo", url: "https://x/414", closes: false },
+        });
+    });
+
+    it("keeps the doubt when the panel did not read whether the PR closes the ticket", () => {
+        expect(panelOf({ ticket: 414 }).ticket?.closes).toBeUndefined();
+        expect(panelOf({ ticket: 414, ticketcloses: "yes" }).ticket?.closes).toBe(true);
+    });
+
+    it("has no ticket for a PR with none, and none at all for no row", () => {
+        expect(panelOf({ agents: [{ firstname: "Marion" }] })).toEqual({ agent: "Marion" });
+        expect(panelOf({ ticket: 0 })).toEqual({ agent: "" });
+        expect(panelOf(undefined)).toEqual({ agent: "" });
     });
 });

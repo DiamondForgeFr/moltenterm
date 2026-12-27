@@ -14,7 +14,6 @@ const IconUses = [
     "mission/ci-icon.tsx|failure: \"fa-xmark text-error\",",
     "mission/release-run-panel.tsx|failed: \"border-error/60 bg-error/10 text-error\",",
     "review/review-answers-view.tsx|className=\"hover:text-error\"",
-    "review/review-stepper-view.tsx|failed: \"border-error/60 bg-error/10 text-error\",",
     "sessions/sessions-dialogs.tsx|failed: \"text-error\",",
     "status-bar-model.ts|failure: \"fa-circle-xmark text-error\",",
     "toast-model.ts|error: { tone: \"error\", label: \"notif.tone.error\", colorClass: \"text-error\", icon: \"circle-exclamation\" },",

@@ -404,6 +404,8 @@ var settings = []Setting{
 	hidden("moltenterm:searchenginenote"),
 	// The comment mode's first-use hint (#2537): the mode that shows it sets it.
 	hidden("moltenterm:annotatehint"),
+	// Whether the Validate window's technical summary is open (#3128): the summary's header is the control.
+	hidden("moltenterm:validatetech"),
 	// The providers Brokk's usage grid always shows or never shows (FR-BOSS-009, AC97, #2341): a row's menu and the
 	// Not used lately list set them, so the screen has no row for them.
 	hidden("boss:usageshow"),

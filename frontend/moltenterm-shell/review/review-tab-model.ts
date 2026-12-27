@@ -72,7 +72,9 @@ import {
     translateReview,
     useReviewRewrite,
 } from "./review-client";
+import { askAssistedReview } from "../reviews/assisted-review-ask";
 import { watchAssistRequests } from "./review-assist";
+import { watchFileRequests } from "./review-file-request";
 import { attachDiffActions, DiffActions } from "./review-diff-actions";
 import {
     isReviewMerged,
@@ -315,6 +317,8 @@ export abstract class ReviewTabModel implements ViewModel {
             reviewNewCommits: () => this.showNewCommits(),
             closeTab: () => closeThisTab(),
             isMerged: () => isReviewMerged(globalStore.get(this.doneAtom)),
+            assistedReview: () => this.askAssistedReview(),
+            showFile: async (path) => this.showFileOfWindow(path),
         });
         this.viewName = atom((get) => {
             const pr = get(this.prAtom);
@@ -409,7 +413,9 @@ export abstract class ReviewTabModel implements ViewModel {
             watchReviewSheetRequests(globalStore.get(atoms.staticTabId), this),
             globalStore.sub(this.doneAtom, () => this.syncDoneMeta()),
             // Assisted review's confirmation, accepted in the Reviews view (FR-REV-033).
-            watchAssistRequests(globalStore.get(atoms.staticTabId), () => this.assist())
+            watchAssistRequests(globalStore.get(atoms.staticTabId), () => this.assist()),
+            // A file the Validate window's Explanation was clicked on, from another surface (FR-REV-038 AC3).
+            watchFileRequests(globalStore.get(atoms.staticTabId), (path) => this.showFileOfWindow(path))
         );
         const onFocus = () => this.checkHead();
         window.addEventListener("focus", onFocus);
@@ -426,6 +432,28 @@ export abstract class ReviewTabModel implements ViewModel {
             return;
         }
         this.showSessionTerminal();
+    }
+
+    // The Validate window's Assisted review (FR-REV-033, FR-REV-038 AC3), asked as the Integration panel asks it: the
+    // diff is already here, so the choice is whether the agent starts beside it. Tells whether the developer went on.
+    async askAssistedReview(): Promise<boolean> {
+        const pr = this.pr();
+        const choice = await askAssistedReview(pr.dir, { number: pr.number, branch: pr.headref, base: pr.baseref });
+        if (choice == null) {
+            return false;
+        }
+        if (choice === "agent") {
+            fireAndForget(() => this.assist());
+        }
+        return true;
+    }
+
+    // A file the window's Explanation named: the diff shows it, once the files are read when they are not yet.
+    showFileOfWindow(path: string) {
+        globalStore.set(this.selectedAtom, path);
+        if (this.fileOf(path) != null) {
+            this.selectFile(path);
+        }
     }
 
     stop() {

@@ -1,0 +1,114 @@
+/* Copyright 2026, DiamondForge */
+/* SPDX-License-Identifier: AGPL-3.0-only */
+
+/* The Validate window as three steps (FR-REV-038): the stepper's line, which fills as the window goes on, and the drawing
+   of the branch joining its base. Every duration is a token, so reduced motion shows the state at once. */
+
+.mt-vstep {
+    position: relative;
+    flex: 1 1 0;
+    min-width: 0;
+}
+
+.mt-vstep + .mt-vstep::before,
+.mt-vstep + .mt-vstep::after {
+    content: "";
+    position: absolute;
+    top: 15px;
+    left: calc(-50% + 22px);
+    width: calc(100% - 44px);
+    height: 2px;
+    border-radius: 9999px;
+}
+
+.mt-vstep + .mt-vstep::before {
+    background: var(--mt-line-2);
+}
+
+.mt-vstep + .mt-vstep::after {
+    background: var(--mt-state-ready);
+    transform: scaleX(0);
+    transform-origin: left;
+    transition: transform var(--mt-duration-flow) var(--mt-ease);
+}
+
+.mt-vstep[data-reached="true"]::after {
+    transform: scaleX(1);
+}
+
+.mt-vnode {
+    transition:
+        background-color var(--mt-duration-base) var(--mt-ease),
+        border-color var(--mt-duration-base) var(--mt-ease),
+        color var(--mt-duration-base) var(--mt-ease);
+}
+
+/* The branch joins its base: the dotted join is the merge to come, and the green line draws over it once merged. */
+.mt-vroute {
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+
+.mt-vroute .trunk {
+    fill: none;
+    stroke: var(--mt-text-3);
+    stroke-width: 4;
+    stroke-linecap: round;
+}
+
+.mt-vroute .branch {
+    fill: none;
+    stroke: var(--mt-accent);
+    stroke-width: 4;
+    stroke-linecap: round;
+}
+
+.mt-vroute .join {
+    fill: none;
+    stroke: var(--mt-accent);
+    stroke-width: 4;
+    stroke-linecap: round;
+    stroke-dasharray: 2 9;
+    opacity: 0.75;
+}
+
+.mt-vroute .drawn {
+    fill: none;
+    stroke: var(--mt-state-ready);
+    stroke-width: 4;
+    stroke-linecap: round;
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+    transition: stroke-dashoffset var(--mt-duration-flow) var(--mt-ease);
+}
+
+.mt-vroute .start {
+    fill: var(--mt-surface-3);
+    stroke: var(--mt-text-3);
+    stroke-width: 3;
+}
+
+.mt-vroute .tip {
+    fill: var(--mt-surface-3);
+    stroke: var(--mt-accent);
+    stroke-width: 3;
+}
+
+.mt-vroute .end {
+    fill: var(--mt-surface-3);
+    stroke: var(--mt-line-2);
+    stroke-width: 3;
+    transition:
+        stroke var(--mt-duration-base) var(--mt-ease),
+        fill var(--mt-duration-base) var(--mt-ease);
+}
+
+[data-merged="true"] .mt-vroute .drawn {
+    stroke-dashoffset: 0;
+}
+
+[data-merged="true"] .mt-vroute .end {
+    stroke: var(--mt-state-ready);
+    fill: var(--mt-state-ready);
+}
