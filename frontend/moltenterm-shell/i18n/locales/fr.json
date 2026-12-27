@@ -12450,7 +12450,54 @@
                 "mergeTitle": "Ouvrir la fusion groupée sur ces pull requests, la base d'abord : elle montre l'ordre avant que rien ne soit fusionné dans {base}"
             },
             "whenGreenNote": "Les checks tournent encore. Valider place #{number} dans la file de fusion de {base}, qui la fusionne dès qu'ils passent ; un push d'ici là annule la validation.",
-            "whenGreenTitle": "Valider le commit {oid} : la file de fusion le fusionne dès que ses checks passent"
+            "whenGreenTitle": "Valider le commit {oid} : la file de fusion le fusionne dès que ses checks passent",
+            "ticketRef": "Ticket #{number}",
+            "noTicket": "Sans ticket",
+            "ticketCount": {
+                "one": "{count} ticket",
+                "other": "{count} tickets"
+            },
+            "byAgent": "par {agent}",
+            "kind": {
+                "fix": "Correction",
+                "feature": "Fonctionnalité",
+                "task": "Tâche",
+                "subtask": "Sous-tâche",
+                "ticket": "Ticket",
+                "change": "Modification"
+            },
+            "part": {
+                "of": "Partie {n} sur {m} de",
+                "ofSome": "Partie de",
+                "delivers": "Livre une partie de"
+            },
+            "note": {
+                "none": "L'explication n'est pas encore écrite : voici le texte du ticket.",
+                "prtext": "L'explication n'est pas encore écrite : voici le texte de la PR, qui n'a pas de ticket.",
+                "writing": "L'explication est en cours d'écriture. En attendant, le texte du ticket.",
+                "failed": "L'explication n'a pas pu être écrite. Voici le texte du ticket.",
+                "noagent": "Aucun agent ne peut écrire l'explication ici. Voici le texte du ticket.",
+                "stale": "Écrite pour un commit plus ancien ou un ancien texte du ticket.",
+                "explain": "Expliquer en {language}",
+                "askAgain": "Expliquer à nouveau en {language}",
+                "retry": "Réessayer"
+            },
+            "tech": {
+                "cause": "Cause",
+                "fix": "Correction",
+                "approach": "Approche",
+                "changes": "Changements",
+                "tests": "Tests",
+                "left": "Reste à faire"
+            },
+            "size": {
+                "one": "{count} fichier",
+                "other": "{count} fichiers"
+            },
+            "moreFiles": {
+                "one": "et {count} autre, dans la revue",
+                "other": "et {count} autres, dans la revue"
+            }
         },
         "view": {
             "viewName": "Revue",
