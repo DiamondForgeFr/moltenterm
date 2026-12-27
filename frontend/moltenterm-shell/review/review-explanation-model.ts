@@ -301,8 +301,14 @@ function noteOf(t: Translate, input: ExplainInput, hasTicket: boolean): ExplainN
     switch (e?.state) {
         case "writing":
             return { code: "writing", text: t("review.validate.note.writing"), ask: "" };
-        case "failed":
-            return { code: "failed", text: t("review.validate.note.failed"), ask: ask("review.validate.note.retry") };
+        case "failed": {
+            const why = e.reason ? t(`review.validate.note.why.${e.reason}`) : "";
+            return {
+                code: "failed",
+                text: why ? t("review.validate.note.failedWhy", { why }) : t("review.validate.note.failed"),
+                ask: e.retry ? ask("review.validate.note.retry") : "",
+            };
+        }
         case "noagent":
             return { code: "noagent", text: t("review.validate.note.noagent"), ask: "" };
     }

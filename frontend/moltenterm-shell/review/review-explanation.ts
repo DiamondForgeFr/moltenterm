@@ -8,6 +8,29 @@
 
 export type PrExplanationState = "none" | "writing" | "ready" | "failed" | "noagent";
 
+// Why a text is missing or could not be renewed: wavesrv's reasons (pkg/molten/prexplain/explain.go), then `unavailable`
+// for the route itself not answering. The window words each one; a code is never shown.
+export type PrExplanationReason =
+    | "agent"
+    | "noforge"
+    | "network"
+    | "timeout"
+    | "run"
+    | "invalid"
+    | "toolarge"
+    | "busy"
+    | "cap"
+    | "unavailable";
+
+export interface PrExplanationTech {
+    cause?: string;
+    fix?: string;
+    approach?: string;
+    changes?: string;
+    tests?: string;
+    left?: string;
+}
+
 export interface PrExplanation {
     state: PrExplanationState;
     // The language the text is written in.
@@ -18,5 +41,8 @@ export interface PrExplanation {
     goal?: string;
     done?: string;
     // The developer's part; an absent field shows no row.
-    tech?: { cause?: string; fix?: string; approach?: string; changes?: string; tests?: string; left?: string };
+    tech?: PrExplanationTech;
+    reason?: PrExplanationReason;
+    // Asking again can help: the window offers "Try again" on a failure only when it is set.
+    retry?: boolean;
 }

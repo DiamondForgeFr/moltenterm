@@ -305,7 +305,7 @@ describe("where the words of the step come from", () => {
     });
 
     it("after a failure it says so in one sentence and offers to try again", () => {
-        const view = buildExplanation(en, input({ explanation: { state: "failed" } }));
+        const view = buildExplanation(en, input({ explanation: { state: "failed", retry: true } }));
         expect(view.note).toMatchObject({ code: "failed", ask: "Try again" });
     });
 

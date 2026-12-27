@@ -74,6 +74,7 @@ import {
 } from "./review-client";
 import { askAssistedReview } from "../reviews/assisted-review-ask";
 import { watchAssistRequests } from "./review-assist";
+import { wireExplanationSource } from "./review-explanation-wire";
 import { watchFileRequests } from "./review-file-request";
 import { attachDiffActions, DiffActions } from "./review-diff-actions";
 import {
@@ -312,6 +313,7 @@ export abstract class ReviewTabModel implements ViewModel {
         this.nodeModel = nodeModel;
         const blockAtom = WOS.getWaveObjectAtom<Block>(WOS.makeORef("block", blockId));
         this.prAtom = atom((get) => (get(blockAtom)?.meta?.[ReviewPrMetaKey] as ReviewPrInfo) ?? null);
+        wireExplanationSource();
         this.validator = new ReviewValidateModel(this.prAtom, this.stateAtom, {
             inTab: true,
             reviewNewCommits: () => this.showNewCommits(),

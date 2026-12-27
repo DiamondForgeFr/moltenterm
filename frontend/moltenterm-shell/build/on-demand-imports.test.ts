@@ -65,6 +65,8 @@ describe("on-demand modules stay out of the entry chunk (#2200)", () => {
         // The security fix block of the Integration list (FR-REV-036 AC17, #2591) loads when a dependency scan fails on
         // advisories no pull request caused.
         ["../reviews/reviews-view.tsx", "./reviews-security-fix"],
+        // The client of a pull request's explanation (FR-REV-039, #3129) loads the first time a Validate window reads or asks.
+        ["../review/review-explanation-wire.ts", "./explanation-client"],
         // Wave's AI panel brings the AI SDK and zod (#2616): the workspace never mounts it, the app builder draws it.
         ["../lazy/aipanel-lazy.tsx", "@/app/aipanel/aipanel"],
         // The sysinfo chart's libraries, d3 with them, load when the first chart mounts (#2616).

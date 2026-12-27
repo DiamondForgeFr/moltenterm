@@ -7,7 +7,8 @@
 // the Explanation), ?state=plan|problem|conflict|stacked|queued|running|merged|needs|kept|notrun|running-cleanup,
 // ?rebase=asking|asked|failed (what became of Rebase with the agent), ?written=1 (the explanation the agent wrote),
 // ?theme=light, ?lang=fr, ?width=360 (a narrow window). The technical summary opens with a click: the preview has no
-// settings to read its fold from.
+// settings to read its fold from. ?explanation=none|writing|ready|stale|failed|failedfinal|noagent shows one state of the
+// explanation (FR-REV-039) with an agent that can write it, whose Explain asks answer "being written".
 
 import { globalStore } from "@/app/store/jotaiStore";
 import { atom, PrimitiveAtom } from "jotai";
@@ -22,6 +23,7 @@ import type {
 } from "../../moltenterm-shell/review/review-client";
 import type { ExplainFacts, ExplainParent, ExplainTicket } from "../../moltenterm-shell/review/review-explain-facts";
 import type { PrExplanation } from "../../moltenterm-shell/review/review-explanation";
+import { setExplanationSource } from "../../moltenterm-shell/review/review-explanation-source";
 import { ValidateSheet } from "../../moltenterm-shell/review/review-validate";
 import { ReviewValidateModel, type ReviewValidateState } from "../../moltenterm-shell/review/review-validate-model";
 import { phrase } from "../../moltenterm-shell/i18n/phrase";
@@ -135,6 +137,25 @@ const Explanation: PrExplanation = {
         left: "Nothing.",
     },
 };
+
+const Lang = params.get("lang") ?? "en";
+
+const States: Record<string, PrExplanation | undefined> = {
+    none: undefined,
+    writing: { state: "writing", lang: Lang },
+    ready: { ...Explanation, lang: Lang },
+    stale: { ...Explanation, lang: Lang, stale: true },
+    failed: { state: "failed", lang: Lang, reason: "timeout", retry: true },
+    failedfinal: { state: "failed", lang: Lang, reason: "toolarge" },
+    noagent: { state: "noagent", lang: Lang, reason: "agent" },
+};
+const Chosen = params.get("explanation");
+if (Chosen != null) {
+    setExplanationSource({
+        read: async () => States[Chosen] ?? null,
+        ask: async () => ({ state: "writing", lang: Lang }),
+    });
+}
 
 const okChecks: ReviewMergeCheck[] = [
     { id: "open", state: "ok" },
@@ -349,7 +370,7 @@ globalStore.set(model.validateAtom, {
     override: false,
     plan: merged ? undefined : Plan,
     facts: Facts,
-    explanation: Written ? Explanation : undefined,
+    explanation: Chosen != null ? States[Chosen] : Written ? Explanation : undefined,
     clicked: record()?.planid,
     rebase: RebaseState,
     result: merged ? true : undefined,

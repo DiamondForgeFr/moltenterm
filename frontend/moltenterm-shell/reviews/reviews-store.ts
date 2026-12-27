@@ -19,6 +19,7 @@ import { openMoltentermView } from "../open-view";
 import { showTabFromHere } from "../opener-tab";
 import { requestAssist } from "../review/review-assist";
 import { panelOf } from "../review/review-explanation-model";
+import { wireExplanationSource } from "../review/review-explanation-wire";
 import { requestFile } from "../review/review-file-request";
 import type { ReviewCleanupPr, ReviewCleanupResult } from "../review/review-cleanup";
 import {
@@ -198,6 +199,7 @@ export class ReviewsModel {
             return;
         }
         this.closeValidateSheet();
+        wireExplanationSource();
         const opened = openSheetValidate(
             reviewPrInfo(dir, pr, repoName),
             () => this.openPullRequestReview(dir, pr, repoName),
