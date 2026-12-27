@@ -37,7 +37,6 @@ export type MergeStepProps = {
     checks: ValidateStep;
     merge: ValidateStep;
     notes: PlanNotes;
-    repair: string;
     stacked: string;
     held: "held" | "in" | null;
     queued: BatchItem | null;
@@ -266,11 +265,6 @@ export function MergeStep(props: MergeStepProps) {
                     />
                     <span>{props.overrideText}</span>
                 </label>
-            ) : null}
-            {props.repair ? (
-                <Callout tone="warning" compact plain role="status" data-testid="validate-release-repair">
-                    {props.repair}
-                </Callout>
             ) : null}
             {props.stacked ? (
                 <Callout tone="warning" compact plain role="status" data-testid="validate-stacked">
