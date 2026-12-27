@@ -1522,6 +1522,7 @@ export abstract class ReviewTabModel implements ViewModel {
 
     dispose() {
         this.startPrompt.answer(false);
+        this.validator.stopExplanation();
         this.stop();
     }
 }

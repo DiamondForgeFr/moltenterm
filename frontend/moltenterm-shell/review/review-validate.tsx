@@ -239,6 +239,10 @@ function ValidateWindow({ model, v, pr, state, queueRun }: WindowProps) {
             fireAndForget(() => model.loadFacts());
         }
     }, [running, cleanupEnded, model]);
+    // The explanation is written in the interface's language: when it changes while the window is open, it is read again.
+    useEffect(() => {
+        model.languageChanged(locale);
+    }, [model, locale]);
 
     const explanation = buildExplanation(t, {
         prNumber: pr.number,
