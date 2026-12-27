@@ -9,6 +9,7 @@ import { atoms } from "@/app/store/global";
 import { globalStore } from "@/app/store/jotaiStore";
 import { fireAndForget } from "@/util/util";
 import { atom, Atom, PrimitiveAtom } from "jotai";
+import { getLocale } from "../i18n/i18n";
 import { BatchRuns, queueValidated } from "../reviews/reviews-batch-client";
 import { errorPhrase, type Phrase } from "../i18n/phrase";
 import { reviewsGet } from "../reviews/reviews-client";
@@ -31,7 +32,13 @@ import {
 import type { ExplainFacts } from "./review-explain-facts";
 import type { ExplainPanelTicket } from "./review-explanation-model";
 import type { PrExplanation } from "./review-explanation";
-import { explanationSource } from "./review-explanation-source";
+import {
+    ExplanationHint,
+    explanationSource,
+    ExplanationSource,
+    knownTickets,
+    sameLanguage,
+} from "./review-explanation-source";
 import { chosenMethod, mergeRunning, queuesOnClick } from "./review-merge";
 import { closePanels } from "./review-panels";
 import type { WindowStepId } from "./review-validate-flow";
@@ -142,6 +149,11 @@ export class ReviewValidateModel {
     rowHead?: string;
     // Counts the openings of the window, so the facts GitHub answers to a former one never land in the next.
     opening = 0;
+    // The explanation's reads: which one is the latest (an answer to an earlier one, or to a window closed since, never
+    // shows), the language the last one was made in, and what stops listening to the source's events.
+    explanationLang?: string;
+    explanationRead = 0;
+    explanationStop?: () => void;
 
     constructor(prAtom: Atom<ReviewPrInfo>, stateAtom: PrimitiveAtom<ReviewState>, host: ReviewValidateHost) {
         this.prAtom = prAtom;
@@ -276,9 +288,13 @@ export class ReviewValidateModel {
             return;
         }
         const current = this.inOpening(this.opening);
+        this.followExplanation(pr, source, current);
+        const language = getLocale();
+        const hint = this.explanationHint();
+        this.explanationLang = language;
+        const read = ++this.explanationRead;
         try {
-            const explanation = await source.read(pr);
-            globalStore.set(this.validateAtom, (v) => (current(v) ? { ...v, explanation } : v));
+            this.takeExplanation(await source.read(pr, hint), pr, language, hint, read, current);
         } catch (e) {
             console.log("[review] the explanation could not be read", e);
         }
@@ -292,18 +308,88 @@ export class ReviewValidateModel {
             return;
         }
         const current = this.inOpening(this.opening);
+        const hint = this.explanationHint();
+        this.explanationLang = language;
+        const read = ++this.explanationRead;
         globalStore.set(this.validateAtom, (v) => ({ ...v, explaining: true }));
         try {
-            const explanation = await source.ask(pr, language);
-            globalStore.set(this.validateAtom, (v) => (current(v) ? { ...v, explanation } : v));
+            this.takeExplanation(await source.ask(pr, language, hint), pr, language, hint, read, current);
         } catch (e) {
             console.log("[review] the explanation could not be asked", e);
-            globalStore.set(this.validateAtom, (v) =>
-                current(v) ? { ...v, explanation: { state: "failed", lang: language } } : v
-            );
+            const failed: PrExplanation = { state: "failed", lang: language, reason: "unavailable", retry: true };
+            this.takeExplanation(failed, pr, language, hint, read, current);
         } finally {
             globalStore.set(this.validateAtom, (v) => (current(v) ? { ...v, explaining: false } : v));
         }
+    }
+
+    // What the window knows of the PR for the source: the head it shows, and the tickets it knows the PR is for.
+    explanationHint(): ExplanationHint {
+        const pr = this.pr();
+        const facts = globalStore.get(this.validateAtom).facts;
+        return {
+            headoid: pr?.headoid || facts?.headoid || undefined,
+            tickets: knownTickets(pr?.ticket, this.host.panel?.ticket?.number, facts?.ticket, facts?.closing),
+        };
+    }
+
+    // An answer shows only while the window is open and when it is the latest read, for the PR, the language and the head
+    // the window shows now: a slower answer of an earlier read, of a window closed since, or for another PR, head or
+    // language is dropped.
+    takeExplanation(
+        explanation: PrExplanation,
+        pr: ReviewPrInfo,
+        language: string,
+        hint: ExplanationHint,
+        read: number,
+        current: (v: ReviewValidateState) => boolean
+    ) {
+        if (read !== this.explanationRead || !current(globalStore.get(this.validateAtom))) {
+            return;
+        }
+        const now = this.pr();
+        if (now?.repo !== pr.repo || now?.number !== pr.number) {
+            return;
+        }
+        if (!sameLanguage(language, getLocale())) {
+            return;
+        }
+        if (explanation?.lang && !sameLanguage(explanation.lang, language)) {
+            return;
+        }
+        if (hint.headoid && hint.headoid !== this.explanationHint().headoid) {
+            return;
+        }
+        globalStore.set(this.validateAtom, (v) => (current(v) ? { ...v, explanation } : v));
+    }
+
+    // The source tells when the agent finished or failed, while the window is open and no longer: what it tells is the
+    // latest state, and goes through the same checks as an answer.
+    followExplanation(pr: ReviewPrInfo, source: ExplanationSource, current: (v: ReviewValidateState) => boolean) {
+        if (this.explanationStop != null || source.subscribe == null || !current(globalStore.get(this.validateAtom))) {
+            return;
+        }
+        this.explanationStop = source.subscribe(pr, (explanation) => {
+            const read = ++this.explanationRead;
+            this.takeExplanation(explanation, pr, getLocale(), this.explanationHint(), read, current);
+        });
+    }
+
+    stopExplanation() {
+        this.explanationStop?.();
+        this.explanationStop = null;
+        this.explanationLang = null;
+        this.explanationRead++;
+    }
+
+    // The interface language changed while the window is open: the text shown is in the other one and goes, then the
+    // source is read again in the new language.
+    languageChanged(language: string) {
+        if (this.explanationLang == null || sameLanguage(language, this.explanationLang)) {
+            return;
+        }
+        globalStore.set(this.validateAtom, (v) => (v.open ? { ...v, explanation: undefined, explaining: false } : v));
+        fireAndForget(() => this.loadExplanation());
     }
 
     // The Explanation's Assisted review: the Integration panel's own confirmation, then the review. The window closes
@@ -385,6 +471,7 @@ export class ReviewValidateModel {
 
     closeValidate() {
         this.opening++;
+        this.stopExplanation();
         globalStore.set(this.validateAtom, ClosedSheet);
     }
 
@@ -548,6 +635,7 @@ export function openSheetValidate(
         model,
         stop: () => {
             stopped = true;
+            model.stopExplanation();
             unsub();
         },
     };

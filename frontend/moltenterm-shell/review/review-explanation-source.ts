@@ -36,3 +36,21 @@ export function setExplanationSource(source: ExplanationSource): void {
 export function explanationSource(): ExplanationSource {
     return current;
 }
+
+// The tickets the window knows the PR is for, in the order it trusts them, three at most (what the route reads): the
+// PR's own, the Integration row's, then what GitHub said it closes.
+export function knownTickets(...lists: (readonly (number | undefined)[] | number | undefined)[]): number[] {
+    const rtn: number[] = [];
+    for (const item of lists) {
+        for (const n of Array.isArray(item) ? item : [item]) {
+            if (typeof n === "number" && Number.isInteger(n) && n > 0 && !rtn.includes(n)) {
+                rtn.push(n);
+            }
+        }
+    }
+    return rtn.slice(0, 3);
+}
+
+export function sameLanguage(a: string | undefined, b: string | undefined): boolean {
+    return (a ?? "").toLowerCase() === (b ?? "").toLowerCase();
+}
