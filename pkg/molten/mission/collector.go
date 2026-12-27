@@ -32,6 +32,7 @@ import (
 	"github.com/wavetermdev/waveterm/pkg/molten/materials"
 	"github.com/wavetermdev/waveterm/pkg/molten/milestones"
 	"github.com/wavetermdev/waveterm/pkg/molten/perfcounters"
+	"github.com/wavetermdev/waveterm/pkg/molten/prexplain"
 	"github.com/wavetermdev/waveterm/pkg/molten/railorder"
 	"github.com/wavetermdev/waveterm/pkg/molten/release"
 	"github.com/wavetermdev/waveterm/pkg/molten/resources"
@@ -927,6 +928,8 @@ func Start() {
 	companion.Start()
 	// The companion's Tasks block reads the project's active milestone (#2392).
 	milestones.Start()
+	// The explanation of a pull request in the Validate window (FR-REV-039, #3129).
+	prexplain.Start()
 	// The workspace task checkpoint (FR-CONT-007) updates from the agents' turns the companion reads.
 	checkpoint.Start()
 	// The materials registry (FR-MAT-001) reads the signals of the sessions the checkpoint follows.
