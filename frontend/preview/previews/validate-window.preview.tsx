@@ -229,7 +229,7 @@ function cleanup(): ReviewCleanupResult | undefined {
         state: "skipped",
         code: "kept",
         path: "/work/414",
-        confirm: { branch: Branch, path: "/work/414", files: 2, commits: 0 },
+        confirm: { sha: "1111111111111111111111111111111111111111", changecount: 2, unpushed: 0, ignoredfilecount: 0 },
     } as ReviewCleanupStepResult;
     const steps: ReviewCleanupStepResult[] = [
         { id: "pr", state: "done", code: "merged", base: "develop" },

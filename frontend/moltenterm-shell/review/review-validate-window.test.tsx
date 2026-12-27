@@ -551,7 +551,7 @@ describe("the Cleanup (AC7, AC8, AC9)", () => {
                     state: "skipped",
                     code: "kept",
                     path: "/w/414",
-                    confirm: { branch: Pr.headref, path: "/w/414", files: 2, commits: 0 },
+                    confirm: { sha: Head, changecount: 2, unpushed: 0, ignoredfilecount: 0 },
                 } as ReviewCleanupStepResult,
             }),
         });
@@ -768,7 +768,7 @@ describe("assistive technology and layout (AC10)", () => {
 
     it("moves with a duration that is a token, so reduced motion shows the state at once", () => {
         const css = readFileSync(join(__dirname, "review-validate.css"), "utf8");
-        const durations = css.match(/transition[^;]*;/gs) ?? [];
+        const durations = css.match(/transition[^;]*;/g) ?? [];
         expect(durations.length).toBeGreaterThan(0);
         for (const line of durations) {
             expect(line).not.toMatch(/\b\d+(\.\d+)?m?s\b/);
