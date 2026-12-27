@@ -252,10 +252,16 @@ describe("the explanation's states, with an agent that can write it", () => {
             setExplanationSource(fakeSource);
             for (const explanation of [Written, { ...Written, stale: true }]) {
                 const html = render(explanation, lang);
-                const byline = words(html.match(/<p[^>]*data-testid="validate-byline"[^>]*>([\s\S]*?)<\/p>/)?.[1] ?? "");
+                const byline = words(
+                    html.match(/<p[^>]*data-testid="validate-byline"[^>]*>([\s\S]*?)<\/p>/)?.[1] ?? ""
+                );
                 expect(byline).toBe(Line[lang]);
             }
-            for (const explanation of [undefined, { state: "writing" } as PrExplanation, { state: "failed", retry: true } as PrExplanation]) {
+            for (const explanation of [
+                undefined,
+                { state: "writing" } as PrExplanation,
+                { state: "failed", retry: true } as PrExplanation,
+            ]) {
                 expect(render(explanation, lang)).not.toContain("validate-byline");
             }
             setExplanationSource(null);
@@ -266,7 +272,9 @@ describe("the explanation's states, with an agent that can write it", () => {
         for (const lang of ["en", "fr"] as const) {
             setExplanationSource(fakeSource);
             for (const row of Rows.filter((r) => r.ask != null)) {
-                const tip = buttonOf(render(row.explanation, lang), "validate-explain-ask").match(/data-tip="([^"]*)"/)?.[1];
+                const tip = buttonOf(render(row.explanation, lang), "validate-explain-ask").match(
+                    /data-tip="([^"]*)"/
+                )?.[1];
                 expect(tip, `${lang} ${row.name}`).toBeTruthy();
                 expect(tip).toContain(lang === "en" ? "commit messages" : "messages de commit");
                 expect(tip).toContain(lang === "en" ? "changed lines" : "lignes modifiées");

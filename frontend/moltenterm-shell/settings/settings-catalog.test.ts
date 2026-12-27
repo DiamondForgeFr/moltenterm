@@ -15,8 +15,8 @@ import { SuiteIcons } from "../suite/suite-icons";
 import {
     buildCatalog,
     clampSetting,
-    confirmedOn,
     ConfirmConsentKeys,
+    confirmedOn,
     ConfirmOnKeys,
     consentMeta,
     groupEntries,

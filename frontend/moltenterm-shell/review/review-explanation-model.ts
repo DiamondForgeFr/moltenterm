@@ -331,7 +331,12 @@ function noteOf(t: Translate, input: ExplainInput, hasTicket: boolean): ExplainN
             return { code: "noagent", text: t("review.validate.note.noagent"), ask: "", tip: "" };
     }
     if (!hasTicket) {
-        return { code: "prtext", text: t("review.validate.note.prtext"), ask: ask("review.validate.note.explain"), tip };
+        return {
+            code: "prtext",
+            text: t("review.validate.note.prtext"),
+            ask: ask("review.validate.note.explain"),
+            tip,
+        };
     }
     if (e?.state === "none" && e.reason === "cap") {
         return { code: "none", text: t("review.validate.note.capped"), ask: ask("review.validate.note.explain"), tip };

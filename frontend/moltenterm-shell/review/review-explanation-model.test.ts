@@ -312,7 +312,10 @@ describe("where the words of the step come from", () => {
     });
 
     it("offers to try again after a failure that is final too: a click tries again, whatever it was", () => {
-        const view = buildExplanation(en, input({ explanation: { state: "failed", reason: "toolarge", retry: false } }));
+        const view = buildExplanation(
+            en,
+            input({ explanation: { state: "failed", reason: "toolarge", retry: false } })
+        );
         expect(view.note).toMatchObject({ code: "failed", ask: "Try again" });
         expect(view.note.tip).toBe(en("review.validate.note.sends"));
     });
