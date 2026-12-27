@@ -5,6 +5,7 @@
     },
     "language": {
         "name": "Français",
+        "nameInSentence": "français",
         "system": "Comme le système ({name})",
         "add": "Ajouter une langue",
         "addCopied": "Demande copiée",
