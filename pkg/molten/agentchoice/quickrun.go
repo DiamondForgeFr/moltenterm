@@ -21,11 +21,17 @@ const maxQuickOutput = 64 << 10
 // into words (#2392). They come after --tools "" as a second lock, for a Claude Code that would not know that flag.
 var ClaudeNoReadTools = []string{"Read", "Glob", "Grep", "LS", "Task", "Agent", "Skill", "ToolSearch", "NotebookRead", "TodoWrite"}
 
+// ClaudeNoHooksSettings is the extra settings a text-only run loads: the user's hooks (--setting-sources user still loads
+// them) would run commands with the text of a stranger in their payload, so none runs (#3129). A --settings value ranks
+// above the user's own settings, and the sign-in is no setting: it stays.
+const ClaudeNoHooksSettings = `{"disableAllHooks":true}`
+
 // TextOnlyPrintArgv is the form of an agent that answers from its prompt alone, with no tool at all (#2392): the prompt
 // holds text anyone can write (a ticket's title and body). Claude Code takes `--tools ""`, its documented "no built-in
-// tool" (claude --help, 2.1.x), on top of the quick read-only form and a deny list of every reading tool. Codex has no
-// documented switch that takes its shell and every file-reading tool away (its read-only sandbox still reads anywhere),
-// so it has no such form, like the agents without a quick one: nil.
+// tool" (claude --help, 2.1.x), on top of the quick read-only form and a deny list of every reading tool, and runs no
+// hook of the user's (ClaudeNoHooksSettings). Both come before --disallowed-tools, which takes every argument after it.
+// Codex has no documented switch that takes its shell and every file-reading tool away (its read-only sandbox still
+// reads anywhere), so it has no such form, like the agents without a quick one: nil.
 func TextOnlyPrintArgv(id string, dirs ...string) []string {
 	if id != molten.AgentIdClaude {
 		return nil
@@ -34,7 +40,7 @@ func TextOnlyPrintArgv(id string, dirs ...string) []string {
 	if argv == nil {
 		return nil
 	}
-	rtn := append(append([]string{}, argv[:2]...), "--tools", "")
+	rtn := append(append([]string{}, argv[:2]...), "--tools", "", "--settings", ClaudeNoHooksSettings)
 	rtn = append(rtn, argv[2:]...)
 	return append(rtn, ClaudeNoReadTools...)
 }
