@@ -76,17 +76,17 @@ describe("Validate on a PR stacked on an open one (#2953)", () => {
 
     it("says so in a plain sentence that names the other PR", () => {
         expect(stackedText(plan())).toBe(
-            "#2940 is built on #2939, which is still open: merged alone, it would bring #2939's commits into develop with it. Merge them in order, #2939 first, or open #2939."
+            "PR #2940 is built on PR #2939, which is still open: merged alone, it would bring PR #2939's commits into develop with it. Merge them in order, PR #2939 first, or open PR #2939."
         );
         expect(checkDetail(t, plan().checks[1])).toBe(
-            "Built on #2939, still open: merged alone, it would bring #2939's commits into develop."
+            "Built on PR #2939, still open: merged alone, it would bring PR #2939's commits into develop."
         );
     });
 
     it("never merges it alone", () => {
         const p = plan();
         expect(canClickMerge(p, true, null, "rebase")).toBe(false);
-        expect(mergeDisabledReason(p, false, null, "rebase")).toContain("Built on #2939");
+        expect(mergeDisabledReason(p, false, null, "rebase")).toContain("Built on PR #2939");
         const checks = buildValidateSteps(t, {
             plan: p,
             record: null,
@@ -95,7 +95,8 @@ describe("Validate on a PR stacked on an open one (#2953)", () => {
             baseref: p.baseref,
         })[0];
         expect(checks.state).toBe("failed");
-        expect(checks.rows.find((r) => r.id === "stacked")?.label).toBe("Not built on another open pull request");
+        expect(checks.rows.find((r) => r.id === "stacked")?.label).toBe("Built on another open pull request");
+        expect(checks.rows.find((r) => r.id === "stacked")?.lines).toEqual([]);
     });
 
     it("offers the two ways out: open the other one, or merge both in order through the group merge", () => {
@@ -103,7 +104,7 @@ describe("Validate on a PR stacked on an open one (#2953)", () => {
             <StackedWaysOut model={{ prAtom: atom(Pr), closeValidate: () => {} }} plan={plan()} />
         );
         expect(html).toContain('data-testid="validate-stacked-open"');
-        expect(html).toContain("Open #2939");
+        expect(html).toContain("Open PR #2939");
         expect(html).toContain('data-testid="validate-stacked-merge"');
         expect(html).toContain("Merge both in order");
         expect(html).not.toContain('data-testid="validate-merge"');

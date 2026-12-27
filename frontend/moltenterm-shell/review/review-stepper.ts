@@ -9,6 +9,7 @@
 
 import type { I18nVars } from "../i18n/i18n-core";
 import { serverText } from "../i18n/server-text";
+import { fateOf, knownCleanupCode } from "./review-cleanup-codes";
 import { viewNameText } from "../workspace-views/workspace-views-model";
 import type {
     ReviewCleanupPanel,
@@ -73,15 +74,35 @@ export function listNames(t: Translate, names: string[], total?: number, shown =
     return more > 0 ? t("review.validate.andMore", { names: list, count: more }) : list;
 }
 
-// prList names PRs by number: "#6, #8".
-export function prList(numbers: (string | number)[]): string {
-    return (numbers ?? []).map((n) => `#${n}`).join(", ");
+// prRef writes a PR with its word, so a bare number never stands for it: "PR #6".
+export function prRef(t: Translate, number: string | number): string {
+    return t("review.validate.prRef", { number });
+}
+
+// prList names PRs by number, each with its word: "PR #6, PR #8".
+export function prList(t: Translate, numbers: (string | number)[]): string {
+    return (numbers ?? []).map((n) => prRef(t, n)).join(", ");
 }
 
 // --- checks ---
 
-export function checkLabel(t: Translate, check: ReviewMergeCheck): string {
-    return t(`review.validate.check.${check.id}`);
+// The checks whose waiting state has a name of its own: the others only ever wait on one of these.
+const WaitingChecks = new Set(["ci", "conflict", "blocked"]);
+
+// checkLabel says what the check found. A check that passes says what is so ("CI is green"); one that does not says what
+// is wrong, never the success it missed, since the line reads as true whatever its mark (#3128). base: the plan's, for a
+// check that does not carry it.
+export function checkLabel(t: Translate, check: ReviewMergeCheck, base?: string): string {
+    const vars = { base: check.base || base || t("review.validate.baseBranch") };
+    switch (check.state) {
+        case "ok":
+            return t(`review.validate.check.${check.id}`);
+        case "pending":
+            return WaitingChecks.has(check.id)
+                ? t(`review.validate.checkWait.${check.id}`, vars)
+                : t(`review.validate.checkNot.${check.id}`, vars);
+    }
+    return t(`review.validate.checkNot.${check.id}`, vars);
 }
 
 export function checkDetail(t: Translate, check: ReviewMergeCheck): string {
@@ -103,8 +124,6 @@ export function checkDetail(t: Translate, check: ReviewMergeCheck): string {
             return check.local
                 ? t("review.validate.checkCode.passedLocal", { count: check.count ?? 0, local: check.local })
                 : t("review.validate.checkCode.passed", { count: check.count ?? 0 });
-        case "conflicting":
-            return t("review.validate.checkCode.conflicting", { base: check.base ?? "" });
         case "computing":
             return t("review.validate.checkCode.computing");
         case "blocked":
@@ -120,7 +139,7 @@ export function checkDetail(t: Translate, check: ReviewMergeCheck): string {
         case "mergecommit":
             return t("review.validate.checkCode.mergecommit", { base: check.base ?? "" });
         case "stacked":
-            return t("review.validate.checkCode.stacked", { prs: prList(check.names), base: check.base ?? "" });
+            return t("review.validate.checkCode.stacked", { prs: prList(t, check.names), base: check.base ?? "" });
         case "changes":
             return t("review.validate.checkCode.changes");
         case "threadsopen":
@@ -146,12 +165,13 @@ function checkRowState(state: ReviewCheckState): StepState {
 }
 
 // blockingText says why Merge is disabled: the blocking check and its detail.
-export function blockingText(t: Translate, check: ReviewMergeCheck): string {
+export function blockingText(t: Translate, check: ReviewMergeCheck, base?: string): string {
     if (check == null) {
         return t("review.merge.checkFails");
     }
     const detail = checkDetail(t, check);
-    return detail ? `${checkLabel(t, check)}: ${detail}` : checkLabel(t, check);
+    const label = checkLabel(t, check, base);
+    return detail ? `${label}: ${detail}` : label;
 }
 
 function checksStep(t: Translate, plan: ReviewMergePlan, record: ReviewMergeRecord): ValidateStep {
@@ -167,11 +187,13 @@ function checksStep(t: Translate, plan: ReviewMergePlan, record: ReviewMergeReco
         step.lines.push(record != null ? t("review.validate.checks.passedBefore") : t("review.validate.readingGithub"));
         return step;
     }
+    // A PR built on an open one says so once, in the sentence of the window that names both and the two ways out.
+    const stackedSaid = (plan.stacked ?? []).length > 0;
     step.rows = plan.checks.map((c) => {
-        const detail = checkDetail(t, c);
+        const detail = c.code === "stacked" && stackedSaid ? "" : checkDetail(t, c);
         // A branch GitHub cannot rebase (#2946) needs the developer's choice: the agent's linear rebase or another method.
         const state: StepState = c.code === "mergecommit" ? "needs" : checkRowState(c.state);
-        return { id: c.id, label: checkLabel(t, c), state, lines: detail ? [detail] : [] };
+        return { id: c.id, label: checkLabel(t, c, plan.baseref), state, lines: detail ? [detail] : [] };
     });
     // A row still running (CI, GitHub computing) waits; it does not need the developer (#925).
     const problems = step.rows.filter((r) => r.state === "failed" || r.state === "needs").length;
@@ -231,7 +253,7 @@ export function mergeOutcomeText(t: Translate, record: ReviewMergeRecord, basere
         case "cannotrebase":
             return t("review.validate.outcome.cannotrebase", vars);
         case "check":
-            return t("review.validate.outcome.check", { reason: blockingText(t, record.blocking) });
+            return t("review.validate.outcome.check", { reason: blockingText(t, record.blocking, baseref) });
         case "cifailed":
             return t("review.validate.outcome.cifailed", { names: listNames(t, record.names ?? []) });
         case "newred":
@@ -389,7 +411,7 @@ function rowState(step: ReviewCleanupStepResult): StepState {
         case "failed":
             return "failed";
         case "skipped":
-            return step.code === "kept" || step.code === "inuse" || trunkRefused(step) ? "needs" : "skipped";
+            return fateOf(step) === "kept" || trunkRefused(step) ? "needs" : "skipped";
     }
     // planned: what has nothing to do is already known.
     if (step?.code && step.code !== "willremove") {
@@ -525,7 +547,12 @@ function cleanupRowText(t: Translate, step: ReviewCleanupStepResult, branch: str
         return [step.reason || step.message];
     }
     const trunkLine = step.id === "local-trunk" && step.state !== "planned" ? localTrunkText(t, step, vars) : null;
-    const lines = [trunkLine ?? t(key, vars)];
+    if (step.code && step.state !== "planned" && !knownCleanupCode(step.code)) {
+        return [t("review.validate.cleanup.notDone", { code: step.code })];
+    }
+    const text = trunkLine ?? t(key, vars);
+    // A code this step has no sentence for is told as not done, never as the key.
+    const lines = [text === key ? t("review.validate.cleanup.notDone", { code: step.code || "none" }) : text];
     lines.push(...panelLines(t, step.panels));
     if (step.code === "kept") {
         lines.push(...lossLines(t, step.loss));
@@ -733,7 +760,7 @@ function othersStep(
         .filter((pr) => !!pr.flag)
         .map((pr) => ({
             id: `pr-${pr.number}`,
-            label: `#${pr.number} ${pr.branch}`,
+            label: `${prRef(t, pr.number)} ${pr.branch}`,
             state: otherPrRowState(pr),
             lines: [otherPrText(t, pr, prBase)],
             error: pr.error ? serverText(pr.errortext, pr.error) : undefined,

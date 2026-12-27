@@ -218,7 +218,6 @@ export function ExplainStep(props: ExplainStepProps) {
             {view.note != null ? (
                 <p
                     className="mt-4 mb-0 flex items-start gap-2 text-12 leading-[18px] text-muted"
-                    role="status"
                     data-testid="validate-note"
                     data-note={view.note.code}
                 >

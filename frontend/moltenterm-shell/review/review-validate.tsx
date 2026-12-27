@@ -6,12 +6,13 @@
 // (NFR-REV-003), and Cleanup tells what the merge left to put away. The merge's progress and the cleanup's outcome fill the
 // same steps from the review store. The state of the steps, the nodes and the footers is review-validate-flow.ts's.
 
-import { fireAndForget } from "@/util/util";
+import { cn, fireAndForget } from "@/util/util";
 import { useAtomValue } from "jotai";
 import { ArrowLeft, ArrowRight, Code, GitMerge, RefreshCw } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { DialogFrame } from "../dialog-frame";
 import { useLocale, useT } from "../i18n/i18n";
+import { useWordPhrase } from "../i18n/phrase";
 import { languageName } from "../i18n/i18n-core";
 import { usePanelOrigin } from "../panel-cta";
 import { useBatchRun } from "../reviews/reviews-batch-client";
@@ -24,6 +25,7 @@ import {
     groupHoldOf,
     queueItem,
 } from "../reviews/reviews-batch-model";
+import { ReviewsAskQueue } from "../reviews/reviews-ask-queue";
 import { ReviewsModel } from "../reviews/reviews-store";
 import { MoltenButton } from "../suite/button";
 import { Callout } from "../suite/labels";
@@ -54,27 +56,46 @@ import {
     validateErrorText,
 } from "./review-merge";
 import { shortOid } from "./review-model";
-import { buildValidateSteps } from "./review-stepper";
+import { pressProps } from "./review-press";
+import { buildValidateSteps, prRef } from "./review-stepper";
 import { DraftActions } from "./review-tab-draft";
 import { ReviewTabModel } from "./review-tab-model";
 import { CleanupStep } from "./review-validate-cleanup";
 import { ExplainStep } from "./review-validate-explain";
 import {
     activeStep,
+    afterMerge,
     cleanupHeading,
+    cleanupOutcome,
     cleanupRows,
     FlowState,
+    FocusMoment,
     FooterKind,
     footerKind,
+    rebaseLineOf,
+    factsReadAfterCleanup,
+    headingTakesFocus,
     mergeProblem,
     nodeViews,
     planNotes,
-    WindowStepId,
+    rebaseOffered,
 } from "./review-validate-flow";
 import { MergeStep } from "./review-validate-merge";
 import { ReviewValidateModel, ReviewValidateState } from "./review-validate-model";
 import { useValidateTech } from "./review-validate-prefs";
 import { WindowStepper } from "./review-validate-stepper";
+
+// A footer button never wraps inside itself, nor shrinks: when the window is narrow the footer wraps by whole buttons
+// (DialogFrame's footer is a wrapping row), never an icon above its word.
+export const FooterFit = "shrink-0 rounded-4 px-2 py-1 whitespace-nowrap";
+export const FooterFitPrimary = "shrink-0 rounded-4 py-1 whitespace-nowrap";
+
+// The window follows the asks the Integration panel holds, so a PR an agent is rebasing says so at once. The values are
+// read where they are used (host.rebase.asked); the subscriptions only draw the window again when they change.
+function useRebaseAskWatch() {
+    useAtomValue(ReviewsModel.getInstance().rebaseAsksAtom);
+    useAtomValue(ReviewsAskQueue.getInstance().asksAtom);
+}
 
 export function ValidateButton({ model }: { model: ReviewTabModel }) {
     const t = useT();
@@ -127,6 +148,8 @@ function ValidateWindow({ model, v, pr, state, queueRun }: WindowProps) {
     const t = useT();
     const locale = useLocale();
     const tech = useValidateTech();
+    useRebaseAskWatch();
+    const word = useWordPhrase();
     const headingRef = useRef<HTMLHeadingElement>(null);
     const plan = v.plan;
     // Reopened from the Validated state (#686), the window shows the merge as the store has it.
@@ -145,6 +168,18 @@ function ValidateWindow({ model, v, pr, state, queueRun }: WindowProps) {
         queued == null &&
         held !== "in";
     const disabledReason = mergeDisabledReason(plan, v.override, state?.merge, method);
+    const rebaseAsked = model.host.rebase?.asked() ?? null;
+    const rebase = rebaseOffered({
+        plan,
+        method,
+        override: v.override,
+        record,
+        locked: v.clicked != null,
+        queued: queued != null,
+        held: held != null,
+        asked: rebaseAsked != null || v.rebase?.phase === "asked" || v.rebase?.phase === "asking",
+        available: model.canRebase(),
+    });
     const cleanup: ReviewCleanupResult = record != null ? mergeCleanup(record, state?.cleanup) : null;
     const steps = buildValidateSteps(t, { plan, record, cleanup, headref: pr.headref, baseref, method });
     const locked = record != null || v.clicked != null || queued != null;
@@ -153,37 +188,56 @@ function ValidateWindow({ model, v, pr, state, queueRun }: WindowProps) {
     const stacked = record == null && queued == null ? stackedText(plan) : "";
     const flow: FlowState = { plan, record, queued: queued != null, clicked: v.clicked != null, chosen: v.step };
     const step = activeStep(flow);
-    const rows = cleanupRows(t, {
+    const cleanupInput = {
         steps,
         source: cleanup?.steps ?? plan?.cleanup ?? [],
         record,
         cleanup,
         facts: v.facts ?? null,
         baseref,
-    });
-    const nodes = nodeViews(t, flow, mergeProblem(steps, plan, stacked !== "", v.override), rows);
+    };
+    const rows = cleanupRows(t, cleanupInput);
+    const outcome = cleanupOutcome(t, cleanupInput);
+    const after = record == null ? afterMerge(t, plan, steps, v.facts ?? null) : null;
+    const nodes = nodeViews(t, flow, mergeProblem(steps, plan, stacked !== "", v.override), rows, outcome);
     const current = nodes.find((n) => n.current);
+    const heading = rows != null ? cleanupHeading(rows, outcome?.notRun) : "running";
+    const rebaseSaid = rebaseLineOf(t, word, v.rebase, rebaseAsked);
     const footer = footerKind(step, flow, cleanup);
     const cleanupEnded = cleanup?.endedat;
     // Merged from a Reviews row (#707): closing the window loses nothing, so a press outside is Done.
     const backdropDone = !model.host.inTab && mergedFooter(record, cleanup) != null;
 
-    // The step is what the developer is looking at: when they move to another one, the keyboard follows it. Cleanup
-    // takes the window by itself once merged, and its footer takes the keyboard for the button that finishes (#686).
-    const seen = useRef<WindowStepId>(null);
-    useEffect(() => {
+    // The step is what the developer is looking at, so the keyboard is on its heading: when the window opens, when they
+    // move to another step, and when the button that held it goes away or waits. Left alone, the dialog hands the focus
+    // to the first button of the footer, which draws a ring on Assisted review or Back, or lands on Stop waiting, a
+    // button that stops something. A layout effect, so it runs before the dialog looks for a button.
+    const seen = useRef<FocusMoment>(null);
+    const busy = v.loading || v.rebase?.phase === "asking";
+    useLayoutEffect(() => {
         const before = seen.current;
-        seen.current = step;
-        if (before != null && before !== step && step !== "cleanup") {
-            headingRef.current?.focus();
+        const now: FocusMoment = { step, footer, busy };
+        seen.current = now;
+        const active = document.activeElement;
+        const adrift = active == null || active === document.body || active.closest("[data-dialog-buttons]") != null;
+        if (headingTakesFocus(before, now, adrift)) {
+            headingRef.current?.focus({ preventScroll: true });
         }
-    }, [step]);
-    // What the cleanup says of the ticket is read again once it ends: never on a timer.
+    }, [step, footer, busy]);
+    // What the cleanup says of the ticket is read again once it ends while the window is open: never on a timer, and
+    // never on a window that opened on a cleanup that ended already, which read the facts in opening.
+    const sawRunning = useRef(false);
+    const running = record != null && !cleanupEnded;
     useEffect(() => {
-        if (cleanupEnded) {
+        if (running) {
+            sawRunning.current = true;
+            return;
+        }
+        if (factsReadAfterCleanup(sawRunning.current, cleanupEnded)) {
+            sawRunning.current = false;
             fireAndForget(() => model.loadFacts());
         }
-    }, [cleanupEnded, model]);
+    }, [running, cleanupEnded, model]);
 
     const explanation = buildExplanation(t, {
         prNumber: pr.number,
@@ -196,6 +250,17 @@ function ValidateWindow({ model, v, pr, state, queueRun }: WindowProps) {
         canAsk: model.canExplain(),
         language: languageName(locale),
     });
+
+    // The window's one live region: the step, and what changes in it (the explanation being written, the merge's state,
+    // the cleanup's heading, the rebase asked), so a screen reader hears one voice instead of three.
+    const spoken =
+        step === "explain"
+            ? (explanation.note?.text ?? "")
+            : step === "cleanup" && rows != null
+              ? t(`review.validate.cleanupHeading.${heading}`)
+              : record != null
+                ? (steps.find((s) => s.id === "merge")?.lines[0] ?? "")
+                : (rebaseSaid?.text ?? "");
 
     return (
         <DialogFrame
@@ -219,6 +284,7 @@ function ValidateWindow({ model, v, pr, state, queueRun }: WindowProps) {
                     loading={v.loading}
                     queued={queued}
                     asks={asks}
+                    rebase={rebase}
                     stacked={stacked !== ""}
                 />
             }
@@ -229,7 +295,7 @@ function ValidateWindow({ model, v, pr, state, queueRun }: WindowProps) {
                 data-step={step}
             >
                 {v.error ? (
-                    <Callout tone="danger" compact className="break-words" data-testid="validate-error">
+                    <Callout tone="danger" compact flat className="break-words" data-testid="validate-error">
                         {validateErrorText(v.error)}
                     </Callout>
                 ) : null}
@@ -288,13 +354,16 @@ function ValidateWindow({ model, v, pr, state, queueRun }: WindowProps) {
                                   })()
                                 : null
                         }
+                        rebaseSaid={rebaseSaid}
+                        after={after}
                         headingRef={headingRef}
                     />
                 ) : null}
                 {step === "cleanup" && rows != null ? (
                     <CleanupStep
                         rows={rows}
-                        heading={cleanupHeading(rows)}
+                        heading={heading}
+                        outcome={outcome}
                         kept={{
                             steps: [
                                 cleanup?.steps?.find(
@@ -320,12 +389,12 @@ function ValidateWindow({ model, v, pr, state, queueRun }: WindowProps) {
                     />
                 ) : null}
                 {repair ? (
-                    <Callout tone="warning" compact plain role="status" data-testid="validate-release-repair">
+                    <Callout tone="warning" compact flat plain data-testid="validate-release-repair">
                         {repair}
                     </Callout>
                 ) : null}
                 <div className="sr-only" role="status" aria-live="polite" data-testid="validate-announce">
-                    {current ? `${current.label}. ${current.stateText}` : ""}
+                    {[current ? `${current.label}. ${current.stateText}` : "", spoken].filter((s) => s !== "").join(". ")}
                 </div>
             </div>
         </DialogFrame>
@@ -334,6 +403,7 @@ function ValidateWindow({ model, v, pr, state, queueRun }: WindowProps) {
 
 type ButtonsProps = {
     asks: boolean;
+    rebase: boolean;
     stacked: boolean;
     model: ReviewValidateModel;
     footer: FooterKind;
@@ -350,7 +420,7 @@ type ButtonsProps = {
 function CloseButton({ model }: { model: ReviewValidateModel }) {
     const t = useT();
     return (
-        <MoltenButton variant="secondary" type="button" className="rounded-4 px-2 py-1" onClick={() => model.closeValidate()}>
+        <MoltenButton variant="secondary" type="button" className={FooterFit} onClick={() => model.closeValidate()}>
             {t("common.close")}
         </MoltenButton>
     );
@@ -374,7 +444,7 @@ function ExplainButtons({ model }: { model: ReviewValidateModel }) {
                 <MoltenButton
                     variant="secondary"
                     type="button"
-                    className="mr-auto flex items-center gap-1.5 rounded-4 px-2 py-1"
+                    className={cn(FooterFit, "mr-auto flex items-center gap-1.5")}
                     data-tip={t("review.validate.assistTitle")}
                     onClick={() => fireAndForget(() => model.assistedReview())}
                     data-testid="validate-assist"
@@ -383,13 +453,13 @@ function ExplainButtons({ model }: { model: ReviewValidateModel }) {
                     {t("review.validate.assist")}
                 </MoltenButton>
             ) : null}
-            <MoltenButton variant="secondary" type="button" className="rounded-4 px-2 py-1" onClick={() => model.closeValidate()}>
+            <MoltenButton variant="secondary" type="button" className={FooterFit} onClick={() => model.closeValidate()}>
                 {t("common.cancel")}
             </MoltenButton>
             <MoltenButton
                 variant="primary"
                 type="button"
-                className="flex items-center gap-1.5 rounded-4 py-1"
+                className={cn(FooterFitPrimary, "flex items-center gap-1.5")}
                 onClick={() => model.setStep("merge")}
                 data-testid="validate-continue"
             >
@@ -401,7 +471,8 @@ function ExplainButtons({ model }: { model: ReviewValidateModel }) {
 }
 
 function SheetButtons(props: ButtonsProps) {
-    const { model, footer, plan, method, record, cleanup, enabled, disabledReason, loading, queued, asks, stacked } = props;
+    const { model, footer, plan, method, record, cleanup, enabled, disabledReason, loading, queued, asks, stacked, rebase } =
+        props;
     const t = useT();
     if (footer === "explain") {
         return <ExplainButtons model={model} />;
@@ -414,7 +485,7 @@ function SheetButtons(props: ButtonsProps) {
                     <MoltenButton
                         variant="secondary"
                         type="button"
-                        className="rounded-4 px-2 py-1"
+                        className={FooterFit}
                         onClick={() => fireAndForget(() => model.withdraw())}
                         data-tip={t("reviews.batch.withdrawTitle", { number: queued.number })}
                         data-testid="validate-withdraw"
@@ -433,7 +504,7 @@ function SheetButtons(props: ButtonsProps) {
                 <MoltenButton
                     variant="primary"
                     type="button"
-                    className="rounded-4 py-1"
+                    className={FooterFitPrimary}
                     onClick={() => fireAndForget(() => model.reviewNewCommits())}
                     data-testid="validate-review-new"
                 >
@@ -454,7 +525,7 @@ function SheetButtons(props: ButtonsProps) {
                     <MoltenButton
                         variant="secondary"
                         type="button"
-                        className="rounded-4 px-2 py-1"
+                        className={FooterFit}
                         onClick={() => fireAndForget(() => model.cancelMerge())}
                         data-testid="validate-cancel"
                     >
@@ -465,7 +536,7 @@ function SheetButtons(props: ButtonsProps) {
                     <MoltenButton
                         variant="secondary"
                         type="button"
-                        className="rounded-4 px-2 py-1"
+                        className={FooterFit}
                         onClick={() => fireAndForget(() => model.openValidate("merge"))}
                         data-testid="validate-again"
                     >
@@ -481,7 +552,7 @@ function SheetButtons(props: ButtonsProps) {
             <MoltenButton
                 variant="secondary"
                 type="button"
-                className="mr-auto flex items-center gap-1.5 rounded-4 px-2 py-1"
+                className={cn(FooterFit, "mr-auto flex items-center gap-1.5")}
                 onClick={() => model.setStep("explain")}
                 data-testid="validate-back"
             >
@@ -491,25 +562,37 @@ function SheetButtons(props: ButtonsProps) {
             <MoltenButton
                 variant="secondary"
                 type="button"
-                className="rounded-4 px-2 py-1"
+                className={cn(FooterFit, "flex items-center gap-1.5")}
                 disabled={loading}
                 onClick={() => fireAndForget(() => model.loadPlan())}
                 data-tip={t("review.validate.recheckTitle")}
                 data-testid="validate-recheck"
             >
-                <RefreshCw className="mr-1 inline h-3 w-3" aria-hidden />
+                <RefreshCw className="h-3 w-3 shrink-0" aria-hidden />
                 {t("review.validate.recheck")}
             </MoltenButton>
-            <MoltenButton variant="secondary" type="button" className="rounded-4 px-2 py-1" onClick={() => model.closeValidate()}>
+            <MoltenButton variant="secondary" type="button" className={FooterFit} onClick={() => model.closeValidate()}>
                 {asks ? t("reviews.card.confirm.waitForRun") : t("common.cancel")}
             </MoltenButton>
+            {rebase ? (
+                <MoltenButton
+                    variant="secondary"
+                    type="button"
+                    className={FooterFit}
+                    onClick={() => fireAndForget(() => model.askRebase())}
+                    data-tip={t("reviews.rebase.buttonTitle", { base: plan?.baseref, branch: plan?.headref })}
+                    data-testid="validate-rebase"
+                >
+                    {t("review.validate.rebaseWithAgent")}
+                </MoltenButton>
+            ) : null}
             {stacked ? (
                 <StackedWaysOut model={model} plan={plan} />
             ) : (
                 <MoltenButton
                     variant="primary"
                     type="button"
-                    className="flex items-center gap-1.5 rounded-4 py-1"
+                    className={cn(FooterFitPrimary, "flex items-center gap-1.5")}
                     disabled={!enabled}
                     data-tip={
                         !enabled
@@ -518,7 +601,7 @@ function SheetButtons(props: ButtonsProps) {
                               ? t("review.validate.whenGreenTitle", { oid: shortOid(plan?.headoid) })
                               : t("review.validate.mergeTitle", { oid: shortOid(plan?.headoid) })
                     }
-                    onClick={() => fireAndForget(() => model.merge())}
+                    {...pressProps("merge", () => fireAndForget(() => model.merge()))}
                     data-testid="validate-merge"
                 >
                     <GitMerge className="h-3.5 w-3.5" aria-hidden />
@@ -550,25 +633,25 @@ export function StackedWaysOut({
             <MoltenButton
                 variant="secondary"
                 type="button"
-                className="rounded-4 px-2 py-1"
+                className={FooterFit}
                 onClick={() => {
                     model.closeValidate();
                     fireAndForget(() => ReviewsModel.getInstance().openStackedBase(pr.dir, pr.repo, base));
                 }}
-                data-tip={t("review.validate.stacked.openTitle", { pr: `#${base.number}` })}
+                data-tip={t("review.validate.stacked.openTitle", { pr: prRef(t, base.number) })}
                 data-testid="validate-stacked-open"
             >
-                {t("review.validate.stacked.open", { pr: `#${base.number}` })}
+                {t("review.validate.stacked.open", { pr: prRef(t, base.number) })}
             </MoltenButton>
             <MoltenButton
                 variant="primary"
                 type="button"
-                className="flex items-center gap-1.5 rounded-4 py-1"
-                onClick={(e) => {
+                className={cn(FooterFitPrimary, "flex items-center gap-1.5")}
+                {...pressProps("merge-both", (e: React.MouseEvent) => {
                     const from = origin(e);
                     model.closeValidate();
                     fireAndForget(() => ReviewsModel.getInstance().askGroupMerge(pr.dir, stackedGroup(plan), from));
-                }}
+                })}
                 data-tip={t("review.validate.stacked.mergeTitle", { base: plan.baseref })}
                 data-testid="validate-stacked-merge"
             >

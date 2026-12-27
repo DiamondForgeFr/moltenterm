@@ -201,6 +201,11 @@ function render(s: Setup = {}): string {
     }
 }
 
+// The opening tag of the button with this test id, whatever the order of its attributes.
+function button(html: string, id: string): string {
+    return html.match(new RegExp(`<button[^>]*data-testid="${id}"[^>]*>`))?.[0] ?? "";
+}
+
 function node(html: string, id: string): string {
     return html.match(new RegExp(`<li[^>]*data-testid="validate-node-${id}"[^>]*>`))?.[0] ?? "";
 }
@@ -416,7 +421,6 @@ describe("the Merge (AC5)", () => {
         expect(html).toContain("<b");
         expect(html).toContain("feature/414-pdf-logo");
         expect(html).toContain("develop");
-        expect(html).toContain('data-merged="false"');
     });
 
     it("offers the method with its sentence, and one checks line that unfolds to the list", () => {
@@ -447,8 +451,11 @@ describe("the Merge (AC5)", () => {
     it("asks for the developer's tick when the plan has warnings, and Merge waits for it", () => {
         const html = render({ v: { step: "merge" }, plan: plan({ warnings: ["unreviewed"] }) });
         expect(html).toContain('data-testid="validate-override"');
-        expect(html).toMatch(/data-testid="validate-merge"[^>]*>|disabled=""[^>]*data-testid="validate-merge"/);
+        expect(button(html, "validate-merge")).toContain('disabled=""');
         expect(html).not.toContain('checked=""');
+        const ticked = render({ v: { step: "merge", override: true }, plan: plan({ warnings: ["unreviewed"] }) });
+        expect(ticked).toContain('checked=""');
+        expect(button(ticked, "validate-merge")).not.toContain('disabled=""');
     });
 
     it("says it merges when the CI is green and puts the PR in the queue", () => {
@@ -518,9 +525,11 @@ describe("the Merge (AC5)", () => {
         expect(html).toContain('data-testid="validate-error"');
     });
 
-    it("draws the join in green once merged", () => {
+    it("leaves the route and its sentence to the Merge step: once merged, the Cleanup takes the window", () => {
         const html = render({ merge: record("merged", { endedat: 2 }), cleanup: cleanup() });
         expect(html).not.toContain('data-testid="validate-route"');
+        expect(html).not.toContain('data-testid="validate-say"');
+        expect(html).toContain('data-testid="validate-step-cleanup"');
     });
 });
 
@@ -645,6 +654,8 @@ describe("what today's window did and the new one keeps (priority 1)", () => {
         });
         expect(html).toContain('data-testid="validate-reason"');
         expect(html).toContain("Merge is disabled");
+        expect(html).toContain("This branch and develop changed the same lines: it must be rebased first");
+        expect(html).not.toContain("No conflict with the base");
     });
 
     it("says what to repair after a release merged without a merge commit", () => {

@@ -10,12 +10,13 @@ import { cn } from "@/util/util";
 import { BrushCleaning, Check, TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import { useT } from "../i18n/i18n";
-import { CleanupHeading, CleanupRow } from "./review-validate-flow";
+import { CleanupHeading, CleanupOutcome, CleanupRow } from "./review-validate-flow";
 import { ErrorText, KeptActions, KeptButtons, Row, RowTones, StartAgentFn, StateIcon } from "./review-stepper-view";
 
 export type CleanupStepProps = {
     rows: CleanupRow[];
     heading: CleanupHeading;
+    outcome: CleanupOutcome | null;
     kept: KeptActions;
     onStartAgent: StartAgentFn;
     headingRef: React.RefObject<HTMLHeadingElement>;
@@ -74,7 +75,31 @@ function CleanupItem({ row, kept, onStartAgent }: { row: CleanupRow; kept: KeptA
     );
 }
 
-export function CleanupStep({ rows, heading, kept, onStartAgent, headingRef }: CleanupStepProps) {
+// What the merge did, before what it left to put away (FR-REV-038): its outcome and the head it merged, the fetch that
+// failed, and a cleanup that did not run, each with the error wavesrv gave.
+function OutcomeLine({ outcome }: { outcome: CleanupOutcome }) {
+    const [first, ...more] = outcome.lines;
+    return (
+        <div className="mt-3 border-t border-line pt-2.5" data-testid="validate-merge-outcome" data-state={outcome.state}>
+            <div className="flex items-start gap-2.5 text-13 leading-5">
+                <span className={cn("mt-[3px] flex w-3.5 shrink-0 justify-center", RowTones[outcome.state])}>
+                    <StateIcon state={outcome.state} />
+                </span>
+                <div className="min-w-0 flex-1">
+                    <div className={cn("break-words", outcome.state === "failed" ? "text-danger" : "text-primary")}>{first}</div>
+                    {more.map((line, i) => (
+                        <div key={i} className="text-12 leading-[18px] break-words text-secondary">
+                            {line}
+                        </div>
+                    ))}
+                    <ErrorText error={outcome.error} />
+                </div>
+            </div>
+        </div>
+    );
+}
+
+export function CleanupStep({ rows, heading, outcome, kept, onStartAgent, headingRef }: CleanupStepProps) {
     const t = useT();
     const [details, setDetails] = useState(false);
     const detailRows = rows.filter((r) => r.id !== "others").flatMap((r) => r.details);
@@ -91,7 +116,8 @@ export function CleanupStep({ rows, heading, kept, onStartAgent, headingRef }: C
                     {t(`review.validate.cleanupHeading.${heading}`)}
                 </h2>
             </div>
-            <ul className="m-0 mt-3 list-none p-0" aria-live="polite" data-testid="validate-rows">
+            {outcome != null && outcome.lines.length > 0 ? <OutcomeLine outcome={outcome} /> : null}
+            <ul className="m-0 mt-3 list-none p-0" data-testid="validate-rows">
                 {rows.map((row) => (
                     <CleanupItem key={row.id} row={row} kept={kept} onStartAgent={onStartAgent} />
                 ))}
@@ -110,14 +136,24 @@ export function CleanupStep({ rows, heading, kept, onStartAgent, headingRef }: C
                     {details ? (
                         <ul className="m-0 mt-2 flex list-none flex-col gap-1 p-0 text-12 leading-5 text-secondary" data-testid="validate-details">
                             {detailRows.map((d) => (
-                                <li key={d.id} className="break-words">
-                                    <span className="text-primary">{d.label}</span>
-                                    {d.lines.map((line, i) => (
-                                        <span key={i} className="font-mono text-11">
-                                            {" "}
-                                            {line}
+                                <li key={d.id} className="break-words" data-state={d.state}>
+                                    <span className="flex items-start gap-1.5">
+                                        <span
+                                            className={cn("mt-0.5 flex w-3 shrink-0 justify-center", RowTones[d.state])}
+                                            data-tip={t(`review.validate.state.${d.state}`)}
+                                        >
+                                            <StateIcon state={d.state} small />
                                         </span>
-                                    ))}
+                                        <span className="min-w-0">
+                                            <span className="text-primary">{d.label}</span>
+                                            {d.lines.map((line, i) => (
+                                                <span key={i} className="block font-mono text-11">
+                                                    {line}
+                                                </span>
+                                            ))}
+                                            <ErrorText error={d.error} />
+                                        </span>
+                                    </span>
                                 </li>
                             ))}
                         </ul>
