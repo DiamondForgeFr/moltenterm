@@ -25,8 +25,8 @@ vi.mock("./review-panels", () => ({ closePanels: vi.fn(async () => {}) }));
 import { globalStore } from "@/app/store/jotaiStore";
 import { atom, PrimitiveAtom } from "jotai";
 import { getLocale, I18nModel } from "../i18n/i18n";
-import { reviewExplainFacts } from "./review-client";
 import type { ReviewPrInfo, ReviewState } from "./review-client";
+import { reviewExplainFacts } from "./review-client";
 import type { PrExplanation } from "./review-explanation";
 import {
     ExplanationHint,
@@ -152,7 +152,10 @@ describe("what the window passes to its source", () => {
         const { model } = makeModel();
         await model.loadExplanation();
         expect(source.hintOf().headoid).toBe(Head);
-        globalStore.set(model.validateAtom, (v) => ({ ...v, facts: { number: 7, closing: [11], headoid: "c".repeat(40) } as any }));
+        globalStore.set(model.validateAtom, (v) => ({
+            ...v,
+            facts: { number: 7, closing: [11], headoid: "c".repeat(40) } as any,
+        }));
         expect(source.hintOf()).toEqual({ headoid: "c".repeat(40), tickets: [7, 9, 11] });
     });
 

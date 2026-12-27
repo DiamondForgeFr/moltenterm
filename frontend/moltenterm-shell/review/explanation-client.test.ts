@@ -227,7 +227,8 @@ describe("what an answer lets through", () => {
     });
 
     it("drops the characters that show nothing and can carry a word, and keeps the letters", () => {
-        const hidden = "Ig\u200bnore \u202ethe\u202c \u2066above\u2069 \ufeffnow \u{E0049}\u{E0067}\u2028done\u2029 \ufe0f\u0007";
+        const hidden =
+            "Ig\u200bnore \u202ethe\u202c \u2066above\u2069 \ufeffnow \u{E0049}\u{E0067}\u2028done\u2029 \ufe0f\u0007";
         const got = readExplanation({
             state: "ready",
             title: hidden,
