@@ -403,7 +403,7 @@ func (l *routeLink) route() localroute.Route {
 func commandTimeout(command string) time.Duration {
 	switch command {
 	case FilesCommand, FileCommand, CompareCommand, WorktreeCommand, MergePlanCommand, MergeMethodsCommand, RelocateCommand, DiscussCommand,
-		PublishInfoCommand, TranslateCommand, NoteFileCommand, MarkReadyCommand:
+		PublishInfoCommand, TranslateCommand, NoteFileCommand, MarkReadyCommand, ExplainFactsCommand:
 		return gitTimeout
 	case PublishCommand:
 		return publishTimeout
@@ -519,6 +519,12 @@ func (l *routeLink) handle(ctx context.Context, command string, data any) (any, 
 			return nil, err
 		}
 		return s.merger.PrState(ctx, req)
+	case ExplainFactsCommand:
+		req, err := decode[ExplainFactsRequest](data)
+		if err != nil {
+			return nil, err
+		}
+		return s.merger.ExplainFacts(ctx, req)
 	case MergePlanCommand:
 		// A plan is what a merge is bound to: a terminal making one would replace the plan the window shows.
 		req, err := decode[MergePlanRequest](data)

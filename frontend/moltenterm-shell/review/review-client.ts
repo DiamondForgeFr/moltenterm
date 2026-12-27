@@ -11,6 +11,7 @@ import type { ServerText } from "../i18n/server-text";
 import type { MarkReadyResult } from "../reviews/reviews-model";
 import type { SecurityFix } from "../reviews/security-fix-model";
 import type { ReviewCleanupResult, ReviewCleanupStepResult } from "./review-cleanup";
+import type { ExplainFacts } from "./review-explain-facts";
 import { ReviewAnchor, ReviewDepth, reviewScope } from "./review-session";
 
 // must match pkg/molten/review/route.go
@@ -23,6 +24,7 @@ const CompareCommand = "moltenreviewcompare";
 const WorktreeCommand = "moltenreviewworktree";
 const StateCommand = "moltenreviewstate";
 const PrStateCommand = "moltenreviewprstate";
+const ExplainFactsCommand = "moltenreviewexplainfacts";
 const ViewedCommand = "moltenreviewviewed";
 const ShownCommand = "moltenreviewshown";
 const MergePlanCommand = "moltenreviewmergeplan";
@@ -427,6 +429,17 @@ export type ReviewPrStateResult = {
 // reviewPrState reads the PR's state on GitHub (#686): merged or closed outside MoltenTerm.
 export function reviewPrState(dir: string, repo: string, num: number): Promise<ReviewPrStateResult> {
     return call(PrStateCommand, { dir, repo, number: num });
+}
+
+// reviewExplainFacts reads what the Explanation step shows that no agent writes: the size, the main files and the tickets.
+// Two calls to GitHub, made when the window opens and once more when its cleanup ends; no poller.
+export function reviewExplainFacts(req: {
+    dir: string;
+    repo: string;
+    number: number;
+    ticket?: number;
+}): Promise<ExplainFacts> {
+    return call(ExplainFactsCommand, req, GitTimeoutMs);
 }
 
 export function setReviewViewed(

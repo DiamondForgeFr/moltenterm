@@ -12450,7 +12450,54 @@
             },
             "queued": "Validated, in the merge queue of {base}: {place}.",
             "whenGreenNote": "Checks are still running. Validate puts #{number} in the merge queue of {base}, which merges it once they pass; a push before that cancels the validation.",
-            "whenGreenTitle": "Validate commit {oid}: the merge queue merges it once its checks pass"
+            "whenGreenTitle": "Validate commit {oid}: the merge queue merges it once its checks pass",
+            "ticketRef": "Ticket #{number}",
+            "noTicket": "No ticket",
+            "ticketCount": {
+                "one": "{count} ticket",
+                "other": "{count} tickets"
+            },
+            "byAgent": "by {agent}",
+            "kind": {
+                "fix": "Fix",
+                "feature": "Feature",
+                "task": "Task",
+                "subtask": "Sub-task",
+                "ticket": "Ticket",
+                "change": "Change"
+            },
+            "part": {
+                "of": "Part {n} of {m} of",
+                "ofSome": "Part of",
+                "delivers": "Delivers a part of"
+            },
+            "note": {
+                "none": "The explanation is not written yet: here is the ticket's text.",
+                "prtext": "The explanation is not written yet: here is the text of the pull request, which has no ticket.",
+                "writing": "The explanation is being written. Meanwhile, the ticket's text.",
+                "failed": "The explanation could not be written. Here is the ticket's text.",
+                "noagent": "No agent can write the explanation here. Here is the ticket's text.",
+                "stale": "Written for an earlier commit or an earlier ticket text.",
+                "explain": "Explain in {language}",
+                "askAgain": "Explain again in {language}",
+                "retry": "Try again"
+            },
+            "tech": {
+                "cause": "Cause",
+                "fix": "Fix",
+                "approach": "Approach",
+                "changes": "Changes",
+                "tests": "Tests",
+                "left": "Left to do"
+            },
+            "size": {
+                "one": "{count} file",
+                "other": "{count} files"
+            },
+            "moreFiles": {
+                "one": "and {count} other, in the review",
+                "other": "and {count} others, in the review"
+            }
         },
         "view": {
             "viewName": "Review",

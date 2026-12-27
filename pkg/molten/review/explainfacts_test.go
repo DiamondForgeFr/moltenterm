@@ -1,0 +1,290 @@
+// Copyright 2026, DiamondForge
+// SPDX-License-Identifier: AGPL-3.0-only
+
+package review
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"reflect"
+	"strings"
+	"sync"
+	"testing"
+)
+
+type explainGh struct {
+	lock  sync.Mutex
+	calls [][]string
+	pr    string
+	issue string
+	// issueErr is the error gh gives along with its answer for the tickets (a GraphQL error exits non-zero).
+	issueErr error
+	prErr    error
+}
+
+func (g *explainGh) run(ctx context.Context, dir string, args ...string) ([]byte, error) {
+	g.lock.Lock()
+	defer g.lock.Unlock()
+	g.calls = append(g.calls, args)
+	if len(args) > 0 && args[0] == "api" {
+		return []byte(g.issue), g.issueErr
+	}
+	if g.prErr != nil {
+		return nil, g.prErr
+	}
+	return []byte(g.pr), nil
+}
+
+func (g *explainGh) snapshot() [][]string {
+	g.lock.Lock()
+	defer g.lock.Unlock()
+	return append([][]string{}, g.calls...)
+}
+
+const explainPrAnswer = `{
+  "number": 7, "title": "Show a preview", "body": "Part of the export.\n\nCloses #11\n", "state": "OPEN",
+  "headRefOid": "dddddddddddddddddddddddddddddddddddddddd", "headRefName": "feature/11-preview", "baseRefName": "develop",
+  "additions": 120, "deletions": 9, "changedFiles": 9,
+  "files": [
+    {"path": "b.ts", "additions": 5, "deletions": 0},
+    {"path": "a.ts", "additions": 5, "deletions": 0},
+    {"path": "big.ts", "additions": 90, "deletions": 8},
+    {"path": "c.ts", "additions": 1, "deletions": 0},
+    {"path": "d.ts", "additions": 2, "deletions": 0},
+    {"path": "e.ts", "additions": 3, "deletions": 1},
+    {"path": "f.ts", "additions": 4, "deletions": 0},
+    {"path": "g.ts", "additions": 6, "deletions": 0}
+  ],
+  "closingIssuesReferences": [{"number": 11}]
+}`
+
+const explainIssueAnswer = `{"data":{"repository":{
+  "t11": {"number": 11, "title": "A preview before export", "url": "https://example.invalid/o/r/issues/11", "state": "OPEN",
+          "issueType": {"name": "sf-task"}, "body": "Check the invoice before sending it.",
+          "parent": {"number": 10, "title": "Export invoices", "url": "https://example.invalid/o/r/issues/10", "state": "OPEN",
+                     "issueType": {"name": "sf-story"},
+                     "subIssues": {"totalCount": 3, "nodes": [
+                        {"number": 9, "title": "Part one", "url": "u9", "state": "CLOSED", "issueType": {"name": "sf-task"}},
+                        {"number": 11, "title": "A preview before export", "url": "u11", "state": "OPEN", "issueType": {"name": "sf-task"}},
+                        {"number": 12, "title": "Part three", "url": "u12", "state": "OPEN", "issueType": null}]}}}
+}}}`
+
+func TestExplainFactsReadsTheSizeTheMainFilesAndTheTickets(t *testing.T) {
+	t.Parallel()
+	gh := &explainGh{pr: explainPrAnswer, issue: explainIssueAnswer}
+	m := MakeMerger(MakeStore(t.TempDir()), gh.run, nil)
+	facts, err := m.ExplainFacts(context.Background(), ExplainFactsRequest{PrKey: PrKey{Repo: testRepo, Number: 7}, Dir: t.TempDir()})
+	if err != nil {
+		t.Fatalf("ExplainFacts: %v", err)
+	}
+	if facts.Files != 9 || facts.Additions != 120 || facts.Deletions != 9 {
+		t.Fatalf("size = %d files +%d -%d, want 9 files +120 -9", facts.Files, facts.Additions, facts.Deletions)
+	}
+	paths := []string{}
+	for _, f := range facts.Top {
+		paths = append(paths, f.Path)
+	}
+	if want := []string{"big.ts", "g.ts", "a.ts", "b.ts", "e.ts", "f.ts"}; !reflect.DeepEqual(paths, want) {
+		t.Fatalf("top files = %v, want %v (most changed first, the path breaking a tie)", paths, want)
+	}
+	if facts.HeadOid != strings.Repeat("d", 40) || facts.BaseRef != "develop" || facts.State != "open" {
+		t.Fatalf("head/base/state = %q %q %q", facts.HeadOid, facts.BaseRef, facts.State)
+	}
+	if !reflect.DeepEqual(facts.Closing, []int{11}) || facts.Ticket != 11 {
+		t.Fatalf("closing = %v ticket = %d, want [11] and 11", facts.Closing, facts.Ticket)
+	}
+	if !facts.TicketsRead || len(facts.Tickets) != 1 {
+		t.Fatalf("tickets read = %v: %+v", facts.TicketsRead, facts.Tickets)
+	}
+	tk := facts.Tickets[0]
+	if tk.Number != 11 || tk.Type != "sf-task" || !tk.Closes || tk.State != ExplainTicketOpen || tk.Body != "Check the invoice before sending it." {
+		t.Fatalf("ticket = %+v", tk)
+	}
+	if tk.Parent == nil || tk.Parent.Number != 10 || tk.Parent.Type != "sf-story" || len(tk.Parent.Parts) != 3 || tk.Parent.Parts[0].State != ExplainTicketClosed {
+		t.Fatalf("parent = %+v, want ticket 10 with its three parts, the first closed", tk.Parent)
+	}
+	if calls := gh.snapshot(); len(calls) != 2 {
+		t.Fatalf("gh calls = %v, want one for the PR and one for all its tickets", calls)
+	}
+}
+
+func TestExplainFactsAsksForTheTicketOfTheRowAndTheOnesTheBodyCloses(t *testing.T) {
+	t.Parallel()
+	pr := strings.Replace(explainPrAnswer, `"closingIssuesReferences": [{"number": 11}]`, `"closingIssuesReferences": []`, 1)
+	pr = strings.Replace(pr, "Closes #11", "Closes #12 and fixes #13", 1)
+	gh := &explainGh{pr: pr, issue: `{"data":{"repository":{}}}`}
+	m := MakeMerger(MakeStore(t.TempDir()), gh.run, nil)
+	facts, err := m.ExplainFacts(context.Background(), ExplainFactsRequest{PrKey: PrKey{Repo: testRepo, Number: 7}, Dir: t.TempDir(), Ticket: 11})
+	if err != nil {
+		t.Fatalf("ExplainFacts: %v", err)
+	}
+	if !reflect.DeepEqual(facts.Closing, []int{12, 13}) || facts.Ticket != 11 {
+		t.Fatalf("closing = %v ticket = %d, want the body's [12 13] and the row's 11", facts.Closing, facts.Ticket)
+	}
+	calls := gh.snapshot()
+	query := ""
+	for _, c := range calls {
+		if c[0] == "api" {
+			query = strings.Join(c, " ")
+		}
+	}
+	for _, alias := range []string{"t11:issue(number:11)", "t12:issue(number:12)", "t13:issue(number:13)"} {
+		if !strings.Contains(query, alias) {
+			t.Fatalf("the tickets query does not read %s: %s", alias, query)
+		}
+	}
+	if strings.Index(query, "t11:") > strings.Index(query, "t12:") {
+		t.Fatalf("the ticket of the row is read first: %s", query)
+	}
+	if !facts.TicketsRead || len(facts.Tickets) != 0 {
+		t.Fatalf("a ticket GitHub does not know is left out: %+v read=%v", facts.Tickets, facts.TicketsRead)
+	}
+}
+
+func TestExplainFactsKeepsAPrWithoutATicketAlone(t *testing.T) {
+	t.Parallel()
+	pr := strings.Replace(explainPrAnswer, `"closingIssuesReferences": [{"number": 11}]`, `"closingIssuesReferences": []`, 1)
+	pr = strings.Replace(pr, "Closes #11", "Bumps a library.", 1)
+	pr = strings.Replace(pr, "feature/11-preview", "deps/postcss", 1)
+	gh := &explainGh{pr: pr}
+	m := MakeMerger(MakeStore(t.TempDir()), gh.run, nil)
+	facts, err := m.ExplainFacts(context.Background(), ExplainFactsRequest{PrKey: PrKey{Repo: testRepo, Number: 7}, Dir: t.TempDir()})
+	if err != nil {
+		t.Fatalf("ExplainFacts: %v", err)
+	}
+	if facts.Ticket != 0 || len(facts.Tickets) != 0 || facts.TicketsRead {
+		t.Fatalf("no ticket = %d %+v read=%v", facts.Ticket, facts.Tickets, facts.TicketsRead)
+	}
+	if !strings.Contains(facts.Body, "Bumps a library.") {
+		t.Fatalf("the PR's own text is kept for the step: %q", facts.Body)
+	}
+	if calls := gh.snapshot(); len(calls) != 1 {
+		t.Fatalf("gh calls = %v, want the PR alone", calls)
+	}
+}
+
+func TestExplainFactsDoesNotFailWhenTheTicketsCannotBeRead(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name  string
+		issue string
+		err   error
+	}{
+		{name: "gh fails", issue: "", err: fmt.Errorf("gh: boom")},
+		{name: "unreadable", issue: "not json"},
+		{name: "no data", issue: `{"errors":[{"message":"nope"}]}`},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			gh := &explainGh{pr: explainPrAnswer, issue: c.issue, issueErr: c.err}
+			m := MakeMerger(MakeStore(t.TempDir()), gh.run, nil)
+			facts, err := m.ExplainFacts(context.Background(), ExplainFactsRequest{PrKey: PrKey{Repo: testRepo, Number: 7}, Dir: t.TempDir()})
+			if err != nil {
+				t.Fatalf("ExplainFacts: %v", err)
+			}
+			if facts.TicketsRead || len(facts.Tickets) != 0 || facts.Files != 9 {
+				t.Fatalf("an unread ticket leaves the size and no ticket: %+v", facts)
+			}
+		})
+	}
+}
+
+func TestExplainFactsKeepsAnAnswerWhoseTicketsHadAGraphqlError(t *testing.T) {
+	t.Parallel()
+	// gh exits non-zero when GraphQL reports an error, yet the answer holds the tickets it could read.
+	gh := &explainGh{pr: explainPrAnswer, issue: explainIssueAnswer, issueErr: fmt.Errorf("exit status 1")}
+	m := MakeMerger(MakeStore(t.TempDir()), gh.run, nil)
+	facts, err := m.ExplainFacts(context.Background(), ExplainFactsRequest{PrKey: PrKey{Repo: testRepo, Number: 7}, Dir: t.TempDir()})
+	if err != nil || !facts.TicketsRead || len(facts.Tickets) != 1 {
+		t.Fatalf("facts = %+v err = %v, want the ticket that was read", facts, err)
+	}
+}
+
+func TestExplainFactsErrors(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name string
+		gh   *explainGh
+		req  ExplainFactsRequest
+		err  string
+	}{
+		{name: "no repository", gh: &explainGh{}, req: ExplainFactsRequest{PrKey: PrKey{Number: 7}}, err: "owner/name"},
+		{name: "no number", gh: &explainGh{}, req: ExplainFactsRequest{PrKey: PrKey{Repo: testRepo}}, err: "number"},
+		{name: "gh fails", gh: &explainGh{prErr: fmt.Errorf("gh: not found")}, req: ExplainFactsRequest{PrKey: PrKey{Repo: testRepo, Number: 7}}, err: "gh: not found"},
+		{name: "another pull request", gh: &explainGh{pr: `{"number": 8}`}, req: ExplainFactsRequest{PrKey: PrKey{Repo: testRepo, Number: 7}}, err: "did not answer"},
+		{name: "unreadable", gh: &explainGh{pr: "no"}, req: ExplainFactsRequest{PrKey: PrKey{Repo: testRepo, Number: 7}}, err: "unreadable"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			m := MakeMerger(MakeStore(t.TempDir()), c.gh.run, nil)
+			c.req.Dir = t.TempDir()
+			if _, err := m.ExplainFacts(context.Background(), c.req); err == nil || !strings.Contains(err.Error(), c.err) {
+				t.Fatalf("error = %v, want %q", err, c.err)
+			}
+		})
+	}
+}
+
+func TestExplainFactsCutsALongTextOnACharacter(t *testing.T) {
+	t.Parallel()
+	long := strings.Repeat("é", explainTextCap)
+	got := capExplainText("  " + long + "\r\n")
+	if len(got) > explainTextCap || strings.ContainsRune(got, '\uFFFD') || !strings.HasPrefix(got, "é") {
+		t.Fatalf("cut text = %d bytes, want at most %d and valid", len(got), explainTextCap)
+	}
+	if got := capExplainText("short \r\n"); got != "short" {
+		t.Fatalf("short text = %q", got)
+	}
+}
+
+func TestExplainFactsReadsAtMostEightTicketsAndNamesThemAsIntegers(t *testing.T) {
+	t.Parallel()
+	refs := []string{}
+	for i := 20; i < 40; i++ {
+		refs = append(refs, fmt.Sprintf(`{"number": %d}`, i))
+	}
+	pr := strings.Replace(explainPrAnswer, `[{"number": 11}]`, "["+strings.Join(refs, ",")+"]", 1)
+	gh := &explainGh{pr: pr, issue: `{"data":{"repository":{}}}`}
+	m := MakeMerger(MakeStore(t.TempDir()), gh.run, nil)
+	if _, err := m.ExplainFacts(context.Background(), ExplainFactsRequest{PrKey: PrKey{Repo: testRepo, Number: 7}, Dir: t.TempDir()}); err != nil {
+		t.Fatalf("ExplainFacts: %v", err)
+	}
+	var query string
+	for _, c := range gh.snapshot() {
+		for _, arg := range c {
+			if strings.HasPrefix(arg, "query=") {
+				query = arg
+			}
+		}
+	}
+	if n := strings.Count(query, ":issue(number:"); n != explainMaxTickets {
+		t.Fatalf("the query reads %d tickets, want %d: %s", n, explainMaxTickets, query)
+	}
+}
+
+func TestExplainFactsJsonIsLowercase(t *testing.T) {
+	t.Parallel()
+	raw, err := json.Marshal(ExplainFacts{Top: []ExplainFile{}, Tickets: []ExplainTicket{{Parent: &ExplainParent{}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var keys map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &keys); err != nil {
+		t.Fatal(err)
+	}
+	for k := range keys {
+		if k != strings.ToLower(k) || strings.Contains(k, "_") {
+			t.Fatalf("json field %q is not lowercase without underscores", k)
+		}
+	}
+}
+
+func TestExplainFactsIsAWindowCommand(t *testing.T) {
+	t.Parallel()
+	if got := commandTimeout(ExplainFactsCommand); got != gitTimeout {
+		t.Fatalf("timeout = %v, want the git timeout %v", got, gitTimeout)
+	}
+}
