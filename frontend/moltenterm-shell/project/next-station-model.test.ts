@@ -6,7 +6,7 @@ import { I18nModel } from "../i18n/i18n";
 import { CiState } from "../mission/ci-model";
 import { Milestone } from "../mission/github";
 import { buildLineMap } from "../mission/line-map-build";
-import { terminusText } from "../mission/line-map-geometry";
+import { layoutLineMap, terminusText } from "../mission/line-map-geometry";
 import { canSetUpRelease } from "../mission/line-map-model";
 import { MissionGit, PipelineDef } from "../mission/mission-model";
 import type { ProposedMilestone, ReleaseProposal, ReleaseProposals } from "../mission/next-release";
@@ -695,6 +695,25 @@ describe("the station that is a milestone's number (FR-MC-021, #1751, #2976)", (
         expect(waiting.terminus.waiting).toBeGreaterThan(0);
         expect(canSetUpRelease(waiting.terminus, null)).toBe(true);
         expect(terminusText(waiting).status).toMatch(/^patch · \d+ changes waiting$/);
+    });
+
+    it("draws the line map of a first public release with no level, no due date and nothing waiting (#3125)", () => {
+        const Candidates = git({
+            tags: [{ name: "v1.0.0-13", sha: "t1", date: "2026-10-12T10:00:00Z" }],
+            ahead: [],
+            sincepublic: [],
+        });
+        const first = milestoneOf("v1.0.0", { level: undefined }, open(1, "v1.0.0", { open_issues: 0 }));
+        const model = buildLineMap({
+            git: Candidates,
+            nextrelease: first,
+            milestones: [planned("v1.0.0")],
+            now: Oct13,
+            days: 21,
+        });
+        expect(model.terminus).toMatchObject({ tag: "v1.0.0", state: "planned", chip: null, waiting: 0 });
+        expect(terminusText(model).status).toBe("all on main");
+        expect(layoutLineMap(model, { width: 900 }).width).toBe(900);
     });
 });
 
