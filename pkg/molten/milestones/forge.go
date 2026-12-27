@@ -163,7 +163,7 @@ func openTickets(ctx context.Context, gh ghFunc, dir string, number int) (ticket
 			epics++
 			continue
 		}
-		title := cutRunes(oneLine(issue.Title), maxTitleRunes)
+		title := CutRunes(OneLine(issue.Title), maxTitleRunes)
 		excerpt := cleanExcerpt(issue.Body)
 		tickets = append(tickets, Ticket{
 			Number:  issue.Number,
@@ -206,7 +206,7 @@ func readForge(ctx context.Context, gh ghFunc, dir string, selected []int) readR
 		}
 		m := Milestone{
 			Number:  fm.Number,
-			Title:   cutRunes(oneLine(fm.Title), maxTitleRunes),
+			Title:   CutRunes(OneLine(fm.Title), maxTitleRunes),
 			Url:     httpsOnly(fm.Url),
 			Open:    max(0, fm.Open.TotalCount-epics[fm.Number].open),
 			Closed:  max(0, fm.Closed.TotalCount-epics[fm.Number].closed),

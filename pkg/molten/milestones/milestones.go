@@ -243,7 +243,7 @@ func (s *Service) Get(req GetRequest) View {
 	summaries := s.env.SummariesOn != nil && s.env.SummariesOn()
 	lang := ""
 	if summaries {
-		lang = cleanLang(req.Lang)
+		lang = CleanLang(req.Lang)
 	}
 	view, read, ask := s.look(dir, lang, req)
 	if read != nil {

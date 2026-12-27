@@ -55,7 +55,9 @@ func ghProgram() (string, string) {
 	return molten.LookPathIn("gh", loginPath), loginPath
 }
 
-func liveGh(ctx context.Context, dir string, args ...string) ([]byte, error) {
+// RunGh runs the user's gh in dir and returns its standard output (at most maxGhOutput); an error carries the last line
+// it printed on stderr. Nothing waits for a prompt. Other services that read the forge for a window share it.
+func RunGh(ctx context.Context, dir string, args ...string) ([]byte, error) {
 	program, loginPath := ghProgram()
 	if program == "" {
 		return nil, fmt.Errorf("gh is not installed")
@@ -79,7 +81,7 @@ func liveGh(ctx context.Context, dir string, args ...string) ([]byte, error) {
 		if msg == "" {
 			msg = err.Error()
 		}
-		return nil, fmt.Errorf("gh %s: %s", args[0], cutRunes(msg, 300))
+		return nil, fmt.Errorf("gh %s: %s", args[0], CutRunes(msg, 300))
 	}
 	if stdout.Len() > maxGhOutput {
 		return nil, fmt.Errorf("gh answer too large")
@@ -92,9 +94,9 @@ func liveValidDir(dir string) bool {
 	return err == nil && info.IsDir()
 }
 
-// liveAgent is the project's coding agent (the developer's choice for it, else the default, else the first installed:
+// TextOnlyAgent is the project's coding agent (the developer's choice for it, else the default, else the first installed:
 // agentchoice), when it has a text-only form; Codex, Kimi and the others write no sentence.
-func liveAgent(dir string) string {
+func TextOnlyAgent(dir string) string {
 	choice := agentchoice.Resolve(dir, "")
 	if choice.Agent == "" || choice.Missing || agentchoice.TextOnlyPrintArgv(choice.Agent) == nil {
 		return ""
@@ -118,7 +120,8 @@ func SummariesAgreed(setting bool, clientMeta map[string]any) bool {
 	return ok && at > 0
 }
 
-func liveSummariesOn() bool {
+// SummariesOn: the developer turned the ticket summaries on and confirmed it, as wavesrv reads it now.
+func SummariesOn() bool {
 	if !wconfig.GetWatcher().GetFullConfig().Settings.CompanionTicketSummaries {
 		return false
 	}
@@ -180,10 +183,10 @@ func livePublish(sig Signal) {
 // Live is wavesrv's service.
 func Live() *Service {
 	return MakeService(Env{
-		Gh:          liveGh,
+		Gh:          RunGh,
 		ValidDir:    liveValidDir,
-		Agent:       liveAgent,
-		SummariesOn: liveSummariesOn,
+		Agent:       TextOnlyAgent,
+		SummariesOn: SummariesOn,
 		RunPrint:    liveRunPrint,
 		RecordUse:   attention.RecordHeadlessUse,
 		Publish:     livePublish,
