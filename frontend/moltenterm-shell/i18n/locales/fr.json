@@ -12034,8 +12034,7 @@
         "validate": {
             "button": "Valider",
             "buttonTitle": "Fusionner cette pull request : affiche d'abord le plan",
-            "title": "Valider #{number}",
-            "subtitle": "Fusionner {head} dans {base}",
+            "title": "Valider PR #{number}",
             "readingGithub": "Lecture de la pull request sur GitHub…",
             "reviewNewCommits": "Relire les nouveaux commits",
             "stopWaiting": "Arrêter d'attendre",
@@ -12497,7 +12496,112 @@
             "moreFiles": {
                 "one": "et {count} autre, dans la revue",
                 "other": "et {count} autres, dans la revue"
-            }
+            },
+            "node": {
+                "explain": "{n}. Explication",
+                "merge": "{n}. Fusion",
+                "cleanup": "{n}. Nettoyage",
+                "current": "Étape en cours, {state}",
+                "here": "Étape en cours",
+                "state": {
+                    "todo": "à venir",
+                    "running": "en cours",
+                    "done": "terminée",
+                    "warn": "demande votre attention",
+                    "bad": "problème"
+                }
+            },
+            "row": {
+                "ticket": {
+                    "waiting": "Fermeture du ticket",
+                    "waitingNamed": "Fermeture du Ticket #{ticket}",
+                    "waitingText": "Il est fermé, puis passé en Done.",
+                    "finished": {
+                        "one": "Ticket #{ticket} terminé",
+                        "other": "Tickets {tickets} terminés"
+                    },
+                    "closedMoved": "Fermé et passé en Done.",
+                    "closed": "Fermé.",
+                    "alreadyClosed": "Déjà fermé.",
+                    "moved": "Passé en Done.",
+                    "alreadyDone": "Déjà en Done.",
+                    "partialTitle": "Ticket #{ticket} reste ouvert",
+                    "partialText": "Cette PR n'en livre qu'une partie. Il garde sa colonne.",
+                    "noneTitle": "Aucun ticket à fermer",
+                    "noneText": "Cette PR n'est liée à aucun ticket.",
+                    "failedTitle": "Le Ticket #{ticket} n'a pas pu être fermé",
+                    "failedTitleUnknown": "Le ticket n'a pas pu être fermé",
+                    "notRunTitle": "Le ticket n'a pas été fermé",
+                    "parentMissing": {
+                        "one": "Ticket #{parent} reste ouvert : il lui manque une partie, Ticket #{part}.",
+                        "other": "Ticket #{parent} reste ouvert : il lui manque {count} parties, {parts}."
+                    },
+                    "parentReady": "Ticket #{parent} reste ouvert : toutes ses parties sont faites."
+                },
+                "folders": {
+                    "waiting": "Suppression du dossier et des branches",
+                    "waitingText": "Rien n'est supprimé si du travail risque d'être perdu.",
+                    "done": "Dossier et branches supprimés",
+                    "doneFolder": "Le dossier de travail et sa branche, ici et sur GitHub.",
+                    "doneBranch": "La branche, ici et sur GitHub.",
+                    "none": "Rien à supprimer",
+                    "noneText": "Aucun dossier de travail ni aucune branche de cette PR ne reste.",
+                    "kept": "Le dossier de travail est gardé",
+                    "failed": "Le dossier ou une branche n'a pas pu être supprimé"
+                },
+                "trunk": {
+                    "waiting": "Mise à jour de {base} sur cet ordinateur",
+                    "waitingText": "Seulement si rien de local ne la gêne.",
+                    "done": "{base} est à jour ici",
+                    "doneText": "La copie de cet ordinateur contient la fusion.",
+                    "kept": "{base} est restée telle quelle ici",
+                    "skipped": "Rien à mettre à jour ici",
+                    "failed": "{base} n'a pas pu être mise à jour ici"
+                },
+                "others": {
+                    "waiting": "Vérification des autres PR ouvertes",
+                    "waitingText": "Celles que cette fusion met en conflit partent à leur agent pour un rebase.",
+                    "title": "Autres PR ouvertes",
+                    "clear": {
+                        "one": "1 PR vérifiée, cette fusion ne la gêne pas.",
+                        "other": "{count} PR vérifiées, aucune n'est gênée par cette fusion."
+                    },
+                    "rebase": {
+                        "one": "1 autre PR doit être rebasée",
+                        "other": "{count} autres PR doivent être rebasées"
+                    },
+                    "failed": "Les autres PR ouvertes n'ont pas pu être vérifiées"
+                }
+            },
+            "continue": "Continuer",
+            "back": "Retour",
+            "assist": "Revue assistée",
+            "assistTitle": "Lire le diff, seul ou avec un agent",
+            "explain": {
+                "goal": "L'objectif",
+                "done": "Ce qui a été fait",
+                "tech": "Résumé technique",
+                "files": "Fichiers",
+                "openFile": "Ouvrir la revue sur {file}",
+                "reading": "Lecture de la PR sur GitHub",
+                "unreadable": "GitHub n'a pas répondu : la taille et les fichiers ne sont pas affichés."
+            },
+            "details": {
+                "show": "Afficher les détails",
+                "hide": "Masquer les détails"
+            },
+            "say": {
+                "will": "Les changements de {head} vont entrer dans {base}.",
+                "did": "Les changements de {head} sont maintenant dans {base}."
+            },
+            "route": "La branche {head} rejoint {base}",
+            "cleanupHeading": {
+                "running": "Fusionnée, on range",
+                "done": "C'est fusionné, et tout est rangé",
+                "needs": "Fusionnée, à vous pour la suite",
+                "failed": "Fusionnée, mais quelque chose n'a pas pu être rangé"
+            },
+            "keepGoing": "Vous pouvez fermer cette fenêtre : la fusion continue."
         },
         "view": {
             "viewName": "Revue",

@@ -13,12 +13,13 @@ import { fireAndForget } from "@/util/util";
 import { atom, PrimitiveAtom } from "jotai";
 import { AgentStates } from "../agent-state-store";
 import type { PanelOrigin } from "../app-panel-model";
-import { CodingAgentChoice, codingAgentName, fetchCodingAgent } from "../coding-agent/coding-agent";
 import { t } from "../i18n/i18n";
 import { errorPhrase, phrase, type Phrase } from "../i18n/phrase";
 import { openMoltentermView } from "../open-view";
 import { showTabFromHere } from "../opener-tab";
 import { requestAssist } from "../review/review-assist";
+import { panelOf } from "../review/review-explanation-model";
+import { requestFile } from "../review/review-file-request";
 import type { ReviewCleanupPr, ReviewCleanupResult } from "../review/review-cleanup";
 import {
     askReviewFinish,
@@ -35,7 +36,7 @@ import { showPanel } from "../review/review-panels";
 import { openSheetValidate, ReviewValidateModel } from "../review/review-validate-model";
 import { DurableSessions } from "../sessions/sessions-store";
 import { AgentChoiceAnswer, agentChoiceOf, agentStartOf, askAgentChoice, showStartedAgent } from "./agent-choice";
-import { AssistedReviewModel } from "./assisted-review-dialog";
+import { askAssistedReview } from "./assisted-review-ask";
 import { askLeadResume } from "./lead-resume";
 import { BusyAgent, QueuedAsk, ReviewsAskQueue } from "./reviews-ask-queue";
 import { reviewsGet, reviewsRerunFailed } from "./reviews-client";
@@ -151,39 +152,40 @@ export class ReviewsModel {
         showTabFromHere(tabid);
     }
 
-    // A row's action: the PR's Review tab in this workspace, created the first time, shown after.
-    async openPullRequestReview(dir: string, pr: ReviewPr, repo?: string): Promise<void> {
+    // A row's action: the PR's Review tab in this workspace, created the first time, shown after. file: the Review tab
+    // shows that file's diff (the Validate window's Explanation, FR-REV-038 AC3).
+    async openPullRequestReview(dir: string, pr: ReviewPr, repo?: string, file?: string): Promise<void> {
         const workspaceId = globalStore.get(atoms.workspace)?.oid;
         const repoName = repo || repoOfPrUrl(pr?.url);
         if (!dir || pr == null || !workspaceId || !repoName) {
             return;
         }
-        showTabFromHere(await openPullRequestTab(workspaceId, dir, pr, repoName));
+        const tabId = await openPullRequestTab(workspaceId, dir, pr, repoName);
+        if (file) {
+            await requestFile(tabId, file);
+        }
+        showTabFromHere(tabId);
     }
 
     // A card's Assisted review (FR-REV-033): the confirmation first; on Start the agent the Review tab opens with the
-    // agent on the left of the diff, on Diff only it opens as a row's click does, on Cancel nothing opens.
-    async openAssistedReview(dir: string, pr: ReviewPr, repo?: string): Promise<void> {
+    // agent on the left of the diff, on Diff only it opens as a row's click does, on Cancel nothing opens. It tells
+    // whether the review opened, so the Validate window that asked closes only then.
+    async openAssistedReview(dir: string, pr: ReviewPr, repo?: string): Promise<boolean> {
         const repoName = repo || repoOfPrUrl(pr?.url);
         if (!dir || pr == null || !repoName) {
-            return;
+            return false;
         }
-        const dialog = AssistedReviewModel.getInstance();
-        const answer = dialog.ask({ number: pr.number, branch: pr.branch, base: pr.base });
-        fireAndForget(async () => {
-            const choice = await fetchCodingAgent(dir).catch((): CodingAgentChoice => null);
-            dialog.nameAgent(pr.number, choice?.agentname || codingAgentName(choice?.agent ?? ""));
-        });
-        const choice = await answer;
+        const choice = await askAssistedReview(dir, { number: pr.number, branch: pr.branch, base: pr.base });
         const workspaceId = globalStore.get(atoms.workspace)?.oid;
         if (choice == null || !workspaceId) {
-            return;
+            return false;
         }
         const tabId = await openPullRequestTab(workspaceId, dir, pr, repoName);
         if (choice === "agent") {
             await requestAssist(tabId);
         }
         showTabFromHere(tabId);
+        return true;
     }
 
     // A row's Validate (#683, #707): the Validate sheet opens in place, over this tab, with no Review tab; it shows the
@@ -195,8 +197,14 @@ export class ReviewsModel {
             return;
         }
         this.closeValidateSheet();
-        const opened = openSheetValidate(reviewPrInfo(dir, pr, repoName), () =>
-            this.openPullRequestReview(dir, pr, repoName)
+        const opened = openSheetValidate(
+            reviewPrInfo(dir, pr, repoName),
+            () => this.openPullRequestReview(dir, pr, repoName),
+            {
+                panel: panelOf(pr),
+                assistedReview: () => this.openAssistedReview(dir, pr, repoName),
+                showFile: (path) => this.openPullRequestReview(dir, pr, repoName, path),
+            }
         );
         const unsub = globalStore.sub(opened.model.validateAtom, () => {
             if (!globalStore.get(opened.model.validateAtom).open) {

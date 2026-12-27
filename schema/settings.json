@@ -2080,7 +2080,7 @@
           "description": "Coding agents (claude, codex) that Brokk's usage grid always shows, even when they were not used for 7 days and their plan is not paid. Set from a row's menu in the grid and from the Not used lately list",
           "x-moltenterm": {
             "hidden": true,
-            "order": 188
+            "order": 189
           }
         },
         "boss:usagehide": {
@@ -2091,7 +2091,7 @@
           "description": "Coding agents (claude, codex) that Brokk's usage grid never shows, even on a paid plan. Set from a row's menu in the grid",
           "x-moltenterm": {
             "hidden": true,
-            "order": 189
+            "order": 190
           }
         },
         "boss:brainstormsdir": {
@@ -2240,7 +2240,7 @@
             "description": "After 30 min without activity, when another run waits. The command is not stopped.",
             "control": "toggle",
             "default": true,
-            "order": 190
+            "order": 191
           }
         },
         "moltenterm:settingsreveal": {
@@ -2501,6 +2501,14 @@
           "x-moltenterm": {
             "hidden": true,
             "order": 187
+          }
+        },
+        "moltenterm:validatetech": {
+          "type": "boolean",
+          "description": "Whether the technical summary of the Validate window's Explanation step is open (true) or folded (unset, the default). Set by the summary's header; kept for the next pull requests",
+          "x-moltenterm": {
+            "hidden": true,
+            "order": 188
           }
         },
         "widget:*": {

@@ -346,6 +346,9 @@ type SettingsType struct {
 	// MOLTENTERM-PATCH (#2537): the comment mode's first-use hint, shown once (frontend/moltenterm-shell/browser/annotate-layer.tsx).
 	MoltentermAnnotateHint bool `json:"moltenterm:annotatehint,omitempty" jsonschema_description:"Whether the comment mode of a web page panel already showed its first-use hint (Draw, frame or click an element to comment on it. Escape to leave). Set by the mode the first time it starts"`
 
+	// MOLTENTERM-PATCH (#3128): whether the technical summary of the Validate window's Explanation step is open, kept for the next pull requests (frontend/moltenterm-shell/review/review-validate-prefs.ts).
+	MoltentermValidateTech bool `json:"moltenterm:validatetech,omitempty" jsonschema_description:"Whether the technical summary of the Validate window's Explanation step is open (true) or folded (unset, the default). Set by the summary's header; kept for the next pull requests"`
+
 	WidgetClear    bool  `json:"widget:*,omitempty"`
 	WidgetShowHelp *bool `json:"widget:showhelp,omitempty"`
 

@@ -1654,6 +1654,7 @@ declare global {
         "moltenterm:browserinspectorsize"?: number;
         "moltenterm:searchenginenote"?: boolean;
         "moltenterm:annotatehint"?: boolean;
+        "moltenterm:validatetech"?: boolean;
         "widget:*"?: boolean;
         "widget:showhelp"?: boolean;
         "window:*"?: boolean;

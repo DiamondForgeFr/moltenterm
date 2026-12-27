@@ -14,6 +14,7 @@ import { reviewsGet } from "../reviews/reviews-client";
 import { ReviewsMerges } from "../reviews/reviews-merges";
 import { removeKeptWorktree, removeLeftover, ReviewCleanupStepResult } from "./review-cleanup";
 import {
+    reviewExplainFacts,
     reviewMerge,
     reviewMergeCancel,
     ReviewMergeMethod,
@@ -25,17 +26,31 @@ import {
     ReviewState,
     subscribeReviewState,
 } from "./review-client";
+import type { ExplainFacts } from "./review-explain-facts";
+import type { ExplainPanelTicket } from "./review-explanation-model";
+import type { PrExplanation } from "./review-explanation";
+import { explanationSource } from "./review-explanation-source";
 import { chosenMethod, mergeRunning, queuesOnClick } from "./review-merge";
 import { closePanels } from "./review-panels";
+import type { WindowStepId } from "./review-validate-flow";
 
-// Validate's plan sheet (FR-REV-012): the plan read on opening it, the developer's confirmation of its warnings, and
-// the plan whose merge was clicked, so the sheet follows that merge in the review store.
+// Validate's window (FR-REV-012, FR-REV-038): the plan read on opening it, the developer's confirmation of its warnings,
+// and the plan whose merge was clicked, so the window follows that merge in the review store.
 export type ReviewValidateState = {
     open: boolean;
     loading: boolean;
     plan?: ReviewMergePlan;
     error?: string;
     override: boolean;
+    // The step the developer went to; none until they do (review-validate-flow.ts decides which one shows).
+    step?: WindowStepId;
+    // What GitHub says of the PR for the Explanation step and the Cleanup's ticket row, read when the window opens and
+    // once more when the cleanup ends. facts is absent until read; factsFailed: it could not be.
+    facts?: ExplainFacts;
+    factsFailed?: boolean;
+    // The agent's explanation (FR-REV-039), from the registered source: absent when none was asked.
+    explanation?: PrExplanation;
+    explaining?: boolean;
     // The merge method chosen in the sheet (#673): the plan's default until the developer picks another.
     method?: ReviewMergeMethod;
     clicked?: string;
@@ -55,6 +70,14 @@ export type ReviewValidateHost = {
     closeTab?(): void;
     // Whether the host knows the PR merged elsewhere (a Review tab: the list or GitHub said so).
     isMerged?(): boolean;
+    // What the Integration panel's row said of the PR's ticket and of its agent: the Explanation's words until the
+    // window's own read answers. A Review tab has none.
+    panel?: { ticket?: ExplainPanelTicket; agent?: string };
+    // The Integration panel's own Assisted review (FR-REV-033): its confirmation, then the review opened. true when the
+    // developer went on to the review, so the window gives way to it.
+    assistedReview?(): Promise<boolean>;
+    // Opens the PR's review on a file (FR-REV-038 AC3).
+    showFile?(path: string): Promise<void>;
 };
 
 const ClosedSheet: ReviewValidateState = { open: false, loading: false, override: false };
@@ -133,20 +156,112 @@ export class ReviewValidateModel {
 
     // Validate (FR-REV-012, AC1): the plan sheet opens on a fresh read of the PR. Nothing merges until Merge is
     // clicked on it. On a merged PR (#898) no validation starts: the merge's result shows when MoltenTerm made it.
-    async openValidate() {
+    async openValidate(step?: WindowStepId) {
         if (this.isMerged()) {
             if (globalStore.get(this.stateAtom)?.merge?.state === "merged") {
                 this.openValidateResult();
             }
             return;
         }
-        globalStore.set(this.validateAtom, { open: true, loading: true, override: false });
+        globalStore.set(this.validateAtom, { open: true, loading: true, override: false, step });
+        fireAndForget(() => this.loadFacts());
+        fireAndForget(() => this.loadExplanation());
         await this.loadPlan();
     }
 
-    // The Validated state's click (#686): the sheet shows the merge's result, read-only.
+    // The Validated state's click (#686): the window shows the merge's result, read-only.
     openValidateResult() {
         globalStore.set(this.validateAtom, { open: true, loading: false, override: false, result: true });
+        fireAndForget(() => this.loadFacts());
+    }
+
+    // Goes to a step the developer chose. The window ignores it while a merge is under way or done: going back would
+    // show a plan that no longer stands (review-validate-flow.ts, navLocked).
+    setStep(step: WindowStepId) {
+        globalStore.set(this.validateAtom, (v) => ({ ...v, step }));
+    }
+
+    // What GitHub says of the PR, read on opening the window and once more when the cleanup ends: never on a timer.
+    async loadFacts() {
+        const pr = this.pr();
+        if (pr == null) {
+            return;
+        }
+        try {
+            const facts = await reviewExplainFacts({
+                dir: pr.dir,
+                repo: pr.repo,
+                number: pr.number,
+                ticket: pr.ticket,
+            });
+            globalStore.set(this.validateAtom, (v) => (v.open ? { ...v, facts, factsFailed: false } : v));
+        } catch (e) {
+            console.log("[review] the facts of the pull request could not be read", e);
+            globalStore.set(this.validateAtom, (v) => (v.open ? { ...v, factsFailed: true } : v));
+        }
+    }
+
+    // The agent's explanation, when a source is registered (review-explanation-source.ts). A source that cannot answer
+    // leaves the ticket's own text on the Explanation step.
+    async loadExplanation() {
+        const pr = this.pr();
+        const source = explanationSource();
+        if (pr == null || source == null) {
+            return;
+        }
+        try {
+            const explanation = await source.read(pr);
+            globalStore.set(this.validateAtom, (v) => (v.open ? { ...v, explanation } : v));
+        } catch (e) {
+            console.log("[review] the explanation could not be read", e);
+        }
+    }
+
+    // Explain in the interface's language: an agent is asked once, on the developer's click.
+    async askExplanation(language: string) {
+        const pr = this.pr();
+        const source = explanationSource();
+        if (pr == null || source == null) {
+            return;
+        }
+        globalStore.set(this.validateAtom, (v) => ({ ...v, explaining: true }));
+        try {
+            const explanation = await source.ask(pr, language);
+            globalStore.set(this.validateAtom, (v) => (v.open ? { ...v, explanation } : v));
+        } catch (e) {
+            console.log("[review] the explanation could not be asked", e);
+            globalStore.set(this.validateAtom, (v) => ({
+                ...v,
+                explanation: { state: "failed", lang: language },
+            }));
+        } finally {
+            globalStore.set(this.validateAtom, (v) => ({ ...v, explaining: false }));
+        }
+    }
+
+    // The Explanation's Assisted review: the Integration panel's own confirmation, then the review. The window closes
+    // only when the review opened; Cancel leaves it where it is.
+    async assistedReview() {
+        if (this.host.assistedReview == null) {
+            return;
+        }
+        if (await this.host.assistedReview()) {
+            this.closeValidate();
+        }
+    }
+
+    // A click on a file of the Explanation (FR-REV-038 AC3): the review opens on that file and the window gives way.
+    async showFile(path: string) {
+        if (this.host.showFile == null) {
+            return;
+        }
+        this.closeValidate();
+        await this.host.showFile(path);
+    }
+
+    // Whether the explanation can be asked of an agent: a source is registered.
+    canExplain(): boolean {
+        return explanationSource() != null;
     }
 
     async loadPlan() {
@@ -302,11 +417,13 @@ export class ReviewValidateModel {
 // until the returned stop is called. The sheet itself opens on a fresh plan.
 export function openSheetValidate(
     pr: ReviewPrInfo,
-    reviewNewCommits: () => Promise<void>
+    reviewNewCommits: () => Promise<void>,
+    row?: Pick<ReviewValidateHost, "panel" | "assistedReview" | "showFile">
 ): { model: ReviewValidateModel; stop: () => void } {
     const model = new ReviewValidateModel(atom(pr), atom(null) as PrimitiveAtom<ReviewState>, {
         inTab: false,
         reviewNewCommits,
+        ...row,
     });
     model.rowHead = pr.headoid;
     let stopped = false;
@@ -324,6 +441,8 @@ export function openSheetValidate(
         }
     });
     globalStore.set(model.validateAtom, { open: true, loading: true, override: false });
+    fireAndForget(() => model.loadFacts());
+    fireAndForget(() => model.loadExplanation());
     fireAndForget(() => model.loadPlan());
     return {
         model,

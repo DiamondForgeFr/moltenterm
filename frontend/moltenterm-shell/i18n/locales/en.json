@@ -12034,8 +12034,7 @@
         "validate": {
             "button": "Validate",
             "buttonTitle": "Merge this pull request: shows the plan first",
-            "title": "Validate #{number}",
-            "subtitle": "Merge {head} into {base}",
+            "title": "Validate PR #{number}",
             "readingGithub": "Reading the pull request on GitHub…",
             "reviewNewCommits": "Review the new commits",
             "stopWaiting": "Stop waiting",
@@ -12497,7 +12496,112 @@
             "moreFiles": {
                 "one": "and {count} other, in the review",
                 "other": "and {count} others, in the review"
-            }
+            },
+            "node": {
+                "explain": "{n}. Explanation",
+                "merge": "{n}. Merge",
+                "cleanup": "{n}. Cleanup",
+                "current": "Current step, {state}",
+                "here": "Current step",
+                "state": {
+                    "todo": "to come",
+                    "running": "in progress",
+                    "done": "done",
+                    "warn": "needs your attention",
+                    "bad": "problem"
+                }
+            },
+            "row": {
+                "ticket": {
+                    "waiting": "Closing the ticket",
+                    "waitingNamed": "Closing Ticket #{ticket}",
+                    "waitingText": "It is closed, then moved to Done.",
+                    "finished": {
+                        "one": "Ticket #{ticket} finished",
+                        "other": "Tickets {tickets} finished"
+                    },
+                    "closedMoved": "Closed and moved to Done.",
+                    "closed": "Closed.",
+                    "alreadyClosed": "Already closed.",
+                    "moved": "Moved to Done.",
+                    "alreadyDone": "Already in Done.",
+                    "partialTitle": "Ticket #{ticket} stays open",
+                    "partialText": "This PR delivers only a part of it. It keeps its column.",
+                    "noneTitle": "No ticket to close",
+                    "noneText": "This PR is not linked to any ticket.",
+                    "failedTitle": "Ticket #{ticket} could not be closed",
+                    "failedTitleUnknown": "The ticket could not be closed",
+                    "notRunTitle": "The ticket was not closed",
+                    "parentMissing": {
+                        "one": "Ticket #{parent} stays open: it misses a part, Ticket #{part}.",
+                        "other": "Ticket #{parent} stays open: it misses {count} parts, {parts}."
+                    },
+                    "parentReady": "Ticket #{parent} stays open: all its parts are done."
+                },
+                "folders": {
+                    "waiting": "Removing the folder and branches",
+                    "waitingText": "Nothing is removed if work could be lost.",
+                    "done": "Folder and branches removed",
+                    "doneFolder": "The working folder and its branch, here and on GitHub.",
+                    "doneBranch": "The branch, here and on GitHub.",
+                    "none": "Nothing to remove",
+                    "noneText": "No working folder or branch of this PR is left.",
+                    "kept": "The working folder is kept",
+                    "failed": "The folder or a branch could not be removed"
+                },
+                "trunk": {
+                    "waiting": "Updating {base} on this computer",
+                    "waitingText": "Only when nothing local is in the way.",
+                    "done": "{base} is up to date here",
+                    "doneText": "The copy on this computer contains the merge.",
+                    "kept": "{base} was left as it was here",
+                    "skipped": "Nothing to update here",
+                    "failed": "{base} could not be updated here"
+                },
+                "others": {
+                    "waiting": "Checking the other open PRs",
+                    "waitingText": "Those this merge puts in conflict go to their agent for a rebase.",
+                    "title": "Other open PRs",
+                    "clear": {
+                        "one": "1 PR checked, it is not troubled by this merge.",
+                        "other": "{count} PRs checked, none is troubled by this merge."
+                    },
+                    "rebase": {
+                        "one": "1 other PR must be rebased",
+                        "other": "{count} other PRs must be rebased"
+                    },
+                    "failed": "The other open PRs could not be checked"
+                }
+            },
+            "continue": "Continue",
+            "back": "Back",
+            "assist": "Assisted review",
+            "assistTitle": "Read the diff, alone or with an agent",
+            "explain": {
+                "goal": "The goal",
+                "done": "What was done",
+                "tech": "Technical summary",
+                "files": "Files",
+                "openFile": "Open the review on {file}",
+                "reading": "Reading the pull request on GitHub",
+                "unreadable": "GitHub did not answer: the size and the files are not shown."
+            },
+            "details": {
+                "show": "Show details",
+                "hide": "Hide details"
+            },
+            "say": {
+                "will": "The changes of {head} will go into {base}.",
+                "did": "The changes of {head} are now in {base}."
+            },
+            "route": "Branch {head} joins {base}",
+            "cleanupHeading": {
+                "running": "Merged, tidying up",
+                "done": "Merged, and everything is put away",
+                "needs": "Merged, over to you",
+                "failed": "Merged, but something could not be put away"
+            },
+            "keepGoing": "You can close this window: the merge goes on."
         },
         "view": {
             "viewName": "Review",

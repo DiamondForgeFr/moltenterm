@@ -200,6 +200,7 @@ const (
 	ConfigKey_MoltentermBrowserInspectorSize = "moltenterm:browserinspectorsize"
 	ConfigKey_MoltentermSearchEngineNote     = "moltenterm:searchenginenote"
 	ConfigKey_MoltentermAnnotateHint         = "moltenterm:annotatehint"
+	ConfigKey_MoltentermValidateTech         = "moltenterm:validatetech"
 
 	ConfigKey_WidgetClear                    = "widget:*"
 	ConfigKey_WidgetShowHelp                 = "widget:showhelp"
