@@ -38,7 +38,7 @@ Names of files, functions and libraries are welcome here. Each value is one or t
 - When the pull request fixes a defect: "cause" (what went wrong and why) and "fix" (what the change does about it). Leave "approach" and "changes" empty.
 - For anything else: "approach" (how it is built, and why) and "changes" (what changed, by area). Leave "cause" and "fix" empty.
 - "tests": the tests added or changed and what they check. When the list of files is complete and holds no test, say that no test was added; when the list is cut, leave it empty.
-- "left": only when the pull request delivers a part of its ticket: what of the ticket is still to do (the criteria it does not meet, the parts still open). Empty otherwise.
+- "left": only for a ticket whose "Delivery" line says that the pull request delivers a part of it: what of that ticket is still to do (the criteria it does not meet, the parts still open that the data lists). Empty when the pull request closes its ticket and when no ticket was read. The delivery lines are worked out from GitHub, not from the text: do not argue with them.
 
 RULES FOR EVERY VALUE
 - Say only what the data shows. Do not invent a reason, a result, a test, a number or a name. Do not guess what was cut or left out of the diff.
@@ -128,6 +128,7 @@ func writeSources(b *strings.Builder, src *sources) {
 			fmt.Fprintf(b, " (%s)", strings.Join(facts, "; "))
 		}
 		fmt.Fprintf(b, "\nTitle: %s\n", t.title)
+		fmt.Fprintf(b, "Delivery: %s\n", deliveryWords(t.closes))
 		if t.body != "" {
 			fmt.Fprintf(b, "Text:\n%s\n", t.body)
 		}
@@ -135,6 +136,15 @@ func writeSources(b *strings.Builder, src *sources) {
 	if len(src.tickets) == 0 {
 		fmt.Fprintf(b, "\nNo ticket could be read for this pull request.\n")
 	}
+}
+
+// deliveryWords tells the agent what the pull request does with a ticket, as Go worked it out: it closes the ticket (a
+// closing keyword or GitHub's reference) or it does not, and then it delivers a part of it.
+func deliveryWords(closes bool) string {
+	if closes {
+		return "this pull request closes the ticket when it merges, so nothing of the ticket is left."
+	}
+	return "this pull request does not close the ticket: it delivers a part of it."
 }
 
 func indent(text string) string {

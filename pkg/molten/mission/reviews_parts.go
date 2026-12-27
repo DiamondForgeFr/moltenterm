@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+
+	"github.com/wavetermdev/waveterm/pkg/molten/ticketref"
 )
 
 // A ticket and its parts (FR-REV-037, #3072): a ticket delivered in several parts is one card in the Integration panel.
@@ -112,7 +114,7 @@ func threadsOf(threads *ghReviewThreads) ReviewThreads {
 
 // IsEpicType says whether a ticket's issue type is an Epic's, as "Epic" or the workflow's "sf-epic".
 func IsEpicType(name string) bool {
-	return strings.Contains(strings.ToLower(name), "epic")
+	return ticketref.IsEpicType(name)
 }
 
 func partState(state string) string {

@@ -672,7 +672,8 @@ func TestThePartsOfTheTicketReachThePrompt(t *testing.T) {
 	t.Parallel()
 	f := makeFixture(t)
 	f.gh.update(func(g *fakeGh) {
-		g.parts = []byte(`{"data":{"repository":{"t41":{"number":41,"subIssues":{"totalCount":2,"nodes":[{"number":42,"title":"Show the total in the header","state":"OPEN"},{"number":43,"title":"Count the items once","state":"CLOSED"}]},"parent":{"number":40,"title":"Fix the checkout","state":"OPEN","subIssues":{"totalCount":1,"nodes":[{"number":41,"title":"The checkout total is wrong","state":"OPEN"}]}}}}}}`)
+		deliverAPart(g, 7, 41)
+		g.parts = []byte(`{"data":{"repository":{"t41":{"number":41,"issueType":{"name":"Story"},"subIssues":{"totalCount":2,"nodes":[{"number":42,"title":"Show the total in the header","state":"OPEN"},{"number":43,"title":"Count the items once","state":"CLOSED"}]},"parent":{"number":40,"title":"Fix the checkout","state":"OPEN","issueType":{"name":"Story"},"subIssues":{"totalCount":1,"nodes":[{"number":41,"title":"The checkout total is wrong","state":"OPEN"}]}}}}}}`)
 	})
 	f.getSettled(explain)
 	prompt := f.agent.last()

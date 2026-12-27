@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"github.com/wavetermdev/waveterm/pkg/molten/milestones"
+	"github.com/wavetermdev/waveterm/pkg/molten/ticketref"
 )
 
 // What the agent reads of a pull request, as the user's gh gives it, each text cleaned and cut. The repository is the one
@@ -141,7 +142,17 @@ type ticketText struct {
 	body   string
 	state  string
 	labels []string
+	// closes: the pull request closes this ticket when it merges, by GitHub's references or a keyword of its body. A
+	// ticket it does not close is one it delivers a part of.
+	closes bool
 }
+
+// The delivery of a pull request, told to the agent so that what is left of a ticket never rests on its guess.
+const (
+	deliveryNone   = "none"
+	deliveryCloses = "closes"
+	deliveryPart   = "part"
+)
 
 // sources is everything a prompt holds of the pull request except its diff, each text cleaned and cut. hash is what
 // the text is keyed by besides the head and the language: the cleaned texts, never their states or labels.
@@ -160,6 +171,20 @@ type sources struct {
 	additions    int
 	deletions    int
 	hash         string
+}
+
+// delivery: deliveryNone when no ticket was read, deliveryPart when the pull request leaves a ticket it reads open (it
+// delivers a part of it), deliveryCloses when it closes every ticket it reads.
+func (s *sources) delivery() string {
+	if len(s.tickets) == 0 {
+		return deliveryNone
+	}
+	for _, t := range s.tickets {
+		if !t.closes {
+			return deliveryPart
+		}
+	}
+	return deliveryCloses
 }
 
 // plainBody is a body as plain words that keep their lines: no comment, code, image, link target, address, mention or
@@ -216,22 +241,58 @@ func readSources(ctx context.Context, gh ghFunc, dir string, repo string, number
 		deletions:    max(0, pr.Deletions),
 	}
 	src.commits = commitTexts(pr.Commits)
-	numbers := cleanTickets(hint)
-	for _, c := range pr.Closing {
-		if c.Number > 0 && sameRepo(repo, c) && !containsInt(numbers, c.Number) {
-			numbers = append(numbers, c.Number)
-		}
-	}
-	if len(numbers) > maxTickets {
-		numbers = numbers[:maxTickets]
-	}
+	closing := closingOf(repo, pr)
+	numbers := ticketNumbers(number, hint, closing, ticketOfBranch(dir, closing, pr.HeadRefName))
 	for _, n := range numbers {
-		if t, ok := readTicket(ctx, gh, dir, repo, n); ok {
+		if t, ok := readTicket(ctx, gh, dir, repo, n, containsInt(closing, n)); ok {
 			src.tickets = append(src.tickets, t)
 		}
 	}
 	src.hash = hashOf(src)
 	return src, nil
+}
+
+// closingOf lists the issues the pull request closes: GitHub's references, then the keywords of its raw body. GitHub fills
+// closingIssuesReferences only for a pull request into the repository's default branch, so one into develop or a release
+// line has none though its body says "Resolves #N" (#3079); the body is read here as it came, before it is cleaned or cut
+// to a size, since a keyword can stand at its end.
+func closingOf(repo string, pr ghPr) []int {
+	refs := make([]int, 0, len(pr.Closing))
+	for _, c := range pr.Closing {
+		if c.Number > 0 && sameRepo(repo, c) {
+			refs = append(refs, c.Number)
+		}
+	}
+	return ticketref.ClosingIssues(refs, pr.Body, repo)
+}
+
+// ticketOfBranch is the ticket the pull request is for when nothing closes one: the one its head branch names, in the
+// project's own naming ("Part of #N" pull requests, whose body closes nothing). 0 when closing names one, or the branch
+// names none.
+func ticketOfBranch(dir string, closing []int, headRef string) int {
+	n, from := ticketref.OfPr(dir, closing, headRef)
+	if from != ticketref.FromBranch {
+		return 0
+	}
+	return n
+}
+
+// ticketNumbers are the tickets read, maxTickets at most and never the pull request itself: the ones the window names
+// first, then the ones the pull request closes, and the branch's ticket only when there is no other.
+func ticketNumbers(pr int, hint []int, closing []int, branchTicket int) []int {
+	var rtn []int
+	for _, n := range append(cleanTickets(hint), closing...) {
+		if n > 0 && n != pr && !containsInt(rtn, n) {
+			rtn = append(rtn, n)
+		}
+	}
+	if len(rtn) == 0 && branchTicket > 0 && branchTicket != pr {
+		rtn = append(rtn, branchTicket)
+	}
+	if len(rtn) > maxTickets {
+		rtn = rtn[:maxTickets]
+	}
+	return rtn
 }
 
 func sameRepo(repo string, c ghClosing) bool {
@@ -250,7 +311,7 @@ func containsInt(list []int, n int) bool {
 	return false
 }
 
-func readTicket(ctx context.Context, gh ghFunc, dir string, repo string, number int) (ticketText, bool) {
+func readTicket(ctx context.Context, gh ghFunc, dir string, repo string, number int, closes bool) (ticketText, bool) {
 	out, err := gh(ctx, dir, "issue", "view", strconv.Itoa(number), "--repo", repo, "--json", issueFields)
 	if err != nil {
 		return ticketText{}, false
@@ -265,6 +326,7 @@ func readTicket(ctx context.Context, gh ghFunc, dir string, repo string, number 
 		body:   plainBody(issue.Body, maxTicketLines, maxTicketRunes),
 		state:  strings.ToLower(strings.TrimSpace(issue.State)),
 		labels: plainLabels(issue.Labels),
+		closes: closes,
 	}, true
 }
 
@@ -308,7 +370,7 @@ func hashOf(src *sources) string {
 		write(c.headline, c.body)
 	}
 	for _, t := range src.tickets {
-		write(strconv.Itoa(t.number), t.title, t.body)
+		write(strconv.Itoa(t.number), t.title, t.body, strconv.FormatBool(t.closes))
 	}
 	return hex.EncodeToString(h.Sum(nil)[:16])
 }
@@ -331,10 +393,21 @@ type partsOf struct {
 	total int
 }
 
+type gqlType struct {
+	Name string `json:"name"`
+}
+
 type gqlSub struct {
-	Number int    `json:"number"`
-	Title  string `json:"title"`
-	State  string `json:"state"`
+	Number    int      `json:"number"`
+	Title     string   `json:"title"`
+	State     string   `json:"state"`
+	IssueType *gqlType `json:"issueType"`
+}
+
+// isEpic: an Epic is a grouper, not a ticket delivered in parts (FR-REV-037), so its other tickets are not what a pull
+// request leaves undone.
+func isEpic(t *gqlType) bool {
+	return t != nil && ticketref.IsEpicType(t.Name)
 }
 
 type gqlSubs struct {
@@ -344,6 +417,7 @@ type gqlSubs struct {
 
 type gqlIssue struct {
 	Number    int      `json:"number"`
+	IssueType *gqlType `json:"issueType"`
 	SubIssues *gqlSubs `json:"subIssues"`
 	Parent    *struct {
 		gqlSub
@@ -374,28 +448,32 @@ func partList(subs *gqlSubs) []partText {
 	return rtn
 }
 
-// partsQuery asks, for each ticket, its own sub-tickets and its parent's: integers only go into the query.
+// partsQuery asks, for each ticket, its type, its own sub-tickets and its parent's: integers only go into the query.
 func partsQuery(numbers []int) string {
 	var b strings.Builder
 	b.WriteString("query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) {")
 	for _, n := range numbers {
-		fmt.Fprintf(&b, " t%[1]d: issue(number: %[1]d) { number subIssues(first: %[2]d) { totalCount nodes { number title state } }"+
-			" parent { number title state subIssues(first: %[2]d) { totalCount nodes { number title state } } } }", n, maxParts)
+		fmt.Fprintf(&b, " t%[1]d: issue(number: %[1]d) { number issueType { name } subIssues(first: %[2]d) { totalCount nodes { number title state } }"+
+			" parent { number title state issueType { name } subIssues(first: %[2]d) { totalCount nodes { number title state } } } }", n, maxParts)
 	}
 	b.WriteString(" } }")
 	return b.String()
 }
 
-// readParts reads the tickets' parts in one call. Whatever fails leaves no parts: they only sharpen what is left.
+// readParts reads the parts of the tickets the pull request delivers a part of, in one call: of a ticket it closes there
+// is nothing left, so nothing is read. Whatever fails leaves no parts: they only sharpen what is left. A ticket that is an
+// Epic, or the Epic a ticket is a part of, is a grouper: the tickets under it are not what is left of this one.
 func readParts(ctx context.Context, gh ghFunc, dir string, repo string, tickets []ticketText) []partsOf {
-	if len(tickets) == 0 {
+	var numbers []int
+	for _, t := range tickets {
+		if !t.closes {
+			numbers = append(numbers, t.number)
+		}
+	}
+	if len(numbers) == 0 {
 		return nil
 	}
 	owner, name, _ := strings.Cut(repo, "/")
-	numbers := make([]int, 0, len(tickets))
-	for _, t := range tickets {
-		numbers = append(numbers, t.number)
-	}
 	out, err := gh(ctx, dir, "api", "graphql", "-f", "query="+partsQuery(numbers), "-f", "owner="+owner, "-f", "name="+name)
 	if err != nil {
 		return nil
@@ -407,14 +485,14 @@ func readParts(ctx context.Context, gh ghFunc, dir string, repo string, tickets 
 	var rtn []partsOf
 	for _, t := range tickets {
 		issue := answer.Data.Repository[fmt.Sprintf("t%d", t.number)]
-		if issue == nil {
+		if issue == nil || isEpic(issue.IssueType) {
 			continue
 		}
 		p := partsOf{ticket: t.number, children: partList(issue.SubIssues)}
 		if issue.SubIssues != nil && issue.SubIssues.TotalCount > len(p.children) {
 			p.total = issue.SubIssues.TotalCount
 		}
-		if issue.Parent != nil && issue.Parent.Number > 0 {
+		if issue.Parent != nil && issue.Parent.Number > 0 && !isEpic(issue.Parent.IssueType) {
 			p.parent = &partText{number: issue.Parent.Number, title: plainTitle(issue.Parent.Title, maxPartRunes), state: strings.ToLower(issue.Parent.State)}
 			p.siblings = partList(issue.Parent.SubIssues)
 		}
