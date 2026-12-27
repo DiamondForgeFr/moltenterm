@@ -187,7 +187,19 @@ const Rows: Row[] = [
         note: "failed",
         ask: { en: "Try again", fr: "Réessayer" },
     },
-    { name: "failed that cannot", explanation: { state: "failed", lang: "en", reason: "toolarge" }, note: "failed" },
+    {
+        name: "failed for good: a click still tries again",
+        explanation: { state: "failed", lang: "en", reason: "toolarge" },
+        note: "failed",
+        ask: { en: "Try again", fr: "Réessayer" },
+    },
+    {
+        name: "written for another commit",
+        explanation: { ...Written, head: "b".repeat(40) },
+        note: "stale",
+        ask: { en: "Explain again in English", fr: "Expliquer à nouveau en français" },
+    },
+    { name: "written for the commit shown", explanation: { ...Written, head: Head }, note: undefined },
     { name: "no agent", explanation: { state: "noagent", lang: "en", reason: "agent" }, note: "noagent" },
 ];
 
@@ -208,6 +220,20 @@ describe("the explanation's states, with an agent that can write it", () => {
         });
     }
 
+    it("says which commit a text was written for when it is not the one shown", () => {
+        for (const [lang, said] of [
+            ["en", "Written for commit bbbbbbb, not the one shown, or for another ticket text."],
+            ["fr", "Écrite pour le commit bbbbbbb, pas pour celui qui est montré, ou pour un autre texte du ticket."],
+        ] as const) {
+            setExplanationSource(fakeSource);
+            expect(noteOf(render({ ...Written, head: "b".repeat(40) }, lang))).toContain(said);
+            // A text marked stale says it too, and a text of the head shown says nothing.
+            expect(noteOf(render({ ...Written, stale: true, head: "b".repeat(40) }, lang))).toContain(said);
+            expect(render({ ...Written, head: Head }, lang)).not.toContain('data-testid="validate-note"');
+            setExplanationSource(null);
+        }
+    });
+
     it("shows the written text in the place of the ticket's, and no note", () => {
         setExplanationSource(fakeSource);
         const html = render(Written, "en");
@@ -215,6 +241,54 @@ describe("the explanation's states, with an agent that can write it", () => {
         expect(html).toContain("The logo is placed at the top of every page.");
         expect(html).not.toContain('data-testid="validate-note"');
         setExplanationSource(null);
+    });
+
+    it("always says, quietly, that the coding agent wrote it, never MoltenTerm", () => {
+        const Line = {
+            en: "Written by your coding agent, from the ticket and the pull request",
+            fr: "Écrit par votre agent, à partir du ticket et de la PR",
+        };
+        for (const lang of ["en", "fr"] as const) {
+            setExplanationSource(fakeSource);
+            for (const explanation of [Written, { ...Written, stale: true }]) {
+                const html = render(explanation, lang);
+                const byline = words(html.match(/<p[^>]*data-testid="validate-byline"[^>]*>([\s\S]*?)<\/p>/)?.[1] ?? "");
+                expect(byline).toBe(Line[lang]);
+            }
+            for (const explanation of [undefined, { state: "writing" } as PrExplanation, { state: "failed", retry: true } as PrExplanation]) {
+                expect(render(explanation, lang)).not.toContain("validate-byline");
+            }
+            setExplanationSource(null);
+        }
+    });
+
+    it("says what a click sends, to the coding agent, on every button that asks", () => {
+        for (const lang of ["en", "fr"] as const) {
+            setExplanationSource(fakeSource);
+            for (const row of Rows.filter((r) => r.ask != null)) {
+                const tip = buttonOf(render(row.explanation, lang), "validate-explain-ask").match(/data-tip="([^"]*)"/)?.[1];
+                expect(tip, `${lang} ${row.name}`).toBeTruthy();
+                expect(tip).toContain(lang === "en" ? "commit messages" : "messages de commit");
+                expect(tip).toContain(lang === "en" ? "changed lines" : "lignes modifiées");
+                expect(tip).toContain(lang === "en" ? "coding agent" : "agent de code");
+                expect(tip).not.toContain("review.validate");
+            }
+            setExplanationSource(null);
+        }
+    });
+
+    it("tells that the explanations that write themselves are paused, apart from a failure", () => {
+        for (const [lang, said] of [
+            ["en", "the limit of explanations that write themselves is reached for now."],
+            ["fr", "la limite des explications qui s'écrivent seules est atteinte pour le moment."],
+        ] as const) {
+            setExplanationSource(fakeSource);
+            const html = render({ state: "none", lang, reason: "cap" }, lang);
+            expect(noteOf(html)).toContain(said);
+            expect(html).toContain('data-note="none"');
+            expect(buttonOf(html, "validate-explain-ask")).not.toBe("");
+            setExplanationSource(null);
+        }
     });
 
     it("keeps the files and counts of GitHub, whatever the agent wrote", () => {
@@ -236,7 +310,6 @@ describe("a failure says why in words, never a code", () => {
         "invalid",
         "toolarge",
         "busy",
-        "cap",
         "unavailable",
     ];
 
@@ -264,10 +337,32 @@ describe("a failure says why in words, never a code", () => {
         setExplanationSource(null);
     });
 
+    it("never shows a code for a pause that is not a failure", () => {
+        setExplanationSource(fakeSource);
+        const text = noteOf(render({ state: "failed", reason: "cap", retry: true }, "en"));
+        setExplanationSource(null);
+        expect(text).toBe("The explanation could not be written. Here is the ticket's text. Try again");
+        expect(text).not.toContain("review.validate");
+    });
+
+    it("offers to try again after every failure: the click tries again, whatever it was", () => {
+        for (const lang of ["en", "fr"] as const) {
+            setExplanationSource(fakeSource);
+            for (const reason of ["noforge", "toolarge", "invalid", "timeout", "unavailable"] as const) {
+                for (const retry of [true, false]) {
+                    const html = render({ state: "failed", lang, reason, retry }, lang);
+                    expect(askOf(html), `${lang} ${reason} ${retry}`).toBe(lang === "en" ? "Try again" : "Réessayer");
+                    expect(buttonOf(html, "validate-explain-ask")).toContain("data-tip");
+                }
+            }
+            setExplanationSource(null);
+        }
+    });
+
     it("keeps the ticket's own text under a failure without a reason", () => {
         setExplanationSource(fakeSource);
         const html = render({ state: "failed" }, "en");
-        expect(noteOf(html)).toBe("The explanation could not be written. Here is the ticket's text.");
+        expect(noteOf(html)).toBe("The explanation could not be written. Here is the ticket's text. Try again");
         expect(html).toContain("The PDFs carry no logo yet.");
         setExplanationSource(null);
     });

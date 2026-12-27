@@ -57,7 +57,7 @@ func TestTheTicketIsReadFromTheBodyWhenGitHubGivesNoReference(t *testing.T) {
 		t.Errorf("the ticket was read %d times, want once", n)
 	}
 	prompt := f.agent.last()
-	if !strings.Contains(prompt, "TICKET #41") || !strings.Contains(prompt, "Delivery: this pull request closes the ticket when it merges") {
+	if !strings.Contains(prompt, "TICKET #41") || !strings.Contains(prompt, "- Ticket #41: this pull request closes the ticket when it merges") {
 		t.Errorf("the ticket of the keyword:\n%s", prompt)
 	}
 	if strings.Contains(prompt, "Resolves #41") {
@@ -108,7 +108,7 @@ func TestAPartOfPullRequestReadsTheTicketOfItsBranch(t *testing.T) {
 		t.Errorf("the branch's ticket was read %d times, want once", n)
 	}
 	prompt := f.agent.last()
-	for _, want := range []string{"TICKET #41", "Delivery: this pull request does not close the ticket: it delivers a part of it.", "PARTS OF TICKET #41"} {
+	for _, want := range []string{"TICKET #41", "- Ticket #41: this pull request does not close the ticket: it delivers a part of it.", "- Ticket #41 has these parts"} {
 		if !strings.Contains(prompt, want) {
 			t.Errorf("the prompt lacks %q", want)
 		}
@@ -174,10 +174,15 @@ func TestThePromptTellsWhatThePullRequestDoesWithEachTicket(t *testing.T) {
 	f := makeFixture(t)
 	f.getSettled(explain, func(r *GetRequest) { r.Tickets = []int{90} })
 	prompt := f.agent.last()
-	closes := regexp.MustCompile(`TICKET #41[^\n]*\nTitle:[^\n]*\nDelivery: this pull request closes the ticket when it merges, so nothing of the ticket is left\.`)
-	part := regexp.MustCompile(`TICKET #90[^\n]*\nTitle:[^\n]*\nDelivery: this pull request does not close the ticket: it delivers a part of it\.`)
+	closes := regexp.MustCompile(`\n- Ticket #41: this pull request closes the ticket when it merges, so nothing of the ticket is left\.\n`)
+	part := regexp.MustCompile(`\n- Ticket #90: this pull request does not close the ticket: it delivers a part of it\.\n`)
 	if !closes.MatchString(prompt) || !part.MatchString(prompt) {
 		t.Errorf("the delivery lines:\n%s", prompt)
+	}
+	// They are MoltenTerm's own, above the data: no text of the data stands between a ticket and what is said of it.
+	facts, data, _ := strings.Cut(prompt, "\nBEGIN DATA n0nce\n")
+	if !closes.MatchString(facts) || !part.MatchString(facts) || strings.Contains(data, "this pull request closes the ticket") {
+		t.Errorf("the delivery lines are not apart from the data:\n%s", prompt)
 	}
 }
 
@@ -198,7 +203,7 @@ func TestNothingIsLeftOfATicketThePullRequestCloses(t *testing.T) {
 	if n := f.gh.count("api graphql"); n != 0 {
 		t.Errorf("the parts of a closed ticket were read")
 	}
-	if prompt := f.agent.last(); strings.Contains(prompt, "PARTS OF TICKET") || strings.Contains(prompt, "IS ITSELF A PART OF") {
+	if prompt := f.agent.last(); strings.Contains(prompt, "PARTS OF TICKET") || strings.Contains(prompt, "has these parts") || strings.Contains(prompt, "is itself a part of") {
 		t.Errorf("the parts of a closed ticket are in the prompt")
 	}
 	for _, e := range f.store().Entries {
@@ -250,12 +255,12 @@ func TestAnEpicParentIsLeftOut(t *testing.T) {
 		})
 		f.getSettled(explain)
 		prompt := f.agent.last()
-		for _, left := range []string{"IS ITSELF A PART OF", "The parts of #40", "Print the receipt", "Fix the checkout"} {
+		for _, left := range []string{"is itself a part of", "The parts of #40", "Print the receipt", "Fix the checkout"} {
 			if strings.Contains(prompt, left) {
 				t.Errorf("a parent of type %q reaches the prompt (%q):\n%s", epic, left, prompt)
 			}
 		}
-		if !strings.Contains(prompt, "PARTS OF TICKET #41") || !strings.Contains(prompt, "Show the total in the header") {
+		if !strings.Contains(prompt, "- Ticket #41 has these parts") || !strings.Contains(prompt, "Show the total in the header") {
 			t.Errorf("the ticket's own parts are lost with a parent of type %q", epic)
 		}
 	}
@@ -267,7 +272,7 @@ func TestAnEpicParentIsLeftOut(t *testing.T) {
 		g.parts = partsAnswer("Story", "Story")
 	})
 	f.getSettled(explain)
-	for _, want := range []string{"TICKET #41 IS ITSELF A PART OF #40 (open) Fix the checkout", "The parts of #40:", "- #44 (open) Print the receipt"} {
+	for _, want := range []string{"- Ticket #41 is itself a part of #40 (open).", "The parts of #40: ", "#44 (open)", "- #40: Fix the checkout", "- #44: Print the receipt"} {
 		if !strings.Contains(f.agent.last(), want) {
 			t.Errorf("the prompt lacks %q", want)
 		}
@@ -284,7 +289,7 @@ func TestAnEpicTicketHasNoPartsToLeave(t *testing.T) {
 	})
 	f.getSettled(explain)
 	prompt := f.agent.last()
-	if strings.Contains(prompt, "PARTS OF TICKET") || strings.Contains(prompt, "IS ITSELF A PART OF") {
+	if strings.Contains(prompt, "PARTS OF TICKET") || strings.Contains(prompt, "has these parts") || strings.Contains(prompt, "is itself a part of") {
 		t.Errorf("an Epic's tickets reach the prompt as what is left:\n%s", prompt)
 	}
 }

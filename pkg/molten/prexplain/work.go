@@ -18,11 +18,15 @@ func (s *Service) work(j *job) {
 	if err != nil {
 		reason, retry := classify(ctx, err)
 		log.Printf("[prexplain] #%d could not be read: %s\n", number, reason)
+		if j.readOnly {
+			s.finish(j, nil, nil)
+			return
+		}
 		s.finish(j, nil, &failure{at: s.now(), reason: reason, retry: retry})
 		return
 	}
 	key, step := s.adopt(j, src)
-	if step != stepWrite {
+	if j.readOnly || step != stepWrite {
 		s.finish(j, nil, nil)
 		return
 	}

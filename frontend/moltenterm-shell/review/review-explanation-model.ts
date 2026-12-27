@@ -33,6 +33,8 @@ export type ExplainInput = {
     // The first name of the agent that signed the PR, "" for none.
     agent?: string;
     panel?: ExplainPanelTicket;
+    // The head commit the window shows: a text written for another one says so.
+    headoid?: string;
     // The window can ask for an explanation: the seam of the explanation client is plugged in.
     canAsk: boolean;
     // The interface language's name, for "Explain in {language}".
@@ -46,7 +48,8 @@ export type ExplainPartLine = { lead: string; label: string; title: string; url?
 
 export type ExplainNoteCode = "none" | "writing" | "failed" | "noagent" | "stale" | "prtext";
 
-export type ExplainNote = { code: ExplainNoteCode; text: string; ask: string };
+// ask is the button's words; tip says what a click sends, to the project's coding agent, for the button's data-tip.
+export type ExplainNote = { code: ExplainNoteCode; text: string; ask: string; tip: string };
 
 export type ExplainTechRow = { id: string; label: string; text: string };
 
@@ -60,6 +63,8 @@ export type ExplanationView = {
     title: string;
     goal: string;
     done: string;
+    // One quiet line, always with a written text: it is the coding agent's word, never MoltenTerm's. "" with none.
+    byline: string;
     tickets: ExplainTicketLine[];
     note?: ExplainNote;
     tech: ExplainTechRow[];
@@ -293,29 +298,45 @@ function partLine(
 function noteOf(t: Translate, input: ExplainInput, hasTicket: boolean): ExplainNote | undefined {
     const e = input.explanation;
     const ask = (key: string) => (input.canAsk ? t(key, { language: input.language }) : "");
+    const tip = input.canAsk ? t("review.validate.note.sends") : "";
     if (e?.state === "ready") {
+        // A text that says it was written for another commit than the one shown is told so, whatever else is known of it.
+        const other = e.head && input.headoid && e.head !== input.headoid;
+        if (other) {
+            return {
+                code: "stale",
+                text: t("review.validate.note.staleHead", { head: e.head.slice(0, 7) }),
+                ask: ask("review.validate.note.askAgain"),
+                tip,
+            };
+        }
         return e.stale
-            ? { code: "stale", text: t("review.validate.note.stale"), ask: ask("review.validate.note.askAgain") }
+            ? { code: "stale", text: t("review.validate.note.stale"), ask: ask("review.validate.note.askAgain"), tip }
             : undefined;
     }
     switch (e?.state) {
         case "writing":
-            return { code: "writing", text: t("review.validate.note.writing"), ask: "" };
+            return { code: "writing", text: t("review.validate.note.writing"), ask: "", tip: "" };
         case "failed": {
-            const why = e.reason ? t(`review.validate.note.why.${e.reason}`) : "";
+            const why = e.reason && e.reason !== "cap" ? t(`review.validate.note.why.${e.reason}`) : "";
+            // The click tries again whatever the failure was: a missing sign-in, a diff too large, a stopped agent.
             return {
                 code: "failed",
                 text: why ? t("review.validate.note.failedWhy", { why }) : t("review.validate.note.failed"),
-                ask: e.retry ? ask("review.validate.note.retry") : "",
+                ask: ask("review.validate.note.retry"),
+                tip,
             };
         }
         case "noagent":
-            return { code: "noagent", text: t("review.validate.note.noagent"), ask: "" };
+            return { code: "noagent", text: t("review.validate.note.noagent"), ask: "", tip: "" };
     }
     if (!hasTicket) {
-        return { code: "prtext", text: t("review.validate.note.prtext"), ask: ask("review.validate.note.explain") };
+        return { code: "prtext", text: t("review.validate.note.prtext"), ask: ask("review.validate.note.explain"), tip };
     }
-    return { code: "none", text: t("review.validate.note.none"), ask: ask("review.validate.note.explain") };
+    if (e?.state === "none" && e.reason === "cap") {
+        return { code: "none", text: t("review.validate.note.capped"), ask: ask("review.validate.note.explain"), tip };
+    }
+    return { code: "none", text: t("review.validate.note.none"), ask: ask("review.validate.note.explain"), tip };
 }
 
 function techRows(t: Translate, explanation: PrExplanation | null): ExplainTechRow[] {
@@ -367,6 +388,7 @@ export function buildExplanation(t: Translate, input: ExplainInput): Explanation
         title: written?.title?.trim() || fallbackTitle,
         goal: written?.goal?.trim() || fallbackGoal,
         done: written?.done?.trim() ?? "",
+        byline: written != null ? t("review.validate.byline") : "",
         tickets: many
             ? closed.map((tk) => ({
                   number: tk.number,

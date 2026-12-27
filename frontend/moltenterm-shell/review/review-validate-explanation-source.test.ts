@@ -25,6 +25,7 @@ vi.mock("./review-panels", () => ({ closePanels: vi.fn(async () => {}) }));
 import { globalStore } from "@/app/store/jotaiStore";
 import { atom, PrimitiveAtom } from "jotai";
 import { getLocale, I18nModel } from "../i18n/i18n";
+import { reviewExplainFacts } from "./review-client";
 import type { ReviewPrInfo, ReviewState } from "./review-client";
 import type { PrExplanation } from "./review-explanation";
 import {
@@ -71,6 +72,7 @@ function makeSource() {
         subscriptions: 0,
         stops: 0,
         listener: null as (explanation: PrExplanation | null) => void,
+        hintOf: null as () => ExplanationHint,
         nextRead: (): Promise<PrExplanation> => Promise.resolve({ state: "none" }),
         nextAsk: (): Promise<PrExplanation> => Promise.resolve({ state: "writing" }),
         source: null as ExplanationSource,
@@ -84,7 +86,8 @@ function makeSource() {
             rtn.asks.push({ pr, language, hint });
             return rtn.nextAsk();
         },
-        subscribe: (_pr, listener) => {
+        subscribe: (_pr, listener, hint) => {
+            rtn.hintOf = hint;
             rtn.subscriptions++;
             rtn.listener = listener;
             return () => {
@@ -118,7 +121,7 @@ function makeModel(pr: ReviewPrInfo = Pr, lang = "en") {
 const explanationOf = (model: ReviewValidateModel) => globalStore.get(model.validateAtom).explanation;
 
 describe("what the window passes to its source", () => {
-    it("reads with the head it shows and the tickets it knows", async () => {
+    it("reads with GitHub's head, which wins over the row's older one, and the tickets it knows", async () => {
         const source = makeSource();
         const { model } = makeModel();
         globalStore.set(model.validateAtom, (v) => ({
@@ -127,7 +130,30 @@ describe("what the window passes to its source", () => {
         }));
         await model.loadExplanation();
         expect(source.reads).toHaveLength(1);
-        expect(source.reads[0].hint).toEqual({ headoid: Head, tickets: [7, 9, 11] });
+        expect(source.reads[0].hint).toEqual({ headoid: "b".repeat(40), tickets: [7, 9, 11] });
+    });
+
+    it("reads again for GitHub's head when the facts arrive after the first read, and not for the same head", async () => {
+        const source = makeSource();
+        const { model } = makeModel();
+        await model.loadExplanation();
+        expect(source.reads.map((r) => r.hint.headoid)).toEqual([Head]);
+        vi.mocked(reviewExplainFacts).mockResolvedValueOnce({ number: 7, files: 0, headoid: Head } as any);
+        await model.loadFacts();
+        expect(source.reads).toHaveLength(1);
+        vi.mocked(reviewExplainFacts).mockResolvedValueOnce({ number: 7, files: 0, headoid: "b".repeat(40) } as any);
+        await model.loadFacts();
+        await vi.waitFor(() => expect(source.reads).toHaveLength(2));
+        expect(source.reads[1].hint.headoid).toBe("b".repeat(40));
+    });
+
+    it("gives the source the hint as it is at each event, not as it was when it started to follow", async () => {
+        const source = makeSource();
+        const { model } = makeModel();
+        await model.loadExplanation();
+        expect(source.hintOf().headoid).toBe(Head);
+        globalStore.set(model.validateAtom, (v) => ({ ...v, facts: { number: 7, closing: [11], headoid: "c".repeat(40) } as any }));
+        expect(source.hintOf()).toEqual({ headoid: "c".repeat(40), tickets: [7, 9, 11] });
     });
 
     it("falls back to the head GitHub gave when the pull request carries none", async () => {

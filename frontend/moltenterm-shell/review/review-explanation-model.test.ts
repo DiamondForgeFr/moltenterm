@@ -290,7 +290,9 @@ describe("where the words of the step come from", () => {
             code: "none",
             text: "The explanation is not written yet: here is the ticket's text.",
             ask: "Explain in French",
+            tip: en("review.validate.note.sends"),
         });
+        expect(view.note.tip).toContain("coding agent");
     });
 
     it("offers no button when nothing can write it", () => {
@@ -307,6 +309,24 @@ describe("where the words of the step come from", () => {
     it("after a failure it says so in one sentence and offers to try again", () => {
         const view = buildExplanation(en, input({ explanation: { state: "failed", retry: true } }));
         expect(view.note).toMatchObject({ code: "failed", ask: "Try again" });
+    });
+
+    it("offers to try again after a failure that is final too: a click tries again, whatever it was", () => {
+        const view = buildExplanation(en, input({ explanation: { state: "failed", reason: "toolarge", retry: false } }));
+        expect(view.note).toMatchObject({ code: "failed", ask: "Try again" });
+        expect(view.note.tip).toBe(en("review.validate.note.sends"));
+    });
+
+    it("names the commit a text was written for when the window shows another one", () => {
+        const head = "b".repeat(40);
+        const other = buildExplanation(en, input({ headoid: "a".repeat(40), explanation: { ...ready, head } }));
+        expect(other.note).toMatchObject({ code: "stale", ask: "Explain again in French" });
+        expect(other.note.text).toContain("bbbbbbb");
+        expect(other.note.text).not.toContain(head);
+        const same = buildExplanation(en, input({ headoid: head, explanation: { ...ready, head } }));
+        expect(same.note).toBeUndefined();
+        const unknown = buildExplanation(en, input({ explanation: { ...ready, head } }));
+        expect(unknown.note).toBeUndefined();
     });
 
     it("with no agent that can write it, it says so and offers nothing", () => {

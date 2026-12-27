@@ -1547,6 +1547,7 @@ declare global {
         "review:reviewername"?: string;
         "review:validategreenonly"?: boolean;
         "review:securityfix"?: boolean;
+        "review:explainpr"?: boolean;
         "app:language"?: string;
         "companion:usagegauges"?: string[];
         "companion:usageclaudeoauth"?: boolean;

@@ -41,6 +41,11 @@ func TestMoltenConsentConfigCallers(t *testing.T) {
 		{wconfig.ConfigKey_ReviewSecurityFix: true},
 		{wconfig.ConfigKey_ReviewSecurityFix: false},
 		{"term:fontsize": 12, wconfig.ConfigKey_ReviewSecurityFix: nil},
+		// #3129: sending a pull request's text and changed lines to the agent without a click is the developer's consent; an
+		// agent can neither give it to itself nor take it back.
+		{wconfig.ConfigKey_ReviewExplainPr: true},
+		{wconfig.ConfigKey_ReviewExplainPr: false},
+		{"term:fontsize": 12, wconfig.ConfigKey_ReviewExplainPr: nil},
 		// #2687: the accounts name the folders an agent signs in to; an agent cannot add one, repoint one or drop one to
 		// start its own next terminal on another account.
 		{wconfig.ConfigKey_AgentAccounts: []any{map[string]any{"id": "p8w1zd", "agent": "claude", "name": "Pro", "folder": "/tmp/pro"}}},
@@ -85,6 +90,7 @@ func mustRefuseConsentConfig(t *testing.T, name string, err error) {
 		strings.HasPrefix(err.Error(), "refused: a terminal cannot set boss:autoapprove") ||
 		strings.HasPrefix(err.Error(), "refused: a terminal cannot set companion:ticketsummaries") ||
 		strings.HasPrefix(err.Error(), "refused: a terminal cannot set review:securityfix") ||
+		strings.HasPrefix(err.Error(), "refused: a terminal cannot set review:explainpr") ||
 		strings.HasPrefix(err.Error(), "refused: a terminal cannot set agent:accounts") ||
 		strings.HasPrefix(err.Error(), "refused: a terminal cannot set molten:resources:")) {
 		t.Errorf("%s: %v, want a refusal", name, err)

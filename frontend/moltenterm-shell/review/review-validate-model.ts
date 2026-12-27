@@ -152,6 +152,8 @@ export class ReviewValidateModel {
     // The explanation's reads: which one is the latest (an answer to an earlier one, or to a window closed since, never
     // shows), the language the last one was made in, and what stops listening to the source's events.
     explanationLang?: string;
+    // The head the last read or ask was made for: GitHub's head can arrive after it (the facts), and then it is read again.
+    explanationHead?: string;
     explanationRead = 0;
     explanationStop?: () => void;
 
@@ -273,6 +275,9 @@ export class ReviewValidateModel {
                 ticket: pr.ticket,
             });
             globalStore.set(this.validateAtom, (v) => (current(v) ? { ...v, facts, factsFailed: false } : v));
+            if (current(globalStore.get(this.validateAtom))) {
+                this.readExplanationAgainOnANewHead();
+            }
         } catch (e) {
             console.log("[review] the facts of the pull request could not be read", e);
             globalStore.set(this.validateAtom, (v) => (current(v) ? { ...v, factsFailed: true } : v));
@@ -292,6 +297,7 @@ export class ReviewValidateModel {
         const language = getLocale();
         const hint = this.explanationHint();
         this.explanationLang = language;
+        this.explanationHead = hint.headoid;
         const read = ++this.explanationRead;
         try {
             this.takeExplanation(await source.read(pr, hint), pr, language, hint, read, current);
@@ -310,6 +316,7 @@ export class ReviewValidateModel {
         const current = this.inOpening(this.opening);
         const hint = this.explanationHint();
         this.explanationLang = language;
+        this.explanationHead = hint.headoid;
         const read = ++this.explanationRead;
         globalStore.set(this.validateAtom, (v) => ({ ...v, explaining: true }));
         try {
@@ -323,12 +330,13 @@ export class ReviewValidateModel {
         }
     }
 
-    // What the window knows of the PR for the source: the head it shows, and the tickets it knows the PR is for.
+    // What the window knows of the PR for the source: the head it shows, and the tickets it knows the PR is for. GitHub's
+    // head (read on opening) wins over the row's, which can be older.
     explanationHint(): ExplanationHint {
         const pr = this.pr();
         const facts = globalStore.get(this.validateAtom).facts;
         return {
-            headoid: pr?.headoid || facts?.headoid || undefined,
+            headoid: facts?.headoid || pr?.headoid || undefined,
             tickets: knownTickets(pr?.ticket, this.host.panel?.ticket?.number, facts?.ticket, facts?.closing),
         };
     }
@@ -363,16 +371,30 @@ export class ReviewValidateModel {
         globalStore.set(this.validateAtom, (v) => (current(v) ? { ...v, explanation } : v));
     }
 
+    // The facts hold GitHub's head, which the row's can be older than: an explanation read for the row's head is read again
+    // for GitHub's, so the window never shows the text of a head GitHub has left as the current one.
+    readExplanationAgainOnANewHead() {
+        const head = this.explanationHint().headoid;
+        if (this.explanationLang == null || !head || !this.explanationHead || head === this.explanationHead) {
+            return;
+        }
+        fireAndForget(() => this.loadExplanation());
+    }
+
     // The source tells when the agent finished or failed, while the window is open and no longer: what it tells is the
     // latest state, and goes through the same checks as an answer.
     followExplanation(pr: ReviewPrInfo, source: ExplanationSource, current: (v: ReviewValidateState) => boolean) {
         if (this.explanationStop != null || source.subscribe == null || !current(globalStore.get(this.validateAtom))) {
             return;
         }
-        this.explanationStop = source.subscribe(pr, (explanation) => {
-            const read = ++this.explanationRead;
-            this.takeExplanation(explanation, pr, getLocale(), this.explanationHint(), read, current);
-        });
+        this.explanationStop = source.subscribe(
+            pr,
+            (explanation) => {
+                const read = ++this.explanationRead;
+                this.takeExplanation(explanation, pr, getLocale(), this.explanationHint(), read, current);
+            },
+            () => this.explanationHint()
+        );
     }
 
     stopExplanation() {

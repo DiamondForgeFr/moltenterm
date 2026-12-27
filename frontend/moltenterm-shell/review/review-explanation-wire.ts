@@ -66,9 +66,10 @@ export const WiredExplanationSource: ExplanationSource = {
     ask(pr, language, hint) {
         return answerOf(pr, language, hint, { explain: true });
     },
-    // The event holds no text, so the source reads the state itself, with no run started: a window that gets it in the
-    // language it shows. An answer of wavesrv that did not come (`unavailable`) leaves the window with what it shows.
-    subscribe(pr, listener) {
+    // The event holds no text, so the source reads the state itself, with no run started and with the window's hint (the
+    // head it shows, the tickets it knows) as at a read: a window that gets it in the language it shows. An answer of
+    // wavesrv that did not come (`unavailable`) leaves the window with what it shows.
+    subscribe(pr, listener, hint) {
         let stopped = false;
         let stop: () => void = null;
         let latest = 0;
@@ -80,7 +81,7 @@ export const WiredExplanationSource: ExplanationSource = {
                 stop = client.subscribeExplanation(pr.repo, pr.number, () => {
                     const mine = ++latest;
                     client
-                        .askExplanation(requestOf(pr, getLocale()))
+                        .askExplanation(requestOf(pr, getLocale(), hint?.()))
                         .then((explanation) => {
                             if (stopped || mine !== latest || explanation.reason === "unavailable") {
                                 return;

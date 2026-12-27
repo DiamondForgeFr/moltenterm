@@ -30,7 +30,8 @@ export interface ExplanationRequest {
     headoid?: string;
     // The tickets the window knows the pull request is for, three at most.
     tickets?: number[];
-    // auto: write it by itself, which wavesrv does only when the ticket summaries are agreed and the cap is not reached.
+    // auto: write it by itself, which wavesrv does only when the explanations' own setting is agreed (review:explainpr,
+    // never the ticket summaries') and the cap is not reached.
     auto?: boolean;
     // explain: the developer's click for this pull request alone, which works without the setting.
     explain?: boolean;
@@ -62,15 +63,27 @@ export function explanationScope(repo: string, number: number): string {
     return `${repo}#${number}`;
 }
 
+// Hidden characters (zero-width, bidirectional marks, tags, line and paragraph separators, variation selectors, controls
+// but the line and the tab) show nothing and can carry a word: wavesrv drops them, and so does the window, whatever came.
+const HiddenCharacters = /[\p{Cc}\p{Cf}\p{Variation_Selector}\u2028\u2029]/gu;
+
+function visible(value: string): string {
+    return value.replace(HiddenCharacters, (c) => (c === "\n" || c === "\t" ? c : ""));
+}
+
 function text(value: unknown): string | undefined {
     if (typeof value !== "string") {
         return undefined;
     }
-    const trimmed = value.trim();
+    const trimmed = visible(value).trim();
     if (trimmed === "") {
         return undefined;
     }
     return trimmed.length > MaxTextLength ? trimmed.slice(0, MaxTextLength) : trimmed;
+}
+
+function commitOf(value: unknown): string | undefined {
+    return typeof value === "string" && /^[0-9a-f]{7,64}$/.test(value) ? value : undefined;
 }
 
 function shortWord(value: unknown, max: number): string | undefined {
@@ -134,6 +147,10 @@ export function readExplanation(raw: unknown, lang?: string): PrExplanation {
     const tech = techOf(data.tech);
     if (tech != null) {
         answer.tech = tech;
+    }
+    const head = commitOf(data.head);
+    if (head != null) {
+        answer.head = head;
     }
     const reasonWord = shortWord(data.reason, MaxReasonLength);
     const reason = Reasons.find((r) => r === reasonWord);

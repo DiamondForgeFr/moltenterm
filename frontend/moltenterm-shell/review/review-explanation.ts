@@ -42,7 +42,10 @@ export interface PrExplanation {
     done?: string;
     // The developer's part; an absent field shows no row.
     tech?: PrExplanationTech;
+    // The head commit the text was written for: the window compares it with the one it shows.
+    head?: string;
     reason?: PrExplanationReason;
-    // Asking again can help: the window offers "Try again" on a failure only when it is set.
+    // An automatic try later may help; a failure that is final (a diff too large) says it does not. The developer's click
+    // tries again whatever it was, so the window offers "Try again" on every failure.
     retry?: boolean;
 }

@@ -205,6 +205,11 @@ export function ExplainStep(props: ExplainStepProps) {
                     ) : null}
                 </div>
             ) : null}
+            {view.byline ? (
+                <p className="mt-3 mb-0 text-11 text-muted" data-testid="validate-byline">
+                    {view.byline}
+                </p>
+            ) : null}
             {view.tickets.length > 0 ? (
                 <ul className="mt-4 mb-0 list-none p-0 text-13 text-secondary" data-testid="validate-tickets">
                     {view.tickets.map((tk) => (
@@ -233,6 +238,7 @@ export function ExplainStep(props: ExplainStepProps) {
                                 className="ml-2"
                                 disabled={explaining}
                                 onClick={onExplain}
+                                data-tip={view.note.tip || undefined}
                                 data-testid="validate-explain-ask"
                             >
                                 {view.note.ask}

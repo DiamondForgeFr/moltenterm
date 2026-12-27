@@ -166,12 +166,15 @@ func (s *Service) adopt(j *job, src *sources) (entryKey, int) {
 	if before == nil || before.head != src.head || before.hash != src.hash {
 		j.changed = true
 	}
+	if before != nil && before.head != src.head {
+		pr.replaced(before.head, src.head)
+	}
 	key := entryKey{repo: j.pk.repo, number: j.pk.number, head: src.head, hash: src.hash, lang: j.lang}
 	if e := s.entries[key]; e != nil {
 		if e.Title != "" {
 			return key, stepHave
 		}
-		if !j.explicit && e.FailedAt > 0 && s.now().Sub(time.UnixMilli(e.FailedAt)) < retryFailed {
+		if !j.explicit && e.FailedAt > 0 && (!e.Retry || s.now().Sub(time.UnixMilli(e.FailedAt)) < retryFailed) {
 			return key, stepSkip
 		}
 	}
@@ -203,6 +206,11 @@ func (s *Service) settle(j *job, entry *Entry, fail *failure) (StoreFile, int64,
 		pr.run = nil
 	}
 	s.jobs--
+	// A window that asked by a click shows "being written" from that click on: it hears of the end of the run, even when
+	// the run found nothing to change.
+	if j.explicit {
+		j.changed = true
+	}
 	switch {
 	case entry != nil:
 		s.entries[entry.key()] = entry

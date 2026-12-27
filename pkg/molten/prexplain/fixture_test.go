@@ -64,6 +64,7 @@ type fakePr struct {
 	changedFiles int
 	additions    int
 	deletions    int
+	fork         bool
 }
 
 // fakeGh answers gh's calls from fixtures the test changes between runs, and counts them.
@@ -192,6 +193,7 @@ func (g *fakeGh) prAnswer(n int) ([]byte, error) {
 		"number": n, "title": p.title, "body": p.body, "state": p.state, "isDraft": false, "headRefOid": p.head,
 		"headRefName": p.headRef, "baseRefName": "develop", "commits": p.commits,
 		"closingIssuesReferences": closing, "changedFiles": p.changedFiles, "additions": p.additions, "deletions": p.deletions,
+		"isCrossRepository": p.fork,
 	})
 }
 
@@ -353,7 +355,7 @@ type fixture struct {
 
 type fixtureOption func(env *Env)
 
-// makeFixture is a developer with a project whose coding agent can write, and the summaries off.
+// makeFixture is a developer with a project whose coding agent can write, and the explanations off.
 func makeFixture(t *testing.T, options ...fixtureOption) *fixture {
 	t.Helper()
 	f := &fixture{t: t, gh: makeGh(), agent: makeAgent(), clock: &clock{now: epoch}, dir: t.TempDir(), agentName: "claude"}
@@ -366,7 +368,7 @@ func makeFixture(t *testing.T, options ...fixtureOption) *fixture {
 			defer f.lock.Unlock()
 			return f.agentName
 		},
-		SummariesOn: func() bool {
+		ExplainOn: func() bool {
 			f.lock.Lock()
 			defer f.lock.Unlock()
 			return f.agreed

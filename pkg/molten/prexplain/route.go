@@ -85,19 +85,19 @@ func livePublish(sig Signal) {
 	wps.Broker.Publish(wps.WaveEvent{Event: Event, Scopes: []string{Scope(sig.Repo, sig.Number)}, Data: sig})
 }
 
-// Live is wavesrv's service: the user's gh, the project's coding agent in its text-only form, the ticket summaries'
+// Live is wavesrv's service: the user's gh, the project's coding agent in its text-only form, the explanations' own
 // setting and agreement, the store in MoltenTerm's own data folder.
 func Live() *Service {
 	return MakeService(Env{
-		Gh:          milestones.RunGh,
-		ValidDir:    liveValidDir,
-		Agent:       milestones.TextOnlyAgent,
-		SummariesOn: milestones.SummariesOn,
-		RunPrint:    liveRunPrint,
-		RecordUse:   attention.RecordHeadlessUse,
-		Publish:     livePublish,
-		Load:        liveLoad,
-		Save:        liveSave,
+		Gh:        milestones.RunGh,
+		ValidDir:  liveValidDir,
+		Agent:     milestones.TextOnlyAgent,
+		ExplainOn: ExplainOn,
+		RunPrint:  liveRunPrint,
+		RecordUse: attention.RecordHeadlessUse,
+		Publish:   livePublish,
+		Load:      liveLoad,
+		Save:      liveSave,
 	})
 }
 

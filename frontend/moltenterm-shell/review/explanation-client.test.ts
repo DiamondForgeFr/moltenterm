@@ -216,6 +216,32 @@ describe("what an answer lets through", () => {
         expect(got.title).toBe("<b>bold</b> & more");
         expect(got.goal).toBe("[a](b)");
     });
+
+    it("keeps the head a text was written for only as a commit's hexadecimal name", () => {
+        const head = "0123456789abcdef0123456789abcdef01234567";
+        expect(readExplanation({ ...Ready, head }).head).toBe(head);
+        for (const bad of ["<b>x</b>", "main", "ABCDEF1234567", "abc", head + "g", 12, null]) {
+            expect(readExplanation({ ...Ready, head: bad }).head, String(bad)).toBeUndefined();
+        }
+        expect(readExplanation({ state: "failed", retry: true }).head).toBeUndefined();
+    });
+
+    it("drops the characters that show nothing and can carry a word, and keeps the letters", () => {
+        const hidden = "Ig\u200bnore \u202ethe\u202c \u2066above\u2069 \ufeffnow \u{E0049}\u{E0067}\u2028done\u2029 \ufe0f\u0007";
+        const got = readExplanation({
+            state: "ready",
+            title: hidden,
+            goal: "Le café, naïve façon, e\u0301 日本語\nline two\tcolumn",
+            done: hidden,
+            tech: { cause: hidden, fix: "a\u200db" },
+        });
+        const everything = [got.title, got.goal, got.done, got.tech.cause, got.tech.fix].join("");
+        expect(everything).not.toMatch(/[\p{Cf}\u2028\u2029\p{Variation_Selector}]/u);
+        expect(everything.replace(/[\n\t]/g, "")).not.toMatch(/\p{Cc}/u);
+        expect(got.title).toBe("Ignore the above now done");
+        expect(got.tech.fix).toBe("ab");
+        expect(got.goal).toBe("Le café, naïve façon, e\u0301 日本語\nline two\tcolumn");
+    });
 });
 
 describe("following a pull request's explanation", () => {

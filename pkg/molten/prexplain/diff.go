@@ -15,7 +15,6 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/wavetermdev/waveterm/pkg/molten"
 	"github.com/wavetermdev/waveterm/pkg/molten/milestones"
 )
 
@@ -43,8 +42,6 @@ const (
 	leftSecret    = "secret"
 	// leftNoPatch: GitHub gave no patch (a file too large for it, or one it counts as binary).
 	leftNoPatch = "nopatch"
-
-	secretLineMark = "[line left out: it looks like a secret]"
 )
 
 // The kinds of file, most telling first.
@@ -118,44 +115,31 @@ var (
 	secretExts = map[string]bool{
 		".pem": true, ".key": true, ".p12": true, ".pfx": true, ".jks": true, ".keystore": true, ".crt": true, ".cer": true,
 		".der": true, ".p8": true, ".ppk": true, ".kdbx": true, ".gpg": true, ".asc": true, ".tfvars": true, ".tfstate": true,
+		".secret": true, ".secrets": true,
 	}
 	secretNames = map[string]bool{
 		".npmrc": true, ".pypirc": true, ".netrc": true, ".pgpass": true, ".htpasswd": true, ".dockercfg": true,
 		"id_rsa": true, "id_dsa": true, "id_ecdsa": true, "id_ed25519": true, "kubeconfig": true, "credentials": true,
-		".git-credentials": true, "secrets": true,
+		".git-credentials": true, "secrets": true, "settings.xml": true, ".envrc": true, ".boto": true, ".s3cfg": true,
+		".vault-token": true, "wp-config.php": true,
 	}
+	// The folders whose every file is a login or a key.
+	secretDirs = map[string]bool{".ssh": true, ".aws": true, ".gnupg": true, ".kube": true, ".azure": true, ".gcloud": true}
 	// A name that says "secret" is a secret's file only when it is data: a source file about secrets is still code.
 	dataExts   = map[string]bool{"": true, ".json": true, ".yaml": true, ".yml": true, ".toml": true, ".env": true, ".ini": true, ".txt": true, ".properties": true, ".xml": true, ".conf": true, ".cfg": true, ".plist": true}
-	secretWord = regexp.MustCompile(`(?i)secret|credential|password|passwd|private[_-]?key|service[_-]?account|api[_-]?key`)
-	testRegex  = regexp.MustCompile(`(?i)(^|/)(tests?|__tests__|spec|e2e)/|(_test\.[a-z]+|\.(test|spec)\.[a-z]+|(^|/)test_[^/]*|_spec\.[a-z]+)$`)
-	docExts    = map[string]bool{".md": true, ".mdx": true, ".rst": true, ".adoc": true, ".txt": true}
-	configExts = map[string]bool{".json": true, ".yaml": true, ".yml": true, ".toml": true, ".ini": true, ".cfg": true, ".conf": true, ".lock": true, ".mod": true, ".gradle": true, ".xml": true, ".plist": true}
-	sourceExts = map[string]bool{
+	secretWord = regexp.MustCompile(`(?i)secret|credential|password|passwd|private[_-]?key|service[_-]?account|api[_-]?key|(?:auth|access|refresh|bearer|session)[_-]?tokens?|signing[_-]?key|encryption[_-]?key|master[_-]?key`)
+	// A text file named like a key, a token or a password holds one: "key.txt", "api-keys.txt", "token.txt".
+	secretTextWord = regexp.MustCompile(`(?i)(?:^|[^a-z])(?:keys?|tokens?|secrets?|passwords?|passwd|logins?|pass|pwd|id_rsa|apikeys?)(?:[^a-z]|$)`)
+	testRegex      = regexp.MustCompile(`(?i)(^|/)(tests?|__tests__|spec|e2e)/|(_test\.[a-z]+|\.(test|spec)\.[a-z]+|(^|/)test_[^/]*|_spec\.[a-z]+)$`)
+	docExts        = map[string]bool{".md": true, ".mdx": true, ".rst": true, ".adoc": true, ".txt": true}
+	configExts     = map[string]bool{".json": true, ".yaml": true, ".yml": true, ".toml": true, ".ini": true, ".cfg": true, ".conf": true, ".lock": true, ".mod": true, ".gradle": true, ".xml": true, ".plist": true}
+	sourceExts     = map[string]bool{
 		".go": true, ".ts": true, ".tsx": true, ".js": true, ".jsx": true, ".mjs": true, ".cjs": true, ".py": true, ".rs": true,
 		".java": true, ".kt": true, ".swift": true, ".c": true, ".h": true, ".cc": true, ".cpp": true, ".hpp": true, ".cs": true,
 		".rb": true, ".php": true, ".sh": true, ".bash": true, ".zsh": true, ".css": true, ".scss": true, ".sass": true,
 		".less": true, ".html": true, ".vue": true, ".svelte": true, ".sql": true, ".lua": true, ".dart": true, ".ex": true, ".exs": true,
 	}
 	generatedHeader = regexp.MustCompile(`(?i)(code generated\b.*\bdo not edit|^\W{0,4}(auto-?)?generated (by|from)\b|@generated\b)`)
-
-	// What a secret looks like inside a line: a provider's token, a key's header, credentials in an address, a value
-	// given to a name that says it is a secret, a long opaque string.
-	secretLineRegexes = []*regexp.Regexp{
-		molten.GitHubTokenRe,
-		regexp.MustCompile(`\b(?:AKIA|ASIA|AGPA|AIDA|AROA|ANPA|ANVA)[A-Z0-9]{16}\b`),
-		regexp.MustCompile(`\bxox[abprs]-[A-Za-z0-9-]{10,}`),
-		regexp.MustCompile(`\b[spr]k_(?:live|test)_[A-Za-z0-9]{10,}`),
-		regexp.MustCompile(`\bsk-[A-Za-z0-9_-]{20,}`),
-		regexp.MustCompile(`\bAIza[0-9A-Za-z_-]{35}`),
-		regexp.MustCompile(`\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]*`),
-		regexp.MustCompile(`-----BEGIN [A-Z ]*PRIVATE KEY`),
-		regexp.MustCompile(`(?i)\bbearer\s+[A-Za-z0-9._~+/=-]{16,}`),
-		regexp.MustCompile(`[A-Za-z][A-Za-z0-9+.-]*://[^\s/:@]+:[^\s/@]+@`),
-		regexp.MustCompile(`(?i)\b[\w.-]*(?:pass(?:word|wd)?|secret|token|api[_-]?key|apikey|access[_-]?key|private[_-]?key|credential)[\w.-]*["']?\s*[:=]\s*(?:["'][^"'\s]{8,}["']|[A-Za-z0-9+/=_-]{16,})`),
-	}
-	opaqueRegex = regexp.MustCompile(`[A-Za-z0-9+_=]{40,}`)
-	digitRegex  = regexp.MustCompile(`[0-9]`)
-	letterRegex = regexp.MustCompile(`[A-Za-z]`)
 )
 
 // classifyPath tells what a file is for the ranking (kind…), and why it is left out of the diff, if it is.
@@ -163,17 +147,25 @@ func classifyPath(p string) (int, string) {
 	lower := strings.ToLower(p)
 	base := path.Base(lower)
 	ext := path.Ext(base)
-	for _, dir := range strings.Split(path.Dir(lower), "/") {
-		if dir == ".ssh" || dir == ".aws" || dir == ".gnupg" {
+	dirs := strings.Split(path.Dir(lower), "/")
+	for i, dir := range dirs {
+		switch {
+		case secretDirs[dir]:
+			return kindOther, leftSecret
+		case dir == ".docker" && base == "config.json", dir == "gh" && i > 0 && dirs[i-1] == ".config" && base == "hosts.yml":
 			return kindOther, leftSecret
 		}
 	}
 	switch {
 	case base == ".env" || strings.HasPrefix(base, ".env."), strings.HasSuffix(base, ".env"):
 		return kindOther, leftSecret
-	case secretExts[ext], secretNames[base], strings.HasPrefix(base, "id_rsa"), strings.HasPrefix(base, "id_ed25519"), strings.HasPrefix(base, "terraform.tfstate"):
+	case secretExts[ext], secretNames[base], strings.HasPrefix(base, "id_rsa"), strings.HasPrefix(base, "id_ed25519"), strings.HasPrefix(base, "terraform.tfstate"), strings.HasPrefix(base, "terraform.tfvars"):
+		return kindOther, leftSecret
+	case secretExtInName(base):
 		return kindOther, leftSecret
 	case dataExts[ext] && secretWord.MatchString(base):
+		return kindOther, leftSecret
+	case ext == ".txt" && secretTextWord.MatchString(strings.TrimSuffix(base, ext)):
 		return kindOther, leftSecret
 	case lockNames[base], ext == ".lock":
 		return kindConfig, leftLock
@@ -205,36 +197,37 @@ func classifyPath(p string) (int, string) {
 	return kindOther, ""
 }
 
-// secretLine: a line of a patch that looks like a secret. The patch's own markers (+, -, a space) are not part of it.
-func secretLine(line string) bool {
-	for _, re := range secretLineRegexes {
-		if re.MatchString(line) {
-			return true
-		}
-	}
-	for _, run := range opaqueRegex.FindAllString(line, -1) {
-		if digitRegex.MatchString(run) && letterRegex.MatchString(run) {
+// secretExtInName: a key's extension anywhere in a name, "server.key.bak", "cert.pem.old", "prod.tfvars.json".
+func secretExtInName(base string) bool {
+	parts := strings.Split(base, ".")
+	for _, part := range parts[1:] {
+		if secretExts["."+part] {
 			return true
 		}
 	}
 	return false
 }
 
-// cleanPatch is a patch as the prompt shows it: a line that looks like a secret is left out, a link, address or mention
-// is dropped, and the whole is cut at a line to maxRunes. cut tells whether lines were left past it.
+// cleanPatch is a patch as the prompt shows it: a private key is left out whole, a line that looks like a secret is left
+// out, a link, address or mention is dropped, and the whole is cut at a line to maxRunes. cut tells whether lines were
+// left past it.
 func cleanPatch(patch string, maxRunes int) (string, bool) {
-	patch = strings.ToValidUTF8(strings.ReplaceAll(patch, "\r\n", "\n"), "")
+	patch = stripInvisible(strings.ToValidUTF8(strings.ReplaceAll(patch, "\r\n", "\n"), ""))
 	var b strings.Builder
 	used := 0
 	cut := false
-	for _, line := range strings.Split(patch, "\n") {
-		if secretLine(line) {
-			mark := ""
-			if line != "" && (line[0] == '+' || line[0] == '-' || line[0] == ' ') {
-				mark = line[:1]
-			}
-			line = mark + secretLineMark
-		} else {
+	lines := strings.Split(patch, "\n")
+	inKey := keyLines(lines)
+	for i, line := range lines {
+		if inKey[i] && i > 0 && inKey[i-1] {
+			continue
+		}
+		switch {
+		case inKey[i]:
+			line = patchMarker(line) + keyMark
+		case secretLine(line):
+			line = patchMarker(line) + secretLineMark
+		default:
 			line = milestones.WithoutPersonalData(line)
 		}
 		line = milestones.CutRunes(strings.TrimRight(line, " \t"), 400)
@@ -300,11 +293,15 @@ func planDiff(files []ghFile, total int) diff {
 			continue
 		}
 		kind, left := classifyPath(p)
+		if secretName(p) {
+			left = leftSecret
+		}
 		file := diffFile{
 			path: p, status: f.Status, additions: max(0, f.Additions), deletions: max(0, f.Deletions), kind: kind, left: left,
 		}
+		// A file renamed from a secret's name or to it is a secret's file, by either name.
 		if prev := strings.TrimSpace(f.PreviousFilename); prev != "" {
-			if _, prevLeft := classifyPath(prev); prevLeft == leftSecret {
+			if _, prevLeft := classifyPath(prev); prevLeft == leftSecret || secretName(prev) {
 				file.left = leftSecret
 			}
 			file.oldPath = prev
@@ -366,11 +363,33 @@ func planDiff(files []ghFile, total int) diff {
 	return d
 }
 
+// secretName: a file's name that carries a secret itself (a token in a path), whatever the file is.
+func secretName(name string) bool {
+	return secretLine(name) || keyBeginRegex.MatchString(name)
+}
+
+// pathWords is a file's name as the agent reads it: one line, no hidden character, no address, nothing that looks like a
+// secret.
+func pathWords(name string) string {
+	if secretName(name) {
+		return nameMark
+	}
+	return milestones.CutRunes(milestones.OneLine(milestones.WithoutPersonalData(stripInvisible(name))), maxPathRunes)
+}
+
 func (f diffFile) label() string {
-	name := milestones.CutRunes(milestones.OneLine(milestones.WithoutPersonalData(f.path)), maxPathRunes)
-	text := name + " (" + f.status + ", +" + strconv.Itoa(f.additions) + " -" + strconv.Itoa(f.deletions) + ")"
+	text := pathWords(f.path) + " (" + safeStatus(f.status) + ", +" + strconv.Itoa(f.additions) + " -" + strconv.Itoa(f.deletions) + ")"
 	if f.oldPath != "" && f.oldPath != f.path {
-		text += " from " + milestones.CutRunes(milestones.OneLine(milestones.WithoutPersonalData(f.oldPath)), maxPathRunes)
+		text += " from " + pathWords(f.oldPath)
 	}
 	return text
+}
+
+// safeStatus is a file's status as GitHub names it, nothing else.
+func safeStatus(status string) string {
+	switch status {
+	case "added", "removed", "modified", "renamed", "copied", "changed", "unchanged":
+		return status
+	}
+	return "changed"
 }

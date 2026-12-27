@@ -23,8 +23,13 @@ export type ExplanationSource = {
     // Asks the agent to write it in the language the window shows; the answer is the state it is in once asked.
     ask(pr: ReviewPrInfo, language: string, hint?: ExplanationHint): Promise<PrExplanation | null>;
     // Tells the window when the state changes (the agent finished or failed), with the state it is in then, until the
-    // returned function is called. A source whose events fail leaves the window with what it read.
-    subscribe?(pr: ReviewPrInfo, listener: (explanation: PrExplanation | null) => void): () => void;
+    // returned function is called. A source whose events fail leaves the window with what it read. The hint is read again
+    // at each event: what the window knows of the PR then (its head, its tickets) goes with the question, as with a read.
+    subscribe?(
+        pr: ReviewPrInfo,
+        listener: (explanation: PrExplanation | null) => void,
+        hint?: () => ExplanationHint
+    ): () => void;
 };
 
 let current: ExplanationSource = null;

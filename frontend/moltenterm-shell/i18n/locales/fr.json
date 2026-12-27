@@ -1571,6 +1571,13 @@
                 "confirmOn": "Activer",
                 "confirmCancel": "Continuer à demander"
             },
+            "review:explainpr": {
+                "label": "Expliquer seul les pull requests",
+                "description": "Le ticket, le texte et les lignes modifiées vont à votre agent à l'ouverture de la fenêtre. Désactivé : sur un clic seulement.",
+                "confirm": "Une fois activé, quand vous ouvrez la fenêtre Valider d'une pull request, l'agent de code du projet écrit son explication dans la langue de l'interface, avec un petit modèle et sans aucun outil. Ce qui lui est envoyé : le titre et la description de la pull request, ses messages de commit, le numéro, le titre et les premières lignes de ses tickets, et ses lignes modifiées, coupées à une taille fixe, sans les lignes qui ressemblent à un secret ni les fichiers qui en contiennent d'ordinaire. Jamais vos autres fichiers. Il réécrit quand un nouveau commit ou un ticket modifié change le texte, au plus 10 fois par heure et 40 fois par jour, comptées dans l'usage de l'agent. Sans ce réglage, le bouton Expliquer de la fenêtre écrit quand même une explication, pour cette seule pull request.",
+                "confirmOn": "Activer",
+                "confirmCancel": "Garder le clic"
+            },
             "review:validategreenonly": {
                 "label": "Valider seulement une fois la CI verte",
                 "description": "Désactivé : une PR dont les checks tournent peut être validée ; la file de fusion la fusionne une fois verte."
@@ -12492,6 +12499,7 @@
                 "other": "{count} tickets"
             },
             "byAgent": "par {agent}",
+            "byline": "Écrit par votre agent, à partir du ticket et de la PR",
             "kind": {
                 "fix": "Correction",
                 "feature": "Fonctionnalité",
@@ -12512,9 +12520,12 @@
                 "failed": "L'explication n'a pas pu être écrite. Voici le texte du ticket.",
                 "noagent": "Aucun agent ne peut écrire l'explication ici. Voici le texte du ticket.",
                 "stale": "Écrite pour un commit plus ancien ou un ancien texte du ticket.",
+                "staleHead": "Écrite pour le commit {head}, pas pour celui qui est montré, ou pour un autre texte du ticket.",
+                "capped": "L'explication n'est pas encore écrite : la limite des explications qui s'écrivent seules est atteinte pour le moment.",
                 "explain": "Expliquer en {language}",
                 "askAgain": "Expliquer à nouveau en {language}",
                 "retry": "Réessayer",
+                "sends": "Envoie le ticket de la pull request, son titre et sa description, ses messages de commit et ses lignes modifiées (coupées, sans secrets) à l'agent de code du projet. Réglages › Agents › Revue de code peut le faire à l'ouverture de la fenêtre.",
                 "failedWhy": "L'explication n'a pas pu être écrite : {why} Voici le texte du ticket.",
                 "why": {
                     "agent": "aucun agent ne peut l'écrire ici.",
@@ -12525,7 +12536,6 @@
                     "invalid": "la réponse de l'agent n'était pas utilisable.",
                     "toolarge": "la PR est trop grande pour être expliquée.",
                     "busy": "l'agent est occupé par d'autres explications.",
-                    "cap": "la limite des explications qui s'écrivent seules est atteinte pour le moment.",
                     "unavailable": "la partie de MoltenTerm qui l'écrit n'a pas répondu."
                 }
             },

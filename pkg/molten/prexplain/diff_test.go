@@ -85,7 +85,11 @@ func TestALineThatLooksLikeASecretIsLeftOut(t *testing.T) {
 			t.Errorf("%s: not seen as a secret: %s", name, line)
 		}
 		cleaned, _ := cleanPatch(patchOf(line), 4000)
-		if !strings.Contains(cleaned, secretLineMark) {
+		mark := secretLineMark
+		if name == "a private key" {
+			mark = keyMark
+		}
+		if !strings.Contains(cleaned, mark) {
 			t.Errorf("%s: the line is not replaced: %q", name, cleaned)
 		}
 		for _, piece := range []string{"hunter2", "correct-horse", "abcdefghijklmnop", "AKIA", "xoxb", "sk_live", "PRIVATE KEY", "ghp_", fakeOpaque, "eyJ"} {
@@ -94,7 +98,7 @@ func TestALineThatLooksLikeASecretIsLeftOut(t *testing.T) {
 			}
 		}
 		// The patch's own marker stays, so the agent still sees a line was added, removed or kept.
-		if !strings.Contains(cleaned, line[:1]+secretLineMark) {
+		if !strings.Contains(cleaned, line[:1]+mark) {
 			t.Errorf("%s: the marker of the line is lost: %q", name, cleaned)
 		}
 	}
