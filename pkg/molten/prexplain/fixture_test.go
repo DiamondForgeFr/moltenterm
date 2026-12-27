@@ -57,6 +57,7 @@ type fakePr struct {
 	title        string
 	body         string
 	head         string
+	headRef      string
 	state        string
 	commits      []ghCommit
 	closing      []int
@@ -92,7 +93,7 @@ func (g *fakeGh) prLocked(n int) *fakePr {
 	p := g.prs[n]
 	if p == nil {
 		p = &fakePr{
-			title: fmt.Sprintf("fix(#41): the checkout total of pull request %d", n), head: headOf(n), state: "OPEN",
+			title: fmt.Sprintf("fix(#41): the checkout total of pull request %d", n), head: headOf(n), headRef: "fix/41-checkout-total", state: "OPEN",
 			body:    "The total of a cart was added twice at checkout.\n\nTests: added one.",
 			commits: []ghCommit{{MessageHeadline: "fix(#41): count the cart total once", MessageBody: "The loop and the sum both added the items."}},
 			closing: []int{41}, changedFiles: 3, additions: 30, deletions: 4,
@@ -107,6 +108,14 @@ func (g *fakeGh) update(change func(g *fakeGh)) {
 	g.lock.Lock()
 	defer g.lock.Unlock()
 	change(g)
+}
+
+// deliverAPart makes a pull request one that GitHub says closes nothing (it is not into the default branch, or its body
+// says "Part of"), for the ticket the window names.
+func deliverAPart(g *fakeGh, pr int, ticket int) {
+	p := g.prLocked(pr)
+	p.closing = nil
+	p.body = fmt.Sprintf("Part of #%d.\n\nThe first step of the total fix.", ticket)
 }
 
 func (g *fakeGh) calls() []string {
@@ -181,7 +190,7 @@ func (g *fakeGh) prAnswer(n int) ([]byte, error) {
 	}
 	return json.Marshal(map[string]any{
 		"number": n, "title": p.title, "body": p.body, "state": p.state, "isDraft": false, "headRefOid": p.head,
-		"headRefName": "fix/41-checkout-total", "baseRefName": "develop", "commits": p.commits,
+		"headRefName": p.headRef, "baseRefName": "develop", "commits": p.commits,
 		"closingIssuesReferences": closing, "changedFiles": p.changedFiles, "additions": p.additions, "deletions": p.deletions,
 	})
 }

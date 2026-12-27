@@ -96,7 +96,7 @@ func TestThePromptStatesTheRules(t *testing.T) {
 		"No file, folder, function, class, variable, library, command or branch name, no count of files or lines",
 		`"cause" (what went wrong and why) and "fix"`,
 		`"approach" (how it is built, and why) and "changes"`,
-		`"left": only when the pull request delivers a part of its ticket`,
+		`"left": only for a ticket whose "Delivery" line says that the pull request delivers a part of it`,
 		"no link, no web address, no e-mail address, no @name, no HTML",
 		"Never state them: they are shown elsewhere.",
 		"BEGIN DATA abc123",

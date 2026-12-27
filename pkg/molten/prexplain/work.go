@@ -47,7 +47,7 @@ func (s *Service) work(j *job) {
 		nonce = s.env.Nonce()
 	}
 	prompt := buildPrompt(promptInput{lang: j.lang, nonce: nonce, src: src, diff: d, parts: parts})
-	entry, fail := s.ask(j, prompt)
+	entry, fail := s.ask(j, prompt, src.delivery() == deliveryPart)
 	if fail != nil {
 		s.finish(j, nil, fail)
 		return
@@ -65,8 +65,10 @@ func (s *Service) readDiff(ctx context.Context, j *job, src *sources) (diff, []p
 	return planDiff(files, src.changedFiles), readParts(ctx, s.env.Gh, j.dir, j.pk.repo, src.tickets), nil
 }
 
-// ask runs the agent's text-only form on the prompt, in no project's folder, and checks what it printed.
-func (s *Service) ask(j *job, prompt string) (Entry, *failure) {
+// ask runs the agent's text-only form on the prompt, in no project's folder, and checks what it printed. What is left of
+// a ticket is worked out in Go from what GitHub says the pull request closes: whatever the agent wrote under "left" is
+// dropped when the pull request does not deliver a part of a ticket it read.
+func (s *Service) ask(j *job, prompt string, deliversPart bool) (Entry, *failure) {
 	ctx, cancel := context.WithTimeout(context.Background(), s.runTimeout())
 	defer cancel()
 	started := s.now()
@@ -87,6 +89,9 @@ func (s *Service) ask(j *job, prompt string) (Entry, *failure) {
 	if !ok {
 		log.Printf("[prexplain] #%d: the agent's answer did not hold to the shape\n", j.pk.number)
 		return Entry{}, &failure{at: ended, reason: ReasonInvalid, retry: true}
+	}
+	if !deliversPart {
+		entry.Tech.Left = ""
 	}
 	return entry, nil
 }
