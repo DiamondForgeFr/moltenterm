@@ -18,6 +18,7 @@ import type { ExplainFacts, ExplainTicket } from "./review-explain-facts";
 import { buildValidateSteps, Translate } from "./review-stepper";
 import {
     afterMerge,
+    boardOf,
     cleanupHeading,
     cleanupOutcome,
     cleanupRows,
@@ -281,9 +282,36 @@ describe("a cleanup that did not run says so (FR-REV-038)", () => {
         expect(rowsOf(en, notConfirmed).flatMap((r) => r.lines)).toEqual([]);
     });
 
+    // The first row of the Cleanup told "Rebased and merged into develop at abc1234" in red with a cross over a merge GitHub
+    // did not show: it says what is true, with the warning mark, and keeps GitHub's error under it.
+    it("says GitHub does not show the merge yet, in a warning, never a merge it cannot confirm", () => {
+        for (const [lang, head, said] of [
+            [en, "GitHub does not show the merge yet", "Rebased and merged"],
+            [fr, "GitHub n'indique pas encore la fusion", "Rebasée et fusionnée"],
+        ] as const) {
+            const out = cleanupOutcome(lang, input(lang, notConfirmed));
+            expect(out.state).toBe("needs");
+            expect(out.lines[0]).toBe(head);
+            expect(out.lines.join(" ")).not.toContain(said);
+            expect(out.error).toContain("gh: pull request not merged");
+        }
+        const unreadable = cleanup({ ...notConfirmedSteps(), pr: { id: "pr", state: "failed", code: "unreadable", error: "boom" } });
+        expect(cleanupOutcome(en, input(en, unreadable)).lines[0]).toBe("GitHub's answer about the merge could not be read");
+        const onlyCodes = cleanup(notConfirmedSteps());
+        expect(cleanupOutcome(en, input(en, onlyCodes)).lines[0]).toBe("The merge is not confirmed yet");
+        expect(cleanupOutcome(en, input(en, onlyCodes)).state).toBe("needs");
+    });
+
+    it("keeps the Cleanup node and the heading as not done while the first row is a warning", () => {
+        const rows = rowsOf(en, notConfirmed);
+        const outcome = cleanupOutcome(en, input(en, notConfirmed));
+        const flow = { plan: plan(), record: merged, queued: false, clicked: true };
+        expect(nodeViews(en, flow, "none", rows, outcome)[2].tone).toBe("bad");
+        expect(cleanupHeading(rows, outcome.notRun)).toBe("notrun");
+    });
+
     it("keeps today's sentence and the error of the merge it could not confirm", () => {
         const out = cleanupOutcome(en, input(en, notConfirmed));
-        expect(out.state).toBe("failed");
         expect(out.notRun).toBe(true);
         expect(out.lines).toContain("GitHub does not show the pull request as merged: the cleanup did not run.");
         expect(out.error).toContain("gh: pull request not merged");
@@ -396,10 +424,123 @@ describe("the ticket row tells what happened to the ticket (FR-REV-038)", () => 
             ticket: undefined,
             cleanup: plan().cleanup.map((s) => (s.id.startsWith("ticket") ? { ...s, ticket: undefined } : s)),
         });
-        expect(row(waiting(unknown), "ticket").lines).toEqual([
-            "The ticket this pull request closes, if any, is closed and moved to Done.",
-        ]);
+        expect(row(waiting(unknown), "ticket").lines).toEqual(["The ticket this pull request closes, if any, is closed."]);
         expect(row(waiting(noBoard, fr), "ticket").lines[0]).toContain("rien ne passe en Done");
+    });
+});
+
+// A project with no `.saasfoundry.json` has no ticket-done step in its plan: that is no board, not a board (the review of
+// 48e6757c7). The three moments the window tells the ticket: before the merge, while the cleanup runs, and reopened.
+describe("a project with no board never promises Done (FR-REV-038)", () => {
+    const withoutDone = () => plan({ cleanup: plan().cleanup.filter((s) => s.id !== "ticket-done") });
+    const rowOf = (p: ReviewMergePlan | undefined, source: ReviewMergePlan["cleanup"], t: Translate = en) => {
+        const steps = buildValidateSteps(t, { plan: p, record: merged, cleanup: null, headref: Branch, baseref: "develop" });
+        return row(
+            cleanupRows(t, {
+                steps,
+                source,
+                record: { ...merged, cleanuprunning: true },
+                cleanup: null,
+                facts: facts(),
+                baseref: "develop",
+            }),
+            "ticket"
+        );
+    };
+
+    it("before the merge: the Then line closes the ticket and moves nothing", () => {
+        const p = withoutDone();
+        for (const [t, closed, done] of [
+            [en, "Ticket #414 is closed,", "moved to Done"],
+            [fr, "le ticket #414 est fermé,", "passé en Done"],
+        ] as const) {
+            const line = afterMerge(t, p, buildValidateSteps(t, { plan: p, record: null, cleanup: null, headref: Branch, baseref: "develop" }), null)
+                .line;
+            expect(line).toContain(closed);
+            expect(line).not.toContain(done);
+        }
+        const board = plan();
+        const told = afterMerge(
+            en,
+            board,
+            buildValidateSteps(en, { plan: board, record: null, cleanup: null, headref: Branch, baseref: "develop" }),
+            null
+        );
+        expect(told.line).toContain("Ticket #414 is closed and moved to Done");
+    });
+
+    it("while the cleanup runs: the ticket row says there is no board", () => {
+        const p = withoutDone();
+        expect(rowOf(p, p.cleanup).lines).toEqual(["It is closed. This project has no workflow board, so nothing moves to Done."]);
+        expect(rowOf(p, p.cleanup, fr).lines[0]).toContain("rien ne passe en Done");
+        const known = plan();
+        expect(rowOf(known, known.cleanup).lines).toEqual(["It is closed, then moved to Done."]);
+    });
+
+    it("reopened with no plan: says nothing is known of a board, and never promises Done", () => {
+        const lines = rowOf(undefined, []).lines;
+        expect(lines).toEqual(["It is closed, then moved to Done if this project has a workflow board."]);
+        expect(lines.join(" ")).not.toContain("no workflow board");
+        expect(rowOf(undefined, [], fr).lines[0]).toContain("si le projet a un tableau de workflow");
+    });
+
+    it("a ticket nobody knows is closed, if any, and the line does not move it to Done", () => {
+        const unknown = plan({
+            ticket: undefined,
+            cleanup: plan().cleanup.map((s) => (s.id.startsWith("ticket") ? { ...s, ticket: undefined } : s)),
+        });
+        const t = en;
+        const steps = buildValidateSteps(t, { plan: unknown, record: merged, cleanup: null, headref: Branch, baseref: "develop" });
+        const noFacts = row(
+            cleanupRows(t, {
+                steps,
+                source: unknown.cleanup,
+                record: { ...merged, cleanuprunning: true },
+                cleanup: null,
+                facts: null,
+                baseref: "develop",
+            }),
+            "ticket"
+        );
+        expect(noFacts.lines).toEqual(["The ticket this pull request closes, if any, is closed."]);
+    });
+
+    it("names the three states of the board by the steps the project's plan holds", () => {
+        expect(boardOf([])).toBe("unknown");
+        expect(boardOf(withoutDone().cleanup)).toBe("no");
+        expect(boardOf(plan().cleanup.map((s) => (s.id === "ticket-done" ? { ...s, code: "nosfworkflow" } : s)))).toBe("no");
+        expect(boardOf(plan().cleanup)).toBe("yes");
+    });
+});
+
+describe("a ticket list that could not be read is not told as one ticket (FR-REV-038)", () => {
+    const line = (f: ExplainFacts | null, failed = false, t: Translate = en) => {
+        const p = plan();
+        const steps = buildValidateSteps(t, { plan: p, record: null, cleanup: null, headref: Branch, baseref: "develop" });
+        return afterMerge(t, p, steps, f, failed).line;
+    };
+
+    it("tells the general wording when GitHub did not answer for the tickets", () => {
+        const unread = facts({ ticketsread: false, tickets: [], closing: [414, 415] });
+        expect(line(unread)).toContain("the tickets this pull request closes, if any, are closed and moved to Done");
+        expect(line(unread)).not.toContain("Ticket #414");
+        expect(line(unread, false, fr)).toContain("les tickets que cette PR ferme, s'il y en a, sont fermés puis passés en Done");
+    });
+
+    it("tells it when the facts could not be read at all, and keeps no promise of Done without a board", () => {
+        expect(line(null, true)).toContain("the tickets this pull request closes, if any, are closed and moved to Done");
+        const p = plan({ cleanup: plan().cleanup.filter((s) => s.id !== "ticket-done") });
+        const steps = buildValidateSteps(en, { plan: p, record: null, cleanup: null, headref: Branch, baseref: "develop" });
+        const noBoard = afterMerge(en, p, steps, null, true).line;
+        expect(noBoard).toContain("the tickets this pull request closes, if any, are closed,");
+        expect(noBoard).not.toContain("Done");
+    });
+
+    it("names the ticket when the list was read, or when there was nothing to read", () => {
+        expect(line(facts())).toContain("Ticket #414 is closed and moved to Done");
+        expect(line(null)).toContain("Ticket #414 is closed and moved to Done");
+        const none = facts({ ticketsread: false, tickets: [], closing: [], ticket: 0 });
+        expect(line(none)).toContain("Ticket #414 is closed and moved to Done");
     });
 });
 

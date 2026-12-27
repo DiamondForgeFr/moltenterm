@@ -32,7 +32,7 @@ import { Callout } from "../suite/labels";
 import { DominoLoader } from "../suite/suite";
 import { cleanupLeftovers, cleanupNeedsConfirmation, ReviewCleanupResult } from "./review-cleanup";
 import { ReviewMergeMethod, ReviewMergePlan, ReviewMergeRecord, ReviewState } from "./review-client";
-import { mergedFooter } from "./review-done";
+import { mergedFooter, mergedFooterOfHeading } from "./review-done";
 import { MergedFooterButtons } from "./review-done-view";
 import { buildExplanation } from "./review-explanation-model";
 import {
@@ -66,6 +66,7 @@ import {
     activeStep,
     afterMerge,
     cleanupHeading,
+    CleanupHeading,
     cleanupOutcome,
     cleanupRows,
     FlowState,
@@ -198,7 +199,7 @@ function ValidateWindow({ model, v, pr, state, queueRun }: WindowProps) {
     };
     const rows = cleanupRows(t, cleanupInput);
     const outcome = cleanupOutcome(t, cleanupInput);
-    const after = record == null ? afterMerge(t, plan, steps, v.facts ?? null) : null;
+    const after = record == null ? afterMerge(t, plan, steps, v.facts ?? null, v.factsFailed ?? false) : null;
     const nodes = nodeViews(t, flow, mergeProblem(steps, plan, stacked !== "", v.override), rows, outcome);
     const current = nodes.find((n) => n.current);
     const heading = rows != null ? cleanupHeading(rows, outcome?.notRun) : "running";
@@ -278,6 +279,7 @@ function ValidateWindow({ model, v, pr, state, queueRun }: WindowProps) {
                     plan={plan}
                     record={record}
                     cleanup={cleanup}
+                    heading={heading}
                     method={method}
                     enabled={enabled}
                     disabledReason={disabledReason}
@@ -410,6 +412,7 @@ type ButtonsProps = {
     plan: ReviewMergePlan;
     record: ReviewMergeRecord;
     cleanup: ReviewCleanupResult;
+    heading: CleanupHeading;
     method: ReviewMergeMethod;
     enabled: boolean;
     disabledReason: string;
@@ -471,8 +474,22 @@ function ExplainButtons({ model }: { model: ReviewValidateModel }) {
 }
 
 function SheetButtons(props: ButtonsProps) {
-    const { model, footer, plan, method, record, cleanup, enabled, disabledReason, loading, queued, asks, stacked, rebase } =
-        props;
+    const {
+        model,
+        footer,
+        plan,
+        method,
+        record,
+        cleanup,
+        heading,
+        enabled,
+        disabledReason,
+        loading,
+        queued,
+        asks,
+        stacked,
+        rebase,
+    } = props;
     const t = useT();
     if (footer === "explain") {
         return <ExplainButtons model={model} />;
@@ -514,7 +531,7 @@ function SheetButtons(props: ButtonsProps) {
         );
     }
     if (footer === "merged") {
-        return <MergedFooterButtons model={model} footer={mergedFooter(record, cleanup)} />;
+        return <MergedFooterButtons model={model} footer={mergedFooterOfHeading(heading)} />;
     }
     if (footer === "record") {
         const running = mergeRunning(record);
@@ -579,7 +596,7 @@ function SheetButtons(props: ButtonsProps) {
                     variant="secondary"
                     type="button"
                     className={FooterFit}
-                    onClick={() => fireAndForget(() => model.askRebase())}
+                    {...pressProps("rebase", () => fireAndForget(() => model.askRebase()))}
                     data-tip={t("reviews.rebase.buttonTitle", { base: plan?.baseref, branch: plan?.headref })}
                     data-testid="validate-rebase"
                 >

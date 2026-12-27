@@ -64,6 +64,8 @@ export type ReviewValidateState = {
     queued?: boolean;
     // What became of the developer's Rebase with the agent, asked from a conflict (FR-REV-038): none until asked.
     rebase?: ValidateRebase;
+    // The head the plan stood on when the rebase was asked: a re-check that reads another head leaves the ask behind.
+    rebasehead?: string;
 };
 
 // The Integration panel's own gesture, asked from the window: the agent on the branch gets it, else the developer
@@ -88,6 +90,18 @@ export function rebaseState(outcome: RebaseOutcome): ValidateRebase | undefined 
             return { phase: "info", text: outcome.text };
     }
     return undefined;
+}
+
+// A rebase asked or failed belongs to the head the plan stood on when it was asked. The agent pushes its rebased head
+// and the developer checks again: a plan read on another head leaves the ask behind, whatever it finds, so "Rebase
+// asked" never stays over a head that still conflicts and hides the button for good. A wait that has not answered yet
+// stays.
+export function rebaseAfterRead(
+    v: Pick<ReviewValidateState, "rebase" | "rebasehead">,
+    plan: ReviewMergePlan
+): Pick<ReviewValidateState, "rebase" | "rebasehead"> {
+    const stale = v.rebase != null && v.rebase.phase !== "asking" && v.rebasehead != null && v.rebasehead !== plan?.headoid;
+    return stale ? { rebase: undefined, rebasehead: undefined } : { rebase: v.rebase, rebasehead: v.rebasehead };
 }
 
 // Where the sheet shows. In a Review tab, the merged footer offers to close the tab (#686) and new commits are
@@ -227,14 +241,18 @@ export class ReviewValidateModel {
         globalStore.set(this.validateAtom, (v) => ({ ...v, step }));
     }
 
+    // Whether the window still shows the opening an answer was asked for: closed, or opened again since, it lands nowhere.
+    inOpening(opening: number) {
+        return (v: ReviewValidateState) => v.open && opening === this.opening;
+    }
+
     // What GitHub says of the PR, read on opening the window and once more when the cleanup ends: never on a timer.
     async loadFacts() {
         const pr = this.pr();
         if (pr == null) {
             return;
         }
-        const opening = this.opening;
-        const current = (v: ReviewValidateState) => v.open && opening === this.opening;
+        const current = this.inOpening(this.opening);
         try {
             const facts = await reviewExplainFacts({
                 dir: pr.dir,
@@ -257,9 +275,10 @@ export class ReviewValidateModel {
         if (pr == null || source == null) {
             return;
         }
+        const current = this.inOpening(this.opening);
         try {
             const explanation = await source.read(pr);
-            globalStore.set(this.validateAtom, (v) => (v.open ? { ...v, explanation } : v));
+            globalStore.set(this.validateAtom, (v) => (current(v) ? { ...v, explanation } : v));
         } catch (e) {
             console.log("[review] the explanation could not be read", e);
         }
@@ -272,18 +291,18 @@ export class ReviewValidateModel {
         if (pr == null || source == null) {
             return;
         }
+        const current = this.inOpening(this.opening);
         globalStore.set(this.validateAtom, (v) => ({ ...v, explaining: true }));
         try {
             const explanation = await source.ask(pr, language);
-            globalStore.set(this.validateAtom, (v) => (v.open ? { ...v, explanation } : v));
+            globalStore.set(this.validateAtom, (v) => (current(v) ? { ...v, explanation } : v));
         } catch (e) {
             console.log("[review] the explanation could not be asked", e);
-            globalStore.set(this.validateAtom, (v) => ({
-                ...v,
-                explanation: { state: "failed", lang: language },
-            }));
+            globalStore.set(this.validateAtom, (v) =>
+                current(v) ? { ...v, explanation: { state: "failed", lang: language } } : v
+            );
         } finally {
-            globalStore.set(this.validateAtom, (v) => ({ ...v, explaining: false }));
+            globalStore.set(this.validateAtom, (v) => (current(v) ? { ...v, explaining: false } : v));
         }
     }
 
@@ -324,14 +343,16 @@ export class ReviewValidateModel {
         if (!this.canRebase() || globalStore.get(this.validateAtom).rebase?.phase === "asking") {
             return;
         }
-        globalStore.set(this.validateAtom, (v) => ({ ...v, rebase: { phase: "asking" } }));
+        const current = this.inOpening(this.opening);
+        const head = globalStore.get(this.validateAtom).plan?.headoid;
+        globalStore.set(this.validateAtom, (v) => ({ ...v, rebase: { phase: "asking" }, rebasehead: head }));
         let outcome: RebaseOutcome;
         try {
             outcome = await this.host.rebase.ask();
         } catch (e) {
             outcome = { kind: "failed", text: errorPhrase(e) };
         }
-        globalStore.set(this.validateAtom, (v) => (v.open ? { ...v, rebase: rebaseState(outcome) } : v));
+        globalStore.set(this.validateAtom, (v) => (current(v) ? { ...v, rebase: rebaseState(outcome) } : v));
     }
 
     async loadPlan() {
@@ -346,7 +367,16 @@ export class ReviewValidateModel {
                 head: this.rowHead || undefined,
             });
             globalStore.set(this.validateAtom, (v) =>
-                v.open ? { ...v, loading: false, plan, override: false, method: chosenMethod(plan, v.method) } : v
+                v.open
+                    ? {
+                          ...v,
+                          loading: false,
+                          plan,
+                          override: false,
+                          method: chosenMethod(plan, v.method),
+                          ...rebaseAfterRead(v, plan),
+                      }
+                    : v
             );
         } catch (e) {
             globalStore.set(this.validateAtom, (v) => ({ ...v, loading: false, error: String(e?.message ?? e) }));

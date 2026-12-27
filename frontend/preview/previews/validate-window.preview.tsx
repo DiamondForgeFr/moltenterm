@@ -278,7 +278,10 @@ function cleanup(): ReviewCleanupResult | undefined {
         { id: "ticket-done", state: "done", code: "moveddone", ticket: 414 },
         { id: "review-worktree", state: "skipped", code: "noreviewtree" },
         State === "needs" ? kept : { id: "agent-worktree", state: "done", code: "removed", path: "/work/414" },
-        { id: "local-branch", state: "done", code: "deleted", branch: Branch },
+        // wavesrv keeps the branch of a folder it keeps (inkepttree): it never deletes it under a kept folder.
+        State === "needs"
+            ? ({ id: "local-branch", state: "skipped", code: "inkepttree", branch: Branch, base: "develop" } as ReviewCleanupStepResult)
+            : { id: "local-branch", state: "done", code: "deleted", branch: Branch },
         State === "kept" ? pushed : { id: "remote-branch", state: "done", code: "deletedbymerge", branch: Branch },
         { id: "local-trunk", state: "done", code: "updated", base: "develop", count: 2 },
         {

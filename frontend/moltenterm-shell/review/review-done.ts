@@ -191,12 +191,30 @@ export function mergedFooter(record: ReviewMergeRecord, cleanup: ReviewCleanupRe
         return "cleaning";
     }
     const steps = cleanup.steps ?? [];
-    if (steps.some((s) => s.state === "skipped" && fateOf(s) === "kept")) {
+    // A folder removed with files left (code leftover) is a done step that kept something: the Cleanup's heading says
+    // "over to you" for it, so the footer cannot say "cleaned up".
+    if (steps.some((s) => fateOf(s) === "kept")) {
         return "needs";
     }
     // A cleanup that did not run (GitHub does not show the merge) is no "done", even when no step reports a failure.
     if (steps.some((s) => s.state === "failed" || s.code === "prunconfirmed")) {
         return "failed";
+    }
+    return "done";
+}
+
+// The footer of the Validate window is the Cleanup's own heading said in a sentence: the rows of the Cleanup (a branch of
+// another pull request in conflict, the working branch kept) can ask for the developer where the steps alone do not, and
+// two truths on one screen is one too many. A cleanup that did not run is a cleanup that did not finish.
+export function mergedFooterOfHeading(heading: "running" | "done" | "needs" | "failed" | "notrun"): MergedFooter {
+    switch (heading) {
+        case "running":
+            return "cleaning";
+        case "needs":
+            return "needs";
+        case "failed":
+        case "notrun":
+            return "failed";
     }
     return "done";
 }

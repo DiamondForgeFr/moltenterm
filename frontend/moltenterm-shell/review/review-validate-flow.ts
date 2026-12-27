@@ -351,6 +351,19 @@ function validateStep(input: CleanupInput, id: string): ValidateStep | undefined
     return input.steps.find((s) => s.id === id);
 }
 
+// Whether the ticket moves to Done on a board. wavesrv leaves the step out of a project with no `.saasfoundry.json` and
+// tells "nosfworkflow" for one that has the file but no workflow, so a step that is not there is no board either. With no
+// step at all (a window reopened with no plan and no cleanup) nothing says, and no sentence may promise Done.
+export type Board = "yes" | "no" | "unknown";
+
+export function boardOf(source: readonly ReviewCleanupStepResult[]): Board {
+    if (source.length === 0) {
+        return "unknown";
+    }
+    const done = source.find((s) => s.id === "ticket-done");
+    return done != null && done.code !== "nosfworkflow" ? "yes" : "no";
+}
+
 function rowsOf(step: ValidateStep | undefined, ids: readonly string[]): StepRow[] {
     return ids.map((id) => step?.rows.find((r) => r.id === id)).filter((r): r is StepRow => r != null);
 }
@@ -496,16 +509,13 @@ function ticketRow(t: Translate, input: CleanupInput): CleanupRow {
     if (close == null || (close.state === "planned" && !close.code)) {
         row.title = ticket > 0 ? t("review.validate.row.ticket.waitingNamed", { ticket }) : t("review.validate.row.ticket.waiting");
         // "Then moved to Done" is told only when that is what will happen: the ticket is known and the project has a board.
-        const noBoard = done?.code === "nosfworkflow";
-        row.lines = [
-            t(
-                ticket <= 0
-                    ? "review.validate.row.ticket.waitingTextUnknown"
-                    : noBoard
-                      ? "review.validate.row.ticket.waitingTextNoBoard"
-                      : "review.validate.row.ticket.waitingText"
-            ),
-        ];
+        const board = boardOf(input.source);
+        const waitingKey = {
+            yes: "review.validate.row.ticket.waitingText",
+            no: "review.validate.row.ticket.waitingTextNoBoard",
+            unknown: "review.validate.row.ticket.waitingTextMaybe",
+        }[board];
+        row.lines = [t(ticket <= 0 ? "review.validate.row.ticket.waitingTextUnknown" : waitingKey)];
         return row;
     }
     row.title = plural(t, "review.validate.row.ticket.finished", Math.max(closed.length, 1), {
@@ -726,7 +736,8 @@ export function afterMerge(
     t: Translate,
     plan: ReviewMergePlan | undefined,
     steps: readonly ValidateStep[],
-    facts: ExplainFacts | null
+    facts: ExplainFacts | null,
+    factsFailed = false
 ): AfterMerge | null {
     const source = plan?.cleanup ?? [];
     if (plan == null || source.length === 0) {
@@ -734,23 +745,31 @@ export function afterMerge(
     }
     const of = (id: string) => source.find((s) => s.id === id);
     const close = of("ticket-close");
-    const board = of("ticket-done")?.code !== "nosfworkflow";
+    const board = boardOf(source) === "yes";
     const closing = facts?.ticketsread ? (facts.closing ?? []) : [];
     const tickets = closing.length > 0 ? closing : close?.ticket ? [close.ticket] : [];
+    // The plan names one ticket; when the list GitHub holds could not be read, the pull request may close others, and a
+    // line naming that one would say it is the only one.
+    const listUnread =
+        factsFailed || (facts != null && !facts.ticketsread && (facts.ticket ?? 0) + (facts.closing ?? []).length > 0);
     const clauses: string[] = [];
     if (close?.code === "noticket" || (tickets.length === 0 && !close?.ticket && !plan.ticket)) {
         clauses.push(t("review.validate.after.ticket.none"));
     } else if (close?.code === "notclosing") {
         clauses.push(t("review.validate.after.ticket.keeps", { ticket: close.ticket ?? plan.ticket ?? 0 }));
+    } else if (listUnread) {
+        clauses.push(t(board ? "review.validate.after.ticket.unknownDone" : "review.validate.after.ticket.unknown"));
     } else {
         const list = tickets.length > 0 ? tickets : [close?.ticket ?? plan.ticket ?? 0];
-        const kind = list.length > 1 ? "many" : "one";
-        clauses.push(
-            t(`review.validate.after.ticket.${kind}${board ? "Done" : ""}`, {
-                ticket: list[0],
-                tickets: numberList(t, list),
-            })
-        );
+        const many = list.length > 1;
+        const key = many
+            ? board
+                ? "review.validate.after.ticket.manyDone"
+                : "review.validate.after.ticket.many"
+            : board
+              ? "review.validate.after.ticket.oneDone"
+              : "review.validate.after.ticket.one";
+        clauses.push(t(key, { ticket: list[0], tickets: numberList(t, list) }));
     }
     const folder = PlannedFolders.some((id) => of(id)?.code === "willremove");
     const branches = ["local-branch", "remote-branch"].some((id) => of(id) != null && !of(id).code);
@@ -784,6 +803,12 @@ export type CleanupOutcome = {
     notRun: boolean;
 };
 
+const NotRunHeads: Record<NotRun["kind"], string> = {
+    notmerged: "review.validate.cleanup.mergeNotShown",
+    unreadable: "review.validate.cleanup.mergeUnreadable",
+    unconfirmed: "review.validate.cleanup.mergeUnconfirmed",
+};
+
 export function cleanupOutcome(t: Translate, input: CleanupInput): CleanupOutcome | null {
     if (input.record?.state !== "merged") {
         return null;
@@ -792,16 +817,20 @@ export function cleanupOutcome(t: Translate, input: CleanupInput): CleanupOutcom
     const cleanup = validateStep(input, "cleanup");
     const notRun = notRunOf(input.source, input.cleanup != null);
     const fetchFailed = input.cleanup != null && (cleanup?.error ?? "") !== "";
-    const lines = [...(merge?.lines ?? []), ...(input.cleanup != null ? (cleanup?.lines ?? []) : [])];
+    // "Rebased and merged into develop at abc1234" is told only of a merge GitHub shows: when the cleanup did not run
+    // for lack of it, the first row says that instead, in a mark of its own (a warning, not a failure: the merge may
+    // be there and GitHub late).
+    const mergeLines = notRun != null ? [t(NotRunHeads[notRun.kind])] : (merge?.lines ?? []);
+    const lines = [...mergeLines, ...(input.cleanup != null ? (cleanup?.lines ?? []) : [])];
     const errors = [merge?.error, cleanup?.error].filter((e): e is string => !!e);
     const unique = lines.filter((line, i) => lines.indexOf(line) === i);
     // A cleanup that did not run says it in its own sentence, kept as the merge step told it.
     if (notRun != null && !unique.includes(notRunLine(t, notRun))) {
         unique.push(notRunLine(t, notRun));
     }
-    const failed = notRun != null || merge?.state === "failed";
+    const failed = merge?.state === "failed";
     return {
-        state: failed ? "failed" : fetchFailed ? "needs" : "done",
+        state: failed ? "failed" : notRun != null || fetchFailed ? "needs" : "done",
         lines: unique,
         error: errors.length > 0 ? errors.join("\n") : (notRun?.error ?? undefined),
         notRun: notRun != null,

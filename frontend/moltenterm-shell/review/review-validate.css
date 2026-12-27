@@ -50,6 +50,15 @@
     height: 100%;
 }
 
+/* The names (16 px tall, 12 px text) do not shrink with the drawing: where the drawing has less free margin than a name
+   needs (a narrow window), the room is made above and under it, so a name keeps its distance from the line and from the
+   nodes. A percentage padding is a share of the width, which is how the drawing scales: 5.4 % and 3.8 % are the free
+   margins of its 584 x 112 box above the branch (32 of 584) and under the start node (22 of 584). */
+.mt-vroute-room {
+    padding-top: max(0px, calc(22px - 5.4%));
+    padding-bottom: max(0px, calc(22px - 3.8%));
+}
+
 .mt-vroute .trunk {
     fill: none;
     stroke: var(--mt-text-3);
