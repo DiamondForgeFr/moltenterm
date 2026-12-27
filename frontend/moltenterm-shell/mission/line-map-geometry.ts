@@ -362,8 +362,10 @@ export function terminusText(model: LineMapModel): { title: string; sub: string;
     if (term.state === "nothing" || !term.tag) {
         return { title, sub, status: t("mc.lineMap.nothingToRelease") };
     }
+    // A milestone's number has no chip before the first public release (no level) when its milestone has no due date: what
+    // waits is then all there is to say (#3125).
     const counts = term.state === "derived" || (term.state === "planned" && term.waiting > 0);
-    if (!counts) {
+    if (!counts && term.chip) {
         return { title, sub, status: term.chip };
     }
     const waiting =
