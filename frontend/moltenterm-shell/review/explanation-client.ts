@@ -9,6 +9,7 @@
 
 import { waveEventSubscribeSingle } from "@/app/store/wps";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
+import type { PrExplanation, PrExplanationReason, PrExplanationState, PrExplanationTech } from "./review-explanation";
 
 // The names are wavesrv's (pkg/molten/prexplain/explain.go).
 export const ExplanationRouteId = "molten:prexplain";
@@ -19,48 +20,6 @@ const ExplanationTimeoutMs = 15000;
 const MaxTextLength = 1500;
 const MaxReasonLength = 40;
 const MaxLangLength = 12;
-
-// The contract with the Validate window (`review-explanation.ts` of #3128). Counts, lines and the list of files are not in
-// it: the window reads them from GitHub or git.
-export type PrExplanationState = "none" | "writing" | "ready" | "failed" | "noagent";
-
-export interface PrExplanationTech {
-    cause?: string;
-    fix?: string;
-    approach?: string;
-    changes?: string;
-    tests?: string;
-    left?: string;
-}
-
-export interface PrExplanation {
-    state: PrExplanationState;
-    lang?: string;
-    stale?: boolean;
-    title?: string;
-    goal?: string;
-    done?: string;
-    tech?: PrExplanationTech;
-}
-
-// Why there is no text, when there is none: wavesrv's reasons, then `unavailable` for the route itself not answering.
-export type ExplanationReason =
-    | "agent"
-    | "noforge"
-    | "network"
-    | "timeout"
-    | "run"
-    | "invalid"
-    | "toolarge"
-    | "busy"
-    | "cap"
-    | "unavailable";
-
-export interface ExplanationAnswer extends PrExplanation {
-    reason?: ExplanationReason;
-    // retry: asking again can help (a click on "Explain" again).
-    retry?: boolean;
-}
 
 export interface ExplanationRequest {
     dir: string;
@@ -84,7 +43,7 @@ export interface ExplanationSignal {
 }
 
 const States: readonly PrExplanationState[] = ["none", "writing", "ready", "failed", "noagent"];
-const Reasons: readonly ExplanationReason[] = [
+const Reasons: readonly PrExplanationReason[] = [
     "agent",
     "noforge",
     "network",
@@ -137,8 +96,8 @@ function techOf(value: unknown): PrExplanationTech | undefined {
 }
 
 // failedAnswer is what a window shows when the route did not answer: a state, never an error that stops a button.
-export function failedAnswer(lang?: string): ExplanationAnswer {
-    const answer: ExplanationAnswer = { state: "failed", reason: "unavailable", retry: true };
+export function failedAnswer(lang?: string): PrExplanation {
+    const answer: PrExplanation = { state: "failed", reason: "unavailable", retry: true };
     const word = shortWord(lang, MaxLangLength);
     if (word != null) {
         answer.lang = word;
@@ -149,7 +108,7 @@ export function failedAnswer(lang?: string): ExplanationAnswer {
 // readExplanation keeps of an answer only what the contract names, as strings of a bounded size. Whatever else the
 // answer holds (a file count, a name, a field of a later version) is dropped, so the window never shows what the
 // route is not meant to say.
-export function readExplanation(raw: unknown, lang?: string): ExplanationAnswer {
+export function readExplanation(raw: unknown, lang?: string): PrExplanation {
     if (raw == null || typeof raw !== "object" || Array.isArray(raw)) {
         return failedAnswer(lang);
     }
@@ -158,7 +117,7 @@ export function readExplanation(raw: unknown, lang?: string): ExplanationAnswer 
     if (state == null) {
         return failedAnswer(lang);
     }
-    const answer: ExplanationAnswer = { state };
+    const answer: PrExplanation = { state };
     const answerLang = shortWord(data.lang, MaxLangLength) ?? shortWord(lang, MaxLangLength);
     if (answerLang != null) {
         answer.lang = answerLang;
@@ -189,7 +148,7 @@ export function readExplanation(raw: unknown, lang?: string): ExplanationAnswer 
 
 // askExplanation asks wavesrv for a pull request's explanation. It answers at once whatever the agent is doing: a text
 // being written is the state `writing`, and the end of the writing comes by the event of subscribeExplanation.
-export async function askExplanation(request: ExplanationRequest): Promise<ExplanationAnswer> {
+export async function askExplanation(request: ExplanationRequest): Promise<PrExplanation> {
     try {
         const raw = await TabRpcClient.wshRpcCall(ExplanationGetCommand, request, {
             route: ExplanationRouteId,

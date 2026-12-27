@@ -12513,7 +12513,20 @@
                 "stale": "Écrite pour un commit plus ancien ou un ancien texte du ticket.",
                 "explain": "Expliquer en {language}",
                 "askAgain": "Expliquer à nouveau en {language}",
-                "retry": "Réessayer"
+                "retry": "Réessayer",
+                "failedWhy": "L'explication n'a pas pu être écrite : {why} Voici le texte du ticket.",
+                "why": {
+                    "agent": "aucun agent ne peut l'écrire ici.",
+                    "noforge": "GitHub n'a pas pu être lu.",
+                    "network": "GitHub n'a pas répondu.",
+                    "timeout": "cela a pris trop de temps.",
+                    "run": "l'agent s'est arrêté avant d'avoir fini.",
+                    "invalid": "la réponse de l'agent n'était pas utilisable.",
+                    "toolarge": "la PR est trop grande pour être expliquée.",
+                    "busy": "l'agent est occupé par d'autres explications.",
+                    "cap": "la limite des explications qui s'écrivent seules est atteinte pour le moment.",
+                    "unavailable": "la partie de MoltenTerm qui l'écrit n'a pas répondu."
+                }
             },
             "tech": {
                 "cause": "Cause",
