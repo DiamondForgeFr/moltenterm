@@ -12,8 +12,8 @@ import { ArrowLeft, ArrowRight, Code, GitMerge, RefreshCw } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { DialogFrame } from "../dialog-frame";
 import { useLocale, useT } from "../i18n/i18n";
+import { languageNameInSentence } from "../i18n/i18n-core";
 import { useWordPhrase } from "../i18n/phrase";
-import { languageName } from "../i18n/i18n-core";
 import { usePanelOrigin } from "../panel-cta";
 import { useBatchRun } from "../reviews/reviews-batch-client";
 import type { BatchRun } from "../reviews/reviews-batch-model";
@@ -253,7 +253,7 @@ function ValidateWindow({ model, v, pr, state, queueRun }: WindowProps) {
         agent: model.host.panel?.agent,
         panel: model.host.panel?.ticket,
         canAsk: model.canExplain(),
-        language: languageName(locale),
+        language: languageNameInSentence(locale),
     });
 
     // The window's one live region: the step, and what changes in it (the explanation being written, the merge's state,

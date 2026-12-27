@@ -167,14 +167,19 @@ const fakeSource = { read: async () => null, ask: async () => null };
 type Row = { name: string; explanation?: PrExplanation; note?: string; ask?: { en: string; fr: string } };
 
 const Rows: Row[] = [
-    { name: "none", explanation: undefined, note: "none", ask: { en: "Explain in English", fr: "Expliquer en" } },
+    {
+        name: "none",
+        explanation: undefined,
+        note: "none",
+        ask: { en: "Explain in English", fr: "Expliquer en français" },
+    },
     { name: "writing", explanation: { state: "writing", lang: "en" }, note: "writing" },
     { name: "ready", explanation: Written, note: undefined },
     {
         name: "stale",
         explanation: { ...Written, stale: true },
         note: "stale",
-        ask: { en: "Explain again in English", fr: "Expliquer à nouveau en" },
+        ask: { en: "Explain again in English", fr: "Expliquer à nouveau en français" },
     },
     {
         name: "failed that can be tried again",
@@ -196,7 +201,7 @@ describe("the explanation's states, with an agent that can write it", () => {
                 expect(note).toBe(row.note);
                 expect(buttonOf(html, "validate-explain-ask") !== "").toBe(row.ask != null);
                 if (row.ask != null) {
-                    expect(askOf(html)).toContain(row.ask[lang]);
+                    expect(askOf(html)).toBe(row.ask[lang]);
                 }
                 setExplanationSource(null);
             });

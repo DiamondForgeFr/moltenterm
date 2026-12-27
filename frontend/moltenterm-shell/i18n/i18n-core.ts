@@ -271,6 +271,13 @@ export function languageName(code: string): string {
     return languages.get(code)?.name ?? code;
 }
 
+// The language's name as it reads inside a sentence of its own language ("English", "français"), from its own
+// dictionary's `language.nameInSentence`. It is never looked up in English: a pack that lacks it would name its own
+// language "English". A language that does not say keeps the name it is listed under.
+export function languageNameInSentence(code: string): string {
+    return lookup(code, "language.nameInSentence") ?? languageName(code);
+}
+
 // A language added at run time (#624): a new code becomes a full language falling back to English; a known code gets
 // per-key overrides over its dictionary. Returns the function that removes it again.
 export function registerLanguage(info: LanguageInfo, dict: Dictionary): () => void {
