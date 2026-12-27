@@ -148,6 +148,7 @@ function ValidateWindow({ model, v, pr, state, queueRun }: WindowProps) {
     const cleanup: ReviewCleanupResult = record != null ? mergeCleanup(record, state?.cleanup) : null;
     const steps = buildValidateSteps(t, { plan, record, cleanup, headref: pr.headref, baseref, method });
     const locked = record != null || v.clicked != null || queued != null;
+    const repair = releaseRepairText(record, baseref);
     // Built on an open PR (#2953): never merged alone; the sentence and the two ways out replace Merge.
     const stacked = record == null && queued == null ? stackedText(plan) : "";
     const flow: FlowState = { plan, record, queued: queued != null, clicked: v.clicked != null, chosen: v.step };
@@ -263,7 +264,6 @@ function ValidateWindow({ model, v, pr, state, queueRun }: WindowProps) {
                         checks={steps.find((s) => s.id === "checks")}
                         merge={steps.find((s) => s.id === "merge")}
                         notes={planNotes(t, plan, baseref, method)}
-                        repair={releaseRepairText(record, baseref)}
                         stacked={stacked}
                         held={held}
                         queued={queued}
@@ -318,6 +318,11 @@ function ValidateWindow({ model, v, pr, state, queueRun }: WindowProps) {
                         }
                         headingRef={headingRef}
                     />
+                ) : null}
+                {repair ? (
+                    <Callout tone="warning" compact plain role="status" data-testid="validate-release-repair">
+                        {repair}
+                    </Callout>
                 ) : null}
                 <div className="sr-only" role="status" aria-live="polite" data-testid="validate-announce">
                     {current ? `${current.label}. ${current.stateText}` : ""}

@@ -32,6 +32,8 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { I18nModel } from "../i18n/i18n";
+import { BatchRuns, queueKey } from "../reviews/reviews-batch-client";
+import type { BatchItem, BatchRun } from "../reviews/reviews-batch-model";
 import type { ReviewCleanupResult, ReviewCleanupStepResult } from "./review-cleanup";
 import type { ReviewMergeCheck, ReviewMergePlan, ReviewMergeRecord, ReviewPrInfo, ReviewState } from "./review-client";
 import type { ExplainFacts, ExplainParent, ExplainTicket } from "./review-explain-facts";
@@ -568,6 +570,172 @@ describe("the Cleanup (AC7, AC8, AC9)", () => {
     it("lets the window close while the cleanup goes on, and finishes with the merged footer", () => {
         const html = render({ merge: merged, cleanup: cleanup() });
         expect(html).toContain('data-testid="review-merged-done"');
+    });
+});
+
+function queueRun(items: BatchItem[]): BatchRun {
+    return {
+        id: "r1",
+        dir: Pr.dir,
+        repo: Pr.repo,
+        base: "develop",
+        state: "running",
+        current: 0,
+        items,
+        ciruns: 0,
+        startedat: 1,
+    };
+}
+
+function queueItem(over: Partial<BatchItem> = {}): BatchItem {
+    return {
+        number: 415,
+        headref: Pr.headref,
+        headoid: Head,
+        valid: Head,
+        title: "Put the logo on the PDF",
+        method: "rebase",
+        source: "validate",
+        state: "queued",
+        ...over,
+    };
+}
+
+function withQueue(run: BatchRun | null, then: () => void) {
+    const runs = BatchRuns.getInstance().runsAtom;
+    const before = globalStore.get(runs);
+    globalStore.set(runs, run == null ? {} : { [queueKey(Pr.dir, "develop")]: run });
+    try {
+        then();
+    } finally {
+        globalStore.set(runs, before);
+    }
+}
+
+describe("what today's window did and the new one keeps (priority 1)", () => {
+    it("waits in the merge queue: the PR's place, Withdraw and Close, the window can be closed", () => {
+        withQueue(queueRun([queueItem()]), () => {
+            const html = render({ v: { step: "explain" } });
+            expect(html).toContain('data-step="merge"');
+            expect(html).toContain('data-testid="validate-queued"');
+            expect(html).toContain('data-testid="validate-withdraw"');
+            expect(html).toContain('data-testid="validate-keep-going"');
+            expect(html).not.toContain('data-testid="validate-merge"');
+            expect(html).not.toContain('data-testid="validate-go-');
+        });
+    });
+
+    it("holds a PR whose base a group merge runs into, and asks first from a Review tab", () => {
+        const group = queueRun([queueItem({ number: 500, source: "batch", state: "merging", headref: "fix/500-x" })]);
+        withQueue(group, () => {
+            const row = render({ v: { step: "merge" } });
+            expect(row).toContain('data-testid="validate-group-held"');
+            expect(row).toContain('data-hold="held"');
+            expect(row).toContain("Cancel");
+            const inTab = render({ v: { step: "merge" }, host: { inTab: true } });
+            expect(inTab).toContain("Wait for the run");
+            expect(inTab).toContain("Merge anyway");
+        });
+    });
+
+    it("says why Merge is disabled", () => {
+        const html = render({
+            v: { step: "merge" },
+            plan: plan({ canmerge: false, blocking: "conflict", checks: [{ id: "conflict", state: "fail", code: "conflict", base: "develop" }] }),
+        });
+        expect(html).toContain('data-testid="validate-reason"');
+        expect(html).toContain("Merge is disabled");
+    });
+
+    it("says what to repair after a release merged without a merge commit", () => {
+        const html = render({
+            merge: record("merged", { release: "syncback", method: "squash", endedat: 2 }),
+            cleanup: cleanup(),
+            v: { result: true, plan: undefined },
+        });
+        expect(html).toContain('data-testid="validate-release-repair"');
+    });
+
+    it("names each other PR the merge put in conflict, with Open and Start an agent", () => {
+        const html = render({
+            merge: record("merged", { endedat: 2 }),
+            cleanup: cleanup({
+                "other-prs": {
+                    id: "other-prs",
+                    state: "done",
+                    code: "otherprs",
+                    base: "develop",
+                    unaffected: 4,
+                    conflicting: 1,
+                    prs: [
+                        {
+                            number: 417,
+                            branch: "feature/417-footer",
+                            url: "https://example.invalid/exemple/atelier/pull/417",
+                            title: "Add the page number",
+                            state: "skipped",
+                            flag: "needs-agent",
+                        },
+                        {
+                            number: 418,
+                            branch: "feature/418-header",
+                            url: "https://example.invalid/exemple/atelier/pull/418",
+                            title: "Add the header",
+                            state: "skipped",
+                            flag: "rebase-asked",
+                            agent: "Camille",
+                        },
+                    ],
+                } as ReviewCleanupStepResult,
+            }),
+        });
+        expect(html).toContain('data-testid="validate-others-prs"');
+        expect(html).toContain("#417");
+        expect(html).toContain("#418");
+        expect(html).toContain('data-testid="validate-others-start"');
+        expect(html).toContain('data-testid="validate-others-open"');
+        expect(html).toContain("Camille");
+        expect(html).toContain('data-heading="needs"');
+    });
+
+    it("keeps Show the panel and Show in folder for a review folder the panels still hold, and Remove again for a leftover", () => {
+        const html = render({
+            merge: record("merged", { endedat: 2 }),
+            cleanup: cleanup({
+                "review-worktree": {
+                    id: "review-worktree",
+                    state: "skipped",
+                    code: "inuse",
+                    path: "/w/review-415",
+                    panels: [{ blockid: "b1", tab: "Review" }],
+                } as ReviewCleanupStepResult,
+                "agent-worktree": {
+                    id: "agent-worktree",
+                    state: "skipped",
+                    code: "leftover",
+                    path: "/w/414",
+                } as ReviewCleanupStepResult,
+            }),
+        });
+        expect(html).toContain('data-testid="validate-kept-review-worktree"');
+        expect(html).toContain('data-testid="validate-show-panel"');
+        expect(html).toContain('data-testid="validate-show-review-worktree"');
+        expect(html).toContain('data-testid="validate-remove-review-worktree"');
+        expect(html).toContain('data-testid="validate-leftover-agent-worktree"');
+        expect(html).toContain('data-testid="validate-remove-leftover-agent-worktree"');
+    });
+
+    it("tells the ticket row truthfully for a PR that delivers a part, several tickets, and no ticket", () => {
+        const part = render({ merge: record("merged", { endedat: 2 }), cleanup: cleanup() });
+        expect(part).toContain("Ticket #410 stays open");
+        const none = render({
+            merge: record("merged", { endedat: 2 }),
+            cleanup: cleanup({ "ticket-close": { id: "ticket-close", state: "skipped", code: "noticket" } as ReviewCleanupStepResult }),
+            v: { facts: facts({ tickets: [], closing: [], ticket: undefined }) },
+        });
+        expect(none).toContain('data-testid="validate-row-ticket"');
+        expect(none).toContain("No ticket to close");
+        expect(none).toContain("not linked to any ticket");
     });
 });
 

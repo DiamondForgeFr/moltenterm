@@ -208,7 +208,7 @@ describe("the nodes of the stepper (AC1, AC10)", () => {
             ["cleanup", "todo", false],
         ]);
         expect(nodes.map((n) => n.label)).toEqual(["1. Explanation", "2. Merge", "3. Cleanup"]);
-        expect(nodes[0].stateText).toBe("Current step, to come");
+        expect(nodes[0].stateText).toBe("Current step");
         expect(nodes[1].stateText).toBe("to come");
         const onMerge = nodeViews(en, flow({ chosen: "merge" }), "none", null);
         expect(onMerge.map((n) => [n.tone, n.current])).toEqual([
@@ -306,7 +306,10 @@ describe("the nodes of the stepper (AC1, AC10)", () => {
     it("tells the step to assistive technology in the language of the interface", () => {
         const nodes = nodeViews(fr, flow(), "none", null);
         expect(nodes.map((n) => n.label)).toEqual(["1. Explication", "2. Fusion", "3. Nettoyage"]);
-        expect(nodes[0].stateText).toBe("Étape en cours, à venir");
+        expect(nodes[0].stateText).toBe("Étape en cours");
+        expect(nodeViews(fr, flow({ record: { planid: "p1", method: "rebase", planhead: "a", state: "waitingci", startedat: 1 } }), "none", null)[1].stateText).toBe(
+            "Étape en cours, en cours"
+        );
     });
 });
 
