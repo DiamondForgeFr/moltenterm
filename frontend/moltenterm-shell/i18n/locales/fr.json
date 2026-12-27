@@ -12019,14 +12019,14 @@
             },
             "footer": {
                 "cleaning": "Fusionnée. Le nettoyage se termine ; cette vue de revue n'est plus utile.",
-                "needs": "Fusionnée. Quelque chose a été conservé : voir ci-dessus. Cette vue de revue ne sera ensuite plus utile.",
+                "needs": "Fusionnée. Il reste quelque chose pour vous : voir ci-dessus. Cette vue de revue ne sera ensuite plus utile.",
                 "failed": "Fusionnée, mais le nettoyage ne s'est pas terminé : voir ci-dessus. Cette vue de revue n'est plus utile.",
                 "done": "Fusionnée et nettoyée. Cette vue de revue n'est plus utile."
             },
             "done": "Terminé",
             "footerSheet": {
                 "cleaning": "Fusionnée. Le nettoyage continue même après votre départ.",
-                "needs": "Fusionnée. Quelque chose a été conservé : voir ci-dessus.",
+                "needs": "Fusionnée. Il reste quelque chose pour vous : voir ci-dessus.",
                 "failed": "Fusionnée, mais le nettoyage ne s'est pas terminé : voir ci-dessus.",
                 "done": "Fusionnée et nettoyée."
             }
@@ -12257,6 +12257,9 @@
                 "prUnreadable": "La pull request fusionnée n'a pas pu être lue : le nettoyage n'a pas été lancé.",
                 "leftoverWhy": "Ils n'ont pas pu être supprimés : {error}",
                 "notConfirmed": "Non lancé : la fusion n'a pas pu être confirmée.",
+                "mergeNotShown": "GitHub n'indique pas encore la fusion",
+                "mergeUnreadable": "La réponse de GitHub sur la fusion n'a pas pu être lue",
+                "mergeUnconfirmed": "La fusion n'est pas encore confirmée",
                 "notDone": "Pas fait : la raison ({code}) n'est pas de celles que cette fenêtre connaît.",
                 "ignoredGone": {
                     "one": "1 élément ignoré par git est parti avec lui ({names}) : rien à perdre, un build ou une installation le recrée.",
@@ -12548,7 +12551,8 @@
                     "waitingNamed": "Fermeture du Ticket #{ticket}",
                     "waitingText": "Il est fermé, puis passé en Done.",
                     "waitingTextNoBoard": "Il est fermé. Ce projet n'a pas de tableau de workflow : rien ne passe en Done.",
-                    "waitingTextUnknown": "Le ticket que cette PR ferme, s'il y en a un, est fermé puis passé en Done.",
+                    "waitingTextMaybe": "Il est fermé, puis passé en Done si le projet a un tableau de workflow.",
+                    "waitingTextUnknown": "Le ticket que cette PR ferme, s'il y en a un, est fermé.",
                     "doneFailedTitle": "Le ticket #{ticket} est fermé, mais n'a pas pu passer en Done",
                     "doneFailedTitleUnknown": "Le ticket est fermé, mais n'a pas pu passer en Done",
                     "finished": {
@@ -12642,7 +12646,9 @@
                     "one": "le ticket #{ticket} est fermé",
                     "oneDone": "le ticket #{ticket} est fermé puis passé en Done",
                     "many": "{tickets} sont fermés",
-                    "manyDone": "{tickets} sont fermés puis passés en Done"
+                    "manyDone": "{tickets} sont fermés puis passés en Done",
+                    "unknown": "les tickets que cette PR ferme, s'il y en a, sont fermés",
+                    "unknownDone": "les tickets que cette PR ferme, s'il y en a, sont fermés puis passés en Done"
                 },
                 "folders": {
                     "both": "le dossier de travail et ses branches sont supprimés sauf si l'un contient du travail",

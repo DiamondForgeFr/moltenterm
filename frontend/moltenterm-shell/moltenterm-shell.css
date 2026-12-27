@@ -189,6 +189,13 @@
     outline-offset: 2px;
 }
 
+/* A heading the window focuses itself (tabindex -1: a step's heading, so the keyboard and a screen reader are where the
+   developer looks) is no control: it draws no ring. This rule is outside every layer, as the ring above is, so a Tailwind
+   `outline-none` (a utility, in a layer) never won over it. Buttons and links keep their ring. */
+:is(h1, h2, h3, h4, h5, h6)[tabindex="-1"]:focus-visible {
+    outline: none;
+}
+
 /* Text on a solid accent, the action colour, reads at 7.27:1 in every workspace (NFR-SHELL-003, #1319).
    Only a near-solid fill takes the action's text colour: below /70 the fill is a tint of the dark panel, where the
    panel's own text colours read better (#244). The action's dark text has the better contrast from about /67 up,

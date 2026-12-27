@@ -77,29 +77,33 @@ function Emphasised({ text, words }: { text: string; words: string[] }) {
     );
 }
 
-// The branch leaves the base, runs on its own, and joins it again. Decorative: the sentence under it says the same.
+// The branch leaves the base, runs on its own, and joins it again. Decorative: the sentence under it says the same. The
+// drawing shrinks with the window and the names do not: the wrapper adds the room the names need above and under it
+// (review-validate.css, .mt-vroute-room), so a name never touches the line or a node of the drawing, whatever the width.
 function Route({ headref, baseref }: { headref: string; baseref: string }) {
     const t = useT();
     return (
         <div
-            className="relative aspect-[584/112] w-full"
+            className="mt-vroute-room relative w-full"
             role="img"
             aria-label={t("review.validate.route", { head: headref, base: baseref })}
             data-testid="validate-route"
         >
-            <svg className="mt-vroute" viewBox="0 0 584 112" aria-hidden>
-                <line className="trunk" x1="16" y1="84" x2="568" y2="84" />
-                <path className="branch" d="M92 84 C128 84 128 34 166 34 L330 34" />
-                <path className="join" d="M330 34 C392 34 392 84 444 84" />
-                <path
-                    className="drawn"
-                    pathLength="1"
-                    d="M92 84 C128 84 128 34 166 34 L330 34 C392 34 392 84 444 84"
-                />
-                <circle className="start" cx="92" cy="84" r="6" />
-                <circle className="tip" cx="248" cy="34" r="6" />
-                <circle className="end" cx="444" cy="84" r="8" />
-            </svg>
+            <div className="relative aspect-[584/112] w-full">
+                <svg className="mt-vroute" viewBox="0 0 584 112" aria-hidden>
+                    <line className="trunk" x1="16" y1="84" x2="568" y2="84" />
+                    <path className="branch" d="M92 84 C128 84 128 34 166 34 L330 34" />
+                    <path className="join" d="M330 34 C392 34 392 84 444 84" />
+                    <path
+                        className="drawn"
+                        pathLength="1"
+                        d="M92 84 C128 84 128 34 166 34 L330 34 C392 34 392 84 444 84"
+                    />
+                    <circle className="start" cx="92" cy="84" r="6" />
+                    <circle className="tip" cx="248" cy="34" r="6" />
+                    <circle className="end" cx="444" cy="84" r="8" />
+                </svg>
+            </div>
             <span className="absolute top-0 left-[28.4%] max-w-[60%] truncate text-12 font-semibold text-primary">
                 {headref}
             </span>

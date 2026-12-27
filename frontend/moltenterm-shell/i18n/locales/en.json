@@ -12019,14 +12019,14 @@
             },
             "footer": {
                 "cleaning": "Merged. The cleanup is finishing; this review view is no longer needed.",
-                "needs": "Merged. Something was kept: see above. This review view is then no longer needed.",
+                "needs": "Merged. Something is left for you: see above. This review view is then no longer needed.",
                 "failed": "Merged, but the cleanup did not finish: see above. This review view is no longer needed.",
                 "done": "Merged and cleaned up. This review view is no longer needed."
             },
             "done": "Done",
             "footerSheet": {
                 "cleaning": "Merged. The cleanup keeps going after you leave.",
-                "needs": "Merged. Something was kept: see above.",
+                "needs": "Merged. Something is left for you: see above.",
                 "failed": "Merged, but the cleanup did not finish: see above.",
                 "done": "Merged and cleaned up."
             }
@@ -12257,6 +12257,9 @@
                 "prUnreadable": "The merged pull request could not be read: the cleanup did not run.",
                 "leftoverWhy": "They could not be deleted: {error}",
                 "notConfirmed": "Not run: the merge could not be confirmed.",
+                "mergeNotShown": "GitHub does not show the merge yet",
+                "mergeUnreadable": "GitHub's answer about the merge could not be read",
+                "mergeUnconfirmed": "The merge is not confirmed yet",
                 "notDone": "Not done: the reason ({code}) is not one this window knows.",
                 "ignoredGone": {
                     "one": "1 git-ignored item went with it ({names}): nothing to lose, a build or an install makes it again.",
@@ -12548,7 +12551,8 @@
                     "waitingNamed": "Closing Ticket #{ticket}",
                     "waitingText": "It is closed, then moved to Done.",
                     "waitingTextNoBoard": "It is closed. This project has no workflow board, so nothing moves to Done.",
-                    "waitingTextUnknown": "The ticket this pull request closes, if any, is closed and moved to Done.",
+                    "waitingTextMaybe": "It is closed, then moved to Done if this project has a workflow board.",
+                    "waitingTextUnknown": "The ticket this pull request closes, if any, is closed.",
                     "doneFailedTitle": "Ticket #{ticket} was closed, but could not be moved to Done",
                     "doneFailedTitleUnknown": "The ticket was closed, but could not be moved to Done",
                     "finished": {
@@ -12642,7 +12646,9 @@
                     "one": "Ticket #{ticket} is closed",
                     "oneDone": "Ticket #{ticket} is closed and moved to Done",
                     "many": "{tickets} are closed",
-                    "manyDone": "{tickets} are closed and moved to Done"
+                    "manyDone": "{tickets} are closed and moved to Done",
+                    "unknown": "the tickets this pull request closes, if any, are closed",
+                    "unknownDone": "the tickets this pull request closes, if any, are closed and moved to Done"
                 },
                 "folders": {
                     "both": "the working folder and its branches are removed unless one holds work",
