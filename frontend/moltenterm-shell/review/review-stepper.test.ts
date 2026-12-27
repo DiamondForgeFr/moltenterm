@@ -136,8 +136,8 @@ describe("Validate's stepper", () => {
             "feature/672-x will be rebased and merged into develop, then deleted on GitHub."
         );
         expect(step(steps, "ticket").rows.map((r) => r.lines[0])).toEqual([
-            "#672 will be closed.",
-            "#672 will move to Done.",
+            "Ticket #672 will be closed.",
+            "Ticket #672 will move to Done.",
         ]);
         const clean = step(steps, "cleanup");
         expect(clean.lines[0]).toMatch(/^The worktrees and branches will be removed/);
@@ -240,7 +240,7 @@ describe("Validate's stepper", () => {
         const others = step(steps, "others");
         expect(others.state).toBe("needs");
         expect(others.rows).toHaveLength(1);
-        expect(others.rows[0]).toMatchObject({ label: "#671 fix/662-x", url: "https://x/671", state: "needs" });
+        expect(others.rows[0]).toMatchObject({ label: "PR #671 fix/662-x", url: "https://x/671", state: "needs" });
         expect(others.rows[0].startAgent?.number).toBe(671);
         expect(others.rows[0].lines[0]).toBe(
             "Conflicts with develop, and no agent works on its branch → start an agent."
@@ -510,17 +510,17 @@ describe("Validate's stepper", () => {
                 "ticket"
             ).rows.map((r) => r.lines[0]);
         expect(lines(en, notClosing, false)).toEqual([
-            "#672 stays open: the pull request does not close it.",
-            "#672 keeps its column: the pull request does not close it.",
+            "Ticket #672 stays open: the pull request does not close it.",
+            "Ticket #672 keeps its column: the pull request does not close it.",
         ]);
         const skipped = notClosing.map((s) => ({ ...s, state: "skipped" }) as ReviewCleanupStepResult);
         expect(lines(en, skipped, true)).toEqual([
-            "Nothing to do: the pull request does not close #672, which stays open.",
-            "Nothing to do: the pull request does not close #672, which keeps its column.",
+            "Nothing to do: the pull request does not close Ticket #672, which stays open.",
+            "Nothing to do: the pull request does not close Ticket #672, which keeps its column.",
         ]);
         expect(lines(fr, skipped, true)).toEqual([
-            "Rien à faire\u00a0: la pull request ne ferme pas #672, qui reste ouvert.",
-            "Rien à faire\u00a0: la pull request ne ferme pas #672, qui garde sa colonne.",
+            "Rien à faire\u00a0: la pull request ne ferme pas le ticket #672, qui reste ouvert.",
+            "Rien à faire\u00a0: la pull request ne ferme pas le ticket #672, qui garde sa colonne.",
         ]);
     });
 

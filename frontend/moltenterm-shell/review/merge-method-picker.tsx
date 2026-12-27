@@ -20,6 +20,7 @@ export function MergeMethodPicker({
     queue,
     release,
     note,
+    says,
     onSelect,
     testId,
 }: {
@@ -30,11 +31,14 @@ export function MergeMethodPicker({
     queue?: boolean;
     release?: boolean;
     note?: string;
+    // What the method does, in a sentence under the picker, the repository's default or the queue's setting after it
+    // (#3128); without it the setting stays beside the picker, as the batch modal has it.
+    says?: string;
     onSelect?: (method: ReviewMergeMethod) => void;
     testId: string;
 }) {
     const t = useT();
-    const notes = mergeMethodNotes(defaultMethod, method, refused, queue ?? false, release);
+    const notes = mergeMethodNotes(defaultMethod, method, refused, queue ?? false, release, !!says);
     const choosable = !queue && onSelect != null && (methods?.length ?? 0) > 1;
     const segments = (methods ?? []).map((m) => ({
         value: m,
@@ -60,17 +64,24 @@ export function MergeMethodPicker({
                         {t(`review.validate.method.${method}`)}
                     </span>
                 )}
-                <span className="text-11 text-muted" data-testid={`${testId}-hint`}>
-                    {notes.hint}
-                </span>
+                {says ? null : (
+                    <span className="text-11 text-muted" data-testid={`${testId}-hint`}>
+                        {notes.hint}
+                    </span>
+                )}
             </div>
+            {says ? (
+                <p className="m-0 text-12 leading-[18px] break-words text-muted" data-testid={`${testId}-says`}>
+                    {says} <span data-testid={`${testId}-hint`}>{/[.!?…]$/.test(notes.hint) ? notes.hint : `${notes.hint}.`}</span>
+                </p>
+            ) : null}
             {notes.refused ? (
-                <Callout tone="warning" compact role="status" data-testid={`${testId}-refused`}>
+                <Callout tone="warning" compact flat role="status" data-testid={`${testId}-refused`}>
                     {notes.refused}
                 </Callout>
             ) : null}
             {note ? (
-                <Callout tone="warning" compact role="status" data-testid={`${testId}-release`}>
+                <Callout tone="warning" compact flat role="status" data-testid={`${testId}-release`}>
                     {note}
                 </Callout>
             ) : null}

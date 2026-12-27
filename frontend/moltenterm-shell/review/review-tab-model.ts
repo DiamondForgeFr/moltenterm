@@ -28,7 +28,7 @@ import { MoltentermNotifications } from "../notifications-store";
 import { agentChoiceOf, agentStartOf, askAgentChoice, showStartedAgent } from "../reviews/agent-choice";
 import { ReviewsEvent, reviewsGet } from "../reviews/reviews-client";
 import { knownMerge, mergedNumbers, ReviewsMerges } from "../reviews/reviews-merges";
-import { ReviewsAnswer, splitReviews } from "../reviews/reviews-model";
+import { ReviewPr, ReviewsAnswer, splitReviews } from "../reviews/reviews-model";
 import { ReviewsModel } from "../reviews/reviews-store";
 import { whileShown } from "../tab-activity";
 import { openFileInPreview } from "../term-copy/term-copy";
@@ -319,6 +319,19 @@ export abstract class ReviewTabModel implements ViewModel {
             isMerged: () => isReviewMerged(globalStore.get(this.doneAtom)),
             assistedReview: () => this.askAssistedReview(),
             showFile: async (path) => this.showFileOfWindow(path),
+            rebase: {
+                ask: async () => {
+                    const row = this.listPrOfWindow();
+                    return row == null ? null : ReviewsModel.getInstance().askRebase(this.pr().dir, row.pr, row.repo);
+                },
+                asked: () => {
+                    const row = this.listPrOfWindow();
+                    return row == null
+                        ? null
+                        : ReviewsModel.getInstance().rebaseGestureOf(this.pr().dir, row.pr, row.repo).asked();
+                },
+                available: () => this.listPrOfWindow() != null,
+            },
         });
         this.viewName = atom((get) => {
             const pr = get(this.prAtom);
@@ -446,6 +459,15 @@ export abstract class ReviewTabModel implements ViewModel {
             fireAndForget(() => this.assist());
         }
         return true;
+    }
+
+    // The panel's row of this PR, which the Integration panel's rebase gesture is made of: a Review tab has the row
+    // only while the panel's list holds the PR.
+    listPrOfWindow(): { pr: ReviewPr; repo: string } | null {
+        const info = this.pr();
+        const answer = globalStore.get(this.reviewsAnswerAtom);
+        const pr = [...(answer?.ready ?? []), ...(answer?.drafts ?? [])].find((p) => p.number === info?.number);
+        return pr == null ? null : { pr, repo: info.repo };
     }
 
     // A file the window's Explanation named: the diff shows it, once the files are read when they are not yet.

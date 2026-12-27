@@ -348,9 +348,11 @@ describe("what the Merge step keeps of today's plan (AC5)", () => {
         expect(notes.inline).toEqual([
             "develop requires a linear history: no merge commit.",
             "GitHub will first rebase feature/414-pdf-logo on develop, then wait for CI to pass again on the new head.",
+            "Bound to head aaaaaaa: anything pushed after this plan makes the merge refuse.",
         ]);
         expect(planNotes(en, plan({ behind: true }), "develop", "merge").inline).toEqual([
             "GitHub will first merge develop into feature/414-pdf-logo, then wait for CI to pass again on the new head.",
+            "Bound to head aaaaaaa: anything pushed after this plan makes the merge refuse.",
         ]);
     });
 
@@ -386,7 +388,7 @@ describe("the ticket row of the Cleanup (AC7)", () => {
             parts: [...parent.parts, { number: 417, state: "open" }, { number: 418, state: "open" }],
         };
         expect(parentLine(en, [414], facts([ticket({ parent: many })]))).toBe(
-            "Ticket #410 stays open: it misses 3 parts, #416, #417 and #418."
+            "Ticket #410 stays open: it misses 3 parts, Ticket #416, Ticket #417 and Ticket #418."
         );
     });
 
@@ -421,7 +423,7 @@ describe("the ticket row of the Cleanup (AC7)", () => {
             }),
             "ticket"
         );
-        expect(r.title).toBe("Tickets #419 and #420 finished");
+        expect(r.title).toBe("Ticket #419 and Ticket #420 finished");
         expect(r.lines).toEqual(["Closed and moved to Done."]);
     });
 
@@ -535,11 +537,23 @@ describe("the other rows of the Cleanup (AC7, AC8)", () => {
         expect(r.error).toBe("busy");
     });
 
-    it("says there was nothing to remove", () => {
-        const none = cleanup({
+    it("says a branch kept for later pushes is kept, never that there was nothing to remove (review of 2b0b7127b)", () => {
+        const kept = cleanup({
             "agent-worktree": { id: "agent-worktree", state: "skipped", code: "noagenttree" },
             "local-branch": { id: "local-branch", state: "skipped", code: "nolocalbranch" },
             "remote-branch": { id: "remote-branch", state: "skipped", code: "pushedafter" },
+        });
+        const folders = row(rowsOf(en, { cleanup: kept }), "folders");
+        expect(folders.title).toBe("Nothing was removed");
+        expect(folders.state).toBe("needs");
+        expect(folders.lines.join(" ")).toContain("Kept: origin/");
+    });
+
+    it("says there was nothing to remove only when no folder or branch was left", () => {
+        const none = cleanup({
+            "agent-worktree": { id: "agent-worktree", state: "skipped", code: "noagenttree" },
+            "local-branch": { id: "local-branch", state: "skipped", code: "nolocalbranch" },
+            "remote-branch": { id: "remote-branch", state: "skipped", code: "alreadygone" },
         });
         expect(row(rowsOf(en, { cleanup: none }), "folders").title).toBe("Nothing to remove");
     });

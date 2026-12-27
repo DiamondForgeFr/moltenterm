@@ -172,10 +172,11 @@ func explainPart(sub ghExplainSub) ExplainPart {
 }
 
 // explainIssuesArgs: gh's arguments to read the tickets in one request, each as an aliased issue (t<number>). The numbers
-// are integers, so the query holds nothing from GitHub. PrKey.Repo is OWNER/REPO, or HOST/OWNER/REPO on a GitHub Enterprise.
+// are integers, so the query holds nothing from GitHub. PrKey.check has settled that PrKey.Repo is OWNER/REPO: a repository
+// named with a host never reaches a window command.
 func explainIssuesArgs(k PrKey, numbers []int) ([]string, bool) {
 	parts := strings.Split(k.Repo, "/")
-	if len(parts) < 2 || len(parts) > 3 || slices.Contains(parts, "") || len(numbers) == 0 {
+	if len(parts) != 2 || slices.Contains(parts, "") || len(numbers) == 0 {
 		return nil, false
 	}
 	sub := "number title url state issueType{name}"
@@ -185,11 +186,7 @@ func explainIssuesArgs(k PrKey, numbers []int) ([]string, bool) {
 		fmt.Fprintf(&q, "t%d:issue(number:%d){%s body parent{%s subIssues(first:%d){totalCount nodes{%s}}}} ", n, n, sub, sub, explainPartsRead, sub)
 	}
 	q.WriteString("}}")
-	args := []string{"api", "graphql", "-f", "query=" + q.String(), "-f", "owner=" + parts[len(parts)-2], "-f", "name=" + parts[len(parts)-1]}
-	if len(parts) == 3 {
-		args = append(args, "--hostname", parts[0])
-	}
-	return args, true
+	return []string{"api", "graphql", "-f", "query=" + q.String(), "-f", "owner=" + parts[0], "-f", "name=" + parts[1]}, true
 }
 
 func explainTicketOf(issue ghExplainIssue, closes bool) ExplainTicket {
@@ -265,6 +262,9 @@ func explainTopFilesOf(files []ExplainFile) []ExplainFile {
 // ExplainFacts reads the PR's size, its main files and its tickets. The tickets are the one the row showed (or the one the
 // branch names) and the ones GitHub says the PR closes, at most explainMaxTickets, the first one first.
 func (m *Merger) ExplainFacts(ctx context.Context, req ExplainFactsRequest) (ExplainFacts, error) {
+	if err := checkDir(req.Dir); err != nil {
+		return ExplainFacts{}, err
+	}
 	if err := req.PrKey.check(); err != nil {
 		return ExplainFacts{}, err
 	}

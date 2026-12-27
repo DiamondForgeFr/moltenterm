@@ -7,7 +7,6 @@
 
 import { cn } from "@/util/util";
 import { useAtomValue } from "jotai";
-import { useEffect, useRef } from "react";
 import { useLocale, useT } from "../i18n/i18n";
 import { MoltenButton } from "../suite/button";
 import { MergedFooter, ReviewDone, reviewDoneDetail, reviewDoneLabel, reviewMergedBanner } from "./review-done";
@@ -96,10 +95,6 @@ export function ReviewMergedBanner({ model }: { model: ReviewTabModel }) {
 // #707), there is no tab to ask about: Done closes the sheet.
 export function MergedFooterButtons({ model, footer }: { model: ReviewValidateModel; footer: MergedFooter }) {
     const t = useT();
-    const closeRef = useRef<HTMLButtonElement>(null);
-    useEffect(() => {
-        closeRef.current?.focus();
-    }, []);
     if (!model.host.inTab) {
         return (
             <>
@@ -112,7 +107,6 @@ export function MergedFooterButtons({ model, footer }: { model: ReviewValidateMo
                 </span>
                 <MoltenButton
                     variant="primary"
-                    ref={closeRef}
                     type="button"
                     className="flex shrink-0 items-center gap-1.5 rounded-4 py-1 whitespace-nowrap"
                     onClick={() => model.closeValidate()}
@@ -143,7 +137,6 @@ export function MergedFooterButtons({ model, footer }: { model: ReviewValidateMo
             </MoltenButton>
             <MoltenButton
                 variant="primary"
-                ref={closeRef}
                 type="button"
                 className="flex shrink-0 items-center gap-1.5 rounded-4 py-1 whitespace-nowrap"
                 onClick={() => model.closeValidateAndTab()}

@@ -18,6 +18,7 @@ import { Callout } from "../suite/labels";
 import { DominoLoader } from "../suite/suite";
 import { ReviewCleanupPr, ReviewCleanupStepResult } from "./review-cleanup";
 import { showPanel } from "./review-panels";
+import { pressProps } from "./review-press";
 import { keptButtonLabel, panelName, StepRow, StepState } from "./review-stepper";
 
 export const RowTones: Record<StepState, string> = {
@@ -51,7 +52,7 @@ export function ErrorText({ error }: { error: string }) {
         return null;
     }
     return (
-        <Callout tone="danger" compact className="mt-1">
+        <Callout tone="danger" compact flat className="mt-1">
             <pre className="max-h-24 overflow-auto font-mono whitespace-pre-wrap break-words">{error}</pre>
         </Callout>
     );
@@ -166,7 +167,7 @@ function LeftoverStepButtons({ step, actions }: { step: ReviewCleanupStepResult;
                     type="button"
                     className="rounded-4 px-2 py-1"
                     disabled={actions.busy}
-                    onClick={() => actions.onRemoveLeftover(step)}
+                    {...pressProps(`remove-leftover-${step.id}`, () => actions.onRemoveLeftover(step))}
                     data-testid={`validate-remove-leftover-${step.id}`}
                 >
                     {t("review.validate.removeAgain")}
@@ -207,7 +208,7 @@ function KeptStepButtons({ step, actions }: { step: ReviewCleanupStepResult; act
                     type="button"
                     className="rounded-4"
                     disabled={actions.busy}
-                    onClick={() => actions.onRemove(step)}
+                    {...pressProps(`remove-${step.id}`, () => actions.onRemove(step))}
                     data-testid={`validate-remove-${step.id}`}
                 >
                     {keptButtonLabel(t, step)}

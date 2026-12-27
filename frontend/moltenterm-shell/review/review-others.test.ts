@@ -69,7 +69,7 @@ describe("Validate's other PRs step (#691)", () => {
         expect(step.lines).toEqual(["1 unaffected · 5 now conflict with develop · 1 still being checked by GitHub"]);
         expect(step.rows.map((r) => r.id)).toEqual(["pr-2", "pr-3", "pr-4", "pr-5", "pr-6", "pr-7"]);
         const byId = Object.fromEntries(step.rows.map((r) => [r.id, r]));
-        expect(byId["pr-2"]).toMatchObject({ state: "done", url: "https://x/2", label: "#2 feature/2-b" });
+        expect(byId["pr-2"]).toMatchObject({ state: "done", url: "https://x/2", label: "PR #2 feature/2-b" });
         expect(byId["pr-2"].lines).toEqual(["Conflicts with develop → rebase asked to Jérôme."]);
         expect(byId["pr-3"].lines[0]).toMatch(/^Conflicts with develop → rebase typed in Paul's prompt/);
         expect(byId["pr-4"]).toMatchObject({ state: "needs" });

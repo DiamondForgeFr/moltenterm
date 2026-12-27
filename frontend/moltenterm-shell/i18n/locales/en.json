@@ -12019,15 +12019,15 @@
             },
             "footer": {
                 "cleaning": "Merged. The cleanup is finishing; this review view is no longer needed.",
-                "needs": "Merged. A kept worktree waits for you above; this review view is then no longer needed.",
-                "failed": "Merged, but a cleanup step failed above. This review view is no longer needed.",
+                "needs": "Merged. Something was kept: see above. This review view is then no longer needed.",
+                "failed": "Merged, but the cleanup did not finish: see above. This review view is no longer needed.",
                 "done": "Merged and cleaned up. This review view is no longer needed."
             },
             "done": "Done",
             "footerSheet": {
                 "cleaning": "Merged. The cleanup keeps going after you leave.",
-                "needs": "Merged. A kept worktree waits for you above.",
-                "failed": "Merged, but a cleanup step failed above.",
+                "needs": "Merged. Something was kept: see above.",
+                "failed": "Merged, but the cleanup did not finish: see above.",
                 "done": "Merged and cleaned up."
             }
         },
@@ -12089,6 +12089,36 @@
                 "threads": "No review thread left open",
                 "head": "Still the commit the row showed"
             },
+            "checkNot": {
+                "open": "The pull request is not open and ready for review",
+                "ci": "CI is not green",
+                "conflict": "This branch and {base} changed the same lines: it must be rebased first",
+                "blocked": "The repository's rules block the merge",
+                "behind": "This branch is behind {base}",
+                "comments": "Some comments are not published",
+                "restart": "A restart of the work is in flight",
+                "rebase": "GitHub cannot merge it by rebase",
+                "stacked": "Built on another open pull request",
+                "review": "A reviewer asked for changes",
+                "threads": "Review threads are not settled",
+                "head": "The pull request moved since the row showed it"
+            },
+            "checkWait": {
+                "ci": "CI is still running",
+                "conflict": "Checking for a conflict with {base}",
+                "blocked": "Waiting for the required checks"
+            },
+            "baseBranch": "the base branch",
+            "prRef": "PR #{number}",
+            "rebaseWithAgent": "Rebase with the agent",
+            "rebaseAskedAnon": "Rebase asked to an agent",
+            "rebaseQueued": "Rebase handed to {name}, after its current task",
+            "rebaseQueuedAnon": "Rebase handed to an agent, after its current task",
+            "methodSays": {
+                "merge": "A merge commit keeps the trace of the branch.",
+                "squash": "All the commits become a single commit on {base}.",
+                "rebase": "The changes are added after {base}, without a merge commit."
+            },
             "checkCode": {
                 "notopen": "The pull request is {state}.",
                 "draft": "The pull request is a draft: mark it ready for review first.",
@@ -12098,7 +12128,6 @@
                 "nocheck": "No check reported on this pull request.",
                 "passed": "{count} passed",
                 "passedLocal": "{count} passed, {local} of them local",
-                "conflicting": "The branch conflicts with {base}: it needs a rebase (Restart work can hand it to an agent).",
                 "computing": "GitHub is still computing whether it merges cleanly: re-check in a moment.",
                 "blocked": "GitHub blocks the merge: a required check or review is missing.",
                 "waitsci": "GitHub holds the merge until the required checks pass: the CI line above says where they stand.",
@@ -12228,6 +12257,7 @@
                 "prUnreadable": "The merged pull request could not be read: the cleanup did not run.",
                 "leftoverWhy": "They could not be deleted: {error}",
                 "notConfirmed": "Not run: the merge could not be confirmed.",
+                "notDone": "Not done: the reason ({code}) is not one this window knows.",
                 "ignoredGone": {
                     "one": "1 git-ignored item went with it ({names}): nothing to lose, a build or an install makes it again.",
                     "other": "{count} git-ignored items went with it ({names}): nothing to lose, a build or an install makes them again."
@@ -12235,35 +12265,35 @@
                 "ticket-close": {
                     "label": "Close the ticket",
                     "plan": {
-                        "none": "#{ticket} will be closed.",
+                        "none": "Ticket #{ticket} will be closed.",
                         "noticket": "Nothing to do: no ticket found for this pull request.",
-                        "notclosing": "#{ticket} stays open: the pull request does not close it."
+                        "notclosing": "Ticket #{ticket} stays open: the pull request does not close it."
                     },
                     "did": {
-                        "closed": "#{ticket} closed.",
-                        "alreadyclosed": "Nothing to do: #{ticket} was already closed.",
+                        "closed": "Ticket #{ticket} closed.",
+                        "alreadyclosed": "Nothing to do: Ticket #{ticket} was already closed.",
                         "noticket": "Nothing to do: no ticket found for this pull request.",
-                        "notclosing": "Nothing to do: the pull request does not close #{ticket}, which stays open.",
+                        "notclosing": "Nothing to do: the pull request does not close Ticket #{ticket}, which stays open.",
                         "prunconfirmed": "Not run: the merge could not be confirmed.",
-                        "none": "#{ticket} could not be closed."
+                        "none": "Ticket #{ticket} could not be closed."
                     }
                 },
                 "ticket-done": {
                     "label": "Move the ticket to Done",
                     "plan": {
-                        "none": "#{ticket} will move to Done.",
+                        "none": "Ticket #{ticket} will move to Done.",
                         "noticket": "Nothing to do: no ticket found for this pull request.",
-                        "notclosing": "#{ticket} keeps its column: the pull request does not close it.",
+                        "notclosing": "Ticket #{ticket} keeps its column: the pull request does not close it.",
                         "nosfworkflow": "Nothing to do: the project has no workflow board (sf-workflow)."
                     },
                     "did": {
-                        "moveddone": "#{ticket} moved to Done.",
-                        "alreadydone": "Nothing to do: #{ticket} was already Done.",
+                        "moveddone": "Ticket #{ticket} moved to Done.",
+                        "alreadydone": "Nothing to do: Ticket #{ticket} was already Done.",
                         "noticket": "Nothing to do: no ticket found for this pull request.",
-                        "notclosing": "Nothing to do: the pull request does not close #{ticket}, which keeps its column.",
+                        "notclosing": "Nothing to do: the pull request does not close Ticket #{ticket}, which keeps its column.",
                         "nosfworkflow": "Nothing to do: the project has no workflow board (sf-workflow).",
                         "prunconfirmed": "Not run: the merge could not be confirmed.",
-                        "none": "#{ticket} could not be moved to Done."
+                        "none": "Ticket #{ticket} could not be moved to Done."
                     }
                 },
                 "review-worktree": {
@@ -12428,6 +12458,7 @@
             },
             "methodLabel": "Merge method",
             "methodDefault": "Default for this repository",
+            "methodUsual": "Usual for this repository",
             "methodNewDefault": "Becomes the default for this repository",
             "methodQueue": "Set by the merge queue of this repository",
             "methodRefused": "{refused} is no longer allowed here: {method} instead.",
@@ -12440,7 +12471,7 @@
             "greenOnly": "Checks are still running, and \"Validate only once CI is green\" is on (Settings › Agents › Code review).",
             "cannotRebase": "GitHub cannot merge this branch by rebase (it contains a merge commit): pick a merge commit or a squash, or have the agent rebase it into a straight line on {base}.",
             "stacked": {
-                "sentence": "#{number} is built on {prs}, which is still open: merged alone, it would bring {prs}'s commits into {base} with it. Merge them in order, {prs} first, or open {prs}.",
+                "sentence": "PR #{number} is built on {prs}, which is still open: merged alone, it would bring {prs}'s commits into {base} with it. Merge them in order, {prs} first, or open {prs}.",
                 "open": "Open {pr}",
                 "openTitle": "Open the review of {pr}, the pull request this one is built on",
                 "mergeBoth": "Merge both in order",
@@ -12448,7 +12479,7 @@
                 "mergeTitle": "Open the group merge on these pull requests, the base first: it shows the order before anything merges into {base}"
             },
             "queued": "Validated, in the merge queue of {base}: {place}.",
-            "whenGreenNote": "Checks are still running. Validate puts #{number} in the merge queue of {base}, which merges it once they pass; a push before that cancels the validation.",
+            "whenGreenNote": "Checks are still running. Validate puts PR #{number} in the merge queue of {base}, which merges it once they pass; a push before that cancels the validation.",
             "whenGreenTitle": "Validate commit {oid}: the merge queue merges it once its checks pass",
             "ticketRef": "Ticket #{number}",
             "noTicket": "No ticket",
@@ -12516,9 +12547,13 @@
                     "waiting": "Closing the ticket",
                     "waitingNamed": "Closing Ticket #{ticket}",
                     "waitingText": "It is closed, then moved to Done.",
+                    "waitingTextNoBoard": "It is closed. This project has no workflow board, so nothing moves to Done.",
+                    "waitingTextUnknown": "The ticket this pull request closes, if any, is closed and moved to Done.",
+                    "doneFailedTitle": "Ticket #{ticket} was closed, but could not be moved to Done",
+                    "doneFailedTitleUnknown": "The ticket was closed, but could not be moved to Done",
                     "finished": {
                         "one": "Ticket #{ticket} finished",
-                        "other": "Tickets {tickets} finished"
+                        "other": "{tickets} finished"
                     },
                     "closedMoved": "Closed and moved to Done.",
                     "closed": "Closed.",
@@ -12547,6 +12582,9 @@
                     "none": "Nothing to remove",
                     "noneText": "No working folder or branch of this PR is left.",
                     "kept": "The working folder is kept",
+                    "partial": "Part of it was put away, part was kept",
+                    "notRemoved": "Nothing was removed",
+                    "notRun": "Not touched: the cleanup did not run",
                     "failed": "The folder or a branch could not be removed"
                 },
                 "trunk": {
@@ -12556,6 +12594,7 @@
                     "doneText": "The copy on this computer contains the merge.",
                     "kept": "{base} was left as it was here",
                     "skipped": "Nothing to update here",
+                    "notRun": "{base} was not updated here",
                     "failed": "{base} could not be updated here"
                 },
                 "others": {
@@ -12570,7 +12609,8 @@
                         "one": "1 other PR must be rebased",
                         "other": "{count} other PRs must be rebased"
                     },
-                    "failed": "The other open PRs could not be checked"
+                    "failed": "The other open PRs could not be checked",
+                    "notRun": "The other open PRs were not checked"
                 }
             },
             "continue": "Continue",
@@ -12591,15 +12631,32 @@
                 "hide": "Hide details"
             },
             "say": {
-                "will": "The changes of {head} will go into {base}.",
-                "did": "The changes of {head} are now in {base}."
+                "will": "The changes of {head} will go into {base}."
             },
             "route": "Branch {head} joins {base}",
+            "after": {
+                "line": "Then: {what}.",
+                "ticket": {
+                    "none": "no ticket is closed (none is linked)",
+                    "keeps": "Ticket #{ticket} stays open (this pull request does not close it)",
+                    "one": "Ticket #{ticket} is closed",
+                    "oneDone": "Ticket #{ticket} is closed and moved to Done",
+                    "many": "{tickets} are closed",
+                    "manyDone": "{tickets} are closed and moved to Done"
+                },
+                "folders": {
+                    "both": "the working folder and its branches are removed unless one holds work",
+                    "branches": "its branches are removed unless one holds work",
+                    "folder": "the working folder is removed unless it holds work",
+                    "none": "nothing is removed (no working folder or branch is left)"
+                }
+            },
             "cleanupHeading": {
                 "running": "Merged, tidying up",
                 "done": "Merged, and everything is put away",
                 "needs": "Merged, over to you",
-                "failed": "Merged, but something could not be put away"
+                "failed": "Merged, but something could not be put away",
+                "notrun": "Merged, but the cleanup did not run"
             },
             "keepGoing": "You can close this window: the merge goes on."
         },

@@ -9,6 +9,7 @@ import type { TFunction } from "../i18n/i18n";
 import type { KnownMerge } from "../reviews/reviews-merges";
 import { when } from "../time-format";
 import type { ReviewCleanupResult } from "./review-cleanup";
+import { fateOf } from "./review-cleanup-codes";
 import type { ReviewMergeRecord, ReviewPrStateResult } from "./review-client";
 
 // The block meta key the tab bar reads (tab-identity.ts); its value is a ReviewDoneMeta, absent while the PR is open.
@@ -190,10 +191,11 @@ export function mergedFooter(record: ReviewMergeRecord, cleanup: ReviewCleanupRe
         return "cleaning";
     }
     const steps = cleanup.steps ?? [];
-    if (steps.some((s) => s.state === "skipped" && (s.code === "kept" || s.code === "inuse"))) {
+    if (steps.some((s) => s.state === "skipped" && fateOf(s) === "kept")) {
         return "needs";
     }
-    if (steps.some((s) => s.state === "failed")) {
+    // A cleanup that did not run (GitHub does not show the merge) is no "done", even when no step reports a failure.
+    if (steps.some((s) => s.state === "failed" || s.code === "prunconfirmed")) {
         return "failed";
     }
     return "done";

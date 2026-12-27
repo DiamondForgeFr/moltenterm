@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -225,6 +226,44 @@ func TestExplainFactsErrors(t *testing.T) {
 				t.Fatalf("error = %v, want %q", err, c.err)
 			}
 		})
+	}
+}
+
+// The folder is checked as Plan checks it, before gh runs anything in it.
+func TestExplainFactsChecksTheFolderLikeThePlanDoes(t *testing.T) {
+	t.Parallel()
+	for name, dir := range map[string]string{"none": "", "relative": "projects/atelier"} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			gh := &explainGh{pr: explainPrAnswer}
+			m := MakeMerger(MakeStore(t.TempDir()), gh.run, nil)
+			_, err := m.ExplainFacts(context.Background(), ExplainFactsRequest{PrKey: PrKey{Repo: testRepo, Number: 7}, Dir: dir})
+			if err == nil || !strings.Contains(err.Error(), "absolute folder") {
+				t.Fatalf("error = %v, want the project's absolute folder", err)
+			}
+			if calls := gh.snapshot(); len(calls) != 0 {
+				t.Fatalf("gh ran %d times for a folder that is not one", len(calls))
+			}
+		})
+	}
+}
+
+// A repository named with a host is no repository of a window command (PrKey.check), so the ticket query never carries a
+// hostname.
+func TestExplainFactsRefusesARepositoryNamedWithAHost(t *testing.T) {
+	t.Parallel()
+	gh := &explainGh{pr: explainPrAnswer}
+	m := MakeMerger(MakeStore(t.TempDir()), gh.run, nil)
+	req := ExplainFactsRequest{PrKey: PrKey{Repo: "git.example.com/" + testRepo, Number: 7}, Dir: t.TempDir()}
+	if _, err := m.ExplainFacts(context.Background(), req); err == nil || !strings.Contains(err.Error(), "owner/name") {
+		t.Fatalf("error = %v, want owner/name", err)
+	}
+	if _, ok := explainIssuesArgs(PrKey{Repo: "git.example.com/" + testRepo, Number: 7}, []int{1}); ok {
+		t.Fatal("the ticket query was built for a repository named with a host")
+	}
+	args, ok := explainIssuesArgs(PrKey{Repo: testRepo, Number: 7}, []int{1})
+	if !ok || slices.Contains(args, "--hostname") {
+		t.Fatalf("args = %v ok = %v, want a query without a hostname", args, ok)
 	}
 }
 

@@ -54,7 +54,7 @@ describe("Validate's plan sheet", () => {
         });
         expect(canClickMerge(blocked, true, null)).toBe(false);
         expect(mergeDisabledReason(blocked, true, null)).toBe(
-            "CI is green, local-* statuses included: 2 failing: build, lint. GitHub requires them and refuses the merge while they fail."
+            "CI is not green: 2 failing: build, lint. GitHub requires them and refuses the merge while they fail."
         );
         const warned = plan({ warnings: ["comments"] });
         expect(canClickMerge(warned, false, null)).toBe(false);
@@ -105,7 +105,7 @@ describe("Validate's plan sheet", () => {
             blocking: "conflict",
             checks: [{ id: "conflict", state: "pending", code: "computing" }],
         });
-        expect(mergeWaitingText(computing, null)).toMatch(/^Merge waits: No conflict with the base: GitHub is still/);
+        expect(mergeWaitingText(computing, null)).toMatch(/^Merge waits: Checking for a conflict with develop: GitHub is still/);
         const rules = plan({
             canmerge: false,
             blocking: "blocked",

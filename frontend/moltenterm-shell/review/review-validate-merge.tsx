@@ -7,7 +7,7 @@
 // outcomes are the five-step stepper's (review-stepper.ts), kept as they were.
 
 import { cn } from "@/util/util";
-import { Check, Minus, TriangleAlert, X } from "lucide-react";
+import { ArrowRight, Check, Minus, TriangleAlert, X } from "lucide-react";
 import { useState } from "react";
 import { useT } from "../i18n/i18n";
 import type { BatchItem } from "../reviews/reviews-batch-model";
@@ -17,7 +17,7 @@ import { MergeMethodPicker } from "./merge-method-picker";
 import type { ReviewMergeMethod, ReviewMergePlan, ReviewMergeRecord } from "./review-client";
 import { releaseMethodNote } from "./review-merge";
 import type { StepState, ValidateStep } from "./review-stepper";
-import type { PlanNotes } from "./review-validate-flow";
+import type { AfterMerge, PlanNotes, RebaseSaid } from "./review-validate-flow";
 import type { ReviewValidateModel } from "./review-validate-model";
 import "./review-validate.css";
 
@@ -45,6 +45,9 @@ export type MergeStepProps = {
     // The plan waits only for the CI: Validate puts the PR in the merge queue.
     whenGreen: boolean;
     reason: { text: string; waiting: boolean } | null;
+    rebaseSaid?: RebaseSaid | null;
+    // What comes after the merge (the cleanup plan), one line that unfolds.
+    after?: AfterMerge | null;
     headingRef: React.RefObject<HTMLHeadingElement>;
 };
 
@@ -75,12 +78,11 @@ function Emphasised({ text, words }: { text: string; words: string[] }) {
 }
 
 // The branch leaves the base, runs on its own, and joins it again. Decorative: the sentence under it says the same.
-function Route({ headref, baseref, merged }: { headref: string; baseref: string; merged: boolean }) {
+function Route({ headref, baseref }: { headref: string; baseref: string }) {
     const t = useT();
     return (
         <div
             className="relative aspect-[584/112] w-full"
-            data-merged={merged ? "true" : "false"}
             role="img"
             aria-label={t("review.validate.route", { head: headref, base: baseref })}
             data-testid="validate-route"
@@ -133,7 +135,7 @@ function ChecksLine({ props }: { props: MergeStepProps }) {
     const open = shown ?? (checks.state === "failed" || checks.state === "needs");
     if (plan == null) {
         return (
-            <div className="flex items-start gap-2.5 text-13 leading-5" role="status" data-testid="validate-checks">
+            <div className="flex items-start gap-2.5 text-13 leading-5" data-testid="validate-checks">
                 <DominoLoader className="mt-0.5" />
                 <span>{checks.lines[0]}</span>
             </div>
@@ -190,7 +192,7 @@ function MergeStatus({ merge }: { merge: ValidateStep }) {
     const [first, ...more] = merge.lines;
     return (
         <div data-testid="validate-merge-status" data-state={merge.state}>
-            <div className="flex items-start gap-2.5 text-13 leading-5" role="status">
+            <div className="flex items-start gap-2.5 text-13 leading-5">
                 <StatusMark state={merge.state} className="mt-[3px]" />
                 <span className={cn("min-w-0 flex-1 break-words", merge.state === "failed" && "text-danger")}>{first}</span>
             </div>
@@ -200,9 +202,59 @@ function MergeStatus({ merge }: { merge: ValidateStep }) {
                 </div>
             ))}
             {merge.error ? (
-                <Callout tone="danger" compact className="mt-2 ml-6">
+                <Callout tone="danger" compact flat className="mt-2 ml-6">
                     <pre className="max-h-24 overflow-auto font-mono whitespace-pre-wrap break-words">{merge.error}</pre>
                 </Callout>
+            ) : null}
+        </div>
+    );
+}
+
+// What the line says of Rebase with the agent: the same pieces as the footer's outcome, in the step.
+function RebaseLine({ said }: { said: RebaseSaid }) {
+    return (
+        <div className="flex items-start gap-2.5 text-13 leading-5" data-testid="validate-rebase-status" data-phase={said.phase}>
+            <StatusMark state={said.state} className="mt-[3px]" />
+            <span className={cn("min-w-0 flex-1 break-words", said.state === "failed" && "text-danger")}>{said.text}</span>
+        </div>
+    );
+}
+
+// What comes after the merge, in one line that unfolds to the full plan with the sentences of the five-step stepper
+// (FR-REV-038): the promise that nothing is lost, said before the merge, not only after it.
+function AfterLine({ after }: { after: AfterMerge }) {
+    const t = useT();
+    const [open, setOpen] = useState(false);
+    return (
+        <div data-testid="validate-after" data-open={open ? "true" : "false"}>
+            <div className="flex items-start gap-2.5 text-12 leading-5 text-secondary">
+                <ArrowRight className="mt-[3px] h-3.5 w-3.5 shrink-0 text-muted" aria-hidden />
+                <span className="min-w-0 flex-1 break-words" data-testid="validate-after-line">
+                    {after.line}
+                    <button
+                        type="button"
+                        className="ml-2 cursor-pointer rounded-4 p-0 text-12 text-accent hover:underline"
+                        aria-expanded={open}
+                        onClick={() => setOpen(!open)}
+                        data-testid="validate-after-toggle"
+                    >
+                        {open ? t("review.validate.details.hide") : t("review.validate.details.show")}
+                    </button>
+                </span>
+            </div>
+            {open ? (
+                <ul className="mt-2 mb-0 ml-6 flex list-none flex-col gap-1 p-0 text-12 leading-5 text-secondary" data-testid="validate-after-plan">
+                    {after.details.map((d) => (
+                        <li key={d.id} className="break-words">
+                            <span className="text-primary">{d.label}</span>
+                            {d.lines.map((line, i) => (
+                                <span key={i} className="block text-secondary">
+                                    {line}
+                                </span>
+                            ))}
+                        </li>
+                    ))}
+                </ul>
             ) : null}
         </div>
     );
@@ -211,33 +263,32 @@ function MergeStatus({ merge }: { merge: ValidateStep }) {
 export function MergeStep(props: MergeStepProps) {
     const t = useT();
     const { model, headref, baseref, plan, record, method, override, locked, confirms, headingRef } = props;
-    const merged = record?.state === "merged";
-    const sentence = t(merged ? "review.validate.say.did" : "review.validate.say.will", {
-        head: headref,
-        base: baseref,
-    });
+    const sentence = t("review.validate.say.will", { head: headref, base: baseref });
     return (
         <div className="mt-arrive flex flex-col gap-3" data-testid="validate-step-merge">
             <h2 ref={headingRef} tabIndex={-1} className="sr-only outline-none">
                 {t("review.validate.node.merge", { n: 2 })}
             </h2>
-            <Route headref={headref} baseref={baseref} merged={merged} />
+            <Route headref={headref} baseref={baseref} />
             <p className="m-0 text-15 leading-[23px]" data-testid="validate-say">
                 <Emphasised text={sentence} words={[headref, baseref]} />
             </p>
-            {record == null && plan != null && (plan.methods?.length ?? 0) > 0 && !locked ? (
+            {record == null && plan != null && !locked ? (
                 <div className="flex flex-col gap-1">
-                    <MergeMethodPicker
-                        methods={plan.methods}
-                        defaultMethod={plan.method}
-                        method={method}
-                        refused={plan.methodrefused}
-                        queue={plan.queue}
-                        release={plan.release != null}
-                        note={releaseMethodNote(plan)}
-                        onSelect={(m) => model.setValidateMethod(m)}
-                        testId="validate-method"
-                    />
+                    {(plan.methods?.length ?? 0) > 0 ? (
+                        <MergeMethodPicker
+                            methods={plan.methods}
+                            defaultMethod={plan.method}
+                            method={method}
+                            refused={plan.methodrefused}
+                            queue={plan.queue}
+                            release={plan.release != null}
+                            note={releaseMethodNote(plan)}
+                            says={t(`review.validate.methodSays.${method}`, { base: baseref })}
+                            onSelect={(m) => model.setValidateMethod(m)}
+                            testId="validate-method"
+                        />
+                    ) : null}
                     {props.notes.inline.map((line, i) => (
                         <div key={i} className="text-12 break-words text-muted" data-testid="validate-plan-note">
                             {line}
@@ -248,6 +299,8 @@ export function MergeStep(props: MergeStepProps) {
             <div className="border-t border-line pt-3.5">
                 {record != null ? <MergeStatus merge={props.merge} /> : <ChecksLine props={props} />}
             </div>
+            {record == null && props.rebaseSaid != null ? <RebaseLine said={props.rebaseSaid} /> : null}
+            {record == null && props.after != null ? <AfterLine after={props.after} /> : null}
             {confirms && record == null ? (
                 <label
                     className={cn(
@@ -267,19 +320,19 @@ export function MergeStep(props: MergeStepProps) {
                 </label>
             ) : null}
             {props.stacked ? (
-                <Callout tone="warning" compact plain role="status" data-testid="validate-stacked">
+                <Callout tone="warning" compact flat plain data-testid="validate-stacked">
                     {props.stacked}
                 </Callout>
             ) : null}
             {props.held != null ? (
-                <Callout tone="warning" compact plain data-testid="validate-group-held" data-hold={props.held}>
+                <Callout tone="warning" compact flat plain data-testid="validate-group-held" data-hold={props.held}>
                     {t(props.held === "in" ? "reviews.validate.inGroup" : "reviews.validate.groupRunning", {
                         base: baseref,
                     })}
                 </Callout>
             ) : null}
             {props.queued != null ? (
-                <Callout tone="info" compact plain data-testid="validate-queued" data-state={props.queued.state}>
+                <Callout tone="info" compact flat plain data-testid="validate-queued" data-state={props.queued.state}>
                     <span className="font-medium text-primary">{props.queueText}</span> {props.queueStep}
                 </Callout>
             ) : record == null && props.whenGreen ? (

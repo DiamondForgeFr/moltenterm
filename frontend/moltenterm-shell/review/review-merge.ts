@@ -36,7 +36,7 @@ export function stackedText(plan: ReviewMergePlan): string {
     }
     return t("review.validate.stacked.sentence", {
         number: plan.number,
-        prs: prList(bases.map((b) => b.number)),
+        prs: prList(t, bases.map((b) => b.number)),
         base: plan.baseref,
     });
 }
@@ -166,7 +166,8 @@ export function mergeDisabledReason(
         }
         return blockingText(
             t,
-            plan.checks.find((c) => c.id === plan.blocking)
+            plan.checks.find((c) => c.id === plan.blocking),
+            plan.baseref
         );
     }
     if (rebaseRefused(plan, method)) {
@@ -191,7 +192,7 @@ export function mergeWaitingText(plan: ReviewMergePlan, record: ReviewMergeRecor
     if (check.id === "ci") {
         return t("review.validate.mergeWaitsCi", { detail: checkDetail(t, check) });
     }
-    return t("review.validate.mergeWaits", { reason: blockingText(t, check) });
+    return t("review.validate.mergeWaits", { reason: blockingText(t, check, plan.baseref) });
 }
 
 // chosenMethod is the method the merge uses: the one picked in the sheet while the plan allows it, else the plan's
@@ -212,7 +213,8 @@ export function mergeMethodNotes(
     chosen: ReviewMergeMethod,
     refused: ReviewMergeMethod,
     queue: boolean,
-    release?: boolean
+    release?: boolean,
+    usual?: boolean
 ): { hint: string; refused: string } {
     if (release && !queue) {
         return { hint: t("review.validate.release.hint"), refused: "" };
@@ -225,7 +227,8 @@ export function mergeMethodNotes(
     if (queue) {
         return { hint: t("review.validate.methodQueue", { method }), refused: refusedText };
     }
-    const hint = chosen === defaultMethod ? t("review.validate.methodDefault") : t("review.validate.methodNewDefault");
+    const defaultHint = usual ? t("review.validate.methodUsual") : t("review.validate.methodDefault");
+    const hint = chosen === defaultMethod ? defaultHint : t("review.validate.methodNewDefault");
     return { hint, refused: refusedText };
 }
 

@@ -10,7 +10,9 @@ import { globalStore } from "@/app/store/jotaiStore";
 import { fireAndForget } from "@/util/util";
 import { atom, Atom, PrimitiveAtom } from "jotai";
 import { BatchRuns, queueValidated } from "../reviews/reviews-batch-client";
+import { errorPhrase, type Phrase } from "../i18n/phrase";
 import { reviewsGet } from "../reviews/reviews-client";
+import type { RebaseOutcome } from "../reviews/reviews-model";
 import { ReviewsMerges } from "../reviews/reviews-merges";
 import { removeKeptWorktree, removeLeftover, ReviewCleanupStepResult } from "./review-cleanup";
 import {
@@ -60,7 +62,33 @@ export type ReviewValidateState = {
     result?: boolean;
     // The click put the PR in the merge queue (FR-REV-026).
     queued?: boolean;
+    // What became of the developer's Rebase with the agent, asked from a conflict (FR-REV-038): none until asked.
+    rebase?: ValidateRebase;
 };
+
+// The Integration panel's own gesture, asked from the window: the agent on the branch gets it, else the developer
+// chooses how one starts. asking is the wait for the agent or for that choice; the others are the gesture's outcome,
+// kept as a phrase and worded where it shows, so a language switch changes it too.
+export type ValidateRebase =
+    | { phase: "asking" }
+    | { phase: "asked"; name?: string; text: Phrase }
+    | { phase: "info"; text: Phrase }
+    | { phase: "failed"; text: Phrase };
+
+// rebaseState: what the window shows of an outcome. No outcome is a developer who gave up the choice: nothing to show.
+export function rebaseState(outcome: RebaseOutcome): ValidateRebase | undefined {
+    switch (outcome?.kind) {
+        case "asked":
+            return { phase: "asked", name: outcome.name, text: outcome.text };
+        case "failed":
+            return { phase: "failed", text: outcome.text };
+        case "info":
+        case "leadgone":
+        case "offer":
+            return { phase: "info", text: outcome.text };
+    }
+    return undefined;
+}
 
 // Where the sheet shows. In a Review tab, the merged footer offers to close the tab (#686) and new commits are
 // reviewed there; with no tab (#707), the sheet only closes and new commits open the PR's Review tab.
@@ -78,6 +106,14 @@ export type ReviewValidateHost = {
     assistedReview?(): Promise<boolean>;
     // Opens the PR's review on a file (FR-REV-038 AC3).
     showFile?(path: string): Promise<void>;
+    // The Integration panel's own Rebase with the agent (ReviewsModel.askRebase), for a PR in conflict: the agent on the
+    // branch, else the developer's choice of how one starts. asked: the ask the panel holds for this head, or one that
+    // waits for a busy agent, null when none. available: false where the PR is not one of the panel's list.
+    rebase?: {
+        ask(): Promise<RebaseOutcome>;
+        asked(): { name?: string; queued?: boolean } | null;
+        available?(): boolean;
+    };
 };
 
 const ClosedSheet: ReviewValidateState = { open: false, loading: false, override: false };
@@ -90,6 +126,8 @@ export class ReviewValidateModel {
     // The head a panel row showed (FR-REV-037 AC7): the plan reads the head again and stops on another one, so the
     // developer never merges code the row did not stand for. A Review tab sends none: it keeps the head it reviewed.
     rowHead?: string;
+    // Counts the openings of the window, so the facts GitHub answers to a former one never land in the next.
+    opening = 0;
 
     constructor(prAtom: Atom<ReviewPrInfo>, stateAtom: PrimitiveAtom<ReviewState>, host: ReviewValidateHost) {
         this.prAtom = prAtom;
@@ -164,14 +202,22 @@ export class ReviewValidateModel {
             return;
         }
         globalStore.set(this.validateAtom, { open: true, loading: true, override: false, step });
+        this.beginOpening();
+        await this.loadPlan();
+    }
+
+    // What the window reads when it opens on a plan. Each opening has its number: what GitHub answers to a former opening
+    // never lands in the next one (loadFacts).
+    beginOpening() {
+        this.opening++;
         fireAndForget(() => this.loadFacts());
         fireAndForget(() => this.loadExplanation());
-        await this.loadPlan();
     }
 
     // The Validated state's click (#686): the window shows the merge's result, read-only.
     openValidateResult() {
         globalStore.set(this.validateAtom, { open: true, loading: false, override: false, result: true });
+        this.opening++;
         fireAndForget(() => this.loadFacts());
     }
 
@@ -187,6 +233,8 @@ export class ReviewValidateModel {
         if (pr == null) {
             return;
         }
+        const opening = this.opening;
+        const current = (v: ReviewValidateState) => v.open && opening === this.opening;
         try {
             const facts = await reviewExplainFacts({
                 dir: pr.dir,
@@ -194,10 +242,10 @@ export class ReviewValidateModel {
                 number: pr.number,
                 ticket: pr.ticket,
             });
-            globalStore.set(this.validateAtom, (v) => (v.open ? { ...v, facts, factsFailed: false } : v));
+            globalStore.set(this.validateAtom, (v) => (current(v) ? { ...v, facts, factsFailed: false } : v));
         } catch (e) {
             console.log("[review] the facts of the pull request could not be read", e);
-            globalStore.set(this.validateAtom, (v) => (v.open ? { ...v, factsFailed: true } : v));
+            globalStore.set(this.validateAtom, (v) => (current(v) ? { ...v, factsFailed: true } : v));
         }
     }
 
@@ -264,6 +312,28 @@ export class ReviewValidateModel {
         return explanationSource() != null;
     }
 
+    // Whether the host has the panel's rebase gesture for this PR.
+    canRebase(): boolean {
+        const rebase = this.host.rebase;
+        return rebase != null && (rebase.available?.() ?? true);
+    }
+
+    // Rebase with the agent (FR-REV-038): the panel's own gesture, whose outcome the window keeps. Nothing is asked twice
+    // while it waits; a developer who gives up the choice leaves the window as it was.
+    async askRebase() {
+        if (!this.canRebase() || globalStore.get(this.validateAtom).rebase?.phase === "asking") {
+            return;
+        }
+        globalStore.set(this.validateAtom, (v) => ({ ...v, rebase: { phase: "asking" } }));
+        let outcome: RebaseOutcome;
+        try {
+            outcome = await this.host.rebase.ask();
+        } catch (e) {
+            outcome = { kind: "failed", text: errorPhrase(e) };
+        }
+        globalStore.set(this.validateAtom, (v) => (v.open ? { ...v, rebase: rebaseState(outcome) } : v));
+    }
+
     async loadPlan() {
         const pr = this.pr();
         globalStore.set(this.validateAtom, (v) => ({ ...v, loading: true, error: null }));
@@ -284,6 +354,7 @@ export class ReviewValidateModel {
     }
 
     closeValidate() {
+        this.opening++;
         globalStore.set(this.validateAtom, ClosedSheet);
     }
 
@@ -314,7 +385,7 @@ export class ReviewValidateModel {
     async merge() {
         const pr = this.pr();
         const v = globalStore.get(this.validateAtom);
-        if (v.plan == null) {
+        if (v.plan == null || v.clicked != null) {
             return;
         }
         if (queuesOnClick(v.plan)) {
@@ -418,7 +489,7 @@ export class ReviewValidateModel {
 export function openSheetValidate(
     pr: ReviewPrInfo,
     reviewNewCommits: () => Promise<void>,
-    row?: Pick<ReviewValidateHost, "panel" | "assistedReview" | "showFile">
+    row?: Pick<ReviewValidateHost, "panel" | "assistedReview" | "showFile" | "rebase">
 ): { model: ReviewValidateModel; stop: () => void } {
     const model = new ReviewValidateModel(atom(pr), atom(null) as PrimitiveAtom<ReviewState>, {
         inTab: false,
@@ -441,8 +512,7 @@ export function openSheetValidate(
         }
     });
     globalStore.set(model.validateAtom, { open: true, loading: true, override: false });
-    fireAndForget(() => model.loadFacts());
-    fireAndForget(() => model.loadExplanation());
+    model.beginOpening();
     fireAndForget(() => model.loadPlan());
     return {
         model,

@@ -33,7 +33,7 @@ import {
 } from "../review/review-client";
 import { MoltentermReviewView } from "../review/review-model";
 import { showPanel } from "../review/review-panels";
-import { openSheetValidate, ReviewValidateModel } from "../review/review-validate-model";
+import { openSheetValidate, ReviewValidateHost, ReviewValidateModel } from "../review/review-validate-model";
 import { DurableSessions } from "../sessions/sessions-store";
 import { AgentChoiceAnswer, agentChoiceOf, agentStartOf, askAgentChoice, showStartedAgent } from "./agent-choice";
 import { askAssistedReview } from "./assisted-review-ask";
@@ -51,6 +51,7 @@ import {
     MoltentermReviewsView,
     RebaseAsk,
     rebaseAskKey,
+    rebaseAskShown,
     rebaseOutcome,
     RebaseOutcome,
     repoOfPrUrl,
@@ -204,6 +205,7 @@ export class ReviewsModel {
                 panel: panelOf(pr),
                 assistedReview: () => this.openAssistedReview(dir, pr, repoName),
                 showFile: (path) => this.openPullRequestReview(dir, pr, repoName, path),
+                rebase: this.rebaseGestureOf(dir, pr, repoName),
             }
         );
         const unsub = globalStore.sub(opened.model.validateAtom, () => {
@@ -216,6 +218,22 @@ export class ReviewsModel {
             opened.stop();
         };
         globalStore.set(this.validateSheetAtom, { model: opened.model, blockId });
+    }
+
+    // The Validate window's Rebase with the agent (FR-REV-038): the row's own gesture, and what the row already knows of
+    // it, the ask it shows until the PR's head changes or one waiting for a busy agent.
+    rebaseGestureOf(dir: string, pr: ReviewPr, repo: string): NonNullable<ReviewValidateHost["rebase"]> {
+        return {
+            ask: () => this.askRebase(dir, pr, repo),
+            asked: () => {
+                const ask = globalStore.get(this.rebaseAsksAtom)[rebaseAskKey(dir, pr.number)];
+                if (rebaseAskShown(ask, pr)) {
+                    return { name: ask.name };
+                }
+                const queued = ReviewsAskQueue.getInstance().get(dir, pr.number);
+                return queued?.kind === "rebase" ? { name: queued.agent?.name, queued: true } : null;
+            },
+        };
     }
 
     closeValidateSheet() {

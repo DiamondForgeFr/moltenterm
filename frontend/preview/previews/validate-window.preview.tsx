@@ -4,9 +4,10 @@
 // The Validate window as three steps (FR-REV-038) on invented data: the product's own window (ValidateSheet) over a model
 // whose reads are answered here, so nothing merges and no backend is asked. Query parameters choose what shows:
 // ?step=explain|merge|cleanup (the step the developer went to), ?shape=part|fix|story|many|none|odd (the ticket shapes of
-// the Explanation), ?state=plan|problem|stacked|queued|running|merged|needs|running-cleanup, ?written=1 (the explanation
-// the agent wrote), ?theme=light, ?lang=fr, ?width=360 (a narrow window). The technical summary opens with a click: the
-// preview has no settings to read its fold from.
+// the Explanation), ?state=plan|problem|conflict|stacked|queued|running|merged|needs|kept|notrun|running-cleanup,
+// ?rebase=asking|asked|failed (what became of Rebase with the agent), ?written=1 (the explanation the agent wrote),
+// ?theme=light, ?lang=fr, ?width=360 (a narrow window). The technical summary opens with a click: the preview has no
+// settings to read its fold from.
 
 import { globalStore } from "@/app/store/jotaiStore";
 import { atom, PrimitiveAtom } from "jotai";
@@ -22,7 +23,8 @@ import type {
 import type { ExplainFacts, ExplainParent, ExplainTicket } from "../../moltenterm-shell/review/review-explain-facts";
 import type { PrExplanation } from "../../moltenterm-shell/review/review-explanation";
 import { ValidateSheet } from "../../moltenterm-shell/review/review-validate";
-import { ReviewValidateModel } from "../../moltenterm-shell/review/review-validate-model";
+import { ReviewValidateModel, type ReviewValidateState } from "../../moltenterm-shell/review/review-validate-model";
+import { phrase } from "../../moltenterm-shell/i18n/phrase";
 
 import "../../moltenterm-shell/molten-button.css";
 import "../../moltenterm-shell/moltenterm-shell.css";
@@ -145,7 +147,14 @@ function checks(): ReviewMergeCheck[] {
         return [
             { id: "open", state: "ok" },
             { id: "ci", state: "fail", code: "failed", count: 1, names: ["build"] },
-            { id: "conflict", state: "fail", code: "conflict", base: "develop" },
+            { id: "conflict", state: "fail", code: "conflicting", base: "develop" },
+        ];
+    }
+    if (State === "conflict") {
+        return [
+            { id: "open", state: "ok" },
+            { id: "ci", state: "ok", code: "passed", count: 3 },
+            { id: "conflict", state: "fail", code: "conflicting", base: "develop" },
         ];
     }
     if (State === "stacked") {
@@ -156,6 +165,9 @@ function checks(): ReviewMergeCheck[] {
     }
     return okChecks;
 }
+
+const Blocked = ["problem", "conflict", "stacked"].includes(State);
+const Ended = ["merged", "needs", "kept", "notrun"].includes(State);
 
 const Plan: ReviewMergePlan = {
     id: "p1",
@@ -194,8 +206,8 @@ const Plan: ReviewMergePlan = {
         { id: "remote-branch", state: "planned", branch: Branch, base: "develop" },
         { id: "other-prs", state: "planned", base: "develop" },
     ],
-    canmerge: State !== "problem" && State !== "stacked",
-    blocking: State === "problem" ? "conflict" : State === "stacked" ? "stacked" : undefined,
+    canmerge: !Blocked,
+    blocking: State === "problem" || State === "conflict" ? "conflict" : State === "stacked" ? "stacked" : undefined,
     warnings: [],
     createdat: 1,
 };
@@ -204,7 +216,7 @@ function record(): ReviewMergeRecord | undefined {
     if (State === "running") {
         return { planid: "p1", method: "rebase", planhead: Head, state: "waitingci", startedat: 1, minutes: 3 };
     }
-    if (["merged", "needs", "running-cleanup"].includes(State)) {
+    if (Ended || State === "running-cleanup") {
         return {
             planid: "p1",
             method: "rebase",
@@ -221,9 +233,38 @@ function record(): ReviewMergeRecord | undefined {
 }
 
 function cleanup(): ReviewCleanupResult | undefined {
-    if (State !== "merged" && State !== "needs") {
+    if (!Ended) {
         return undefined;
     }
+    if (State === "notrun") {
+        const skipped = (id: string, extra: Partial<ReviewCleanupStepResult> = {}) =>
+            ({ id, state: "skipped", code: "prunconfirmed", ...extra }) as ReviewCleanupStepResult;
+        return {
+            repo: Pr.repo,
+            number: 415,
+            branch: Branch,
+            base: "develop",
+            startedat: 3,
+            endedat: 4,
+            steps: [
+                { id: "pr", state: "failed", code: "notmerged", error: "gh: the pull request is not shown as merged yet" },
+                skipped("ticket-close", { ticket: 414 }),
+                skipped("ticket-done", { ticket: 414 }),
+                skipped("review-worktree"),
+                skipped("agent-worktree"),
+                skipped("local-branch"),
+                skipped("remote-branch"),
+                skipped("local-trunk"),
+                skipped("other-prs"),
+            ] as ReviewCleanupStepResult[],
+        };
+    }
+    const pushed: ReviewCleanupStepResult = {
+        id: "remote-branch",
+        state: "skipped",
+        code: "pushedafter",
+        branch: Branch,
+    } as ReviewCleanupStepResult;
     const kept: ReviewCleanupStepResult = {
         id: "agent-worktree",
         state: "skipped",
@@ -238,7 +279,7 @@ function cleanup(): ReviewCleanupResult | undefined {
         { id: "review-worktree", state: "skipped", code: "noreviewtree" },
         State === "needs" ? kept : { id: "agent-worktree", state: "done", code: "removed", path: "/work/414" },
         { id: "local-branch", state: "done", code: "deleted", branch: Branch },
-        { id: "remote-branch", state: "done", code: "deletedbymerge", branch: Branch },
+        State === "kept" ? pushed : { id: "remote-branch", state: "done", code: "deletedbymerge", branch: Branch },
         { id: "local-trunk", state: "done", code: "updated", base: "develop", count: 2 },
         {
             id: "other-prs",
@@ -280,9 +321,23 @@ const model = new ReviewValidateModel(atom(Pr), stateAtom, {
     assistedReview: async () => false,
     showFile: async () => {},
     panel: { agent: "Augustin", ticket: { number: 414, title: tickets()[0]?.title } },
+    rebase: {
+        ask: async () => ({ kind: "asked", name: "Augustin", text: phrase("reviews.rebase.asked", { name: "Augustin" }) }),
+        asked: () => null,
+    },
 });
 
-const merged = ["merged", "needs", "running-cleanup"].includes(State);
+const RebasePhase = params.get("rebase");
+const RebaseState: ReviewValidateState["rebase"] =
+    RebasePhase === "asking"
+        ? { phase: "asking" }
+        : RebasePhase === "asked"
+          ? { phase: "asked", name: "Augustin", text: phrase("reviews.rebase.asked", { name: "Augustin" }) }
+          : RebasePhase === "failed"
+            ? { phase: "failed", text: phrase("reviews.rebase.failed", { message: "no agent answered" }) }
+            : undefined;
+
+const merged = Ended || State === "running-cleanup";
 const step = params.get("step");
 
 globalStore.set(model.validateAtom, {
@@ -293,6 +348,7 @@ globalStore.set(model.validateAtom, {
     facts: Facts,
     explanation: Written ? Explanation : undefined,
     clicked: record()?.planid,
+    rebase: RebaseState,
     result: merged ? true : undefined,
     step: step === "explain" || step === "merge" || step === "cleanup" ? step : undefined,
 });

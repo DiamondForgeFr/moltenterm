@@ -12019,15 +12019,15 @@
             },
             "footer": {
                 "cleaning": "Fusionnée. Le nettoyage se termine ; cette vue de revue n'est plus utile.",
-                "needs": "Fusionnée. Un worktree conservé vous attend ci-dessus ; cette vue de revue ne sera ensuite plus utile.",
-                "failed": "Fusionnée, mais une étape du nettoyage a échoué ci-dessus. Cette vue de revue n'est plus utile.",
+                "needs": "Fusionnée. Quelque chose a été conservé : voir ci-dessus. Cette vue de revue ne sera ensuite plus utile.",
+                "failed": "Fusionnée, mais le nettoyage ne s'est pas terminé : voir ci-dessus. Cette vue de revue n'est plus utile.",
                 "done": "Fusionnée et nettoyée. Cette vue de revue n'est plus utile."
             },
             "done": "Terminé",
             "footerSheet": {
                 "cleaning": "Fusionnée. Le nettoyage continue même après votre départ.",
-                "needs": "Fusionnée. Un worktree conservé vous attend ci-dessus.",
-                "failed": "Fusionnée, mais une étape du nettoyage a échoué ci-dessus.",
+                "needs": "Fusionnée. Quelque chose a été conservé : voir ci-dessus.",
+                "failed": "Fusionnée, mais le nettoyage ne s'est pas terminé : voir ci-dessus.",
                 "done": "Fusionnée et nettoyée."
             }
         },
@@ -12089,6 +12089,36 @@
                 "threads": "Aucune conversation de revue laissée ouverte",
                 "head": "Toujours le commit que la ligne montrait"
             },
+            "checkNot": {
+                "open": "La pull request n'est pas ouverte et prête pour la revue",
+                "ci": "La CI n'est pas au vert",
+                "conflict": "Cette branche et {base} ont modifié les mêmes lignes : elle doit être rebasée d'abord",
+                "blocked": "Les règles du dépôt bloquent la fusion",
+                "behind": "Cette branche est en retard sur {base}",
+                "comments": "Des commentaires ne sont pas publiés",
+                "restart": "Une reprise du travail est en cours",
+                "rebase": "GitHub ne peut pas la fusionner par rebase",
+                "stacked": "Construite sur une autre pull request ouverte",
+                "review": "Un relecteur a demandé des modifications",
+                "threads": "Des conversations de revue ne sont pas réglées",
+                "head": "La pull request a bougé depuis que la ligne l'a montrée"
+            },
+            "checkWait": {
+                "ci": "La CI tourne encore",
+                "conflict": "Recherche d'un conflit avec {base}",
+                "blocked": "En attente des checks requis"
+            },
+            "baseBranch": "la branche de base",
+            "prRef": "PR #{number}",
+            "rebaseWithAgent": "Rebaser avec l'agent",
+            "rebaseAskedAnon": "Rebase demandé à un agent",
+            "rebaseQueued": "Rebase confié à {name}, après sa tâche en cours",
+            "rebaseQueuedAnon": "Rebase confié à un agent, après sa tâche en cours",
+            "methodSays": {
+                "merge": "Un commit de fusion garde la trace de la branche.",
+                "squash": "Tous les commits deviennent un seul commit sur {base}.",
+                "rebase": "Les changements sont ajoutés à la suite de {base}, sans commit de fusion."
+            },
             "checkCode": {
                 "changes": "Un relecteur a demandé des modifications : elles retiennent la fusion tant que la revue n'est pas réglée.",
                 "threadsopen": {
@@ -12105,7 +12135,6 @@
                 "nocheck": "Aucune vérification signalée sur cette pull request.",
                 "passed": "{count} réussies",
                 "passedLocal": "{count} réussies, dont {local} locales",
-                "conflicting": "La branche est en conflit avec {base} : elle doit être rebasée (Reprendre le travail peut la confier à un agent).",
                 "computing": "GitHub calcule encore si elle fusionne proprement : revérifiez dans un instant.",
                 "blocked": "GitHub bloque la fusion : une vérification ou une revue obligatoire manque.",
                 "waitsci": "GitHub retient la fusion jusqu'à ce que les vérifications requises passent : la ligne CI ci-dessus dit où elles en sont.",
@@ -12116,7 +12145,7 @@
                 },
                 "mergecommit": "Cette branche contient un commit de fusion, GitHub ne peut donc pas la fusionner par rebase. Choisissez un commit de fusion ou un squash ci-dessous, ou faites-la rebaser en ligne droite sur {base} par l'agent (Rebaser avec l'agent, dans le panneau Intégration).",
                 "inflight": "Une reprise du travail a été envoyée sur ce head et rien n'a été poussé depuis : un agent y travaille peut-être encore.",
-                "stacked": "Construite sur {prs}, encore ouverte : fusionnée seule, elle amènerait les commits de {prs} dans {base}."
+                "stacked": "Construite sur la {prs}, encore ouverte : fusionnée seule, elle amènerait les commits de la {prs} dans {base}."
             },
             "checks": {
                 "allPass": {
@@ -12228,6 +12257,7 @@
                 "prUnreadable": "La pull request fusionnée n'a pas pu être lue : le nettoyage n'a pas été lancé.",
                 "leftoverWhy": "Ils n'ont pas pu être supprimés : {error}",
                 "notConfirmed": "Non lancé : la fusion n'a pas pu être confirmée.",
+                "notDone": "Pas fait : la raison ({code}) n'est pas de celles que cette fenêtre connaît.",
                 "ignoredGone": {
                     "one": "1 élément ignoré par git est parti avec lui ({names}) : rien à perdre, un build ou une installation le recrée.",
                     "other": "{count} éléments ignorés par git sont partis avec lui ({names}) : rien à perdre, un build ou une installation les recrée."
@@ -12235,35 +12265,35 @@
                 "ticket-close": {
                     "label": "Fermer le ticket",
                     "plan": {
-                        "none": "#{ticket} sera fermé.",
-                        "notclosing": "#{ticket} reste ouvert : la pull request ne le ferme pas.",
+                        "none": "Le ticket #{ticket} sera fermé.",
+                        "notclosing": "Le ticket #{ticket} reste ouvert : la pull request ne le ferme pas.",
                         "noticket": "Rien à faire : aucun ticket trouvé pour cette pull request."
                     },
                     "did": {
-                        "closed": "#{ticket} fermé.",
-                        "notclosing": "Rien à faire : la pull request ne ferme pas #{ticket}, qui reste ouvert.",
-                        "alreadyclosed": "Rien à faire : #{ticket} était déjà fermé.",
+                        "closed": "Le ticket #{ticket} est fermé.",
+                        "notclosing": "Rien à faire : la pull request ne ferme pas le ticket #{ticket}, qui reste ouvert.",
+                        "alreadyclosed": "Rien à faire : le ticket #{ticket} était déjà fermé.",
                         "noticket": "Rien à faire : aucun ticket trouvé pour cette pull request.",
                         "prunconfirmed": "Non lancé : la fusion n'a pas pu être confirmée.",
-                        "none": "#{ticket} n'a pas pu être fermé."
+                        "none": "Le ticket #{ticket} n'a pas pu être fermé."
                     }
                 },
                 "ticket-done": {
                     "label": "Passer le ticket en Done",
                     "plan": {
-                        "none": "#{ticket} passera en Done.",
-                        "notclosing": "#{ticket} garde sa colonne : la pull request ne le ferme pas.",
+                        "none": "Le ticket #{ticket} passera en Done.",
+                        "notclosing": "Le ticket #{ticket} garde sa colonne : la pull request ne le ferme pas.",
                         "noticket": "Rien à faire : aucun ticket trouvé pour cette pull request.",
                         "nosfworkflow": "Rien à faire : le projet n'a pas de tableau de workflow (sf-workflow)."
                     },
                     "did": {
-                        "moveddone": "#{ticket} passé en Done.",
-                        "notclosing": "Rien à faire : la pull request ne ferme pas #{ticket}, qui garde sa colonne.",
-                        "alreadydone": "Rien à faire : #{ticket} était déjà en Done.",
+                        "moveddone": "Le ticket #{ticket} est passé en Done.",
+                        "notclosing": "Rien à faire : la pull request ne ferme pas le ticket #{ticket}, qui garde sa colonne.",
+                        "alreadydone": "Rien à faire : le ticket #{ticket} était déjà en Done.",
                         "noticket": "Rien à faire : aucun ticket trouvé pour cette pull request.",
                         "nosfworkflow": "Rien à faire : le projet n'a pas de tableau de workflow (sf-workflow).",
                         "prunconfirmed": "Non lancé : la fusion n'a pas pu être confirmée.",
-                        "none": "#{ticket} n'a pas pu passer en Done."
+                        "none": "Le ticket #{ticket} n'a pas pu passer en Done."
                     }
                 },
                 "review-worktree": {
@@ -12428,6 +12458,7 @@
             },
             "methodLabel": "Méthode de fusion",
             "methodDefault": "Par défaut pour ce dépôt",
+            "methodUsual": "Réglage habituel de ce dépôt",
             "methodNewDefault": "Devient la méthode par défaut de ce dépôt",
             "methodQueue": "Fixée par la file de fusion de ce dépôt",
             "methodRefused": "{refused} n'est plus autorisé ici : {method} à la place.",
@@ -12441,14 +12472,14 @@
             "cannotRebase": "GitHub ne peut pas fusionner cette branche par rebase (elle contient un commit de fusion) : choisissez un commit de fusion ou un squash, ou faites-la rebaser en ligne droite sur {base} par l'agent.",
             "queued": "Validée, dans la file de fusion de {base} : {place}.",
             "stacked": {
-                "sentence": "#{number} est construite sur {prs}, encore ouverte : fusionnée seule, elle amènerait les commits de {prs} dans {base}. Fusionnez-les dans l'ordre, {prs} d'abord, ou ouvrez {prs}.",
-                "open": "Ouvrir {pr}",
-                "openTitle": "Ouvrir la revue de {pr}, la pull request sur laquelle celle-ci est construite",
+                "sentence": "La PR #{number} est construite sur la {prs}, encore ouverte : fusionnée seule, elle amènerait les commits de la {prs} dans {base}. Fusionnez-les dans l'ordre, la {prs} d'abord, ou ouvrez la {prs}.",
+                "open": "Ouvrir la {pr}",
+                "openTitle": "Ouvrir la revue de la {pr}, la pull request sur laquelle celle-ci est construite",
                 "mergeBoth": "Fusionner les deux dans l'ordre",
                 "mergeAll": "Fusionner les {count} dans l'ordre",
                 "mergeTitle": "Ouvrir la fusion groupée sur ces pull requests, la base d'abord : elle montre l'ordre avant que rien ne soit fusionné dans {base}"
             },
-            "whenGreenNote": "Les checks tournent encore. Valider place #{number} dans la file de fusion de {base}, qui la fusionne dès qu'ils passent ; un push d'ici là annule la validation.",
+            "whenGreenNote": "Les checks tournent encore. Valider place la PR #{number} dans la file de fusion de {base}, qui la fusionne dès qu'ils passent ; un push d'ici là annule la validation.",
             "whenGreenTitle": "Valider le commit {oid} : la file de fusion le fusionne dès que ses checks passent",
             "ticketRef": "Ticket #{number}",
             "noTicket": "Sans ticket",
@@ -12516,9 +12547,13 @@
                     "waiting": "Fermeture du ticket",
                     "waitingNamed": "Fermeture du Ticket #{ticket}",
                     "waitingText": "Il est fermé, puis passé en Done.",
+                    "waitingTextNoBoard": "Il est fermé. Ce projet n'a pas de tableau de workflow : rien ne passe en Done.",
+                    "waitingTextUnknown": "Le ticket que cette PR ferme, s'il y en a un, est fermé puis passé en Done.",
+                    "doneFailedTitle": "Le ticket #{ticket} est fermé, mais n'a pas pu passer en Done",
+                    "doneFailedTitleUnknown": "Le ticket est fermé, mais n'a pas pu passer en Done",
                     "finished": {
                         "one": "Ticket #{ticket} terminé",
-                        "other": "Tickets {tickets} terminés"
+                        "other": "{tickets} terminés"
                     },
                     "closedMoved": "Fermé et passé en Done.",
                     "closed": "Fermé.",
@@ -12547,6 +12582,9 @@
                     "none": "Rien à supprimer",
                     "noneText": "Aucun dossier de travail ni aucune branche de cette PR ne reste.",
                     "kept": "Le dossier de travail est gardé",
+                    "partial": "Une partie est rangée, une partie est gardée",
+                    "notRemoved": "Rien n'a été supprimé",
+                    "notRun": "Pas touchés : le nettoyage n'a pas tourné",
                     "failed": "Le dossier ou une branche n'a pas pu être supprimé"
                 },
                 "trunk": {
@@ -12556,6 +12594,7 @@
                     "doneText": "La copie de cet ordinateur contient la fusion.",
                     "kept": "{base} est restée telle quelle ici",
                     "skipped": "Rien à mettre à jour ici",
+                    "notRun": "{base} n'a pas été mise à jour ici",
                     "failed": "{base} n'a pas pu être mise à jour ici"
                 },
                 "others": {
@@ -12570,7 +12609,8 @@
                         "one": "1 autre PR doit être rebasée",
                         "other": "{count} autres PR doivent être rebasées"
                     },
-                    "failed": "Les autres PR ouvertes n'ont pas pu être vérifiées"
+                    "failed": "Les autres PR ouvertes n'ont pas pu être vérifiées",
+                    "notRun": "Les autres PR ouvertes n'ont pas été vérifiées"
                 }
             },
             "continue": "Continuer",
@@ -12591,15 +12631,32 @@
                 "hide": "Masquer les détails"
             },
             "say": {
-                "will": "Les changements de {head} vont entrer dans {base}.",
-                "did": "Les changements de {head} sont maintenant dans {base}."
+                "will": "Les changements de {head} vont entrer dans {base}."
             },
             "route": "La branche {head} rejoint {base}",
+            "after": {
+                "line": "Ensuite : {what}.",
+                "ticket": {
+                    "none": "aucun ticket n'est fermé (aucun n'est lié)",
+                    "keeps": "le ticket #{ticket} reste ouvert (cette PR ne le ferme pas)",
+                    "one": "le ticket #{ticket} est fermé",
+                    "oneDone": "le ticket #{ticket} est fermé puis passé en Done",
+                    "many": "{tickets} sont fermés",
+                    "manyDone": "{tickets} sont fermés puis passés en Done"
+                },
+                "folders": {
+                    "both": "le dossier de travail et ses branches sont supprimés sauf si l'un contient du travail",
+                    "branches": "ses branches sont supprimées sauf si l'une contient du travail",
+                    "folder": "le dossier de travail est supprimé sauf s'il contient du travail",
+                    "none": "rien n'est supprimé (il ne reste ni dossier de travail ni branche)"
+                }
+            },
             "cleanupHeading": {
                 "running": "Fusionnée, on range",
                 "done": "C'est fusionné, et tout est rangé",
                 "needs": "Fusionnée, à vous pour la suite",
-                "failed": "Fusionnée, mais quelque chose n'a pas pu être rangé"
+                "failed": "Fusionnée, mais quelque chose n'a pas pu être rangé",
+                "notrun": "Fusionnée, mais le nettoyage n'a pas tourné"
             },
             "keepGoing": "Vous pouvez fermer cette fenêtre : la fusion continue."
         },

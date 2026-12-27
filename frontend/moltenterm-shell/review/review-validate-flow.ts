@@ -5,13 +5,17 @@
 // which buttons the footer holds, and the four rows of the Cleanup step with their words. The sentences of the merge and
 // of the cleanup's steps are still buildValidateSteps' (review-stepper.ts): this file groups them, it adds no rule.
 
+import type { Phrase } from "../i18n/phrase";
+import { serverText } from "../i18n/server-text";
 import { isEpicType } from "../reviews/reviews-ticket-families";
 import type { ReviewCleanupResult, ReviewCleanupStepResult } from "./review-cleanup";
 import type { ReviewMergeMethod, ReviewMergePlan, ReviewMergeRecord } from "./review-client";
+import { fateOf } from "./review-cleanup-codes";
 import { mergedFooter } from "./review-done";
 import type { ExplainFacts } from "./review-explain-facts";
-import { mergeRunning } from "./review-merge";
+import { canClickMerge, mergeRunning, rebaseRefused, stackedBases } from "./review-merge";
 import { methodRuleLine, plural, shortSha, StepRow, StepState, Translate, ValidateStep } from "./review-stepper";
+import type { ValidateRebase } from "./review-validate-model";
 
 export type WindowStepId = "explain" | "merge" | "cleanup";
 
@@ -133,7 +137,11 @@ export function planNotes(
         plan.queue ? t("review.validate.plan.merge.queue", vars) : t(`review.validate.plan.merge.${method}`, vars)
     );
     if (plan.headoid) {
-        notes.details.push(t("review.validate.plan.bound", { oid: shortSha(plan.headoid) }));
+        const bound = t("review.validate.plan.bound", { oid: shortSha(plan.headoid) });
+        // The head the merge is bound to matters when the branch is updated first or the method was refused: the
+        // developer reads it without unfolding the checks. Otherwise it stays with the details.
+        const matters = (plan.behind && !plan.queue) || plan.methodrefused != null || rebaseRefused(plan, method);
+        (matters ? notes.inline : notes.details).push(bound);
     }
     return notes;
 }
@@ -150,14 +158,16 @@ export type CleanupRow = {
     prs: StepRow[];
 };
 
-function cleanupTone(rows: readonly CleanupRow[] | null): NodeTone {
+// A cleanup that did not run, or a merge's own step that failed, makes the node as bad as a failed row: the rows of a
+// cleanup that did not run are all skipped, which alone would read as done.
+function cleanupTone(rows: readonly CleanupRow[] | null, outcome: CleanupOutcome | null): NodeTone {
     if (rows == null) {
         return "todo";
     }
-    if (rows.some((r) => r.state === "failed")) {
+    if (outcome?.notRun || outcome?.state === "failed" || rows.some((r) => r.state === "failed")) {
         return "bad";
     }
-    if (rows.some((r) => r.state === "needs")) {
+    if (outcome?.state === "needs" || rows.some((r) => r.state === "needs")) {
         return "warn";
     }
     if (rows.some((r) => r.state === "running" || r.state === "todo")) {
@@ -170,14 +180,15 @@ export function nodeViews(
     t: Translate,
     s: FlowState,
     problem: MergeProblem,
-    rows: readonly CleanupRow[] | null
+    rows: readonly CleanupRow[] | null,
+    outcome: CleanupOutcome | null = null
 ): NodeView[] {
     const active = activeStep(s);
     const locked = navLocked(s);
     const tones: Record<WindowStepId, NodeTone> = {
         explain: active === "explain" ? "todo" : "done",
         merge: mergeTone(s, problem),
-        cleanup: s.record?.state === "merged" ? cleanupTone(rows) : "todo",
+        cleanup: s.record?.state === "merged" ? cleanupTone(rows, outcome) : "todo",
     };
     return WindowSteps.map((id, i) => {
         const current = id === active;
@@ -221,10 +232,99 @@ export function footerKind(step: WindowStepId, s: FlowState, cleanup: ReviewClea
     return s.record != null ? "record" : "plan";
 }
 
+export type RebaseOfferInput = {
+    plan?: ReviewMergePlan;
+    method: ReviewMergeMethod;
+    override: boolean;
+    record: ReviewMergeRecord | null;
+    // The click on Merge is on its way, or the PR waits in the merge queue.
+    locked: boolean;
+    queued: boolean;
+    // A group merge runs into the base, with or without this PR.
+    held: boolean;
+    // An agent has the rebase already: the row's ask for this head, one waiting for a busy agent, or one just made.
+    asked: boolean;
+    // The host has the panel's gesture for this PR.
+    available: boolean;
+};
+
+// rebaseOffered (FR-REV-038): "Rebase with the agent" is the way out of a refusal that a rebase mends, a conflict with
+// the base or a branch GitHub cannot rebase, and only of that. It never stands next to an enabled Merge, nor for a PR
+// an agent is rebasing already, one in the merge queue or in a group merge, or one built on an open PR, whose two ways
+// out are its own.
+export function rebaseOffered(i: RebaseOfferInput): boolean {
+    const plan = i.plan;
+    if (!i.available || plan == null || i.record != null || i.locked || i.queued || i.held || i.asked) {
+        return false;
+    }
+    if (stackedBases(plan).length > 0 || canClickMerge(plan, i.override, i.record, i.method)) {
+        return false;
+    }
+    const conflict = plan.checks.some((c) => c.id === "conflict" && c.state === "fail");
+    return conflict || rebaseRefused(plan, i.method);
+}
+
+// What the window says of Rebase with the agent (FR-REV-038): waiting for the agent or for the developer's choice of how
+// one starts, asked to whom, what stopped it, or the ask the Integration panel already holds for this head (so a PR an
+// agent is rebasing says so instead of offering it again). null when nothing was asked.
+export type RebaseSaid = { phase: ValidateRebase["phase"] | "held"; state: StepState; text: string };
+
+export function rebaseLineOf(
+    t: Translate,
+    word: (p: Phrase) => string,
+    rebase: ValidateRebase | undefined,
+    asked: { name?: string; queued?: boolean } | null
+): RebaseSaid | null {
+    switch (rebase?.phase) {
+        case "asking":
+            return { phase: "asking", state: "running", text: t("reviews.rebase.asking") };
+        case "failed":
+            return { phase: "failed", state: "failed", text: word(rebase.text) };
+        case "info":
+            return { phase: "info", state: "skipped", text: word(rebase.text) };
+        case "asked":
+            return { phase: "asked", state: "done", text: word(rebase.text) };
+    }
+    if (asked == null) {
+        return null;
+    }
+    const name = asked.name;
+    const key = asked.queued
+        ? name
+            ? "review.validate.rebaseQueued"
+            : "review.validate.rebaseQueuedAnon"
+        : name
+          ? "reviews.rebase.chip"
+          : "review.validate.rebaseAskedAnon";
+    return { phase: "held", state: "done", text: t(key, { name }) };
+}
+
+// headingTakesFocus: the keyboard follows the step (the heading, which has no ring, never a button that merges, removes
+// or stops something). It moves there when the window opens, when the developer goes to another step, and when a
+// footer button that held the focus goes away or waits (the footer changed, a read or an ask began), where the dialog
+// would otherwise hand the focus to the first button of the footer.
+export type FocusMoment = { step: WindowStepId; footer: FooterKind; busy: boolean };
+
+export function headingTakesFocus(before: FocusMoment | null, now: FocusMoment, adrift: boolean): boolean {
+    if (before == null || before.step !== now.step) {
+        return true;
+    }
+    return adrift && (before.footer !== now.footer || before.busy !== now.busy);
+}
+
+// factsReadAfterCleanup: what GitHub says of the ticket changes when the cleanup closes it, so the facts are read once
+// more at that moment. A window that opens on a merge whose cleanup ended already read them in opening (and a Reviews
+// sheet whose store answers late finds it ended on its first look): it never reads them a second time. sawRunning is that
+// the window saw the merge, or its cleanup, under way.
+export function factsReadAfterCleanup(sawRunning: boolean, endedat: number | undefined): boolean {
+    return sawRunning && !!endedat;
+}
+
 // --- the cleanup's four rows ---
 
+// The tickets of a list, each with its word, as "Ticket #410 and Ticket #411".
 function numberList(t: Translate, numbers: readonly number[]): string {
-    const tags = numbers.map((n) => `#${n}`);
+    const tags = numbers.map((n) => t("review.validate.ticketRef", { number: n }));
     if (tags.length <= 1) {
         return tags.join("");
     }
@@ -301,6 +401,44 @@ export function parentLine(t: Translate, closed: readonly number[], facts: Expla
     });
 }
 
+// The cleanup did not run (FR-REV-038): GitHub does not show the pull request as merged, or could not be read, or the
+// steps after the first were skipped for lack of a confirmed merge. Every row then says so instead of "nothing to do",
+// and the step keeps wavesrv's sentence and error.
+export type NotRun = { kind: "notmerged" | "unreadable" | "unconfirmed"; error?: string };
+
+export function notRunOf(source: readonly ReviewCleanupStepResult[], reported: boolean): NotRun | null {
+    if (!reported) {
+        return null;
+    }
+    const pr = source.find((s) => s.id === "pr");
+    if (pr?.state === "failed") {
+        return {
+            kind: pr.code === "notmerged" ? "notmerged" : "unreadable",
+            error: pr.error ? serverText(pr.errortext, pr.error) : undefined,
+        };
+    }
+    return source.some((s) => s.code === "prunconfirmed") ? { kind: "unconfirmed" } : null;
+}
+
+export function notRunLine(t: Translate, notRun: NotRun): string {
+    switch (notRun.kind) {
+        case "notmerged":
+            return t("review.validate.cleanup.prNotMerged");
+        case "unreadable":
+            return t("review.validate.cleanup.prUnreadable");
+    }
+    return t("review.validate.cleanup.notConfirmed");
+}
+
+// The errors of every failing row, each under its own label when there are several.
+function errorsOf(rows: readonly StepRow[]): string | undefined {
+    const failing = rows.filter((r) => r.state === "failed" && !!r.error);
+    if (failing.length === 0) {
+        return undefined;
+    }
+    return failing.map((r) => (failing.length > 1 ? `${r.label}: ${r.error}` : r.error)).join("\n");
+}
+
 function ticketRow(t: Translate, input: CleanupInput): CleanupRow {
     const step = validateStep(input, "ticket");
     const close = stepOf(input, "ticket-close");
@@ -315,10 +453,17 @@ function ticketRow(t: Translate, input: CleanupInput): CleanupRow {
         details,
         prs: [],
     };
-    const failed = details.find((r) => r.state === "failed");
+    const failedRows = details.filter((r) => r.state === "failed");
     const closing = input.facts?.closing ?? [];
     const closed = closing.length > 0 ? closing : close?.ticket ? [close.ticket] : [];
     const ticket = close?.ticket ?? closed[0] ?? 0;
+    const notRun = notRunOf(input.source, input.cleanup != null);
+    if (notRun != null) {
+        row.state = "skipped";
+        row.title = t("review.validate.row.ticket.notRunTitle");
+        row.lines = [];
+        return row;
+    }
     if (close?.code === "noticket") {
         row.title = t("review.validate.row.ticket.noneTitle");
         row.lines = [t("review.validate.row.ticket.noneText")];
@@ -329,22 +474,38 @@ function ticketRow(t: Translate, input: CleanupInput): CleanupRow {
         row.lines = [t("review.validate.row.ticket.partialText")];
         return row;
     }
-    if (failed != null) {
-        row.title = ticket > 0
-            ? t("review.validate.row.ticket.failedTitle", { ticket })
-            : t("review.validate.row.ticket.failedTitleUnknown");
-        row.lines = failed.lines;
-        row.error = failed.error;
-        return row;
-    }
-    if (close?.code === "prunconfirmed") {
-        row.title = t("review.validate.row.ticket.notRunTitle");
-        row.lines = [t("review.validate.cleanup.notConfirmed")];
+    if (failedRows.length > 0) {
+        // A ticket that was closed but could not be moved to Done is told as that, never as one that was not closed.
+        const closedOnly =
+            failedRows.every((r) => r.id === "ticket-done") && (close?.code === "closed" || close?.code === "alreadyclosed");
+        const named = ticket > 0;
+        if (closedOnly) {
+            row.title = named
+                ? t("review.validate.row.ticket.doneFailedTitle", { ticket })
+                : t("review.validate.row.ticket.doneFailedTitleUnknown");
+            row.lines = [t("review.validate.row.ticket.closed"), ...failedRows.flatMap((r) => r.lines)];
+        } else {
+            row.title = named
+                ? t("review.validate.row.ticket.failedTitle", { ticket })
+                : t("review.validate.row.ticket.failedTitleUnknown");
+            row.lines = failedRows.flatMap((r) => r.lines);
+        }
+        row.error = errorsOf(failedRows);
         return row;
     }
     if (close == null || (close.state === "planned" && !close.code)) {
         row.title = ticket > 0 ? t("review.validate.row.ticket.waitingNamed", { ticket }) : t("review.validate.row.ticket.waiting");
-        row.lines = [t("review.validate.row.ticket.waitingText")];
+        // "Then moved to Done" is told only when that is what will happen: the ticket is known and the project has a board.
+        const noBoard = done?.code === "nosfworkflow";
+        row.lines = [
+            t(
+                ticket <= 0
+                    ? "review.validate.row.ticket.waitingTextUnknown"
+                    : noBoard
+                      ? "review.validate.row.ticket.waitingTextNoBoard"
+                      : "review.validate.row.ticket.waitingText"
+            ),
+        ];
         return row;
     }
     row.title = plural(t, "review.validate.row.ticket.finished", Math.max(closed.length, 1), {
@@ -389,30 +550,53 @@ function foldersRow(t: Translate, input: CleanupInput): CleanupRow {
         row.lines = [t("review.validate.row.folders.waitingText")];
         return row;
     }
-    const problem = details.filter((r) => r.state === "failed" || r.state === "needs");
-    if (state === "failed") {
+    const notRun = notRunOf(input.source, true);
+    if (notRun != null) {
+        row.state = "skipped";
+        row.title = t("review.validate.row.folders.notRun");
+        row.lines = [];
+        return row;
+    }
+    const failing = details.filter((r) => r.state === "failed");
+    if (failing.length > 0) {
+        row.state = "failed";
         row.title = t("review.validate.row.folders.failed");
-        row.lines = problem.flatMap((r) => r.lines);
-        row.error = problem.find((r) => r.error)?.error;
+        row.lines = failing.flatMap((r) => r.lines);
+        row.error = errorsOf(failing);
         return row;
     }
-    if (state === "needs") {
-        row.title = t("review.validate.row.folders.kept");
-        row.lines = problem.flatMap((r) => r.lines);
+    // What each step did is told by its code (review-cleanup-codes.ts): a branch kept for later pushes, a branch checked
+    // out in the main folder, a locked worktree and the rest are kept, never "removed" and never "nothing to remove".
+    const fates = FolderSteps.map((id) => ({ id, fate: fateOf(stepOf(input, id)) }));
+    const kept = fates.filter((f) => f.fate === "kept");
+    const removed = fates.filter((f) => f.fate === "done");
+    if (kept.length > 0) {
+        const worktreeKept = kept.some((f) => {
+            const code = stepOf(input, f.id)?.code;
+            return f.id.endsWith("worktree") && (code === "kept" || code === "inuse");
+        });
+        row.state = "needs";
+        row.title = worktreeKept
+            ? t("review.validate.row.folders.kept")
+            : t(removed.length > 0 ? "review.validate.row.folders.partial" : "review.validate.row.folders.notRemoved");
+        const told = new Set([...removed, ...kept].map((f) => f.id));
+        row.lines = details.filter((r) => told.has(r.id as (typeof FolderSteps)[number])).flatMap((r) => r.lines);
         return row;
     }
-    const removed = (id: string) => details.find((r) => r.id === id)?.state === "done";
-    const folder = removed("review-worktree") || removed("agent-worktree");
-    if (folder) {
+    const gone = (id: string) => removed.some((f) => f.id === id);
+    if (gone("review-worktree") || gone("agent-worktree")) {
+        row.state = "done";
         row.title = t("review.validate.row.folders.done");
         row.lines = [t("review.validate.row.folders.doneFolder")];
         return row;
     }
-    if (removed("local-branch") || removed("remote-branch")) {
+    if (gone("local-branch") || gone("remote-branch")) {
+        row.state = "done";
         row.title = t("review.validate.row.folders.done");
         row.lines = [t("review.validate.row.folders.doneBranch")];
         return row;
     }
+    row.state = "skipped";
     row.title = t("review.validate.row.folders.none");
     row.lines = [t("review.validate.row.folders.noneText")];
     return row;
@@ -425,6 +609,13 @@ function trunkRow(t: Translate, input: CleanupInput): CleanupRow {
     const base = stepOf(input, "local-trunk")?.base || input.baseref;
     const row: CleanupRow = { id: "trunk", state: aggregateState(details, waiting), title: "", lines: [], details, prs: [] };
     const trunk = stepOf(input, "local-trunk");
+    const notRun = notRunOf(input.source, input.cleanup != null);
+    if (notRun != null) {
+        row.state = "skipped";
+        row.title = t("review.validate.row.trunk.notRun", { base });
+        row.lines = [];
+        return row;
+    }
     if (input.cleanup == null || trunk == null || trunk.state === "planned") {
         row.state = waiting;
         row.title = t("review.validate.row.trunk.waiting", { base });
@@ -463,6 +654,13 @@ function othersRow(t: Translate, input: CleanupInput): CleanupRow {
         prs: step?.rows ?? [],
     };
     const others = stepOf(input, "other-prs");
+    const notRun = notRunOf(input.source, input.cleanup != null);
+    if (notRun != null) {
+        row.state = "skipped";
+        row.title = t("review.validate.row.others.notRun");
+        row.lines = [];
+        return row;
+    }
     if (input.cleanup == null || others == null || others.state === "planned") {
         row.state = waiting;
         row.title = t("review.validate.row.others.waiting");
@@ -516,10 +714,106 @@ export function cleanupRows(t: Translate, input: CleanupInput): CleanupRow[] | n
     return [ticketRow(t, input), foldersRow(t, input), trunkRow(t, input), othersRow(t, input)];
 }
 
-export type CleanupHeading = "running" | "done" | "needs" | "failed";
+// What comes after the merge, said in the Merge step (FR-REV-038): the plan's cleanup in one line of the form "Then:
+// Ticket #414 is closed and moved to Done, the working folder and its branches are removed unless one holds work", true
+// for this pull request (a ticket it does not close, no ticket, several, no board, no folder), and the full plan with the
+// sentences the five-step stepper told, for Show. null when the plan carries no cleanup.
+export type AfterMerge = { line: string; details: { id: string; label: string; lines: string[] }[] };
 
-// The title of the step: it says when a row waits for the developer or failed, and when everything is put away.
-export function cleanupHeading(rows: readonly CleanupRow[]): CleanupHeading {
+const PlannedFolders = ["review-worktree", "agent-worktree"] as const;
+
+export function afterMerge(
+    t: Translate,
+    plan: ReviewMergePlan | undefined,
+    steps: readonly ValidateStep[],
+    facts: ExplainFacts | null
+): AfterMerge | null {
+    const source = plan?.cleanup ?? [];
+    if (plan == null || source.length === 0) {
+        return null;
+    }
+    const of = (id: string) => source.find((s) => s.id === id);
+    const close = of("ticket-close");
+    const board = of("ticket-done")?.code !== "nosfworkflow";
+    const closing = facts?.ticketsread ? (facts.closing ?? []) : [];
+    const tickets = closing.length > 0 ? closing : close?.ticket ? [close.ticket] : [];
+    const clauses: string[] = [];
+    if (close?.code === "noticket" || (tickets.length === 0 && !close?.ticket && !plan.ticket)) {
+        clauses.push(t("review.validate.after.ticket.none"));
+    } else if (close?.code === "notclosing") {
+        clauses.push(t("review.validate.after.ticket.keeps", { ticket: close.ticket ?? plan.ticket ?? 0 }));
+    } else {
+        const list = tickets.length > 0 ? tickets : [close?.ticket ?? plan.ticket ?? 0];
+        const kind = list.length > 1 ? "many" : "one";
+        clauses.push(
+            t(`review.validate.after.ticket.${kind}${board ? "Done" : ""}`, {
+                ticket: list[0],
+                tickets: numberList(t, list),
+            })
+        );
+    }
+    const folder = PlannedFolders.some((id) => of(id)?.code === "willremove");
+    const branches = ["local-branch", "remote-branch"].some((id) => of(id) != null && !of(id).code);
+    if (folder && branches) {
+        clauses.push(t("review.validate.after.folders.both"));
+    } else if (branches) {
+        clauses.push(t("review.validate.after.folders.branches"));
+    } else if (folder) {
+        clauses.push(t("review.validate.after.folders.folder"));
+    } else {
+        clauses.push(t("review.validate.after.folders.none"));
+    }
+    const details = steps
+        .filter((s) => s.id === "ticket" || s.id === "cleanup" || s.id === "others")
+        .flatMap((s) => [
+            ...s.lines.map((line, i) => ({ id: `${s.id}-line-${i}`, label: s.title, lines: [line] })),
+            ...s.rows.map((r) => ({ id: `${s.id}-${r.id}`, label: r.label, lines: r.lines })),
+        ]);
+    return { line: t("review.validate.after.line", { what: clauses.join(", ") }), details };
+}
+
+export type CleanupHeading = "running" | "done" | "needs" | "failed" | "notrun";
+
+// What the merge itself did, told at the head of the Cleanup (FR-REV-038): its outcome ("Rebased and merged into develop at
+// abc1234"), that GitHub updated the branch first, the fetch that failed with its error, and a cleanup that did not run
+// with the reason and the error. The merge step's own lines and the cleanup's, kept as the five-step stepper told them.
+export type CleanupOutcome = {
+    state: StepState;
+    lines: string[];
+    error?: string;
+    notRun: boolean;
+};
+
+export function cleanupOutcome(t: Translate, input: CleanupInput): CleanupOutcome | null {
+    if (input.record?.state !== "merged") {
+        return null;
+    }
+    const merge = validateStep(input, "merge");
+    const cleanup = validateStep(input, "cleanup");
+    const notRun = notRunOf(input.source, input.cleanup != null);
+    const fetchFailed = input.cleanup != null && (cleanup?.error ?? "") !== "";
+    const lines = [...(merge?.lines ?? []), ...(input.cleanup != null ? (cleanup?.lines ?? []) : [])];
+    const errors = [merge?.error, cleanup?.error].filter((e): e is string => !!e);
+    const unique = lines.filter((line, i) => lines.indexOf(line) === i);
+    // A cleanup that did not run says it in its own sentence, kept as the merge step told it.
+    if (notRun != null && !unique.includes(notRunLine(t, notRun))) {
+        unique.push(notRunLine(t, notRun));
+    }
+    const failed = notRun != null || merge?.state === "failed";
+    return {
+        state: failed ? "failed" : fetchFailed ? "needs" : "done",
+        lines: unique,
+        error: errors.length > 0 ? errors.join("\n") : (notRun?.error ?? undefined),
+        notRun: notRun != null,
+    };
+}
+
+// The title of the step: it says when a row waits for the developer or failed, and when everything is put away. A
+// cleanup that did not run is never "put away".
+export function cleanupHeading(rows: readonly CleanupRow[], notRun = false): CleanupHeading {
+    if (notRun) {
+        return "notrun";
+    }
     if (rows.some((r) => r.state === "failed")) {
         return "failed";
     }
