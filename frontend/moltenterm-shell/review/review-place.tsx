@@ -6,11 +6,11 @@
 // window opens) and the sentence that says what the merge leaves. The words are the model's (review-place-model.ts); this
 // draws them as text, never as markup. The Validate window's Explanation and the window a click on a row opens both show it.
 
-import { openLink } from "@/store/global";
 import { cn, fireAndForget } from "@/util/util";
 import { ArrowRight, Check, Circle } from "lucide-react";
 import { useId, useState } from "react";
 import { useT } from "../i18n/i18n";
+import { openWebLink } from "../open-web-link";
 import { MoltenButton } from "../suite/button";
 import type { PlaceLevel, PlaceMark, PlacePartRow, PlaceParts, PlaceView } from "./review-place-model";
 
@@ -39,7 +39,7 @@ function LevelWord({ level }: { level: PlaceLevel }) {
             size="sm"
             type="button"
             className={cn(className, "!px-0")}
-            onClick={() => fireAndForget(() => openLink(url))}
+            onClick={() => fireAndForget(() => openWebLink(url))}
             data-testid="place-word"
         >
             {level.word}
