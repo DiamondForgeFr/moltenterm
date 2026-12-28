@@ -229,9 +229,10 @@ func TestAStoredTextIsCheckedLikeAnAnswer(t *testing.T) {
 	}
 }
 
-// A web address with no scheme is a link all the same, in the part a person who does not code reads. The technical part
-// names packages and hosts as it needs to.
-func TestABareDomainIsRefusedInThePlainPartOnly(t *testing.T) {
+// A web address with no scheme is a link all the same, in the part a person who does not code reads: it empties that
+// field, which the ticket's own text stands in for, and never the whole answer. The technical part names packages and hosts
+// as it needs to.
+func TestABareDomainEmptiesThePlainFieldItIsInOnly(t *testing.T) {
 	t.Parallel()
 	answer := func(field string, text string) string {
 		title, goal, done, tech := "The cart total is counted once", "Customers saw a wrong total.", "The total is right.", "The sum was removed."
@@ -250,10 +251,47 @@ func TestABareDomainIsRefusedInThePlainPartOnly(t *testing.T) {
 	for _, text := range []string{
 		"Open example.com to see the total.", "The help is at docs.example.dev now.", "Read about it on example.org.", "It was moved to claude.ai",
 		"Sign in at login.example.io, then check.", "See EXAMPLE.COM for more.", "The page is on shop.example.co.uk today.",
+		"Example.com is where the total is shown.",
 	} {
 		for _, field := range []string{"title", "goal", "done"} {
-			if _, ok := parseAnswer([]byte(answer(field, text))); ok {
-				t.Errorf("a bare domain in the %s was taken: %q", field, text)
+			got, ok := parseAnswer([]byte(answer(field, text)))
+			if !ok {
+				t.Errorf("a bare domain in the %s failed the whole answer: %q", field, text)
+				continue
+			}
+			shown := map[string]string{"title": got.Title, "goal": got.Goal, "done": got.Done}
+			if shown[field] != "" {
+				t.Errorf("a bare domain in the %s was shown: %q", field, shown[field])
+			}
+			for other, otherText := range shown {
+				if other != field && otherText == "" {
+					t.Errorf("a bare domain in the %s emptied the %s too", field, other)
+				}
+			}
+		}
+	}
+	if _, ok := parseAnswer([]byte(`{"title":"Open example.com now","goal":"Read it on example.org.","done":"See docs.example.dev for more."}`)); ok {
+		t.Errorf("an answer with nothing left of its plain part was taken")
+	}
+	both, ok := parseAnswer([]byte(`{"title":"The cart total is counted once","goal":"Read it on example.org.","done":"See docs.example.dev for more."}`))
+	if !ok || both.Title == "" || both.Goal != "" || both.Done != "" {
+		t.Errorf("a title with a goal and a done that a domain emptied: %+v, %v", both, ok)
+	}
+	if again, ok := cleanEntryText(Entry{Title: both.Title}); !ok || again.Title != both.Title {
+		t.Errorf("a text kept with no goal and no done is not read back: %+v, %v", again, ok)
+	}
+	if _, ok := cleanEntryText(Entry{Goal: "Customers saw a wrong total."}); ok {
+		t.Errorf("a text with no title was read back: the store tells a text from a failure by its title")
+	}
+	for _, text := range []string{
+		"Socket.io keeps the cart in step.", "It was done.In the end the total was right.", "The step ended.Next the cart is read.",
+		"The total of two carts is right.So customers pay once.",
+	} {
+		for _, field := range []string{"goal", "done"} {
+			got, ok := parseAnswer([]byte(answer(field, text)))
+			shown := map[string]string{"goal": got.Goal, "done": got.Done}
+			if !ok || shown[field] == "" {
+				t.Errorf("plain words were taken for a domain in the %s: %q", field, text)
 			}
 		}
 	}
@@ -290,13 +328,12 @@ func TestHiddenCharactersInTheAnswerAreDropped(t *testing.T) {
 	if got.Title != "The cart total is counted once" || got.Tech.Fix != "The sum was removed." {
 		t.Errorf("the words are changed: %q, %q", got.Title, got.Tech.Fix)
 	}
-	for name, out := range map[string]string{
-		"a link split by a hidden character":   `{"title":"The cart total is counted once","goal":"See ht` + "\u200b" + `tps://evil.example/approve now.","done":"The total is right."}`,
-		"a domain split by a hidden character": `{"title":"The cart total is counted once","goal":"Open exam` + "\u200d" + `ple.com now.","done":"The total is right."}`,
-	} {
-		if _, ok := parseAnswer([]byte(out)); ok {
-			t.Errorf("%s: the answer was taken", name)
-		}
+	if _, ok := parseAnswer([]byte(`{"title":"The cart total is counted once","goal":"See ht` + "\u200b" + `tps://evil.example/approve now.","done":"The total is right."}`)); ok {
+		t.Errorf("a link split by a hidden character: the answer was taken")
+	}
+	split, ok := parseAnswer([]byte(`{"title":"The cart total is counted once","goal":"Open exam` + "\u200d" + `ple.com now.","done":"The total is right."}`))
+	if !ok || split.Goal != "" || split.Done != "The total is right." {
+		t.Errorf("a domain split by a hidden character was shown: %+v, %v", split, ok)
 	}
 	for _, kept := range []string{"Le café du coin", "Naïve façon de compter", "日本語のテキスト"} {
 		out := `{"title":"` + kept + `","goal":"Customers saw a wrong total.","done":"The total is right."}`

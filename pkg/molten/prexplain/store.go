@@ -156,7 +156,9 @@ const (
 	stepWrite
 )
 
-func (s *Service) adopt(j *job, src *sources) (entryKey, int) {
+// adopt also ends a read-only run, in the same hold of the lock as the one in which it finds that no click turned it into
+// a run that writes: a click that comes after finds no run and starts its own.
+func (s *Service) adopt(j *job, src *sources) (entryKey, int, *ended) {
 	s.lock.Lock()
 	defer s.lock.Unlock()
 	pr := s.prLocked(j.pk, s.now())
@@ -169,36 +171,56 @@ func (s *Service) adopt(j *job, src *sources) (entryKey, int) {
 	if before != nil && before.head != src.head {
 		pr.replaced(before.head, src.head)
 	}
+	if j.readOnly {
+		return entryKey{}, stepHave, s.settleLocked(j, nil, nil)
+	}
 	key := entryKey{repo: j.pk.repo, number: j.pk.number, head: src.head, hash: src.hash, lang: j.lang}
 	if e := s.entries[key]; e != nil {
 		if e.Title != "" {
-			return key, stepHave
+			return key, stepHave, nil
 		}
 		if !j.explicit && e.FailedAt > 0 && (!e.Retry || s.now().Sub(time.UnixMilli(e.FailedAt)) < retryFailed) {
-			return key, stepSkip
+			return key, stepSkip, nil
 		}
 	}
-	return key, stepWrite
+	return key, stepWrite, nil
+}
+
+// ended is what an ended run keeps and tells, once the lock is let go.
+type ended struct {
+	file   StoreFile
+	rev    int64
+	signal bool
 }
 
 // finish ends a run once: it stores the text or the failure, frees the pull request and tells the windows when what
 // they show may have changed.
 func (s *Service) finish(j *job, entry *Entry, fail *failure) {
-	file, rev, sig, ok := s.settle(j, entry, fail)
-	if !ok {
+	s.lock.Lock()
+	end := s.settleLocked(j, entry, fail)
+	s.lock.Unlock()
+	s.tell(j, end)
+}
+
+// tell keeps the store of an ended run and publishes its signal.
+func (s *Service) tell(j *job, end *ended) {
+	if end == nil {
 		return
 	}
-	s.persist(file, rev)
-	if sig && s.env.Publish != nil {
-		s.env.Publish(Signal{Repo: j.pk.repo, Number: j.pk.number, Rev: rev})
+	s.persist(end.file, end.rev)
+	if end.signal && s.env.Publish != nil {
+		s.env.Publish(Signal{Repo: j.pk.repo, Number: j.pk.number, Rev: end.rev})
 	}
 }
 
-func (s *Service) settle(j *job, entry *Entry, fail *failure) (StoreFile, int64, bool, bool) {
-	s.lock.Lock()
-	defer s.lock.Unlock()
+// settleLocked ends a run once. A run that only reads tells no failure: nothing was asked of it. It returns nil when the
+// run was over already.
+func (s *Service) settleLocked(j *job, entry *Entry, fail *failure) *ended {
 	if j.settled {
-		return StoreFile{}, 0, false, false
+		return nil
+	}
+	if j.readOnly {
+		fail = nil
 	}
 	j.settled = true
 	pr := s.prLocked(j.pk, s.now())
@@ -229,7 +251,7 @@ func (s *Service) settle(j *job, entry *Entry, fail *failure) (StoreFile, int64,
 	}
 	s.trimLocked()
 	file, rev := s.fileLocked()
-	return file, rev, j.changed, true
+	return &ended{file: file, rev: rev, signal: j.changed}
 }
 
 // failKeyLocked is the key a failure of this run is kept under: known once the sources were read, and only for a failure

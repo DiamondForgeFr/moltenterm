@@ -218,7 +218,7 @@ type job struct {
 	agent   string
 	tickets []int
 	// readOnly: only the sources are read, to see whether the text still fits them; no agent runs. It is allowed with no
-	// agreement for a pull request that has a text already.
+	// agreement for a pull request that has a text already. Under the service's lock only: a click turns it off.
 	readOnly bool
 	explicit bool
 	// writing: the run passed the cap and is at the agent, which the window shows. A read that finds nothing to write is
@@ -325,7 +325,15 @@ func (s *Service) look(req GetRequest, dir string, lang string, agreed bool, age
 	auto := req.Auto && agreed
 	capped := s.cappedLocked(now)
 	if pr.run != nil && explicit {
-		pr.run.explicit = true
+		// A click that finds the read-only check of a window running turns it into the run that writes: the check would
+		// otherwise end without writing, and the click would be lost. The run reads this flag under the lock, as the check
+		// ends (adopt), so it ends either as a check that the click did not join or as a run that writes.
+		switch {
+		case !pr.run.readOnly:
+			pr.run.explicit = true
+		case agent != "":
+			pr.run.readOnly, pr.run.explicit, pr.run.agent, pr.run.lang = false, true, agent, lang
+		}
 	}
 	fail := latestFailure(failed, pr.readFail)
 

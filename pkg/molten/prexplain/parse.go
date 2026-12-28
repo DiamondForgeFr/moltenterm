@@ -16,8 +16,8 @@ import (
 // What the agent answers is text from a model that read text anyone can write. It is read as data: one JSON object of
 // strings, found in the answer, then every field is checked, cut and cleaned. No hidden character survives (zero-width,
 // bidirectional and tag characters, line separators): they go before any check, so one cannot split a word the checks look
-// for. A link, an address, a markdown link or image or an HTML tag in any field, and a bare web domain in the plain part,
-// is not repaired: the answer is refused, a failure. A mention loses its at sign and
+// for. A link, an address, a markdown link or image or an HTML tag in any field is not repaired: the answer is refused, a
+// failure. A bare web domain in a plain field empties that field, which the ticket's own text stands in for. A mention loses its at sign and
 // the markup marks (emphasis, backticks, list marks) go. The plain part must not look like code. A field that is empty or
 // says "none" is a row that is not shown. The answer carries nothing but these fields: a count of files or lines the
 // agent adds is dropped, those come from GitHub.
@@ -54,8 +54,8 @@ type rawAnswer struct {
 var (
 	refusedLinkRegex  = regexp.MustCompile(`(?i)\bhttps?:|\b(?:ftp|file)://|\b(?:mailto|javascript|vbscript):|\bwww\.|\]\([^)]*\)|\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|org|net|io|dev|app|ai|fr|co|uk|de|xyz|info|ly|me)/\S`)
 	refusedEmailRegex = regexp.MustCompile(`[\w.+-]+@[\w-]+(?:\.[\w-]+)+`)
-	// A web address with no scheme ("example.com", "docs.example.dev"): a link all the same. Only the plain part refuses it,
-	// since the technical part names packages and files ("socket.io").
+	// A web address with no scheme ("example.com", "docs.example.dev"): a link all the same. Only the plain part empties its
+	// field for it, since the technical part names packages and files ("socket.io"); isBareDomain judges what this finds.
 	bareDomainRegex = regexp.MustCompile(`(?i)\b(?:[a-z0-9][a-z0-9-]*\.)+(?:com|org|net|io|dev|app|ai|fr|co|uk|de|xyz|info|ly|me|ru|cn|jp|us|eu|ch|be|nl|it|es|pl|tv|cc|to|gg|sh|in|br|au|ca|nz|se|no|fi|dk|at|gl|cloud|online|site|tech|store|shop|page|link|click|top|biz|ws|sx|so|gov|edu|mil|int|name|pro|club|live|world|news|today|space|website|email|network|digital|zone|fun|icu|vip)\b(?:[^\w-]|$)`)
 	refusedTagRegex = regexp.MustCompile(`(?i)<!--|</?(?:a|abbr|b|big|blockquote|body|br|button|center|code|dd|details|div|dl|dt|em|embed|font|footer|form|h[1-6]|head|header|hr|html|i|iframe|img|input|label|li|link|main|marquee|meta|nav|object|ol|p|pre|s|script|section|small|span|strike|strong|style|sub|summary|sup|svg|table|tbody|td|textarea|th|thead|title|tr|tt|u|ul|video)\b[^>]*>`)
 	mentionAtRegex  = regexp.MustCompile(`(^|[^\w@])@([\w-]+)`)
@@ -72,6 +72,8 @@ var (
 		regexp.MustCompile(`::|->|=>`),
 		regexp.MustCompile(`\b[a-z]{2,}[A-Z][a-z]+[A-Za-z]*\b`),
 	}
+
+	addressOnlyEndings = map[string]bool{"com": true, "org": true, "net": true, "dev": true, "app": true, "xyz": true, "info": true}
 
 	emptyWords = map[string]bool{
 		"": true, "...": true, "…": true, "n/a": true, "na": true, "none": true, "null": true, "nil": true, "unknown": true,
@@ -109,13 +111,15 @@ func cleanField(raw string, kind fieldKind) (string, bool) {
 		return "", false
 	}
 	if kind != fieldTech {
-		if bareDomainRegex.MatchString(raw) {
-			return "", false
-		}
 		for _, re := range codeLikeRegexes {
 			if re.MatchString(raw) {
 				return "", false
 			}
+		}
+		// The field goes, not the answer: what the ticket says stands in for it. After the code check, since "release.sh"
+		// is a file and not a web address.
+		if hasBareDomain(raw) {
+			return "", true
 		}
 	}
 	text := mentionAtRegex.ReplaceAllString(raw, "${1}${2}")
@@ -205,9 +209,26 @@ func limitSentences(text string, count int, maxRunes int) string {
 	return strings.Join(kept, " ")
 }
 
-// cleanFields checks the fields of a text: a refused field fails the whole, a missing one is not shown. The plain part
-// needs a title and at least a goal or what was done.
+// cleanFields checks the fields of an answer: a refused field fails the whole, a missing one is not shown. The plain part
+// needs a title and at least a goal or what was done, unless the web domain that emptied a field is what is missing: the
+// ticket's own text stands in for it (the title in the work, the goal in the window), and only an answer with nothing left
+// at all fails.
 func cleanFields(title string, goal string, done string, tech Tech) (Entry, bool) {
+	e, ok := cleanParts(title, goal, done, tech)
+	if !ok {
+		return Entry{}, false
+	}
+	titleCut, goalCut, doneCut := hasBareDomain(title), hasBareDomain(goal), hasBareDomain(done)
+	if (e.Title == "" && !titleCut) || (e.Goal == "" && e.Done == "" && !goalCut && !doneCut) {
+		return Entry{}, false
+	}
+	if e.Title == "" && e.Goal == "" && e.Done == "" {
+		return Entry{}, false
+	}
+	return e, true
+}
+
+func cleanParts(title string, goal string, done string, tech Tech) (Entry, bool) {
 	var e Entry
 	var ok bool
 	if e.Title, ok = cleanField(title, fieldTitle); !ok {
@@ -231,16 +252,38 @@ func cleanFields(title string, goal string, done string, tech Tech) (Entry, bool
 			return Entry{}, false
 		}
 	}
-	if e.Title == "" || (e.Goal == "" && e.Done == "") {
-		return Entry{}, false
-	}
 	return e, true
 }
 
-// cleanEntryText checks a text read back from the store like an answer: the file is outside wavesrv's control.
+// hasBareDomain: the text names a web address with no scheme. Two things that look like one are not: a capital after the
+// full stop is a sentence that lost its space ("done.In the end"), and a capitalised name before a short ending is a
+// library ("Socket.io"), unless the ending is one only an address has ("Example.com").
+func hasBareDomain(raw string) bool {
+	raw = stripInvisible(strings.ToValidUTF8(raw, ""))
+	for _, found := range bareDomainRegex.FindAllString(raw, -1) {
+		name := strings.TrimRightFunc(found, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
+		if name == strings.ToUpper(name) {
+			return true
+		}
+		labels := strings.Split(name, ".")
+		glued := false
+		for _, label := range labels[1:] {
+			glued = glued || label != strings.ToLower(label)
+		}
+		first := labels[0]
+		library := first != strings.ToLower(first) && !addressOnlyEndings[strings.ToLower(labels[len(labels)-1])]
+		if !glued && !library {
+			return true
+		}
+	}
+	return false
+}
+
+// cleanEntryText checks a text read back from the store like an answer: the file is outside wavesrv's control. A stored
+// text has a title (the store tells a text from a failure by it), and may lack a goal and a done that a domain emptied.
 func cleanEntryText(e Entry) (Entry, bool) {
-	clean, ok := cleanFields(e.Title, e.Goal, e.Done, e.Tech)
-	if !ok {
+	clean, ok := cleanParts(e.Title, e.Goal, e.Done, e.Tech)
+	if !ok || clean.Title == "" {
 		return Entry{}, false
 	}
 	e.Title, e.Goal, e.Done, e.Tech = clean.Title, clean.Goal, clean.Done, clean.Tech

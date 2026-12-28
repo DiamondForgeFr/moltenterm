@@ -30,22 +30,22 @@ var (
 		regexp.MustCompile(`gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}`),
 		regexp.MustCompile(`(?:AKIA|ASIA|AGPA|AIDA|AROA|ANPA|ANVA)[A-Z0-9]{16}`),
 		regexp.MustCompile(`xox[abprs]-[A-Za-z0-9-]{10,}`),
-		regexp.MustCompile(`[spr]k_(?:live|test)_[A-Za-z0-9]{10,}`),
-		regexp.MustCompile(`sk-[A-Za-z0-9_-]{20,}`),
+		// A prefix that starts a word: "task-…" or "disk_…" is no key of "sk-" or "sk_".
+		regexp.MustCompile(`(?:^|[^A-Za-z0-9])[spr]k_(?:live|test)_[A-Za-z0-9]{10,}`),
+		regexp.MustCompile(`(?:^|[^A-Za-z0-9])sk-[A-Za-z0-9_-]{20,}`),
 		regexp.MustCompile(`AIza[0-9A-Za-z_-]{35}`),
 		regexp.MustCompile(`npm_[A-Za-z0-9]{30,}|glpat-[A-Za-z0-9_-]{20,}|hf_[A-Za-z0-9]{30,}|SG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}`),
 		regexp.MustCompile(`eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]*`),
 		keyBeginRegex,
 		keyEndRegex,
-		regexp.MustCompile(`(?i)\b(?:bearer|basic)\s+[A-Za-z0-9._~+/=-]{16,}`),
+		regexp.MustCompile(`(?i)\bbearer\s+[A-Za-z0-9._~+/=-]{16,}`),
 		// A password in an address, with a user or without ("redis://:pw@host").
 		regexp.MustCompile(`[A-Za-z][A-Za-z0-9+.-]*://[^\s/:@]*:[^\s/@]+@`),
-		// A value given to a name that says what it is, by ":", "=", ":=" or "=>": a quoted text of any words, or a run of
-		// the characters a token is made of.
-		regexp.MustCompile("(?i)\\b[\\w.-]*(?:pass(?:word|wd|phrase)?|secret|token|api[_-]?key|apikey|access[_-]?key|private[_-]?key|signing[_-]?key|encryption[_-]?key|credential)[\\w.-]*[\"']?\\s*(?::=|=>|[:=])\\s*(?:[\"'`][^\"'`]{8,}[\"'`]|[A-Za-z0-9+/=_.-]{16,})"),
-		// The headers and the files that hold a login: docker's `"auth": "…"`, `Authorization: …`.
+		// The headers and the files that hold a login: docker's `"auth": "…"`, `Authorization: …`. "Basic" is a word of
+		// prose and of code: it is a credential only after "Authorization".
 		regexp.MustCompile(`(?i)"(?:auth|authorization|identitytoken|registrytoken)"\s*:\s*"[^"\s]{6,}"`),
 		regexp.MustCompile("(?i)\\bauthorization\\s*(?::=|=>|[:=])\\s*[\"'`]?\\S{12,}"),
+		regexp.MustCompile("(?i)\\bauthorization\\b[^\\n]{0,20}?\\bbasic\\s+[A-Za-z0-9+/=]{8,}"),
 		// A long literal given to a call whose name says it takes a secret: setPassword("…"), getSecret('…').
 		regexp.MustCompile("(?i)\\b[\\w.]*(?:pass(?:word|wd|phrase)?|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|credential)\\w*\\s*\\(\\s*[\"'`][^\"'`\\s]{12,}[\"'`]"),
 	}
@@ -59,10 +59,10 @@ var (
 	// An address is dropped from a text further on, so a long path in it is not taken for a secret.
 	addressRegex = regexp.MustCompile(`(?i)\b(?:https?|ftp|file)://[^\s"'<>)\]]+|\bwww\.\S+`)
 
-	// The lines of a commit or a text that name a person: a trailer (Signed-off-by, Co-authored-by, Reviewed-by, Cc…), and,
-	// without the colon, the words that claim an approval ("Reviewed by Sam"). "Tested by adding a case" is a sentence of
-	// the text and stays.
-	trailerRegex = regexp.MustCompile(`(?i)^\s*(?:[a-z][a-z0-9]*(?:[- ][a-z0-9]+)*[- ]by\s*:|(?:cc|bcc|reviewed-on|molten-agent)\s*:|(?:reviewed|approved|acked|signed[- ]off|co-?authored)[ -]by\b)`)
+	// The lines of a commit or a text that name a person: the known trailers (Signed-off-by, Co-authored-by, Reviewed-by,
+	// Acked-by, Tested-by, Reported-by, Suggested-by, Helped-by, Cc…), and, without the colon, the words that claim an
+	// approval ("Reviewed by Sam"). Any other "… by:" is a sentence of the text and stays, as does "Tested by adding a case".
+	trailerRegex = regexp.MustCompile(`(?i)^\s*(?:(?:signed[- ]off|co-?authored|reviewed|acked|tested|reported|suggested|helped)[- ]by\s*:|(?:cc|bcc|reviewed-on|molten-agent)\s*:|(?:reviewed|approved|acked|signed[- ]off|co-?authored)[ -]by\b)`)
 )
 
 // stripInvisible drops what cannot be read and can carry a hidden word: the format characters (zero-width, bidirectional
@@ -110,6 +110,9 @@ func secretLine(line string) bool {
 		if re.MatchString(line) {
 			return true
 		}
+	}
+	if namedSecret(line) || proseSecret(line) {
+		return true
 	}
 	for _, run := range opaqueRegex.FindAllString(addressRegex.ReplaceAllString(line, " "), -1) {
 		if opaqueRun(run) {

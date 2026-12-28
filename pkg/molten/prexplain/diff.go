@@ -63,6 +63,9 @@ type diffFile struct {
 	kind      int
 	// left: why the file is not shown (left…), "" when it is.
 	left string
+	// number is the file's place in the list, from 1: MoltenTerm's own word for it, which the diff of the file repeats
+	// instead of the name somebody gave it.
+	number int
 }
 
 type ghFile struct {
@@ -153,6 +156,8 @@ func classifyPath(p string) (int, string) {
 		case secretDirs[dir]:
 			return kindOther, leftSecret
 		case dir == ".docker" && base == "config.json", dir == "gh" && i > 0 && dirs[i-1] == ".config" && base == "hosts.yml":
+			return kindOther, leftSecret
+		case dir == "config" && (base == "database.yml" || base == "database.yaml"):
 			return kindOther, leftSecret
 		}
 	}
@@ -338,7 +343,8 @@ func planDiff(files []ghFile, total int) diff {
 		return a.path < b.path
 	})
 	remaining := maxDiffRunes
-	for _, f := range candidates {
+	for i, f := range candidates {
+		f.number = i + 1
 		if len(d.listed) < maxListedFiles {
 			d.listed = append(d.listed, f)
 		} else {
@@ -377,10 +383,17 @@ func pathWords(name string) string {
 	return milestones.CutRunes(milestones.OneLine(milestones.WithoutPersonalData(stripInvisible(name))), maxPathRunes)
 }
 
-func (f diffFile) label() string {
-	text := pathWords(f.path) + " (" + safeStatus(f.status) + ", +" + strconv.Itoa(f.additions) + " -" + strconv.Itoa(f.deletions) + ")"
+// facts is what MoltenTerm knows of a file: its status and its counts.
+func (f diffFile) facts() string {
+	return safeStatus(f.status) + ", +" + strconv.Itoa(f.additions) + " -" + strconv.Itoa(f.deletions)
+}
+
+// names are the names the pull request gave the file, quoted: they are a stranger's words, so they stand between quotes on
+// the line, after what MoltenTerm says of the file.
+func (f diffFile) names() string {
+	text := "name given by the pull request: " + quoted(pathWords(f.path))
 	if f.oldPath != "" && f.oldPath != f.path {
-		text += " from " + pathWords(f.oldPath)
+		text += ", renamed from " + quoted(pathWords(f.oldPath))
 	}
 	return text
 }
