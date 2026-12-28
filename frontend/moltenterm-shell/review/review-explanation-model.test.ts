@@ -109,7 +109,8 @@ describe("the kind of a ticket", () => {
 
 describe("the text of a ticket as a goal", () => {
     it("takes the first paragraph that says something, without markup", () => {
-        const body = "<!-- note -->\n## Context\n\nGive **invoices** a [logo](https://x.invalid).\nSecond line.\n\n## Done when\n- a thing";
+        const body =
+            "<!-- note -->\n## Context\n\nGive **invoices** a [logo](https://x.invalid).\nSecond line.\n\n## Done when\n- a thing";
         expect(plainGoal(body)).toBe("Give invoices a logo. Second line.");
     });
 
@@ -198,7 +199,11 @@ describe("Explanation for each shape of ticket", () => {
     });
 
     it("a PR that delivers a part of its ticket says so, and links the ticket", () => {
-        const f = facts({ closing: [], ticket: 410, tickets: [ticket({ number: 410, title: "Export", url: "u410", type: "sf-story", closes: false })] });
+        const f = facts({
+            closing: [],
+            ticket: 410,
+            tickets: [ticket({ number: 410, title: "Export", url: "u410", type: "sf-story", closes: false })],
+        });
         const view = buildExplanation(en, input({ facts: f }));
         expect(view.kind).toBe("feature");
         expect(view.ref).toBe("Ticket #410");
@@ -225,7 +230,14 @@ describe("Explanation for each shape of ticket", () => {
     });
 
     it("a PR with no ticket is told from the PR itself", () => {
-        const f = facts({ closing: [], ticket: undefined, tickets: [], ticketsread: false, body: "Bumps postcss from 8.5.1 to 8.5.4.", headref: "deps/postcss" });
+        const f = facts({
+            closing: [],
+            ticket: undefined,
+            tickets: [],
+            ticketsread: false,
+            body: "Bumps postcss from 8.5.1 to 8.5.4.",
+            headref: "deps/postcss",
+        });
         const view = buildExplanation(en, input({ facts: f, headref: "deps/postcss", prTitle: "Bump postcss" }));
         expect(view.kind).toBe("change");
         expect(view.ref).toBe("No ticket");
@@ -256,7 +268,12 @@ describe("Explanation for each shape of ticket", () => {
         expect(view.kindLabel).toBe("Sous-tâche");
         expect(view.part?.lead).toBe("Partie 2 sur 3 de");
         expect(view.agentText).toBe("par Augustin");
-        expect(buildExplanation(fr, input({ facts: facts({ closing: [], tickets: [] , ticketsread: false, ticket: undefined }) })).ref).toBe("Sans ticket");
+        expect(
+            buildExplanation(
+                fr,
+                input({ facts: facts({ closing: [], tickets: [], ticketsread: false, ticket: undefined }) })
+            ).ref
+        ).toBe("Sans ticket");
     });
 });
 
@@ -274,7 +291,10 @@ describe("where the words of the step come from", () => {
     });
 
     it("an absent field shows no row and an empty one neither", () => {
-        const view = buildExplanation(en, input({ explanation: { ...ready, tech: { cause: " ", fix: "One module." } } }));
+        const view = buildExplanation(
+            en,
+            input({ explanation: { ...ready, tech: { cause: " ", fix: "One module." } } })
+        );
         expect(view.tech.map((r) => r.id)).toEqual(["fix"]);
         expect(buildExplanation(en, input({ explanation: { ...ready, tech: undefined } })).tech).toEqual([]);
     });
@@ -397,7 +417,10 @@ describe("the size and the files come from GitHub", () => {
     it("keeps the panel's ticket when GitHub did not answer for the tickets", () => {
         const view = buildExplanation(
             en,
-            input({ facts: facts({ ticketsread: false, tickets: [] }), panel: { number: 414, title: "From the panel", type: "sf-issue" } })
+            input({
+                facts: facts({ ticketsread: false, tickets: [] }),
+                panel: { number: 414, title: "From the panel", type: "sf-issue" },
+            })
         );
         expect(view.kind).toBe("fix");
         expect(view.title).toBe("From the panel");
@@ -429,5 +452,36 @@ describe("what a row of the Integration panel says of the ticket and the agent",
         expect(panelOf({ agents: [{ firstname: "Marion" }] })).toEqual({ agent: "Marion" });
         expect(panelOf({ ticket: 0 })).toEqual({ agent: "" });
         expect(panelOf(undefined)).toEqual({ agent: "" });
+    });
+});
+
+describe("what the merge leaves to the ticket (#3137)", () => {
+    const fate = (over: Partial<ExplainInput>, t = en) => buildExplanation(t, input(over)).fate;
+
+    it("says a ticket the pull request does not finish stays open, a part of a bigger one included", () => {
+        const open = "This pull request does not finish Ticket #414: it stays open after the merge.";
+        expect(fate({ facts: facts({ closing: [], tickets: [ticket({ closes: false })] }) })).toBe(open);
+        expect(fate({ facts: facts({ closing: [], tickets: [ticket({ closes: false, parent })] }) })).toBe(open);
+        expect(fate({ facts: facts({ closing: [], tickets: [ticket()] }) }, fr)).toBe(
+            "Cette PR ne termine pas le ticket #414\u00a0: il restera ouvert après la fusion."
+        );
+    });
+
+    it("says it when the pull request has no ticket", () => {
+        const none = facts({ closing: [], ticket: undefined, tickets: [], ticketsread: false });
+        expect(fate({ facts: none })).toBe("This pull request is linked to no ticket: the merge closes none.");
+    });
+
+    it("says nothing when the ticket is closed by the merge, or closed already", () => {
+        expect(fate({})).toBe("");
+        expect(fate({ facts: facts({ closing: [], tickets: [ticket({ state: "closed" })] }) })).toBe("");
+        const two = [ticket(), ticket({ number: 420 })];
+        expect(fate({ facts: facts({ closing: [414, 420], tickets: two }) })).toBe("");
+    });
+
+    it("never tells a ticket that could not be read as absent", () => {
+        expect(fate({ facts: null })).toBe("");
+        expect(fate({ facts: facts({ closing: [], ticket: 414, tickets: [], ticketsread: false }) })).toBe("");
+        expect(fate({ facts: null, panel: { number: 414 } })).toBe("");
     });
 });

@@ -3,7 +3,7 @@
 
 // The Validate window as three steps (FR-REV-038) on invented data: the product's own window (ValidateSheet) over a model
 // whose reads are answered here, so nothing merges and no backend is asked. Query parameters choose what shows:
-// ?step=explain|merge|cleanup (the step the developer went to), ?shape=part|fix|story|many|none|odd (the ticket shapes of
+// ?step=explain|merge|cleanup (the step the developer went to), ?shape=part|partial|fix|story|many|none|odd (the ticket shapes of
 // the Explanation), ?state=plan|problem|conflict|stacked|queued|running|merged|needs|kept|notrun|running-cleanup,
 // ?rebase=asking|asked|failed (what became of Rebase with the agent), ?written=1 (the explanation the agent wrote),
 // ?theme=light, ?lang=fr, ?width=360 (a narrow window). The technical summary opens with a click: the preview has no
@@ -95,6 +95,8 @@ function tickets(): ExplainTicket[] {
             ];
         case "none":
             return [];
+        case "partial":
+            return [ticket({ closes: false })];
         case "odd":
             return [ticket({ type: "Initiative" })];
     }
@@ -117,7 +119,7 @@ const Facts: ExplainFacts = {
         { path: "server/settings/logo-upload.ts", additions: 30, deletions: 0 },
         { path: "server/invoices/invoice-pdf.test.ts", additions: 24, deletions: 3 },
     ],
-    closing: tickets().map((t) => t.number),
+    closing: Shape === "partial" ? [] : tickets().map((t) => t.number),
     ticket: tickets()[0]?.number,
     tickets: tickets(),
     ticketsread: true,
@@ -346,7 +348,7 @@ const model = new ReviewValidateModel(atom(Pr), stateAtom, {
     reviewNewCommits: async () => {},
     assistedReview: async () => false,
     showFile: async () => {},
-    panel: { agent: "Augustin", ticket: { number: 414, title: tickets()[0]?.title } },
+    panel: { agent: "Augustin", ticket: Shape === "none" ? undefined : { number: 414, title: tickets()[0]?.title } },
     rebase: {
         ask: async () => ({ kind: "asked", name: "Augustin", text: phrase("reviews.rebase.asked", { name: "Augustin" }) }),
         asked: () => null,

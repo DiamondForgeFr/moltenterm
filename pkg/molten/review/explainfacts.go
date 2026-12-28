@@ -280,6 +280,10 @@ func (m *Merger) ExplainFacts(ctx context.Context, req ExplainFactsRequest) (Exp
 		return ExplainFacts{}, fmt.Errorf("gh pr view did not answer pull request #%d", req.Number)
 	}
 	closing := closingOf(req.Repo, pr.ghMergePr)
+	if closing == nil {
+		// A nil slice is null in JSON, and the window reads a list (#3137).
+		closing = []int{}
+	}
 	ticket := req.Ticket
 	if ticket <= 0 {
 		ticket, _ = ticketref.OfPr(req.Dir, closing, pr.HeadRefName)

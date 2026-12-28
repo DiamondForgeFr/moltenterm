@@ -12513,6 +12513,10 @@
                 "ofSome": "Part of",
                 "delivers": "Delivers a part of"
             },
+            "fate": {
+                "open": "This pull request does not finish Ticket #{number}: it stays open after the merge.",
+                "none": "This pull request is linked to no ticket: the merge closes none."
+            },
             "note": {
                 "none": "The explanation is not written yet: here is the ticket's text.",
                 "prtext": "The explanation is not written yet: here is the text of the pull request, which has no ticket.",

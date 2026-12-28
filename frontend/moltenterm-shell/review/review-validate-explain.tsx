@@ -166,6 +166,11 @@ export function ExplainStep(props: ExplainStepProps) {
                     <TicketLink label={view.part.label} url={view.part.url} /> {view.part.title}
                 </div>
             ) : null}
+            {view.fate ? (
+                <div className="mt-1 text-12 leading-[18px] text-secondary" data-testid="validate-fate">
+                    {view.fate}
+                </div>
+            ) : null}
             <h2
                 ref={headingRef}
                 tabIndex={-1}

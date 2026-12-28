@@ -61,6 +61,8 @@ export type ExplanationView = {
     ref: string;
     agentText: string;
     part?: ExplainPartLine;
+    // What the merge leaves to the ticket when it does not close it, or that the PR has none; "" when it closes it.
+    fate: string;
     title: string;
     goal: string;
     done: string;
@@ -296,6 +298,17 @@ function partLine(
     return undefined;
 }
 
+// Said only once GitHub's facts or the panel's row tell it: an unread ticket is never told as absent.
+function fateOf(t: Translate, input: ExplainInput, primary: ExplainTicket | undefined): string {
+    const { facts, panel } = input;
+    if (primary) {
+        return closesTicket(primary, facts, panel) || primary.state === "closed"
+            ? ""
+            : t("review.validate.fate.open", { number: primary.number });
+    }
+    return facts != null && !facts.ticket && facts.closing.length === 0 ? t("review.validate.fate.none") : "";
+}
+
 function noteOf(t: Translate, input: ExplainInput, hasTicket: boolean): ExplainNote | undefined {
     const e = input.explanation;
     const ask = (key: string) => (input.canAsk ? t(key, { language: input.language }) : "");
@@ -392,6 +405,7 @@ export function buildExplanation(t: Translate, input: ExplainInput): Explanation
         ref,
         agentText: input.agent ? t("review.validate.byAgent", { agent: input.agent }) : "",
         part,
+        fate: many ? "" : fateOf(t, input, primary),
         title: written?.title?.trim() || fallbackTitle,
         goal: written?.goal?.trim() || fallbackGoal,
         done: written?.done?.trim() ?? "",
