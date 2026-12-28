@@ -10,7 +10,9 @@ import type { PlaceFamily, PlaceFamilyPart } from "../review/review-place-model"
 import type { TicketGroup, TicketPart } from "./reviews-ticket-model";
 
 function mineOf(part: TicketPart, prNumber: number): boolean {
-    return part.pr?.number === prNumber || part.prNumber === prNumber || (part.kind === "pr" && part.number === prNumber);
+    return (
+        part.pr?.number === prNumber || part.prNumber === prNumber || (part.kind === "pr" && part.number === prNumber)
+    );
 }
 
 // The ticket group a pull request is a part of: the card of its ticket, when the panel has one.

@@ -183,7 +183,9 @@ describe("a ticket delivered in several parts", () => {
     });
 
     it("lists each part with its state, this one marked", () => {
-        const view = place(ticket(), { family: fiveParts({ parts: fiveParts().parts.map((p) => (p.number === 3087 ? { ...p, draft: true } : p)) }) });
+        const view = place(ticket(), {
+            family: fiveParts({ parts: fiveParts().parts.map((p) => (p.number === 3087 ? { ...p, draft: true } : p)) }),
+        });
         expect(view.parts?.rows.map((r) => [r.word, r.mark, r.state])).toEqual([
             ["PR #3080", "merged", "Merged"],
             ["PR #3081", "merged", "Merged"],
@@ -304,9 +306,13 @@ describe("what the merge leaves", () => {
 
     it("a sub-ticket the merge closes is finished, and its ticket stays open while it misses sub-tickets", () => {
         const sub = ticket({ type: "sf-task", parent: above({ counts: { done: 1, total: 3 } }) });
-        expect(place(sub).end).toBe("The merge finishes sub-ticket #3069. Ticket #3060 stays open: it misses 1 sub-ticket.");
+        expect(place(sub).end).toBe(
+            "The merge finishes sub-ticket #3069. Ticket #3060 stays open: it misses 1 sub-ticket."
+        );
         const wide = ticket({ type: "sf-task", parent: above({ counts: { done: 1, total: 5 } }) });
-        expect(place(wide).end).toBe("The merge finishes sub-ticket #3069. Ticket #3060 stays open: it misses 3 sub-tickets.");
+        expect(place(wide).end).toBe(
+            "The merge finishes sub-ticket #3069. Ticket #3060 stays open: it misses 3 sub-tickets."
+        );
     });
 
     it("a ticket the merge leaves open says so, in French with the no-break space", () => {
@@ -364,7 +370,9 @@ describe("several tickets, and none", () => {
         const view = place(undefined, { facts: null });
         expect(view.levels.map((l) => l.kind)).toEqual(["pr"]);
         expect(view.end).toBe("");
-        const unread = place(undefined, { facts: facts({ closing: [], ticket: 3069, tickets: [], ticketsread: false }) });
+        const unread = place(undefined, {
+            facts: facts({ closing: [], ticket: 3069, tickets: [], ticketsread: false }),
+        });
         expect(unread.levels.map((l) => l.kind)).toEqual(["pr"]);
         expect(unread.end).toBe("");
     });
