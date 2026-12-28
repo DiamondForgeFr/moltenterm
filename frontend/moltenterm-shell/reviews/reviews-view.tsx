@@ -7,7 +7,8 @@
 // is (#1061, #1876): Needs you, Ready to merge, In progress, With the agents, then Upcoming, Notes and Recently merged; the header's control
 // sorts them by state or by merge order. The numbered merge queue sits at the top of Yours (#1062), once two PRs at
 // least can merge now, with the one message after a merge or a merge queue (#3122, reviews-report.tsx); the others say on their card why they wait (#1211). A hovered or focused card lights up the cards it conflicts with. Cards move instead of jumping
-// when they arrive, leave, reorder or change section (#1063, reviews-motion.tsx). A card opens the PR's assisted review; the keyboard walks the cards of the
+// when they arrive, leave, reorder or change section (#1063, reviews-motion.tsx). A click on a card opens the PR's explanation, in a window over the panel (#3141,
+// reviews-explanation-window.tsx), or the Validate window when it can be merged now; the keyboard walks the cards of the
 // open sections (arrows, Home, End) and Enter opens one.
 
 import { atoms, getBlockMetaKeyAtom } from "@/app/store/global";
@@ -48,6 +49,7 @@ import { ReviewRow } from "./reviews-card";
 import { busyAgentOf, heldByFix, TurnTitleKeys, type CardTurn } from "./reviews-card-model";
 import { CheckAgentsButton, CheckAgentsReport, useCheckAgents } from "./reviews-check";
 import { useReviews } from "./reviews-client";
+import { rowOpening } from "./reviews-explanation-rules";
 import { EdgeWhere, ForecastLinks } from "./reviews-forecast";
 import { useForecastAnswer, useForecastWatch } from "./reviews-forecast-client";
 import { forecastRequestOf, forecastStatus } from "./reviews-forecast-model";
@@ -57,6 +59,7 @@ import { LeftoverOwnerCard } from "./reviews-leftover-owner";
 import { leftoverOwnerCard, leftoverTurnRows } from "./reviews-leftover-owner-model";
 import { leftoverRows } from "./reviews-leftovers-model";
 import { LegendButton } from "./reviews-legend";
+import { ReviewsMerges } from "./reviews-merges";
 import {
     nextRow,
     rebaseAskKey,
@@ -86,6 +89,7 @@ import {
     waitsForYou,
 } from "./reviews-owners-model";
 import { useViewScope, ViewScope } from "./reviews-owners-store";
+import { groupOfPr, placeFamilyOf } from "./reviews-place-family";
 import { NoneOpenSection, ProjectTail } from "./reviews-project-tail";
 import {
     AllProjects,
@@ -167,6 +171,10 @@ const SecurityFixBlock = lazy(() => import("./reviews-security-fix").then((m) =>
 const AllProjectsList = lazy(() => import("./reviews-projects").then((m) => ({ default: m.AllProjectsList })));
 const ProjectWithoutFolder = lazy(() =>
     import("./reviews-projects").then((m) => ({ default: m.ProjectWithoutFolder }))
+);
+// The window a click on a row opens (FR-REV-040) loads with that first click, not with the start-up.
+const ExplanationWindow = lazy(() =>
+    import("./reviews-explanation-window").then((m) => ({ default: m.ExplanationWindow }))
 );
 
 export function ReviewsView({ model }: ViewComponentProps<ReviewsViewModel>) {
@@ -381,6 +389,7 @@ function ReviewsList({
     const word = useWordPhrase();
     const model = ReviewsModel.getInstance();
     const focus = useAtomValue(model.focusAtom);
+    const explain = useAtomValue(model.explainSheetAtom);
     const asks = useAtomValue(model.rebaseAsksAtom);
     const readied = useAtomValue(model.readiedAtom);
     const reports = MergeReports.getInstance();
@@ -744,7 +753,16 @@ function ReviewsList({
         }
         listRef.current?.querySelector<HTMLElement>(`[data-pr="${selected}"]`)?.scrollIntoView?.({ block: "nearest" });
     }, [selected, folds]);
-    const openReview = (pr: ReviewPr) => fireAndForget(() => model.openPullRequestReview(dir, pr, answer.repo));
+    const familyOf = (pr: ReviewPr) => placeFamilyOf(groupOfPr(tickets, pr.number), pr.number);
+    // A click on a row, or Enter on it (FR-REV-040): the window with the pull request's explanation opens over the panel; a
+    // pull request that can be merged now opens the Validate window, on its Explanation.
+    const openRow = (pr: ReviewPr) => {
+        if (rowOpening(cards[pr.number]) === "validate") {
+            model.openValidate(dir, pr, answer.repo, blockId, familyOf(pr));
+            return;
+        }
+        model.openExplanation(dir, pr, answer.repo, blockId);
+    };
     // A queue step brings its card into view, unfolding its section, and focuses it.
     const goToCard = (number: number) => {
         const turn = sectionOf(sections, number);
@@ -805,7 +823,7 @@ function ReviewsList({
             const pr = rows.find((r) => r.number === current);
             if (pr != null) {
                 e.preventDefault();
-                openReview(pr);
+                openRow(pr);
             }
         }
     };
@@ -816,8 +834,8 @@ function ReviewsList({
         selected: selected === pr.number,
         marked: marked === pr.number,
         onSelect: () => setSelected(pr.number),
-        onOpen: () => openReview(pr),
-        onValidate: () => model.openValidate(dir, pr, answer.repo, blockId),
+        onOpen: () => openRow(pr),
+        onValidate: () => model.openValidate(dir, pr, answer.repo, blockId, familyOf(pr)),
         onAskRebase: () => model.askRebase(dir, pr, answer.repo),
         onInvestigate: () => model.investigate(dir, pr, answer.repo),
         rebaseAsk: asks[rebaseAskKey(dir, pr.number)],
@@ -860,7 +878,7 @@ function ReviewsList({
                                 selected={home && selected === pr.number}
                                 marked={home && marked === pr.number}
                                 onSelect={() => setSelected(pr.number)}
-                                onOpen={() => openReview(pr)}
+                                onOpen={() => openRow(pr)}
                             />
                         );
                     }
@@ -986,10 +1004,52 @@ function ReviewsList({
         batchRunning ? "batch" : "",
         shown ? queue.steps.map((s) => `${s.number}${s.merged ? "m" : ""}`).join(" ") : "",
     ].join("|");
+    // The window a row's click opened follows what this list says of the pull request now: its state, its place, its
+    // main action. One that left the list says what became of it.
+    const explained =
+        explain != null && explain.dir === dir && (!explain.blockId || explain.blockId === blockId) ? explain : null;
+    const closeExplanation = () => {
+        const number = explained?.number;
+        model.closeExplanation();
+        // The dialog gives the keyboard back to the element that opened it; the row may have been drawn again since.
+        requestAnimationFrame(() => {
+            const active = document.activeElement;
+            if (active != null && active !== document.body) {
+                return;
+            }
+            listRef.current?.querySelector<HTMLElement>(`[data-pr="${number}"]`)?.focus();
+        });
+    };
+    const explainedPr = explained != null ? listedAll.find((pr) => pr.number === explained.number) : null;
+    // Leaving the list leaves its window: nothing keeps listening to a pull request nobody looks at.
+    useEffect(
+        () => () => {
+            const open = globalStore.get(model.explainSheetAtom);
+            if (open != null && open.dir === dir && (!open.blockId || open.blockId === blockId)) {
+                model.closeExplanation();
+            }
+        },
+        [model, dir, blockId]
+    );
     // A narrow panel keeps less room round its blocks (5 px, as the Settings page does on a narrow page): the tiles still
     // clear its edge, and a card keeps the width its tags need.
     return (
         <div className="@container/reviews flex min-h-0 flex-1 flex-col">
+            {explained != null ? (
+                <Suspense fallback={null}>
+                    <ExplanationWindow
+                        sheet={explained}
+                        row={explainedPr != null ? { ...rowProps(explainedPr), family: familyOf(explainedPr) } : null}
+                        gone={
+                            mergedNumbers.includes(explained.number) ||
+                            ReviewsMerges.getInstance().isMerged(dir, explained.number)
+                                ? "merged"
+                                : "closed"
+                        }
+                        onClose={closeExplanation}
+                    />
+                </Suspense>
+            ) : null}
             <div
                 ref={listRef}
                 className="df-tile-room relative flex min-h-0 flex-1 flex-col gap-4 overflow-auto py-3 outline-none @max-[28rem]/reviews:[--df-tile-room:5px]"

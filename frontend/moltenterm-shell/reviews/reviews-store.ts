@@ -34,7 +34,13 @@ import {
 } from "../review/review-client";
 import { MoltentermReviewView } from "../review/review-model";
 import { showPanel } from "../review/review-panels";
-import { openSheetValidate, ReviewValidateHost, ReviewValidateModel } from "../review/review-validate-model";
+import type { PlaceFamily } from "../review/review-place-model";
+import {
+    openSheetExplanation,
+    openSheetValidate,
+    ReviewValidateHost,
+    ReviewValidateModel,
+} from "../review/review-validate-model";
 import { DurableSessions } from "../sessions/sessions-store";
 import { AgentChoiceAnswer, agentChoiceOf, agentStartOf, askAgentChoice, showStartedAgent } from "./agent-choice";
 import { askAssistedReview } from "./assisted-review-ask";
@@ -69,6 +75,17 @@ export type ReviewsFocus = { dir: string; number: number; branch?: string; at: n
 
 export type ReviewsValidateSheet = { model: ReviewValidateModel; blockId?: string };
 
+// The window a row's click opens (FR-REV-040): the explanation's model, the pull request it is for, and how it follows the
+// row's newer state.
+export type ReviewsExplainSheet = {
+    model: ReviewValidateModel;
+    blockId?: string;
+    dir: string;
+    repo: string;
+    number: number;
+    follow: (next: ReviewPrInfo) => void;
+};
+
 export type ReviewsGroupAsk = { dir: string; numbers: number[]; at: number };
 
 export class ReviewsModel {
@@ -82,6 +99,9 @@ export class ReviewsModel {
     // A row's Validate sheet, open with no Review tab (#707), in the Reviews panel blockId.
     validateSheetAtom = atom(null) as PrimitiveAtom<ReviewsValidateSheet>;
     stopSheet: () => void = null;
+    // The window a row's click opens (FR-REV-040), in the Reviews panel blockId.
+    explainSheetAtom = atom(null) as PrimitiveAtom<ReviewsExplainSheet>;
+    stopExplain: () => void = null;
     // The check-and-finish asks still open, by rebaseAskKey (#1779).
     finishAsks = new Map<string, Promise<RebaseOutcome>>();
     // What a hand-off found out of date (#2145, FR-REV-022 AC22), by rebaseAskKey: the line the card keeps until its
@@ -192,19 +212,20 @@ export class ReviewsModel {
 
     // A row's Validate (#683, #707): the Validate sheet opens in place, over this tab, with no Review tab; it shows the
     // plan, and merging stays the developer's click there. blockId is the Reviews panel that shows it.
-    openValidate(dir: string, pr: ReviewPr, repo?: string, blockId?: string) {
+    openValidate(dir: string, pr: ReviewPr, repo?: string, blockId?: string, family?: PlaceFamily) {
         const repoName = repo || repoOfPrUrl(pr?.url);
         // A PR MoltenTerm merged (#898) offers no validation, even from a row drawn before the merge.
         if (!dir || pr == null || !repoName || ReviewsMerges.getInstance().isMerged(dir, pr.number)) {
             return;
         }
         this.closeValidateSheet();
+        this.closeExplanation();
         wireExplanationSource();
         const opened = openSheetValidate(
             reviewPrInfo(dir, pr, repoName),
             () => this.openPullRequestReview(dir, pr, repoName),
             {
-                panel: panelOf(pr),
+                panel: { ...panelOf(pr), family },
                 assistedReview: () => this.openAssistedReview(dir, pr, repoName),
                 showFile: (path) => this.openPullRequestReview(dir, pr, repoName, path),
                 rebase: this.rebaseGestureOf(dir, pr, repoName),
@@ -243,6 +264,48 @@ export class ReviewsModel {
         this.stopSheet = null;
         stop?.();
         globalStore.set(this.validateSheetAtom, null);
+    }
+
+    // A click on a pull request's row (FR-REV-040): the window with its explanation opens in place, over this tab, in the
+    // Reviews panel blockId. It asks nothing of the pull request and merges nothing; its own buttons are the review's.
+    openExplanation(dir: string, pr: ReviewPr, repo?: string, blockId?: string) {
+        const repoName = repo || repoOfPrUrl(pr?.url);
+        if (!dir || pr == null || !repoName) {
+            return;
+        }
+        this.closeExplanation();
+        wireExplanationSource();
+        const opened = openSheetExplanation(reviewPrInfo(dir, pr, repoName), {
+            panel: panelOf(pr),
+            assistedReview: () => this.openAssistedReview(dir, pr, repoName),
+            showFile: (path) => this.openPullRequestReview(dir, pr, repoName, path),
+            openReview: () => this.openPullRequestReview(dir, pr, repoName),
+        });
+        // A file opened or the review chosen closes the window through the model: the sheet follows it.
+        const unsub = globalStore.sub(opened.model.validateAtom, () => {
+            if (!globalStore.get(opened.model.validateAtom).open) {
+                this.closeExplanation();
+            }
+        });
+        this.stopExplain = () => {
+            unsub();
+            opened.stop();
+        };
+        globalStore.set(this.explainSheetAtom, {
+            model: opened.model,
+            blockId,
+            dir,
+            repo: repoName,
+            number: pr.number,
+            follow: opened.follow,
+        });
+    }
+
+    closeExplanation() {
+        const stop = this.stopExplain;
+        this.stopExplain = null;
+        stop?.();
+        globalStore.set(this.explainSheetAtom, null);
     }
 
     // A row's Ask for a rebase (#683): the agent on the PR's branch gets it. With none there, the developer chooses how
