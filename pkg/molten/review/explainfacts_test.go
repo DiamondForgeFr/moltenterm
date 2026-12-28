@@ -221,6 +221,41 @@ func TestExplainFactsAsksForTheTicketOfTheRowAndTheOnesTheBodyCloses(t *testing.
 	}
 }
 
+// The tickets a PR is for are the one of the row and the ones it closes, by GitHub's references or a closing keyword of the
+// body. A ticket the text only mentions is not one: the window tells what the merge leaves of the tickets that are (#3141).
+func TestExplainFactsDoesNotTakeATicketTheTextOnlyMentionsForOneThePrIsFor(t *testing.T) {
+	t.Parallel()
+	pr := strings.Replace(explainPrAnswer, `"closingIssuesReferences": [{"number": 11}]`, `"closingIssuesReferences": []`, 1)
+	pr = strings.Replace(pr, `"title": "Show a preview"`, `"title": "Show a preview (see #36)"`, 1)
+	pr = strings.Replace(pr, `Part of the export.\n\nCloses #11\n`,
+		`See #31.\nRelated to #32 and part of #33. Refs #34, depends on #35.\n\nCloses #12\n`, 1)
+	gh := &explainGh{pr: pr, issue: `{"data":{"repository":{}}}`}
+	m := MakeMerger(MakeStore(t.TempDir()), gh.run, nil)
+	facts, err := m.ExplainFacts(context.Background(), ExplainFactsRequest{PrKey: PrKey{Repo: testRepo, Number: 7}, Dir: t.TempDir(), Ticket: 11})
+	if err != nil {
+		t.Fatalf("ExplainFacts: %v", err)
+	}
+	if !reflect.DeepEqual(facts.Closing, []int{12}) || facts.Ticket != 11 {
+		t.Fatalf("closing = %v ticket = %d, want only the body's keyword [12] and the row's 11", facts.Closing, facts.Ticket)
+	}
+	query := ""
+	for _, c := range gh.snapshot() {
+		if c[0] == "api" {
+			query = strings.Join(c, " ")
+		}
+	}
+	for _, alias := range []string{"t11:issue(number:11)", "t12:issue(number:12)"} {
+		if !strings.Contains(query, alias) {
+			t.Fatalf("the tickets query does not read %s: %s", alias, query)
+		}
+	}
+	for _, mentioned := range []string{"t31:", "t32:", "t33:", "t34:", "t35:", "t36:"} {
+		if strings.Contains(query, mentioned) {
+			t.Fatalf("a ticket the text only mentions is read as one the PR is for (%s): %s", mentioned, query)
+		}
+	}
+}
+
 func TestExplainFactsKeepsAPrWithoutATicketAlone(t *testing.T) {
 	t.Parallel()
 	pr := strings.Replace(explainPrAnswer, `"closingIssuesReferences": [{"number": 11}]`, `"closingIssuesReferences": []`, 1)

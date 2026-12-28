@@ -170,7 +170,10 @@ export function plainGoal(text: string | undefined, cap = GoalCap): string {
     return `${(space > cap / 2 ? cut.slice(0, space) : cut).replace(/[\s,;:.]+$/, "")}…`;
 }
 
-// What the PR's tickets are: the fresh read when it answered, else what the Integration panel read.
+// What the PR's tickets are: the fresh read when it answered, else what the Integration panel read. The ones the PR is for are
+// the ticket of its row (or its branch) and the ones it closes, by GitHub's references or a closing keyword of its body
+// (ExplainFacts, pkg/molten/review/explainfacts.go): the text of the body is never read for numbers here, so a ticket it only
+// mentions ("See #N", "Part of #N") is none of them.
 export function ticketsOf(facts: ExplainFacts | null, panel: ExplainPanelTicket | undefined): ExplainTicket[] {
     if (facts?.ticketsread && facts.tickets.length > 0) {
         return facts.tickets;
