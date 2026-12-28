@@ -11,7 +11,15 @@ import type { PlaceView } from "./review-place-model";
 
 const View: PlaceView = {
     levels: [
-        { key: "e", kind: "epic", word: "Epic #3067", title: "Invoices", count: "2 tickets done of 6", me: false, depth: 0 },
+        {
+            key: "e",
+            kind: "epic",
+            word: "Epic #3067",
+            title: "Invoices",
+            count: "2 tickets done of 6",
+            me: false,
+            depth: 0,
+        },
         {
             key: "t",
             kind: "ticket",
@@ -79,7 +87,10 @@ describe("the place tree", () => {
         expect(html.match(/data-mark="/g)).toHaveLength(5);
         expect(html).toContain('role="img"');
         expect(html).toContain('aria-label="3 parts merged of 5. This pull request is part 4."');
-        const pips = html.slice(html.indexOf('data-testid="place-pips"'), html.indexOf('data-testid="place-parts-toggle"'));
+        const pips = html.slice(
+            html.indexOf('data-testid="place-pips"'),
+            html.indexOf('data-testid="place-parts-toggle"')
+        );
         expect(pips.match(/aria-hidden="true"/g)).toHaveLength(5);
     });
 
@@ -99,7 +110,8 @@ describe("the place tree", () => {
 
     it("draws a level's number as a link only when it has an address", () => {
         const html = draw(View);
-        const word = (text: string) => html.slice(html.lastIndexOf("<", html.indexOf(`>${text}<`)), html.indexOf(`>${text}<`));
+        const word = (text: string) =>
+            html.slice(html.lastIndexOf("<", html.indexOf(`>${text}<`)), html.indexOf(`>${text}<`));
         expect(word("Ticket #3069")).toMatch(/^<button/);
         expect(word("Epic #3067")).toMatch(/^<span/);
     });

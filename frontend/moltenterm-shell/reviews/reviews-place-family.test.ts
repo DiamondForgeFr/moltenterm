@@ -45,7 +45,14 @@ describe("a sub-ticket's place, read from the ticket's card", () => {
             state: "open",
             type: "sf-task",
             closes: true,
-            parent: { number: Parent, title: "Ticket 420", state: "open", type: "sf-story", parts: [], counts: { done: 0, total: 9 } },
+            parent: {
+                number: Parent,
+                title: "Ticket 420",
+                state: "open",
+                type: "sf-story",
+                parts: [],
+                counts: { done: 0, total: 9 },
+            },
         };
         const view = buildPlace(en, {
             prNumber: 431,
@@ -81,7 +88,13 @@ describe("the place of a pull request among the pull requests of a ticket", () =
 
     it("draws the bar from them, and tells the same count as the card's heading", () => {
         const tally = partTally(group);
-        const story: ExplainTicket = { number: 500, title: "Ticket 500", state: "open", type: "sf-story", closes: false };
+        const story: ExplainTicket = {
+            number: 500,
+            title: "Ticket 500",
+            state: "open",
+            type: "sf-story",
+            closes: false,
+        };
         const view = buildPlace(en, {
             prNumber: 502,
             prTitle: "Printer",
@@ -97,7 +110,10 @@ describe("the place of a pull request among the pull requests of a ticket", () =
             ["PR #502", "This PR"],
             ["PR #503", "Draft"],
         ]);
-        expect(view.levels.map((l) => l.count)).toEqual([`${tally.merged} part merged of ${tally.total}`, "Part 2 of 3"]);
+        expect(view.levels.map((l) => l.count)).toEqual([
+            `${tally.merged} part merged of ${tally.total}`,
+            "Part 2 of 3",
+        ]);
         expect(view.end).toBe("After the merge, ticket #500 stays open: it misses 1 part.");
     });
 });

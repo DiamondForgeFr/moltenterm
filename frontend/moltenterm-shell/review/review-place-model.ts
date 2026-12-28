@@ -157,7 +157,12 @@ function partsOf(t: Translate, family: PlaceFamily, mine: number): PlaceParts {
 
 // What the merge leaves when it closes the ticket: it finishes it, and the level above says what it still misses. A level
 // that misses nothing else says nothing more: nothing is known of it beyond its count.
-function finishes(t: Translate, ticket: ExplainTicket, above: ExplainParent | undefined, counts: ExplainCounts | undefined) {
+function finishes(
+    t: Translate,
+    ticket: ExplainTicket,
+    above: ExplainParent | undefined,
+    counts: ExplainCounts | undefined
+) {
     const subtask = above != null && !isEpicType(above.type);
     const head = t(subtask ? "review.place.end.finishesSubtask" : "review.place.end.finishesTicket", {
         number: ticket.number,
@@ -176,17 +181,14 @@ function finishes(t: Translate, ticket: ExplainTicket, above: ExplainParent | un
     return `${head} ${tail}`;
 }
 
-function levelOf(
-    t: Translate,
-    up: ExplainParent,
-    depth: number,
-    counts: ExplainCounts | undefined
-): PlaceLevel {
+function levelOf(t: Translate, up: ExplainParent, depth: number, counts: ExplainCounts | undefined): PlaceLevel {
     const epic = isEpicType(up.type);
     return {
         key: `up:${up.number}`,
         kind: epic ? "epic" : "ticket",
-        word: epic ? t("review.place.epic", { number: up.number }) : t("review.validate.ticketRef", { number: up.number }),
+        word: epic
+            ? t("review.place.epic", { number: up.number })
+            : t("review.validate.ticketRef", { number: up.number }),
         title: up.title ?? "",
         url: up.url,
         count: countText(t, epic ? "review.place.count.epic" : "review.place.count.subtask", counts),
@@ -227,7 +229,17 @@ export function buildPlace(t: Translate, input: PlaceInput): PlaceView {
         // Said only once GitHub's read tells it: an unread ticket is never told as absent.
         const none = facts != null && !facts.ticket && facts.closing.length === 0;
         const levels: PlaceLevel[] = none
-            ? [{ key: "none", kind: "none", word: t("review.validate.noTicket"), title: "", count: "", me: false, depth: 0 }]
+            ? [
+                  {
+                      key: "none",
+                      kind: "none",
+                      word: t("review.validate.noTicket"),
+                      title: "",
+                      count: "",
+                      me: false,
+                      depth: 0,
+                  },
+              ]
             : [];
         return { levels: [...levels, prLevel(levels.length)], end: none ? t("review.validate.fate.none") : "" };
     }
@@ -271,7 +283,9 @@ export function buildPlace(t: Translate, input: PlaceInput): PlaceView {
         me: false,
         depth: levels.length,
     });
-    levels.push(prLevel(levels.length, parts != null ? t("review.place.partOf", { n: mine + 1, m: family.parts.length }) : ""));
+    levels.push(
+        prLevel(levels.length, parts != null ? t("review.place.partOf", { n: mine + 1, m: family.parts.length }) : "")
+    );
 
     let end = "";
     if (primary.state !== "closed") {

@@ -32,7 +32,6 @@ import {
 import { withLists, type ExplainFacts } from "./review-explain-facts";
 import type { PrExplanation } from "./review-explanation";
 import type { ExplainPanelTicket } from "./review-explanation-model";
-import type { PlaceFamily } from "./review-place-model";
 import {
     ExplanationHint,
     explanationSource,
@@ -42,6 +41,7 @@ import {
 } from "./review-explanation-source";
 import { chosenMethod, mergeRunning, queuesOnClick } from "./review-merge";
 import { closePanels } from "./review-panels";
+import type { PlaceFamily } from "./review-place-model";
 import type { WindowStepId } from "./review-validate-flow";
 
 // Validate's window (FR-REV-012, FR-REV-038): the plan read on opening it, the developer's confirmation of its warnings,

@@ -75,10 +75,7 @@ function Level({ level }: { level: PlaceLevel }) {
                 </span>
             ) : null}
             {level.count ? (
-                <span
-                    className="ml-auto shrink-0 pl-2 text-muted @max-[520px]:sr-only"
-                    data-testid="place-count"
-                >
+                <span className="ml-auto shrink-0 pl-2 text-muted @max-[520px]:sr-only" data-testid="place-count">
                     {level.count}
                 </span>
             ) : null}
