@@ -23,6 +23,7 @@ import {
 } from "./reviews-batch-model";
 import { confirmKeysOf } from "./reviews-card-model";
 import type { ReviewPr } from "./reviews-model";
+import { rowOpening } from "./reviews-explanation-rules";
 import { MergeQueue, queueOrderShown } from "./reviews-queue-model";
 import { CardContext, cardStates } from "./reviews-sections-model";
 import type { UpcomingAnswer } from "./reviews-upcoming-model";
@@ -257,6 +258,18 @@ describe("what a running group merge holds of a PR (#2318)", () => {
         for (const merge of merges) {
             expect([merge.disabled, merge.confirmKeys?.yes]).toEqual([undefined, "reviews.card.confirm.mergeAnyway"]);
         }
+    });
+
+    it("a click on the row of such a PR opens the window whose button asks, never the Validate sheet without the question (#3141)", () => {
+        const held = cardsFor([pr(99)], halfway())[99];
+        expect(held.primary.confirm).toBeDefined();
+        expect(rowOpening(held)).toBe("explanation");
+        const own = cardsFor([pr(13)], halfway())[13];
+        expect(own.primary.disabled).toBeDefined();
+        expect(rowOpening(own)).toBe("explanation");
+        const other = cardsFor([pr(98, "release")], halfway())[98];
+        expect(other.primary.id).toBe("validate");
+        expect(rowOpening(other)).toBe("validate");
     });
 
     it("leaves a merge into another base alone", () => {

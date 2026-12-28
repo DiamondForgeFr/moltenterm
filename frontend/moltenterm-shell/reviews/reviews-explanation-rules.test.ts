@@ -11,11 +11,17 @@ import { escapeStep, rowOpening } from "./reviews-explanation-rules";
 
 const source = (file: string) => readFileSync(new URL(file, import.meta.url), "utf8");
 
-const card = (id?: string): CardState => ({ primary: id ? { id, label: { key: "x" } } : null }) as CardState;
+const card = (id?: string, over: Record<string, unknown> = {}): CardState =>
+    ({ primary: id ? { id, label: { key: "x" }, ...over } : null }) as CardState;
 
 describe("what a row opens (AC-1, AC-4)", () => {
     it("a pull request that is ready to merge opens the Validate window, on its Explanation", () => {
         expect(rowOpening(card("validate"))).toBe("validate");
+    });
+
+    it("one whose Validate asks a question first, or is refused, opens the window, where its button asks", () => {
+        expect(rowOpening(card("validate", { confirm: { key: "reviews.validate.groupRun" } }))).toBe("explanation");
+        expect(rowOpening(card("validate", { disabled: { key: "reviews.validate.agentWorking" } }))).toBe("explanation");
     });
 
     it.each(["resume", "investigate", "rebase", "answer", "follow", "mark-ready", "assisted-review", "start-agent"])(
@@ -28,6 +34,21 @@ describe("what a row opens (AC-1, AC-4)", () => {
     it("a pull request with no main action, or no card yet, opens the window with its explanation", () => {
         expect(rowOpening(card())).toBe("explanation");
         expect(rowOpening(undefined)).toBe("explanation");
+    });
+});
+
+describe("the ways the window reaches Validate (#3141 review)", () => {
+    it("has only its main button for it, run by the row's own code, which asks before it runs a confirmed or refused action", () => {
+        const win = source("./reviews-explanation-window.tsx");
+        expect(win).toMatch(/onClick=\{\(\) => run\(primary\)\}/);
+        expect(win).not.toMatch(/openValidate|onValidate\(\)|row\.onValidate\(/);
+        const actions = source("./reviews-row-actions.tsx");
+        const validate = actions.indexOf('case "validate":');
+        const guard = actions.indexOf("action.confirm != null && !confirmed");
+        const refused = actions.indexOf("if (action.disabled != null)");
+        expect(refused).toBeGreaterThan(0);
+        expect(guard).toBeGreaterThan(refused);
+        expect(validate).toBeGreaterThan(guard);
     });
 });
 
