@@ -300,7 +300,10 @@ func explainTopFilesOf(files []ExplainFile) []ExplainFile {
 }
 
 // ExplainFacts reads the PR's size, its main files and its tickets. The tickets are the one the row showed (or the one the
-// branch names) and the ones GitHub says the PR closes, at most explainMaxTickets, the first one first.
+// branch names) and the ones the PR closes, at most explainMaxTickets, the first one first. The ones it closes are GitHub's
+// references and the closing keywords of its body (ticketref.BodyClosing), so a ticket the text only mentions ("See #N",
+// "Part of #N", "Refs #N", "Related to #N") is not one the PR is for: the window tells the merge's effect on the tickets
+// that are, and a mention would count a ticket the merge never touches.
 func (m *Merger) ExplainFacts(ctx context.Context, req ExplainFactsRequest) (ExplainFacts, error) {
 	if err := checkDir(req.Dir); err != nil {
 		return ExplainFacts{}, err

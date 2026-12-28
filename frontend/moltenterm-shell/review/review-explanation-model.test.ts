@@ -12,6 +12,7 @@ import {
     kindOfType,
     partOf,
     plainGoal,
+    ticketsOf,
 } from "./review-explanation-model";
 import type { Translate } from "./review-stepper";
 
@@ -470,6 +471,33 @@ describe("the size and the files come from GitHub", () => {
         );
         expect(view.kind).toBe("fix");
         expect(view.title).toBe("From the panel");
+    });
+});
+
+describe("which references make a ticket one the pull request is for (#3141 review)", () => {
+    const body = "See #99 and #98.\n\nRelated to #97, part of #96, refs #95.";
+    const words = (over: Partial<ExplainInput>) =>
+        JSON.stringify(buildExplanation(en, input(over)).place.levels.map((level) => level.word));
+
+    it("are the ticket of the row and the ones GitHub's read gives, never a number found in the text", () => {
+        const read = facts({ body, closing: [414], tickets: [ticket({ parent })] });
+        expect(ticketsOf(read, undefined).map((tk) => tk.number)).toEqual([414]);
+        expect(words({ facts: read })).toContain("#414");
+        expect(words({ facts: read })).not.toMatch(/#9[5-9]/);
+        expect(buildExplanation(en, input({ facts: read })).place.end).toBe("The merge finishes sub-ticket #414.");
+    });
+
+    it("are the row's alone while the read has not answered, whatever the text says", () => {
+        const unread = facts({ body, closing: [], ticket: undefined, tickets: [], ticketsread: false });
+        expect(ticketsOf(unread, { number: 414 }).map((tk) => tk.number)).toEqual([414]);
+        expect(ticketsOf(unread, undefined)).toEqual([]);
+    });
+
+    it("make the several-tickets shape only when the read gives several", () => {
+        const one = facts({ body, closing: [414], tickets: [ticket()] });
+        const two = facts({ body, closing: [414, 420], tickets: [ticket(), ticket({ number: 420 })] });
+        expect(buildExplanation(en, input({ facts: one })).place.end).toBe("The merge finishes ticket #414.");
+        expect(buildExplanation(en, input({ facts: two })).place.end).toBe("The merge finishes tickets #414 and #420.");
     });
 });
 
