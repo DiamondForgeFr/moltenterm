@@ -118,6 +118,58 @@ func TestTheSecurityFixSettingSaysWhereTheIdsAreLookedUp(t *testing.T) {
 	}
 }
 
+// The setting that has the agent explain a pull request by itself says what the window says, in the catalog, in the key's own
+// description and in the schema both are written into: "automatically", and that what looks like a secret is left out.
+func TestTheExplainSettingSaysWhatTheWindowSays(t *testing.T) {
+	entry, ok := Lookup("review:explainpr")
+	if !ok {
+		t.Fatalf("review:explainpr has no entry")
+	}
+	field, ok := reflect.TypeOf(wconfig.SettingsType{}).FieldByName("ReviewExplainPr")
+	if !ok {
+		t.Fatalf("wconfig.SettingsType has no ReviewExplainPr")
+	}
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "schema", "settings.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var schema struct {
+		Defs struct {
+			Settings struct {
+				Properties map[string]struct {
+					Description string `json:"description"`
+					Meta        struct {
+						Label       string `json:"label"`
+						Description string `json:"description"`
+					} `json:"x-moltenterm"`
+				} `json:"properties"`
+			} `json:"SettingsType"`
+		} `json:"$defs"`
+	}
+	if err := json.Unmarshal(raw, &schema); err != nil {
+		t.Fatal(err)
+	}
+	property := schema.Defs.Settings.Properties["review:explainpr"]
+	if entry.Label != "Explain pull requests automatically" {
+		t.Errorf("the label is not the window's: %q", entry.Label)
+	}
+	if property.Meta.Label != entry.Label || property.Meta.Description != entry.Description {
+		t.Errorf("the schema is not generated from the catalog: run task build:schema (%+v)", property.Meta)
+	}
+	if !strings.Contains(entry.Description, "what looks like a secret left out") {
+		t.Errorf("the catalog's line does not say a secret is left out: %q", entry.Description)
+	}
+	tagged := field.Tag.Get("jsonschema_description")
+	if property.Description != tagged {
+		t.Errorf("the schema is not generated from the key's description: run task build:schema")
+	}
+	for _, word := range []string{"what looks like a secret left out", "branch names", "names of its changed files", "labels"} {
+		if !strings.Contains(tagged, word) {
+			t.Errorf("the key's description does not say %q: %q", word, tagged)
+		}
+	}
+}
+
 func TestOrderFollowsTheList(t *testing.T) {
 	all := All()
 	for i, s := range all {
