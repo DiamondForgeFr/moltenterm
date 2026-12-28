@@ -88,6 +88,8 @@ function modelFor(blockId: string, remembered: Record<string, string> = {}): Bro
         waveEnv: null,
     } as any);
     vi.spyOn(model, "rememberedLocalPages").mockReturnValue(remembered);
+    // Its focus timer would outlive the test and find no layout on a loaded computer.
+    vi.spyOn(model, "focusPanel").mockImplementation(() => {});
     return model;
 }
 

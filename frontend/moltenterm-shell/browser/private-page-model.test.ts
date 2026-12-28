@@ -873,7 +873,7 @@ describe("the browser pane of a sign-in sheet (#2904)", () => {
         });
         model.persistNow();
         await settle();
-        const saves = m.metaWrites.filter((w) => w.meta[BrowserTabsMetaKey] != null);
+        const saves = m.metaWrites.filter((w) => w.oref === "block:s5" && w.meta[BrowserTabsMetaKey] != null);
         expect(saves.length).toBeGreaterThan(0);
         for (const save of saves) {
             expect(save.meta[BrowserTabsMetaKey]).toEqual([
@@ -931,7 +931,7 @@ describe("the browser pane of a sign-in sheet (#2904)", () => {
         });
         model.persistNow();
         await settle();
-        const save = m.metaWrites.filter((w) => w.meta[BrowserTabsMetaKey] != null).pop();
+        const save = m.metaWrites.filter((w) => w.oref === "block:n10" && w.meta[BrowserTabsMetaKey] != null).pop();
         expect(save.meta[BrowserTabsMetaKey]).toEqual([{ id: model.state().activeId, url: Page, title: "Docs" }]);
         expect(
             modelFor("n10")
