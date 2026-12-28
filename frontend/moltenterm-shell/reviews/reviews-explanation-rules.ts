@@ -14,7 +14,9 @@ export type RowOpening = "validate" | "explanation";
 // sheet, which relies on it, is never reached without it (#943: it asks, it never blocks).
 export function rowOpening(card: CardState | undefined): RowOpening {
     const primary = card?.primary;
-    return primary?.id === "validate" && primary.disabled == null && primary.confirm == null ? "validate" : "explanation";
+    return primary?.id === "validate" && primary.disabled == null && primary.confirm == null
+        ? "validate"
+        : "explanation";
 }
 
 export type EscapeStep = "mark-ready" | "rerun" | "confirm" | "close";

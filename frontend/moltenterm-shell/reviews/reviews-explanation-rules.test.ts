@@ -21,7 +21,9 @@ describe("what a row opens (AC-1, AC-4)", () => {
 
     it("one whose Validate asks a question first, or is refused, opens the window, where its button asks", () => {
         expect(rowOpening(card("validate", { confirm: { key: "reviews.validate.groupRun" } }))).toBe("explanation");
-        expect(rowOpening(card("validate", { disabled: { key: "reviews.validate.agentWorking" } }))).toBe("explanation");
+        expect(rowOpening(card("validate", { disabled: { key: "reviews.validate.agentWorking" } }))).toBe(
+            "explanation"
+        );
     });
 
     it.each(["resume", "investigate", "rebase", "answer", "follow", "mark-ready", "assisted-review", "start-agent"])(

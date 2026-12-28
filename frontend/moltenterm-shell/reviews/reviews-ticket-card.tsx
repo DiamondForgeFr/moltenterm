@@ -19,7 +19,7 @@ import { NumberLink } from "./reviews-number-link";
 import { OwnerChip } from "./reviews-owners";
 import type { OwnerFacts } from "./reviews-owners-model";
 import { RowRail } from "./reviews-rail";
-import { partTally, type PartState, type TicketEntry, type TicketPart } from "./reviews-ticket-model";
+import { countedIn, partTally, type PartState, type TicketEntry, type TicketPart } from "./reviews-ticket-model";
 
 // The ticket's own card is the heat of the section it stands in: what can be merged, what needs the developer, what runs.
 const TurnTones: Record<CardTurn, CardTone> = { ready: "ready", yours: "you", waiting: "running", agents: "wait" };
@@ -45,17 +45,16 @@ function useTicketLine(entry: TicketEntry, turn: CardTurn): string {
     const tCount = useTCount();
     const tally = partTally(entry.group);
     if (turn === "ready") {
-        return tCount("reviews.ticket.readyOf", entry.parts.length, { total: tally.total });
+        return tCount("reviews.ticket.readyOf", countedIn(entry.group, entry.parts), { total: tally.total });
     }
     if (turn === "yours") {
-        return tCount("reviews.ticket.needsOf", entry.parts.length, { total: tally.total });
+        return tCount("reviews.ticket.needsOf", countedIn(entry.group, entry.parts), { total: tally.total });
     }
     return (
         summaryLine([
             tCount("reviews.ticket.merged", tally.merged, { total: tally.total }),
             tally.ready > 0 && tCount("reviews.ticket.readyCount", tally.ready),
-            tally.total > entry.group.parts.length &&
-                tCount("reviews.ticket.moreParts", tally.total - entry.group.parts.length),
+            tally.total > tally.shown && tCount("reviews.ticket.moreParts", tally.total - tally.shown),
         ]) ?? t("reviews.ticket.parts", { number: entry.group.ticket })
     );
 }

@@ -7,7 +7,7 @@
 // type below and imports nothing of the panel.
 
 import type { PlaceFamily, PlaceFamilyPart } from "../review/review-place-model";
-import type { TicketGroup, TicketPart } from "./reviews-ticket-model";
+import { countedParts, type TicketGroup, type TicketPart } from "./reviews-ticket-model";
 
 function mineOf(part: TicketPart, prNumber: number): boolean {
     return (
@@ -20,11 +20,14 @@ export function groupOfPr(groups: readonly TicketGroup[], prNumber: number): Tic
     return groups.find((g) => g.parts.some((p) => mineOf(p, prNumber)));
 }
 
+// The parts it carries are the ones the card's heading counts (countedParts): the sub-tickets of a ticket delivered by them,
+// the pull requests of one that is not. The card and the window count and rank the same parts, and a second pull request
+// of a sub-ticket is not one of them.
 export function placeFamilyOf(group: TicketGroup | undefined, prNumber: number): PlaceFamily | undefined {
     if (group == null) {
         return undefined;
     }
-    const parts: PlaceFamilyPart[] = group.parts.map((p) => ({
+    const parts: PlaceFamilyPart[] = countedParts(group).map((p) => ({
         key: p.key,
         kind: p.kind,
         number: p.number,

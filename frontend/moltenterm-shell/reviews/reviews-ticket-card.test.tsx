@@ -11,7 +11,7 @@ import { setTestMatrix } from "../agent-info/agent-features-fixture";
 import { I18nModel } from "../i18n/i18n";
 import type { CardTurn } from "./reviews-card-model";
 import { PartSummaryRow, TicketCard } from "./reviews-ticket-card";
-import { mockupAnswer, sectionsOf } from "./reviews-ticket-fixture";
+import { answerOf, mockupAnswer, pr, sectionsOf, ticket } from "./reviews-ticket-fixture";
 import { partHome, type SectionEntry, type TicketEntry } from "./reviews-ticket-model";
 import { ReviewRow } from "./reviews-view";
 
@@ -171,6 +171,28 @@ describe("a ticket in Needs you (AC4)", () => {
             </TicketCard>
         );
         expect(html).toContain("1 part needs you of 4");
+    });
+});
+
+describe("a ticket whose sub-ticket has a second pull request (#3141 review)", () => {
+    const split = sectionsOf(
+        answerOf({
+            prs: [pr(501, 101), pr(502, 102), pr(503, 102)],
+            ticketparts: [ticket(100, [101, 102])],
+        })
+    );
+    const entry = (turn: CardTurn) => (split.entries[turn] as SectionEntry[]).find((e) => e.kind === "ticket") as TicketEntry;
+
+    it("counts the sub-tickets in its heading, never the three pull requests it lists", () => {
+        const heading = (turn: CardTurn) =>
+            renderToStaticMarkup(
+                <TicketCard entry={entry(turn)} turn={turn}>
+                    {null}
+                </TicketCard>
+            );
+        expect(entry("waiting").parts).toHaveLength(3);
+        expect(heading("waiting")).toContain("0 parts merged of 2");
+        expect(heading("ready")).toContain("2 parts ready of 2");
     });
 });
 
