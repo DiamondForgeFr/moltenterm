@@ -110,6 +110,84 @@ func TestExplainFactsReadsTheSizeTheMainFilesAndTheTickets(t *testing.T) {
 	}
 }
 
+const explainEpicAnswer = `{"data":{"repository":{
+  "t11": {"number": 11, "title": "A preview before export", "url": "u11", "state": "OPEN", "issueType": {"name": "sf-task"},
+          "body": "x", "subIssuesSummary": {"total": 0, "completed": 0},
+          "parent": {"number": 10, "title": "Export invoices", "url": "u10", "state": "OPEN", "issueType": {"name": "sf-story"},
+                     "subIssuesSummary": {"total": 3, "completed": 1},
+                     "subIssues": {"totalCount": 3, "nodes": [
+                        {"number": 9, "title": "Part one", "url": "u9", "state": "CLOSED", "issueType": {"name": "sf-task"}},
+                        {"number": 11, "title": "A preview before export", "url": "u11", "state": "OPEN", "issueType": {"name": "sf-task"}},
+                        {"number": 12, "title": "Part three", "url": "u12", "state": "OPEN", "issueType": null}]},
+                     "parent": {"number": 5, "title": "Invoices in PDF", "url": "u5", "state": "OPEN", "issueType": {"name": "sf-epic"},
+                                "subIssuesSummary": {"total": 6, "completed": 2}}}}
+}}}`
+
+// The place of a pull request in its Epic: the grandparent comes with the counts of every level, in the request that already
+// reads the tickets (no second call).
+func TestExplainFactsReadsTheEpicAndHowFarEachLevelIs(t *testing.T) {
+	t.Parallel()
+	gh := &explainGh{pr: explainPrAnswer, issue: explainEpicAnswer}
+	m := MakeMerger(MakeStore(t.TempDir()), gh.run, nil)
+	facts, err := m.ExplainFacts(context.Background(), ExplainFactsRequest{PrKey: PrKey{Repo: testRepo, Number: 7}, Dir: t.TempDir()})
+	if err != nil {
+		t.Fatalf("ExplainFacts: %v", err)
+	}
+	if len(facts.Tickets) != 1 {
+		t.Fatalf("tickets = %+v", facts.Tickets)
+	}
+	tk := facts.Tickets[0]
+	if tk.Counts != nil {
+		t.Fatalf("a ticket with no sub-ticket has no count: %+v", tk.Counts)
+	}
+	if tk.Parent == nil || tk.Parent.Counts == nil || *tk.Parent.Counts != (ExplainCounts{Done: 1, Total: 3}) {
+		t.Fatalf("parent counts = %+v, want 1 done of 3", tk.Parent)
+	}
+	epic := tk.Parent.Parent
+	if epic == nil || epic.Number != 5 || epic.Type != "sf-epic" || epic.Counts == nil || *epic.Counts != (ExplainCounts{Done: 2, Total: 6}) {
+		t.Fatalf("epic = %+v, want #5 with 2 tickets done of 6", epic)
+	}
+	if epic.Parts == nil || epic.Parent != nil {
+		t.Fatalf("the grandparent is read for its counts alone: %+v", epic)
+	}
+	calls := gh.snapshot()
+	if len(calls) != 2 {
+		t.Fatalf("gh calls = %v, want one for the PR and one for all its tickets", calls)
+	}
+	for _, c := range calls {
+		if c[0] == "api" && strings.Count(strings.Join(c, " "), "subIssuesSummary") != 3 {
+			t.Fatalf("the request reads the counts of the ticket, its parent and its grandparent: %v", c)
+		}
+	}
+}
+
+func TestExplainFactsLeavesTheCountOutWhenGithubGivesNone(t *testing.T) {
+	t.Parallel()
+	for name, summary := range map[string]string{
+		"no summary":         ``,
+		"a null summary":     `, "subIssuesSummary": null`,
+		"an empty summary":   `, "subIssuesSummary": {"total": 0, "completed": 0}`,
+		"more done than all": `, "subIssuesSummary": {"total": 2, "completed": 3}`,
+		"a negative count":   `, "subIssuesSummary": {"total": 2, "completed": -1}`,
+	} {
+		issue := fmt.Sprintf(`{"data":{"repository":{"t11": {"number": 11, "title": "T", "state": "OPEN"%s, "parent": {"number": 10, "title": "P", "state": "OPEN"%s, "parent": {"number": 5, "title": "E", "state": "OPEN", "issueType": {"name": "sf-epic"}%s}}}}}}`, summary, summary, summary)
+		gh := &explainGh{pr: explainPrAnswer, issue: issue}
+		m := MakeMerger(MakeStore(t.TempDir()), gh.run, nil)
+		facts, err := m.ExplainFacts(context.Background(), ExplainFactsRequest{PrKey: PrKey{Repo: testRepo, Number: 7}, Dir: t.TempDir()})
+		if err != nil || len(facts.Tickets) != 1 {
+			t.Fatalf("%s: facts = %+v err = %v", name, facts, err)
+		}
+		tk := facts.Tickets[0]
+		if tk.Counts != nil || tk.Parent == nil || tk.Parent.Counts != nil || tk.Parent.Parent == nil || tk.Parent.Parent.Counts != nil {
+			t.Fatalf("%s: a number GitHub did not give is never made up: %+v %+v", name, tk, tk.Parent)
+		}
+		out, _ := json.Marshal(facts)
+		if strings.Contains(string(out), `"counts"`) || strings.Contains(string(out), ":null") {
+			t.Fatalf("%s: the count is absent, not null or zero: %s", name, out)
+		}
+	}
+}
+
 func TestExplainFactsAsksForTheTicketOfTheRowAndTheOnesTheBodyCloses(t *testing.T) {
 	t.Parallel()
 	pr := strings.Replace(explainPrAnswer, `"closingIssuesReferences": [{"number": 11}]`, `"closingIssuesReferences": []`, 1)

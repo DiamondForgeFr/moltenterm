@@ -11,6 +11,9 @@ export type ExplainFile = { path: string; additions: number; deletions: number }
 
 export type ExplainPart = { number: number; title?: string; url?: string; state: ExplainState; type?: string };
 
+// How far the sub-tickets of a ticket are, as GitHub counts them: absent when it gave no count, never a guess.
+export type ExplainCounts = { done: number; total: number };
+
 export type ExplainParent = {
     number: number;
     title?: string;
@@ -19,6 +22,9 @@ export type ExplainParent = {
     type?: string;
     parts: ExplainPart[];
     total?: number;
+    counts?: ExplainCounts;
+    // The ticket this one is a part of (an Epic, usually), read for its counts alone.
+    parent?: ExplainParent;
 };
 
 export type ExplainTicket = {
@@ -29,6 +35,7 @@ export type ExplainTicket = {
     type?: string;
     body?: string;
     closes?: boolean;
+    counts?: ExplainCounts;
     parent?: ExplainParent;
 };
 
@@ -50,7 +57,16 @@ export type ExplainFacts = {
     ticketsread: boolean;
 };
 
-// A Go list that holds nothing can come as null: the window reads lists, so a missing one is an empty one (#3137).
+function parentWithLists(parent: ExplainParent): ExplainParent {
+    return {
+        ...parent,
+        parts: parent.parts ?? [],
+        ...(parent.parent ? { parent: parentWithLists(parent.parent) } : {}),
+    };
+}
+
+// A Go list that holds nothing can come as null: the window reads lists, so a missing one is an empty one (#3137), at every
+// level of the ticket's ancestors.
 export function withLists(facts: ExplainFacts): ExplainFacts {
     if (facts == null) {
         return facts;
@@ -59,8 +75,6 @@ export function withLists(facts: ExplainFacts): ExplainFacts {
         ...facts,
         top: facts.top ?? [],
         closing: facts.closing ?? [],
-        tickets: (facts.tickets ?? []).map((tk) =>
-            tk.parent ? { ...tk, parent: { ...tk.parent, parts: tk.parent.parts ?? [] } } : tk
-        ),
+        tickets: (facts.tickets ?? []).map((tk) => (tk.parent ? { ...tk, parent: parentWithLists(tk.parent) } : tk)),
     };
 }
