@@ -5,7 +5,8 @@
 // answer made here, with the window opened on the pull request ?open= names, so the row's state, the place of the pull
 // request in its ticket and Epic, and the explanation are the product's own. ?open=3086 an agent that stopped, a ticket in
 // five parts under an Epic; 3090 a sub-ticket whose CI failed; 3095 an agent at work; 3105 no ticket; 3115 long titles.
-// 3116 is for two tickets and closes one of them. 3100 (a ticket alone) and 3110 (two tickets, both closed) are ready to
+// 3116 is for two tickets and closes one of them; 3120 is for a sub-ticket that stays open, under its ticket and its Epic, and
+// closes another ticket. 3100 (a ticket alone) and 3110 (two tickets, both closed) are ready to
 // merge: a click on their row opens the Validate window, and ?open= opens the explanation window on them for a look. ?lang=fr shows French, ?theme=light the light theme, ?w= the
 // panel's width and ?h= its height (the window follows the viewport), ?written=0 an explanation not written yet, and
 // ?click=1 opens nothing: the row is clicked by hand, as a developer would.
@@ -104,6 +105,8 @@ const Titles = {
     deps: text("Bump postcss from 8.5.1 to 8.5.4", "Mettre à jour postcss de 8.5.1 à 8.5.4"),
     dates: text("Dates follow the language", "Les dates suivent la langue"),
     hours: text("Hours are the same on each screen", "Les heures sont les mêmes sur chaque écran"),
+    key: text("Ask for the key", "Demander la clé"),
+    mask: text("Hide the key in the logs", "Masquer la clé dans les journaux"),
     long: text(
         "Let the person who exports an invoice to PDF choose, in the settings of each company they work for, the logo that is drawn at the top of every page",
         "Laisser la personne qui exporte une facture en PDF choisir, dans les réglages de chaque entreprise pour laquelle elle travaille, le logo dessiné en haut de chaque page"
@@ -142,6 +145,7 @@ const answer: ReviewsAnswer = {
         pr(3110, 3111, Titles.dates, { branch: "fix/3111-dates", ticketcloses: "yes" }),
         pr(3115, 3114, LongPr, { ...failing, branch: "feature/3114-long", tickettitle: Titles.long }),
         pr(3116, 3117, Titles.dates, { ...failing, branch: "fix/3117-dates", ticketcloses: "yes" }),
+        pr(3120, 3072, Titles.key, { ...failing, branch: "feature/3072-key", ticketcloses: "no" }),
     ],
     drafts: [
         pr(3086, 3069, Titles.logo, {
@@ -184,12 +188,7 @@ const answer: ReviewsAnswer = {
                     state: "closed",
                 },
                 { number: 3071, title: Titles.exports, url: `${Issues}/3071`, state: "open" },
-                {
-                    number: 3072,
-                    title: text("Ask for the key", "Demander la clé"),
-                    url: `${Issues}/3072`,
-                    state: "open",
-                },
+                { number: 3072, title: Titles.key, url: `${Issues}/3072`, state: "open" },
             ],
         },
     ],
@@ -283,6 +282,27 @@ const Facts: Record<number, ExplainFacts> = {
         3116,
         [ticket(3117, Titles.dates, "sf-issue"), ticket(3118, Titles.hours, "sf-issue", { closes: false })],
         [3117]
+    ),
+    3120: facts(
+        3120,
+        [
+            ticket(3072, Titles.key, "sf-task", {
+                closes: false,
+                parent: {
+                    number: 3060,
+                    title: Titles.exportsParent,
+                    url: `${Issues}/3060`,
+                    state: "open",
+                    type: "sf-story",
+                    parts: [],
+                    counts: { done: 1, total: 3 },
+                    parent: Epic,
+                },
+            }),
+            ticket(3119, Titles.mask, "sf-issue"),
+        ],
+        [3119],
+        { ticket: 3072 }
     ),
 };
 
