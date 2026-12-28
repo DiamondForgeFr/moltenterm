@@ -85,6 +85,7 @@ import { MergeStep } from "./review-validate-merge";
 import { ReviewValidateModel, ReviewValidateState } from "./review-validate-model";
 import { useValidateTech } from "./review-validate-prefs";
 import { WindowStepper } from "./review-validate-stepper";
+import { useExplanationsOn } from "./use-explanations-on";
 
 // A footer button never wraps inside itself, nor shrinks: when the window is narrow the footer wraps by whole buttons
 // (DialogFrame's footer is a wrapping row), never an icon above its word.
@@ -244,6 +245,7 @@ function ValidateWindow({ model, v, pr, state, queueRun }: WindowProps) {
         model.languageChanged(locale);
     }, [model, locale]);
 
+    const explainOn = useExplanationsOn();
     const explanation = buildExplanation(t, {
         prNumber: pr.number,
         prTitle: pr.title ?? "",
@@ -254,6 +256,7 @@ function ValidateWindow({ model, v, pr, state, queueRun }: WindowProps) {
         agent: model.host.panel?.agent,
         panel: model.host.panel?.ticket,
         canAsk: model.canExplain(),
+        explainOn,
         language: languageNameInSentence(locale),
     });
 

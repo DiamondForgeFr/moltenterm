@@ -37,6 +37,9 @@ export type ExplainInput = {
     headoid?: string;
     // The window can ask for an explanation: the seam of the explanation client is plugged in.
     canAsk: boolean;
+    // The explanations write themselves, as the setting and the developer's off mark say (explain-switch.ts): the tips
+    // tell where to turn that off only then.
+    explainOn: boolean;
     // The interface language's name, for "Explain in {language}".
     language: string;
 };
@@ -312,10 +315,18 @@ function fateOf(t: Translate, input: ExplainInput, primary: ExplainTicket | unde
     return facts != null && !facts.ticket && facts.closing.length === 0 ? t("review.validate.fate.none") : "";
 }
 
+// What is sent, and where to turn the writing by itself off: the second sentence only while it is on, since "turn this off"
+// is no use to a developer who did (FR-REV-039 AC-5).
+function withTurnOff(t: Translate, sends: string, turnOff: string, input: ExplainInput): string {
+    return input.explainOn ? `${t(sends)} ${t(turnOff)}` : t(sends);
+}
+
 function noteOf(t: Translate, input: ExplainInput, hasTicket: boolean): ExplainNote | undefined {
     const e = input.explanation;
     const ask = (key: string) => (input.canAsk ? t(key, { language: input.language }) : "");
-    const tip = input.canAsk ? t("review.validate.note.sends") : "";
+    const tip = input.canAsk
+        ? withTurnOff(t, "review.validate.note.sends", "review.validate.note.sendsOff", input)
+        : "";
     if (e?.state === "ready") {
         // A text written for another commit than the one shown is a former one, whatever else is known of it. The commit it
         // was written for is in the note's tip.
@@ -413,7 +424,8 @@ export function buildExplanation(t: Translate, input: ExplainInput): Explanation
         goal: written?.goal?.trim() || fallbackGoal,
         done: written?.done?.trim() ?? "",
         byline: written != null ? t("review.validate.byline") : "",
-        bylineTip: written != null ? t("review.validate.bylineTip") : "",
+        bylineTip:
+            written != null ? withTurnOff(t, "review.validate.bylineTip", "review.validate.bylineTipOff", input) : "",
         tickets: many
             ? closed.map((tk) => ({
                   number: tk.number,

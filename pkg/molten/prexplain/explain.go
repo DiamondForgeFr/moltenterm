@@ -209,9 +209,17 @@ type prState struct {
 	// older are the heads a later read replaced: a window that still shows one is on an older head than GitHub's, and the
 	// fresh head wins over what it says.
 	older map[string]bool
-	// aheadTries counts, for each head, the runs started ahead of any window (Ahead) in this run of the app: a head is
-	// tried maxAheadTries times at most, whatever ended them, so nothing a pull request does can make them a loop.
-	aheadTries map[string]int
+	// aheadTries counts, for each head and language, the runs started ahead of any window (Ahead) in this run of the app: a
+	// head is tried maxAheadTries times in a language at most, whatever ended them, so nothing a pull request does can make
+	// them a loop. A run that ended before it asked the agent anything, for the setting or the cap, gives its try back.
+	aheadTries map[aheadKey]int
+}
+
+// aheadKey is what a try is counted for. An empty lang counts for every language: a head that is in a fork is never
+// tried, whatever the language the interface shows.
+type aheadKey struct {
+	head string
+	lang string
 }
 
 // job is one run for a pull request: read the sources, then write.
@@ -232,7 +240,12 @@ type job struct {
 	// writing: the run passed the cap and is at the agent, which the window shows. A read that finds nothing to write is
 	// not shown.
 	writing bool
-	settled bool
+	// placed: the run took a place in the cap, at placedAt on the day placedDay. A run that ends before the agent starts
+	// gives it back.
+	placed    bool
+	placedAt  time.Time
+	placedDay string
+	settled   bool
 	// changed: what a window shows may differ from before.
 	changed bool
 }

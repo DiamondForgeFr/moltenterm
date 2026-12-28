@@ -12497,7 +12497,8 @@
             },
             "byAgent": "by {agent}",
             "byline": "Written by your coding agent, from the ticket and the pull request",
-            "bylineTip": "Sent to your coding agent, with no tool: the title, description and branch names of the pull request, its commit messages, the names of its changed files, the number, title, labels and first lines of its tickets, and the changed lines, cut to a fixed size, with what looks like a secret left out. To turn this off: Settings › Agents › Code review.",
+            "bylineTip": "Sent to your coding agent, with no tool: the title, description and branch names of the pull request, its commit messages, the names of its changed files, the number, title, labels and first lines of its tickets, the titles of the other parts of those tickets, and the changed lines, cut to a fixed size, with what looks like a secret and the files that usually hold secrets left out.",
+            "bylineTipOff": "To turn this off: Settings › Agents › Code review.",
             "kind": {
                 "fix": "Fix",
                 "feature": "Feature",
@@ -12527,7 +12528,8 @@
                 "explain": "Explain in {language}",
                 "askAgain": "Explain again in {language}",
                 "retry": "Try again",
-                "sends": "Sends the pull request's title, description, branch names and commit messages, the names of its changed files, its tickets' titles, labels and texts, and its changed lines (cut, with what looks like a secret left out) to your project's coding agent. Settings › Agents › Code review turns off the explanations that write themselves.",
+                "sends": "Sends the pull request's title, description, branch names and commit messages, the names of its changed files, its tickets' titles, labels and texts, the titles of their other parts, and its changed lines (cut, with what looks like a secret and the files that usually hold secrets left out) to your project's coding agent.",
+                "sendsOff": "Settings › Agents › Code review turns off the explanations that write themselves.",
                 "failedWhy": "The explanation could not be written: {why} Here is the ticket's text.",
                 "why": {
                     "agent": "no agent can write it here.",

@@ -177,7 +177,7 @@ describe("the explanations written ahead, wired", () => {
     });
 
     it("tells again what wavesrv left waiting on each new answer of the rail, and on no other change", async () => {
-        h.answers.push({ started: 0, waiting: 1 }, { started: 1, waiting: 0 });
+        h.answers.push({ started: 0, waiting: 1 }, { started: 0, waiting: 0 });
         stop = startExplanationAhead();
         store(answer(Dir, [pr(1)]));
         follow(Dir);

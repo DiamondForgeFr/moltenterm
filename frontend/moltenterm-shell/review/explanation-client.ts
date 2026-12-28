@@ -59,7 +59,8 @@ export interface AheadRequest {
     items: AheadItem[];
 }
 
-// waiting: pull requests that would be written but wait for the hour's or the day's cap, or for a run to end.
+// waiting: pull requests with no text yet that a later ask may write: they wait for the hour's or the day's cap, for a run
+// to end, for a failure's wait to pass, for an agent, or for the setting to be turned on. started: runs this ask began.
 export interface AheadAnswer {
     started: number;
     waiting: number;

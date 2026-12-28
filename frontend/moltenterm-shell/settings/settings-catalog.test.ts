@@ -774,7 +774,7 @@ describe("the explanations' own setting (FR-REV-039)", () => {
         expect(fr).not.toMatch(/ :/);
     });
 
-    it("tells in the byline's tip what was sent and where to turn it off, a no-break space before a French colon", () => {
+    it("tells in the byline's tip what was sent, the other parts and the files left out included, and in a sentence of its own where to turn it off, a no-break space before a French colon", () => {
         const en = tr("review.validate.bylineTip");
         for (const piece of [
             "Sent to your coding agent",
@@ -783,12 +783,14 @@ describe("the explanations' own setting (FR-REV-039)", () => {
             "commit messages",
             "names of its changed files",
             "first lines of its tickets",
+            "titles of the other parts of those tickets",
             "changed lines",
-            "what looks like a secret left out",
-            "Settings › Agents › Code review",
+            "what looks like a secret and the files that usually hold secrets left out",
         ]) {
             expect(en, piece).toContain(piece);
         }
+        expect(en).not.toContain("Settings › Agents › Code review");
+        expect(tr("review.validate.bylineTipOff")).toBe("To turn this off: Settings › Agents › Code review.");
         const fr = trFr("review.validate.bylineTip");
         for (const piece of [
             "Envoyé à votre agent de code",
@@ -797,13 +799,30 @@ describe("the explanations' own setting (FR-REV-039)", () => {
             "messages de commit",
             "noms de ses fichiers modifiés",
             "premières lignes de ses tickets",
+            "titres des autres parties de ces tickets",
             "lignes modifiées",
-            "sans ce qui ressemble à un secret",
-            "Réglages › Agents › Revue de code",
+            "sans ce qui ressemble à un secret ni les fichiers qui en contiennent d'ordinaire",
         ]) {
             expect(fr, piece).toContain(piece);
         }
+        expect(fr).not.toContain("Réglages › Agents › Revue de code");
+        expect(trFr("review.validate.bylineTipOff")).toBe(
+            "Pour le désactiver\u00a0: Réglages › Agents › Revue de code."
+        );
         expect(fr).toContain("\u00a0:");
         expect(fr).not.toMatch(/ :/);
+    });
+
+    it("tells in the button's tip the same things, and keeps the way to turn it off in a sentence of its own", () => {
+        const en = tr("review.validate.note.sends");
+        const fr = trFr("review.validate.note.sends");
+        expect(en).toContain("titles of their other parts");
+        expect(en).toContain("the files that usually hold secrets left out");
+        expect(en).not.toContain("Settings › Agents");
+        expect(tr("review.validate.note.sendsOff")).toContain("Settings › Agents › Code review");
+        expect(fr).toContain("titres de leurs autres parties");
+        expect(fr).toContain("ni les fichiers qui en contiennent d'ordinaire");
+        expect(fr).not.toContain("Réglages › Agents");
+        expect(trFr("review.validate.note.sendsOff")).toContain("Réglages › Agents › Revue de code");
     });
 });

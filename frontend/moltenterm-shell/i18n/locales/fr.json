@@ -12497,7 +12497,8 @@
             },
             "byAgent": "par {agent}",
             "byline": "Écrit par votre agent, à partir du ticket et de la PR",
-            "bylineTip": "Envoyé à votre agent de code, sans aucun outil : le titre, la description et les noms de branches de la pull request, ses messages de commit, les noms de ses fichiers modifiés, le numéro, le titre, les étiquettes et les premières lignes de ses tickets, et les lignes modifiées, coupées à une taille fixe, sans ce qui ressemble à un secret. Pour le désactiver : Réglages › Agents › Revue de code.",
+            "bylineTip": "Envoyé à votre agent de code, sans aucun outil : le titre, la description et les noms de branches de la pull request, ses messages de commit, les noms de ses fichiers modifiés, le numéro, le titre, les étiquettes et les premières lignes de ses tickets, les titres des autres parties de ces tickets, et les lignes modifiées, coupées à une taille fixe, sans ce qui ressemble à un secret ni les fichiers qui en contiennent d'ordinaire.",
+            "bylineTipOff": "Pour le désactiver : Réglages › Agents › Revue de code.",
             "kind": {
                 "fix": "Correction",
                 "feature": "Fonctionnalité",
@@ -12527,7 +12528,8 @@
                 "explain": "Expliquer en {language}",
                 "askAgain": "Expliquer à nouveau en {language}",
                 "retry": "Réessayer",
-                "sends": "Envoie le titre, la description, les noms de branches et les messages de commit de la pull request, les noms de ses fichiers modifiés, les titres, étiquettes et textes de ses tickets, et ses lignes modifiées (coupées, sans ce qui ressemble à un secret) à l'agent de code du projet. Réglages › Agents › Revue de code désactive les explications qui s'écrivent seules.",
+                "sends": "Envoie le titre, la description, les noms de branches et les messages de commit de la pull request, les noms de ses fichiers modifiés, les titres, étiquettes et textes de ses tickets, les titres de leurs autres parties, et ses lignes modifiées (coupées, sans ce qui ressemble à un secret ni les fichiers qui en contiennent d'ordinaire) à l'agent de code du projet.",
+                "sendsOff": "Réglages › Agents › Revue de code désactive les explications qui s'écrivent seules.",
                 "failedWhy": "L'explication n'a pas pu être écrite : {why} Voici le texte du ticket.",
                 "why": {
                     "agent": "aucun agent ne peut l'écrire ici.",

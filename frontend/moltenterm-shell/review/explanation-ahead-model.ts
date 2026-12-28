@@ -86,8 +86,10 @@ export type ExplanationAhead = {
 
 // makeExplanationAhead: tells wavesrv what is ready when it changed, and nothing else. What it sent last is kept: the same
 // pull requests at the same heads in the same language are not sent again. An ask that left pull requests waiting (the
-// cap, two runs going) or that wavesrv could not take is repeated on the next answer of the rail, never in a loop of its
-// own: the rail's answers come once a minute at most, and only while the window shows.
+// cap, two runs going, the setting off, no agent, a failure whose wait is not over), that started runs (one may fail) or
+// that wavesrv could not take is repeated on the next answer of the rail, never in a loop of its own: the rail's answers
+// come once a minute at most, and only while the window shows. wavesrv holds the rest: it answers with nothing waiting when
+// every pull request has its text or will not get one, and the repeating stops there.
 export function makeExplanationAhead(deps: AheadDeps): ExplanationAhead {
     let sent = "";
     let waiting = false;
@@ -114,7 +116,7 @@ export function makeExplanationAhead(deps: AheadDeps): ExplanationAhead {
             console.log("explanation: the pull requests ready to merge could not be told", e);
         }
         sent = key;
-        waiting = answer == null || answer.waiting > 0;
+        waiting = answer == null || answer.waiting > 0 || answer.started > 0;
     };
 
     const check = (retry: boolean): Promise<void> => {
