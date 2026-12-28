@@ -434,6 +434,54 @@ describe("several tickets, and none", () => {
         });
     });
 
+    describe("a ticket that stays open beside one the pull request closes (#3141 review)", () => {
+        const stays = ticket({
+            number: 3069,
+            type: "sf-task",
+            title: "Draw the logo",
+            closes: false,
+            parent: above({ counts: { done: 1, total: 3 }, parent: epic({ counts: { done: 2, total: 6 } }) }),
+        });
+        const closed = ticket({ number: 3200, title: "Other fix", type: "sf-issue", closes: true });
+        const family: PlaceFamily = {
+            ticket: 3060,
+            title: "Export invoices",
+            by: "tasks",
+            total: 3,
+            parts: [3069, 3070, 3071].map((n) => part(n, "todo", { kind: "task", key: `task:${n}` })),
+        };
+        const both = (t: Translate = en): PlaceView =>
+            place(
+                stays,
+                {
+                    facts: facts({ closing: [3200], ticket: 3069, tickets: [stays, closed] }),
+                    closed: [closed],
+                    tickets: [stays, closed],
+                    family,
+                },
+                t
+            );
+
+        it("keeps the row's ticket under its parent and its Epic, with how far each is, and the other ticket beside it", () => {
+            expect(lines(both())).toEqual([
+                ["epic", "Epic #3067", "Invoices for customers", "2 tickets done of 6", 0, false],
+                ["ticket", "Ticket #3060", "Export invoices", "0 sub-tickets done of 3", 1, false],
+                ["subtask", "Sub-ticket #3069", "Draw the logo", "Part 1 of 3", 2, false],
+                ["ticket", "Ticket #3200", "Other fix", "", 2, false],
+                ["pr", "PR #3086", "Put the logo on the PDF", "", 3, true],
+            ]);
+        });
+
+        it("tells what the merge leaves of both, after the pull request", () => {
+            expect(both().end).toBe("The merge finishes ticket #3200. Ticket #3069 stays open.");
+            expect(both(fr).end).toBe("La fusion termine le ticket #3200. Le ticket #3069 reste ouvert.");
+        });
+
+        it("shows no parts bar: the tickets are the parts here", () => {
+            expect(both().parts).toBeUndefined();
+        });
+    });
+
     it("says there is no ticket, and what the merge closes, only once GitHub's read says so", () => {
         const f = facts({ closing: [], ticket: undefined, tickets: [], ticketsread: false });
         const view = place(undefined, { facts: f });

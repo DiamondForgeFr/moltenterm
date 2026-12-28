@@ -240,59 +240,15 @@ function levelOf(t: Translate, up: ExplainParent, depth: number, counts: Explain
     };
 }
 
-export function buildPlace(t: Translate, input: PlaceInput): PlaceView {
-    const { facts, primary, closed, family } = input;
-    const prLevel = (depth: number, count = ""): PlaceLevel => ({
-        key: `pr:${input.prNumber}`,
-        kind: "pr",
-        word: prRef(t, input.prNumber),
-        title: input.prTitle,
-        url: input.prUrl,
-        count,
-        me: true,
-        depth,
-    });
-
-    const everyTicket = input.tickets != null && input.tickets.length > closed.length ? input.tickets : closed;
-    if (everyTicket.length >= 2) {
-        // Several tickets: one line each, the pull request under all of them, and one sentence on each one's fate.
-        const lines: PlaceLevel[] = everyTicket.map((tk) => ({
-            key: `ticket:${tk.number}`,
-            kind: "ticket",
-            word: t("review.validate.ticketRef", { number: tk.number }),
-            title: tk.title ?? "",
-            url: tk.url,
-            count: "",
-            me: false,
-            depth: 0,
-        }));
-        return { levels: [...lines, prLevel(1)], end: severalEnd(t, everyTicket, input) };
-    }
-
-    if (primary == null) {
-        // Said only once GitHub's read tells it: an unread ticket is never told as absent.
-        const none = facts != null && !facts.ticket && facts.closing.length === 0;
-        const levels: PlaceLevel[] = none
-            ? [
-                  {
-                      key: "none",
-                      kind: "none",
-                      word: t("review.validate.noTicket"),
-                      title: "",
-                      count: "",
-                      me: false,
-                      depth: 0,
-                  },
-              ]
-            : [];
-        return { levels: [...levels, prLevel(levels.length)], end: none ? t("review.validate.fate.none") : "" };
-    }
-
+// The ticket the pull request is for, under its parent and its Epic, each with how far it is. withParts: the bar of the parts of a
+// ticket delivered in several pull requests, which a pull request for several tickets has none of.
+function chainOf(t: Translate, input: PlaceInput, primary: ExplainTicket, withParts: boolean) {
+    const { family } = input;
     const ancestors = ancestorsOf(primary, family);
     const near = ancestors[ancestors.length - 1];
     const subtask = near != null && !isEpicType(near.type);
     const byTasks = family?.by === "tasks" && subtask && family.ticket === near.number;
-    const byPrs = family?.by === "prs" && family.ticket === primary.number;
+    const byPrs = withParts && family?.by === "prs" && family.ticket === primary.number;
     // A ticket delivered by its sub-tickets counts them as its card in the panel does.
     const tally: ExplainCounts | undefined = byTasks
         ? { done: family.parts.filter((p) => p.state === "merged").length, total: family.total }
@@ -327,6 +283,64 @@ export function buildPlace(t: Translate, input: PlaceInput): PlaceView {
         me: false,
         depth: levels.length,
     });
+    return { levels, near, tally, parts, mine };
+}
+
+export function buildPlace(t: Translate, input: PlaceInput): PlaceView {
+    const { facts, primary, closed, family } = input;
+    const prLevel = (depth: number, count = ""): PlaceLevel => ({
+        key: `pr:${input.prNumber}`,
+        kind: "pr",
+        word: prRef(t, input.prNumber),
+        title: input.prTitle,
+        url: input.prUrl,
+        count,
+        me: true,
+        depth,
+    });
+
+    const everyTicket = input.tickets != null && input.tickets.length > closed.length ? input.tickets : closed;
+    if (everyTicket.length >= 2) {
+        // Several tickets: the one the row is for keeps its parent, its Epic and how far it is, one line for each of the
+        // others, the pull request under all of them, and one sentence on each one's fate.
+        const kept = primary != null && everyTicket.some((tk) => tk.number === primary.number) ? primary : null;
+        const head = kept == null ? [] : chainOf(t, input, kept, false).levels;
+        const depth = Math.max(0, head.length - 1);
+        const others: PlaceLevel[] = everyTicket
+            .filter((tk) => tk.number !== kept?.number)
+            .map((tk) => ({
+                key: `ticket:${tk.number}`,
+                kind: "ticket",
+                word: t("review.validate.ticketRef", { number: tk.number }),
+                title: tk.title ?? "",
+                url: tk.url,
+                count: "",
+                me: false,
+                depth,
+            }));
+        return { levels: [...head, ...others, prLevel(depth + 1)], end: severalEnd(t, everyTicket, input) };
+    }
+
+    if (primary == null) {
+        // Said only once GitHub's read tells it: an unread ticket is never told as absent.
+        const none = facts != null && !facts.ticket && facts.closing.length === 0;
+        const levels: PlaceLevel[] = none
+            ? [
+                  {
+                      key: "none",
+                      kind: "none",
+                      word: t("review.validate.noTicket"),
+                      title: "",
+                      count: "",
+                      me: false,
+                      depth: 0,
+                  },
+              ]
+            : [];
+        return { levels: [...levels, prLevel(levels.length)], end: none ? t("review.validate.fate.none") : "" };
+    }
+
+    const { levels, near, tally, parts, mine } = chainOf(t, input, primary, true);
     levels.push(
         prLevel(levels.length, parts != null ? t("review.place.partOf", { n: mine + 1, m: family.parts.length }) : "")
     );

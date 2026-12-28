@@ -249,6 +249,25 @@ describe("Explanation for each shape of ticket", () => {
         expect(view.place.end).toBe("The merge finishes ticket #419. Ticket #420 stays open.");
     });
 
+    it("a PR for a part of a ticket that also closes another ticket keeps the part under its ticket (#3141 review)", () => {
+        const f = facts({
+            closing: [419],
+            ticket: 414,
+            tickets: [
+                ticket({ closes: false, parent }),
+                ticket({ number: 419, title: "Dates follow the language", type: "sf-issue" }),
+            ],
+        });
+        const view = buildExplanation(en, input({ facts: f }));
+        expect(view.place.levels.map((l) => [l.word, l.count, l.depth])).toEqual([
+            ["Ticket #410", "", 0],
+            ["Sub-ticket #414", "Part 2 of 3", 1],
+            ["Ticket #419", "", 1],
+            ["PR #415", "", 2],
+        ]);
+        expect(view.place.end).toBe("The merge finishes ticket #419. Ticket #414 stays open.");
+    });
+
     it("a PR with no ticket is told from the PR itself", () => {
         const f = facts({
             closing: [],
