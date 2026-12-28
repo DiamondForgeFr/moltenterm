@@ -48,8 +48,9 @@ export type ExplainPartLine = { lead: string; label: string; title: string; url?
 
 export type ExplainNoteCode = "none" | "writing" | "failed" | "noagent" | "stale" | "prtext";
 
-// ask is the button's words; tip says what a click sends, to the project's coding agent, for the button's data-tip.
-export type ExplainNote = { code: ExplainNoteCode; text: string; ask: string; tip: string };
+// ask is the button's words; tip says what a click sends, to the project's coding agent, for the button's data-tip; about is
+// the note's own data-tip, the commit a former text was written for.
+export type ExplainNote = { code: ExplainNoteCode; text: string; ask: string; tip: string; about?: string };
 
 export type ExplainTechRow = { id: string; label: string; text: string };
 
@@ -300,19 +301,20 @@ function noteOf(t: Translate, input: ExplainInput, hasTicket: boolean): ExplainN
     const ask = (key: string) => (input.canAsk ? t(key, { language: input.language }) : "");
     const tip = input.canAsk ? t("review.validate.note.sends") : "";
     if (e?.state === "ready") {
-        // A text that says it was written for another commit than the one shown is told so, whatever else is known of it.
+        // A text written for another commit than the one shown is a former one, whatever else is known of it. The commit it
+        // was written for is in the note's tip.
         const other = e.head && input.headoid && e.head !== input.headoid;
-        if (other) {
-            return {
-                code: "stale",
-                text: t("review.validate.note.staleHead", { head: e.head.slice(0, 7) }),
-                ask: ask("review.validate.note.askAgain"),
-                tip,
-            };
+        if (!e.stale && !other) {
+            return undefined;
         }
-        return e.stale
-            ? { code: "stale", text: t("review.validate.note.stale"), ask: ask("review.validate.note.askAgain"), tip }
-            : undefined;
+        const about = e.head ? t("review.validate.note.writtenFor", { head: e.head.slice(0, 7) }) : "";
+        return {
+            code: "stale",
+            text: t("review.validate.note.stale"),
+            ask: ask("review.validate.note.askAgain"),
+            tip,
+            about,
+        };
     }
     switch (e?.state) {
         case "writing":
