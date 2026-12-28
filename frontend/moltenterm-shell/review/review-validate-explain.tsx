@@ -14,6 +14,7 @@ import { MoltenButton } from "../suite/button";
 import { Tag } from "../suite/labels";
 import { DominoLoader } from "../suite/suite";
 import { ExplanationView } from "./review-explanation-model";
+import { pressProps } from "./review-press";
 
 export type ExplainStepProps = {
     view: ExplanationView;
@@ -238,7 +239,7 @@ export function ExplainStep(props: ExplainStepProps) {
                                 type="button"
                                 className="ml-2"
                                 disabled={explaining}
-                                onClick={onExplain}
+                                {...pressProps("explain", () => onExplain())}
                                 data-tip={view.note.tip || undefined}
                                 data-testid="validate-explain-ask"
                             >

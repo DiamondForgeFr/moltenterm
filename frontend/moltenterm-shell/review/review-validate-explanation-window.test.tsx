@@ -26,6 +26,8 @@ vi.mock("./review-validate-prefs", () => ({
 
 import { globalStore } from "@/app/store/jotaiStore";
 import { atom, PrimitiveAtom, Provider } from "jotai";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { I18nModel } from "../i18n/i18n";
 import type { ReviewMergePlan, ReviewPrInfo, ReviewState } from "./review-client";
@@ -295,6 +297,17 @@ describe("the explanation's states, with an agent that can write it", () => {
             }
             setExplanationSource(null);
         }
+    });
+
+    // Explain, Explain again and Try again are one button that gives way to another at the same place: a double click on
+    // the one before must not ask the agent, so it goes through the window's one press (review-press.ts).
+    it("asks the agent through the window's one press, never on a bare click", () => {
+        const source = readFileSync(join(__dirname, "review-validate-explain.tsx"), "utf8");
+        expect(source).toMatch(/\.\.\.pressProps\("explain", \(\) => onExplain\(\)\)/);
+        const Bare = /onClick=\{onExplain\}|onClick=\{\(\) => onExplain\(\)\}/;
+        expect(source).not.toMatch(Bare);
+        expect("<MoltenButton onClick={onExplain}>").toMatch(Bare);
+        expect('<MoltenButton {...pressProps("explain", () => onExplain())}>').not.toMatch(Bare);
     });
 
     it("tells that the explanations that write themselves are paused, apart from a failure", () => {

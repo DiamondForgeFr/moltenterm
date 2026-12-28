@@ -771,10 +771,10 @@ describe("a late answer lands only in the opening it was asked for (the review o
             expect(state(model).explaining).toBe(false);
             const failing = deferred<typeof Written>();
             setExplanationSource({ read: async () => null, ask: () => failing.promise });
-            const again = model.askExplanation("fr");
+            const again = model.askExplanation("en");
             failing.reject(new Error("no"));
             await again;
-            expect(state(model).explanation).toMatchObject({ state: "failed", lang: "fr" });
+            expect(state(model).explanation).toMatchObject({ state: "failed", lang: "en" });
         } finally {
             setExplanationSource(null);
         }
