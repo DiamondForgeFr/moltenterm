@@ -31,17 +31,23 @@ export function followedProjectDirs(workspaces: readonly Workspace[]): string[] 
     return dirs;
 }
 
+// The followed projects among the workspaces the rail read, with the workspace on screen: the one list the watch below and
+// whatever else follows the projects (#3140: the explanations written ahead) read, so they never follow two sets.
+export function followedDirsOf(sources: readonly WorkspaceRailSource[]): string[] {
+    const workspaces = sources.map((source) => source.workspace);
+    const onScreen = atoms?.workspace != null ? globalStore.get(atoms.workspace) : null;
+    if (onScreen != null) {
+        workspaces.push(onScreen);
+    }
+    return followedProjectDirs(workspaces);
+}
+
 // Watches the pull requests of every followed project, and follows the workspaces: a project linked, moved or removed, a
 // workspace made or deleted. Returns how it stops.
 export function followProjectReviews(watch: (dir: string) => () => void = watchReviewsRail): () => void {
     const watching = new Map<string, () => void>();
     const follow = (sources: WorkspaceRailSource[]) => {
-        const workspaces = sources.map((source) => source.workspace);
-        const onScreen = atoms?.workspace != null ? globalStore.get(atoms.workspace) : null;
-        if (onScreen != null) {
-            workspaces.push(onScreen);
-        }
-        const dirs = followedProjectDirs(workspaces);
+        const dirs = followedDirsOf(sources);
         for (const [dir, stop] of [...watching]) {
             if (!dirs.includes(dir)) {
                 stop();

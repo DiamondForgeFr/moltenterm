@@ -15,6 +15,7 @@ import type { PrExplanation, PrExplanationReason, PrExplanationState, PrExplanat
 export const ExplanationRouteId = "molten:prexplain";
 export const ExplanationEvent = "molten:prexplain";
 export const ExplanationGetCommand = "moltenprexplainget";
+export const ExplanationAheadCommand = "moltenprexplainahead";
 
 const ExplanationTimeoutMs = 15000;
 const MaxTextLength = 1500;
@@ -30,8 +31,8 @@ export interface ExplanationRequest {
     headoid?: string;
     // The tickets the window knows the pull request is for, three at most.
     tickets?: number[];
-    // auto: write it by itself, which wavesrv does only when the explanations' own setting is agreed (review:explainpr,
-    // never the ticket summaries') and the cap is not reached.
+    // auto: write it by itself, which wavesrv does unless the developer turned the explanations' own setting off
+    // (review:explainpr, never the ticket summaries') and as long as the cap is not reached.
     auto?: boolean;
     // explain: the developer's click for this pull request alone, which works without the setting.
     explain?: boolean;
@@ -41,6 +42,27 @@ export interface ExplanationSignal {
     repo: string;
     number: number;
     rev: number;
+}
+
+// A pull request MoltenTerm saw ready to merge, with what Mission Control read of it (pkg/molten/prexplain/ahead.go).
+export interface AheadItem {
+    dir: string;
+    repo: string;
+    number: number;
+    headoid: string;
+    updatedat: string;
+    tickets: number[];
+}
+
+export interface AheadRequest {
+    lang: string;
+    items: AheadItem[];
+}
+
+// waiting: pull requests that would be written but wait for the hour's or the day's cap, or for a run to end.
+export interface AheadAnswer {
+    started: number;
+    waiting: number;
 }
 
 const States: readonly PrExplanationState[] = ["none", "writing", "ready", "failed", "noagent"];
@@ -175,6 +197,32 @@ export async function askExplanation(request: ExplanationRequest): Promise<PrExp
     } catch (e) {
         console.log("explanation: wavesrv did not answer", e);
         return failedAnswer(request.lang);
+    }
+}
+
+function countOf(value: unknown): number {
+    return typeof value === "number" && Number.isInteger(value) && value > 0 ? value : 0;
+}
+
+// askExplanationAhead tells wavesrv which pull requests are ready to merge and in which language the interface shows, so
+// that it writes their explanations before any window opens on them. It answers at once; the lists it sends are lists,
+// never null (Go reads a missing list as nothing, and the route's own check refuses the rest). It never throws: a route
+// that did not answer is null, and the next change of what MoltenTerm reads asks again.
+export async function askExplanationAhead(request: AheadRequest): Promise<AheadAnswer> {
+    const body: AheadRequest = {
+        lang: request.lang,
+        items: (request.items ?? []).map((item) => ({ ...item, tickets: item.tickets ?? [] })),
+    };
+    try {
+        const raw = await TabRpcClient.wshRpcCall(ExplanationAheadCommand, body, {
+            route: ExplanationRouteId,
+            timeout: ExplanationTimeoutMs,
+        });
+        const data = (raw ?? {}) as Record<string, unknown>;
+        return { started: countOf(data.started), waiting: countOf(data.waiting) };
+    } catch (e) {
+        console.log("explanation: wavesrv did not take the pull requests ready to merge", e);
+        return null;
     }
 }
 

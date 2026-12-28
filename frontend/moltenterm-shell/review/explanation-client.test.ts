@@ -9,6 +9,8 @@ import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
     askExplanation,
+    askExplanationAhead,
+    ExplanationAheadCommand,
     ExplanationEvent,
     ExplanationGetCommand,
     ExplanationRouteId,
@@ -48,9 +50,10 @@ vi.mock("@/app/store/wps", () => ({
 // The Go side is read when the file is collected: the names the two sides share are checked against its source.
 const GoSource = fs.readFileSync(path.resolve(__dirname, "../../../pkg/molten/prexplain/explain.go"), "utf8");
 const GoRoute = fs.readFileSync(path.resolve(__dirname, "../../../pkg/molten/prexplain/route.go"), "utf8");
+const GoAhead = fs.readFileSync(path.resolve(__dirname, "../../../pkg/molten/prexplain/ahead.go"), "utf8");
 
-function goConst(name: string): string | undefined {
-    return new RegExp(`^\\s*${name}\\s*=\\s*"([^"]+)"`, "m").exec(GoSource)?.[1];
+function goConst(name: string, source: string = GoSource): string | undefined {
+    return new RegExp(`^\\s*${name}\\s*=\\s*"([^"]+)"`, "m").exec(source)?.[1];
 }
 
 const Request: ExplanationRequest = { dir: "/work/shop", repo: "example/shop", number: 7, lang: "en" };
@@ -79,6 +82,24 @@ describe("the names shared with wavesrv", () => {
         expect(ExplanationRouteId).toBe(goConst("RouteId"));
         expect(ExplanationEvent).toBe(goConst("Event"));
         expect(ExplanationGetCommand).toBe(goConst("GetCommand"));
+        expect(ExplanationAheadCommand).toBe(goConst("AheadCommand", GoAhead));
+    });
+
+    it("send the pull requests ready to merge in the lowercase words of the Go ask", () => {
+        for (const word of [
+            "lang",
+            "items",
+            "dir",
+            "repo",
+            "number",
+            "headoid",
+            "updatedat",
+            "tickets",
+            "started",
+            "waiting",
+        ]) {
+            expect(GoAhead).toContain(`json:"${word}`);
+        }
     });
 
     it("name a pull request's events the way wavesrv scopes them", () => {
@@ -134,6 +155,52 @@ describe("asking for an explanation", () => {
         }
         answer = { state: "failed", reason: "network", retry: true };
         expect(await askExplanation(Request)).toEqual({ state: "failed", lang: "en", reason: "network", retry: true });
+    });
+});
+
+describe("telling wavesrv which pull requests are ready to merge (#3140)", () => {
+    const Item = {
+        dir: "/work/shop",
+        repo: "example/shop",
+        number: 7,
+        headoid: "a".repeat(40),
+        updatedat: "2026-12-28T10:00:00Z",
+        tickets: [41],
+    };
+
+    it("asks the route with the language and the pull requests, within a bound", async () => {
+        answer = { started: 1, waiting: 2 };
+        const got = await askExplanationAhead({ lang: "fr", items: [Item] });
+        expect(got).toEqual({ started: 1, waiting: 2 });
+        expect(calls).toHaveLength(1);
+        expect(calls[0].command).toBe(ExplanationAheadCommand);
+        expect(calls[0].data).toEqual({ lang: "fr", items: [Item] });
+        expect(calls[0].opts).toMatchObject({ route: ExplanationRouteId });
+        const timeout = (calls[0].opts as { timeout: number }).timeout;
+        expect(timeout).toBeGreaterThan(0);
+        expect(timeout).toBeLessThanOrEqual(30000);
+    });
+
+    it("sends lists, never null: Go reads a missing list as nothing and the route's check refuses the rest", async () => {
+        answer = { started: 0, waiting: 0 };
+        await askExplanationAhead({ lang: "en", items: [{ ...Item, tickets: undefined }] });
+        await askExplanationAhead({ lang: "en", items: undefined });
+        const first = calls[0].data as { items: { tickets: number[] }[] };
+        expect(first.items[0].tickets).toEqual([]);
+        expect((calls[1].data as { items: unknown[] }).items).toEqual([]);
+        expect(JSON.stringify(calls.map((c) => c.data))).not.toContain("null");
+    });
+
+    it("keeps of the answer two counts and nothing else", async () => {
+        answer = { started: 3, waiting: -1, text: "a text that is not for this" };
+        expect(await askExplanationAhead({ lang: "en", items: [Item] })).toEqual({ started: 3, waiting: 0 });
+        answer = "not an answer";
+        expect(await askExplanationAhead({ lang: "en", items: [Item] })).toEqual({ started: 0, waiting: 0 });
+    });
+
+    it("answers null when the route did not, never an error", async () => {
+        answer = new Error("the route is gone");
+        expect(await askExplanationAhead({ lang: "en", items: [Item] })).toBeNull();
     });
 });
 
