@@ -717,8 +717,10 @@ function ReviewsList({
     useEffect(() => {
         ReviewsAskQueue.getInstance().refresh(dir, listed);
         model.forgetLeftGroupOut(dir, listed);
-        model.forgetLeftRowRuns(dir, listed);
     }, [dir, listed]);
+    useEffect(() => {
+        model.forgetLeftRowRuns(dir, listedAll);
+    }, [dir, listedAll]);
     useLayoutEffect(() => {
         const el = listRef.current;
         if (long != null || el == null) {
