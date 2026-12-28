@@ -312,8 +312,8 @@ describe("the Explanation (AC2, AC3, AC4)", () => {
             },
         });
         expect(html).toContain('data-testid="validate-kind"');
-        expect(html).toContain('data-testid="validate-ref"');
-        expect(html).toContain("Ticket #414");
+        expect(html).toContain('data-testid="validate-place"');
+        expect(html).toContain("Sub-ticket #414");
         expect(html).toContain("Augustin");
         expect(html).toContain('data-testid="validate-title"');
         expect(html).toContain("Your logo shows on the PDFs");
@@ -322,11 +322,13 @@ describe("the Explanation (AC2, AC3, AC4)", () => {
         expect(html).toContain('data-testid="validate-ba"');
     });
 
-    it("tells the part of a bigger ticket the pull request delivers, with a link to it", () => {
+    it("tells the place of the pull request in the bigger ticket it is a part of, in one tree", () => {
         const html = render();
-        expect(html).toContain('data-testid="validate-part"');
+        expect(html).toContain('data-testid="validate-place"');
+        expect(html).toContain('data-kind="subtask"');
         expect(html).toContain("#410");
         expect(html).toContain("Export invoices to PDF");
+        expect(html).toContain("Part 2 of 3");
     });
 
     it("lists several tickets one line each", () => {
@@ -338,7 +340,8 @@ describe("the Explanation (AC2, AC3, AC4)", () => {
                 }),
             },
         });
-        expect(html).toContain('data-testid="validate-tickets"');
+        expect(html).toContain('data-testid="validate-place"');
+        expect(html.match(/data-testid="place-level"/g)).toHaveLength(3);
         expect(html).toContain("#420");
     });
 
@@ -346,10 +349,11 @@ describe("the Explanation (AC2, AC3, AC4)", () => {
         const none = render({ v: { facts: facts({ tickets: [], closing: [], ticket: undefined }) } });
         expect(none).toContain('data-testid="validate-step-explain"');
         expect(none).toContain('data-testid="validate-title"');
-        expect(none).not.toContain('data-testid="validate-part"');
+        expect(none).toContain('data-kind="none"');
+        expect(none).toContain("No ticket");
         const odd = render({ v: { facts: facts({ tickets: [ticket({ type: "Initiative", parent: undefined })] }) } });
         expect(odd).toContain("Ticket #414");
-        expect(odd).not.toContain('data-testid="validate-part"');
+        expect(odd).not.toContain('data-kind="subtask"');
     });
 
     it("says the explanation is not written yet and offers to ask for it only when somebody can write it", () => {

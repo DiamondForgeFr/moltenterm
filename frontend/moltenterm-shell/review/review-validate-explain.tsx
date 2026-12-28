@@ -1,19 +1,20 @@
 // Copyright 2026, DiamondForge
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// The Validate window's first step (FR-REV-038 AC2, AC4): what the pull request is for, in words a person who did not
-// write it can read. The kind and the ticket, the title, the goal and what was done, the ticket's own text until the
-// agent's explanation is written, and a technical summary folded at first whose size and files are GitHub's. Everything
-// shown is text: a ticket, a pull request or an explanation never becomes markup.
+// The explanation of a pull request (FR-REV-038 AC2, AC4, FR-REV-040 AC-2): what it is for, in words a person who did not
+// write it can read. Its place in its ticket and Epic, the kind and the agent, the title, the goal and what was done, the
+// ticket's own text until the agent's explanation is written, and a technical summary folded at first whose size and files
+// are GitHub's. The Validate window's first step and the window a click on a row opens draw this one body. Everything shown
+// is text: a ticket, a pull request or an explanation never becomes markup.
 
-import { openLink } from "@/store/global";
-import { cn, fireAndForget } from "@/util/util";
+import { cn } from "@/util/util";
 import { ChevronRight, Info, Target, Wrench } from "lucide-react";
 import { useT } from "../i18n/i18n";
 import { MoltenButton } from "../suite/button";
 import { Tag } from "../suite/labels";
 import { DominoLoader } from "../suite/suite";
 import { ExplanationView } from "./review-explanation-model";
+import { PlaceTree } from "./review-place";
 import { pressProps } from "./review-press";
 
 export type ExplainStepProps = {
@@ -35,24 +36,6 @@ function Lines({ additions, deletions }: { additions: number; deletions: number 
         <span className="tabular-nums">
             <span className="text-success">+{additions}</span> <span className="text-danger">−{deletions}</span>
         </span>
-    );
-}
-
-function TicketLink({ label, url, className }: { label: string; url?: string; className?: string }) {
-    if (!url) {
-        return <span className={className}>{label}</span>;
-    }
-    return (
-        <MoltenButton
-            variant="link"
-            tone="accent"
-            size="sm"
-            type="button"
-            className={className}
-            onClick={() => fireAndForget(() => openLink(url))}
-        >
-            {label}
-        </MoltenButton>
     );
 }
 
@@ -155,22 +138,11 @@ export function ExplainStep(props: ExplainStepProps) {
     const writing = explaining || view.note?.code === "writing";
     return (
         <div className="mt-arrive" data-testid="validate-step-explain" data-kind={view.kind}>
+            <PlaceTree place={view.place} />
             <div className="flex flex-wrap items-center gap-2 text-12 leading-[18px] text-muted">
                 <Tag data-testid="validate-kind">{view.kindLabel}</Tag>
-                <span data-testid="validate-ref">{view.ref}</span>
-                {view.agentText ? <span>{view.agentText}</span> : null}
+                {view.agentText ? <span data-testid="validate-agent">{view.agentText}</span> : null}
             </div>
-            {view.part != null ? (
-                <div className="mt-2 text-12 leading-[18px] text-secondary" data-testid="validate-part">
-                    {view.part.lead}{" "}
-                    <TicketLink label={view.part.label} url={view.part.url} /> {view.part.title}
-                </div>
-            ) : null}
-            {view.fate ? (
-                <div className="mt-1 text-12 leading-[18px] text-secondary" data-testid="validate-fate">
-                    {view.fate}
-                </div>
-            ) : null}
             <h2
                 ref={headingRef}
                 tabIndex={-1}
@@ -219,16 +191,6 @@ export function ExplainStep(props: ExplainStepProps) {
                 >
                     {view.byline}
                 </p>
-            ) : null}
-            {view.tickets.length > 0 ? (
-                <ul className="mt-4 mb-0 list-none p-0 text-13 text-secondary" data-testid="validate-tickets">
-                    {view.tickets.map((tk) => (
-                        <li key={tk.number} className="border-t border-line py-1.5">
-                            <TicketLink label={tk.label} url={tk.url} className="mr-1.5 font-semibold text-primary" />
-                            {tk.text}
-                        </li>
-                    ))}
-                </ul>
             ) : null}
             {view.note != null ? (
                 <p

@@ -32,6 +32,7 @@ import {
 import { withLists, type ExplainFacts } from "./review-explain-facts";
 import type { PrExplanation } from "./review-explanation";
 import type { ExplainPanelTicket } from "./review-explanation-model";
+import type { PlaceFamily } from "./review-place-model";
 import {
     ExplanationHint,
     explanationSource,
@@ -121,13 +122,16 @@ export type ReviewValidateHost = {
     // Whether the host knows the PR merged elsewhere (a Review tab: the list or GitHub said so).
     isMerged?(): boolean;
     // What the Integration panel's row said of the PR's ticket and of its agent: the Explanation's words until the
-    // window's own read answers. A Review tab has none.
-    panel?: { ticket?: ExplainPanelTicket; agent?: string };
+    // window's own read answers. A Review tab has none. family: the parts of the ticket as the panel's ticket card lists
+    // them, so the place the window draws and the card never disagree.
+    panel?: { ticket?: ExplainPanelTicket; agent?: string; family?: PlaceFamily; title?: string };
     // The Integration panel's own Assisted review (FR-REV-033): its confirmation, then the review opened. true when the
     // developer went on to the review, so the window gives way to it.
     assistedReview?(): Promise<boolean>;
     // Opens the PR's review on a file (FR-REV-038 AC3).
     showFile?(path: string): Promise<void>;
+    // Opens the PR's review as a click on its row did before the explanation (FR-REV-040 AC-5).
+    openReview?(): Promise<void>;
     // The Integration panel's own Rebase with the agent (ReviewsModel.askRebase), for a PR in conflict: the agent on the
     // branch, else the developer's choice of how one starts. asked: the ask the panel holds for this head, or one that
     // waits for a busy agent, null when none. available: false where the PR is not one of the panel's list.
@@ -439,6 +443,15 @@ export class ReviewValidateModel {
         await this.host.showFile(path);
     }
 
+    // See the changes (FR-REV-040 AC-5): the review opens as a click on the row did, and the window gives way.
+    async showChanges() {
+        if (this.host.openReview == null) {
+            return;
+        }
+        this.closeValidate();
+        await this.host.openReview();
+    }
+
     // Whether the explanation can be asked of an agent: a source is registered.
     canExplain(): boolean {
         return explanationSource() != null;
@@ -626,6 +639,35 @@ export class ReviewValidateModel {
         this.closeValidate();
         await this.host.reviewNewCommits();
     }
+}
+
+// openSheetExplanation opens the window a click on a pull request's row opens (FR-REV-040): the Explanation of Validate's
+// first step with no plan, no merge and no review store to follow. It reads GitHub's facts and the agent's explanation as
+// the window opens (never on a timer), and follow gives it the row's newer state: a head that moved reads both again, so a
+// text written for the former head is told as former.
+export function openSheetExplanation(
+    pr: ReviewPrInfo,
+    row?: Pick<ReviewValidateHost, "panel" | "assistedReview" | "showFile" | "openReview">
+): { model: ReviewValidateModel; follow: (next: ReviewPrInfo) => void; stop: () => void } {
+    const prAtom = atom(pr) as PrimitiveAtom<ReviewPrInfo>;
+    const model = new ReviewValidateModel(prAtom, atom(null) as PrimitiveAtom<ReviewState>, {
+        inTab: false,
+        reviewNewCommits: async () => {},
+        ...row,
+    });
+    globalStore.set(model.validateAtom, { open: true, loading: false, override: false });
+    model.beginOpening();
+    return {
+        model,
+        follow: (next) => {
+            const before = globalStore.get(prAtom);
+            globalStore.set(prAtom, next);
+            if (next.headoid !== before.headoid || next.ticket !== before.ticket) {
+                fireAndForget(() => model.loadFacts());
+            }
+        },
+        stop: () => model.closeValidate(),
+    };
 }
 
 // openSheetValidate opens a Validate sheet with no Review tab (#707): it reads the PR's review store and follows it

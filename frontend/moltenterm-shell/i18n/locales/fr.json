@@ -11424,6 +11424,14 @@
             "task": "Tâche #{number}",
             "pr": "PR #{number}"
         },
+        "explain": {
+            "review": "Voir les changements",
+            "reviewTip": "Ouvrir la revue de cette PR, fichier par fichier",
+            "merged": "Cette PR a été fusionnée",
+            "mergedMore": "Elle n'est plus dans la liste. Ce qui suit est sa dernière explication.",
+            "closed": "Cette PR n'est plus ouverte",
+            "closedMore": "Elle a été fermée ou fusionnée ailleurs. Ce qui suit est sa dernière explication."
+        },
         "ticket": {
             "merged": {
                 "one": "{count} partie fusionnée sur {total}",
@@ -12036,6 +12044,53 @@
                 "done": "Fusionnée et nettoyée."
             }
         },
+        "place": {
+            "label": "Place de la PR dans son ticket",
+            "epic": "Épique #{number}",
+            "subtask": "Sous-tâche #{number}",
+            "partOf": "Partie {n} sur {m}",
+            "count": {
+                "epic": {
+                    "one": "{count} ticket terminé sur {total}",
+                    "other": "{count} tickets terminés sur {total}"
+                },
+                "subtask": {
+                    "one": "{count} sous-tâche terminée sur {total}",
+                    "other": "{count} sous-tâches terminées sur {total}"
+                }
+            },
+            "seeParts": {
+                "one": "Voir la partie",
+                "other": "Voir les {count} parties"
+            },
+            "hideParts": "Masquer les parties",
+            "bar": {
+                "one": "{count} partie fusionnée sur {total}. Cette PR est la partie {n}.",
+                "other": "{count} parties fusionnées sur {total}. Cette PR est la partie {n}."
+            },
+            "state": {
+                "me": "Cette PR",
+                "merged": "Fusionnée",
+                "draft": "Brouillon",
+                "ready": "Prête",
+                "running": "En cours",
+                "missing": "Ouverte",
+                "todo": "À faire"
+            },
+            "end": {
+                "finishesTicket": "La fusion termine le ticket #{number}.",
+                "finishesSubtask": "La fusion termine la sous-tâche #{number}.",
+                "parentStays": {
+                    "one": "Le ticket #{number} reste ouvert\u00a0: il lui manque {count} sous-tâche.",
+                    "other": "Le ticket #{number} reste ouvert\u00a0: il lui manque {count} sous-tâches."
+                },
+                "epicGoesOn": "L'épique #{number} continue.",
+                "staysParts": {
+                    "one": "Après la fusion, le ticket #{number} reste ouvert\u00a0: il lui manque {count} partie.",
+                    "other": "Après la fusion, le ticket #{number} reste ouvert\u00a0: il lui manque {count} parties."
+                }
+            }
+        },
         "validate": {
             "button": "Valider",
             "buttonTitle": "Fusionner cette pull request : affiche d'abord le plan",
@@ -12491,10 +12546,6 @@
             "whenGreenTitle": "Valider le commit {oid} : la file de fusion le fusionne dès que ses checks passent",
             "ticketRef": "Ticket #{number}",
             "noTicket": "Sans ticket",
-            "ticketCount": {
-                "one": "{count} ticket",
-                "other": "{count} tickets"
-            },
             "byAgent": "par {agent}",
             "byline": "Écrit par votre agent, à partir du ticket et de la PR",
             "bylineTip": "Envoyé à votre agent de code, sans aucun outil : le titre, la description et les noms de branches de la pull request, ses messages de commit, les noms de ses fichiers modifiés, le numéro, le titre, les étiquettes et les premières lignes de ses tickets, les titres des autres parties de ces tickets, et les lignes modifiées, coupées à une taille fixe, sans ce qui ressemble à un secret ni les fichiers qui en contiennent d'ordinaire.",
@@ -12506,11 +12557,6 @@
                 "subtask": "Sous-tâche",
                 "ticket": "Ticket",
                 "change": "Modification"
-            },
-            "part": {
-                "of": "Partie {n} sur {m} de",
-                "ofSome": "Partie de",
-                "delivers": "Livre une partie de"
             },
             "fate": {
                 "open": "Cette PR ne termine pas le ticket #{number} : il restera ouvert après la fusion.",
