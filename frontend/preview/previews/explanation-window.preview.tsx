@@ -279,10 +279,7 @@ const Facts: Record<number, ExplainFacts> = {
     3115: facts(3115, [ticket(3114, Titles.long, "sf-story", { parent: Epic })], [3114], { title: LongPr }),
 };
 
-const Explained = {
-    state: "ready",
-    lang: language ?? "en",
-    head: Head,
+const LogoText = {
     title: text("Your logo shows on the exported invoices", "Votre logo s'affiche sur les factures exportées"),
     goal: text(
         "Give the invoices your customers receive the image of your company, with the logo you chose in the settings.",
@@ -304,20 +301,68 @@ const Explained = {
     },
 };
 
+// What the coding agent wrote for each pull request; one with no entry has none yet, and the window shows its ticket's text.
+const AgentText: Record<number, typeof LogoText> = {
+    3086: LogoText,
+    3087: LogoText,
+    3115: LogoText,
+    3095: {
+        title: text("The reader has a dark mode", "Le lecteur a un mode sombre"),
+        goal: text(
+            "Let people read at night without being dazzled, with the colours of the reader following their choice.",
+            "Permettre de lire la nuit sans être ébloui, les couleurs du lecteur suivant le choix de la personne."
+        ),
+        done: text(
+            "The reader reads the theme chosen in the settings and draws its pages with it.",
+            "Le lecteur lit le thème choisi dans les réglages et dessine ses pages avec."
+        ),
+        tech: LogoText.tech,
+    },
+    3100: {
+        title: text("Invoice totals are rounded the right way", "Les totaux de facture sont arrondis dans le bon sens"),
+        goal: text(
+            "Stop a total from being one cent off from the sum of its lines.",
+            "Qu'un total ne soit plus faux d'un centime par rapport à la somme de ses lignes."
+        ),
+        done: text(
+            "Each line is rounded once, and the total is the sum of the rounded lines.",
+            "Chaque ligne est arrondie une fois, et le total est la somme des lignes arrondies."
+        ),
+        tech: LogoText.tech,
+    },
+    3110: {
+        title: text("Dates follow the language", "Les dates suivent la langue"),
+        goal: text(
+            "Show every date the way the person reading it writes it.",
+            "Afficher chaque date comme la personne qui la lit l'écrit."
+        ),
+        done: text(
+            "Dates are drawn by one function that reads the interface's language.",
+            "Les dates sont dessinées par une seule fonction qui lit la langue de l'interface."
+        ),
+        tech: LogoText.tech,
+    },
+};
+
+function explanationOf(number: number): Record<string, unknown> {
+    const lang = language ?? "en";
+    const written = AgentText[number];
+    if (!Written || number === 3090) {
+        return { state: "writing", lang };
+    }
+    if (written == null) {
+        return { state: "none", lang };
+    }
+    return { state: "ready", lang, head: Facts[number]?.headoid ?? Head, ...written };
+}
+
 installPreviewRpc("preview:explanation-window");
 TabRpcClient.wshRpcCall = ((command: string, data: { number?: number }) => {
     if (command === "moltenreviewexplainfacts") {
         return Promise.resolve(Facts[data.number] ?? null);
     }
     if (command === "moltenprexplainget") {
-        if (!Written) {
-            return Promise.resolve({ state: "writing", lang: language ?? "en" });
-        }
-        return Promise.resolve(
-            data.number === 3090
-                ? { state: "writing", lang: language ?? "en" }
-                : { ...Explained, head: Facts[data.number]?.headoid }
-        );
+        return Promise.resolve(explanationOf(data.number));
     }
     return Promise.resolve(null);
 }) as typeof TabRpcClient.wshRpcCall;
