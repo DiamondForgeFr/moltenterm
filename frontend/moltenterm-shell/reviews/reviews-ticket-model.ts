@@ -92,15 +92,19 @@ export function countedIn(group: Pick<TicketGroup, "by" | "parts">, rows: readon
     if (group.by !== "tasks") {
         return rows.length;
     }
-    const subs = new Set(countedParts(group).map((p) => p.number));
-    const here = new Set<number>();
-    for (const row of rows) {
-        const sub = row.kind === "task" ? row.number : row.pr?.ticket;
-        if (sub != null && subs.has(sub)) {
-            here.add(sub);
-        }
-    }
-    return here.size;
+    const subs = subTickets(group);
+    return new Set(rows.map((row) => subOf(subs, row)).filter((sub) => sub != null)).size;
+}
+
+function subTickets(group: Pick<TicketGroup, "parts">): Set<number> {
+    return new Set(group.parts.filter((p) => p.kind === "task").map((p) => p.number));
+}
+
+// The sub-ticket a row is a part of: itself, or the one its pull request is for. A pull request of the ticket itself is
+// none.
+function subOf(subs: ReadonlySet<number>, row: TicketPart): number | undefined {
+    const sub = row.kind === "task" ? row.number : row.pr?.ticket;
+    return sub != null && subs.has(sub) ? sub : undefined;
 }
 
 // partStateOf: what a pull request's row says of the part. Ready is the card's own turn (not a draft, no conflict, the
@@ -306,14 +310,13 @@ export type PartTally = { merged: number; ready: number; running: number; total:
 
 export function partTally(group: TicketGroup): PartTally {
     const counted = countedParts(group);
-    const count = (state: PartState) => counted.filter((p) => p.state === state).length;
-    return {
-        merged: count("merged"),
-        ready: count("ready"),
-        running: count("running"),
-        total: group.total,
-        shown: counted.length,
-    };
+    const merged = counted.filter((p) => p.state === "merged").length;
+    // A sub-ticket is ready or running when any of its pull requests is, and a pull request of the ticket itself that is
+    // ready or running is still said, so a heading never denies a row it stands over.
+    const subs = group.by === "tasks" ? subTickets(group) : new Set<number>();
+    const count = (state: PartState) =>
+        new Set(group.parts.filter((p) => p.state === state).map((p) => subOf(subs, p) ?? p.key)).size;
+    return { merged, ready: count("ready"), running: count("running"), total: group.total, shown: counted.length };
 }
 
 // The ticket entries' parts that are ready: their pull requests wait in Ready to merge.

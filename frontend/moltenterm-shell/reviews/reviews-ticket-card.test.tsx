@@ -181,7 +181,8 @@ describe("a ticket whose sub-ticket has a second pull request (#3141 review)", (
             ticketparts: [ticket(100, [101, 102])],
         })
     );
-    const entry = (turn: CardTurn) => (split.entries[turn] as SectionEntry[]).find((e) => e.kind === "ticket") as TicketEntry;
+    const entry = (turn: CardTurn) =>
+        (split.entries[turn] as SectionEntry[]).find((e) => e.kind === "ticket") as TicketEntry;
 
     it("counts the sub-tickets in its heading, never the three pull requests it lists", () => {
         const heading = (turn: CardTurn) =>
@@ -193,6 +194,62 @@ describe("a ticket whose sub-ticket has a second pull request (#3141 review)", (
         expect(entry("waiting").parts).toHaveLength(3);
         expect(heading("waiting")).toContain("0 parts merged of 2");
         expect(heading("ready")).toContain("2 parts ready of 2");
+    });
+});
+
+describe("a head line never denies a row it stands over (#3141 review)", () => {
+    const Held = { threads: { read: true, unresolved: 1 } };
+
+    function heading(answer: ReturnType<typeof answerOf>, turn: CardTurn): string {
+        const shown = sectionsOf(answer);
+        const entry = (shown.entries[turn] as SectionEntry[]).find((e) => e.kind === "ticket") as TicketEntry;
+        return renderToStaticMarkup(
+            <TicketCard entry={entry} turn={turn}>
+                {null}
+            </TicketCard>
+        );
+    }
+
+    function state(html: string): string {
+        return html.match(/data-testid="reviews-ticket-state"[\s\S]*?<span[^>]*data-tip="([^"]*)"/)[1];
+    }
+
+    describe("a ticket of two sub-tickets with a pull request of its own", () => {
+        const own = (over = {}) => answerOf({ prs: [pr(501, 100, over)], ticketparts: [ticket(100, [101, 102])] });
+
+        it("reads Ready to merge as the parts of the ticket, not as 0 parts ready of 2", () => {
+            expect(state(heading(own(), "ready"))).toBe("Parts of ticket 100");
+        });
+
+        it("reads Needs you as the parts of the ticket, not as 0 parts needing you of 2", () => {
+            expect(state(heading(own(Held), "yours"))).toBe("Parts of ticket 100");
+        });
+
+        it("still says in In progress that one is ready", () => {
+            expect(state(heading(own(), "waiting"))).toBe("0 parts merged of 2 · 1 ready");
+        });
+    });
+
+    describe("a sub-ticket whose second pull request is the one that counts", () => {
+        const second = (first: object, next: object) =>
+            answerOf({
+                prs: [pr(502, 102, first), pr(503, 102, next)],
+                ticketparts: [ticket(100, [101, 102])],
+            });
+
+        it("counts it ready in In progress when its second pull request is", () => {
+            expect(state(heading(second(Held, {}), "waiting"))).toBe("0 parts merged of 2 · 1 ready");
+        });
+
+        it("counts it once when both its pull requests are ready", () => {
+            expect(state(heading(second({}, {}), "waiting"))).toBe("0 parts merged of 2 · 1 ready");
+            expect(state(heading(second({}, {}), "ready"))).toBe("1 part ready of 2");
+        });
+
+        it("counts it ready in Ready to merge, and needing the developer in Needs you", () => {
+            expect(state(heading(second(Held, {}), "ready"))).toBe("1 part ready of 2");
+            expect(state(heading(second({}, Held), "yours"))).toBe("1 part needs you of 2");
+        });
     });
 });
 

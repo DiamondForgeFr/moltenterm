@@ -44,11 +44,14 @@ function useTicketLine(entry: TicketEntry, turn: CardTurn): string {
     const t = useT();
     const tCount = useTCount();
     const tally = partTally(entry.group);
-    if (turn === "ready") {
-        return tCount("reviews.ticket.readyOf", countedIn(entry.group, entry.parts), { total: tally.total });
-    }
-    if (turn === "yours") {
-        return tCount("reviews.ticket.needsOf", countedIn(entry.group, entry.parts), { total: tally.total });
+    if (turn === "ready" || turn === "yours") {
+        const here = countedIn(entry.group, entry.parts);
+        if (here === 0) {
+            return t("reviews.ticket.parts", { number: entry.group.ticket });
+        }
+        return tCount(turn === "ready" ? "reviews.ticket.readyOf" : "reviews.ticket.needsOf", here, {
+            total: tally.total,
+        });
     }
     return (
         summaryLine([
