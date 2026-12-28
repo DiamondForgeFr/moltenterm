@@ -343,17 +343,60 @@ describe("what the merge leaves", () => {
 });
 
 describe("several tickets, and none", () => {
-    it("a pull request that closes several tickets shows one line each, above it", () => {
+    // The lines that are introduced by a word, and the word.
+    const alsoOf = (view: PlaceView) => view.levels.map((l) => l.also);
+
+    it("a pull request that closes several tickets shows the row's ticket and the pull request, then the others flat, each introduced by a word (#3141 review)", () => {
         const a = ticket({ number: 419, title: "Dates follow the language", type: "sf-issue" });
         const b = ticket({ number: 420, title: "Hours are the same", type: "sf-issue" });
         const f = facts({ closing: [419, 420], ticket: 419, tickets: [a, b] });
         const view = place(a, { facts: f, closed: [a, b] });
         expect(lines(view)).toEqual([
             ["ticket", "Ticket #419", "Dates follow the language", "", 0, false],
-            ["ticket", "Ticket #420", "Hours are the same", "", 0, false],
             ["pr", "PR #3086", "Put the logo on the PDF", "", 1, true],
+            ["ticket", "Ticket #420", "Hours are the same", "", 0, false],
         ]);
+        expect(alsoOf(view)).toEqual([undefined, undefined, "Also:"]);
         expect(view.end).toBe("The merge finishes tickets #419 and #420.");
+    });
+
+    it("tells the word of the other tickets in French, with a no-break space before the colon", () => {
+        const a = ticket({ number: 419, title: "Dates", type: "sf-issue" });
+        const b = ticket({ number: 420, title: "Hours", type: "sf-issue" });
+        const view = place(
+            a,
+            { facts: facts({ closing: [419, 420], ticket: 419, tickets: [a, b] }), closed: [a, b] },
+            fr
+        );
+        expect(alsoOf(view)).toEqual([undefined, undefined, "Aussi\u00a0:"]);
+    });
+
+    it("draws every other ticket flat at the left edge, never nested under the one before it", () => {
+        const [a, b, c] = [419, 420, 421].map((n) => ticket({ number: n, title: `T${n}`, type: "sf-issue" }));
+        const view = place(a, {
+            facts: facts({ closing: [419, 420, 421], ticket: 419, tickets: [a, b, c] }),
+            closed: [a, b, c],
+        });
+        expect(view.levels.map((l) => [l.word, l.depth, l.also])).toEqual([
+            ["Ticket #419", 0, undefined],
+            ["PR #3086", 1, undefined],
+            ["Ticket #420", 0, "Also:"],
+            ["Ticket #421", 0, "Also:"],
+        ]);
+    });
+
+    it("takes the first ticket for the row's when the read does not name one", () => {
+        const a = ticket({ number: 419, title: "Dates", type: "sf-issue" });
+        const b = ticket({ number: 420, title: "Hours", type: "sf-issue" });
+        const view = place(undefined, {
+            facts: facts({ closing: [419, 420], ticket: undefined, tickets: [a, b] }),
+            closed: [a, b],
+        });
+        expect(view.levels.map((l) => [l.word, l.depth, l.also])).toEqual([
+            ["Ticket #419", 0, undefined],
+            ["PR #3086", 1, undefined],
+            ["Ticket #420", 0, "Also:"],
+        ]);
     });
 
     describe("the sentence on what the merge leaves of several tickets", () => {
@@ -402,7 +445,7 @@ describe("several tickets, and none", () => {
         it("says that it finishes none of them when none closes", () => {
             const view = several([419, 420], []);
             expect(view.end).toBe("The merge finishes none of these tickets.");
-            expect(view.levels.map((l) => l.word)).toEqual(["Ticket #419", "Ticket #420", "PR #3086"]);
+            expect(view.levels.map((l) => l.word)).toEqual(["Ticket #419", "PR #3086", "Ticket #420"]);
             expect(several([419, 420], [], fr).end).toBe("La fusion ne termine aucun de ces tickets.");
         });
 
@@ -462,13 +505,84 @@ describe("several tickets, and none", () => {
                 t
             );
 
-        it("keeps the row's ticket under its parent and its Epic, with how far each is, and the other ticket beside it", () => {
-            expect(lines(both())).toEqual([
+        it("draws the row's ticket whole, from its Epic down to the pull request, then the other ticket flat below, introduced by a word", () => {
+            const view = both();
+            expect(lines(view)).toEqual([
                 ["epic", "Epic #3067", "Invoices for customers", "2 tickets done of 6", 0, false],
                 ["ticket", "Ticket #3060", "Export invoices", "0 sub-tickets done of 3", 1, false],
                 ["subtask", "Sub-ticket #3069", "Draw the logo", "Part 1 of 3", 2, false],
-                ["ticket", "Ticket #3200", "Other fix", "", 2, false],
                 ["pr", "PR #3086", "Put the logo on the PDF", "", 3, true],
+                ["ticket", "Ticket #3200", "Other fix", "", 0, false],
+            ]);
+            expect(alsoOf(view)).toEqual([undefined, undefined, undefined, undefined, "Also:"]);
+        });
+
+        it("keeps beside the row's ticket, in the tree, only a ticket whose parent as read is the same one", () => {
+            const sibling = ticket({
+                number: 3070,
+                type: "sf-task",
+                title: "Print the logo",
+                closes: true,
+                parent: above({ counts: { done: 1, total: 3 }, parent: epic({ counts: { done: 2, total: 6 } }) }),
+            });
+            const view = place(stays, {
+                facts: facts({ closing: [3070, 3200], ticket: 3069, tickets: [stays, sibling, closed] }),
+                closed: [sibling, closed],
+                tickets: [stays, sibling, closed],
+                family,
+            });
+            expect(view.levels.map((l) => [l.kind, l.word, l.depth, l.also])).toEqual([
+                ["epic", "Epic #3067", 0, undefined],
+                ["ticket", "Ticket #3060", 1, undefined],
+                ["subtask", "Sub-ticket #3069", 2, undefined],
+                ["pr", "PR #3086", 3, undefined],
+                ["subtask", "Sub-ticket #3070", 2, undefined],
+                ["ticket", "Ticket #3200", 0, "Also:"],
+            ]);
+        });
+
+        it("never puts under the parent a ticket whose parent is another one, or was not read", () => {
+            const elsewhere = ticket({
+                number: 3119,
+                type: "sf-task",
+                title: "Hide the key in the logs",
+                closes: true,
+                parent: above({ number: 3072, title: "Keys" }),
+            });
+            const view = place(stays, {
+                facts: facts({ closing: [3119], ticket: 3069, tickets: [stays, elsewhere, closed] }),
+                closed: [elsewhere, closed],
+                tickets: [stays, elsewhere, closed],
+                family,
+            });
+            expect(view.levels.map((l) => [l.word, l.depth, l.also])).toEqual([
+                ["Epic #3067", 0, undefined],
+                ["Ticket #3060", 1, undefined],
+                ["Sub-ticket #3069", 2, undefined],
+                ["PR #3086", 3, undefined],
+                ["Ticket #3119", 0, "Also:"],
+                ["Ticket #3200", 0, "Also:"],
+            ]);
+        });
+
+        it("draws the same layout when the row's ticket has no parent as read, so two tickets never look nested", () => {
+            const alone = ticket({ number: 3069, type: "sf-task", title: "Draw the logo", closes: false });
+            const other = ticket({
+                number: 3119,
+                type: "sf-task",
+                title: "Hide the key",
+                closes: true,
+                parent: above({ number: 3060 }),
+            });
+            const view = place(alone, {
+                facts: facts({ closing: [3119], ticket: 3069, tickets: [alone, other] }),
+                closed: [other],
+                tickets: [alone, other],
+            });
+            expect(view.levels.map((l) => [l.word, l.depth, l.also])).toEqual([
+                ["Ticket #3069", 0, undefined],
+                ["PR #3086", 1, undefined],
+                ["Ticket #3119", 0, "Also:"],
             ]);
         });
 

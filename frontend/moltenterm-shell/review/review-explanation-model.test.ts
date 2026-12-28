@@ -216,7 +216,7 @@ describe("Explanation for each shape of ticket", () => {
         expect(view.place.end).toBe("This pull request does not finish Ticket #410: it stays open after the merge.");
     });
 
-    it("a PR that closes several tickets lists them one per line, above the PR", () => {
+    it("a PR that closes several tickets draws the first with the PR, then the others one per line, flat (#3141 review)", () => {
         const f = facts({
             closing: [419, 420],
             ticket: 419,
@@ -227,10 +227,10 @@ describe("Explanation for each shape of ticket", () => {
         });
         const view = buildExplanation(en, input({ facts: f }));
         expect(view.kind).toBe("fix");
-        expect(view.place.levels.map((l) => [l.word, l.title, l.depth])).toEqual([
-            ["Ticket #419", "Dates follow the language", 0],
-            ["Ticket #420", "Hours are the same on each screen", 0],
-            ["PR #415", "Put the logo on the PDF", 1],
+        expect(view.place.levels.map((l) => [l.word, l.title, l.depth, l.also])).toEqual([
+            ["Ticket #419", "Dates follow the language", 0, undefined],
+            ["PR #415", "Put the logo on the PDF", 1, undefined],
+            ["Ticket #420", "Hours are the same on each screen", 0, "Also:"],
         ]);
         expect(view.place.end).toBe("The merge finishes tickets #419 and #420.");
     });
@@ -245,7 +245,7 @@ describe("Explanation for each shape of ticket", () => {
             ],
         });
         const view = buildExplanation(en, input({ facts: f }));
-        expect(view.place.levels.map((l) => l.word)).toEqual(["Ticket #419", "Ticket #420", "PR #415"]);
+        expect(view.place.levels.map((l) => l.word)).toEqual(["Ticket #419", "PR #415", "Ticket #420"]);
         expect(view.place.end).toBe("The merge finishes ticket #419. Ticket #420 stays open.");
     });
 
@@ -259,11 +259,11 @@ describe("Explanation for each shape of ticket", () => {
             ],
         });
         const view = buildExplanation(en, input({ facts: f }));
-        expect(view.place.levels.map((l) => [l.word, l.count, l.depth])).toEqual([
-            ["Ticket #410", "", 0],
-            ["Sub-ticket #414", "Part 2 of 3", 1],
-            ["Ticket #419", "", 1],
-            ["PR #415", "", 2],
+        expect(view.place.levels.map((l) => [l.word, l.count, l.depth, l.also])).toEqual([
+            ["Ticket #410", "", 0, undefined],
+            ["Sub-ticket #414", "Part 2 of 3", 1, undefined],
+            ["PR #415", "", 2, undefined],
+            ["Ticket #419", "", 0, "Also:"],
         ]);
         expect(view.place.end).toBe("The merge finishes ticket #419. Ticket #414 stays open.");
     });

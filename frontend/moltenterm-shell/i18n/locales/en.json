@@ -12049,6 +12049,7 @@
             "epic": "Epic #{number}",
             "subtask": "Sub-ticket #{number}",
             "partOf": "Part {n} of {m}",
+            "also": "Also:",
             "count": {
                 "epic": {
                     "one": "{count} ticket done of {total}",
