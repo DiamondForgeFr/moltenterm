@@ -36,9 +36,11 @@ import { panelOf } from "../review/review-explanation-panel";
 import { setExplanationSource } from "../review/review-explanation-source";
 import { facts as kitFacts } from "../review/review-validate-kit";
 import { openSheetExplanation } from "../review/review-validate-model";
+import { ReviewsAnswers } from "./reviews-client";
 import { ExplanationRow, ExplanationWindow } from "./reviews-explanation-window";
-import { rebaseAskKey, type RebaseOutcome, type ReviewCheck, type ReviewPr } from "./reviews-model";
-import { NoRowRun, reviewPrInfo, ReviewsExplainSheet, ReviewsModel, shownOutcome } from "./reviews-store";
+import { rebaseAskKey, type RebaseOutcome, type ReviewCheck, type ReviewPr, type ReviewsAnswer } from "./reviews-model";
+import { SharedReviewsAnswersAtom } from "./reviews-state-atoms";
+import { NoRowRun, reviewPrInfo, ReviewsExplainSheet, ReviewsModel, shownError, shownOutcome } from "./reviews-store";
 import { ReviewRow } from "./reviews-view";
 
 const Green: ReviewCheck[] = [
@@ -130,7 +132,13 @@ function windowHtml(
     try {
         return renderToStaticMarkup(
             <Provider store={globalStore}>
-                <ExplanationWindow sheet={sheet} row={p ? rowOf(p, over) : null} gone={gone} onClose={() => {}} />
+                <ExplanationWindow
+                    sheet={sheet}
+                    row={p ? rowOf(p, over) : null}
+                    gone={gone}
+                    onClose={() => {}}
+                    onLeave={() => {}}
+                />
             </Provider>
         );
     } finally {
@@ -346,7 +354,13 @@ describe("the tips of the explanation tell where to turn the writing off only wh
         try {
             const html = renderToStaticMarkup(
                 <Provider store={globalStore}>
-                    <ExplanationWindow sheet={sheet} row={rowOf(Failing)} gone="closed" onClose={() => {}} />
+                    <ExplanationWindow
+                        sheet={sheet}
+                        row={rowOf(Failing)}
+                        gone="closed"
+                        onClose={() => {}}
+                        onLeave={() => {}}
+                    />
                 </Provider>
             );
             const tipOf = (testId: string) => {
@@ -406,7 +420,13 @@ describe("words, keys and a narrow window (AC-9)", () => {
             vi.stubGlobal("document", { body: {} });
             const html = renderToStaticMarkup(
                 <Provider store={globalStore}>
-                    <ExplanationWindow sheet={sheet} row={rowOf(Failing)} gone="closed" onClose={() => {}} />
+                    <ExplanationWindow
+                        sheet={sheet}
+                        row={rowOf(Failing)}
+                        gone="closed"
+                        onClose={() => {}}
+                        onLeave={() => {}}
+                    />
                 </Provider>
             );
             vi.unstubAllGlobals();
@@ -580,27 +600,163 @@ describe("an action that leaves the window closes it first (AC-6, #3141 review)"
         expect(text(row)).toContain("its terminal was closed");
     });
 
-    it("tells it too when the action throws, and says nothing when it went well", async () => {
-        const close = vi.fn();
-        model.leaveRow("/p", Failing, "go-to-pr", close, async () => {
-            throw new Error("no such tab");
-        });
-        await until(() => expect(model.rowBusy("/p", Failing.number)).toBeNull());
-        expect(text(rowHtml(Failing))).toContain("no such tab");
-        model.leaveRow("/p", Failing, "github", close, async () => true);
-        await until(() => expect(model.rowBusy("/p", Failing.number)).toBeNull());
-        expect(rowHtml(Failing)).not.toContain('data-testid="reviews-card-error"');
-        expect(close).toHaveBeenCalledTimes(2);
-    });
-
     it("leaves the window open, and runs nothing, while another action of the pull request runs", () => {
         const close = vi.fn();
         const go = vi.fn(async () => null as never);
         model.holdRowRun("/p", Failing.number, "rebase");
-        expect(model.leaveRow("/p", Failing, "follow", close, go)).toBe(false);
+        expect(model.leaveRow("/p", Failing, "open-work", close, go)).toBe(false);
         expect(close).not.toHaveBeenCalled();
         expect(go).not.toHaveBeenCalled();
         model.releaseRowRun("/p", Failing.number, "rebase");
+    });
+});
+
+describe("an action that only opens something runs whatever the pull request runs (AC-6, #3141 review)", () => {
+    const model = ReviewsModel.getInstance();
+    const until = (check: () => unknown) => vi.waitFor(check, { timeout: 30_000 });
+    const idle = () => until(() => expect(model.openings.size).toBe(0));
+
+    afterEach(() => globalStore.set(model.rowRunsAtom, {}));
+
+    it("closes the window, then opens, though an ask of the pull request runs, and holds nothing of its busy state", async () => {
+        const order: string[] = [];
+        model.holdRowRun("/p", Failing.number, "investigate");
+        const close = vi.fn(() => void order.push("close"));
+        const go = vi.fn(async () => void order.push("open"));
+        expect(model.openRow("/p", Failing, "github", close, go)).toBe(true);
+        await idle();
+        expect(order).toEqual(["close", "open"]);
+        expect(model.rowBusy("/p", Failing.number)).toBe("investigate");
+        model.releaseRowRun("/p", Failing.number, "investigate");
+    });
+
+    it("waits for nothing, and an ask can start while it is opening", async () => {
+        let finish: () => void;
+        const slow = vi.fn(() => new Promise<void>((resolve) => (finish = resolve)));
+        expect(model.openRow("/p", Failing, "launch", vi.fn(), slow)).toBe(true);
+        expect(model.rowBusy("/p", Failing.number)).toBeNull();
+        const ask = vi.fn(async () => null as RebaseOutcome);
+        expect(model.runRowAsk("/p", Failing, "rebase", "rebase", ask)).toBe(true);
+        await until(() => expect(ask).toHaveBeenCalledTimes(1));
+        await until(() => expect(model.rowBusy("/p", Failing.number)).toBeNull());
+        finish();
+        await idle();
+    });
+
+    it("refuses the same action twice at once, and runs it again once it ended", async () => {
+        let finish: () => void;
+        const close = vi.fn();
+        const first = vi.fn(() => new Promise<void>((resolve) => (finish = resolve)));
+        const second = vi.fn(async () => {});
+        expect(model.openRow("/p", Failing, "github", close, first)).toBe(true);
+        expect(model.openRow("/p", Failing, "github", close, second)).toBe(false);
+        expect(model.openRow("/p", Ready, "github", close, second)).toBe(true);
+        expect(model.openRow("/p", Failing, "launch", close, second)).toBe(true);
+        await until(() => expect(second).toHaveBeenCalledTimes(2));
+        expect(close).toHaveBeenCalledTimes(3);
+        finish();
+        await idle();
+        expect(model.openRow("/p", Failing, "github", close, second)).toBe(true);
+        await idle();
+        expect(second).toHaveBeenCalledTimes(3);
+    });
+
+    it("tells on the row what it could not do, thrown or said, and says nothing when it went well", async () => {
+        const close = vi.fn();
+        model.openRow("/p", Failing, "go-to-pr", close, async () => {
+            throw new Error("no such tab");
+        });
+        await idle();
+        expect(text(rowHtml(Failing))).toContain("no such tab");
+        model.openRow("/p", Failing, "github", close, async () => ({ error: "the page did not open" }));
+        await idle();
+        expect(text(rowHtml(Failing))).toContain("the page did not open");
+        model.openRow("/p", Failing, "github", close, async () => true);
+        await idle();
+        expect(rowHtml(Failing)).not.toContain('data-testid="reviews-card-error"');
+        expect(close).toHaveBeenCalledTimes(3);
+    });
+});
+
+describe("what lands on a row is kept for the head it lands on (AC-6, #3141 review)", () => {
+    const model = ReviewsModel.getInstance();
+    const key = rebaseAskKey("/p", Failing.number);
+    const until = (check: () => unknown) => vi.waitFor(check, { timeout: 30_000 });
+    const moved = { ...Failing, headoid: "b".repeat(40) };
+    const failed: RebaseOutcome = { kind: "failed", text: { error: "the agent did not answer" } };
+    const said = { error: "the agent was gone" };
+    const listed = (...prs: ReviewPr[]) =>
+        ReviewsAnswers.getInstance().store({
+            dir: "/p",
+            state: "ok",
+            ready: prs,
+            drafts: [],
+            ticketparts: [],
+            partsread: true,
+        } as ReviewsAnswer);
+
+    afterEach(() => {
+        globalStore.set(model.rowRunsAtom, {});
+        globalStore.set(SharedReviewsAnswersAtom, {});
+    });
+
+    it("records the head when an ask answers, not the one it was asked on", async () => {
+        listed(Failing);
+        let finish: (o: RebaseOutcome) => void;
+        model.runRowAsk(
+            "/p",
+            Failing,
+            "investigate",
+            "investigate",
+            () => new Promise((resolve) => (finish = resolve))
+        );
+        listed(moved);
+        finish(failed);
+        await until(() => expect(model.rowBusy("/p", Failing.number)).toBeNull());
+        expect(model.rowRun(key).head).toBe(moved.headoid);
+        expect(rowHtml(moved)).toContain('data-testid="reviews-rebase-outcome"');
+        expect(rowHtml(Failing)).not.toContain('data-testid="reviews-rebase-outcome"');
+    });
+
+    it("records the head of an error when it lands, and shows it only for that head", async () => {
+        listed(Failing);
+        let finish: (p: typeof said) => void;
+        model.runRowPhrase("/p", Failing, "settle", () => new Promise((resolve) => (finish = resolve)));
+        listed(moved);
+        finish(said);
+        await until(() => expect(model.rowBusy("/p", Failing.number)).toBeNull());
+        expect(model.rowRun(key).errorHead).toBe(moved.headoid);
+        expect(text(rowHtml(moved))).toContain("the agent was gone");
+        expect(rowHtml(Failing)).not.toContain('data-testid="reviews-card-error"');
+        expect(shownError(model.rowRun(key), moved.headoid)).toBe(said);
+        expect(shownError(model.rowRun(key), Failing.headoid)).toBeNull();
+    });
+
+    it("forgets an error, as an outcome, once the head moved, and keeps what it did not say", () => {
+        globalStore.set(model.rowRunsAtom, {
+            [key]: { ...NoRowRun, outcome: failed, head: Failing.headoid, error: said, errorHead: Failing.headoid },
+        });
+        model.forgetMovedRowRun("/p", Failing.number, Failing.headoid);
+        expect(model.rowRun(key)).toMatchObject({ outcome: failed, error: said });
+        model.forgetMovedRowRun("/p", Failing.number, moved.headoid);
+        expect(globalStore.get(model.rowRunsAtom)[key]).toBeUndefined();
+    });
+
+    it("forgets the errors of a project when its panel opens again, and nothing else", () => {
+        const other = rebaseAskKey("/p", 77);
+        const elsewhere = rebaseAskKey("/q", 5);
+        globalStore.set(model.rowRunsAtom, {
+            [key]: { ...NoRowRun, error: said, errorHead: Failing.headoid },
+            [other]: { ...NoRowRun, busy: "rebase", outcome: failed, error: said },
+            [elsewhere]: { ...NoRowRun, error: said },
+        });
+        model.clearRowErrors("/p");
+        const kept = globalStore.get(model.rowRunsAtom);
+        expect(kept[key]).toBeUndefined();
+        expect(kept[other]).toMatchObject({ busy: "rebase", outcome: failed, error: null });
+        expect(kept[elsewhere]?.error).toBe(said);
+        expect(source("./reviews-view.tsx")).toMatch(/model\.clearRowErrors\(dir\);/);
+        expect(source("./reviews-row-actions.tsx")).toMatch(/model\.forgetMovedRowRun\(dir, pr\.number, pr\.headoid\)/);
     });
 });
 

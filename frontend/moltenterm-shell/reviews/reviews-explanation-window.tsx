@@ -58,6 +58,8 @@ export type ExplanationWindowProps = {
     gone: "merged" | "closed";
     // The window closes and the focus goes back to the row.
     onClose: () => void;
+    // The window closes for an action that takes the developer elsewhere: the focus is not given back to the row.
+    onLeave: () => void;
 };
 
 // What the window shows of the pull request's state: the rail of the row's tone, the dominoes while something runs, the
@@ -239,7 +241,17 @@ function ChangesButton({ sheet }: { sheet: ReviewsExplainSheet }) {
     );
 }
 
-function LiveWindow({ sheet, row, onClose }: { sheet: ReviewsExplainSheet; row: ExplanationRow; onClose: () => void }) {
+function LiveWindow({
+    sheet,
+    row,
+    onClose,
+    onLeave,
+}: {
+    sheet: ReviewsExplainSheet;
+    row: ExplanationRow;
+    onClose: () => void;
+    onLeave: () => void;
+}) {
     const t = useT();
     const word = useWordPhrase();
     const actions = useRowActions({
@@ -252,7 +264,7 @@ function LiveWindow({ sheet, row, onClose }: { sheet: ReviewsExplainSheet; row: 
         onInvestigate: row.onInvestigate,
         onValidate: row.onValidate,
         onSeeAlert: row.onSeeAlert,
-        onLeave: onClose,
+        onLeave,
     });
     const { card, primary, primaryTitle, primaryBusy, run, confirm, setConfirm, markReady, rerun } = actions;
     // Escape leaves what it asked first (a confirmation, the mark-ready or the re-run question), then the window.
@@ -363,9 +375,9 @@ function GoneWindow({
     );
 }
 
-export function ExplanationWindow({ sheet, row, gone, onClose }: ExplanationWindowProps) {
+export function ExplanationWindow({ sheet, row, gone, onClose, onLeave }: ExplanationWindowProps) {
     return row != null ? (
-        <LiveWindow sheet={sheet} row={row} onClose={onClose} />
+        <LiveWindow sheet={sheet} row={row} onClose={onClose} onLeave={onLeave} />
     ) : (
         <GoneWindow sheet={sheet} gone={gone} onClose={onClose} />
     );

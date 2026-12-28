@@ -721,6 +721,9 @@ function ReviewsList({
     useEffect(() => {
         model.forgetLeftRowRuns(dir, listedAll);
     }, [dir, listedAll]);
+    useEffect(() => {
+        model.clearRowErrors(dir);
+    }, [model, dir]);
     useLayoutEffect(() => {
         const el = listRef.current;
         if (long != null || el == null) {
@@ -1046,6 +1049,7 @@ function ReviewsList({
                                 : "closed"
                         }
                         onClose={closeExplanation}
+                        onLeave={() => model.closeExplanation()}
                     />
                 </Suspense>
             ) : null}

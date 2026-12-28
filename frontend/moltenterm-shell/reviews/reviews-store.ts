@@ -66,7 +66,7 @@ import {
     reviewPrOfCleanup,
 } from "./reviews-model";
 import { keptOut } from "./reviews-queue-model";
-import { SharedReadiedAtom } from "./reviews-state-atoms";
+import { SharedReadiedAtom, SharedReviewsAnswersAtom } from "./reviews-state-atoms";
 import { checkAgentsPlan, CheckReport, prLeft, PrTaskKind } from "./reviews-task-model";
 
 // The PR a Reviews view brings into sight and marks, asked by another surface; or, by its branch, a future PR's
@@ -90,10 +90,27 @@ export type ReviewsGroupAsk = { dir: string; numbers: number[]; at: number };
 
 // What a pull request's row and the window its click opens run and last said, one state for both (FR-REV-040 AC-6): the
 // action that runs (a second button of the same action is busy too), what an ask answered and the task it answered, and the
-// error a plain action left. head: the pull request's head when the ask was made; an outcome is forgotten once it moves.
-export type RowRun = { busy: string; head: string; outcome: RebaseOutcome; task: PrTaskKind; error: Phrase };
+// error a plain action left. head, errorHead: the pull request's head when the outcome, or the error, landed; each is forgotten
+// once the head moves.
+export type RowRun = {
+    busy: string;
+    head: string;
+    outcome: RebaseOutcome;
+    task: PrTaskKind;
+    error: Phrase;
+    errorHead: string;
+};
 
-export const NoRowRun: RowRun = { busy: null, head: "", outcome: null, task: null, error: null };
+export const NoRowRun: RowRun = { busy: null, head: "", outcome: null, task: null, error: null, errorHead: "" };
+
+// The error a plain action left, while the pull request has the head it had then.
+export function shownError(run: RowRun, head: string | undefined): Phrase {
+    return run.error != null && run.errorHead === (head ?? "") ? run.error : null;
+}
+
+function phraseOf(done: Phrase | boolean | void): Phrase {
+    return typeof done === "object" ? done : null;
+}
 
 // What a run still says for the pull request as the list reads it now: an outcome goes once the head moved, except the line
 // that says the state changed (#2145), which is the card's answer to a click and the moved head is why it was said.
@@ -123,6 +140,8 @@ export class ReviewsModel {
     staleAtom = atom({}) as PrimitiveAtom<Record<string, Phrase>>;
     // What each row's actions run and said, by rebaseAskKey: read by the row and by the window its click opens.
     rowRunsAtom = atom({}) as PrimitiveAtom<Record<string, RowRun>>;
+    // The actions that only open something and have not ended, by rebaseAskKey and action: the same one runs once at a time.
+    openings = new Set<string>();
     // The PRs the developer took out of the group merge (#1108, FR-REV-024), by project folder: kept while the app
     // runs, forgotten once a PR leaves the list. Every queueable PR is in by default.
     groupOutAtom = atom({}) as PrimitiveAtom<Record<string, number[]>>;
@@ -458,16 +477,32 @@ export class ReviewsModel {
         if (this.rowRun(key).busy != null) {
             return false;
         }
-        this.setRowRun(key, { busy: id, head: pr.headoid ?? "", outcome: null, task: kind });
+        this.setRowRun(key, { busy: id, outcome: null, task: kind });
         this.noteStale(key, null);
         fireAndForget(async () => {
             try {
-                this.setRowRun(key, { outcome: await fn() });
+                this.setRowRun(key, { outcome: await fn(), head: this.headNow(dir, pr) });
             } finally {
                 this.setRowRun(key, { busy: null });
             }
         });
         return true;
+    }
+
+    // The head the list shows for the pull request now: an answer lands on it, not on the head the click was made on, which a push
+    // may have moved while the action ran.
+    private headNow(dir: string, pr: ReviewPr): string {
+        const answer = globalStore.get(SharedReviewsAnswersAtom)[dir];
+        const listed = [...(answer?.ready ?? []), ...(answer?.drafts ?? [])].find((p) => p.number === pr.number);
+        return (listed ?? pr).headoid ?? "";
+    }
+
+    // What an action could not do, kept on the row; an action that went well takes a former error off.
+    private setRowError(dir: string, pr: ReviewPr, error: Phrase) {
+        const key = rebaseAskKey(dir, pr.number);
+        if (error != null || this.rowRun(key).error != null) {
+            this.setRowRun(key, { error, errorHead: this.headNow(dir, pr) });
+        }
     }
 
     // A plain action of a row or of its window: what it could not do stays on the row, even when the window that ran it closed.
@@ -479,9 +514,9 @@ export class ReviewsModel {
         this.setRowRun(key, { busy: id, error: null });
         fireAndForget(async () => {
             try {
-                this.setRowRun(key, { error: await fn() });
+                this.setRowError(dir, pr, await fn());
             } catch (e) {
-                this.setRowRun(key, { error: errorPhrase(e) });
+                this.setRowError(dir, pr, errorPhrase(e));
             } finally {
                 this.setRowRun(key, { busy: null });
             }
@@ -503,10 +538,37 @@ export class ReviewsModel {
             return false;
         }
         close();
-        return this.runRowPhrase(dir, pr, id, async () => {
-            const said = await fn();
-            return typeof said === "object" ? said : null;
+        return this.runRowPhrase(dir, pr, id, async () => phraseOf(await fn()));
+    }
+
+    // An action that only opens something (a panel, a page, another card, a dialog) asks nothing of the pull request: it runs
+    // whatever the pull request runs, waits for no busy state and holds none, and what it could not do is told on the row. The
+    // window that runs it closes first, as for leaveRow. false when the same action is opening still.
+    openRow(
+        dir: string,
+        pr: ReviewPr,
+        id: string,
+        close: () => void,
+        fn: () => Promise<Phrase | boolean | void>
+    ): boolean {
+        const opening = `${rebaseAskKey(dir, pr.number)}:${id}`;
+        if (this.openings.has(opening)) {
+            return false;
+        }
+        this.openings.add(opening);
+        close();
+        fireAndForget(async () => {
+            let said: Phrase = null;
+            try {
+                said = phraseOf(await fn());
+            } catch (e) {
+                said = errorPhrase(e);
+            } finally {
+                this.openings.delete(opening);
+            }
+            this.setRowError(dir, pr, said);
         });
+        return true;
     }
 
     rowBusy(dir: string, number: number): string {
@@ -536,6 +598,30 @@ export class ReviewsModel {
         const key = rebaseAskKey(dir, number);
         if (this.rowRun(key).outcome != null) {
             this.setRowRun(key, { outcome: null, task: null });
+        }
+    }
+
+    // What a pull request said at a head it no longer has is forgotten: the head moved (shownOutcome, shownError).
+    forgetMovedRowRun(dir: string, number: number, head: string | undefined) {
+        const key = rebaseAskKey(dir, number);
+        const run = this.rowRun(key);
+        const outcomeGone = run.outcome != null && shownOutcome(run, head) == null;
+        const errorGone = run.error != null && shownError(run, head) == null;
+        if (outcomeGone || errorGone) {
+            this.setRowRun(key, {
+                ...(outcomeGone ? { outcome: null, task: null } : {}),
+                ...(errorGone ? { error: null } : {}),
+            });
+        }
+    }
+
+    // A project's errors are forgotten when its panel opens again: they said what an action could not do then.
+    clearRowErrors(dir: string) {
+        const prefix = `${dir}#`;
+        for (const [key, run] of Object.entries(globalStore.get(this.rowRunsAtom))) {
+            if (key.startsWith(prefix) && run.error != null) {
+                this.setRowRun(key, { error: null });
+            }
         }
     }
 
