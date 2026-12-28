@@ -541,6 +541,12 @@ describe("the row and its window share what runs and what was said", () => {
         expect(Object.keys(globalStore.get(model.rowRunsAtom)).sort()).toEqual([key, away, elsewhere].sort());
     });
 
+    it("forgets by the whole list of the project, never by the one a filter or a search leaves", () => {
+        const view = source("./reviews-view.tsx");
+        expect(view).toMatch(/model\.forgetLeftRowRuns\(dir, listedAll\);/);
+        expect(view).not.toMatch(/model\.forgetLeftRowRuns\(dir, listed\);/);
+    });
+
     it("keeps no copy of it in the row's code, nor in the window's", () => {
         const actions = source("./reviews-row-actions.tsx");
         expect(actions).not.toMatch(/\b(setBusy|setOutcome|setOutcomeTask|setError|setLastHead)\b/);
