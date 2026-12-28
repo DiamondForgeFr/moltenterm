@@ -26,100 +26,135 @@ func shellFile(t *testing.T, parts ...string) string {
 	return string(raw)
 }
 
-// The ticket summaries' agreement promises that no file is sent: it never covers a diff. The explanations have their own
-// setting and their own agreement, off until the developer says so.
-func TestTheExplanationsHaveTheirOwnAgreement(t *testing.T) {
+func boolPtr(b bool) *bool {
+	return &b
+}
+
+// #3140 AC-4: the explanations are on when the setting is unset and off only when the developer set it to false, and the
+// setting is a pointer so that the two are told apart. It is their own setting, never the ticket summaries'.
+func TestTheExplanationsAreOnUnlessTheDeveloperTurnedThemOff(t *testing.T) {
 	t.Parallel()
-	if ExplainConsentKey == milestones.SummariesConsentKey || ExplainSettingKey == wconfig.ConfigKey_CompanionTicketSummaries {
-		t.Fatalf("the explanations share the ticket summaries' setting or agreement")
+	if ExplainSettingKey == wconfig.ConfigKey_CompanionTicketSummaries {
+		t.Fatalf("the explanations share the ticket summaries' setting")
 	}
 	if ExplainSettingKey != wconfig.ConfigKey_ReviewExplainPr {
 		t.Errorf("the setting key %q is not the config's %q", ExplainSettingKey, wconfig.ConfigKey_ReviewExplainPr)
 	}
-	now := float64(1767225600000)
 	for name, c := range map[string]struct {
-		setting bool
-		meta    map[string]any
+		setting *bool
 		want    bool
 	}{
-		"off":                                   {false, map[string]any{ExplainConsentKey: now}, false},
-		"on and confirmed":                      {true, map[string]any{ExplainConsentKey: now}, true},
-		"on by hand, never confirmed":           {true, map[string]any{}, false},
-		"on, with no meta at all":               {true, nil, false},
-		"on, confirmed with something else":     {true, map[string]any{ExplainConsentKey: true}, false},
-		"on, the confirmation removed":          {true, map[string]any{ExplainConsentKey: nil}, false},
-		"on, the confirmation zero":             {true, map[string]any{ExplainConsentKey: float64(0)}, false},
-		"the summaries' agreement is not mine":  {true, map[string]any{milestones.SummariesConsentKey: now}, false},
-		"the summaries on, mine off":            {false, map[string]any{milestones.SummariesConsentKey: now, ExplainConsentKey: now}, false},
-		"on, confirmed with a negative moment":  {true, map[string]any{ExplainConsentKey: float64(-1)}, false},
-		"on, the agreement under another key":   {true, map[string]any{"molten:explain": now}, false},
-		"on, the agreement as a text":           {true, map[string]any{ExplainConsentKey: "1767225600000"}, false},
-		"the summaries' key alone, setting off": {false, map[string]any{milestones.SummariesConsentKey: now}, false},
+		"unset: on, and nothing was asked": {nil, true},
+		"set on":                           {boolPtr(true), true},
+		"set off: off, ahead and as a window opens": {boolPtr(false), false},
 	} {
-		if got := ExplainAgreed(c.setting, c.meta); got != c.want {
-			t.Errorf("%s: agreed %v, want %v", name, got, c.want)
+		if got := ExplainSetting(c.setting); got != c.want {
+			t.Errorf("%s: on is %v, want %v", name, got, c.want)
 		}
+	}
+	field, ok := reflect.TypeOf(wconfig.SettingsType{}).FieldByName("ReviewExplainPr")
+	if !ok || field.Type != reflect.TypeOf((*bool)(nil)) {
+		t.Errorf("ReviewExplainPr must be a *bool, so that an unset setting is not a false one: %v", field.Type)
 	}
 }
 
-// The window writes the agreement under the key wavesrv reads, and the guard of the terminals holds the setting.
-func TestTheWindowAndTheGuardsNameTheSameKeys(t *testing.T) {
+// #3140 AC-4, AC-9: the window asks no confirmation for the setting and writes no agreement, the three other settings keep
+// theirs, and the guard of the terminals holds the key: no program writes it, on or off.
+func TestTheWindowAsksNothingAndTheGuardStillHoldsTheKey(t *testing.T) {
 	t.Parallel()
 	catalog := shellFile(t, "frontend", "moltenterm-shell", "settings", "settings-catalog.ts")
-	pair := regexp.MustCompile(`"` + regexp.QuoteMeta(ExplainSettingKey) + `":\s*"([^"]+)"`).FindStringSubmatch(catalog)
-	if pair == nil || pair[1] != ExplainConsentKey {
-		t.Errorf("the catalog's ConfirmConsentKeys does not map %s to %s: %v", ExplainSettingKey, ExplainConsentKey, pair)
+	confirmOn := regexp.MustCompile(`ConfirmOnKeys = new Set<string>\(\[([^\]]*)\]`).FindStringSubmatch(catalog)
+	if confirmOn == nil {
+		t.Fatalf("the catalog's ConfirmOnKeys was not found")
 	}
-	if !regexp.MustCompile(`ConfirmOnKeys = new Set<string>\([^)]*"` + regexp.QuoteMeta(ExplainSettingKey) + `"`).MatchString(catalog) {
-		t.Errorf("%s does not ask its confirmation", ExplainSettingKey)
+	if strings.Contains(confirmOn[1], ExplainSettingKey) {
+		t.Errorf("%s still asks its confirmation: %s", ExplainSettingKey, confirmOn[1])
+	}
+	for _, key := range []string{"boss:autoapprove", "companion:ticketsummaries", "review:securityfix"} {
+		if !strings.Contains(confirmOn[1], key) {
+			t.Errorf("%s no longer asks its confirmation", key)
+		}
+	}
+	consent := regexp.MustCompile(`ConfirmConsentKeys: Record<string, string> = \{([^}]*)\}`).FindStringSubmatch(catalog)
+	if consent == nil {
+		t.Fatalf("the catalog's ConfirmConsentKeys was not found")
+	}
+	if strings.Contains(consent[1], ExplainSettingKey) || strings.Contains(consent[1], "molten:explainpr") {
+		t.Errorf("%s still records an agreement: %s", ExplainSettingKey, consent[1])
 	}
 	guard := shellFile(t, "pkg", "wshrpc", "wshserver", "moltenterm_configguard.go")
 	if !strings.Contains(guard, "wconfig.ConfigKey_ReviewExplainPr:") {
 		t.Errorf("a terminal may set %s: the config guard does not hold it", ExplainSettingKey)
 	}
+	entry, ok := settingsmeta.Lookup(ExplainSettingKey)
+	if !ok || entry.Control != settingsmeta.ControlToggle || entry.Group != "Code review" || entry.Default != true {
+		t.Errorf("the catalog's entry is a toggle of Code review that starts on: %+v", entry)
+	}
 }
 
-// What the developer reads before turning it on says exactly what is sent, when and how often, in both languages, and the
-// catalog's line for the setting says the agreement is not the summaries'.
-func TestTheConfirmationSaysWhatIsSent(t *testing.T) {
+// #3140 AC-5: what the developer reads in the setting says exactly what is sent, when and how often, in both languages, and
+// nothing of it still asks for an agreement. The byline's tip says what was sent and where to turn it off, and a French text
+// keeps a no-break space before its colons.
+func TestTheSettingAndTheBylineSayWhatIsSentWhenAndHowOften(t *testing.T) {
 	t.Parallel()
-	entry, ok := settingsmeta.Lookup(ExplainSettingKey)
-	if !ok || entry.Control != settingsmeta.ControlToggle || entry.Group != "Code review" {
-		t.Fatalf("the catalog's entry: %+v", entry)
-	}
-	for code, words := range map[string][]string{
-		"en": {"title, description and branch names of the pull request", "commit messages", "names of its changed files", "labels and first lines of its tickets", "titles of the other parts of those tickets", "changed lines", "what looks like a secret left out", "their names too", "10 times an hour", "40 times a day", "no tool", "Explain button", "for that pull request only"},
-		"fr": {"titre, la description et les noms de branches de la pull request", "messages de commit", "noms de ses fichiers modifiés", "étiquettes et les premières lignes de ses tickets", "titres des autres parties de ces tickets", "lignes modifiées", "sans ce qui ressemble à un secret", "noms compris", "10 fois par heure", "40 fois par jour", "aucun outil", "bouton Expliquer", "cette seule pull request"},
+	for code, c := range map[string]struct {
+		description []string
+		tip         []string
+	}{
+		"en": {
+			description: []string{"As soon as a pull request is ready to merge", "or when its Validate window opens", "title, description and branch names of the pull request", "commit messages", "names of its changed files", "labels and first lines of its tickets", "titles of the other parts of those tickets", "changed lines", "what looks like a secret left out", "their names too", "10 times an hour", "40 times a day", "no tool", "from a fork is written only when its window opens", "Explain button"},
+			tip:         []string{"Sent to your coding agent", "no tool", "title, description and branch names of the pull request", "commit messages", "names of its changed files", "first lines of its tickets", "changed lines", "what looks like a secret left out", "Settings › Agents › Code review"},
+		},
+		"fr": {
+			description: []string{"Dès qu'une pull request est prête à fusionner", "ou quand sa fenêtre Valider s'ouvre", "titre, la description et les noms de branches de la pull request", "messages de commit", "noms de ses fichiers modifiés", "étiquettes et les premières lignes de ses tickets", "titres des autres parties de ces tickets", "lignes modifiées", "sans ce qui ressemble à un secret", "noms compris", "10 fois par heure", "40 fois par jour", "aucun outil", "d'un fork n'est écrite qu'à l'ouverture de sa fenêtre", "bouton Expliquer"},
+			tip:         []string{"Envoyé à votre agent de code", "aucun outil", "titre, la description et les noms de branches de la pull request", "messages de commit", "noms de ses fichiers modifiés", "premières lignes de ses tickets", "lignes modifiées", "sans ce qui ressemble à un secret", "Réglages › Agents › Revue de code"},
+		},
 	} {
 		var locale struct {
 			Settings struct {
-				Items map[string]struct {
-					Label       string `json:"label"`
-					Description string `json:"description"`
-					Confirm     string `json:"confirm"`
-					ConfirmOn   string `json:"confirmOn"`
-					Cancel      string `json:"confirmCancel"`
-				} `json:"items"`
+				Items map[string]map[string]any `json:"items"`
 			} `json:"settings"`
+			Review struct {
+				Validate map[string]any `json:"validate"`
+			} `json:"review"`
 		}
 		if err := json.Unmarshal([]byte(shellFile(t, "frontend", "moltenterm-shell", "i18n", "locales", code+".json")), &locale); err != nil {
 			t.Fatal(err)
 		}
 		item := locale.Settings.Items[ExplainSettingKey]
-		if item.Label == "" || item.Description == "" || item.ConfirmOn == "" || item.Cancel == "" {
-			t.Errorf("%s: the setting lacks words: %+v", code, item)
+		if label, _ := item["label"].(string); label == "" {
+			t.Errorf("%s: the setting has no label", code)
 		}
-		for _, want := range words {
-			if !strings.Contains(item.Confirm, want) {
-				t.Errorf("%s: the confirmation does not say %q:\n%s", code, want, item.Confirm)
+		for _, part := range []string{"confirm", "confirmOn", "confirmCancel"} {
+			if _, still := item[part]; still {
+				t.Errorf("%s: the setting still has %s, a question nobody asks any more", code, part)
+			}
+		}
+		description, _ := item["description"].(string)
+		for _, want := range c.description {
+			if !strings.Contains(description, want) {
+				t.Errorf("%s: the description does not say %q:\n%s", code, want, description)
+			}
+		}
+		tip, _ := locale.Review.Validate["bylineTip"].(string)
+		for _, want := range c.tip {
+			if !strings.Contains(tip, want) {
+				t.Errorf("%s: the byline's tip does not say %q:\n%s", code, want, tip)
+			}
+		}
+		if code == "fr" {
+			for name, text := range map[string]string{"description": description, "tip": tip} {
+				if !strings.Contains(text, "\u00a0:") || strings.Contains(text, " :") {
+					t.Errorf("fr: the %s must keep a no-break space before each colon:\n%s", name, text)
+				}
 			}
 		}
 	}
 }
 
-// The service wavesrv runs asks the explanations' agreement, not the ticket summaries': a developer who agreed to one
+// The service wavesrv runs asks the explanations' own setting, not the ticket summaries': a developer who agreed to one
 // sentence per ticket has not agreed to send a diff.
-func TestTheLiveServiceAsksTheExplanationsAgreementNotTheSummaries(t *testing.T) {
+func TestTheLiveServiceAsksTheExplanationsSettingNotTheSummaries(t *testing.T) {
 	t.Parallel()
 	got := reflect.ValueOf(Live().env.ExplainOn).Pointer()
 	if got != reflect.ValueOf(ExplainOn).Pointer() {
@@ -130,10 +165,10 @@ func TestTheLiveServiceAsksTheExplanationsAgreementNotTheSummaries(t *testing.T)
 	}
 }
 
-// The caps the confirmation states are the caps the service holds.
-func TestTheConfirmationStatesTheRealCaps(t *testing.T) {
+// The caps the setting states are the caps the service holds.
+func TestTheSettingStatesTheRealCaps(t *testing.T) {
 	t.Parallel()
 	if maxRunsPerHour != 10 || maxRunsPerDay != 40 {
-		t.Errorf("the caps are %d an hour and %d a day: the confirmation of both languages says 10 and 40", maxRunsPerHour, maxRunsPerDay)
+		t.Errorf("the caps are %d an hour and %d a day: the setting of both languages says 10 and 40", maxRunsPerHour, maxRunsPerDay)
 	}
 }

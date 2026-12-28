@@ -119,7 +119,8 @@ func TestTheSecurityFixSettingSaysWhereTheIdsAreLookedUp(t *testing.T) {
 }
 
 // The setting that has the agent explain a pull request by itself says what the window says, in the catalog, in the key's own
-// description and in the schema both are written into: "automatically", and that what looks like a secret is left out.
+// description and in the schema both are written into: "automatically", that what looks like a secret is left out, when it
+// is written, how often, and that it is on while unset (#3140).
 func TestTheExplainSettingSaysWhatTheWindowSays(t *testing.T) {
 	entry, ok := Lookup("review:explainpr")
 	if !ok {
@@ -141,6 +142,7 @@ func TestTheExplainSettingSaysWhatTheWindowSays(t *testing.T) {
 					Meta        struct {
 						Label       string `json:"label"`
 						Description string `json:"description"`
+						Default     any    `json:"default"`
 					} `json:"x-moltenterm"`
 				} `json:"properties"`
 			} `json:"SettingsType"`
@@ -150,6 +152,12 @@ func TestTheExplainSettingSaysWhatTheWindowSays(t *testing.T) {
 		t.Fatal(err)
 	}
 	property := schema.Defs.Settings.Properties["review:explainpr"]
+	if entry.Default != true || property.Meta.Default != true {
+		t.Errorf("the setting does not start on: catalog %v, schema %v", entry.Default, property.Meta.Default)
+	}
+	if field.Type != reflect.TypeOf((*bool)(nil)) {
+		t.Errorf("an unset setting must be told from a false one: %v", field.Type)
+	}
 	if entry.Label != "Explain pull requests automatically" {
 		t.Errorf("the label is not the window's: %q", entry.Label)
 	}
@@ -163,7 +171,7 @@ func TestTheExplainSettingSaysWhatTheWindowSays(t *testing.T) {
 	if property.Description != tagged {
 		t.Errorf("the schema is not generated from the key's description: run task build:schema")
 	}
-	for _, word := range []string{"what looks like a secret left out", "branch names", "names of its changed files", "labels"} {
+	for _, word := range []string{"what looks like a secret left out", "branch names", "names of its changed files", "labels", "as soon as the pull request is ready to merge or when its Validate window opens", "10 times an hour and 40 times a day", "On when unset", "a click on Explain"} {
 		if !strings.Contains(tagged, word) {
 			t.Errorf("the key's description does not say %q: %q", word, tagged)
 		}

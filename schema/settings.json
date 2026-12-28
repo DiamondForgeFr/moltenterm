@@ -684,13 +684,14 @@
         },
         "review:explainpr": {
           "type": "boolean",
-          "description": "Write the explanation of a pull request by itself when its Validate window opens, in the interface language, with the project's coding agent and no tool. What is sent to that agent: the pull request's title, description, branch names and commit messages, the names of its changed files, its tickets' numbers, titles, labels and first lines, the titles of the other parts of those tickets, and its changed lines (cut, with what looks like a secret left out, and the files that usually hold secrets left out, their names too), at most 10 times an hour and 40 times a day. Off by default; a click on Explain in the window writes one explanation without it. Counts only once confirmed in MoltenTerm's own window, which asks once; a terminal cannot set it",
+          "description": "Write the explanation of a pull request by itself, in the interface language, with the project's coding agent and no tool, as soon as the pull request is ready to merge or when its Validate window opens. What is sent to that agent: the pull request's title, description, branch names and commit messages, the names of its changed files, its tickets' numbers, titles, labels and first lines, the titles of the other parts of those tickets, and its changed lines (cut, with what looks like a secret left out, and the files that usually hold secrets left out, their names too), at most 10 times an hour and 40 times a day; a pull request from a fork is written only when its window opens. On when unset; false writes nothing by itself, and a click on Explain in the window still writes one explanation. A terminal cannot set it",
           "x-moltenterm": {
             "section": "agents",
             "group": "Code review",
             "label": "Explain pull requests automatically",
-            "description": "Texts, names and changed lines, with what looks like a secret left out, go to your agent as the window opens.",
+            "description": "Texts and changed lines, with what looks like a secret left out, go to your agent once a PR is ready to merge.",
             "control": "toggle",
+            "default": true,
             "order": 153
           }
         },

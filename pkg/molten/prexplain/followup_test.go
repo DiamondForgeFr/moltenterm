@@ -42,7 +42,6 @@ func TestEveryRunAskedByAClickEndsWithASignal(t *testing.T) {
 func TestTheTextSaysWhichHeadItWasWrittenForAndTheFreshHeadWins(t *testing.T) {
 	t.Parallel()
 	f := makeFixture(t)
-	f.setAgreed(true)
 	first := f.getSettled(explain)
 	if first.Head != headOf(7) {
 		t.Fatalf("the head of the first text: %q, want %q", first.Head, headOf(7))
@@ -84,11 +83,12 @@ func TestTheTextSaysWhichHeadItWasWrittenForAndTheFreshHeadWins(t *testing.T) {
 	}
 }
 
-// Reading is allowed with no agreement for a pull request that has a text: an edited ticket or a moved head tells the text
-// as former, with no agent run; with no text, nothing is read.
-func TestAnEditedTicketIsSeenWithoutTheAgreementAsWell(t *testing.T) {
+// Reading is allowed with the explanations turned off for a pull request that has a text: an edited ticket or a moved head
+// tells the text as former, with no agent run; with no text, nothing is read.
+func TestAnEditedTicketIsSeenWithTheExplanationsOffAsWell(t *testing.T) {
 	t.Parallel()
 	f := makeFixture(t)
+	f.turnOff()
 	f.getSettled(explain)
 	if f.agent.count() != 1 {
 		t.Fatalf("the click wrote %d texts", f.agent.count())
@@ -109,7 +109,7 @@ func TestAnEditedTicketIsSeenWithoutTheAgreementAsWell(t *testing.T) {
 		t.Fatalf("the edited ticket is not seen: %+v", got)
 	}
 	if f.agent.count() != 1 {
-		t.Errorf("an agent ran with no agreement: %d runs", f.agent.count())
+		t.Errorf("an agent ran with the explanations off: %d runs", f.agent.count())
 	}
 	if f.signalCount() == signals {
 		t.Errorf("the windows were not told that the text no longer fits")
@@ -126,10 +126,11 @@ func TestAnEditedTicketIsSeenWithoutTheAgreementAsWell(t *testing.T) {
 	}
 }
 
-// Of the hint "no text, no agreement" nothing is read at all: the forge is not asked for what nothing would use.
-func TestNothingIsReadWithNoTextAndNoAgreement(t *testing.T) {
+// Of the hint "no text, explanations off" nothing is read at all: the forge is not asked for what nothing would use.
+func TestNothingIsReadWithNoTextAndTheExplanationsOff(t *testing.T) {
 	t.Parallel()
 	f := makeFixture(t)
+	f.turnOff()
 	f.getSettled(auto)
 	other := f.getSettled(auto, inFrench)
 	if other.State != StateNone || len(f.gh.calls()) != 0 || f.agent.count() != 0 {
@@ -170,7 +171,6 @@ func TestAClickTriesAgainWhateverTheFormerFailure(t *testing.T) {
 func TestAFinalFailureIsNeverTriedAgainByItself(t *testing.T) {
 	t.Parallel()
 	f := makeFixture(t)
-	f.setAgreed(true)
 	f.gh.fail["files"] = errors.New("gh answer too large")
 	if got := f.getSettled(auto); got.State != StateFailed || got.Reason != ReasonTooLarge || got.Retry {
 		t.Fatalf("the first try: %+v", got)
@@ -188,7 +188,6 @@ func TestAFinalFailureIsNeverTriedAgainByItself(t *testing.T) {
 
 	// A failure that is not final is, after the wait: the contrast the rule rests on.
 	other := makeFixture(t)
-	other.setAgreed(true)
 	other.agent.setAnswer(func(string) ([]byte, error) { return nil, errors.New("exit status 1") })
 	other.getSettled(auto)
 	other.agent.setAnswer(nil)
@@ -203,7 +202,6 @@ func TestAFinalFailureIsNeverTriedAgainByItself(t *testing.T) {
 func TestTheCapIsCheckedAgainWhenTheRunsStart(t *testing.T) {
 	t.Parallel()
 	f := makeFixture(t)
-	f.setAgreed(true)
 	for n := 1; n < maxRunsPerHour; n++ {
 		if got := f.getSettled(auto, onPr(n)); got.State != StateReady {
 			t.Fatalf("pull request %d: %+v", n, got)
@@ -254,12 +252,13 @@ func editTheTicket(f *fixture) {
 	})
 }
 
-// With no agreement the window only reads, to tell a former text as such. The click of "Explain again" that comes while
-// that read waits for GitHub joins it and makes it the run that writes: the read would otherwise end without writing, and
-// the click would be lost.
+// With the explanations off the window only reads, to tell a former text as such. The click of "Explain again" that comes
+// while that read waits for GitHub joins it and makes it the run that writes: the read would otherwise end without
+// writing, and the click would be lost.
 func TestAClickWhileTheReadOnlyCheckRunsMakesItWrite(t *testing.T) {
 	t.Parallel()
 	f := makeFixture(t)
+	f.turnOff()
 	f.getSettled(explain)
 	editTheTicket(f)
 	f.clock.Add(2 * time.Minute)
@@ -286,6 +285,7 @@ func TestAClickAtAnyMomentOfTheReadOnlyCheckIsNotLost(t *testing.T) {
 	t.Parallel()
 	for i := 0; i < 25; i++ {
 		f := makeFixture(t)
+		f.turnOff()
 		f.getSettled(explain)
 		editTheTicket(f)
 		f.clock.Add(2 * time.Minute)
@@ -308,6 +308,7 @@ func TestAClickAtAnyMomentOfTheReadOnlyCheckIsNotLost(t *testing.T) {
 func TestAClickWithNoAgentLeavesTheReadOnlyCheckAlone(t *testing.T) {
 	t.Parallel()
 	f := makeFixture(t)
+	f.turnOff()
 	f.getSettled(explain)
 	editTheTicket(f)
 	f.clock.Add(2 * time.Minute)

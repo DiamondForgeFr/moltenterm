@@ -65,6 +65,9 @@ type fakePr struct {
 	additions    int
 	deletions    int
 	fork         bool
+	// forkUnsaid: gh's answer does not say whether the head is in a fork.
+	forkUnsaid bool
+	draft      bool
 }
 
 // fakeGh answers gh's calls from fixtures the test changes between runs, and counts them.
@@ -189,12 +192,15 @@ func (g *fakeGh) prAnswer(n int) ([]byte, error) {
 	for _, c := range p.closing {
 		closing = append(closing, map[string]any{"number": c, "repository": map[string]any{"name": "shop", "owner": map[string]any{"login": "example"}}})
 	}
-	return json.Marshal(map[string]any{
-		"number": n, "title": p.title, "body": p.body, "state": p.state, "isDraft": false, "headRefOid": p.head,
+	answer := map[string]any{
+		"number": n, "title": p.title, "body": p.body, "state": p.state, "isDraft": p.draft, "headRefOid": p.head,
 		"headRefName": p.headRef, "baseRefName": "develop", "commits": p.commits,
 		"closingIssuesReferences": closing, "changedFiles": p.changedFiles, "additions": p.additions, "deletions": p.deletions,
-		"isCrossRepository": p.fork,
-	})
+	}
+	if !p.forkUnsaid {
+		answer["isCrossRepository"] = p.fork
+	}
+	return json.Marshal(answer)
 }
 
 func pageOf(path string) (int, int) {
@@ -346,7 +352,8 @@ type fixture struct {
 
 	lock      sync.Mutex
 	agentName string
-	agreed    bool
+	// turnedOff: the developer set review:explainpr to false; unset, which is the fixture's start, is on.
+	turnedOff bool
 	stored    StoreFile
 	saves     int
 	signals   []Signal
@@ -355,7 +362,7 @@ type fixture struct {
 
 type fixtureOption func(env *Env)
 
-// makeFixture is a developer with a project whose coding agent can write, and the explanations off.
+// makeFixture is a developer with a project whose coding agent can write, and the explanations as they are left unset: on.
 func makeFixture(t *testing.T, options ...fixtureOption) *fixture {
 	t.Helper()
 	f := &fixture{t: t, gh: makeGh(), agent: makeAgent(), clock: &clock{now: epoch}, dir: t.TempDir(), agentName: "claude"}
@@ -371,7 +378,7 @@ func makeFixture(t *testing.T, options ...fixtureOption) *fixture {
 		ExplainOn: func() bool {
 			f.lock.Lock()
 			defer f.lock.Unlock()
-			return f.agreed
+			return !f.turnedOff
 		},
 		RunPrint: f.agent.run,
 		RecordUse: func(agent string, _ time.Time, _ time.Duration) {
@@ -418,10 +425,11 @@ func (f *fixture) holdGh(t *testing.T) func() {
 	return release
 }
 
-func (f *fixture) setAgreed(on bool) {
+// turnOff is the developer's one click on the setting.
+func (f *fixture) turnOff() {
 	f.lock.Lock()
 	defer f.lock.Unlock()
-	f.agreed = on
+	f.turnedOff = true
 }
 
 func (f *fixture) setAgent(name string) {

@@ -26,6 +26,10 @@ func (s *Service) work(j *job) {
 		s.tell(j, end)
 		return
 	}
+	if !s.aheadHolds(j, src) {
+		s.finish(j, nil, nil)
+		return
+	}
 	if step != stepWrite {
 		s.finish(j, nil, nil)
 		return

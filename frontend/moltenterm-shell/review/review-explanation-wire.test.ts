@@ -58,7 +58,7 @@ describe("the source over the route", () => {
         expect(explanationSource()).toBe(WiredExplanationSource);
     });
 
-    it("reads in the language the interface shows, with the hint the window gave: written by itself when agreed", async () => {
+    it("reads in the language the interface shows, with the hint the window gave: asked to be written by itself", async () => {
         I18nModel.getInstance().setLanguageSetting("fr");
         const answer = await WiredExplanationSource.read(Pr, { headoid: Head, tickets: [7, 9] });
         expect(answer).toEqual({ state: "writing" });

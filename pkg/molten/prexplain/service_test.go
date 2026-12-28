@@ -25,25 +25,26 @@ func mustJSON(t *testing.T, v any) map[string]any {
 	return rtn
 }
 
-// AC-4: nothing is written by itself unless the developer turned the explanations on and agreed; the ask costs
-// nothing then: no read of the forge, no run of the agent.
-func TestNothingIsWrittenByItselfWithoutTheAgreement(t *testing.T) {
+// #3140 AC-4: nothing is written by itself once the developer turned the explanations off; the ask costs nothing then: no
+// read of the forge, no run of the agent.
+func TestNothingIsWrittenByItselfWhenTheyAreTurnedOff(t *testing.T) {
 	t.Parallel()
 	f := makeFixture(t)
+	f.turnOff()
 	got := f.getSettled(auto)
 	if got.State != StateNone || got.Title != "" || got.Reason != "" {
-		t.Errorf("without the agreement: %+v", got)
+		t.Errorf("turned off: %+v", got)
 	}
 	if f.agent.count() != 0 || len(f.gh.calls()) != 0 {
-		t.Errorf("without the agreement the agent ran %d times and gh was called %d times", f.agent.count(), len(f.gh.calls()))
+		t.Errorf("turned off, the agent ran %d times and gh was called %d times", f.agent.count(), len(f.gh.calls()))
 	}
 }
 
-// AC-4: with the agreement, the window's open asks for the text and it is written by itself.
-func TestItIsWrittenByItselfWhenTheExplanationsAreAgreed(t *testing.T) {
+// #3140 AC-4: the window's open asks for the text and it is written by itself, with no question asked of the developer: the
+// setting is on while it is unset.
+func TestItIsWrittenByItselfWhenTheSettingIsUnset(t *testing.T) {
 	t.Parallel()
 	f := makeFixture(t)
-	f.setAgreed(true)
 	got := f.getSettled(auto)
 	if got.State != StateReady || got.Stale || got.Lang != "en" {
 		t.Fatalf("written by itself: %+v", got)
@@ -68,10 +69,11 @@ func TestItIsWrittenByItselfWhenTheExplanationsAreAgreed(t *testing.T) {
 	}
 }
 
-// AC-4: the developer's click asks for this pull request alone, and works without the setting.
-func TestTheClickWritesWithoutTheSetting(t *testing.T) {
+// #3140 AC-4: the developer's click asks for this pull request alone, and works with the setting turned off.
+func TestTheClickWritesWithTheSettingTurnedOff(t *testing.T) {
 	t.Parallel()
 	f := makeFixture(t)
+	f.turnOff()
 	release := f.agent.holdRuns(t)
 	first := f.get(explain)
 	if first.State != StateWriting {
@@ -97,7 +99,6 @@ func TestTheClickWritesWithoutTheSetting(t *testing.T) {
 func TestItIsWrittenOncePerContentAndKeptOnDisk(t *testing.T) {
 	t.Parallel()
 	f := makeFixture(t)
-	f.setAgreed(true)
 	f.getSettled(auto)
 	for i := 0; i < 4; i++ {
 		f.clock.Add(2 * time.Minute)
@@ -119,7 +120,6 @@ func TestItIsWrittenOncePerContentAndKeptOnDisk(t *testing.T) {
 		t.Fatalf("what was kept: %+v", saved)
 	}
 	again := makeFixture(t, func(env *Env) { env.Load = func() StoreFile { return saved } })
-	again.setAgreed(true)
 	got := again.getSettled(auto)
 	if got.State != StateReady || again.agent.count() != 0 {
 		t.Errorf("after a restart: %+v, %d runs", got, again.agent.count())
@@ -159,7 +159,6 @@ func TestEachLanguageHasItsOwnText(t *testing.T) {
 func TestANewCommitMakesANewTextAndTheFormerOneIsStale(t *testing.T) {
 	t.Parallel()
 	f := makeFixture(t)
-	f.setAgreed(true)
 	f.getSettled(auto)
 	newHead := fmt.Sprintf("%040x", 0xfeed)
 	f.gh.update(func(g *fakeGh) { g.prLocked(7).head = newHead })
@@ -194,7 +193,6 @@ func TestANewCommitMakesANewTextAndTheFormerOneIsStale(t *testing.T) {
 func TestAnEditedTicketMakesANewText(t *testing.T) {
 	t.Parallel()
 	f := makeFixture(t)
-	f.setAgreed(true)
 	f.getSettled(auto)
 	f.gh.update(func(g *fakeGh) {
 		g.issues[41] = &ghIssue{Number: 41, Title: "The checkout total is wrong", Body: "Customers see a total twice as large.\n\n- A cart of two items costs its price once.", State: "OPEN"}
@@ -213,7 +211,6 @@ func TestAnEditedTicketMakesANewText(t *testing.T) {
 func TestAChangeThatIsNotTheTextWritesNothingAgain(t *testing.T) {
 	t.Parallel()
 	f := makeFixture(t)
-	f.setAgreed(true)
 	f.getSettled(auto)
 	f.gh.update(func(g *fakeGh) {
 		g.issues[41] = &ghIssue{
@@ -232,7 +229,6 @@ func TestAChangeThatIsNotTheTextWritesNothingAgain(t *testing.T) {
 func TestTheCapCoversTheAutomaticRuns(t *testing.T) {
 	t.Parallel()
 	f := makeFixture(t)
-	f.setAgreed(true)
 	for n := 1; n <= maxRunsPerHour; n++ {
 		if got := f.getSettled(auto, onPr(n)); got.State != StateReady {
 			t.Fatalf("pull request %d: %+v", n, got)
@@ -252,7 +248,6 @@ func TestTheCapCoversTheAutomaticRuns(t *testing.T) {
 	saved := f.store()
 	restarted := makeFixture(t, func(env *Env) { env.Load = func() StoreFile { return saved } })
 	restarted.clock.now = f.clock.Now()
-	restarted.setAgreed(true)
 	restarted.getSettled(auto, over)
 	if got := restarted.get(auto, over); got.Reason != ReasonCap || restarted.agent.count() != 0 {
 		t.Errorf("after a restart: %+v, %d runs", got, restarted.agent.count())
@@ -276,7 +271,6 @@ func TestTheCapCoversTheAutomaticRuns(t *testing.T) {
 func TestTheClicksTakeNothingFromTheCap(t *testing.T) {
 	t.Parallel()
 	f := makeFixture(t)
-	f.setAgreed(true)
 	for n := 101; n <= 105; n++ {
 		if got := f.getSettled(explain, onPr(n)); got.State != StateReady {
 			t.Fatalf("the click on %d: %+v", n, got)
@@ -292,7 +286,6 @@ func TestTheClicksTakeNothingFromTheCap(t *testing.T) {
 func TestTheDayHasItsCapToo(t *testing.T) {
 	t.Parallel()
 	f := makeFixture(t)
-	f.setAgreed(true)
 	n := 0
 	for hour := 0; hour < maxRunsPerDay/maxRunsPerHour; hour++ {
 		for i := 0; i < maxRunsPerHour; i++ {
@@ -318,7 +311,6 @@ func TestTheDayHasItsCapToo(t *testing.T) {
 func TestOneRunAtATimePerPullRequest(t *testing.T) {
 	t.Parallel()
 	f := makeFixture(t)
-	f.setAgreed(true)
 	release := f.agent.holdRuns(t)
 	f.get(explain)
 	<-f.agent.started
@@ -340,7 +332,6 @@ func TestOneRunAtATimePerPullRequest(t *testing.T) {
 func TestOnlyAFewRunsGoAtOnce(t *testing.T) {
 	t.Parallel()
 	f := makeFixture(t)
-	f.setAgreed(true)
 	release := f.agent.holdRuns(t)
 	for n := 1; n <= maxJobs; n++ {
 		f.get(explain, onPr(n))
@@ -366,7 +357,6 @@ func TestOnlyAFewRunsGoAtOnce(t *testing.T) {
 func TestAFailedRunSaysSoAndTheClickTriesAgain(t *testing.T) {
 	t.Parallel()
 	f := makeFixture(t)
-	f.setAgreed(true)
 	f.agent.setAnswer(func(string) ([]byte, error) { return nil, errors.New("claude: the model is not available") })
 	got := f.getSettled(auto)
 	if got.State != StateFailed || got.Reason != ReasonRun || !got.Retry || got.Title != "" {
@@ -386,7 +376,6 @@ func TestAFailedRunSaysSoAndTheClickTriesAgain(t *testing.T) {
 func TestAnAutomaticAskTriesAgainAfterTheWait(t *testing.T) {
 	t.Parallel()
 	f := makeFixture(t)
-	f.setAgreed(true)
 	f.agent.setAnswer(func(string) ([]byte, error) { return nil, errors.New("exit status 1") })
 	f.getSettled(auto)
 	f.agent.setAnswer(nil)
@@ -475,7 +464,6 @@ func TestAReadThatTakesTooLongFails(t *testing.T) {
 func TestWithoutAnAgentTheStateSaysSo(t *testing.T) {
 	t.Parallel()
 	f := makeFixture(t)
-	f.setAgreed(true)
 	f.setAgent("")
 	for _, over := range [][]func(*GetRequest){{auto}, {explain}, {}} {
 		got := f.getSettled(over...)
