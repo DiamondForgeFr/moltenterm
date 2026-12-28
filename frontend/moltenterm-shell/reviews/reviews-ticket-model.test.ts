@@ -376,6 +376,7 @@ describe("what each section lists of a ticket", () => {
             ready: 1,
             running: 0,
             total: 4,
+            shown: 4,
         });
     });
 

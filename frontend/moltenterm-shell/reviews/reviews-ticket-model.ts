@@ -74,9 +74,34 @@ export type TicketGroup = {
     url: string;
     by: "tasks" | "prs";
     parts: TicketPart[];
-    // parts.length, and the sub-tickets GitHub counts beyond the ones read.
+    // What the ticket counts as its parts (countedParts) and the sub-tickets GitHub counts beyond the ones read: the same
+    // number for the card's heading and for the place a window draws.
     total: number;
 };
+
+// The parts a ticket's heading counts, ranks and tells apart: its sub-tickets when it is delivered by them, else its pull
+// requests. A second pull request of a sub-ticket, or one of the ticket itself, is a row of the card and never one more
+// part (FR-REV-037), so "3 parts" never counts a pull request as a sub-ticket.
+export function countedParts(group: Pick<TicketGroup, "by" | "parts">): TicketPart[] {
+    return group.by === "tasks" ? group.parts.filter((p) => p.kind === "task") : group.parts;
+}
+
+// How many of a section's rows are counted parts of the ticket, each part once: a sub-ticket's second pull request is the
+// part its first one is, and a pull request of the ticket itself is none.
+export function countedIn(group: Pick<TicketGroup, "by" | "parts">, rows: readonly TicketPart[]): number {
+    if (group.by !== "tasks") {
+        return rows.length;
+    }
+    const subs = new Set(countedParts(group).map((p) => p.number));
+    const here = new Set<number>();
+    for (const row of rows) {
+        const sub = row.kind === "task" ? row.number : row.pr?.ticket;
+        if (sub != null && subs.has(sub)) {
+            here.add(sub);
+        }
+    }
+    return here.size;
+}
 
 // partStateOf: what a pull request's row says of the part. Ready is the card's own turn (not a draft, no conflict, the
 // required checks green on the current head, no change requested, no thread open, nothing at work on that pull request,
@@ -185,7 +210,7 @@ export function ticketGroups(
             url: f.url,
             by: f.by,
             parts,
-            total: parts.length + f.unread,
+            total: countedParts({ by: f.by, parts }).length + f.unread,
         };
     });
 }
@@ -277,11 +302,18 @@ export function sectionCount(turn: CardTurn, entries: readonly SectionEntry[], p
 }
 
 // The numbers of the parts a ticket card says in its heading.
-export type PartTally = { merged: number; ready: number; running: number; total: number };
+export type PartTally = { merged: number; ready: number; running: number; total: number; shown: number };
 
 export function partTally(group: TicketGroup): PartTally {
-    const count = (state: PartState) => group.parts.filter((p) => p.state === state).length;
-    return { merged: count("merged"), ready: count("ready"), running: count("running"), total: group.total };
+    const counted = countedParts(group);
+    const count = (state: PartState) => counted.filter((p) => p.state === state).length;
+    return {
+        merged: count("merged"),
+        ready: count("ready"),
+        running: count("running"),
+        total: group.total,
+        shown: counted.length,
+    };
 }
 
 // The ticket entries' parts that are ready: their pull requests wait in Ready to merge.

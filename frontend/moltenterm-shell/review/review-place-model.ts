@@ -30,9 +30,10 @@ export type PlaceFamilyPart = {
     mine?: boolean;
 };
 
-// What the Integration panel knows of the ticket this pull request is a part of: the same parts, in the same order and with
-// the same states as its ticket card (reviews-ticket-model.ts). by: the parts are the sub-tickets, or the pull requests of a
-// ticket that has no sub-ticket. total counts the parts GitHub knows beyond the ones read.
+// What the Integration panel knows of the ticket this pull request is a part of: the parts its ticket card counts, in the
+// same order and with the same states (reviews-ticket-model.ts, countedParts). by: the parts are the sub-tickets, or the
+// pull requests of a ticket that has no sub-ticket; a second pull request of a sub-ticket is a row of the card, never a part
+// here. total counts the parts GitHub knows beyond the ones read.
 export type PlaceFamily = {
     ticket: number;
     title: string;
