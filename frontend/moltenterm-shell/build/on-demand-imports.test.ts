@@ -67,6 +67,9 @@ describe("on-demand modules stay out of the entry chunk (#2200)", () => {
         ["../reviews/reviews-view.tsx", "./reviews-security-fix"],
         // The client of a pull request's explanation (FR-REV-039, #3129) loads the first time a Validate window reads or asks.
         ["../review/review-explanation-wire.ts", "./explanation-client"],
+        // The code that tells wavesrv which pull requests are ready to merge, so that their explanations are written before
+        // a window opens (FR-REV-039, #3140), loads once the window is up, never with the startup.
+        ["../review/explanation-ahead-boot.ts", "./explanation-ahead"],
         // Wave's AI panel brings the AI SDK and zod (#2616): the workspace never mounts it, the app builder draws it.
         ["../lazy/aipanel-lazy.tsx", "@/app/aipanel/aipanel"],
         // The sysinfo chart's libraries, d3 with them, load when the first chart mounts (#2616).
@@ -195,6 +198,7 @@ describe("on-demand modules stay out of the entry chunk (#2200)", () => {
         ["the mod host's start", /(^|\/)molten-start$/],
         ["the settings screen", /(^|\/)settings-view$/],
         ["the image library", /^html-to-image$/],
+        ["the explanations written ahead", /(^|\/)explanation-ahead$/],
     ])("%s is imported statically by no module", (_name, isMod) => {
         expect(frontendOwnersOf((mod) => isMod.test(mod))).toEqual([]);
     });
