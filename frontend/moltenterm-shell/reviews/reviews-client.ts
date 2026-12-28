@@ -97,7 +97,9 @@ export class ReviewsAnswers {
     }
 }
 
-// passive: the rail's counts (#688); wavesrv never starts the reports query for it.
+// passive: the rail's counts (#688). From a window, wavesrv also starts the reports query once per pull request and head
+// for a pull request that waits on the read of its threads alone, so it is ready to merge with the panel closed
+// (FR-REV-039); the ships and the security scans are the panel's, never the rail's.
 export async function reviewsGet(dir: string, force?: boolean, passive?: boolean): Promise<ReviewsAnswer> {
     const answer: ReviewsAnswer = await TabRpcClient.wshRpcCall(
         ReviewsCommand,

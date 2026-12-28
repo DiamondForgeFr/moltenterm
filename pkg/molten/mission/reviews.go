@@ -101,8 +101,13 @@ var leadingBoldRe = regexp.MustCompile(`^(?:\*\*|__)(.+?)(?:\*\*|__)`)
 type ReviewsRequest struct {
 	Dir   string `json:"dir"`
 	Force bool   `json:"force,omitempty"`
-	// Passive: the rail's counts (#688), read through Collector.WarmReviews; never starts the reports query.
+	// Passive: the rail's counts (#688), read through Collector.WarmReviews. It starts the reports query only for a
+	// window (window below) and only for a pull request that waits on the read of its threads alone
+	// (reviews_passive.go); the ships and the security scans are never read for it.
 	Passive bool `json:"passive,omitempty"`
+	// window: the ask comes from a MoltenTerm window. The route sets it from who sent the request (handleFrom), so a
+	// request cannot claim it: a program in a terminal that asks passively starts no read.
+	window bool
 }
 
 type ReviewCheck struct {
@@ -644,6 +649,9 @@ type Reviews struct {
 	now       func() time.Time
 	publish   func(ReviewsAnswer)
 	reports   map[string]*reviewReportsState
+	// The heads the rail's asks started a reports query for, by project: kept apart from reports, which evictLocked
+	// empties (reviews_passive.go).
+	passiveAsked map[string]map[askedHead]time.Time
 	// Where the merged PRs ship, by project (#843).
 	ships map[string]*reviewShipsState
 	// The merged history, by project (#960).
@@ -676,7 +684,7 @@ type Reviews struct {
 }
 
 func MakeReviews(collector *Collector, run Runner, publish func(ReviewsAnswer)) *Reviews {
-	return &Reviews{collector: collector, run: run, now: time.Now, publish: publish, reports: map[string]*reviewReportsState{}, ships: map[string]*reviewShipsState{}, history: map[string]*mergedHistoryState{},
+	return &Reviews{collector: collector, run: run, now: time.Now, publish: publish, reports: map[string]*reviewReportsState{}, passiveAsked: map[string]map[askedHead]time.Time{}, ships: map[string]*reviewShipsState{}, history: map[string]*mergedHistoryState{},
 		follows: map[headKey]*headFollow{}, followedWant: map[headKey]string{}, securityReader: secfix.MakeReader(), scans: map[string]*securityState{}}
 }
 
@@ -710,7 +718,8 @@ func reviewReportsKey(repoRef string, prs []ReviewPr) string {
 
 // Get answers with the review list (FR-REV-001): the collector's snapshot as it is (asking it starts a refresh within
 // its limits) with the reports known so far; a reports query that is due runs in the background and its result comes
-// as a ReviewsEvent.
+// as a ReviewsEvent. A passive ask (the rail's) reads the collector's snapshot only, but a window's passive ask starts
+// the query too when a listed pull request waits on the read of its threads alone (preparePassiveReports).
 func (r *Reviews) Get(req ReviewsRequest) (ReviewsAnswer, error) {
 	if err := checkDir(req.Dir); err != nil {
 		return ReviewsAnswer{}, err
@@ -724,6 +733,9 @@ func (r *Reviews) Get(req ReviewsRequest) (ReviewsAnswer, error) {
 		answer := BuildReviews(snap)
 		reconcileAnswerLocalCi(r.ci, &answer, r.now())
 		r.applyKnownReports(&answer)
+		if req.window && r.preparePassiveReports(&answer) {
+			goRecovered("molten:mission:reviews:passive", func() { r.readReports(dir) })
+		}
 		r.applySecurity(&answer)
 		return answer, nil
 	}
