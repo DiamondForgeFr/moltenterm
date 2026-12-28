@@ -59,20 +59,30 @@ type ExplainPart struct {
 	Type   string `json:"type,omitempty"`
 }
 
+// ExplainCounts is how far a ticket's direct sub-tickets are, as GitHub counts them (its own summary, so a ticket with more
+// than the sub-tickets read still has the whole count). Absent when GitHub did not give it: the window then says no count.
+type ExplainCounts struct {
+	Done  int `json:"done"`
+	Total int `json:"total"`
+}
+
 // ExplainParent is the ticket a ticket is a part of, with its direct sub-tickets in GitHub's order. Total is GitHub's
-// count when it is more than the parts read.
+// count when it is more than the parts read. Counts is how far its sub-tickets are, and Parent the ticket it is itself a
+// part of (an Epic, usually), read for its counts alone: its own parts are not read.
 type ExplainParent struct {
-	Number int           `json:"number"`
-	Title  string        `json:"title,omitempty"`
-	Url    string        `json:"url,omitempty"`
-	State  string        `json:"state"`
-	Type   string        `json:"type,omitempty"`
-	Parts  []ExplainPart `json:"parts"`
-	Total  int           `json:"total,omitempty"`
+	Number int            `json:"number"`
+	Title  string         `json:"title,omitempty"`
+	Url    string         `json:"url,omitempty"`
+	State  string         `json:"state"`
+	Type   string         `json:"type,omitempty"`
+	Parts  []ExplainPart  `json:"parts"`
+	Total  int            `json:"total,omitempty"`
+	Counts *ExplainCounts `json:"counts,omitempty"`
+	Parent *ExplainParent `json:"parent,omitempty"`
 }
 
 // ExplainTicket is a ticket the PR is for. Closes: the PR closes it when it merges (GitHub's references, then the
-// keywords of its body). Body is the ticket's own text, cut.
+// keywords of its body). Body is the ticket's own text, cut. Counts is how far its own sub-tickets are, when it has some.
 type ExplainTicket struct {
 	Number int            `json:"number"`
 	Title  string         `json:"title,omitempty"`
@@ -81,6 +91,7 @@ type ExplainTicket struct {
 	Type   string         `json:"type,omitempty"`
 	Body   string         `json:"body,omitempty"`
 	Closes bool           `json:"closes,omitempty"`
+	Counts *ExplainCounts `json:"counts,omitempty"`
 	Parent *ExplainParent `json:"parent,omitempty"`
 }
 
@@ -129,15 +140,27 @@ type ghExplainSub struct {
 	IssueType *ghExplainType `json:"issueType"`
 }
 
+type ghExplainSummary struct {
+	Total     int `json:"total"`
+	Completed int `json:"completed"`
+}
+
+type ghExplainAncestor struct {
+	ghExplainSub
+	SubIssuesSummary *ghExplainSummary `json:"subIssuesSummary"`
+}
+
 type ghExplainIssue struct {
 	ghExplainSub
-	Body   string `json:"body"`
-	Parent *struct {
-		ghExplainSub
+	Body             string            `json:"body"`
+	SubIssuesSummary *ghExplainSummary `json:"subIssuesSummary"`
+	Parent           *struct {
+		ghExplainAncestor
 		SubIssues *struct {
 			TotalCount int            `json:"totalCount"`
 			Nodes      []ghExplainSub `json:"nodes"`
 		} `json:"subIssues"`
+		Parent *ghExplainAncestor `json:"parent"`
 	} `json:"parent"`
 }
 
@@ -180,26 +203,43 @@ func explainIssuesArgs(k PrKey, numbers []int) ([]string, bool) {
 		return nil, false
 	}
 	sub := "number title url state issueType{name}"
+	// The grandparent is read for its counts alone, in the same request: the Epic of a ticket, or of the ticket it is a part of.
+	summary := "subIssuesSummary{total completed}"
 	var q strings.Builder
 	q.WriteString("query($owner:String!,$name:String!){repository(owner:$owner,name:$name){")
 	for _, n := range numbers {
-		fmt.Fprintf(&q, "t%d:issue(number:%d){%s body parent{%s subIssues(first:%d){totalCount nodes{%s}}}} ", n, n, sub, sub, explainPartsRead, sub)
+		fmt.Fprintf(&q, "t%d:issue(number:%d){%s body %s parent{%s %s subIssues(first:%d){totalCount nodes{%s}} parent{%s %s}}} ", n, n, sub, summary, sub, summary, explainPartsRead, sub, sub, summary)
 	}
 	q.WriteString("}}")
 	return []string{"api", "graphql", "-f", "query=" + q.String(), "-f", "owner=" + parts[0], "-f", "name=" + parts[1]}, true
+}
+
+// explainCountsOf: how far the sub-tickets of a ticket are. A ticket with none, or one GitHub gave no summary for, has no count.
+func explainCountsOf(summary *ghExplainSummary) *ExplainCounts {
+	if summary == nil || summary.Total <= 0 || summary.Completed < 0 || summary.Completed > summary.Total {
+		return nil
+	}
+	return &ExplainCounts{Done: summary.Completed, Total: summary.Total}
 }
 
 func explainTicketOf(issue ghExplainIssue, closes bool) ExplainTicket {
 	rtn := ExplainTicket{
 		Number: issue.Number, Title: issue.Title, Url: issue.Url, State: explainState(issue.State),
 		Type: explainTypeName(issue.IssueType), Body: capExplainText(issue.Body), Closes: closes,
+		Counts: explainCountsOf(issue.SubIssuesSummary),
 	}
 	if issue.Parent == nil || issue.Parent.Number <= 0 || issue.Parent.Number == issue.Number {
 		return rtn
 	}
 	parent := &ExplainParent{
 		Number: issue.Parent.Number, Title: issue.Parent.Title, Url: issue.Parent.Url, State: explainState(issue.Parent.State),
-		Type: explainTypeName(issue.Parent.IssueType), Parts: []ExplainPart{},
+		Type: explainTypeName(issue.Parent.IssueType), Parts: []ExplainPart{}, Counts: explainCountsOf(issue.Parent.SubIssuesSummary),
+	}
+	if up := issue.Parent.Parent; up != nil && up.Number > 0 && up.Number != issue.Number && up.Number != parent.Number {
+		parent.Parent = &ExplainParent{
+			Number: up.Number, Title: up.Title, Url: up.Url, State: explainState(up.State),
+			Type: explainTypeName(up.IssueType), Parts: []ExplainPart{}, Counts: explainCountsOf(up.SubIssuesSummary),
+		}
 	}
 	if subs := issue.Parent.SubIssues; subs != nil {
 		for _, sub := range subs.Nodes {
