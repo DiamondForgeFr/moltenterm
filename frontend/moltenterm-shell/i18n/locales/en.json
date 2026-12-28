@@ -11424,6 +11424,14 @@
             "task": "Task #{number}",
             "pr": "PR #{number}"
         },
+        "explain": {
+            "review": "See the changes",
+            "reviewTip": "Open the review of this pull request, file by file",
+            "merged": "This pull request was merged",
+            "mergedMore": "It is no longer in the list. What follows is its last explanation.",
+            "closed": "This pull request is not open any more",
+            "closedMore": "It was closed or merged elsewhere. What follows is its last explanation."
+        },
         "ticket": {
             "merged": {
                 "one": "{count} part merged of {total}",
@@ -12036,6 +12044,53 @@
                 "done": "Merged and cleaned up."
             }
         },
+        "place": {
+            "label": "Place of the pull request in its ticket",
+            "epic": "Epic #{number}",
+            "subtask": "Sub-ticket #{number}",
+            "partOf": "Part {n} of {m}",
+            "count": {
+                "epic": {
+                    "one": "{count} ticket done of {total}",
+                    "other": "{count} tickets done of {total}"
+                },
+                "subtask": {
+                    "one": "{count} sub-ticket done of {total}",
+                    "other": "{count} sub-tickets done of {total}"
+                }
+            },
+            "seeParts": {
+                "one": "See the part",
+                "other": "See the {count} parts"
+            },
+            "hideParts": "Hide the parts",
+            "bar": {
+                "one": "{count} part merged of {total}. This pull request is part {n}.",
+                "other": "{count} parts merged of {total}. This pull request is part {n}."
+            },
+            "state": {
+                "me": "This PR",
+                "merged": "Merged",
+                "draft": "Draft",
+                "ready": "Ready",
+                "running": "In progress",
+                "missing": "Open",
+                "todo": "To do"
+            },
+            "end": {
+                "finishesTicket": "The merge finishes ticket #{number}.",
+                "finishesSubtask": "The merge finishes sub-ticket #{number}.",
+                "parentStays": {
+                    "one": "Ticket #{number} stays open: it misses {count} sub-ticket.",
+                    "other": "Ticket #{number} stays open: it misses {count} sub-tickets."
+                },
+                "epicGoesOn": "Epic #{number} goes on.",
+                "staysParts": {
+                    "one": "After the merge, ticket #{number} stays open: it misses {count} part.",
+                    "other": "After the merge, ticket #{number} stays open: it misses {count} parts."
+                }
+            }
+        },
         "validate": {
             "button": "Validate",
             "buttonTitle": "Merge this pull request: shows the plan first",
@@ -12491,10 +12546,6 @@
             "whenGreenTitle": "Validate commit {oid}: the merge queue merges it once its checks pass",
             "ticketRef": "Ticket #{number}",
             "noTicket": "No ticket",
-            "ticketCount": {
-                "one": "{count} ticket",
-                "other": "{count} tickets"
-            },
             "byAgent": "by {agent}",
             "byline": "Written by your coding agent, from the ticket and the pull request",
             "bylineTip": "Sent to your coding agent, with no tool: the title, description and branch names of the pull request, its commit messages, the names of its changed files, the number, title, labels and first lines of its tickets, the titles of the other parts of those tickets, and the changed lines, cut to a fixed size, with what looks like a secret and the files that usually hold secrets left out.",
@@ -12506,11 +12557,6 @@
                 "subtask": "Sub-task",
                 "ticket": "Ticket",
                 "change": "Change"
-            },
-            "part": {
-                "of": "Part {n} of {m} of",
-                "ofSome": "Part of",
-                "delivers": "Delivers a part of"
             },
             "fate": {
                 "open": "This pull request does not finish Ticket #{number}: it stays open after the merge.",

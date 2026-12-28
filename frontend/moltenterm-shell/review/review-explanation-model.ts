@@ -4,11 +4,13 @@
 // The Validate window's Explanation step, the pure part (FR-REV-038 AC2 and AC4, FR-REV-039): what the step says for each
 // shape of ticket, and where its words come from. The agent's explanation (PrExplanation) is used when it is written;
 // until then the ticket's own text stands in, and a PR with no ticket speaks for itself. The size, the files and the
-// tickets are GitHub's (ExplainFacts), never the agent's. Every string is text, shown as text.
+// tickets are GitHub's (ExplainFacts), never the agent's. Every string is text, shown as text. The explanation body is the
+// same for the Validate window and for the window a click on a row opens (FR-REV-040), so this is its one model.
 
 import { isEpicType } from "../reviews/reviews-ticket-families";
 import type { ExplainFacts, ExplainFile, ExplainParent, ExplainTicket } from "./review-explain-facts";
 import type { PrExplanation } from "./review-explanation";
+import { buildPlace, type PlaceFamily, type PlaceView } from "./review-place-model";
 import type { Translate } from "./review-stepper";
 import { plural } from "./review-stepper";
 
@@ -27,12 +29,17 @@ export type ExplainPanelTicket = {
 export type ExplainInput = {
     prNumber: number;
     prTitle: string;
+    // The pull request's own title, which the place names it by (prTitle can be its ticket's).
+    prOwnTitle?: string;
+    prUrl?: string;
     headref?: string;
     facts: ExplainFacts | null;
     explanation: PrExplanation | null;
     // The first name of the agent that signed the PR, "" for none.
     agent?: string;
     panel?: ExplainPanelTicket;
+    // The ticket's parts as the Integration panel's card lists them, when the window comes from the panel.
+    family?: PlaceFamily;
     // The head commit the window shows: a text written for another one says so.
     headoid?: string;
     // The window can ask for an explanation: the seam of the explanation client is plugged in.
@@ -43,11 +50,6 @@ export type ExplainInput = {
     // The interface language's name, for "Explain in {language}".
     language: string;
 };
-
-export type ExplainTicketLine = { number: number; label: string; text: string; url?: string };
-
-// "Part 2 of 3 of Ticket #410 Export" or "Delivers a part of Ticket #410 Export": lead, then the ticket as a link.
-export type ExplainPartLine = { lead: string; label: string; title: string; url?: string };
 
 export type ExplainNoteCode = "none" | "writing" | "failed" | "noagent" | "stale" | "prtext";
 
@@ -60,12 +62,9 @@ export type ExplainTechRow = { id: string; label: string; text: string };
 export type ExplanationView = {
     kind: ExplainKind;
     kindLabel: string;
-    // "Ticket #414", "2 tickets" or "No ticket".
-    ref: string;
     agentText: string;
-    part?: ExplainPartLine;
-    // What the merge leaves to the ticket when it does not close it, or that the PR has none; "" when it closes it.
-    fate: string;
+    // The pull request's place in its ticket and Epic, with what the merge leaves (review-place-model.ts).
+    place: PlaceView;
     title: string;
     goal: string;
     done: string;
@@ -74,7 +73,6 @@ export type ExplanationView = {
     // The byline's tip (FR-REV-039 AC-5): what was sent to the agent, and where to turn the writing by itself off. "" with
     // no byline.
     bylineTip: string;
-    tickets: ExplainTicketLine[];
     note?: ExplainNote;
     tech: ExplainTechRow[];
     // The size and the main files, from GitHub; absent while the facts are not read.
@@ -172,14 +170,11 @@ export function plainGoal(text: string | undefined, cap = GoalCap): string {
     return `${(space > cap / 2 ? cut.slice(0, space) : cut).replace(/[\s,;:.]+$/, "")}…`;
 }
 
-export function ticketLabel(t: Translate, number: number): string {
-    return t("review.validate.ticketRef", { number });
-}
-
 // What the Integration panel's row says of the PR's ticket and of who worked on it: the shape of a row of the panel, so
 // the Validate window opened from it has the ticket's words before its own read of GitHub answers. A PR with no ticket
 // has none, and a closing keyword the panel did not read leaves the doubt (closes absent).
 export type PanelRow = {
+    title?: string;
     ticket?: number;
     tickettitle?: string;
     ticketurl?: string;
@@ -187,13 +182,16 @@ export type PanelRow = {
     agents?: { firstname?: string }[];
 };
 
-export function panelOf(row: PanelRow | undefined): { ticket?: ExplainPanelTicket; agent: string } {
+// title is the pull request's own: a Validate sheet knows the ticket's, which the row prefers for its heading.
+export function panelOf(row: PanelRow | undefined): { ticket?: ExplainPanelTicket; agent: string; title?: string } {
     const agent = row?.agents?.find((a) => !!a.firstname)?.firstname ?? "";
+    const title = row?.title || undefined;
     if (!row?.ticket || row.ticket <= 0) {
-        return { agent };
+        return { agent, title };
     }
     return {
         agent,
+        title,
         ticket: {
             number: row.ticket,
             title: row.tickettitle || undefined,
@@ -234,21 +232,6 @@ export function primaryTicket(
     return tickets.find((tk) => tk.number === wanted) ?? tickets[0];
 }
 
-// Whether the PR closes the ticket when it merges. Unknown reads as yes: the part line says what is known, never a guess.
-export function closesTicket(
-    ticket: ExplainTicket,
-    facts: ExplainFacts | null,
-    panel: ExplainPanelTicket | undefined
-): boolean {
-    if (facts) {
-        return facts.closing.includes(ticket.number);
-    }
-    if (ticket.closes != null) {
-        return ticket.closes;
-    }
-    return panel?.closes ?? true;
-}
-
 // The tickets the PR closes: more than one makes the "several tickets" shape.
 export function closedTickets(tickets: readonly ExplainTicket[], facts: ExplainFacts | null): ExplainTicket[] {
     return tickets.filter((tk) => (facts ? facts.closing.includes(tk.number) : tk.closes === true));
@@ -277,42 +260,6 @@ export function kindOfTicket(ticket: ExplainTicket | undefined, headref: string 
         return kind;
     }
     return partOf(ticket) ? "subtask" : "ticket";
-}
-
-function partLine(
-    t: Translate,
-    ticket: ExplainTicket,
-    closes: boolean,
-    place: ReturnType<typeof partOf>
-): ExplainPartLine | undefined {
-    if (place) {
-        const label = ticketLabel(t, place.parent.number);
-        const lead =
-            place.n != null
-                ? t("review.validate.part.of", { n: place.n, m: place.m })
-                : t("review.validate.part.ofSome");
-        return { lead, label, title: place.parent.title ?? "", url: place.parent.url };
-    }
-    if (!closes) {
-        return {
-            lead: t("review.validate.part.delivers"),
-            label: ticketLabel(t, ticket.number),
-            title: ticket.title ?? "",
-            url: ticket.url,
-        };
-    }
-    return undefined;
-}
-
-// Said only once GitHub's facts or the panel's row tell it: an unread ticket is never told as absent.
-function fateOf(t: Translate, input: ExplainInput, primary: ExplainTicket | undefined): string {
-    const { facts, panel } = input;
-    if (primary) {
-        return closesTicket(primary, facts, panel) || primary.state === "closed"
-            ? ""
-            : t("review.validate.fate.open", { number: primary.number });
-    }
-    return facts != null && !facts.ticket && facts.closing.length === 0 ? t("review.validate.fate.none") : "";
 }
 
 // What is sent, and where to turn the writing by itself off: the second sentence only while it is on, since "turn this off"
@@ -397,18 +344,6 @@ export function buildExplanation(t: Translate, input: ExplainInput): Explanation
     const kind = kindOfTicket(many ? closed[0] : primary, input.headref);
     const written = explanation?.state === "ready" ? explanation : null;
 
-    let ref = t("review.validate.noTicket");
-    if (many) {
-        ref = plural(t, "review.validate.ticketCount", closed.length);
-    } else if (primary) {
-        ref = ticketLabel(t, primary.number);
-    }
-
-    let part: ExplainPartLine | undefined;
-    if (!many && primary) {
-        part = partLine(t, primary, closesTicket(primary, facts, input.panel), partOf(primary));
-    }
-
     const oneTicket = !many && primary ? primary : undefined;
     const fallbackTitle = oneTicket?.title?.trim() || input.prTitle;
     const fallbackGoal = many ? "" : plainGoal(oneTicket ? oneTicket.body : facts?.body);
@@ -416,24 +351,23 @@ export function buildExplanation(t: Translate, input: ExplainInput): Explanation
     const view: ExplanationView = {
         kind,
         kindLabel: t(`review.validate.kind.${kind}`),
-        ref,
         agentText: input.agent ? t("review.validate.byAgent", { agent: input.agent }) : "",
-        part,
-        fate: many ? "" : fateOf(t, input, primary),
+        place: buildPlace(t, {
+            prNumber: input.prNumber,
+            prTitle: facts?.title?.trim() || input.prOwnTitle || input.prTitle,
+            prUrl: input.prUrl,
+            facts,
+            primary,
+            closed,
+            panelCloses: input.panel?.closes,
+            family: input.family,
+        }),
         title: written?.title?.trim() || fallbackTitle,
         goal: written?.goal?.trim() || fallbackGoal,
         done: written?.done?.trim() ?? "",
         byline: written != null ? t("review.validate.byline") : "",
         bylineTip:
             written != null ? withTurnOff(t, "review.validate.bylineTip", "review.validate.bylineTipOff", input) : "",
-        tickets: many
-            ? closed.map((tk) => ({
-                  number: tk.number,
-                  label: ticketLabel(t, tk.number),
-                  text: tk.title ?? "",
-                  url: tk.url,
-              }))
-            : [],
         note: noteOf(t, input, primary != null || many),
         tech: techRows(t, explanation),
         files: facts?.top ?? [],

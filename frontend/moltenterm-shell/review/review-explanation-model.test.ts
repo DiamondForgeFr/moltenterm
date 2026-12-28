@@ -161,28 +161,29 @@ describe("the place of a ticket among the parts of its parent", () => {
 });
 
 describe("Explanation for each shape of ticket", () => {
-    it("a sub-ticket: its kind, its number, its agent and its place in the parent", () => {
+    const lines = (view: ReturnType<typeof buildExplanation>) =>
+        view.place.levels.map((l) => [l.word, l.title, l.count, l.me]);
+
+    it("a sub-ticket: its kind, its agent and its place in the parent", () => {
         const view = buildExplanation(en, input());
         expect(view.kind).toBe("subtask");
         expect(view.kindLabel).toBe("Sub-task");
-        expect(view.ref).toBe("Ticket #414");
         expect(view.agentText).toBe("by Augustin");
-        expect(view.part).toEqual({
-            lead: "Part 2 of 3 of",
-            label: "Ticket #410",
-            title: "Export invoices to PDF",
-            url: "https://example.invalid/o/r/issues/410",
-        });
-        expect(view.tickets).toEqual([]);
+        expect(lines(view)).toEqual([
+            ["Ticket #410", "Export invoices to PDF", "", false],
+            ["Sub-ticket #414", "PDF logo", "Part 2 of 3", false],
+            ["PR #415", "Put the logo on the PDF", "", true],
+        ]);
+        expect(view.place.levels[0].url).toBe("https://example.invalid/o/r/issues/410");
     });
 
     it("a fix keeps its kind even when it is a part of a ticket", () => {
         const view = buildExplanation(en, input({ facts: facts({ tickets: [ticket({ type: "sf-issue", parent })] }) }));
         expect(view.kind).toBe("fix");
-        expect(view.part?.lead).toBe("Part 2 of 3 of");
+        expect(view.place.levels.map((l) => l.word)).toEqual(["Ticket #410", "Sub-ticket #414", "PR #415"]);
     });
 
-    it("a story of an Epic reads as a story and tells no part", () => {
+    it("a story of an Epic reads as a story, under its Epic", () => {
         const epic = { ...parent, type: "sf-epic" };
         const view = buildExplanation(
             en,
@@ -190,16 +191,20 @@ describe("Explanation for each shape of ticket", () => {
         );
         expect(view.kind).toBe("feature");
         expect(view.kindLabel).toBe("Feature");
-        expect(view.part).toBeUndefined();
+        expect(view.place.levels.map((l) => [l.kind, l.word])).toEqual([
+            ["epic", "Epic #410"],
+            ["ticket", "Ticket #414"],
+            ["pr", "PR #415"],
+        ]);
     });
 
-    it("a task with no parent is a task", () => {
+    it("a task with no parent is a task, with two lines in its place", () => {
         const view = buildExplanation(en, input({ facts: facts({ tickets: [ticket()] }) }));
         expect(view.kind).toBe("task");
-        expect(view.part).toBeUndefined();
+        expect(view.place.levels.map((l) => l.word)).toEqual(["Ticket #414", "PR #415"]);
     });
 
-    it("a PR that delivers a part of its ticket says so, and links the ticket", () => {
+    it("a PR that delivers a part of its ticket says the ticket stays open, and links it", () => {
         const f = facts({
             closing: [],
             ticket: 410,
@@ -207,11 +212,11 @@ describe("Explanation for each shape of ticket", () => {
         });
         const view = buildExplanation(en, input({ facts: f }));
         expect(view.kind).toBe("feature");
-        expect(view.ref).toBe("Ticket #410");
-        expect(view.part).toEqual({ lead: "Delivers a part of", label: "Ticket #410", title: "Export", url: "u410" });
+        expect(view.place.levels[0]).toMatchObject({ word: "Ticket #410", title: "Export", url: "u410" });
+        expect(view.place.end).toBe("This pull request does not finish Ticket #410: it stays open after the merge.");
     });
 
-    it("a PR that closes several tickets lists them one per line", () => {
+    it("a PR that closes several tickets lists them one per line, above the PR", () => {
         const f = facts({
             closing: [419, 420],
             ticket: 419,
@@ -222,12 +227,12 @@ describe("Explanation for each shape of ticket", () => {
         });
         const view = buildExplanation(en, input({ facts: f }));
         expect(view.kind).toBe("fix");
-        expect(view.ref).toBe("2 tickets");
-        expect(view.part).toBeUndefined();
-        expect(view.tickets.map((tk) => [tk.label, tk.text])).toEqual([
-            ["Ticket #419", "Dates follow the language"],
-            ["Ticket #420", "Hours are the same on each screen"],
+        expect(view.place.levels.map((l) => [l.word, l.title, l.depth])).toEqual([
+            ["Ticket #419", "Dates follow the language", 0],
+            ["Ticket #420", "Hours are the same on each screen", 0],
+            ["PR #415", "Put the logo on the PDF", 1],
         ]);
+        expect(view.place.end).toBe("");
     });
 
     it("a PR with no ticket is told from the PR itself", () => {
@@ -241,7 +246,10 @@ describe("Explanation for each shape of ticket", () => {
         });
         const view = buildExplanation(en, input({ facts: f, headref: "deps/postcss", prTitle: "Bump postcss" }));
         expect(view.kind).toBe("change");
-        expect(view.ref).toBe("No ticket");
+        expect(view.place.levels.map((l) => [l.kind, l.word])).toEqual([
+            ["none", "No ticket"],
+            ["pr", "PR #415"],
+        ]);
         expect(view.title).toBe("Bump postcss");
         expect(view.goal).toBe("Bumps postcss from 8.5.1 to 8.5.4.");
         expect(view.note?.code).toBe("prtext");
@@ -267,13 +275,17 @@ describe("Explanation for each shape of ticket", () => {
     it("says its words in French through the same keys", () => {
         const view = buildExplanation(fr, input());
         expect(view.kindLabel).toBe("Sous-tâche");
-        expect(view.part?.lead).toBe("Partie 2 sur 3 de");
+        expect(view.place.levels.map((l) => [l.word, l.count])).toEqual([
+            ["Ticket #410", ""],
+            ["Sous-tâche #414", "Partie 2 sur 3"],
+            ["PR #415", ""],
+        ]);
         expect(view.agentText).toBe("par Augustin");
         expect(
             buildExplanation(
                 fr,
                 input({ facts: facts({ closing: [], tickets: [], ticketsread: false, ticket: undefined }) })
-            ).ref
+            ).place.levels[0].word
         ).toBe("Sans ticket");
     });
 });
@@ -431,8 +443,8 @@ describe("the size and the files come from GitHub", () => {
             input({ facts: null, panel: { number: 414, title: "PDF logo", url: "u", closes: false, type: "sf-story" } })
         );
         expect(view.kind).toBe("feature");
-        expect(view.ref).toBe("Ticket #414");
-        expect(view.part?.lead).toBe("Delivers a part of");
+        expect(view.place.levels.map((l) => l.word)).toEqual(["Ticket #414", "PR #415"]);
+        expect(view.place.end).toContain("Ticket #414");
     });
 
     it("keeps the panel's ticket when GitHub did not answer for the tickets", () => {
@@ -477,7 +489,7 @@ describe("what a row of the Integration panel says of the ticket and the agent",
 });
 
 describe("what the merge leaves to the ticket (#3137)", () => {
-    const fate = (over: Partial<ExplainInput>, t = en) => buildExplanation(t, input(over)).fate;
+    const fate = (over: Partial<ExplainInput>, t = en) => buildExplanation(t, input(over)).place.end;
 
     it("says a ticket the pull request does not finish stays open, a part of a bigger one included", () => {
         const open = "This pull request does not finish Ticket #414: it stays open after the merge.";
@@ -493,8 +505,9 @@ describe("what the merge leaves to the ticket (#3137)", () => {
         expect(fate({ facts: none })).toBe("This pull request is linked to no ticket: the merge closes none.");
     });
 
-    it("says nothing when the ticket is closed by the merge, or closed already", () => {
-        expect(fate({})).toBe("");
+    it("says the merge finishes a ticket it closes, and nothing of one closed already", () => {
+        expect(fate({})).toBe("The merge finishes sub-ticket #414.");
+        expect(fate({ facts: facts({ tickets: [ticket()] }) })).toBe("The merge finishes ticket #414.");
         expect(fate({ facts: facts({ closing: [], tickets: [ticket({ state: "closed" })] }) })).toBe("");
         const two = [ticket(), ticket({ number: 420 })];
         expect(fate({ facts: facts({ closing: [414, 420], tickets: two }) })).toBe("");

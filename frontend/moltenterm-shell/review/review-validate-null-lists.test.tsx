@@ -124,7 +124,7 @@ describe("a pull request whose lists come as null", () => {
     it("says the ticket it is a part of, and that it does not close it", async () => {
         const html = await draw(Answers["a ticket named by the branch"], "explain");
         expect(html).toContain("Ticket #414");
-        expect(html).toContain('data-testid="validate-part"');
+        expect(html).toContain('data-testid="validate-place"');
         expect(html).toContain("does not finish Ticket #414: it stays open after the merge.");
     });
 });
