@@ -12088,7 +12088,19 @@
                 "staysParts": {
                     "one": "After the merge, ticket #{number} stays open: it misses {count} part.",
                     "other": "After the merge, ticket #{number} stays open: it misses {count} parts."
-                }
+                },
+                "manyFinish": {
+                    "one": "The merge finishes ticket {list}.",
+                    "other": "The merge finishes tickets {list}."
+                },
+                "manyStay": {
+                    "one": "Ticket {list} stays open.",
+                    "other": "Tickets {list} stay open."
+                },
+                "manyNone": "The merge finishes none of these tickets."
+            },
+            "list": {
+                "and": "{rest} and {last}"
             }
         },
         "validate": {

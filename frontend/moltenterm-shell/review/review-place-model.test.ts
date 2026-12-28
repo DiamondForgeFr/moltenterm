@@ -353,7 +353,85 @@ describe("several tickets, and none", () => {
             ["ticket", "Ticket #420", "Hours are the same", "", 0, false],
             ["pr", "PR #3086", "Put the logo on the PDF", "", 1, true],
         ]);
-        expect(view.end).toBe("");
+        expect(view.end).toBe("The merge finishes tickets #419 and #420.");
+    });
+
+    describe("the sentence on what the merge leaves of several tickets", () => {
+        const tk = (number: number, over: Partial<ExplainTicket> = {}) =>
+            ticket({ number, title: `Ticket ${number}`, type: "sf-issue", closes: false, ...over });
+        const several = (numbers: number[], closing: number[], t: Translate = en): PlaceView => {
+            const all = numbers.map((n) => tk(n, { closes: closing.includes(n) }));
+            return place(
+                all[0],
+                {
+                    facts: facts({ closing, ticket: numbers[0], tickets: all }),
+                    closed: all.filter((x) => closing.includes(x.number)),
+                    tickets: all,
+                },
+                t
+            );
+        };
+
+        it("tells the tickets it finishes, in a list that reads naturally in English and in French", () => {
+            expect(several([419, 420], [419, 420]).end).toBe("The merge finishes tickets #419 and #420.");
+            expect(several([419, 420, 421], [419, 420, 421]).end).toBe(
+                "The merge finishes tickets #419, #420 and #421."
+            );
+            expect(several([1, 2, 3, 4, 5], [1, 2, 3, 4, 5]).end).toBe(
+                "The merge finishes tickets #1, #2, #3, #4 and #5."
+            );
+            expect(several([419, 420], [419, 420], fr).end).toBe("La fusion termine les tickets #419 et #420.");
+            expect(several([419, 420, 421], [419, 420, 421], fr).end).toBe(
+                "La fusion termine les tickets #419, #420 et #421."
+            );
+        });
+
+        it("tells the ones that stay open after the ones it finishes", () => {
+            expect(several([419, 420], [419]).end).toBe("The merge finishes ticket #419. Ticket #420 stays open.");
+            expect(several([419, 420], [419], fr).end).toBe(
+                "La fusion termine le ticket #419. Le ticket #420 reste ouvert."
+            );
+            expect(several([419, 420, 421, 422], [420]).end).toBe(
+                "The merge finishes ticket #420. Tickets #419, #421 and #422 stay open."
+            );
+            expect(several([419, 420, 421], [419], fr).end).toBe(
+                "La fusion termine le ticket #419. Les tickets #420 et #421 restent ouverts."
+            );
+        });
+
+        it("says that it finishes none of them when none closes", () => {
+            const view = several([419, 420], []);
+            expect(view.end).toBe("The merge finishes none of these tickets.");
+            expect(view.levels.map((l) => l.word)).toEqual(["Ticket #419", "Ticket #420", "PR #3086"]);
+            expect(several([419, 420], [], fr).end).toBe("La fusion ne termine aucun de ces tickets.");
+        });
+
+        it("says nothing of a ticket whose fate is not known, and of one that is closed already", () => {
+            const known = tk(419, { closes: true });
+            const unknown = tk(420, { closes: undefined });
+            const unread = place(known, { facts: null, closed: [known], tickets: [known, unknown] });
+            expect(unread.end).toBe("The merge finishes ticket #419.");
+            const nothing = place(unknown, {
+                facts: null,
+                closed: [],
+                tickets: [unknown, tk(421, { closes: undefined })],
+            });
+            expect(nothing.end).toBe("");
+            const done = tk(420, { state: "closed" });
+            const withClosed = place(known, {
+                facts: facts({ closing: [419], ticket: 419, tickets: [known, done] }),
+                closed: [known],
+                tickets: [known, done],
+            });
+            expect(withClosed.end).toBe("The merge finishes ticket #419.");
+        });
+
+        it("keeps the single-ticket tree for a pull request that is for one ticket", () => {
+            const one = tk(419, { closes: true });
+            const view = place(one, { facts: facts({ closing: [419], ticket: 419, tickets: [one] }), tickets: [one] });
+            expect(view.levels.map((l) => l.kind)).toEqual(["ticket", "pr"]);
+            expect(view.end).toBe("The merge finishes ticket #419.");
+        });
     });
 
     it("says there is no ticket, and what the merge closes, only once GitHub's read says so", () => {

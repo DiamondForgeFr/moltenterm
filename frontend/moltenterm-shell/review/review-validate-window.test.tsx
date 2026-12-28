@@ -343,6 +343,7 @@ describe("the Explanation (AC2, AC3, AC4)", () => {
         expect(html).toContain('data-testid="validate-place"');
         expect(html.match(/data-testid="place-level"/g)).toHaveLength(3);
         expect(html).toContain("#420");
+        expect(html).toContain("The merge finishes tickets #414 and #420.");
     });
 
     it("works with no ticket, and with a ticket of a type nobody knows", () => {

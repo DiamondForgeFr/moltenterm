@@ -5,8 +5,8 @@
 // answer made here, with the window opened on the pull request ?open= names, so the row's state, the place of the pull
 // request in its ticket and Epic, and the explanation are the product's own. ?open=3086 an agent that stopped, a ticket in
 // five parts under an Epic; 3090 a sub-ticket whose CI failed; 3095 an agent at work; 3105 no ticket; 3115 long titles.
-// 3100 (a ticket alone) and 3110 (two tickets) are ready to merge: a click on their row opens the Validate window, and
-// ?open= opens the explanation window on them for a look. ?lang=fr shows French, ?theme=light the light theme, ?w= the
+// 3116 is for two tickets and closes one of them. 3100 (a ticket alone) and 3110 (two tickets, both closed) are ready to
+// merge: a click on their row opens the Validate window, and ?open= opens the explanation window on them for a look. ?lang=fr shows French, ?theme=light the light theme, ?w= the
 // panel's width and ?h= its height (the window follows the viewport), ?written=0 an explanation not written yet, and
 // ?click=1 opens nothing: the row is clicked by hand, as a developer would.
 
@@ -141,6 +141,7 @@ const answer: ReviewsAnswer = {
         pr(3105, undefined, Titles.deps, { ...failing, branch: "deps/postcss", author: "dependabot" }),
         pr(3110, 3111, Titles.dates, { branch: "fix/3111-dates", ticketcloses: "yes" }),
         pr(3115, 3114, LongPr, { ...failing, branch: "feature/3114-long", tickettitle: Titles.long }),
+        pr(3116, 3117, Titles.dates, { ...failing, branch: "fix/3117-dates", ticketcloses: "yes" }),
     ],
     drafts: [
         pr(3086, 3069, Titles.logo, {
@@ -278,6 +279,11 @@ const Facts: Record<number, ExplainFacts> = {
     3105: facts(3105, [], [], { ticket: undefined }),
     3110: facts(3110, [ticket(3111, Titles.dates, "sf-issue"), ticket(3112, Titles.hours, "sf-issue")], [3111, 3112]),
     3115: facts(3115, [ticket(3114, Titles.long, "sf-story", { parent: Epic })], [3114], { title: LongPr }),
+    3116: facts(
+        3116,
+        [ticket(3117, Titles.dates, "sf-issue"), ticket(3118, Titles.hours, "sf-issue", { closes: false })],
+        [3117]
+    ),
 };
 
 const LogoText = {

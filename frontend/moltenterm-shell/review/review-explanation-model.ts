@@ -359,6 +359,7 @@ export function buildExplanation(t: Translate, input: ExplainInput): Explanation
             facts,
             primary,
             closed,
+            tickets,
             panelCloses: input.panel?.closes,
             family: input.family,
         }),
