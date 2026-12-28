@@ -21,12 +21,25 @@ export function rowOpening(card: CardState | undefined): RowOpening {
 
 // The actions that take the developer elsewhere: another panel or tab, a page, another card, a dialog of the list. The window
 // that runs one closes first, so that nothing acts behind its scrim, and a failure is told on the row (reviews-row-actions.tsx,
-// leave). Every other action answers in the window itself (a question, an outcome, an error), which stays. Each action of the
+// leave and open). Every other action answers in the window itself (a question, an outcome, an error), which stays. Each action of the
 // card is in one list or the other: a new one has to choose (reviews-explanation-rules.test.ts).
 export const LeavingActions: readonly CardActionId[] = [
     "answer",
     "follow",
     "open-work",
+    "go-to-pr",
+    "see-alert",
+    "assisted-review",
+    "launch",
+    "github",
+];
+
+// The leaving actions that only open something: they ask nothing of the pull request, so they run at once, whatever the pull
+// request runs, and hold nothing of its busy state (reviews-store.ts, openRow). The other leaving action, open-work, acts on the
+// pull request's agent and waits for the asks of the pull request as a plain action does (leaveRow).
+export const OpeningActions: readonly CardActionId[] = [
+    "answer",
+    "follow",
     "go-to-pr",
     "see-alert",
     "assisted-review",

@@ -12,6 +12,7 @@ import {
     ExplanationRole,
     leavesWindow,
     LeavingActions,
+    OpeningActions,
     rowOpening,
     rowToFocus,
     StayingActions,
@@ -123,20 +124,27 @@ describe("the actions that take the developer elsewhere close the window first (
         }
     });
 
-    it("runs each leaving action through leave, and no staying one", () => {
-        for (const id of LeavingActions) {
-            expect(caseOf(id), id).toMatch(/\bleave\(/);
-        }
-        for (const id of StayingActions) {
+    it("runs each leaving action through open when it only opens something, and open-work through leave", () => {
+        expect(OpeningActions.filter((id) => !LeavingActions.includes(id))).toEqual([]);
+        expect(LeavingActions.filter((id) => !OpeningActions.includes(id))).toEqual(["open-work"]);
+        for (const id of OpeningActions) {
+            expect(caseOf(id), id).toMatch(/\bopen\(/);
             expect(caseOf(id), id).not.toMatch(/\bleave\(/);
+        }
+        expect(caseOf("open-work")).toMatch(/\bleave\(/);
+        for (const id of StayingActions) {
+            expect(caseOf(id), id).not.toMatch(/\b(leave|open)\(/);
         }
     });
 
-    it("has the window close itself, and nothing else, when the action leaves", () => {
-        expect(source("./reviews-explanation-window.tsx")).toMatch(/onLeave: onClose,/);
-        expect(source("./reviews-row-actions.tsx")).toMatch(
-            /model\.leaveRow\(dir, pr, id, \(\) => onLeave\?\.\(\), fn\)/
-        );
+    it("has the window close itself, and nothing else, when the action leaves: no focus goes back to the row", () => {
+        const window = source("./reviews-explanation-window.tsx");
+        expect(window).toMatch(/onLeave,\n\s*\}\);/);
+        expect(window).not.toMatch(/onLeave: onClose/);
+        const actions = source("./reviews-row-actions.tsx");
+        expect(actions).toMatch(/model\.leaveRow\(dir, pr, id, \(\) => onLeave\?\.\(\), fn\)/);
+        expect(actions).toMatch(/model\.openRow\(dir, pr, id, \(\) => onLeave\?\.\(\), fn\)/);
+        expect(source("./reviews-view.tsx")).toMatch(/onLeave=\{\(\) => model\.closeExplanation\(\)\}/);
         expect(source("./reviews-card.tsx")).not.toMatch(/onLeave/);
     });
 });

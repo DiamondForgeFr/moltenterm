@@ -28,7 +28,7 @@ import { blockersText, RebaseAsk, rebaseAskKey, RebaseOutcome, ReviewPr } from "
 import { QueuedAskLine } from "./reviews-queue";
 import { cardInputOf } from "./reviews-sections-model";
 import { settleAll, settleFromCard } from "./reviews-settle-client";
-import { NoRowRun, ReviewsModel, shownOutcome } from "./reviews-store";
+import { NoRowRun, ReviewsModel, shownError, shownOutcome } from "./reviews-store";
 import type { PrTaskKind } from "./reviews-task-model";
 import { stopSecurityFixOf } from "./security-fix-block-actions";
 
@@ -118,13 +118,14 @@ export function useRowActions({
     // button of an action that runs is busy too, and what an action said outlives the window that ran it.
     const key = rebaseAskKey(dir, pr.number);
     const shownRun = useAtomValue(model.rowRunsAtom)[key] ?? NoRowRun;
-    const { busy, task: outcomeTask, error } = shownRun;
+    const { busy, task: outcomeTask } = shownRun;
     const outcome = shownOutcome(shownRun, pr.headoid);
+    const error = shownError(shownRun, pr.headoid);
     useEffect(() => {
-        if (shownRun.outcome != null && outcome == null) {
-            model.clearRowOutcome(dir, pr.number);
+        if ((shownRun.outcome != null && outcome == null) || (shownRun.error != null && error == null)) {
+            model.forgetMovedRowRun(dir, pr.number, pr.headoid);
         }
-    }, [shownRun.outcome, outcome, model, dir, pr.number]);
+    }, [shownRun.outcome, outcome, shownRun.error, error, model, dir, pr.number, pr.headoid]);
     const [confirm, setConfirm] = useState<CardConfirm>(null);
     useEscape(confirm != null, () => setConfirm(null));
     const card: CardState = cardProp ?? cardState(input);
@@ -138,9 +139,14 @@ export function useRowActions({
     };
     const clearOutcome = () => model.clearRowOutcome(dir, pr.number);
     // An action that takes the developer elsewhere runs from a row that is still there to say how it went: the window that ran
-    // it closes first (leavesWindow), and a failure lands on the row.
+    // it closes first (leavesWindow), and a failure lands on the row. open: one that only opens something (OpeningActions) is no
+    // ask of the pull request, and runs whatever the pull request runs. leave: the one that is an action of the pull request's
+    // agent (open-work) waits for it, as a plain action does.
     const leave = (id: string, fn: () => Promise<Phrase | boolean | void>) => {
         model.leaveRow(dir, pr, id, () => onLeave?.(), fn);
+    };
+    const open = (id: string, fn: () => Promise<Phrase | boolean | void>) => {
+        model.openRow(dir, pr, id, () => onLeave?.(), fn);
     };
     const run = (action: CardAction, confirmed = false) => {
         if (action.disabled != null) {
@@ -154,7 +160,7 @@ export function useRowActions({
         switch (action.id) {
             case "answer":
             case "follow":
-                leave(action.id, () => showPanel(action.blockId));
+                open(action.id, () => showPanel(action.blockId));
                 return;
             case "relaunch":
             case "start-agent":
@@ -179,7 +185,7 @@ export function useRowActions({
                 }
                 return;
             case "assisted-review":
-                leave(action.id, async () => {
+                open(action.id, async () => {
                     await model.openAssistedReview(dir, pr, repo);
                 });
                 return;
@@ -215,23 +221,23 @@ export function useRowActions({
                 runPhrase(action.id, () => runLocalCiAgain(dir, pr.branch));
                 return;
             case "launch":
-                leave(action.id, async () => LaunchModel.getInstance().ask(dir, launchTargetOfPr(pr)));
+                open(action.id, async () => LaunchModel.getInstance().ask(dir, launchTargetOfPr(pr)));
                 return;
             case "github":
-                leave(action.id, () => openWebLink(pr.url));
+                open(action.id, () => openWebLink(pr.url));
                 return;
             case "go-to-pr": {
                 // #1841: the PR it waits on is a card of this panel; an issue opens on GitHub.
                 const target = action.target;
                 if (target?.kind === "pr") {
-                    leave(action.id, () => model.openReviews(dir, target.number, undefined, origin()));
+                    open(action.id, () => model.openReviews(dir, target.number, undefined, origin()));
                 } else if (target?.url) {
-                    leave(action.id, () => openWebLink(target.url));
+                    open(action.id, () => openWebLink(target.url));
                 }
                 return;
             }
             case "see-alert":
-                leave(action.id, async () => onSeeAlert?.(action.fingerprint));
+                open(action.id, async () => onSeeAlert?.(action.fingerprint));
                 return;
             case "stop-security-fix":
                 runPhrase(action.id, () => stopSecurityFixOf(dir, action.fingerprint));
