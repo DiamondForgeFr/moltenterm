@@ -241,6 +241,41 @@ describe("the choice before an agent starts (#758)", () => {
         expect(setActiveTab).toHaveBeenCalledWith("t2");
     });
 
+    // #3141: the window a row's click opened is drawn over the whole window, so one that stays open would stay over the agent's tab.
+    describe("the window of the row an ask comes from", () => {
+        const model = ReviewsModel.getInstance();
+        const open = () =>
+            globalStore.set(model.explainSheetAtom, { dir: "/p", repo: "acme/app", number: 737 } as never);
+
+        it("closes when the ask took the developer to the agent's tab", async () => {
+            vi.mocked(askReviewRebase)
+                .mockResolvedValueOnce({ status: "offer" })
+                .mockResolvedValueOnce({ status: "started", tabid: "t2", hidden: false });
+            open();
+            const outcome = model.askRebase("/p", pr(), "acme/app");
+            await vi.waitFor(() => expect(globalStore.get(AgentChoiceModel.getInstance().pendingAtom)).not.toBeNull());
+            expect(globalStore.get(model.explainSheetAtom)).not.toBeNull();
+            globalStore.get(AgentChoiceModel.getInstance().pendingAtom).answer("together");
+            await outcome;
+            expect(setActiveTab).toHaveBeenCalledWith("t2");
+            expect(globalStore.get(model.explainSheetAtom)).toBeNull();
+        });
+
+        it("stays open when the agent started out of sight and nothing moved", async () => {
+            vi.mocked(askReviewRebase)
+                .mockResolvedValueOnce({ status: "offer" })
+                .mockResolvedValueOnce({ status: "started", tabid: "t3", hidden: true });
+            open();
+            const outcome = model.askRebase("/p", pr(), "acme/app");
+            await vi.waitFor(() => expect(globalStore.get(AgentChoiceModel.getInstance().pendingAtom)).not.toBeNull());
+            globalStore.get(AgentChoiceModel.getInstance().pendingAtom).answer("background");
+            await outcome;
+            expect(setActiveTab).not.toHaveBeenCalled();
+            expect(globalStore.get(model.explainSheetAtom)).not.toBeNull();
+            model.closeExplanation();
+        });
+    });
+
     it("cancelled, nothing starts", async () => {
         vi.mocked(askReviewRebase).mockResolvedValueOnce({ status: "offer" });
         const outcome = ReviewsModel.getInstance().askRebase("/p", pr(), "acme/app");

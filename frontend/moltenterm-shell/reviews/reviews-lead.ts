@@ -31,10 +31,12 @@ export function leadToShow(result: RebaseResult): string {
     return result.blockid;
 }
 
-export function showLead(result: RebaseResult) {
+// True when the lead's terminal is shown.
+export function showLead(result: RebaseResult): boolean {
     const blockId = leadToShow(result);
     if (!blockId) {
-        return;
+        return false;
     }
     fireAndForget(() => showPanel(blockId));
+    return true;
 }

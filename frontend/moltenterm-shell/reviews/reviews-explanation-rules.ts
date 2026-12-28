@@ -3,7 +3,7 @@
 
 // The few rules of the window a click on a row opens (FR-REV-040), kept as functions so that a test states them.
 
-import type { CardState } from "./reviews-card-model";
+import type { CardActionId, CardState } from "./reviews-card-model";
 
 export type RowOpening = "validate" | "explanation";
 
@@ -17,6 +17,61 @@ export function rowOpening(card: CardState | undefined): RowOpening {
     return primary?.id === "validate" && primary.disabled == null && primary.confirm == null
         ? "validate"
         : "explanation";
+}
+
+// The actions that take the developer elsewhere: another panel or tab, a page, another card, a dialog of the list. The window
+// that runs one closes first, so that nothing acts behind its scrim, and a failure is told on the row (reviews-row-actions.tsx,
+// leave). Every other action answers in the window itself (a question, an outcome, an error), which stays. Each action of the
+// card is in one list or the other: a new one has to choose (reviews-explanation-rules.test.ts).
+export const LeavingActions: readonly CardActionId[] = [
+    "answer",
+    "follow",
+    "open-work",
+    "go-to-pr",
+    "see-alert",
+    "assisted-review",
+    "launch",
+    "github",
+];
+
+export const StayingActions: readonly CardActionId[] = [
+    "relaunch",
+    "start-agent",
+    "resume",
+    "new-agent",
+    "rebase",
+    "investigate",
+    "mark-ready",
+    "validate",
+    "stop",
+    "settle",
+    "rerun",
+    "approve-commands",
+    "run-ci",
+    "stop-security-fix",
+];
+
+export function leavesWindow(id: CardActionId): boolean {
+    return LeavingActions.includes(id);
+}
+
+export const ExplanationRole = "review-explanation";
+
+type ModalLike = { closest: (selector: string) => unknown };
+type ListLike = { querySelector: <T>(selector: string) => T | null };
+
+// The row the keyboard goes back to once the window closes. It is looked for by its number, not kept: the list draws a row
+// again when its pull request moves to another section, and the element that opened the window is then gone. None while another
+// modal is on top (a dialog an action of the window opened keeps the keyboard); the window's own frame, which may not be
+// unmounted yet, is not "another".
+export function rowToFocus(list: ListLike | null, number: number, modal: ModalLike | null): HTMLElement | null {
+    if (list == null || number == null) {
+        return null;
+    }
+    if (modal != null && modal.closest(`[data-role="${ExplanationRole}"]`) == null) {
+        return null;
+    }
+    return list.querySelector<HTMLElement>(`[data-pr="${number}"]`);
 }
 
 export type EscapeStep = "mark-ready" | "rerun" | "confirm" | "close";

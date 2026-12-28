@@ -139,7 +139,9 @@ describe("the launch action's code path (#2631)", () => {
             "utf8"
         );
         const branch = card.match(/case "launch":([\s\S]*?)return;/)?.[1];
-        expect(branch?.trim()).toBe("LaunchModel.getInstance().ask(dir, launchTargetOfPr(pr));");
+        expect(branch?.trim()).toBe(
+            "leave(action.id, async () => LaunchModel.getInstance().ask(dir, launchTargetOfPr(pr)));"
+        );
     });
 
     it("keeps the launch's page out of the installed-browser routing", () => {
