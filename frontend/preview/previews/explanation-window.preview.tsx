@@ -4,8 +4,9 @@
 // The window a click on a pull request's row opens (FR-REV-040) on invented data: the product's own list (ReviewsList) over an
 // answer made here, with the window opened on the pull request ?open= names, so the row's state, the place of the pull
 // request in its ticket and Epic, and the explanation are the product's own. ?open=3086 an agent that stopped, a ticket in
-// five parts under an Epic; 3090 a sub-ticket whose CI failed; 3095 an agent at work; 3099 a ticket alone, ready to merge;
-// 3105 no ticket; 3110 two tickets; 3115 long titles. ?lang=fr shows French, ?theme=light the light theme, ?w= the
+// five parts under an Epic; 3090 a sub-ticket whose CI failed; 3095 an agent at work; 3105 no ticket; 3115 long titles.
+// 3100 (a ticket alone) and 3110 (two tickets) are ready to merge: a click on their row opens the Validate window, and
+// ?open= opens the explanation window on them for a look. ?lang=fr shows French, ?theme=light the light theme, ?w= the
 // panel's width and ?h= its height (the window follows the viewport), ?written=0 an explanation not written yet, and
 // ?click=1 opens nothing: the row is clicked by hand, as a developer would.
 
@@ -137,7 +138,7 @@ const answer: ReviewsAnswer = {
     ready: [
         pr(3090, 3071, Titles.exports, { ...failing, branch: "feature/3071-encrypt" }),
         pr(3100, 3099, Titles.totals, { branch: "fix/3099-totals", ticketcloses: "yes", agents: [Agent("Grace")] }),
-        pr(3105, undefined, Titles.deps, { branch: "deps/postcss", author: "dependabot" }),
+        pr(3105, undefined, Titles.deps, { ...failing, branch: "deps/postcss", author: "dependabot" }),
         pr(3110, 3111, Titles.dates, { branch: "fix/3111-dates", ticketcloses: "yes" }),
         pr(3115, 3114, LongPr, { ...failing, branch: "feature/3114-long", tickettitle: Titles.long }),
     ],
