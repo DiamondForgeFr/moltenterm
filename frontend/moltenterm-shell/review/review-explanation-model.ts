@@ -170,37 +170,6 @@ export function plainGoal(text: string | undefined, cap = GoalCap): string {
     return `${(space > cap / 2 ? cut.slice(0, space) : cut).replace(/[\s,;:.]+$/, "")}…`;
 }
 
-// What the Integration panel's row says of the PR's ticket and of who worked on it: the shape of a row of the panel, so
-// the Validate window opened from it has the ticket's words before its own read of GitHub answers. A PR with no ticket
-// has none, and a closing keyword the panel did not read leaves the doubt (closes absent).
-export type PanelRow = {
-    title?: string;
-    ticket?: number;
-    tickettitle?: string;
-    ticketurl?: string;
-    ticketcloses?: "yes" | "no";
-    agents?: { firstname?: string }[];
-};
-
-// title is the pull request's own: a Validate sheet knows the ticket's, which the row prefers for its heading.
-export function panelOf(row: PanelRow | undefined): { ticket?: ExplainPanelTicket; agent: string; title?: string } {
-    const agent = row?.agents?.find((a) => !!a.firstname)?.firstname ?? "";
-    const title = row?.title || undefined;
-    if (!row?.ticket || row.ticket <= 0) {
-        return { agent, title };
-    }
-    return {
-        agent,
-        title,
-        ticket: {
-            number: row.ticket,
-            title: row.tickettitle || undefined,
-            url: row.ticketurl || undefined,
-            closes: row.ticketcloses == null ? undefined : row.ticketcloses === "yes",
-        },
-    };
-}
-
 // What the PR's tickets are: the fresh read when it answered, else what the Integration panel read.
 export function ticketsOf(facts: ExplainFacts | null, panel: ExplainPanelTicket | undefined): ExplainTicket[] {
     if (facts?.ticketsread && facts.tickets.length > 0) {

@@ -32,7 +32,7 @@ import { Provider } from "jotai";
 import { readdirSync, readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { I18nModel } from "../i18n/i18n";
-import { panelOf } from "../review/review-explanation-model";
+import { panelOf } from "../review/review-explanation-panel";
 import { setExplanationSource } from "../review/review-explanation-source";
 import { facts as kitFacts } from "../review/review-validate-kit";
 import { openSheetExplanation } from "../review/review-validate-model";

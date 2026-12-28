@@ -18,7 +18,7 @@ import { errorPhrase, phrase, type Phrase } from "../i18n/phrase";
 import { openMoltentermView } from "../open-view";
 import { showTabFromHere } from "../opener-tab";
 import { requestAssist } from "../review/review-assist";
-import { panelOf } from "../review/review-explanation-model";
+import { panelOf } from "../review/review-explanation-panel";
 import { wireExplanationSource } from "../review/review-explanation-wire";
 import { requestFile } from "../review/review-file-request";
 import type { ReviewCleanupPr, ReviewCleanupResult } from "../review/review-cleanup";
