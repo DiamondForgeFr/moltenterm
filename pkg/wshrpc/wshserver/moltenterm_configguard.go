@@ -24,8 +24,10 @@ import (
 // review:securityfix lets MoltenTerm start a coding agent without a click (#2589, FR-REV-036 AC10), the widest reach it gives
 // one: no agent may switch it on, or off to hide that it did.
 // review:explainpr sends a pull request's text and changed lines to the coding agent without a click (#3129, FR-REV-039).
-// It is on when unset (#3140), so the developer's own choice is what a terminal must never write: off to spend nothing
-// would be his, and on, written over his off, would spend his subscription against his word.
+// It is on when unset (#3140). This guard stops a terminal that sets it through RPC, which is all it can see: a program
+// that edits settings.json by hand deletes the line or writes true past it. What holds the developer's off is the mark
+// his switch leaves in the client's meta (prexplain.ExplainOffKey), a molten:* key that only the window writes
+// (pkg/molten/metaguard): the explanations are on only while the setting is not false and that mark is absent.
 // agent:accounts names the folders the agents sign in to (#2687, FR-ACCT-001): an agent that could add one, or change
 // where an account points, would choose which account its own next terminal starts on.
 // molten:resources:* set the budget of heavy work and of agents (#2773, FR-SHELL-161): an agent that could raise them would

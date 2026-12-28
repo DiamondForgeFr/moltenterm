@@ -24,6 +24,10 @@ vi.mock("./review-validate-prefs", () => ({
     useValidateTech: () => ({ open: false, setOpen: () => {} }),
 }));
 
+// Whether the explanations write themselves, as the Settings switch shows it: a test turns them off.
+const Writing = vi.hoisted(() => ({ on: true }));
+vi.mock("./use-explanations-on", () => ({ useExplanationsOn: () => Writing.on }));
+
 import { globalStore } from "@/app/store/jotaiStore";
 import { atom, PrimitiveAtom, Provider } from "jotai";
 import { readFileSync } from "node:fs";
@@ -280,10 +284,18 @@ describe("the explanation's states, with an agent that can write it", () => {
     // and where to turn that off, in the language the window shows.
     it("tells in the tip of the byline what was sent and where to turn it off", () => {
         const Tip = {
-            en: ["Sent to your coding agent", "no tool", "Settings \u203a Agents \u203a Code review"],
+            en: [
+                "Sent to your coding agent",
+                "no tool",
+                "the titles of the other parts of those tickets",
+                "the files that usually hold secrets",
+                "Settings \u203a Agents \u203a Code review",
+            ],
             fr: [
                 "Envoy\u00e9 \u00e0 votre agent de code",
                 "sans aucun outil",
+                "les titres des autres parties de ces tickets",
+                "les fichiers qui en contiennent",
                 "R\u00e9glages \u203a Agents \u203a Revue de code",
             ],
         };
@@ -308,6 +320,31 @@ describe("the explanation's states, with an agent that can write it", () => {
         }
     });
 
+    // #3140 review finding 4: with the explanations turned off, the tip still says what was sent, and no longer tells to turn
+    // them off.
+    it("tells where to turn the writing off in the tip of the byline only while it is on", () => {
+        const Off = {
+            en: "Settings \u203a Agents \u203a Code review",
+            fr: "R\u00e9glages \u203a Agents \u203a Revue de code",
+        };
+        const Sent = { en: "the files that usually hold secrets", fr: "les fichiers qui en contiennent" };
+        try {
+            for (const lang of ["en", "fr"] as const) {
+                setExplanationSource(fakeSource);
+                for (const on of [true, false]) {
+                    Writing.on = on;
+                    const tag = render(Written, lang).match(/<p[^>]*data-testid="validate-byline"[^>]*>/)?.[0] ?? "";
+                    const tip = tag.match(/data-tip="([^"]*)"/)?.[1] ?? "";
+                    expect(tip, `${lang} ${on}`).toContain(Sent[lang]);
+                    expect(tip.includes(Off[lang]), `${lang} ${on}`).toBe(on);
+                }
+                setExplanationSource(null);
+            }
+        } finally {
+            Writing.on = true;
+        }
+    });
+
     it("says what a click sends, to the coding agent, on every button that asks", () => {
         for (const lang of ["en", "fr"] as const) {
             setExplanationSource(fakeSource);
@@ -321,7 +358,12 @@ describe("the explanation's states, with an agent that can write it", () => {
                 expect(tip).toContain(lang === "en" ? "names of its changed files" : "noms de ses fichiers modifiés");
                 expect(tip).toContain(lang === "en" ? "changed lines" : "lignes modifiées");
                 expect(tip).toContain(
-                    lang === "en" ? "with what looks like a secret left out" : "sans ce qui ressemble à un secret"
+                    lang === "en"
+                        ? "with what looks like a secret and the files that usually hold secrets left out"
+                        : "sans ce qui ressemble à un secret ni les fichiers qui en contiennent"
+                );
+                expect(tip).toContain(
+                    lang === "en" ? "the titles of their other parts" : "les titres de leurs autres parties"
                 );
                 expect(tip).not.toContain(lang === "en" ? "without secrets" : "sans secrets");
                 expect(tip).toContain(lang === "en" ? "coding agent" : "agent de code");

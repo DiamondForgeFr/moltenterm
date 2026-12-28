@@ -68,6 +68,7 @@ function input(over: Partial<ExplainInput> = {}): ExplainInput {
         explanation: null,
         agent: "Augustin",
         canAsk: true,
+        explainOn: true,
         language: "French",
         ...over,
     };
@@ -310,9 +311,29 @@ describe("where the words of the step come from", () => {
             code: "none",
             text: "The explanation is not written yet: here is the ticket's text.",
             ask: "Explain in French",
-            tip: en("review.validate.note.sends"),
+            tip: `${en("review.validate.note.sends")} ${en("review.validate.note.sendsOff")}`,
         });
         expect(view.note.tip).toContain("coding agent");
+    });
+
+    // #3140 review finding 4: the tips say that the titles of the ticket's other parts go too and that the files that usually
+    // hold secrets stay out, and tell where to turn the writing off only while it is on.
+    it("tells in its tips what is sent, the other parts and the files left out included, and where to turn it off only while it is on", () => {
+        for (const on of [true, false]) {
+            const view = buildExplanation(en, input({ explainOn: on, explanation: ready }));
+            const byline = view.bylineTip;
+            const note = buildExplanation(en, input({ explainOn: on })).note.tip;
+            for (const tip of [byline, note]) {
+                expect(tip).toContain("titles of");
+                expect(tip).toContain("other parts");
+                expect(tip).toContain("the files that usually hold secrets");
+                expect(tip).toContain("coding agent");
+                expect(tip.includes("Settings \u203a Agents \u203a Code review"), `on ${on}: ${tip}`).toBe(on);
+            }
+        }
+        const off = buildExplanation(en, input({ explainOn: false, explanation: ready }));
+        expect(off.bylineTip).toBe(en("review.validate.bylineTip"));
+        expect(buildExplanation(en, input({ explainOn: false })).note.tip).toBe(en("review.validate.note.sends"));
     });
 
     it("offers no button when nothing can write it", () => {
@@ -337,7 +358,7 @@ describe("where the words of the step come from", () => {
             input({ explanation: { state: "failed", reason: "toolarge", retry: false } })
         );
         expect(view.note).toMatchObject({ code: "failed", ask: "Try again" });
-        expect(view.note.tip).toBe(en("review.validate.note.sends"));
+        expect(view.note.tip).toBe(`${en("review.validate.note.sends")} ${en("review.validate.note.sendsOff")}`);
     });
 
     it("names the commit a text was written for when the window shows another one", () => {

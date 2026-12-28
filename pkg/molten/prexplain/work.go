@@ -34,6 +34,13 @@ func (s *Service) work(j *job) {
 		s.finish(j, nil, nil)
 		return
 	}
+	// The developer may have turned the explanations off since the run was started: a run that nobody asked for by a click
+	// stops here, before it takes a place in the cap, and again before the agent starts, which the diff's reading may have
+	// taken a long time to reach.
+	if s.stopsForOff(j) {
+		s.stopCleanly(j)
+		return
+	}
 	file, rev, ok := s.claim(j)
 	if !ok {
 		s.finish(j, nil, nil)
@@ -48,6 +55,10 @@ func (s *Service) work(j *job) {
 		reason, retry := classify(ctx, err)
 		log.Printf("[prexplain] #%d: the diff could not be read: %s\n", number, reason)
 		s.finish(j, nil, &failure{at: s.now(), reason: reason, retry: retry})
+		return
+	}
+	if s.stopsForOff(j) {
+		s.stopCleanly(j)
 		return
 	}
 	nonce := newNonce()

@@ -256,7 +256,7 @@ describe("telling wavesrv", () => {
 
     it("tells again the pull requests left waiting on the next answer of the rail, and never otherwise", async () => {
         const { state, writer } = setup(input([pr(1), pr(2)]));
-        state.answers.push({ started: 1, waiting: 1 }, { started: 0, waiting: 1 }, { started: 1, waiting: 0 });
+        state.answers.push({ started: 1, waiting: 1 }, { started: 0, waiting: 1 }, { started: 0, waiting: 0 });
         await writer.check(false);
         await writer.check(false);
         await writer.check(false);
@@ -270,9 +270,46 @@ describe("telling wavesrv", () => {
         expect(state.sent).toHaveLength(3);
     });
 
+    // #3140 review finding 3: turned on again, nothing was written until something else changed, because wavesrv's answer
+    // for a setting that is off, a project with no agent or a failure still within its wait said nothing was started and
+    // the same ask was never repeated. They are waiting, and a run that was started may fail.
+    it("tells again what wavesrv left for later, and what it started, until nothing is waiting", async () => {
+        const { state, writer } = setup(input([pr(1)]));
+        state.answers.push(
+            { started: 0, waiting: 1 },
+            { started: 0, waiting: 1 },
+            { started: 1, waiting: 0 },
+            { started: 0, waiting: 1 },
+            { started: 0, waiting: 0 }
+        );
+        await writer.check(false);
+        expect(state.sent).toHaveLength(1);
+        await writer.check(true);
+        await writer.check(true);
+        await writer.check(true);
+        await writer.check(true);
+        expect(state.sent).toHaveLength(5);
+        await writer.check(true);
+        await writer.check(true);
+        expect(state.sent).toHaveLength(5);
+    });
+
+    it("tells what it started again once, to learn whether the run failed, and then stops", async () => {
+        const { state, writer } = setup(input([pr(1)]));
+        state.answers.push({ started: 1, waiting: 0 }, { started: 0, waiting: 0 });
+        await writer.check(false);
+        await writer.check(false);
+        expect(state.sent).toHaveLength(1);
+        await writer.check(true);
+        expect(state.sent).toHaveLength(2);
+        await writer.check(true);
+        await writer.check(true);
+        expect(state.sent).toHaveLength(2);
+    });
+
     it("tells again an ask wavesrv did not take on the next answer of the rail, and never in a loop of its own", async () => {
         const { state, writer } = setup(input([pr(1)]));
-        state.answers.push(null, { started: 1, waiting: 0 });
+        state.answers.push(null, { started: 0, waiting: 0 });
         await writer.check(false);
         await writer.check(false);
         await writer.check(false);

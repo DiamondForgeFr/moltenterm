@@ -15,9 +15,9 @@ const (
 	// must match frontend/moltenterm-shell/review/explanation-client.ts
 	AheadCommand = "moltenprexplainahead"
 
-	// A pull request is written ahead at most this many times for one head in a run of the app, whatever ended the runs
-	// before: the one that wrote it, one that failed, one that found the pull request was not what was said. A fork is
-	// never tried.
+	// A pull request is written ahead at most this many times for one head and one language in a run of the app, whatever
+	// ended the runs before: the one that wrote it, one that failed, one that found the pull request was not what was said.
+	// A fork is never tried.
 	maxAheadTries = 3
 	// An ask names this many pull requests at most; the rest of a longer list is left out.
 	maxAheadItems = 32
@@ -45,9 +45,12 @@ type AheadRequest struct {
 	Items []AheadItem `json:"items"`
 }
 
-// AheadAnswer says what an ask did. Waiting counts the pull requests that would be written but are not yet, because the
-// hour's or the day's cap is reached or two runs are going: the window asks again with the next read of the projects, which
-// is when they are picked up. Nothing here waits or loops by itself.
+// AheadAnswer says what an ask did. Waiting counts the pull requests that have no text yet and that a later ask may write:
+// the hour's or the day's cap is reached or two runs are going, a run is going or failed lately (its wait is not over), the
+// project has no agent that can write, or the setting is off, which the developer may turn on. The window asks again with
+// the next read of the projects, which is when they are picked up, and counts what it started as waiting too: a run it
+// started may fail. A pull request that has its text, that was tried as often as it may be, whose failure is final or whose
+// head was replaced is not waiting. Nothing here waits or loops by itself.
 type AheadAnswer struct {
 	Started int `json:"started"`
 	Waiting int `json:"waiting"`
@@ -60,10 +63,16 @@ type AheadAnswer struct {
 // request from a fork (a stranger must not spend the developer's subscription), and the most recently updated come first.
 func (s *Service) Ahead(req AheadRequest) AheadAnswer {
 	lang := milestones.CleanLang(req.Lang)
-	if lang == "" || len(req.Items) == 0 || s.env.Agent == nil || s.env.RunPrint == nil || !s.explainOn() {
+	if lang == "" || len(req.Items) == 0 || s.env.Agent == nil || s.env.RunPrint == nil {
 		return AheadAnswer{}
 	}
 	items := s.cleanAhead(req.Items)
+	if len(items) == 0 {
+		return AheadAnswer{}
+	}
+	if !s.explainOn() {
+		return AheadAnswer{Waiting: len(items)}
+	}
 	agents := map[string]string{}
 	for _, it := range items {
 		if _, ok := agents[it.Dir]; !ok {
@@ -115,7 +124,14 @@ func (s *Service) planAhead(items []AheadItem, lang string, agents map[string]st
 	for _, it := range items {
 		agent := agents[it.Dir]
 		pk := prKey{repo: it.Repo, number: it.Number}
-		if agent == "" || s.leftAloneLocked(pk, lang, it.HeadOid, now) {
+		if agent == "" {
+			waiting++
+			continue
+		}
+		if left, waits := s.leftAloneLocked(pk, lang, it.HeadOid, now); left {
+			if waits {
+				waiting++
+			}
 			continue
 		}
 		if s.cappedLocked(now) || s.jobs >= maxJobs {
@@ -123,7 +139,7 @@ func (s *Service) planAhead(items []AheadItem, lang string, agents map[string]st
 			continue
 		}
 		pr := s.prLocked(pk, now)
-		pr.tryAhead(it.HeadOid)
+		pr.tryAhead(it.HeadOid, lang)
 		j := &job{pk: pk, dir: it.Dir, lang: lang, agent: agent, tickets: it.Tickets, ahead: it.HeadOid}
 		pr.run = j
 		s.jobs++
@@ -135,17 +151,28 @@ func (s *Service) planAhead(items []AheadItem, lang string, agents map[string]st
 // leftAloneLocked: nothing is asked for this pull request ahead, for want of a reason to: it is being written, its head
 // has a text (whatever the text read, which a window's own read tells), a try for it failed for good or too lately, or it
 // was tried maxAheadTries times. A head that a later read replaced is left too: Mission Control's is the older one.
-func (s *Service) leftAloneLocked(pk prKey, lang string, head string, now time.Time) bool {
+// waits says whether it is left for now (a run going, a failure whose wait is not over): the window is told to ask again.
+// A text, a failure that is final, a head tried as often as it may be and a head that was replaced are left for good.
+func (s *Service) leftAloneLocked(pk prKey, lang string, head string, now time.Time) (left bool, waits bool) {
 	if pr := s.prs[pk]; pr != nil {
-		if pr.run != nil || pr.aheadTries[head] >= maxAheadTries || (pr.snap != nil && pr.snap.head != head && pr.older[head]) {
-			return true
+		switch {
+		case pr.run != nil:
+			return true, true
+		case pr.aheadTried(head, lang) >= maxAheadTries, pr.snap != nil && pr.snap.head != head && pr.older[head]:
+			return true, false
 		}
 		if f := pr.readFail; f != nil && (!f.retry || now.Sub(f.at) < retryFailed) {
-			return true
+			return true, f.retry
 		}
 	}
 	exact, _, failed := s.findLocked(pk, lang, head, "")
-	return exact != nil || (failed != nil && (!failed.retry || now.Sub(failed.at) < retryFailed))
+	switch {
+	case exact != nil:
+		return true, false
+	case failed != nil && (!failed.retry || now.Sub(failed.at) < retryFailed):
+		return true, failed.retry
+	}
+	return false, false
 }
 
 func (p *prState) markOlder(head string) {
@@ -155,13 +182,51 @@ func (p *prState) markOlder(head string) {
 	p.older[head] = true
 }
 
-// tryAhead counts a try for a head. The count of the heads of a pull request is bounded, and the one that overflows it
-// keeps the count of the head being tried: a long-lived pull request never gets its bound back by pushing commits.
-func (p *prState) tryAhead(head string) {
+// aheadTried is how many times a head was tried in a language, or maxAheadTries when it was given up for every language.
+func (p *prState) aheadTried(head string, lang string) int {
+	return max(p.aheadTries[aheadKey{head: head, lang: lang}], p.aheadTries[aheadKey{head: head}])
+}
+
+// tryAhead counts a try for a head in a language. The counts of a pull request are bounded, and the overflow keeps the ones
+// of the head being tried: a long-lived pull request never gets its bound back by pushing commits.
+func (p *prState) tryAhead(head string, lang string) {
 	if p.aheadTries == nil || len(p.aheadTries) >= maxOlderHeads {
-		p.aheadTries = map[string]int{head: p.aheadTries[head]}
+		kept := map[aheadKey]int{}
+		for key, n := range p.aheadTries {
+			if key.head == head && len(kept) < maxOlderHeads/2 {
+				kept[key] = n
+			}
+		}
+		p.aheadTries = kept
 	}
-	p.aheadTries[head]++
+	p.aheadTries[aheadKey{head: head, lang: lang}]++
+}
+
+// refundAhead gives back the try of a run that ended before it asked the agent anything, for the cap or for the setting: it
+// is not a try of that head, and the next ask may make it.
+func (p *prState) refundAhead(head string, lang string) {
+	key := aheadKey{head: head, lang: lang}
+	if p.aheadTries[key] > 0 {
+		p.aheadTries[key]--
+	}
+}
+
+// giveUpAhead: this head is never tried again, in any language.
+func (p *prState) giveUpAhead(head string) {
+	if p.aheadTries == nil {
+		p.aheadTries = map[aheadKey]int{}
+	}
+	p.aheadTries[aheadKey{head: head}] = maxAheadTries
+}
+
+// refundAheadLocked gives back the try of a run started ahead (see refundAhead).
+func (s *Service) refundAheadLocked(j *job) {
+	if j.ahead == "" {
+		return
+	}
+	if pr := s.prs[j.pk]; pr != nil {
+		pr.refundAhead(j.ahead, j.lang)
+	}
 }
 
 // aheadHolds: whether a run started ahead goes on once it has read the pull request. It does not for a pull request that
@@ -180,8 +245,8 @@ func (s *Service) aheadHolds(j *job, src *sources) bool {
 	pr := s.prs[j.pk]
 	switch {
 	case src.fork:
-		if pr != nil && pr.aheadTries != nil {
-			pr.aheadTries[j.ahead] = maxAheadTries
+		if pr != nil {
+			pr.giveUpAhead(j.ahead)
 		}
 		return false
 	case src.head != j.ahead:

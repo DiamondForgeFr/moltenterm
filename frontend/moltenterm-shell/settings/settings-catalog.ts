@@ -192,7 +192,8 @@ export const UnknownGroup = "Other settings";
 // The switches that turn on only after one explicit confirmation of what they allow (#2257): a security choice of the
 // developer's, never on unless he set it. Each has settings.items.<key>.confirm, confirmOn and confirmCancel. The
 // explanations of pull requests (review:explainpr) are not one: they are on unless he turns them off, and nothing is asked
-// (#3140, FR-REV-039), their setting is a plain switch with its own description of what is sent and when.
+// (#3140, FR-REV-039), their setting is a plain switch with its own description of what is sent and when, and its off is
+// kept in the client's meta too (explain-switch.ts).
 export const ConfirmOnKeys = new Set<string>(["boss:autoapprove", "companion:ticketsummaries", "review:securityfix"]);
 
 // The confirmation each of them records in the client's meta, which wavesrv requires with the setting: a terminal

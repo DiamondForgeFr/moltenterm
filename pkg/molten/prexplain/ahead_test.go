@@ -172,8 +172,8 @@ func TestAWindowThatOpensWhileTheRunGoesJoinsIt(t *testing.T) {
 	if got := f.get(auto); got.State != StateWriting {
 		t.Fatalf("the window while it is written: %+v", got)
 	}
-	if got := f.ahead("en", f.item(7, justUpdate)); got != (AheadAnswer{}) {
-		t.Errorf("a second ask started another run: %+v", got)
+	if got := f.ahead("en", f.item(7, justUpdate)); got != (AheadAnswer{Waiting: 1}) {
+		t.Errorf("a second ask started another run, or did not say the first one may still fail: %+v", got)
 	}
 	release()
 	f.svc.waitIdle()
@@ -191,8 +191,8 @@ func TestTurnedOffNothingIsWrittenAheadAndTheClickStillWorks(t *testing.T) {
 	t.Parallel()
 	f := makeFixture(t)
 	f.turnOff()
-	if got := f.aheadSettled("en", f.item(7, justUpdate), f.item(8, justUpdate)); got != (AheadAnswer{}) {
-		t.Fatalf("the ask: %+v", got)
+	if got := f.aheadSettled("en", f.item(7, justUpdate), f.item(8, justUpdate)); got != (AheadAnswer{Waiting: 2}) {
+		t.Fatalf("the ask, which the developer may turn on later: %+v", got)
 	}
 	if got := f.getSettled(auto); got.State != StateNone {
 		t.Errorf("the window's open wrote it: %+v", got)
@@ -209,7 +209,7 @@ func TestTurnedOffNothingIsWrittenAheadAndTheClickStillWorks(t *testing.T) {
 func TestWithoutASettingToAskNothingIsWrittenAhead(t *testing.T) {
 	t.Parallel()
 	f := makeFixture(t, func(env *Env) { env.ExplainOn = nil })
-	if got := f.aheadSettled("en", f.item(7, justUpdate)); got != (AheadAnswer{}) || f.agent.count() != 0 || len(f.gh.calls()) != 0 {
+	if got := f.aheadSettled("en", f.item(7, justUpdate)); got != (AheadAnswer{Waiting: 1}) || f.agent.count() != 0 || len(f.gh.calls()) != 0 {
 		t.Errorf("%+v, %d runs, %v", got, f.agent.count(), f.gh.calls())
 	}
 }
@@ -233,8 +233,8 @@ func TestTheMostRecentlyUpdatedGoFirstAndTheRestAreLeftForTheNextAsk(t *testing.
 	if fmt.Sprint(ran) != "[12 14]" {
 		t.Errorf("the two written first: %v, want the two most recently updated, 12 and 14", ran)
 	}
-	if again := f.ahead("en", items...); again.Started != 0 || again.Waiting != 2 {
-		t.Errorf("while both run, the others wait: %+v", again)
+	if again := f.ahead("en", items...); again.Started != 0 || again.Waiting != len(items) {
+		t.Errorf("while both run, the others wait and the two that run may still fail: %+v", again)
 	}
 	release()
 	f.svc.waitIdle()
@@ -318,7 +318,7 @@ func TestAFailureIsNotTriedAgainAheadInALoop(t *testing.T) {
 	reads := f.gh.count("pr view")
 	for i := 0; i < 5; i++ {
 		f.clock.Add(time.Minute)
-		if got := f.aheadSettled("en", item); got != (AheadAnswer{}) {
+		if got := f.aheadSettled("en", item); got != (AheadAnswer{Waiting: 1}) {
 			t.Fatalf("ask %d within the wait: %+v", i, got)
 		}
 	}
@@ -618,8 +618,8 @@ func TestAnAskThatIsNotWellFormedStartsNothing(t *testing.T) {
 		t.Errorf("an empty ask: %+v", got)
 	}
 	f.setAgent("")
-	if got := f.aheadSettled("en", good); got != (AheadAnswer{}) || len(f.gh.calls()) != 0 {
-		t.Errorf("a project with no agent that can write: %+v, %v", got, f.gh.calls())
+	if got := f.aheadSettled("en", good); got != (AheadAnswer{Waiting: 1}) || len(f.gh.calls()) != 0 {
+		t.Errorf("a project with no agent that can write, which may get one: %+v, %v", got, f.gh.calls())
 	}
 }
 

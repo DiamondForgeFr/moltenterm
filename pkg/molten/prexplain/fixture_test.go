@@ -82,7 +82,11 @@ type fakeGh struct {
 	fail map[string]error
 	// hold keeps the read of a pull request going until it is closed or the call's context ends.
 	hold chan struct{}
-	log  []string
+	// holdFiles keeps the read of the changed files going the same way, and filesAt gets a token each time one arrives: a
+	// run that is at the diff has taken its place in the cap.
+	holdFiles chan struct{}
+	filesAt   chan struct{}
+	log       []string
 }
 
 func headOf(n int) string {
@@ -140,11 +144,19 @@ func (g *fakeGh) count(prefix string) int {
 
 func (g *fakeGh) run(ctx context.Context, _ string, args ...string) ([]byte, error) {
 	g.lock.Lock()
-	hold := g.hold
+	hold, holdFiles, filesAt := g.hold, g.holdFiles, g.filesAt
 	g.lock.Unlock()
 	if hold != nil && len(args) > 0 && args[0] == "pr" {
 		select {
 		case <-hold:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+	if holdFiles != nil && len(args) > 1 && args[0] == "api" && strings.HasPrefix(args[1], "repos/") {
+		filesAt <- struct{}{}
+		select {
+		case <-holdFiles:
 		case <-ctx.Done():
 			return nil, ctx.Err()
 		}
@@ -423,6 +435,37 @@ func (f *fixture) holdGh(t *testing.T) func() {
 	release := func() { once.Do(func() { close(hold) }) }
 	t.Cleanup(release)
 	return release
+}
+
+// holdFiles keeps the read of the changed files of a run waiting at GitHub until the returned function is called, which a
+// failing test's cleanup does as well. Each run that arrives there leaves a token in the returned channel.
+func (f *fixture) holdFiles(t *testing.T) (release func(), arrived <-chan struct{}) {
+	t.Helper()
+	hold := make(chan struct{})
+	at := make(chan struct{}, 64)
+	f.gh.update(func(g *fakeGh) { g.holdFiles, g.filesAt = hold, at })
+	var once sync.Once
+	release = func() { once.Do(func() { close(hold) }) }
+	t.Cleanup(release)
+	return release, at
+}
+
+// turnOn is the developer's click that turns the setting back on.
+func (f *fixture) turnOn() {
+	f.lock.Lock()
+	defer f.lock.Unlock()
+	f.turnedOff = false
+}
+
+// tries are the tries counted ahead for a pull request's head in a language.
+func (f *fixture) tries(n int, lang string) int {
+	f.svc.lock.Lock()
+	defer f.svc.lock.Unlock()
+	pr := f.svc.prs[prKey{repo: testRepo, number: n}]
+	if pr == nil {
+		return 0
+	}
+	return pr.aheadTried(headOf(n), lang)
 }
 
 // turnOff is the developer's one click on the setting.

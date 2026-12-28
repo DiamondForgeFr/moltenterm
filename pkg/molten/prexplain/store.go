@@ -131,21 +131,66 @@ func (s *Service) trimLocked() {
 
 // claim takes the cap's room for an automatic run (the developer's click takes none), marks the run as writing and
 // returns the store with the counts that include it, to keep before the agent starts: a crash or a quit during the run
-// still spends its place.
+// still spends its place. Two runs that both saw room for one more are told apart here: the one refused ends having asked
+// nothing, so it gives its try back.
 func (s *Service) claim(j *job) (StoreFile, int64, bool) {
 	s.lock.Lock()
 	defer s.lock.Unlock()
 	now := s.now()
 	if !j.explicit {
 		if s.cappedLocked(now) {
+			s.refundAheadLocked(j)
 			return StoreFile{}, 0, false
 		}
 		s.dayRuns++
 		s.hour = append(s.hour, now)
+		j.placed, j.placedAt, j.placedDay = true, now, s.day
 	}
 	j.writing, j.changed = true, true
 	file, rev := s.fileLocked()
 	return file, rev, true
+}
+
+// stopsForOff: the explanations were turned off while the run went, and nobody asked this one by a click: it ends before
+// it spends anything more. The click is the developer's own and goes on whatever the setting says. The setting is read
+// before the lock is taken: it reads the client's record, which the service's lock must not wait for.
+func (s *Service) stopsForOff(j *job) bool {
+	if s.explainOn() {
+		return false
+	}
+	s.lock.Lock()
+	defer s.lock.Unlock()
+	return !j.explicit
+}
+
+// stopCleanly ends a run that was stopped for the setting: its place in the cap is given back when it took one, and its try
+// when it was a run ahead, and no failure is told. A run at this point has asked the agent nothing.
+func (s *Service) stopCleanly(j *job) {
+	s.lock.Lock()
+	s.releaseLocked(j)
+	s.refundAheadLocked(j)
+	end := s.settleLocked(j, nil, nil)
+	s.lock.Unlock()
+	s.tell(j, end)
+}
+
+// releaseLocked gives back the place a run took in the cap: the moment it was counted at, and the day's count when the day
+// has not turned since.
+func (s *Service) releaseLocked(j *job) {
+	if !j.placed {
+		return
+	}
+	j.placed = false
+	for i, at := range s.hour {
+		if at.Equal(j.placedAt) {
+			s.hour = append(s.hour[:i], s.hour[i+1:]...)
+			break
+		}
+	}
+	if s.day == j.placedDay && s.dayRuns > 0 {
+		s.dayRuns--
+	}
+	j.writing = false
 }
 
 // adopt notes what a read found, and tells what the run does next: stepHave when the text of this head and content is

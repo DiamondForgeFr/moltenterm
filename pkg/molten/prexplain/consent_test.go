@@ -12,8 +12,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/wavetermdev/waveterm/pkg/molten/metaguard"
 	"github.com/wavetermdev/waveterm/pkg/molten/milestones"
 	"github.com/wavetermdev/waveterm/pkg/molten/settingsmeta"
+	"github.com/wavetermdev/waveterm/pkg/waveobj"
 	"github.com/wavetermdev/waveterm/pkg/wconfig"
 )
 
@@ -58,6 +60,87 @@ func TestTheExplanationsAreOnUnlessTheDeveloperTurnedThemOff(t *testing.T) {
 	}
 }
 
+// #3140 review finding 1 and 5: a program that edits settings.json by hand (it deletes the line, writes true, or breaks the
+// file so that it reads as unset) cannot turn the explanations back on over the developer's off, because his switch also
+// leaves a mark in the client's meta. They are on only while the setting is not false and the mark is absent.
+func TestTheDevelopersOffMarkHoldsWhateverTheSettingsFileSays(t *testing.T) {
+	t.Parallel()
+	mark := map[string]any{ExplainOffKey: float64(1767225600000)}
+	for name, c := range map[string]struct {
+		setting *bool
+		meta    map[string]any
+		want    bool
+	}{
+		"unset, no mark: on":                                  {nil, map[string]any{}, true},
+		"unset, no meta at all: on":                           {nil, nil, true},
+		"set on, no mark: on":                                 {boolPtr(true), map[string]any{}, true},
+		"set off, no mark: off":                               {boolPtr(false), map[string]any{}, false},
+		"the line deleted by hand, the mark stays: off":       {nil, mark, false},
+		"true written by hand, the mark stays: off":           {boolPtr(true), mark, false},
+		"the file does not parse and reads as unset: off":     {nil, mark, false},
+		"set off and the mark: off":                           {boolPtr(false), mark, false},
+		"the mark cleared (a deleted key): on":                {nil, map[string]any{ExplainOffKey: nil}, true},
+		"another key of the client is not the mark":           {nil, map[string]any{"molten:explainpr": float64(1)}, true},
+		"the summaries' agreement is not the mark either":     {nil, map[string]any{milestones.SummariesConsentKey: float64(1)}, true},
+		"whatever the mark holds, it is there":                {nil, map[string]any{ExplainOffKey: true}, false},
+		"the mark's value zero is still a mark":               {boolPtr(true), map[string]any{ExplainOffKey: float64(0)}, false},
+		"the setting off and no mark, other client keys: off": {boolPtr(false), map[string]any{"molten:other": 1}, false},
+	} {
+		if got := ExplainAllowed(c.setting, c.meta); got != c.want {
+			t.Errorf("%s: on is %v, want %v", name, got, c.want)
+		}
+	}
+}
+
+// #3140 review finding 1: the mark is a molten:* key of the client, which no terminal writes or clears; the window does.
+func TestATerminalCannotWriteOrClearTheOffMark(t *testing.T) {
+	t.Parallel()
+	if !strings.HasPrefix(ExplainOffKey, "molten:") {
+		t.Fatalf("%s is not a molten:* key: the guard of the client's meta would not hold it", ExplainOffKey)
+	}
+	client := waveobj.MakeORef(waveobj.OType_Client, "client")
+	terminal := metaguard.Caller{Local: true, BlockId: "block-terminal", WorkspaceId: "ws-own"}
+	for name, caller := range map[string]metaguard.Caller{
+		"a local terminal":               terminal,
+		"a terminal without a workspace": {Local: true, BlockId: "block-terminal"},
+		"a terminal with no block":       {Local: true},
+		"a remote or forged caller":      {},
+	} {
+		for what, meta := range map[string]waveobj.MetaMapType{
+			"writes the mark":     {ExplainOffKey: float64(1767225600000)},
+			"clears the mark":     {ExplainOffKey: nil},
+			"hides it in a batch": {"bg": "red", ExplainOffKey: nil},
+		} {
+			if err := metaguard.CheckWrite(caller, client, meta); err == nil {
+				t.Errorf("%s %s on the client: not refused", name, what)
+			}
+		}
+	}
+	for what, meta := range map[string]waveobj.MetaMapType{
+		"the window turns the switch off": {ExplainOffKey: float64(1767225600000)},
+		"the window turns the switch on":  {ExplainOffKey: nil},
+	} {
+		if err := metaguard.CheckWrite(metaguard.Caller{Trusted: true}, client, meta); err != nil {
+			t.Errorf("%s: refused: %v", what, err)
+		}
+	}
+}
+
+// #3140 review finding 1: the window writes the mark under the key wavesrv reads, and its switch writes the mark before the
+// setting when it turns off and clears it after the setting when it turns on.
+func TestTheWindowWritesTheOffMarkWhereWavesrvReadsIt(t *testing.T) {
+	t.Parallel()
+	source := shellFile(t, "frontend", "moltenterm-shell", "settings", "explain-switch.ts")
+	pair := regexp.MustCompile(`ExplainOffMetaKey\s*=\s*"([^"]+)"`).FindStringSubmatch(source)
+	if pair == nil || pair[1] != ExplainOffKey {
+		t.Errorf("the window's key for the mark is %v, wavesrv reads %s", pair, ExplainOffKey)
+	}
+	keyOfSetting := regexp.MustCompile(`ExplainSettingKey\s*=\s*"([^"]+)"`).FindStringSubmatch(source)
+	if keyOfSetting == nil || keyOfSetting[1] != ExplainSettingKey {
+		t.Errorf("the window's key for the setting is %v, wavesrv reads %s", keyOfSetting, ExplainSettingKey)
+	}
+}
+
 // #3140 AC-4, AC-9: the window asks no confirmation for the setting and writes no agreement, the three other settings keep
 // theirs, and the guard of the terminals holds the key: no program writes it, on or off.
 func TestTheWindowAsksNothingAndTheGuardStillHoldsTheKey(t *testing.T) {
@@ -93,21 +176,25 @@ func TestTheWindowAsksNothingAndTheGuardStillHoldsTheKey(t *testing.T) {
 }
 
 // #3140 AC-5: what the developer reads in the setting says exactly what is sent, when and how often, in both languages, and
-// nothing of it still asks for an agreement. The byline's tip says what was sent and where to turn it off, and a French text
-// keeps a no-break space before its colons.
+// nothing of it still asks for an agreement. The byline's tip says what was sent, the titles of the other parts and the files
+// left out included, and in a sentence of its own, shown only while the explanations are on, where to turn it off; a French
+// text keeps a no-break space before its colons.
 func TestTheSettingAndTheBylineSayWhatIsSentWhenAndHowOften(t *testing.T) {
 	t.Parallel()
 	for code, c := range map[string]struct {
 		description []string
 		tip         []string
+		turnOff     string
 	}{
 		"en": {
 			description: []string{"As soon as a pull request is ready to merge", "or when its Validate window opens", "title, description and branch names of the pull request", "commit messages", "names of its changed files", "labels and first lines of its tickets", "titles of the other parts of those tickets", "changed lines", "what looks like a secret left out", "their names too", "10 times an hour", "40 times a day", "no tool", "from a fork is written only when its window opens", "Explain button"},
-			tip:         []string{"Sent to your coding agent", "no tool", "title, description and branch names of the pull request", "commit messages", "names of its changed files", "first lines of its tickets", "changed lines", "what looks like a secret left out", "Settings › Agents › Code review"},
+			tip:         []string{"Sent to your coding agent", "no tool", "title, description and branch names of the pull request", "commit messages", "names of its changed files", "first lines of its tickets", "titles of the other parts of those tickets", "changed lines", "what looks like a secret and the files that usually hold secrets left out"},
+			turnOff:     "Settings › Agents › Code review",
 		},
 		"fr": {
 			description: []string{"Dès qu'une pull request est prête à fusionner", "ou quand sa fenêtre Valider s'ouvre", "titre, la description et les noms de branches de la pull request", "messages de commit", "noms de ses fichiers modifiés", "étiquettes et les premières lignes de ses tickets", "titres des autres parties de ces tickets", "lignes modifiées", "sans ce qui ressemble à un secret", "noms compris", "10 fois par heure", "40 fois par jour", "aucun outil", "d'un fork n'est écrite qu'à l'ouverture de sa fenêtre", "bouton Expliquer"},
-			tip:         []string{"Envoyé à votre agent de code", "aucun outil", "titre, la description et les noms de branches de la pull request", "messages de commit", "noms de ses fichiers modifiés", "premières lignes de ses tickets", "lignes modifiées", "sans ce qui ressemble à un secret", "Réglages › Agents › Revue de code"},
+			tip:         []string{"Envoyé à votre agent de code", "aucun outil", "titre, la description et les noms de branches de la pull request", "messages de commit", "noms de ses fichiers modifiés", "premières lignes de ses tickets", "titres des autres parties de ces tickets", "lignes modifiées", "sans ce qui ressemble à un secret ni les fichiers qui en contiennent d'ordinaire"},
+			turnOff:     "Réglages › Agents › Revue de code",
 		},
 	} {
 		var locale struct {
@@ -142,8 +229,12 @@ func TestTheSettingAndTheBylineSayWhatIsSentWhenAndHowOften(t *testing.T) {
 				t.Errorf("%s: the byline's tip does not say %q:\n%s", code, want, tip)
 			}
 		}
+		turnOff, _ := locale.Review.Validate["bylineTipOff"].(string)
+		if !strings.Contains(turnOff, c.turnOff) || strings.Contains(tip, c.turnOff) {
+			t.Errorf("%s: where to turn it off belongs in a sentence of its own, shown only while it is on:\n%s\n%s", code, tip, turnOff)
+		}
 		if code == "fr" {
-			for name, text := range map[string]string{"description": description, "tip": tip} {
+			for name, text := range map[string]string{"description": description, "tip": tip, "turn off": turnOff} {
 				if !strings.Contains(text, "\u00a0:") || strings.Contains(text, " :") {
 					t.Errorf("fr: the %s must keep a no-break space before each colon:\n%s", name, text)
 				}
