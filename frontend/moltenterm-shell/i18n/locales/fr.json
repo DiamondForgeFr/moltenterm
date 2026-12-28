@@ -12049,6 +12049,7 @@
             "epic": "Épique #{number}",
             "subtask": "Sous-tâche #{number}",
             "partOf": "Partie {n} sur {m}",
+            "also": "Aussi\u00a0:",
             "count": {
                 "epic": {
                     "one": "{count} ticket terminé sur {total}",

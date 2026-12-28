@@ -57,6 +57,9 @@ export type PlaceLevel = {
     // This pull request.
     me: boolean;
     depth: number;
+    // The word that introduces a ticket the pull request is also for ("Also:"): the line stands at the left edge, drawn with
+    // no connector, so it never reads as a child of the line above it.
+    also?: string;
 };
 
 export type PlaceMark = "merged" | "me" | "open";
@@ -271,19 +274,23 @@ function chainOf(t: Translate, input: PlaceInput, primary: ExplainTicket, withPa
         const m = Math.max(near.total ?? 0, near.parts.length);
         count = index < 0 ? "" : t("review.place.partOf", { n: index + 1, m });
     }
-    levels.push({
-        key: `ticket:${primary.number}`,
+    levels.push(ticketLevel(t, primary, subtask, levels.length, count));
+    return { levels, near, tally, parts, mine };
+}
+
+function ticketLevel(t: Translate, tk: ExplainTicket, subtask: boolean, depth: number, count = ""): PlaceLevel {
+    return {
+        key: `ticket:${tk.number}`,
         kind: subtask ? "subtask" : "ticket",
         word: subtask
-            ? t("review.place.subtask", { number: primary.number })
-            : t("review.validate.ticketRef", { number: primary.number }),
-        title: primary.title ?? "",
-        url: primary.url,
+            ? t("review.place.subtask", { number: tk.number })
+            : t("review.validate.ticketRef", { number: tk.number }),
+        title: tk.title ?? "",
+        url: tk.url,
         count,
         me: false,
-        depth: levels.length,
-    });
-    return { levels, near, tally, parts, mine };
+        depth,
+    };
 }
 
 export function buildPlace(t: Translate, input: PlaceInput): PlaceView {
@@ -301,24 +308,24 @@ export function buildPlace(t: Translate, input: PlaceInput): PlaceView {
 
     const everyTicket = input.tickets != null && input.tickets.length > closed.length ? input.tickets : closed;
     if (everyTicket.length >= 2) {
-        // Several tickets: the one the row is for keeps its parent, its Epic and how far it is, one line for each of the
-        // others, the pull request under all of them, and one sentence on each one's fate.
-        const kept = primary != null && everyTicket.some((tk) => tk.number === primary.number) ? primary : null;
-        const head = kept == null ? [] : chainOf(t, input, kept, false).levels;
-        const depth = Math.max(0, head.length - 1);
-        const others: PlaceLevel[] = everyTicket
-            .filter((tk) => tk.number !== kept?.number)
-            .map((tk) => ({
-                key: `ticket:${tk.number}`,
-                kind: "ticket",
-                word: t("review.validate.ticketRef", { number: tk.number }),
-                title: tk.title ?? "",
-                url: tk.url,
-                count: "",
-                me: false,
-                depth,
-            }));
-        return { levels: [...head, ...others, prLevel(depth + 1)], end: severalEnd(t, everyTicket, input) };
+        // Several tickets: the one the row is for is drawn whole, from its Epic down to the pull request, and a flat line
+        // below it for each of the others, introduced by a word. A tree line says "child of the one above" and GitHub did
+        // not say it of these, so only a ticket whose parent as read is the row's ticket's own parent stays beside it in
+        // the tree; none of the others is ever nested under another.
+        const lead =
+            primary != null && everyTicket.some((tk) => tk.number === primary.number) ? primary : everyTicket[0];
+        const { levels, near } = chainOf(t, input, lead, false);
+        const subtask = near != null && !isEpicType(near.type);
+        const depth = levels.length - 1;
+        const beside = (tk: ExplainTicket) => near != null && tk.parent?.number === near.number;
+        const rest = everyTicket.filter((tk) => tk.number !== lead.number);
+        const also = t("review.place.also");
+        levels.push(
+            prLevel(depth + 1),
+            ...rest.filter(beside).map((tk) => ticketLevel(t, tk, subtask, depth)),
+            ...rest.filter((tk) => !beside(tk)).map((tk) => ({ ...ticketLevel(t, tk, false, 0), also }))
+        );
+        return { levels, end: severalEnd(t, everyTicket, input) };
     }
 
     if (primary == null) {

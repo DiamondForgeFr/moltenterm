@@ -56,6 +56,7 @@ function Level({ level }: { level: PlaceLevel }) {
             data-testid="place-level"
             data-kind={level.kind}
             data-me={level.me ? "true" : undefined}
+            aria-level={level.depth + 1}
         >
             {level.depth > 0 ? (
                 <span
@@ -63,6 +64,11 @@ function Level({ level }: { level: PlaceLevel }) {
                     style={{ left: Math.max(0, indent - ConnectorReach) }}
                     aria-hidden
                 />
+            ) : null}
+            {level.also ? (
+                <span className="shrink-0 text-muted" data-testid="place-also">
+                    {level.also}
+                </span>
             ) : null}
             <LevelWord level={level} />
             {level.title ? (

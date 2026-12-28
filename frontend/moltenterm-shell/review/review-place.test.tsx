@@ -133,6 +133,49 @@ describe("the place tree", () => {
         expect(source).not.toMatch(/\bopenLink\b/);
     });
 
+    it("introduces a ticket the pull request is also for by a word, flat and with no connector, so it never reads as a child (#3141 review)", () => {
+        const also = {
+            key: "x",
+            kind: "ticket" as const,
+            word: "Ticket #3119",
+            title: "Hide the key in the logs",
+            count: "",
+            me: false,
+            depth: 0,
+            also: "Also:",
+        };
+        const html = draw({
+            levels: [{ ...View.levels[1], depth: 0 }, { ...View.levels[2], depth: 1 }, also],
+            end: "",
+        });
+        const rows = html.split("<li ").slice(1);
+        const last = rows[rows.length - 1];
+        expect(rows).toHaveLength(3);
+        expect(last).toContain('data-testid="place-also"');
+        expect(last).not.toContain("aria-hidden");
+        expect(last.indexOf("Also:")).toBeLessThan(last.indexOf("Ticket #3119"));
+        expect(last).toContain("padding-left:0");
+        expect(last).not.toContain("border-b border-l");
+        expect(rows[0]).not.toContain("place-also");
+        expect(rows[1]).toContain("border-b border-l");
+    });
+
+    it("tells assistive technology the level of each line, so the relation it hears is the one the eye sees (#3141 review)", () => {
+        const also = {
+            key: "x",
+            kind: "ticket" as const,
+            word: "Ticket #3119",
+            title: "Hide the key",
+            count: "",
+            me: false,
+            depth: 0,
+            also: "Also:",
+        };
+        const html = draw({ levels: [...View.levels, also], end: "" });
+        const rows = html.split("<li ").slice(1);
+        expect(rows.map((row) => row.match(/aria-level="(\d+)"/)?.[1])).toEqual(["1", "2", "3", "1"]);
+    });
+
     it("names the group in words, and shows text as text", () => {
         const html = draw({
             levels: [{ ...View.levels[2], title: "<img src=x onerror=alert(1)>" }],
