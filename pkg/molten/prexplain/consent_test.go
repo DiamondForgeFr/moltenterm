@@ -88,8 +88,8 @@ func TestTheConfirmationSaysWhatIsSent(t *testing.T) {
 		t.Fatalf("the catalog's entry: %+v", entry)
 	}
 	for code, words := range map[string][]string{
-		"en": {"title and description of the pull request", "commit messages", "tickets", "changed lines", "secret", "10 times an hour", "40 times a day", "no tool", "Explain button", "for that pull request only"},
-		"fr": {"titre et la description de la pull request", "messages de commit", "tickets", "lignes modifiées", "secret", "10 fois par heure", "40 fois par jour", "aucun outil", "bouton Expliquer", "cette seule pull request"},
+		"en": {"title, description and branch names of the pull request", "commit messages", "names of its changed files", "labels and first lines of its tickets", "titles of the other parts of those tickets", "changed lines", "what looks like a secret left out", "their names too", "10 times an hour", "40 times a day", "no tool", "Explain button", "for that pull request only"},
+		"fr": {"titre, la description et les noms de branches de la pull request", "messages de commit", "noms de ses fichiers modifiés", "étiquettes et les premières lignes de ses tickets", "titres des autres parties de ces tickets", "lignes modifiées", "sans ce qui ressemble à un secret", "noms compris", "10 fois par heure", "40 fois par jour", "aucun outil", "bouton Expliquer", "cette seule pull request"},
 	} {
 		var locale struct {
 			Settings struct {

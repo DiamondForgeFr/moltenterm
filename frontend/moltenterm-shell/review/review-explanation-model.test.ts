@@ -324,8 +324,9 @@ describe("where the words of the step come from", () => {
         const head = "b".repeat(40);
         const other = buildExplanation(en, input({ headoid: "a".repeat(40), explanation: { ...ready, head } }));
         expect(other.note).toMatchObject({ code: "stale", ask: "Explain again in French" });
-        expect(other.note.text).toContain("bbbbbbb");
-        expect(other.note.text).not.toContain(head);
+        expect(other.note.text).toBe("The code or the ticket changed since this explanation.");
+        expect(other.note.about).toBe("Written for commit bbbbbbb.");
+        expect(other.note.about).not.toContain(head);
         const same = buildExplanation(en, input({ headoid: head, explanation: { ...ready, head } }));
         expect(same.note).toBeUndefined();
         const unknown = buildExplanation(en, input({ explanation: { ...ready, head } }));

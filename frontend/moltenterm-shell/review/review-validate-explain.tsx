@@ -225,6 +225,7 @@ export function ExplainStep(props: ExplainStepProps) {
                     className="mt-4 mb-0 flex items-start gap-2 text-12 leading-[18px] text-muted"
                     data-testid="validate-note"
                     data-note={view.note.code}
+                    data-tip={view.note.about || undefined}
                 >
                     {writing ? <DominoLoader className="mt-0.5" /> : <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />}
                     <span>

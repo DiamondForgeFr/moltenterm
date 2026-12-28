@@ -220,15 +220,21 @@ describe("the explanation's states, with an agent that can write it", () => {
         });
     }
 
-    it("says which commit a text was written for when it is not the one shown", () => {
-        for (const [lang, said] of [
-            ["en", "Written for commit bbbbbbb, not the one shown, or for another ticket text."],
-            ["fr", "Écrite pour le commit bbbbbbb, pas pour celui qui est montré, ou pour un autre texte du ticket."],
+    it("tells a former text in one sentence and keeps the commit it was written for in the note's tip", () => {
+        const tipOf = (html: string) =>
+            html.match(/<p[^>]*data-testid="validate-note"[^>]*>/)?.[0].match(/data-tip="([^"]*)"/)?.[1];
+        for (const [lang, said, tip] of [
+            ["en", "The code or the ticket changed since this explanation.", "Written for commit bbbbbbb."],
+            ["fr", "Le code ou le ticket a changé depuis cette explication.", "Écrite pour le commit bbbbbbb."],
         ] as const) {
             setExplanationSource(fakeSource);
-            expect(noteOf(render({ ...Written, head: "b".repeat(40) }, lang))).toContain(said);
-            // A text marked stale says it too, and a text of the head shown says nothing.
-            expect(noteOf(render({ ...Written, stale: true, head: "b".repeat(40) }, lang))).toContain(said);
+            const other = render({ ...Written, head: "b".repeat(40) }, lang);
+            expect(noteOf(other)).toContain(said);
+            expect(tipOf(other)).toBe(tip);
+            // A text marked stale says the same, and a text of the head shown says nothing.
+            const stale = render({ ...Written, stale: true, head: "b".repeat(40) }, lang);
+            expect(noteOf(stale)).toContain(said);
+            expect(tipOf(stale)).toBe(tip);
             expect(render({ ...Written, head: Head }, lang)).not.toContain('data-testid="validate-note"');
             setExplanationSource(null);
         }
@@ -277,7 +283,13 @@ describe("the explanation's states, with an agent that can write it", () => {
                 )?.[1];
                 expect(tip, `${lang} ${row.name}`).toBeTruthy();
                 expect(tip).toContain(lang === "en" ? "commit messages" : "messages de commit");
+                expect(tip).toContain(lang === "en" ? "branch names" : "noms de branches");
+                expect(tip).toContain(lang === "en" ? "names of its changed files" : "noms de ses fichiers modifiés");
                 expect(tip).toContain(lang === "en" ? "changed lines" : "lignes modifiées");
+                expect(tip).toContain(
+                    lang === "en" ? "with what looks like a secret left out" : "sans ce qui ressemble à un secret"
+                );
+                expect(tip).not.toContain(lang === "en" ? "without secrets" : "sans secrets");
                 expect(tip).toContain(lang === "en" ? "coding agent" : "agent de code");
                 expect(tip).not.toContain("review.validate");
             }

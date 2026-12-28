@@ -722,14 +722,24 @@ describe("the explanations' own setting (FR-REV-039)", () => {
         expect(confirmedOn("companion:ticketsummaries", true, { "molten:explainpr": 1234 })).toBe(false);
     });
 
+    it("is named by what it does and refused in the words of what stays", () => {
+        expect(tr("settings.items.review:explainpr.label")).toBe("Explain pull requests automatically");
+        expect(trFr("settings.items.review:explainpr.label")).toBe("Expliquer les PR automatiquement");
+        expect(tr("settings.items.review:explainpr.confirmCancel")).toBe("Only when I click");
+        expect(trFr("settings.items.review:explainpr.confirmCancel")).toBe("Seulement quand je clique");
+    });
+
     it("says what is sent, when and how often, in both languages", () => {
         const en = tr("settings.items.review:explainpr.confirm");
         for (const piece of [
-            "title and description of the pull request",
+            "title, description and branch names of the pull request",
             "commit messages",
-            "tickets",
+            "names of its changed files",
+            "labels and first lines of its tickets",
+            "titles of the other parts of those tickets",
             "changed lines",
-            "secret",
+            "what looks like a secret left out",
+            "their names too",
             "10 times an hour",
             "40 times a day",
             "no tool",
@@ -739,11 +749,14 @@ describe("the explanations' own setting (FR-REV-039)", () => {
         }
         const fr = trFr("settings.items.review:explainpr.confirm");
         for (const piece of [
-            "titre et la description de la pull request",
+            "titre, la description et les noms de branches de la pull request",
             "messages de commit",
-            "tickets",
+            "noms de ses fichiers modifiés",
+            "étiquettes et les premières lignes de ses tickets",
+            "titres des autres parties de ces tickets",
             "lignes modifiées",
-            "secret",
+            "sans ce qui ressemble à un secret",
+            "noms compris",
             "10 fois par heure",
             "40 fois par jour",
             "aucun outil",
