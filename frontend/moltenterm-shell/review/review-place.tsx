@@ -131,7 +131,7 @@ function PartsBar({ parts }: { parts: PlaceParts }) {
                     {parts.marks.map((mark, i) => (
                         <span
                             key={i}
-                            className={cn("h-1.5 w-[26px] rounded-[3px]", PipClasses[mark])}
+                            className={cn("h-1.5 w-[26px] rounded-full", PipClasses[mark])}
                             data-mark={mark}
                             aria-hidden
                         />
