@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -243,6 +244,86 @@ func TestTheCapIsCheckedAgainWhenTheRunsStart(t *testing.T) {
 		if got := f.get(over, auto); got.Reason != ReasonCap && got.State != StateReady {
 			t.Errorf("the one that was left is told the cap: %+v", got)
 		}
+	}
+}
+
+// editTheTicket makes the written text a former one: the ticket it was written from has changed.
+func editTheTicket(f *fixture) {
+	f.gh.update(func(g *fakeGh) {
+		g.issues[41] = &ghIssue{Number: 41, Title: "The checkout total is wrong", Body: "Customers see a total twice as large.\n\n- A cart of two items costs its price once.", State: "OPEN"}
+	})
+}
+
+// With no agreement the window only reads, to tell a former text as such. The click of "Explain again" that comes while
+// that read waits for GitHub joins it and makes it the run that writes: the read would otherwise end without writing, and
+// the click would be lost.
+func TestAClickWhileTheReadOnlyCheckRunsMakesItWrite(t *testing.T) {
+	t.Parallel()
+	f := makeFixture(t)
+	f.getSettled(explain)
+	editTheTicket(f)
+	f.clock.Add(2 * time.Minute)
+	release := f.holdGh(t)
+	if got := f.get(auto); got.State != StateReady || got.Stale {
+		t.Fatalf("the window opens on its text, and its check waits at GitHub: %+v", got)
+	}
+	f.get(explain)
+	signals := f.signalCount()
+	release()
+	f.svc.waitIdle()
+	got := f.get()
+	if f.agent.count() != 2 || got.State != StateReady || got.Stale {
+		t.Errorf("the click was lost: %d runs, %+v", f.agent.count(), got)
+	}
+	if f.signalCount() == signals {
+		t.Errorf("the window that clicked was not told that the text was written")
+	}
+}
+
+// Whenever the click comes, before the check, during it or after it, the text of the edited ticket is written: the check
+// ends in the hold of the lock in which it finds that no click joined it.
+func TestAClickAtAnyMomentOfTheReadOnlyCheckIsNotLost(t *testing.T) {
+	t.Parallel()
+	for i := 0; i < 25; i++ {
+		f := makeFixture(t)
+		f.getSettled(explain)
+		editTheTicket(f)
+		f.clock.Add(2 * time.Minute)
+		var window sync.WaitGroup
+		window.Add(1)
+		go func() {
+			defer window.Done()
+			f.get(auto)
+		}()
+		f.get(explain)
+		window.Wait()
+		f.svc.waitIdle()
+		if got := f.get(); f.agent.count() != 2 || got.State != StateReady || got.Stale {
+			t.Fatalf("round %d: the click was lost: %d runs, %+v", i, f.agent.count(), got)
+		}
+	}
+}
+
+// A click with no agent that can write it is told so, and joins nothing: the check ends as a check.
+func TestAClickWithNoAgentLeavesTheReadOnlyCheckAlone(t *testing.T) {
+	t.Parallel()
+	f := makeFixture(t)
+	f.getSettled(explain)
+	editTheTicket(f)
+	f.clock.Add(2 * time.Minute)
+	release := f.holdGh(t)
+	f.setAgent("")
+	f.get(auto)
+	if got := f.get(explain); got.State == StateWriting {
+		t.Fatalf("with no agent the click shows a text being written: %+v", got)
+	}
+	release()
+	f.svc.waitIdle()
+	if f.agent.count() != 1 {
+		t.Errorf("an agent ran with none to run: %d runs", f.agent.count())
+	}
+	if got := f.get(); got.State != StateReady || !got.Stale {
+		t.Errorf("the check still tells the former text as such: %+v", got)
 	}
 }
 

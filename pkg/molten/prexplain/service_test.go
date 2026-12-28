@@ -426,6 +426,27 @@ func TestAnInvalidAnswerIsAFailureNeverShown(t *testing.T) {
 	}
 }
 
+// A web domain in the plain part empties that field and not the answer: the ticket's own title stands in for a title the
+// domain took, and what the answer said elsewhere is kept. An answer with nothing left fails.
+func TestAWebDomainInTheTitleLeavesTheTicketsTitleAndKeepsTheRest(t *testing.T) {
+	t.Parallel()
+	f := makeFixture(t)
+	f.agent.setAnswer(func(string) ([]byte, error) {
+		return []byte(`{"title":"Open example.com to see the total","goal":"Customers saw a wrong total.","done":"The total is right."}`), nil
+	})
+	got := f.getSettled(explain)
+	if got.State != StateReady || got.Title != "The checkout total is wrong (41)" || got.Goal != "Customers saw a wrong total." || got.Done != "The total is right." {
+		t.Fatalf("a domain in the title: %+v", got)
+	}
+	again := makeFixture(t)
+	again.agent.setAnswer(func(string) ([]byte, error) {
+		return []byte(`{"title":"Open example.com now","goal":"Read it on example.org.","done":"See docs.example.dev for more."}`), nil
+	})
+	if got := again.getSettled(explain); got.State != StateFailed || got.Reason != ReasonInvalid || got.Title != "" {
+		t.Errorf("an answer with nothing left: %+v", got)
+	}
+}
+
 // AC-6: a run that takes too long is a failure that can be tried again; nothing waits.
 func TestARunThatTakesTooLongFails(t *testing.T) {
 	t.Parallel()

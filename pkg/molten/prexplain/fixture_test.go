@@ -406,6 +406,18 @@ func makeFixture(t *testing.T, options ...fixtureOption) *fixture {
 	return f
 }
 
+// holdGh keeps the read of a pull request waiting at GitHub until the returned function is called, which a failing test's
+// cleanup does as well.
+func (f *fixture) holdGh(t *testing.T) func() {
+	t.Helper()
+	hold := make(chan struct{})
+	f.gh.update(func(g *fakeGh) { g.hold = hold })
+	var once sync.Once
+	release := func() { once.Do(func() { close(hold) }) }
+	t.Cleanup(release)
+	return release
+}
+
 func (f *fixture) setAgreed(on bool) {
 	f.lock.Lock()
 	defer f.lock.Unlock()

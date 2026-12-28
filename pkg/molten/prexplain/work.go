@@ -18,15 +18,15 @@ func (s *Service) work(j *job) {
 	if err != nil {
 		reason, retry := classify(ctx, err)
 		log.Printf("[prexplain] #%d could not be read: %s\n", number, reason)
-		if j.readOnly {
-			s.finish(j, nil, nil)
-			return
-		}
 		s.finish(j, nil, &failure{at: s.now(), reason: reason, retry: retry})
 		return
 	}
-	key, step := s.adopt(j, src)
-	if j.readOnly || step != stepWrite {
+	key, step, end := s.adopt(j, src)
+	if end != nil {
+		s.tell(j, end)
+		return
+	}
+	if step != stepWrite {
 		s.finish(j, nil, nil)
 		return
 	}
@@ -51,7 +51,7 @@ func (s *Service) work(j *job) {
 		nonce = s.env.Nonce()
 	}
 	prompt := buildPrompt(promptInput{lang: j.lang, nonce: nonce, src: src, diff: d, parts: parts})
-	entry, fail := s.ask(j, prompt, src.delivery() == deliveryPart)
+	entry, fail := s.ask(j, prompt, src.delivery() == deliveryPart, src.standInTitle())
 	if fail != nil {
 		s.finish(j, nil, fail)
 		return
@@ -72,7 +72,7 @@ func (s *Service) readDiff(ctx context.Context, j *job, src *sources) (diff, []p
 // ask runs the agent's text-only form on the prompt, in no project's folder, and checks what it printed. What is left of
 // a ticket is worked out in Go from what GitHub says the pull request closes: whatever the agent wrote under "left" is
 // dropped when the pull request does not deliver a part of a ticket it read.
-func (s *Service) ask(j *job, prompt string, deliversPart bool) (Entry, *failure) {
+func (s *Service) ask(j *job, prompt string, deliversPart bool, standIn string) (Entry, *failure) {
 	ctx, cancel := context.WithTimeout(context.Background(), s.runTimeout())
 	defer cancel()
 	started := s.now()
@@ -97,5 +97,26 @@ func (s *Service) ask(j *job, prompt string, deliversPart bool) (Entry, *failure
 	if !deliversPart {
 		entry.Tech.Left = ""
 	}
+	if entry.Title == "" {
+		if entry.Title = standIn; entry.Title == "" {
+			log.Printf("[prexplain] #%d: the agent's title did not stand and the ticket has none to take its place\n", j.pk.number)
+			return Entry{}, &failure{at: ended, reason: ReasonInvalid, retry: true}
+		}
+	}
 	return entry, nil
+}
+
+// standInTitle is the title of the first ticket read, else the pull request's, as far as it is a title the text may carry:
+// what the window shows for a title that the answer did not keep (one that held a web domain). "" when none is.
+func (src *sources) standInTitle() string {
+	candidates := []string{src.title}
+	if len(src.tickets) > 0 {
+		candidates = []string{src.tickets[0].title, src.title}
+	}
+	for _, title := range candidates {
+		if clean, ok := cleanField(title, fieldTitle); ok && clean != "" {
+			return clean
+		}
+	}
+	return ""
 }
