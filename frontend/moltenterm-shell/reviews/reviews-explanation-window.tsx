@@ -26,7 +26,7 @@ import { MoltenButton } from "../suite/button";
 import { DominoLoader } from "../suite/suite";
 import type { QueuedAsk } from "./reviews-ask-queue";
 import type { CardState } from "./reviews-card-model";
-import { escapeStep } from "./reviews-explanation-rules";
+import { escapeStep, ExplanationRole } from "./reviews-explanation-rules";
 import type { RebaseAsk, RebaseOutcome, ReviewPr } from "./reviews-model";
 import { RailColours } from "./reviews-rail";
 import { RowActionLines, useRowActions } from "./reviews-row-actions";
@@ -192,7 +192,7 @@ function WindowFrame({ sheet, row, above, alone, buttons, onEscape }: BodyProps)
         ) : null;
     return (
         <DialogFrame
-            role="review-explanation"
+            role={ExplanationRole}
             onEscape={onEscape}
             title={prRef(t, sheet.number)}
             widthClass="w-[640px]"
@@ -251,6 +251,7 @@ function LiveWindow({ sheet, row, onClose }: { sheet: ReviewsExplainSheet; row: 
         onInvestigate: row.onInvestigate,
         onValidate: row.onValidate,
         onSeeAlert: row.onSeeAlert,
+        onLeave: onClose,
     });
     const { card, primary, primaryTitle, primaryBusy, run, confirm, setConfirm, markReady, rerun } = actions;
     // Escape leaves what it asked first (a confirmation, the mark-ready or the re-run question), then the window.

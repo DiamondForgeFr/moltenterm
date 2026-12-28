@@ -8,7 +8,7 @@
 
 import { cn, fireAndForget } from "@/util/util";
 import { useAtomValue } from "jotai";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useEscape } from "../dialog-frame";
 import { useT } from "../i18n/i18n";
 import { Phrase, phrase, useWordPhrase } from "../i18n/phrase";
@@ -28,7 +28,7 @@ import { blockersText, RebaseAsk, rebaseAskKey, RebaseOutcome, ReviewPr } from "
 import { QueuedAskLine } from "./reviews-queue";
 import { cardInputOf } from "./reviews-sections-model";
 import { settleAll, settleFromCard } from "./reviews-settle-client";
-import { ReviewsModel } from "./reviews-store";
+import { NoRowRun, ReviewsModel, shownOutcome } from "./reviews-store";
 import type { PrTaskKind } from "./reviews-task-model";
 import { stopSecurityFixOf } from "./security-fix-block-actions";
 
@@ -84,6 +84,8 @@ export type RowActionsInput = {
     onInvestigate?: () => Promise<RebaseOutcome>;
     onValidate: () => void;
     onSeeAlert?: (fingerprint: string) => void;
+    // Told right before an action that takes the developer elsewhere runs (leavesWindow): the window that runs it closes.
+    onLeave?: () => void;
 };
 
 export function useRowActions({
@@ -96,6 +98,7 @@ export function useRowActions({
     onInvestigate,
     onValidate,
     onSeeAlert,
+    onLeave,
 }: RowActionsInput) {
     const t = useT();
     const word = useWordPhrase();
@@ -109,55 +112,35 @@ export function useRowActions({
     );
     const rerun = useRerunFailed(dir, pr.number);
     const origin = usePanelOrigin();
-    const staleLines = useAtomValue(ReviewsModel.getInstance().staleAtom);
-    const [busy, setBusy] = useState<string>(null);
-    const [outcome, setOutcome] = useState<RebaseOutcome>(null);
-    // The task the outcome answers, for the offer to queue it for a busy agent (#1062).
-    const [outcomeTask, setOutcomeTask] = useState<PrTaskKind>(null);
-    const [error, setError] = useState<Phrase>(null);
-    const [confirm, setConfirm] = useState<CardConfirm>(null);
-    const [lastHead, setLastHead] = useState(pr.headoid);
-    if (lastHead !== pr.headoid) {
-        setLastHead(pr.headoid);
-        // The line that says the state changed (#2145) is the card's answer to a click, and the head that moved is why.
-        if (!outcome?.stale) {
-            setOutcome(null);
+    const model = ReviewsModel.getInstance();
+    const staleLines = useAtomValue(model.staleAtom);
+    // What the row and its window run and said is one state of the pull request, in the store (FR-REV-040 AC-6): the second
+    // button of an action that runs is busy too, and what an action said outlives the window that ran it.
+    const key = rebaseAskKey(dir, pr.number);
+    const shownRun = useAtomValue(model.rowRunsAtom)[key] ?? NoRowRun;
+    const { busy, task: outcomeTask, error } = shownRun;
+    const outcome = shownOutcome(shownRun, pr.headoid);
+    useEffect(() => {
+        if (shownRun.outcome != null && outcome == null) {
+            model.clearRowOutcome(dir, pr.number);
         }
-    }
+    }, [shownRun.outcome, outcome, model, dir, pr.number]);
+    const [confirm, setConfirm] = useState<CardConfirm>(null);
     useEscape(confirm != null, () => setConfirm(null));
     const card: CardState = cardProp ?? cardState(input);
     const outcomeShown = outcome != null && (outcome.kind !== "asked" || outcome.note);
-    const staleLine = staleLines[rebaseAskKey(dir, pr.number)];
-    const model = ReviewsModel.getInstance();
+    const staleLine = staleLines[key];
     const ask = (id: string, kind: PrTaskKind, fn: () => Promise<RebaseOutcome>) => {
-        if (busy != null) {
-            return;
-        }
-        setBusy(id);
-        setOutcome(null);
-        model.noteStale(rebaseAskKey(dir, pr.number), null);
-        setOutcomeTask(kind);
-        fireAndForget(async () => {
-            try {
-                setOutcome(await fn());
-            } finally {
-                setBusy(null);
-            }
-        });
+        model.runRowAsk(dir, pr, id, kind, fn);
     };
     const runPhrase = (id: string, fn: () => Promise<Phrase>) => {
-        if (busy != null) {
-            return;
-        }
-        setBusy(id);
-        setError(null);
-        fireAndForget(async () => {
-            try {
-                setError(await fn());
-            } finally {
-                setBusy(null);
-            }
-        });
+        model.runRowPhrase(dir, pr, id, fn);
+    };
+    const clearOutcome = () => model.clearRowOutcome(dir, pr.number);
+    // An action that takes the developer elsewhere runs from a row that is still there to say how it went: the window that ran
+    // it closes first (leavesWindow), and a failure lands on the row.
+    const leave = (id: string, fn: () => Promise<Phrase | boolean | void>) => {
+        model.leaveRow(dir, pr, id, () => onLeave?.(), fn);
     };
     const run = (action: CardAction, confirmed = false) => {
         if (action.disabled != null) {
@@ -171,7 +154,7 @@ export function useRowActions({
         switch (action.id) {
             case "answer":
             case "follow":
-                fireAndForget(() => showPanel(action.blockId));
+                leave(action.id, () => showPanel(action.blockId));
                 return;
             case "relaunch":
             case "start-agent":
@@ -196,7 +179,9 @@ export function useRowActions({
                 }
                 return;
             case "assisted-review":
-                fireAndForget(() => model.openAssistedReview(dir, pr, repo));
+                leave(action.id, async () => {
+                    await model.openAssistedReview(dir, pr, repo);
+                });
                 return;
             case "mark-ready":
                 markReady.ask();
@@ -205,7 +190,7 @@ export function useRowActions({
                 onValidate();
                 return;
             case "open-work":
-                runPhrase(action.id, () => model.openAgentWork(dir, pr, repo, action.blockId));
+                leave(action.id, () => model.openAgentWork(dir, pr, repo, action.blockId));
                 return;
             case "stop":
                 if (!confirmed) {
@@ -230,23 +215,23 @@ export function useRowActions({
                 runPhrase(action.id, () => runLocalCiAgain(dir, pr.branch));
                 return;
             case "launch":
-                LaunchModel.getInstance().ask(dir, launchTargetOfPr(pr));
+                leave(action.id, async () => LaunchModel.getInstance().ask(dir, launchTargetOfPr(pr)));
                 return;
             case "github":
-                fireAndForget(() => openWebLink(pr.url));
+                leave(action.id, () => openWebLink(pr.url));
                 return;
             case "go-to-pr": {
                 // #1841: the PR it waits on is a card of this panel; an issue opens on GitHub.
                 const target = action.target;
                 if (target?.kind === "pr") {
-                    fireAndForget(() => model.openReviews(dir, target.number, undefined, origin()));
+                    leave(action.id, () => model.openReviews(dir, target.number, undefined, origin()));
                 } else if (target?.url) {
-                    fireAndForget(() => openWebLink(target.url));
+                    leave(action.id, () => openWebLink(target.url));
                 }
                 return;
             }
             case "see-alert":
-                onSeeAlert?.(action.fingerprint);
+                leave(action.id, async () => onSeeAlert?.(action.fingerprint));
                 return;
             case "stop-security-fix":
                 runPhrase(action.id, () => stopSecurityFixOf(dir, action.fingerprint));
@@ -286,7 +271,7 @@ export function useRowActions({
         outcome,
         outcomeShown,
         outcomeTask,
-        setOutcome,
+        clearOutcome,
         error,
         staleLine,
         primary,
@@ -318,7 +303,7 @@ export function RowActionLines({
 }) {
     const t = useT();
     const word = useWordPhrase();
-    const { confirm, setConfirm, run, outcome, outcomeShown, outcomeTask, setOutcome, staleLine, error, model } =
+    const { confirm, setConfirm, run, outcome, outcomeShown, outcomeTask, clearOutcome, staleLine, error, model } =
         actions;
     return (
         <>
@@ -379,7 +364,7 @@ export function RowActionLines({
                                     undefined,
                                     outcomeTask === "finish" && actions.input.agentReadies
                                 );
-                                setOutcome(null);
+                                clearOutcome();
                             }}
                             onKeyDown={stopRow}
                             className="flex shrink-0 items-center px-2 py-1"

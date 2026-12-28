@@ -23,6 +23,7 @@ import { useLocale, useT, useTCount } from "../i18n/i18n";
 import { errorPhrase, Phrase, phrase, useWordPhrase } from "../i18n/phrase";
 import { ActiveProject, MissionFrame, MissionHeader } from "../mission/mission-frame";
 import { MissionSnapshot } from "../mission/mission-model";
+import { topModal } from "../modal-focus";
 import type { ReviewMergeMethod } from "../review/review-client";
 import { ValidateSheet } from "../review/review-validate";
 import { projectRepoDir, readProjects } from "../sidebar/workspace-projects";
@@ -49,7 +50,7 @@ import { ReviewRow } from "./reviews-card";
 import { busyAgentOf, heldByFix, TurnTitleKeys, type CardTurn } from "./reviews-card-model";
 import { CheckAgentsButton, CheckAgentsReport, useCheckAgents } from "./reviews-check";
 import { useReviews } from "./reviews-client";
-import { rowOpening } from "./reviews-explanation-rules";
+import { rowOpening, rowToFocus } from "./reviews-explanation-rules";
 import { EdgeWhere, ForecastLinks } from "./reviews-forecast";
 import { useForecastAnswer, useForecastWatch } from "./reviews-forecast-client";
 import { forecastRequestOf, forecastStatus } from "./reviews-forecast-model";
@@ -716,6 +717,7 @@ function ReviewsList({
     useEffect(() => {
         ReviewsAskQueue.getInstance().refresh(dir, listed);
         model.forgetLeftGroupOut(dir, listed);
+        model.forgetLeftRowRuns(dir, listed);
     }, [dir, listed]);
     useLayoutEffect(() => {
         const el = listRef.current;
@@ -1011,14 +1013,9 @@ function ReviewsList({
     const closeExplanation = () => {
         const number = explained?.number;
         model.closeExplanation();
-        // The dialog gives the keyboard back to the element that opened it; the row may have been drawn again since.
-        requestAnimationFrame(() => {
-            const active = document.activeElement;
-            if (active != null && active !== document.body) {
-                return;
-            }
-            listRef.current?.querySelector<HTMLElement>(`[data-pr="${number}"]`)?.focus();
-        });
+        // The dialog gives the keyboard back to the element that opened it, which the list may have drawn again since, in
+        // another section: the row is looked for by its number, whatever the keyboard holds.
+        requestAnimationFrame(() => rowToFocus(listRef.current, number, topModal())?.focus());
     };
     const explainedPr = explained != null ? listedAll.find((pr) => pr.number === explained.number) : null;
     // Leaving the list leaves its window: nothing keeps listening to a pull request nobody looks at.

@@ -5,7 +5,7 @@
 // the row's main action as its main button, run by the row's own code (AC-6), its two ways into the review (AC-5), what it
 // says of a pull request that became ready or left the list (AC-8), and the words, the keys and the narrow window (AC-9).
 
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("react-dom", async (importOriginal) => ({
     ...(await importOriginal<typeof import("react-dom")>()),
@@ -37,8 +37,8 @@ import { setExplanationSource } from "../review/review-explanation-source";
 import { facts as kitFacts } from "../review/review-validate-kit";
 import { openSheetExplanation } from "../review/review-validate-model";
 import { ExplanationRow, ExplanationWindow } from "./reviews-explanation-window";
-import type { ReviewCheck, ReviewPr } from "./reviews-model";
-import { reviewPrInfo, ReviewsExplainSheet } from "./reviews-store";
+import { rebaseAskKey, type RebaseOutcome, type ReviewCheck, type ReviewPr } from "./reviews-model";
+import { NoRowRun, reviewPrInfo, ReviewsExplainSheet, ReviewsModel, shownOutcome } from "./reviews-store";
 import { ReviewRow } from "./reviews-view";
 
 const Green: ReviewCheck[] = [
@@ -140,19 +140,21 @@ function windowHtml(
 
 function rowHtml(p: ReviewPr): string {
     return renderToStaticMarkup(
-        <ReviewRow
-            pr={p}
-            selected={false}
-            marked={false}
-            onSelect={() => {}}
-            onOpen={() => {}}
-            onValidate={() => {}}
-            onAskRebase={async () => null}
-            onInvestigate={async () => null}
-            rebaseAsk={null}
-            dir="/p"
-            repo="a/b"
-        />
+        <Provider store={globalStore}>
+            <ReviewRow
+                pr={p}
+                selected={false}
+                marked={false}
+                onSelect={() => {}}
+                onOpen={() => {}}
+                onValidate={() => {}}
+                onAskRebase={async () => null}
+                onInvestigate={async () => null}
+                rebaseAsk={null}
+                dir="/p"
+                repo="a/b"
+            />
+        </Provider>
     );
 }
 
@@ -432,6 +434,167 @@ describe("words, keys and a narrow window (AC-9)", () => {
         for (const id of ["explain-assist", "explain-changes", "explain-close", "explain-primary"]) {
             expect(tag(html, id)).toContain("whitespace-nowrap");
         }
+    });
+});
+
+// What the row and the window run and said is the state of the pull request, kept in the store: the second button of an action
+// that runs is busy too, and what an action said outlives the window that ran it (AC-6, #3141 review).
+describe("the row and its window share what runs and what was said", () => {
+    const model = ReviewsModel.getInstance();
+    const key = rebaseAskKey("/p", Failing.number);
+    const until = (check: () => unknown) => vi.waitFor(check, { timeout: 30_000 });
+    const failed: RebaseOutcome = { kind: "failed", text: { error: "the agent did not answer" } };
+    const inRow = (p: ReviewPr) => tag(rowHtml(p), "reviews-card-primary");
+    const inWindow = (p: ReviewPr) => tag(windowHtml(p), "explain-primary");
+
+    afterEach(() => globalStore.set(model.rowRunsAtom, {}));
+
+    it("is busy on the window's button while the row's runs, and on the row's while the window's runs", () => {
+        const id = /data-action="([^"]+)"/.exec(inWindow(Failing))?.[1];
+        expect(id).toBeTruthy();
+        expect(inRow(Failing)).not.toContain("aria-busy");
+        expect(inWindow(Failing)).not.toContain("aria-busy");
+        globalStore.set(model.rowRunsAtom, { [key]: { ...NoRowRun, busy: id } });
+        expect(inRow(Failing)).toContain('aria-busy="true"');
+        expect(inWindow(Failing)).toContain('aria-busy="true"');
+    });
+
+    it("holds the busy of marking ready while it is sent, on the row and on the window", () => {
+        expect(model.holdRowRun("/p", Draft.number, "mark-ready")).toBe(true);
+        expect(model.holdRowRun("/p", Draft.number, "mark-ready")).toBe(false);
+        expect(inRow(Draft)).toContain('aria-busy="true"');
+        expect(inWindow(Draft)).toContain('aria-busy="true"');
+        model.releaseRowRun("/p", Draft.number, "mark-ready");
+        expect(inRow(Draft)).not.toContain("aria-busy");
+        expect(inWindow(Draft)).not.toContain("aria-busy");
+    });
+
+    it("keeps what an ask answered on the row once the window closed, and shows it in the window too", () => {
+        globalStore.set(model.rowRunsAtom, {
+            [key]: { ...NoRowRun, outcome: failed, task: "rebase", head: Failing.headoid },
+        });
+        const row = rowHtml(Failing);
+        expect(row).toContain('data-testid="reviews-rebase-outcome"');
+        expect(text(row)).toContain("the agent did not answer");
+        expect(text(windowHtml(Failing))).toContain("the agent did not answer");
+    });
+
+    it("forgets it once the head moved, except the line that says the state changed", () => {
+        const moved = "b".repeat(40);
+        expect(shownOutcome({ ...NoRowRun, outcome: failed, head: moved }, Failing.headoid)).toBeNull();
+        expect(shownOutcome({ ...NoRowRun, outcome: failed, head: Failing.headoid }, Failing.headoid)).toBe(failed);
+        const stale: RebaseOutcome = { ...failed, stale: true };
+        expect(shownOutcome({ ...NoRowRun, outcome: stale, head: moved }, Failing.headoid)).toBe(stale);
+        globalStore.set(model.rowRunsAtom, { [key]: { ...NoRowRun, outcome: failed, task: "rebase", head: moved } });
+        expect(rowHtml(Failing)).not.toContain('data-testid="reviews-rebase-outcome"');
+        expect(windowHtml(Failing)).not.toContain('data-testid="reviews-rebase-outcome"');
+    });
+
+    it("runs one ask at a time for a pull request, busy on both while it does, its answer and task kept", async () => {
+        let finish: (o: RebaseOutcome) => void;
+        const first = vi.fn(() => new Promise<RebaseOutcome>((resolve) => (finish = resolve)));
+        const second = vi.fn(async () => null as RebaseOutcome);
+        expect(model.runRowAsk("/p", Failing, "investigate", "investigate", first)).toBe(true);
+        expect(model.rowBusy("/p", Failing.number)).toBe("investigate");
+        expect(model.runRowAsk("/p", Failing, "investigate", "investigate", second)).toBe(false);
+        expect(model.runRowPhrase("/p", Failing, "settle", async () => null)).toBe(false);
+        expect(second).not.toHaveBeenCalled();
+        expect(inRow(Failing)).toContain('aria-busy="true"');
+        expect(inWindow(Failing)).toContain('aria-busy="true"');
+        finish(failed);
+        await until(() => expect(model.rowBusy("/p", Failing.number)).toBeNull());
+        expect(model.rowRun(key)).toMatchObject({ outcome: failed, task: "investigate", head: Failing.headoid });
+        expect(model.runRowAsk("/p", Failing, "investigate", "investigate", second)).toBe(true);
+        await until(() => expect(second).toHaveBeenCalledTimes(1));
+        await until(() => expect(model.rowBusy("/p", Failing.number)).toBeNull());
+        expect(model.rowRun(key).outcome).toBeNull();
+    });
+
+    it("tells on the row what a plain action could not do, thrown or said", async () => {
+        const said = { error: "the terminal was closed" };
+        expect(model.runRowPhrase("/p", Failing, "open-work", async () => said)).toBe(true);
+        await until(() => expect(model.rowBusy("/p", Failing.number)).toBeNull());
+        expect(text(rowHtml(Failing))).toContain("the terminal was closed");
+        expect(model.runRowPhrase("/p", Failing, "open-work", async () => null)).toBe(true);
+        await until(() => expect(model.rowBusy("/p", Failing.number)).toBeNull());
+        expect(rowHtml(Failing)).not.toContain('data-testid="reviews-card-error"');
+        expect(
+            model.runRowPhrase("/p", Failing, "open-work", async () => {
+                throw new Error("rpc refused");
+            })
+        ).toBe(true);
+        await until(() => expect(model.rowBusy("/p", Failing.number)).toBeNull());
+        expect(text(rowHtml(Failing))).toContain("rpc refused");
+    });
+
+    it("forgets what a pull request that left the list said, unless it still runs", () => {
+        const other = rebaseAskKey("/p", 77);
+        const away = rebaseAskKey("/p", 78);
+        const elsewhere = rebaseAskKey("/q", 78);
+        globalStore.set(model.rowRunsAtom, {
+            [key]: { ...NoRowRun, outcome: failed },
+            [other]: { ...NoRowRun, outcome: failed },
+            [away]: { ...NoRowRun, busy: "rebase" },
+            [elsewhere]: { ...NoRowRun, outcome: failed },
+        });
+        model.forgetLeftRowRuns("/p", [Failing]);
+        expect(Object.keys(globalStore.get(model.rowRunsAtom)).sort()).toEqual([key, away, elsewhere].sort());
+    });
+
+    it("keeps no copy of it in the row's code, nor in the window's", () => {
+        const actions = source("./reviews-row-actions.tsx");
+        expect(actions).not.toMatch(/\b(setBusy|setOutcome|setOutcomeTask|setError|setLastHead)\b/);
+        expect(actions).toMatch(/useAtomValue\(model\.rowRunsAtom\)/);
+        for (const file of ["./reviews-mark-ready.tsx", "./reviews-ci-actions.tsx"]) {
+            const hook = source(file);
+            expect(hook, file).toMatch(/model\.holdRowRun\(dir, number, RowRunId\)/);
+            expect(hook, file).toMatch(/finally \{\s*if \(held\) \{\s*model\.releaseRowRun\(dir, number, RowRunId\)/);
+        }
+    });
+});
+
+describe("an action that leaves the window closes it first (AC-6, #3141 review)", () => {
+    const model = ReviewsModel.getInstance();
+    const until = (check: () => unknown) => vi.waitFor(check, { timeout: 30_000 });
+
+    afterEach(() => globalStore.set(model.rowRunsAtom, {}));
+
+    it("closes the window, then runs the action, and tells on the row, with no window, what it could not do", async () => {
+        const order: string[] = [];
+        const close = vi.fn(() => void order.push("close"));
+        const go = vi.fn(async () => {
+            order.push("run");
+            return { error: "its terminal was closed" };
+        });
+        expect(model.leaveRow("/p", Failing, "open-work", close, go)).toBe(true);
+        await until(() => expect(model.rowBusy("/p", Failing.number)).toBeNull());
+        expect(order).toEqual(["close", "run"]);
+        const row = rowHtml(Failing);
+        expect(row).toContain('data-testid="reviews-card-error"');
+        expect(text(row)).toContain("its terminal was closed");
+    });
+
+    it("tells it too when the action throws, and says nothing when it went well", async () => {
+        const close = vi.fn();
+        model.leaveRow("/p", Failing, "go-to-pr", close, async () => {
+            throw new Error("no such tab");
+        });
+        await until(() => expect(model.rowBusy("/p", Failing.number)).toBeNull());
+        expect(text(rowHtml(Failing))).toContain("no such tab");
+        model.leaveRow("/p", Failing, "github", close, async () => true);
+        await until(() => expect(model.rowBusy("/p", Failing.number)).toBeNull());
+        expect(rowHtml(Failing)).not.toContain('data-testid="reviews-card-error"');
+        expect(close).toHaveBeenCalledTimes(2);
+    });
+
+    it("leaves the window open, and runs nothing, while another action of the pull request runs", () => {
+        const close = vi.fn();
+        const go = vi.fn(async () => null as never);
+        model.holdRowRun("/p", Failing.number, "rebase");
+        expect(model.leaveRow("/p", Failing, "follow", close, go)).toBe(false);
+        expect(close).not.toHaveBeenCalled();
+        expect(go).not.toHaveBeenCalled();
+        model.releaseRowRun("/p", Failing.number, "rebase");
     });
 });
 

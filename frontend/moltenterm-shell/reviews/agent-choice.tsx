@@ -197,12 +197,14 @@ export async function validateAgentChoice(pending: PendingChoice, picked: string
     }
 }
 
-// showStartedAgent: with the developer, the window shows the agent's tab; out of sight, nothing moves.
-export function showStartedAgent(mode: AgentMode, result: ReviewRestartResult) {
+// showStartedAgent: with the developer, the window shows the agent's tab; out of sight, nothing moves. True when the tab was
+// shown.
+export function showStartedAgent(mode: AgentMode, result: ReviewRestartResult): boolean {
     if (mode !== "together" || !result?.tabid || result.hidden) {
-        return;
+        return false;
     }
     showTabFromHere(result.tabid);
+    return true;
 }
 
 function readPrInfo(value: any): ReviewPrInfo {

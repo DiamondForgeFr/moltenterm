@@ -17,6 +17,9 @@ import { ReviewsModel } from "./reviews-store";
 
 export type RerunPhase = "idle" | "confirm" | "sending" | "started" | "failed";
 
+// The card action's id, which is also what the row's busy says while it sends.
+const RowRunId = "rerun";
+
 export type RerunState = {
     phase: RerunPhase;
     text: string;
@@ -47,19 +50,28 @@ export function useRerunFailed(dir: string, number: number): RerunState {
             setPhase("confirm");
         },
         confirm: () => {
-            if (phase === "sending") {
+            const model = ReviewsModel.getInstance();
+            // The row and the window of the pull request share it: sent once, and busy on both while it goes.
+            if (phase === "sending" || model.rowBusy(dir, number) === RowRunId) {
                 return;
             }
+            const held = model.holdRowRun(dir, number, RowRunId);
             setPhase("sending");
             fireAndForget(async () => {
-                const { error, checks } = await ReviewsModel.getInstance().rerunFailed(dir, number);
-                if (error) {
-                    setText(error);
-                    setPhase("failed");
-                    return;
+                try {
+                    const { error, checks } = await model.rerunFailed(dir, number);
+                    if (error) {
+                        setText(error);
+                        setPhase("failed");
+                        return;
+                    }
+                    setText(phrase("reviews.ci.rerun.started", { names: checks.join(", ") }));
+                    setPhase("started");
+                } finally {
+                    if (held) {
+                        model.releaseRowRun(dir, number, RowRunId);
+                    }
                 }
-                setText(phrase("reviews.ci.rerun.started", { names: checks.join(", ") }));
-                setPhase("started");
             });
         },
         cancel,

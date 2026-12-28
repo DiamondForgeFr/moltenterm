@@ -88,6 +88,20 @@ export type ReviewsExplainSheet = {
 
 export type ReviewsGroupAsk = { dir: string; numbers: number[]; at: number };
 
+// What a pull request's row and the window its click opens run and last said, one state for both (FR-REV-040 AC-6): the
+// action that runs (a second button of the same action is busy too), what an ask answered and the task it answered, and the
+// error a plain action left. head: the pull request's head when the ask was made; an outcome is forgotten once it moves.
+export type RowRun = { busy: string; head: string; outcome: RebaseOutcome; task: PrTaskKind; error: Phrase };
+
+export const NoRowRun: RowRun = { busy: null, head: "", outcome: null, task: null, error: null };
+
+// What a run still says for the pull request as the list reads it now: an outcome goes once the head moved, except the line
+// that says the state changed (#2145), which is the card's answer to a click and the moved head is why it was said.
+export function shownOutcome(run: RowRun, head: string | undefined): RebaseOutcome {
+    const outcome = run.outcome;
+    return outcome != null && (outcome.stale || run.head === (head ?? "")) ? outcome : null;
+}
+
 export class ReviewsModel {
     private static instance: ReviewsModel = null;
 
@@ -107,6 +121,8 @@ export class ReviewsModel {
     // What a hand-off found out of date (#2145, FR-REV-022 AC22), by rebaseAskKey: the line the card keeps until its
     // next ask, as the refreshed PR may move it to another section.
     staleAtom = atom({}) as PrimitiveAtom<Record<string, Phrase>>;
+    // What each row's actions run and said, by rebaseAskKey: read by the row and by the window its click opens.
+    rowRunsAtom = atom({}) as PrimitiveAtom<Record<string, RowRun>>;
     // The PRs the developer took out of the group merge (#1108, FR-REV-024), by project folder: kept while the app
     // runs, forgotten once a PR leaves the list. Every queueable PR is in by default.
     groupOutAtom = atom({}) as PrimitiveAtom<Record<string, number[]>>;
@@ -360,13 +376,21 @@ export class ReviewsModel {
                 unstack: unstack || undefined,
                 ...(mode != null ? agentStartOf("rebase", pr.number, mode, choice.agent) : {}),
             });
-            showStartedAgent(mode, result);
+            this.showStarted(showStartedAgent(mode, result));
             outcome = rebaseOutcome(result);
         } catch (e) {
             outcome = rebaseOutcome(null, errorPhrase(e));
         }
         this.noteTask(dir, pr, "rebase", outcome);
         return outcome;
+    }
+
+    // An ask that took the developer to the agent's tab closes the window of the row, which would stay over that tab (it is
+    // drawn over the whole window); what the ask answered stays on the row (rowRunsAtom).
+    private showStarted(shown: boolean) {
+        if (shown) {
+            this.closeExplanation();
+        }
     }
 
     // noteTask records the work an agent took on a PR (#954): its row's agent line then follows it to done or stuck.
@@ -408,6 +432,124 @@ export class ReviewsModel {
             next[key] = text;
         }
         globalStore.set(this.staleAtom, next);
+    }
+
+    rowRun(key: string): RowRun {
+        return globalStore.get(this.rowRunsAtom)[key] ?? NoRowRun;
+    }
+
+    // A run with nothing left to show leaves no entry.
+    private setRowRun(key: string, patch: Partial<RowRun>) {
+        const shown = globalStore.get(this.rowRunsAtom);
+        const next = { ...(shown[key] ?? NoRowRun), ...patch };
+        const all = { ...shown };
+        if (next.busy == null && next.outcome == null && next.error == null) {
+            delete all[key];
+        } else {
+            all[key] = next;
+        }
+        globalStore.set(this.rowRunsAtom, all);
+    }
+
+    // A row's ask of an agent, or the window's: one runs at a time for a pull request, and the one that runs is busy on both.
+    // false when another runs already.
+    runRowAsk(dir: string, pr: ReviewPr, id: string, kind: PrTaskKind, fn: () => Promise<RebaseOutcome>): boolean {
+        const key = rebaseAskKey(dir, pr.number);
+        if (this.rowRun(key).busy != null) {
+            return false;
+        }
+        this.setRowRun(key, { busy: id, head: pr.headoid ?? "", outcome: null, task: kind });
+        this.noteStale(key, null);
+        fireAndForget(async () => {
+            try {
+                this.setRowRun(key, { outcome: await fn() });
+            } finally {
+                this.setRowRun(key, { busy: null });
+            }
+        });
+        return true;
+    }
+
+    // A plain action of a row or of its window: what it could not do stays on the row, even when the window that ran it closed.
+    runRowPhrase(dir: string, pr: ReviewPr, id: string, fn: () => Promise<Phrase>): boolean {
+        const key = rebaseAskKey(dir, pr.number);
+        if (this.rowRun(key).busy != null) {
+            return false;
+        }
+        this.setRowRun(key, { busy: id, error: null });
+        fireAndForget(async () => {
+            try {
+                this.setRowRun(key, { error: await fn() });
+            } catch (e) {
+                this.setRowRun(key, { error: errorPhrase(e) });
+            } finally {
+                this.setRowRun(key, { busy: null });
+            }
+        });
+        return true;
+    }
+
+    // An action that takes the developer elsewhere (leavesWindow), run from a window: the window closes first, so that nothing
+    // acts behind its scrim, and what the action could not do is told on the row, which is still there. false, with the
+    // window left open, when another action of the pull request runs.
+    leaveRow(
+        dir: string,
+        pr: ReviewPr,
+        id: string,
+        close: () => void,
+        fn: () => Promise<Phrase | boolean | void>
+    ): boolean {
+        if (this.rowBusy(dir, pr.number) != null) {
+            return false;
+        }
+        close();
+        return this.runRowPhrase(dir, pr, id, async () => {
+            const said = await fn();
+            return typeof said === "object" ? said : null;
+        });
+    }
+
+    rowBusy(dir: string, number: number): string {
+        return this.rowRun(rebaseAskKey(dir, number)).busy;
+    }
+
+    // Marking ready and re-running the checks keep their own confirmation, but they hold the row's busy while they send, so the
+    // other button of the pull request is busy too, and the same action is not sent twice. false when something runs already:
+    // the action goes on all the same (it asks, it never blocks, #943), and releases nothing.
+    holdRowRun(dir: string, number: number, id: string): boolean {
+        const key = rebaseAskKey(dir, number);
+        if (this.rowRun(key).busy != null) {
+            return false;
+        }
+        this.setRowRun(key, { busy: id });
+        return true;
+    }
+
+    releaseRowRun(dir: string, number: number, id: string) {
+        const key = rebaseAskKey(dir, number);
+        if (this.rowRun(key).busy === id) {
+            this.setRowRun(key, { busy: null });
+        }
+    }
+
+    clearRowOutcome(dir: string, number: number) {
+        const key = rebaseAskKey(dir, number);
+        if (this.rowRun(key).outcome != null) {
+            this.setRowRun(key, { outcome: null, task: null });
+        }
+    }
+
+    // forgetLeftRowRuns: what a pull request that left the list said is forgotten, unless it still runs.
+    forgetLeftRowRuns(dir: string, listed: readonly ReviewPr[]) {
+        const shown = globalStore.get(this.rowRunsAtom);
+        const here = new Set(listed.map((pr) => rebaseAskKey(dir, pr.number)));
+        const prefix = `${dir}#`;
+        const kept = Object.fromEntries(
+            Object.entries(shown).filter(([key, run]) => !key.startsWith(prefix) || here.has(key) || run.busy != null)
+        );
+        if (Object.keys(kept).length !== Object.keys(shown).length) {
+            globalStore.set(this.rowRunsAtom, kept);
+        }
     }
 
     // setInGroupMerge (#1108): a queue step's checkbox, or its card's menu, puts a PR into the group merge or takes it
@@ -598,11 +740,11 @@ export class ReviewsModel {
                     : {}),
                 ...(mode != null ? agentStartOf("finish", pr.number, mode, choice.agent) : {}),
             });
-            showStartedAgent(mode, result);
+            this.showStarted(showStartedAgent(mode, result));
             // Only the developer's own Resume shows the lead: Check the agents may reach a lead per PR (#1955), and
             // nothing opens unasked.
             if (lead != null) {
-                showLead(result);
+                this.showStarted(showLead(result));
             }
             outcome = rebaseOutcome(result, null, "finish");
         } catch (e) {
@@ -778,7 +920,7 @@ export class ReviewsModel {
                 ...investigateBlockers(pr),
                 ...(mode != null ? agentStartOf("investigate", pr.number, mode, choice.agent) : {}),
             });
-            showStartedAgent(mode, result);
+            this.showStarted(showStartedAgent(mode, result));
             const outcome = rebaseOutcome(result, null, "investigate");
             this.noteTask(dir, pr, "investigate", outcome);
             return outcome;
