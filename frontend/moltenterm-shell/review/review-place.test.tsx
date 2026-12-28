@@ -4,6 +4,7 @@
 // The place of a pull request, drawn (FR-REV-040 AC-3, AC-9): one line per level, the bar of the parts told in words, the
 // list of parts folded when the window opens, and a narrow window that keeps its words without a sideways scroll.
 
+import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { PartsList, PlaceTree } from "./review-place";
@@ -122,6 +123,14 @@ describe("the place tree", () => {
         expect(html).toContain("@max-[520px]:sr-only");
         expect(html).toContain("min-w-0");
         expect(html).not.toMatch(/overflow-x-(scroll|auto)/);
+    });
+
+    // The addresses are the ticket's and the Epic's, read from GitHub (#663): the page opens only when it is a web page.
+    it("opens a level's address through openWebLink, never through openLink", () => {
+        const source = readFileSync(new URL("./review-place.tsx", import.meta.url), "utf8");
+        expect(source).toMatch(/import \{ openWebLink \} from "\.\.\/open-web-link";/);
+        expect(source).toMatch(/fireAndForget\(\(\) => openWebLink\(url\)\)/);
+        expect(source).not.toMatch(/\bopenLink\b/);
     });
 
     it("names the group in words, and shows text as text", () => {
