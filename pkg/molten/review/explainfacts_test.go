@@ -165,6 +165,34 @@ func TestExplainFactsKeepsAPrWithoutATicketAlone(t *testing.T) {
 	}
 }
 
+// The window crashed on "closing":null, which a Go test on the struct cannot see: the JSON itself is read (#3137).
+func TestExplainFactsSendsEmptyListsNeverNull(t *testing.T) {
+	t.Parallel()
+	bare := strings.Replace(explainPrAnswer, `"closingIssuesReferences": [{"number": 11}]`, `"closingIssuesReferences": []`, 1)
+	bare = strings.Replace(bare, "Closes #11", "Part of #11", 1)
+	noParts := `{"data":{"repository":{"t11": {"number": 11, "title": "T", "state": "OPEN", "parent": {"number": 10, "title": "P", "state": "OPEN", "subIssues": null}}}}}`
+	noFiles := `{"number": 7, "title": "T", "state": "OPEN", "headRefName": "deps/postcss", "files": null, "closingIssuesReferences": null}`
+	for name, gh := range map[string]*explainGh{
+		"a ticket named by the branch": {pr: bare, issue: explainIssueAnswer},
+		"a parent without parts":       {pr: bare, issue: noParts},
+		"unreadable tickets":           {pr: bare, issue: "oops"},
+		"no ticket and no file":        {pr: noFiles},
+	} {
+		m := MakeMerger(MakeStore(t.TempDir()), gh.run, nil)
+		facts, err := m.ExplainFacts(context.Background(), ExplainFactsRequest{PrKey: PrKey{Repo: testRepo, Number: 7}, Dir: t.TempDir()})
+		if err != nil {
+			t.Fatalf("%s: ExplainFacts: %v", name, err)
+		}
+		out, err := json.Marshal(facts)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if strings.Contains(string(out), ":null") || !strings.Contains(string(out), `"closing":[]`) {
+			t.Fatalf("%s: a list is sent as null: %s", name, out)
+		}
+	}
+}
+
 func TestExplainFactsDoesNotFailWhenTheTicketsCannotBeRead(t *testing.T) {
 	t.Parallel()
 	cases := []struct {

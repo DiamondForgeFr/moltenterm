@@ -10,11 +10,11 @@ import { globalStore } from "@/app/store/jotaiStore";
 import { fireAndForget } from "@/util/util";
 import { atom, Atom, PrimitiveAtom } from "jotai";
 import { getLocale } from "../i18n/i18n";
-import { BatchRuns, queueValidated } from "../reviews/reviews-batch-client";
 import { errorPhrase, type Phrase } from "../i18n/phrase";
+import { BatchRuns, queueValidated } from "../reviews/reviews-batch-client";
 import { reviewsGet } from "../reviews/reviews-client";
-import type { RebaseOutcome } from "../reviews/reviews-model";
 import { ReviewsMerges } from "../reviews/reviews-merges";
+import type { RebaseOutcome } from "../reviews/reviews-model";
 import { removeKeptWorktree, removeLeftover, ReviewCleanupStepResult } from "./review-cleanup";
 import {
     reviewExplainFacts,
@@ -29,9 +29,9 @@ import {
     ReviewState,
     subscribeReviewState,
 } from "./review-client";
-import type { ExplainFacts } from "./review-explain-facts";
-import type { ExplainPanelTicket } from "./review-explanation-model";
+import { withLists, type ExplainFacts } from "./review-explain-facts";
 import type { PrExplanation } from "./review-explanation";
+import type { ExplainPanelTicket } from "./review-explanation-model";
 import {
     ExplanationHint,
     explanationSource,
@@ -107,7 +107,8 @@ export function rebaseAfterRead(
     v: Pick<ReviewValidateState, "rebase" | "rebasehead">,
     plan: ReviewMergePlan
 ): Pick<ReviewValidateState, "rebase" | "rebasehead"> {
-    const stale = v.rebase != null && v.rebase.phase !== "asking" && v.rebasehead != null && v.rebasehead !== plan?.headoid;
+    const stale =
+        v.rebase != null && v.rebase.phase !== "asking" && v.rebasehead != null && v.rebasehead !== plan?.headoid;
     return stale ? { rebase: undefined, rebasehead: undefined } : { rebase: v.rebase, rebasehead: v.rebasehead };
 }
 
@@ -271,12 +272,13 @@ export class ReviewValidateModel {
         }
         const current = this.inOpening(this.opening);
         try {
-            const facts = await reviewExplainFacts({
+            const answer = await reviewExplainFacts({
                 dir: pr.dir,
                 repo: pr.repo,
                 number: pr.number,
                 ticket: pr.ticket,
             });
+            const facts = withLists(answer);
             globalStore.set(this.validateAtom, (v) => (current(v) ? { ...v, facts, factsFailed: false } : v));
             if (current(globalStore.get(this.validateAtom))) {
                 this.readExplanationAgainOnANewHead();

@@ -12513,6 +12513,10 @@
                 "ofSome": "Partie de",
                 "delivers": "Livre une partie de"
             },
+            "fate": {
+                "open": "Cette PR ne termine pas le ticket #{number} : il restera ouvert après la fusion.",
+                "none": "Cette PR n'est rattachée à aucun ticket : la fusion n'en fermera aucun."
+            },
             "note": {
                 "none": "L'explication n'est pas encore écrite : voici le texte du ticket.",
                 "prtext": "L'explication n'est pas encore écrite : voici le texte de la PR, qui n'a pas de ticket.",

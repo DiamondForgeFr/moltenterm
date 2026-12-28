@@ -49,3 +49,18 @@ export type ExplainFacts = {
     tickets: ExplainTicket[];
     ticketsread: boolean;
 };
+
+// A Go list that holds nothing can come as null: the window reads lists, so a missing one is an empty one (#3137).
+export function withLists(facts: ExplainFacts): ExplainFacts {
+    if (facts == null) {
+        return facts;
+    }
+    return {
+        ...facts,
+        top: facts.top ?? [],
+        closing: facts.closing ?? [],
+        tickets: (facts.tickets ?? []).map((tk) =>
+            tk.parent ? { ...tk, parent: { ...tk.parent, parts: tk.parent.parts ?? [] } } : tk
+        ),
+    };
+}
