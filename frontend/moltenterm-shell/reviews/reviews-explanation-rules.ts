@@ -8,9 +8,13 @@ import type { CardState } from "./reviews-card-model";
 export type RowOpening = "validate" | "explanation";
 
 // A pull request that is ready to merge opens the Validate window, on its Explanation (AC-4); every other opens the window
-// with its explanation (AC-1). "Ready to merge" is the card's own word: its main action is Validate.
+// with its explanation (AC-1). "Ready to merge" is the card's own word: its main action is Validate, and Validate with
+// nothing to ask first. One the card refuses, or asks a question about ("Merge anyway / Wait" during a group merge into the
+// same base), opens the window instead: its main button is the row's button, so the question is asked there and the Validate
+// sheet, which relies on it, is never reached without it (#943: it asks, it never blocks).
 export function rowOpening(card: CardState | undefined): RowOpening {
-    return card?.primary?.id === "validate" ? "validate" : "explanation";
+    const primary = card?.primary;
+    return primary?.id === "validate" && primary.disabled == null && primary.confirm == null ? "validate" : "explanation";
 }
 
 export type EscapeStep = "mark-ready" | "rerun" | "confirm" | "close";
