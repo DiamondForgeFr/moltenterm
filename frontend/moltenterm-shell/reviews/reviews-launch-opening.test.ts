@@ -134,7 +134,10 @@ describe("the launch action's code path (#2631)", () => {
     });
 
     it("dispatches the card's Launch to the launch dialogs only", () => {
-        const card = readFileSync(new URL("frontend/moltenterm-shell/reviews/reviews-card.tsx", RepoRoot), "utf8");
+        const card = readFileSync(
+            new URL("frontend/moltenterm-shell/reviews/reviews-row-actions.tsx", RepoRoot),
+            "utf8"
+        );
         const branch = card.match(/case "launch":([\s\S]*?)return;/)?.[1];
         expect(branch?.trim()).toBe("LaunchModel.getInstance().ask(dir, launchTargetOfPr(pr));");
     });
