@@ -12088,7 +12088,19 @@
                 "staysParts": {
                     "one": "Après la fusion, le ticket #{number} reste ouvert\u00a0: il lui manque {count} partie.",
                     "other": "Après la fusion, le ticket #{number} reste ouvert\u00a0: il lui manque {count} parties."
-                }
+                },
+                "manyFinish": {
+                    "one": "La fusion termine le ticket {list}.",
+                    "other": "La fusion termine les tickets {list}."
+                },
+                "manyStay": {
+                    "one": "Le ticket {list} reste ouvert.",
+                    "other": "Les tickets {list} restent ouverts."
+                },
+                "manyNone": "La fusion ne termine aucun de ces tickets."
+            },
+            "list": {
+                "and": "{rest} et {last}"
             }
         },
         "validate": {

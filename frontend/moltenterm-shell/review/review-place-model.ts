@@ -87,6 +87,9 @@ export type PlaceInput = {
     // The ticket the pull request is for and the ones it closes (primaryTicket, closedTickets).
     primary: ExplainTicket | undefined;
     closed: readonly ExplainTicket[];
+    // Every ticket the pull request is for, the ones it does not close included; the closed ones when absent. Two or more of
+    // them make the several-tickets shape, since the ones that stay open are told too.
+    tickets?: readonly ExplainTicket[];
     // What the panel's row said of the closing of its ticket, for the time GitHub's read is not there.
     panelCloses?: boolean;
     family?: PlaceFamily;
@@ -181,6 +184,45 @@ function finishes(
     return `${head} ${tail}`;
 }
 
+// "#3111", "#3111 and #3112", "#3111, #3112 and #3113": the language's own "and" is a key, the commas are the same in both.
+function numbersList(t: Translate, numbers: number[]): string {
+    const items = numbers.map((n) => `#${n}`);
+    if (items.length < 2) {
+        return items.join("");
+    }
+    return t("review.place.list.and", { rest: items.slice(0, -1).join(", "), last: items[items.length - 1] });
+}
+
+// What the merge leaves of the tickets a pull request is for: the ones it finishes, then the ones that stay open, or that it
+// finishes none. A ticket already closed has nothing left to say, and one whose fate is not known is not told, never guessed.
+function severalEnd(t: Translate, tickets: readonly ExplainTicket[], input: PlaceInput): string {
+    const finish: number[] = [];
+    const stay: number[] = [];
+    for (const tk of tickets) {
+        if (tk.state === "closed") {
+            continue;
+        }
+        const panelCloses = tk.number === input.primary?.number ? input.panelCloses : undefined;
+        const closing = closingOf(tk, input.facts, panelCloses);
+        if (closing === "yes") {
+            finish.push(tk.number);
+        } else if (closing === "no") {
+            stay.push(tk.number);
+        }
+    }
+    if (finish.length === 0 && stay.length === tickets.length) {
+        return t("review.place.end.manyNone");
+    }
+    const said: string[] = [];
+    if (finish.length > 0) {
+        said.push(plural(t, "review.place.end.manyFinish", finish.length, { list: numbersList(t, finish) }));
+    }
+    if (stay.length > 0) {
+        said.push(plural(t, "review.place.end.manyStay", stay.length, { list: numbersList(t, stay) }));
+    }
+    return said.join(" ");
+}
+
 function levelOf(t: Translate, up: ExplainParent, depth: number, counts: ExplainCounts | undefined): PlaceLevel {
     const epic = isEpicType(up.type);
     return {
@@ -210,9 +252,10 @@ export function buildPlace(t: Translate, input: PlaceInput): PlaceView {
         depth,
     });
 
-    if (closed.length >= 2) {
-        // Several tickets: one line each, the pull request under all of them.
-        const lines: PlaceLevel[] = closed.map((tk) => ({
+    const everyTicket = input.tickets != null && input.tickets.length > closed.length ? input.tickets : closed;
+    if (everyTicket.length >= 2) {
+        // Several tickets: one line each, the pull request under all of them, and one sentence on each one's fate.
+        const lines: PlaceLevel[] = everyTicket.map((tk) => ({
             key: `ticket:${tk.number}`,
             kind: "ticket",
             word: t("review.validate.ticketRef", { number: tk.number }),
@@ -222,7 +265,7 @@ export function buildPlace(t: Translate, input: PlaceInput): PlaceView {
             me: false,
             depth: 0,
         }));
-        return { levels: [...lines, prLevel(1)], end: "" };
+        return { levels: [...lines, prLevel(1)], end: severalEnd(t, everyTicket, input) };
     }
 
     if (primary == null) {

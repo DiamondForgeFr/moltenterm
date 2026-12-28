@@ -232,7 +232,21 @@ describe("Explanation for each shape of ticket", () => {
             ["Ticket #420", "Hours are the same on each screen", 0],
             ["PR #415", "Put the logo on the PDF", 1],
         ]);
-        expect(view.place.end).toBe("");
+        expect(view.place.end).toBe("The merge finishes tickets #419 and #420.");
+    });
+
+    it("a PR for two tickets that closes only one lists both and says the other stays open", () => {
+        const f = facts({
+            closing: [419],
+            ticket: 419,
+            tickets: [
+                ticket({ number: 419, title: "Dates follow the language", type: "sf-issue" }),
+                ticket({ number: 420, title: "Hours are the same on each screen", type: "sf-issue", closes: false }),
+            ],
+        });
+        const view = buildExplanation(en, input({ facts: f }));
+        expect(view.place.levels.map((l) => l.word)).toEqual(["Ticket #419", "Ticket #420", "PR #415"]);
+        expect(view.place.end).toBe("The merge finishes ticket #419. Ticket #420 stays open.");
     });
 
     it("a PR with no ticket is told from the PR itself", () => {
@@ -509,8 +523,20 @@ describe("what the merge leaves to the ticket (#3137)", () => {
         expect(fate({})).toBe("The merge finishes sub-ticket #414.");
         expect(fate({ facts: facts({ tickets: [ticket()] }) })).toBe("The merge finishes ticket #414.");
         expect(fate({ facts: facts({ closing: [], tickets: [ticket({ state: "closed" })] }) })).toBe("");
+    });
+
+    it("says which of several tickets the merge finishes, in both languages", () => {
         const two = [ticket(), ticket({ number: 420 })];
-        expect(fate({ facts: facts({ closing: [414, 420], tickets: two }) })).toBe("");
+        expect(fate({ facts: facts({ closing: [414, 420], tickets: two }) })).toBe(
+            "The merge finishes tickets #414 and #420."
+        );
+        expect(fate({ facts: facts({ closing: [414, 420], tickets: two }) }, fr)).toBe(
+            "La fusion termine les tickets #414 et #420."
+        );
+        expect(fate({ facts: facts({ closing: [414], tickets: two }) }, fr)).toBe(
+            "La fusion termine le ticket #414. Le ticket #420 reste ouvert."
+        );
+        expect(fate({ facts: facts({ closing: [], tickets: two }) })).toBe("The merge finishes none of these tickets.");
     });
 
     it("never tells a ticket that could not be read as absent", () => {
