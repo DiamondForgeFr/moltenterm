@@ -240,6 +240,44 @@ describe("the window listens to its source only while it is open", () => {
         expect(source.stops).toBe(2);
     });
 
+    it("listens anew when the open window is validated again, and shows what the source tells for that opening", async () => {
+        const source = makeSource();
+        source.nextRead = () => Promise.resolve({ state: "writing", lang: "en" });
+        const { model } = makeModel();
+        await model.openValidate();
+        expect(source.subscriptions).toBe(1);
+        source.listener({ state: "writing", lang: "en" });
+
+        await model.openValidate();
+        expect(source.subscriptions).toBe(2);
+        expect(source.stops).toBe(1);
+        expect(explanationOf(model)).toEqual({ state: "writing", lang: "en" });
+
+        source.listener({ state: "ready", lang: "en", title: "Written" });
+        expect(explanationOf(model)?.title).toBe("Written");
+        model.closeValidate();
+        expect(source.stops).toBe(2);
+        expect(source.listener).toBeNull();
+    });
+
+    it("listens anew when a sheet request opens the window that is already open on a step", async () => {
+        const source = makeSource();
+        source.nextRead = () => Promise.resolve({ state: "writing", lang: "en" });
+        const { model } = makeModel();
+        await model.openValidate("explain");
+        const formerListener = source.listener;
+
+        await model.openValidate("merge");
+        expect(source.subscriptions).toBe(2);
+        expect(source.stops).toBe(1);
+        expect(source.listener).not.toBe(formerListener);
+
+        // The agent ends: only the listener of the opening that stands may show it, and the one of the former opening is gone.
+        source.listener({ state: "failed", lang: "en", reason: "timeout", retry: true });
+        expect(explanationOf(model)?.state).toBe("failed");
+        model.closeValidate();
+    });
+
     it("stops listening when the host that made the window is stopped", async () => {
         const source = makeSource();
         const { model } = makeModel();

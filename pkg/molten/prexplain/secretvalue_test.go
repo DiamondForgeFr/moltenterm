@@ -122,6 +122,140 @@ func TestWhatIsPlainlyNoSecretStays(t *testing.T) {
 	}
 }
 
+// A secret word glued after a lowercase prefix is a name that says it is a secret ("clientsecret", "rootpassword"); a word
+// that only has the letters in it is none ("bypass", "compass", "tokenizer", "secretary").
+func TestASecretWordAfterALowercasePrefixIsAName(t *testing.T) {
+	t.Parallel()
+	for _, line := range []string{
+		"+    clientsecret = \"abc" + "123def\"",
+		"+authtoken: Zq9" + "xK2mP7",
+		"+apitoken=ab12" + "cd34ef",
+		"+jwtsecret: \"aGVsbG8" + "gd29ybGQ\"",
+		"+githubtoken = 'abc" + "1234'",
+		"+sessionsecret: Kq9xZ2" + "mP7",
+		"+rootpassword=Tr0ub4" + "dor",
+		"+dbpasswd: s3cr3t" + "-Pa55",
+		"+backuppassphrase: \"correct horse battery" + " staple\"",
+		"+stripeapikey=abc" + "123def",
+		"+awscredentials: abc" + "123def",
+		"+  \"clientsecret\": \"abc" + "123def\",",
+	} {
+		if !secretLine(line) {
+			t.Errorf("a secret reaches the agent: %q", line)
+		}
+	}
+	for _, line := range []string{
+		"+    bypass: \"north-west-route\"",
+		"+    compass = \"north-west-route\"",
+		"+    passenger: \"Ada Lovelace\"",
+		"+    tokenizer: \"bert-base-uncased\"",
+		"+    secretary: \"Ada Lovelace\"",
+		"+    mytokenizer = \"bert-base-uncased\"",
+		"+    secretly: \"north-west-route\"",
+		"+    tokenize: \"north-west-route\"",
+		"+    TOKENIZER: \"north-west-route\"",
+		"+    tokenizer = AutoTokenizer.from_pretrained(name)",
+	} {
+		if secretLine(line) {
+			t.Errorf("taken for a secret: %q", line)
+		}
+	}
+}
+
+// A line of settings whose name says it is a secret holds a secret when the value is a bare word with nothing after it, and
+// when a call or an index is left open ("Tr(0ub4dor&3"): the value of a login is often a plain word, and a login is the one
+// thing in a line that must not leave. In code, a word that ends with what closes a value stays.
+func TestABareWordInALineOfSettingsAndAnOpenTailAreSecrets(t *testing.T) {
+	t.Parallel()
+	for _, line := range []string{
+		"+DB_PASSWORD=super" + "secret",
+		"+password: change" + "me",
+		"+      POSTGRES_PASSWORD: post" + "gres",
+		"+secret: My" + "Secret",
+		"+SESSION_SECRET=keyboard" + "cat",
+		"+export SESSION_SECRET=keyboard" + "cat",
+		"+ENV DB_PASSWORD=super" + "secret",
+		"+- password: change" + "me",
+		"+password: Tr(0ub4dor&" + "3",
+		"+password: hunter(2" + ")x",
+		"+secret=Kq[9xZ2" + "mP7",
+		"+password = Tr(0ub4dor&" + "3 # staging",
+	} {
+		if !secretLine(line) {
+			t.Errorf("a secret reaches the agent: %q", line)
+		}
+		if got := safeText(line); got != secretLineMark {
+			t.Errorf("a secret is in the text: %q -> %q", line, got)
+		}
+	}
+	for _, line := range []string{
+		"+    password: Password;",
+		"+    password: password,",
+		"+    password: passwordInput,",
+		"+    password: getPassword(user, host)",
+		"+    password: getPassword(",
+		"+    secret = os.getenv(",
+		"+    token: Optional[Dict[str, int]]",
+		"+    token: Map<String, Integer>",
+		"+    password: Promise<void>;",
+		"+    password: Field(..., min_length=8)",
+		"+    password: SecretStr = Field(default=None)",
+		"+    password: z.string().min(8),",
+		"+    secret: Secrets.get(name).value",
+		"+    password: string",
+		"+    secret: required",
+		"+    (secret: SecretValue) => run(secret)",
+		"+    const password = changed",
+	} {
+		if secretLine(line) {
+			t.Errorf("taken for a secret: %q", line)
+		}
+	}
+}
+
+// In a sentence, a word given as the password, in English or in French, is a secret; what is said of a password is not.
+func TestAPasswordGivenInASentenceIsASecretInEnglishAndInFrench(t *testing.T) {
+	t.Parallel()
+	for _, line := range []string{
+		"the password is change" + "me",
+		"\"password is change" + "me\"",
+		"Set it up: the admin password is swordfish, then log in.",
+		"Le mot de passe est change" + "me",
+		"mot de passe\u00a0: Tr0ub4dor" + "&3",
+		"Mot de passe : hunter" + "2",
+		"Le mot de passe\u00a0: sword" + "fish",
+		"Le jeton est abc" + "123def",
+		"Les mots de passe sont hunter" + "2",
+		"La cl\u00e9 est 0f3a9c1d" + "7b2e4a6f",
+	} {
+		if !secretLine(line) {
+			t.Errorf("a secret reaches the agent: %q", line)
+		}
+	}
+	for _, line := range []string{
+		"The password is required.",
+		"the password is incorrect when the lengths differ",
+		"the token is refreshed before it expires",
+		"The key is available in the settings.",
+		"the secret is optional",
+		"the password is hashed and stored",
+		"the token is expired",
+		"Le mot de passe est obligatoire.",
+		"Le mot de passe est incorrect.",
+		"Le mot de passe est requis.",
+		"Le jeton est expir\u00e9.",
+		"Le jeton est g\u00e9n\u00e9r\u00e9 \u00e0 l'ouverture.",
+		"La cl\u00e9 est stock\u00e9e dans le trousseau.",
+		"Le mot de passe est chiffr\u00e9.",
+		"Le mot de passe\u00a0: \u00e0 saisir",
+		"Le mot de passe se change dans les r\u00e9glages.",
+	} {
+		if secretLine(line) {
+			t.Errorf("taken for a secret: %q", line)
+		}
+	}
+}
+
 // What the name said about the value is judged where the word stands: a bearer or basic credential is a secret, the word
 // "basic" alone is not, and a trailer is a known one.
 func TestACredentialIsOneAndTheWordsAroundItAreNot(t *testing.T) {

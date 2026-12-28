@@ -235,8 +235,11 @@ export class ReviewValidateModel {
     }
 
     // What the window reads when it opens on a plan. Each opening has its number: what GitHub answers to a former opening
-    // never lands in the next one (loadFacts).
+    // never lands in the next one (loadFacts). The source's events are checked against the number of the opening that
+    // subscribed, so a window opened again while it is open (Validate again, a sheet request) listens anew: the former
+    // subscription would ignore every event.
     beginOpening() {
+        this.stopExplanation();
         this.opening++;
         fireAndForget(() => this.loadFacts());
         fireAndForget(() => this.loadExplanation());

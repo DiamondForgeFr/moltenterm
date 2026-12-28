@@ -684,12 +684,12 @@
         },
         "review:explainpr": {
           "type": "boolean",
-          "description": "Write the explanation of a pull request by itself when its Validate window opens, in the interface language, with the project's coding agent and no tool. The pull request's ticket, title and description, its commit messages and its changed lines (cut, secrets left out) are sent to that agent, at most 10 times an hour and 40 times a day. Off by default; a click on Explain in the window writes one explanation without it. Counts only once confirmed in MoltenTerm's own window, which asks once; a terminal cannot set it",
+          "description": "Write the explanation of a pull request by itself when its Validate window opens, in the interface language, with the project's coding agent and no tool. What is sent to that agent: the pull request's title, description, branch names and commit messages, the names of its changed files, its tickets' numbers, titles, labels and first lines, the titles of the other parts of those tickets, and its changed lines (cut, with what looks like a secret left out, and the files that usually hold secrets left out, their names too), at most 10 times an hour and 40 times a day. Off by default; a click on Explain in the window writes one explanation without it. Counts only once confirmed in MoltenTerm's own window, which asks once; a terminal cannot set it",
           "x-moltenterm": {
             "section": "agents",
             "group": "Code review",
-            "label": "Explain pull requests on their own",
-            "description": "Its ticket, text and changed lines go to your agent when the window opens. Off: one click at a time.",
+            "label": "Explain pull requests automatically",
+            "description": "Texts, names and changed lines, with what looks like a secret left out, go to your agent as the window opens.",
             "control": "toggle",
             "order": 153
           }
