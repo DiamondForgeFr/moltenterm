@@ -27,7 +27,7 @@ export function usePrAgents(dir: string, num: number): AgentSignature[] {
         if (!dir || !missing) {
             return;
         }
-        // The rail's passive ask: no GitHub read is started for it.
+        // The rail's passive ask: it forces no refresh, and starts at most the rail's own read of a pull request's threads.
         fireAndForget(async () => {
             await reviewsGet(dir, false, true);
         });

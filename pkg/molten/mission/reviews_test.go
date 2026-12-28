@@ -395,8 +395,8 @@ func TestReviewsGetPublishesReports(t *testing.T) {
 	}
 }
 
-// #688: the rail's passive ask reads GitHub only for a project whose origin is on GitHub, and never starts the
-// reports query.
+// #688: the rail's passive ask reads GitHub only for a project whose origin is on GitHub, and starts no reports query
+// when no window made it (reviews_passive_test.go has the window's).
 func TestReviewsPassiveGet(t *testing.T) {
 	t.Parallel()
 	for _, withOrigin := range []bool{false, true} {
@@ -456,7 +456,7 @@ func TestReviewsPassiveGet(t *testing.T) {
 			t.Fatalf("GitHub origin: %+v", answer)
 		}
 		if graphql.Load() != 0 {
-			t.Fatal("a passive ask never starts the reports query")
+			t.Fatal("a passive ask that no window made starts no reports query")
 		}
 	}
 }

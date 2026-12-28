@@ -139,7 +139,8 @@ func (l *routeLink) handleCi(command string, data any) (any, error) {
 }
 
 // handleFrom is handle with who asked known: a run a window starts is the developer's own (#2768), which goes ahead of the
-// agents' for a heavy-work place and may ask before it waits; a terminal's run is an agent's and queues.
+// agents' for a heavy-work place and may ask before it waits; a terminal's run is an agent's and queues. The same goes for
+// the reviews: only a window's rail ask may start the reports query (FR-REV-039, #3140).
 func (l *routeLink) handleFrom(command string, data any, caller localroute.Caller) (any, error) {
 	switch command {
 	case CiRunCommand:
@@ -156,6 +157,15 @@ func (l *routeLink) handleFrom(command string, data any, caller localroute.Calle
 		}
 		req.Developer = caller.IsUi()
 		return l.runs.Start(req)
+	case ReviewsCommand:
+		var req ReviewsRequest
+		if err := utilfn.ReUnmarshal(&req, data); err != nil {
+			return nil, err
+		}
+		// Only a window's passive ask may start a read (reviews_passive.go): the request cannot say it, a terminal's ask is
+		// answered from what the collector knows.
+		req.window = caller.IsWindow
+		return l.reviews.Get(req)
 	}
 	return l.handle(command, data)
 }

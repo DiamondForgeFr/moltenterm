@@ -8,9 +8,12 @@
 // window reads) and the language the interface really shows, "follow the system" included.
 //
 // It reads nothing of GitHub and adds no poller or timer: it hangs on the answers MoltenTerm already holds (the rail asks
-// every project passively while the window shows, reviews-followed.ts) and speaks when what they say changed. wavesrv owns
-// what it will write: the setting, the one text per pull request, head and language, the caps, the order, the forks. This
-// side only tells, and tells again when a pull request was left waiting, on the next answer of the rail.
+// every project passively while the window shows, reviews-followed.ts) and speaks when what they say changed. A pull
+// request is ready only once its review threads were read at its head, and the rail's own ask has wavesrv read them once
+// per pull request and head (pkg/molten/mission/reviews_passive.go), the panel open or not; what becomes ready while the
+// window is hidden is told when it shows again. wavesrv owns what it will write: the setting, the one text per pull
+// request, head and language, the caps, the order, the forks. This side only tells, and tells again when a pull request
+// was left waiting, on the next answer of the rail.
 // The module loads after the window is up (explanation-ahead-boot.ts), never with the startup.
 
 import { globalStore } from "@/app/store/jotaiStore";
