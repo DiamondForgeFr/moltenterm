@@ -691,47 +691,51 @@ describe("the security fix setting (FR-REV-036 AC10)", () => {
     });
 });
 
-// #3129, FR-REV-039: a pull request's text and changed lines go to the coding agent only under their own setting and
-// agreement; the ticket summaries' one promises that no file is sent, so it never covers a diff.
+// #3129, #3140, FR-REV-039: a pull request's text and changed lines go to the coding agent under their own setting, never
+// the ticket summaries'. It is on unless the developer turns it off: nothing is asked and no agreement is recorded, and
+// the three settings that still ask keep their confirmation.
 describe("the explanations' own setting (FR-REV-039)", () => {
     const tr = (key: string) => translate("en", key);
     const trFr = (key: string) => translate("fr", key);
 
-    it("sits with the code review settings, off by default, behind an explicit confirmation", () => {
+    it("sits with the code review settings, on by default, as a plain switch that asks nothing", () => {
         const setting = entry("review:explainpr");
-        expect(setting).toMatchObject({ control: "toggle", section: "agents", group: "Code review" });
-        expect(setting.defaultValue ?? false).toBe(false);
-        expect(ConfirmOnKeys.has("review:explainpr")).toBe(true);
+        expect(setting).toMatchObject({
+            control: "toggle",
+            section: "agents",
+            group: "Code review",
+            defaultValue: true,
+        });
+        expect(ConfirmOnKeys.has("review:explainpr")).toBe(false);
+        expect(ConfirmConsentKeys["review:explainpr"]).toBeUndefined();
+        expect(consentMeta("review:explainpr", true, 1234)).toBeNull();
+        expect(confirmedOn("review:explainpr", true, {})).toBe(true);
+        expect(confirmedOn("review:explainpr", false, {})).toBe(false);
+        for (const key of ["boss:autoapprove", "companion:ticketsummaries", "review:securityfix"]) {
+            expect(ConfirmOnKeys.has(key), key).toBe(true);
+            expect(ConfirmConsentKeys[key], key).toBeDefined();
+        }
         for (const translateTo of [tr, trFr]) {
-            for (const part of ["label", "description", "confirm", "confirmOn", "confirmCancel"]) {
+            for (const part of ["label", "description"]) {
                 const key = `settings.items.review:explainpr.${part}`;
                 expect(translateTo(key), key).not.toBe(key);
+            }
+            for (const part of ["confirm", "confirmOn", "confirmCancel"]) {
+                const key = `settings.items.review:explainpr.${part}`;
+                expect(translateTo(key), key).toBe(key);
             }
         }
     });
 
-    it("has its own agreement, never the ticket summaries'", () => {
-        expect(ConfirmConsentKeys["review:explainpr"]).toBe("molten:explainpr");
-        expect(ConfirmConsentKeys["review:explainpr"]).not.toBe(ConfirmConsentKeys["companion:ticketsummaries"]);
-        expect(consentMeta("review:explainpr", true, 1234)).toEqual({ "molten:explainpr": 1234 });
-        expect(consentMeta("review:explainpr", false, 1234)).toEqual({ "molten:explainpr": null });
-        expect(confirmedOn("review:explainpr", true, { "molten:explainpr": 1234 })).toBe(true);
-        expect(confirmedOn("review:explainpr", true, {})).toBe(false);
-        expect(confirmedOn("review:explainpr", true, { "molten:ticketsummaries": 1234 })).toBe(false);
-        expect(confirmedOn("review:explainpr", false, { "molten:explainpr": 1234 })).toBe(false);
-        expect(confirmedOn("companion:ticketsummaries", true, { "molten:explainpr": 1234 })).toBe(false);
-    });
-
-    it("is named by what it does and refused in the words of what stays", () => {
+    it("is named by what it does", () => {
         expect(tr("settings.items.review:explainpr.label")).toBe("Explain pull requests automatically");
         expect(trFr("settings.items.review:explainpr.label")).toBe("Expliquer les PR automatiquement");
-        expect(tr("settings.items.review:explainpr.confirmCancel")).toBe("Only when I click");
-        expect(trFr("settings.items.review:explainpr.confirmCancel")).toBe("Seulement quand je clique");
     });
 
     it("says what is sent, when and how often, in both languages", () => {
-        const en = tr("settings.items.review:explainpr.confirm");
+        const en = tr("settings.items.review:explainpr.description");
         for (const piece of [
+            "As soon as a pull request is ready to merge, or when its Validate window opens",
             "title, description and branch names of the pull request",
             "commit messages",
             "names of its changed files",
@@ -743,12 +747,14 @@ describe("the explanations' own setting (FR-REV-039)", () => {
             "10 times an hour",
             "40 times a day",
             "no tool",
+            "from a fork is written only when its window opens",
             "Explain button",
         ]) {
             expect(en, piece).toContain(piece);
         }
-        const fr = trFr("settings.items.review:explainpr.confirm");
+        const fr = trFr("settings.items.review:explainpr.description");
         for (const piece of [
+            "Dès qu'une pull request est prête à fusionner, ou quand sa fenêtre Valider s'ouvre",
             "titre, la description et les noms de branches de la pull request",
             "messages de commit",
             "noms de ses fichiers modifiés",
@@ -760,9 +766,44 @@ describe("the explanations' own setting (FR-REV-039)", () => {
             "10 fois par heure",
             "40 fois par jour",
             "aucun outil",
+            "d'un fork n'est écrite qu'à l'ouverture de sa fenêtre",
             "bouton Expliquer",
         ]) {
             expect(fr, piece).toContain(piece);
         }
+        expect(fr).not.toMatch(/ :/);
+    });
+
+    it("tells in the byline's tip what was sent and where to turn it off, a no-break space before a French colon", () => {
+        const en = tr("review.validate.bylineTip");
+        for (const piece of [
+            "Sent to your coding agent",
+            "no tool",
+            "title, description and branch names of the pull request",
+            "commit messages",
+            "names of its changed files",
+            "first lines of its tickets",
+            "changed lines",
+            "what looks like a secret left out",
+            "Settings › Agents › Code review",
+        ]) {
+            expect(en, piece).toContain(piece);
+        }
+        const fr = trFr("review.validate.bylineTip");
+        for (const piece of [
+            "Envoyé à votre agent de code",
+            "aucun outil",
+            "titre, la description et les noms de branches de la pull request",
+            "messages de commit",
+            "noms de ses fichiers modifiés",
+            "premières lignes de ses tickets",
+            "lignes modifiées",
+            "sans ce qui ressemble à un secret",
+            "Réglages › Agents › Revue de code",
+        ]) {
+            expect(fr, piece).toContain(piece);
+        }
+        expect(fr).toContain("\u00a0:");
+        expect(fr).not.toMatch(/ :/);
     });
 });

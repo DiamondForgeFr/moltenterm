@@ -350,8 +350,9 @@ var settings = []Setting{
 	{Key: "review:validategreenonly", Section: SectionAgents, Group: "Code review", Label: "Validate only once CI is green", Description: "Off: a PR whose checks still run can be validated; the merge queue merges it once green.", Control: ControlToggle},
 	// Agents, Code review (FR-REV-036 AC10, #2589): the one setting that lets MoltenTerm start an agent without a click.
 	{Key: "review:securityfix", Section: SectionAgents, Group: "Code review", Label: "Fix a shared security block on its own", Description: "A shared advisory gets one ticket and one agent, started for you. Its ids are looked up on GitHub and OSV.", Control: ControlToggle},
-	// Agents, Code review (FR-REV-039, #3129): its own agreement, apart from the ticket summaries', since a diff leaves the computer.
-	{Key: "review:explainpr", Section: SectionAgents, Group: "Code review", Label: "Explain pull requests automatically", Description: "Texts, names and changed lines, with what looks like a secret left out, go to your agent as the window opens.", Control: ControlToggle},
+	// Agents, Code review (FR-REV-039, #3129, #3140): on unless turned off, with no question asked; its own setting, apart from
+	// the ticket summaries', since a diff leaves the computer.
+	{Key: "review:explainpr", Section: SectionAgents, Group: "Code review", Label: "Explain pull requests automatically", Description: "Texts and changed lines, with what looks like a secret left out, go to your agent once a PR is ready to merge.", Control: ControlToggle, Default: true},
 	// General, Language (FR-I18N-001): listed last so the rows above keep their order.
 	{Key: "app:language", Section: SectionGeneral, Group: "Language", Label: "Interface language", Description: "The language of menus, panels and dialogs. Applies at once.", Control: ControlSelect, OptionsFrom: OptionsLanguages, UnsetLabel: "Same as the system"},
 	// Agents, Coding agent (#845): the default of the Agent option in the panels that start an agent.

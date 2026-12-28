@@ -57,8 +57,8 @@ async function answerOf(
     return client.askExplanation({ ...requestOf(pr, lang, hint), ...how });
 }
 
-// read: the window is open on the pull request, so wavesrv writes the text by itself when the developer agreed to it
-// (the ticket summaries) and the cap allows. ask: the developer's click, for this pull request alone.
+// read: the window is open on the pull request, so wavesrv writes the text by itself unless the developer turned the
+// explanations off, and while the cap allows. ask: the developer's click, for this pull request alone.
 export const WiredExplanationSource: ExplanationSource = {
     read(pr, hint) {
         return answerOf(pr, getLocale(), hint, { auto: true });

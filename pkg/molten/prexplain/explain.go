@@ -13,10 +13,10 @@
 //
 // The text is written once per repository, pull request, head commit, hash of the text read and language, and kept on
 // disk. A new commit or an edited ticket makes a new one; until it is written, the former text comes back marked stale.
-// It is written by itself only when the developer turned on the explanations (their own setting and agreement,
-// review:explainpr, never the ticket summaries': a diff leaves the computer) and under a cap per hour and per day; the
-// developer's click asks for one pull request alone, works without the setting and is not counted by the cap. At most one
-// run per pull request at a time.
+// It is written by itself unless the developer turned the explanations off (their own setting, review:explainpr, never the
+// ticket summaries': a diff leaves the computer): as soon as MoltenTerm sees the pull request ready to merge (Ahead, #3140),
+// and when its window opens. Both run under a cap per hour and per day; the developer's click asks for one pull request
+// alone, works with the setting off and is not counted by the cap. At most one run per pull request at a time.
 package prexplain
 
 import (
@@ -131,10 +131,11 @@ type GetRequest struct {
 	// Tickets are the numbers of the tickets the window knows the pull request belongs to, read besides those GitHub
 	// says it closes (maxTickets at most).
 	Tickets []int `json:"tickets,omitempty"`
-	// Auto: the window is open on the pull request. The text is written by itself when the developer agreed to it.
+	// Auto: the window is open on the pull request. The text is written by itself unless the developer turned the
+	// explanations off.
 	Auto bool `json:"auto,omitempty"`
-	// Explain: the developer's click. The text is written for this pull request, agreement or not, and the cap does not
-	// count it.
+	// Explain: the developer's click. The text is written for this pull request, the setting on or off, and the cap does
+	// not count it.
 	Explain bool `json:"explain,omitempty"`
 }
 
@@ -154,8 +155,8 @@ type Env struct {
 	ValidDir func(dir string) bool
 	// Agent is the project's coding agent when it has a text-only form; "" when none can write the text.
 	Agent func(dir string) string
-	// ExplainOn: the developer turned the explanations on and confirmed it (ExplainAgreed): their own setting and
-	// agreement, never the ticket summaries'.
+	// ExplainOn: the explanations are not turned off (ExplainSetting): their own setting, never the ticket summaries'. A
+	// nil ExplainOn writes nothing by itself.
 	ExplainOn func() bool
 	// RunPrint runs that agent's text-only form on the prompt, in no project's folder.
 	RunPrint func(ctx context.Context, agent string, prompt string) ([]byte, error)
@@ -208,6 +209,9 @@ type prState struct {
 	// older are the heads a later read replaced: a window that still shows one is on an older head than GitHub's, and the
 	// fresh head wins over what it says.
 	older map[string]bool
+	// aheadTries counts, for each head, the runs started ahead of any window (Ahead) in this run of the app: a head is
+	// tried maxAheadTries times at most, whatever ended them, so nothing a pull request does can make them a loop.
+	aheadTries map[string]int
 }
 
 // job is one run for a pull request: read the sources, then write.
@@ -217,10 +221,14 @@ type job struct {
 	lang    string
 	agent   string
 	tickets []int
-	// readOnly: only the sources are read, to see whether the text still fits them; no agent runs. It is allowed with no
-	// agreement for a pull request that has a text already. Under the service's lock only: a click turns it off.
+	// readOnly: only the sources are read, to see whether the text still fits them; no agent runs. It is allowed with the
+	// explanations off for a pull request that has a text already. Under the service's lock only: a click turns it off.
 	readOnly bool
 	explicit bool
+	// ahead: the head Mission Control saw ready to merge when the run was started ahead of any window (Ahead). "" for a
+	// run a window asked for. The run ends without writing when what it reads is not that head, an open pull request that
+	// is not a draft, from this repository.
+	ahead string
 	// writing: the run passed the cap and is at the agent, which the window shows. A read that finds nothing to write is
 	// not shown.
 	writing bool
@@ -274,8 +282,8 @@ func (s *Service) runTimeout() time.Duration {
 
 // Get answers a pull request's explanation at once, from what is known: the text of this head and this content, else the
 // former text marked stale, else the state. When the window asks to write (the developer's click, or Auto with the
-// developer's agreement), it starts a run in the background that reads the sources and writes the text; the run tells
-// the windows by a Signal when the answer changed.
+// explanations not turned off), it starts a run in the background that reads the sources and writes the text; the run
+// tells the windows by a Signal when the answer changed.
 func (s *Service) Get(req GetRequest) Explanation {
 	lang := milestones.CleanLang(req.Lang)
 	req.Repo = strings.TrimSpace(req.Repo)
@@ -287,17 +295,21 @@ func (s *Service) Get(req GetRequest) Explanation {
 		return Explanation{State: StateNone}
 	}
 	req.HeadOid = cleanOid(req.HeadOid)
-	agreed := s.env.ExplainOn != nil && s.env.ExplainOn()
+	on := s.explainOn()
 	agent := ""
 	if s.env.Agent != nil && s.env.RunPrint != nil {
 		agent = s.env.Agent(dir)
 	}
-	out, start := s.look(req, dir, lang, agreed, agent)
+	out, start := s.look(req, dir, lang, on, agent)
 	if start != nil {
 		s.background.Add(1)
 		go s.runJob(start)
 	}
 	return out
+}
+
+func (s *Service) explainOn() bool {
+	return s.env.ExplainOn != nil && s.env.ExplainOn()
 }
 
 func (s *Service) cleanDir(dir string) (string, bool) {
@@ -312,7 +324,7 @@ func (s *Service) cleanDir(dir string) (string, bool) {
 	return dir, true
 }
 
-func (s *Service) look(req GetRequest, dir string, lang string, agreed bool, agent string) (Explanation, *job) {
+func (s *Service) look(req GetRequest, dir string, lang string, on bool, agent string) (Explanation, *job) {
 	s.lock.Lock()
 	defer s.lock.Unlock()
 	s.loadLocked()
@@ -322,7 +334,7 @@ func (s *Service) look(req GetRequest, dir string, lang string, agreed bool, age
 	head, hash := pr.believed(req.HeadOid)
 	exact, former, failed := s.findLocked(pk, lang, head, hash)
 	explicit := req.Explain
-	auto := req.Auto && agreed
+	auto := req.Auto && on
 	capped := s.cappedLocked(now)
 	if pr.run != nil && explicit {
 		// A click that finds the read-only check of a window running turns it into the run that writes: the check would
@@ -341,7 +353,7 @@ func (s *Service) look(req GetRequest, dir string, lang string, agreed bool, age
 	busy := false
 	write := (explicit || auto) && agent != ""
 	// What is read of the forge is sent nowhere, so a window that opens on a pull request that has a text already may read
-	// it with no agreement, to tell the text as former when the head moved or the ticket was edited. No agent runs.
+	// it with the explanations off, to tell the text as former when the head moved or the ticket was edited. No agent runs.
 	see := req.Auto && !write && (exact != nil || former != nil)
 	if (write || see) && pr.run == nil {
 		// A fresh read is trusted for a minute; the developer's click reads again when the window shows another head.

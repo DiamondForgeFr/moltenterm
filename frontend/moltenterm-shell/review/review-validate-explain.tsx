@@ -212,7 +212,11 @@ export function ExplainStep(props: ExplainStepProps) {
                 </div>
             ) : null}
             {view.byline ? (
-                <p className="mt-3 mb-0 text-11 text-muted" data-testid="validate-byline">
+                <p
+                    className="mt-3 mb-0 text-11 text-muted"
+                    data-testid="validate-byline"
+                    data-tip={view.bylineTip || undefined}
+                >
                     {view.byline}
                 </p>
             ) : null}

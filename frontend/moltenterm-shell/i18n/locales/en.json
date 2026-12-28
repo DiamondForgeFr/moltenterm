@@ -1378,10 +1378,7 @@
             },
             "review:explainpr": {
                 "label": "Explain pull requests automatically",
-                "description": "The ticket, texts and changed lines go to your agent as the window opens. Off: only when you click.",
-                "confirm": "Turned on, when you open the Validate window of a pull request, your project's coding agent writes its explanation in the interface language, with a small model and no tool. What is sent to it: the title, description and branch names of the pull request, its commit messages, the names of its changed files, the number, title, labels and first lines of its tickets, the titles of the other parts of those tickets, and the changed lines, cut to a fixed size, with what looks like a secret left out, and the files that usually hold secrets left out, their names too. Never your other files. It writes again when a new commit or an edited ticket changes the text, at most 10 times an hour and 40 times a day, counted in the agent's use. Without this setting, the Explain button in the window still writes one explanation, for that pull request only.",
-                "confirmOn": "Turn it on",
-                "confirmCancel": "Only when I click"
+                "description": "As soon as a pull request is ready to merge, or when its Validate window opens, your project's coding agent writes its explanation in the interface language, with a small model and no tool. What is sent to it: the title, description and branch names of the pull request, its commit messages, the names of its changed files, the number, title, labels and first lines of its tickets, the titles of the other parts of those tickets, and the changed lines, cut to a fixed size, with what looks like a secret left out, and the files that usually hold secrets left out, their names too. Never your other files. It writes again when a new commit or an edited ticket changes the text, at most 10 times an hour and 40 times a day, counted in the agent's use. A pull request from a fork is written only when its window opens. Off: nothing is written by itself, and the Explain button in the window still writes one explanation, for that pull request only."
             },
             "app:newviewopen": {
                 "label": "When a new view opens",
@@ -12500,6 +12497,7 @@
             },
             "byAgent": "by {agent}",
             "byline": "Written by your coding agent, from the ticket and the pull request",
+            "bylineTip": "Sent to your coding agent, with no tool: the title, description and branch names of the pull request, its commit messages, the names of its changed files, the number, title, labels and first lines of its tickets, and the changed lines, cut to a fixed size, with what looks like a secret left out. To turn this off: Settings › Agents › Code review.",
             "kind": {
                 "fix": "Fix",
                 "feature": "Feature",
@@ -12529,7 +12527,7 @@
                 "explain": "Explain in {language}",
                 "askAgain": "Explain again in {language}",
                 "retry": "Try again",
-                "sends": "Sends the pull request's title, description, branch names and commit messages, the names of its changed files, its tickets' titles, labels and texts, and its changed lines (cut, with what looks like a secret left out) to your project's coding agent. Settings › Agents › Code review can have it done as the window opens.",
+                "sends": "Sends the pull request's title, description, branch names and commit messages, the names of its changed files, its tickets' titles, labels and texts, and its changed lines (cut, with what looks like a secret left out) to your project's coding agent. Settings › Agents › Code review turns off the explanations that write themselves.",
                 "failedWhy": "The explanation could not be written: {why} Here is the ticket's text.",
                 "why": {
                     "agent": "no agent can write it here.",

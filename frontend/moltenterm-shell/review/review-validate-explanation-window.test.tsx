@@ -276,6 +276,38 @@ describe("the explanation's states, with an agent that can write it", () => {
         }
     });
 
+    // FR-REV-039 AC-5 (#3140): a text that was written already says, in the tip of its byline, what was sent to the agent
+    // and where to turn that off, in the language the window shows.
+    it("tells in the tip of the byline what was sent and where to turn it off", () => {
+        const Tip = {
+            en: ["Sent to your coding agent", "no tool", "Settings \u203a Agents \u203a Code review"],
+            fr: [
+                "Envoy\u00e9 \u00e0 votre agent de code",
+                "sans aucun outil",
+                "R\u00e9glages \u203a Agents \u203a Revue de code",
+            ],
+        };
+        for (const lang of ["en", "fr"] as const) {
+            setExplanationSource(fakeSource);
+            for (const explanation of [Written, { ...Written, stale: true }]) {
+                const html = render(explanation, lang);
+                const tag = html.match(/<p[^>]*data-testid="validate-byline"[^>]*>/)?.[0] ?? "";
+                const tip = tag.match(/data-tip="([^"]*)"/)?.[1] ?? "";
+                for (const part of Tip[lang]) {
+                    expect(tip).toContain(part);
+                }
+                if (lang === "fr") {
+                    expect(tip).not.toMatch(/ :/);
+                    expect(tip).toContain("\u00a0:");
+                }
+            }
+            for (const explanation of [undefined, { state: "writing" } as PrExplanation]) {
+                expect(render(explanation, lang)).not.toMatch(/data-testid="validate-byline"/);
+            }
+            setExplanationSource(null);
+        }
+    });
+
     it("says what a click sends, to the coding agent, on every button that asks", () => {
         for (const lang of ["en", "fr"] as const) {
             setExplanationSource(fakeSource);

@@ -4,47 +4,26 @@
 package prexplain
 
 import (
-	"context"
-	"time"
-
-	"github.com/wavetermdev/waveterm/pkg/waveobj"
 	"github.com/wavetermdev/waveterm/pkg/wconfig"
-	"github.com/wavetermdev/waveterm/pkg/wstore"
 )
 
-// The explanations have their own setting and their own agreement, apart from the ticket summaries': the summaries'
-// agreement promises that "only each ticket's number, title and first lines are sent, never your files", which cannot
-// cover the changed lines of a pull request. Off by default; the developer's click on "Explain" still writes one
-// explanation for its pull request without it.
-const (
-	// ExplainSettingKey is the setting, Settings › Agents › Code review. Must match wconfig.ConfigKey_ReviewExplainPr.
-	ExplainSettingKey = "review:explainpr"
-	// ExplainConsentKey is the developer's agreement, written by the window in the client's meta when he turns the setting
-	// on with its confirmation, removed when he turns it off. A terminal cannot write molten:* keys on the client
-	// (pkg/molten/metaguard) nor set review:explainpr (pkg/wshrpc/wshserver configguard); an agent writing settings.json by
-	// hand gets the setting without the agreement, which counts as off. Must match
-	// frontend/moltenterm-shell/settings/settings-catalog.ts ConfirmConsentKeys.
-	ExplainConsentKey = "molten:explainpr"
+// ExplainSettingKey is the setting, Settings › Agents › Code review. Must match wconfig.ConfigKey_ReviewExplainPr.
+//
+// The explanations are on when the setting is unset and off only when it says false (#3140, FR-REV-039): the developer
+// is asked nothing, and turning it off is one click on the setting. It is their own setting, never the ticket summaries':
+// those promise that no file is sent, which cannot cover the changed lines of a pull request. A terminal cannot set it
+// (pkg/wshrpc/wshserver configguard), so no agent turns it on over a developer's off, or off to hide what it spent. When
+// it is off nothing is written by itself, ahead or as a window opens; the developer's click on "Explain" still writes one
+// explanation for its pull request.
+const ExplainSettingKey = "review:explainpr"
 
-	clientReadTimeout = 5 * time.Second
-)
-
-// ExplainAgreed: the setting and the developer's agreement agree.
-func ExplainAgreed(setting bool, clientMeta map[string]any) bool {
-	if !setting {
-		return false
-	}
-	at, ok := clientMeta[ExplainConsentKey].(float64)
-	return ok && at > 0
+// ExplainSetting: whether the setting, as the developer left it, lets the explanations be written by themselves. Unset is
+// on; only an explicit false is off.
+func ExplainSetting(setting *bool) bool {
+	return setting == nil || *setting
 }
 
-// ExplainOn: the developer turned the explanations on and confirmed it, as wavesrv reads it now.
+// ExplainOn: the explanations are on, as wavesrv reads the setting now.
 func ExplainOn() bool {
-	if !wconfig.GetWatcher().GetFullConfig().Settings.ReviewExplainPr {
-		return false
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), clientReadTimeout)
-	defer cancel()
-	client, err := wstore.DBGetSingleton[*waveobj.Client](ctx)
-	return err == nil && client != nil && ExplainAgreed(true, client.Meta)
+	return ExplainSetting(wconfig.GetWatcher().GetFullConfig().Settings.ReviewExplainPr)
 }

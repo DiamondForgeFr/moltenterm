@@ -307,7 +307,6 @@ func TestTheQueryAsksTheTypesOfTheTicketAndItsParent(t *testing.T) {
 func TestAChangeOfWhatIsClosedMakesANewText(t *testing.T) {
 	t.Parallel()
 	f := makeFixture(t)
-	f.setAgreed(true)
 	f.gh.update(func(g *fakeGh) { deliverAPart(g, 7, 41) })
 	f.getSettled(auto)
 	if f.agent.count() != 1 {

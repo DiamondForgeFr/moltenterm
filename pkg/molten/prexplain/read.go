@@ -121,8 +121,15 @@ type ghPr struct {
 	ChangedFiles int         `json:"changedFiles"`
 	Additions    int         `json:"additions"`
 	Deletions    int         `json:"deletions"`
-	// IsCrossRepository: the head branch is in a fork, so its name is a stranger's.
-	IsCrossRepository bool `json:"isCrossRepository"`
+	// IsCrossRepository: the head branch is in a fork, so its name is a stranger's. A pointer: an answer that does not say
+	// is not one that says no (fromFork).
+	IsCrossRepository *bool `json:"isCrossRepository"`
+}
+
+// fromFork: the pull request's head is in a fork, or gh did not say that it is not. A stranger's branch name and a
+// stranger's pull request are the doubt's side.
+func (pr ghPr) fromFork() bool {
+	return pr.IsCrossRepository == nil || *pr.IsCrossRepository
 }
 
 type ghIssue struct {
@@ -173,6 +180,9 @@ type sources struct {
 	additions    int
 	deletions    int
 	hash         string
+	// fork: the head is in a fork, or gh did not say that it is not (ghPr.fromFork). Not part of the hash: it changes no
+	// word of the text.
+	fork bool
 }
 
 // delivery: deliveryNone when no ticket was read, deliveryPart when the pull request leaves a ticket it reads open (it
@@ -238,6 +248,7 @@ func readSources(ctx context.Context, gh ghFunc, dir string, repo string, number
 		body:         plainBody(pr.Body, maxPrBodyLines, maxPrBodyRunes),
 		state:        knownState(pr.State, "open", "closed", "merged"),
 		draft:        pr.IsDraft,
+		fork:         pr.fromFork(),
 		commitsTotal: len(pr.Commits),
 		changedFiles: max(0, pr.ChangedFiles),
 		additions:    max(0, pr.Additions),
@@ -272,7 +283,7 @@ func closingOf(repo string, pr ghPr) []int {
 // branchTicket is ticketOfBranch for a branch of this repository: the name of a branch in a fork is anybody's, so a pull
 // request from a fork never takes its ticket from it.
 func branchTicket(dir string, closing []int, pr ghPr) int {
-	if pr.IsCrossRepository {
+	if pr.fromFork() {
 		return 0
 	}
 	return ticketOfBranch(dir, closing, pr.HeadRefName)

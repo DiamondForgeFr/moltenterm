@@ -86,7 +86,7 @@ func livePublish(sig Signal) {
 }
 
 // Live is wavesrv's service: the user's gh, the project's coding agent in its text-only form, the explanations' own
-// setting and agreement, the store in MoltenTerm's own data folder.
+// setting, the store in MoltenTerm's own data folder.
 func Live() *Service {
 	return MakeService(Env{
 		Gh:        milestones.RunGh,
@@ -108,14 +108,21 @@ func (s *Service) route() localroute.Route {
 		Id:     RouteId,
 		Policy: localroute.Policy{Default: localroute.AllowWindow},
 		Handler: func(_ context.Context, command string, _ localroute.Caller, data any) (any, error) {
-			if command != GetCommand {
-				return nil, fmt.Errorf("unknown prexplain command %q", command)
+			switch command {
+			case GetCommand:
+				var req GetRequest
+				if err := utilfn.ReUnmarshal(&req, data); err != nil {
+					return nil, err
+				}
+				return s.Get(req), nil
+			case AheadCommand:
+				var req AheadRequest
+				if err := utilfn.ReUnmarshal(&req, data); err != nil {
+					return nil, err
+				}
+				return s.Ahead(req), nil
 			}
-			var req GetRequest
-			if err := utilfn.ReUnmarshal(&req, data); err != nil {
-				return nil, err
-			}
-			return s.Get(req), nil
+			return nil, fmt.Errorf("unknown prexplain command %q", command)
 		},
 	}
 }

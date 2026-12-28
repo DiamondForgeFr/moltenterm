@@ -41,8 +41,8 @@ func TestMoltenConsentConfigCallers(t *testing.T) {
 		{wconfig.ConfigKey_ReviewSecurityFix: true},
 		{wconfig.ConfigKey_ReviewSecurityFix: false},
 		{"term:fontsize": 12, wconfig.ConfigKey_ReviewSecurityFix: nil},
-		// #3129: sending a pull request's text and changed lines to the agent without a click is the developer's consent; an
-		// agent can neither give it to itself nor take it back.
+		// #3129, #3140: sending a pull request's text and changed lines to the agent without a click is on until the developer
+		// turns it off, and the choice is his: an agent can neither turn it on over his off nor off to hide what it spent.
 		{wconfig.ConfigKey_ReviewExplainPr: true},
 		{wconfig.ConfigKey_ReviewExplainPr: false},
 		{"term:fontsize": 12, wconfig.ConfigKey_ReviewExplainPr: nil},

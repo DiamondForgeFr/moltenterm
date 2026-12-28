@@ -68,6 +68,9 @@ export type ExplanationView = {
     done: string;
     // One quiet line, always with a written text: it is the coding agent's word, never MoltenTerm's. "" with none.
     byline: string;
+    // The byline's tip (FR-REV-039 AC-5): what was sent to the agent, and where to turn the writing by itself off. "" with
+    // no byline.
+    bylineTip: string;
     tickets: ExplainTicketLine[];
     note?: ExplainNote;
     tech: ExplainTechRow[];
@@ -410,6 +413,7 @@ export function buildExplanation(t: Translate, input: ExplainInput): Explanation
         goal: written?.goal?.trim() || fallbackGoal,
         done: written?.done?.trim() ?? "",
         byline: written != null ? t("review.validate.byline") : "",
+        bylineTip: written != null ? t("review.validate.bylineTip") : "",
         tickets: many
             ? closed.map((tk) => ({
                   number: tk.number,
