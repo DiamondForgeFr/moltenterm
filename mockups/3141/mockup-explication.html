@@ -180,11 +180,29 @@ h2{margin:8px 0 0;font-size:20px;line-height:27px;font-weight:600;letter-spacing
 .state span{color:var(--t2)} .hd{padding-bottom:12px;border-bottom:1px solid var(--l1)}
 .bd{min-height:0} .ft .left{margin-right:0} .ft .sp{flex:1}
 .b.q{border-color:transparent;color:var(--t2)}
+.place{margin:0 0 18px;padding:0 0 14px;border-bottom:1px solid var(--l1);font-size:12px;line-height:20px}
+.place ol{margin:0;padding:0;list-style:none}
+.lv{display:flex;gap:8px;align-items:baseline;min-width:0;padding:2px 0}
+.lv .w{flex:none;color:var(--t3)} .lv .n{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--t2)}
+.lv .c{flex:none;margin-left:auto;padding-left:8px;color:var(--t3)}
+.lv.d1{padding-left:18px} .lv.d2{padding-left:36px} .lv.d1,.lv.d2{position:relative}
+.lv.d1::before,.lv.d2::before{content:"";position:absolute;top:-4px;width:9px;height:16px;border:solid var(--l2);border-width:0 0 1px 1px}
+.lv.d1::before{left:4px} .lv.d2::before{left:22px}
+.lv.me .n{color:var(--t1);font-weight:600} .lv.me .w{color:var(--action-t)}
+.pips{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin-top:8px}
+.pip{width:26px;height:6px;border-radius:3px;background:var(--l2)} .pip.ok{background:var(--ready)} .pip.me{background:var(--action)}
+.pips .lnk{margin-left:8px}
+.parts{margin:8px 0 0;padding:0;list-style:none}
+.parts li{display:flex;gap:8px;align-items:center;padding:6px 0;border-top:1px solid var(--l1);color:var(--t2)}
+.parts .n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .parts .me{color:var(--t1);font-weight:600}
+.parts .m{flex:none;width:14px;text-align:center} .parts .s{flex:none;color:var(--t3);font-weight:400}
+.narrow .lv .c{display:none}
 </style>
 </head>
 <body>
 <div class="ctl" aria-label="Réglages de la maquette">
     <div data-g="kase"><span>Ligne cliquée</span><button data-v="stopped">Agent arrêté</button><button data-v="working">Agent au travail</button><button data-v="red">Test en échec</button><button data-v="ready">Prête à fusionner</button></div>
+    <div data-g="place"><span>Place de la PR</span><button data-v="epicpart">Épique, ticket en 5 parties</button><button data-v="part">Ticket en 5 parties</button><button data-v="sub">Sous-tâche</button><button data-v="epic">Ticket d'une épique</button><button data-v="alone">Ticket seul</button></div>
     <div data-g="theme"><span>Thème</span><button data-v="dark">Sombre</button><button data-v="light">Clair</button></div>
     <div data-g="width"><span>Largeur</span><button data-v="wide">Normale</button><button data-v="narrow">Étroite</button></div>
 </div>
@@ -211,7 +229,26 @@ const ic = (n) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${P[n]}
 const dom = '<span class="dom" aria-hidden="true"><i></i><i></i><i></i><i></i></span>';
 const $ = (id) => document.getElementById(id);
 const q = new URLSearchParams(location.search);
-const S = { kase: q.get("kase") || "stopped", theme: q.get("theme") || "dark", width: q.get("width") || "wide" };
+const S = { kase: q.get("kase") || "stopped", theme: q.get("theme") || "dark", width: q.get("width") || "wide", place: q.get("place") || "epicpart" };
+let parts = q.get("parts") === "1";
+const Epic = ["Épique #3067", "Lire et piloter un agent comme une conversation", "2 tickets terminés sur 6"];
+const Me = "Lire une session, sans répondre";
+const Tk = ["Ticket #3069", "La conversation d'une session Claude Code"];
+const Places = {
+    epicpart: { lv: [Epic, [...Tk, "3 parties fusionnées sur 5"], ["PR #3086", Me, "Partie 4 sur 5"]], parts: true, end: "Après la fusion, le ticket #3069 reste ouvert\u00a0: il lui manque une partie." },
+    part: { lv: [[...Tk, "3 parties fusionnées sur 5"], ["PR #3086", Me, "Partie 4 sur 5"]], parts: true, end: "Après la fusion, le ticket #3069 reste ouvert\u00a0: il lui manque une partie." },
+    sub: { lv: [["Ticket #3060", "Suivre un agent sans son terminal", "1 sous-tâche terminée sur 3"], ["Sous-tâche #3069", "La conversation d'une session Claude Code", ""], ["PR #3086", Me, ""]], end: "La fusion termine la sous-tâche #3069. Le ticket #3060 reste ouvert\u00a0: il lui manque une sous-tâche." },
+    epic: { lv: [Epic, [...Tk, ""], ["PR #3086", Me, ""]], end: "La fusion termine le ticket #3069. L'épique #3067 continue." },
+    alone: { lv: [[...Tk, ""], ["PR #3086", Me, ""]], end: "La fusion termine le ticket #3069." }
+};
+const Parts = [["ok", "PR #3079", "Lire le journal d'une session", "Fusionnée"], ["ok", "PR #3081", "Regrouper les étapes de travail", "Fusionnée"], ["ok", "PR #3084", "Afficher les images", "Fusionnée"], ["me", "PR #3086", Me, "Cette PR"], ["", "PR #3087", "Répondre depuis la vue", "Brouillon"]];
+function placeOf() {
+    const p = Places[S.place];
+    const lv = p.lv.map(([w, n, c], i) => `<li class="lv d${i} ${i === p.lv.length - 1 ? "me" : ""}"><span class="w">${w}</span><span class="n">${n}</span>${c ? `<span class="c">${c}</span>` : ""}</li>`).join("");
+    const pips = p.parts ? `<div class="pips">${Parts.map(([s]) => `<span class="pip ${s}"></span>`).join("")}<button class="lnk" id="parts" aria-expanded="${parts}">${parts ? "Masquer les parties" : "Voir les 5 parties"}</button></div>` : "";
+    const list = p.parts && parts ? `<ul class="parts">${Parts.map(([s, w, n, st]) => `<li class="${s === "me" ? "me" : ""}"><span class="m ${s === "ok" ? "ok-c" : "mut"}">${s === "ok" ? ic("check") : s === "me" ? ic("next") : "○"}</span><span class="mut">${w}</span><span class="n">${n}</span><span class="s">${st}</span></li>`).join("")}</ul>` : "";
+    return `<div class="place"><ol>${lv}</ol>${pips}${list}<div class="part">${p.end}</div></div>`;
+}
 let shown = q.get("closed") !== "1", tech = q.get("tech") === "1";
 const conv = { ticket: 3069, pr: 3086, name: "La conversation d'une session Claude Code",
     h: "Lire le travail d'un agent comme une conversation",
@@ -235,7 +272,7 @@ function dialog() {
     const steps = ready ? `<ol class="steps">${[["book", "1. Explication", "on"], ["merge", "2. Fusion", ""], ["broom", "3. Nettoyage", ""]].map(([i, l, c]) => `<li><button class="${c}" ${c ? "" : "disabled"}><span class="node">${ic(i)}</span>${l}</button></li>`).join("")}</ol>` : "";
     return `<div class="dlg" role="dialog" aria-label="PR #${k.pr}"><div class="hd" ${ready ? 'style="padding-bottom:0;border:0"' : ""}><h1>${ready ? "Valider " : ""}PR #${k.pr}</h1>${steps}</div>
 <div class="bd">${ready ? "" : `<div class="state ${k.tone}">${k.run ? dom : ""}<div><b>${k.st}</b><br><span>${k.more}</span></div></div>`}
-<div class="kind"><span class="tag">Fonctionnalité</span><span>Ticket #${k.ticket}</span><span>par Augustin</span></div><div class="part">${k.part}</div>
+${placeOf()}<div class="kind"><span class="tag">Fonctionnalité</span><span>par Augustin</span></div>
 <h2>${k.h}</h2><div class="ba"><div class="why"><h3>${ic("target")}L'objectif</h3><p>${k.why}</p></div><div class="how"><h3>${ic("wrench")}Ce qui a été fait</h3><p>${k.how}</p></div></div>
 <p class="src">Écrit par votre agent, à partir du ticket et de la PR</p>
 <div class="tech"><button aria-expanded="${tech}" id="tech"><span class="chev" style="display:inline-flex">${ic("chev")}</span>Résumé technique<span class="size">${k.size[0]} fichiers <span class="add">+${k.size[1]}</span> <span class="del">−${k.size[2]}</span></span></button>${tech ? `<dl>${k.t.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join("")}</dl>` : ""}</div></div>
@@ -254,6 +291,7 @@ document.addEventListener("click", (e) => {
     else if (r) { S.kase = r.dataset.row; shown = true; }
     else if (e.target.closest("#close") || e.target.id === "veil") shown = false;
     else if (e.target.closest("#tech")) tech = !tech;
+    else if (e.target.closest("#parts")) parts = !parts;
     else return;
     draw();
 });
