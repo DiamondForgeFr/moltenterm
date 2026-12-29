@@ -50,8 +50,8 @@ import (
 // A shortcut is one lone character, which may also be the first of a text. It is an answer not confirmed yet
 // (dialogChar): the pane is working meanwhile, so that nobody is told to answer and nothing is typed. More text takes it
 // back; a report of a sub-agent with a dialog open confirms it. With neither, dialogCharGrace later, y and n, which every
-// approval of Codex takes at once, are confirmed, and any other (a digit may only move the selection, a letter may not be
-// offered) goes back to waiting. A main dialog whose turn is open is confirmed by any of them: that turn keeps the pane at
+// approval of Codex takes at once, are confirmed, and any other goes back to waiting: Codex takes a digit or a letter at
+// once too, but only when the dialog has that option, which nothing here tells. A main dialog whose turn is open is confirmed by any of them: that turn keeps the pane at
 // work until it ends, dialog or not.
 //
 // Another agent's work beside a main dialog proves nothing: a late PostToolUse of an earlier tool looks the same, so the
@@ -73,12 +73,13 @@ const (
 	shortcutSure  = "sure"
 )
 
-// The words Codex's own notifications of a dialog start with. An approval's text goes on with the command, which may hold
-// any word, "done" included.
+// The words Codex's own notifications of a dialog start with (0.167.0, tui/src/chatwidget/notifications.rs). An approval's
+// text goes on with the command, which may hold any word, "done" included. A question is announced as a "Plan mode prompt"
+// too, followed by its header or by how many there are: only the plan's own title makes it the plan's dialog.
 var (
 	codexApprovalWords = []string{"Approval requested", "Codex wants to edit"}
-	codexQuestionWords = []string{"Question requested", "Questions requested"}
-	codexPlanWords     = []string{"Plan mode prompt", rolloutPlanMessage}
+	codexQuestionWords = []string{"Plan mode prompt"}
+	codexPlanWords     = []string{"Plan mode prompt: " + rolloutPlanMessage, rolloutPlanMessage}
 )
 
 // codexDialog is one request the pane may show.
@@ -170,7 +171,10 @@ func (a *agentStates) answerDialogsLocked(blockId string, rec *agentRecord, answ
 		// Enter most often accepts the plan, whose turn starts a moment later: the pane works from the key on, never at
 		// rest in between; a working of no turn, it is the output's to end when the answer was to stay in Plan mode.
 		a.setStateLocked(blockId, rec, molten.AgentStateWorking, "")
-		rec.fromRollout = true
+		rec.fromRollout = rec.rollout != nil
+		if rec.rollout == nil {
+			a.leaveToOutputLocked(blockId, rec)
+		}
 		return
 	}
 	a.dialogsClosedLocked(blockId, rec, true)
@@ -231,9 +235,10 @@ func isTypedText(data []byte) bool {
 	return len(data) > 0 && data[0] != 0x1b && bytes.ContainsFunc(data, func(r rune) bool { return r >= 0x20 && r != 0x7f })
 }
 
-// notePromptTyping keeps when the developer last typed in Codex's prompt.
+// notePromptTyping keeps when the developer last typed in Codex's prompt: a character, Enter, Tab, Backspace or Delete, as
+// Codex counts it.
 func (rec *agentRecord) notePromptTyping(now int64, data []byte) {
-	if isTypedText(data) || bytes.ContainsAny(data, "\r\n") {
+	if isTypedText(data) || bytes.ContainsAny(data, "\r\n\t\b\x7f") || string(data) == "\x1b[3~" {
 		rec.promptTypedAt = now
 	}
 }
@@ -282,9 +287,11 @@ func (a *agentStates) dialogKeyLocked(blockId string, rec *agentRecord, data []b
 	if rec.dialogChar != 0 && rec.dialogCharSure {
 		sureChar = 1
 	}
-	if s := rec.shortcut(data); s != shortcutNone && !(rec.charCounts(now) && rec.dialogsUnanswered(now) == 0) {
-		// A second shortcut while another dialog waits answers that one; with none left, it is text.
-		rec.dialogAnswers += sureChar
+	repeated := rec.charCounts(now) && rec.dialogsUnanswered(now) == 0
+	if s := rec.shortcut(data); s != shortcutNone && (!repeated || rec.onlyDialogs(dialogMain)) {
+		// A second shortcut while another dialog waits answers that one. With none left, it is text, or the next question of
+		// the one main dialog, which still is one answer.
+		rec.dialogAnswers = min(rec.dialogAnswers+sureChar, len(rec.dialogs)-1)
 		rec.dialogChar, rec.dialogCharSure = now, s == shortcutSure
 		a.showDialogsLocked(blockId, rec)
 		return
