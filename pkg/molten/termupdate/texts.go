@@ -98,6 +98,10 @@ func refusedNotTaken(err error) AgentInputResult {
 	if errors.Is(err, ErrTerminalGone) || errors.Is(err, ErrNoController) {
 		return refusedTerminalGone()
 	}
+	var left agentLeftError
+	if errors.As(err, &left) {
+		return refused(InputReasonNotForeground, uimsg.Make("termupdate.input.leftmidway", "agent", left.name), left.Error())
+	}
 	return refused(InputReasonUnavailable, uimsg.Make("termupdate.input.nottaken", "detail", uimsg.Detail(err)),
 		fmt.Sprintf("The terminal did not take the input: %v", err))
 }

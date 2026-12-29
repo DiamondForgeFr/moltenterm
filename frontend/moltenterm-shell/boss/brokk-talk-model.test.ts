@@ -174,6 +174,8 @@ describe("what a message does (FR-BOSS-009, AC15)", () => {
             [{ status: "failed", reason: "unknownprompt", ...where }, "boss.panel.talk.unknownPrompt", "clearAndSend"],
             // #3094: a retry never leaves the shell mode; emptying the prompt does.
             [{ status: "failed", reason: "shellmode", ...where }, "boss.panel.talk.shellMode", "clearAndSend"],
+            // #3152: emptying it could close his agent, so no click of MoltenTerm does it: a retry follows the developer's own Enter.
+            [{ status: "failed", reason: "clearunsafe", ...where }, "boss.panel.talk.clearUnsafe", "retry"],
             // FR-BOSS-018: his agent's own evidence says its sign-in was refused; a retry fails the same way, so the way
             // out is the sign-in that exists.
             [{ status: "failed", reason: "signedout" }, "boss.panel.talk.signedOut", "signIn"],
@@ -193,7 +195,7 @@ describe("what a message does (FR-BOSS-009, AC15)", () => {
                 expect(text, `${lang} ${key}`).not.toMatch(/injoignable|could not be reached/);
             }
         }
-        expect(new Set(causes.map(([, key]) => key)).size).toBe(16);
+        expect(new Set(causes.map(([, key]) => key)).size).toBe(17);
         expect(talkStateOf(null).reason).toBe(UnreachableReason);
     });
 

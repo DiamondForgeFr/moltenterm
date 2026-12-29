@@ -96,6 +96,16 @@ func TestSayTellsAnUnknownPromptAndTakesTheDevelopersClear(t *testing.T) {
 	}
 }
 
+// #3152: a prompt that cannot be emptied without closing his agent is said as such, not as a plain refusal.
+func TestSaySaysAPromptThatCannotBeEmptiedSafely(t *testing.T) {
+	t.Parallel()
+	f := &fake{found: &Found{BlockId: "block-9"}, answers: []TypeOutcome{{ClearUnsafe: true}}}
+	got := MakeService(f.env()).Say(context.Background(), Request{Text: "hello", ClearPrompt: true})
+	if got.Status != StatusFailed || got.Reason != ReasonClearUnsafe {
+		t.Fatalf("got %+v", got)
+	}
+}
+
 // #2257, review: an agent that never comes to rest is said plainly, not left as a plain "busy".
 func TestSaySaysAnAgentThatNeverComesToRest(t *testing.T) {
 	t.Parallel()

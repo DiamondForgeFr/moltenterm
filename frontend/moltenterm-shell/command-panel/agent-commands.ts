@@ -52,7 +52,9 @@ export type AgentInputReason =
     | "busy"
     | "unavailable"
     | "terminalgone"
-    | "effortunknown";
+    | "effortunknown"
+    | "shellmode"
+    | "clearunsafe";
 
 export type AgentInputResult = {
     result: "sent" | "refused";
