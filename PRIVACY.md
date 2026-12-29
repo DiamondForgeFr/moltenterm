@@ -3,7 +3,8 @@
 MoltenTerm sends no usage data and has no account. It connects to the network only for what you ask: links you open,
 words you search for, GitHub for a project you link to Mission Control, the release feed, and, only if you turn them on,
 Anthropic's usage endpoint and Kimi's (see "Optional: Claude Code plan usage" and "Optional: Kimi Code plan usage"
-below).
+below). It also asks the coding agent you chose for a few short texts, some of them without a click: see "Texts your
+coding agent writes for MoltenTerm".
 
 MoltenTerm is a fork of Wave Terminal and contacts none of Wave's servers: its telemetry upload, its ping and its AI
 service have no address in the code, so no request can be made to them, and no screen of the app links to Wave's website
@@ -13,6 +14,26 @@ click it.
 MoltenTerm ships no AI and does not read your agents' credentials, apart from two optional readings: the Claude Code
 token and the Kimi Code token, each behind its own switch. The coding agents you run in it (Claude Code, Codex, Gemini
 CLI or any other) connect to their own services under their own terms, exactly as in any other terminal.
+
+## Texts your coding agent writes for MoltenTerm
+
+MoltenTerm asks the coding agent you already use for a few short texts. The request goes through that agent's own
+program and sign-in, to its own service, and counts in your use of it. MoltenTerm sends it to nobody else.
+
+- **The explanation of a pull request** (on unless you turn it off). As soon as a pull request is ready to merge, or
+  when its Validate window opens, your project's coding agent writes its explanation in the interface language, with no
+  tool. It receives the title, description, branch names and commit messages of the pull request, the names of its
+  changed files, the number, title, labels and first lines of its tickets, the titles of the other parts of those
+  tickets, and the changed lines, cut to a fixed size. What looks like a secret is left out, and so are the files that
+  usually hold secrets, their names too. It never receives your other files. At most 10 times an hour and 40 times a
+  day; a pull request from a fork is explained only when its window opens. To turn it off: Settings › Agents, "Explain
+  pull requests automatically". The Explain button then still writes one explanation when you press it.
+- **Brokk's greetings** (on unless you turn them off). Brokk's agent may word a hello, a break or an evening hand-over,
+  at most 5 times a day. It receives the kind of moment, the language, the time, how long you worked and how many agents
+  are at work: nothing of your projects. To turn it off, set Brokk's "Proximity" to Discreet.
+- **One sentence per ticket of the active milestone** (off by default). When you turn on "Explain each ticket in one
+  sentence", your project's coding agent receives each ticket's number, title and first lines, never your files. At
+  most 24 times a day.
 
 ## Optional: Claude Code plan usage
 
@@ -94,7 +115,7 @@ further.
 
 The browser panel is Chromium. It loads the pages you or your agents open, and those sites see what they would see in
 any browser. It does not block ads or trackers yet: that is planned
-([#426](https://github.com/DiamondForgeFr/moltenterm/issues/426)) and not part of 1.0.0.
+([#426](https://github.com/DiamondForgeFr/moltenterm/issues/426)).
 
 ## Warning before a lookalike domain
 
