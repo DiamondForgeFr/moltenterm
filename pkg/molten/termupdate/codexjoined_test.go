@@ -7,6 +7,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/wavetermdev/waveterm/pkg/molten"
 	"github.com/wavetermdev/waveterm/pkg/molten/agentcontinuity"
@@ -80,6 +81,33 @@ func TestTextTypedAfterAltBracketIsNeverCountedAway(t *testing.T) {
 			q.u.typeLine(context.Background(), "b1", "a hand-off", true)
 			if len(q.sim.submitted) != 1 {
 				t.Errorf("%s, %q: the text left went out with the hand-off: %+v", agent, end, q.sim.submitted)
+			}
+		}
+	}
+}
+
+// Words typed after the command and before the process starts wait in its prompt: MoltenTerm's own message never goes out with
+// them, as before #3102 took the prompt of a new process as empty. With nothing typed ahead, that rule still sends.
+func TestTextTypedAheadOfAProcessIsNeverSentWithAMessage(t *testing.T) {
+	for _, agent := range []string{molten.AgentIdClaude, molten.AgentIdKimi} {
+		for ahead, reason := range map[string]string{"": "", "fix it": InputReasonUnknownPrompt} {
+			q := makeQuitTerm(t, agent)
+			now := int64(10_000)
+			q.w.since = now
+			q.w.now = func() time.Time { return time.UnixMilli(now) }
+			q.run.Started, q.run.Pid, q.run.PidStartMs, q.run.Running = 0, 0, 0, false
+			now += 10
+			q.w.input("b1", []byte(agent+"\r"))
+			if ahead != "" {
+				q.w.input("b1", []byte(ahead))
+			}
+			q.sim.text = ahead
+			q.run.Running, q.run.Started, q.run.Pid, q.run.PidStartMs = true, now+10, 200, now+20
+			now += 500
+			q.run.HookedAt = now
+			out := q.u.typeOwnMessage(context.Background(), "b1", "hello", OwnPromptFacts{})
+			if out.Reason != reason || (reason == "") != (len(q.sim.submitted) == 1) || (reason != "" && len(q.f.input) != 0) {
+				t.Errorf("%s, %q typed ahead: %+v, typed %q", agent, ahead, out, q.f.input)
 			}
 		}
 	}
