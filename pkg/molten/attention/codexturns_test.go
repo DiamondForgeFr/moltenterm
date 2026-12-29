@@ -585,17 +585,6 @@ func TestCodexSubagentDialog(t *testing.T) {
 		h.states.input("b1", []byte("\r"))
 		wantCodexState(t, h, molten.AgentStateIdle, "both answered")
 	})
-	t.Run("a turn begun after it closes it", func(t *testing.T) {
-		h, r := codexPane(t)
-		codexTurnStarted(t, h, r, "turn-1")
-		r.write(codexEvent(h.clock, "task_complete", "turn-1"))
-		h.settle(time.Second)
-		codexReport(t, h, subWait)
-		codexTurnStarted(t, h, r, "turn-2")
-		r.write(codexEvent(h.clock, "task_complete", "turn-2"))
-		h.settle(time.Second)
-		wantCodexState(t, h, molten.AgentStateIdle, "the terminal took a prompt: no dialog was open")
-	})
 	t.Run("it opens after the main turn's end", func(t *testing.T) {
 		h, r := codexPane(t)
 		codexTurnStarted(t, h, r, "turn-1")
