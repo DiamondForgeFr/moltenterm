@@ -20,10 +20,21 @@ The vision, principles, non-goals and roadmap are in [MANIFESTO.md](MANIFESTO.md
 
 ## Status
 
-MoltenTerm **1.0.0** is the first public release. It builds on **Wave Terminal v0.14.5** with its own identity, no
-calls to services operated by the Wave project, and openly licensed assets. The mod system, the `molten` command and
-Mission Control described in the manifesto are in the box; the community phase (a registry, permissions and signing,
-an in-app gallery) comes later.
+MoltenTerm is released and in active development: the
+[releases page](https://github.com/DiamondForgeFr/moltenterm/releases) has the latest version and what each one brings,
+and the app shows the same notes in its version history. It builds on **Wave Terminal v0.14.5** with its own identity,
+no calls to services operated by the Wave project, and openly licensed assets.
+
+In the box today:
+
+- **Agents side by side**: who is at work, who waits for you, and handing work from one agent to another.
+- **Integration**: each pull request from its first commit to its merge, with its explanation, its checks and a merge
+  queue.
+- **Mission Control**: branches, local and remote CI, and releases of your projects.
+- **Materials**: the pages, reports and captures your agents produce, kept per project.
+- **Mods and the `molten` command**: change MoltenTerm by asking your agent, and drive it from a terminal.
+
+The community phase of the manifesto (a registry, permissions and signing, an in-app gallery) comes later.
 
 ## Install
 
@@ -53,9 +64,9 @@ task dev    # run MoltenTerm in development mode
 
 ## Privacy
 
-MoltenTerm sends no usage data and has no account. [PRIVACY.md](PRIVACY.md) lists the only connections it makes, all
-of them at your request. The built-in browser does not block ads or trackers yet: that is planned
-([#426](https://github.com/DiamondForgeFr/moltenterm/issues/426)).
+MoltenTerm sends no usage data and has no account. [PRIVACY.md](PRIVACY.md) lists the connections it makes and
+the short texts it asks of your own coding agent, with how to turn them off. The built-in browser does not block ads
+or trackers yet: that is planned ([#426](https://github.com/DiamondForgeFr/moltenterm/issues/426)).
 
 ## Relationship with Wave Terminal
 
